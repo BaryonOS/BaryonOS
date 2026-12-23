@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "ed0cb77df3778a0959753f5ceac7c4e958d2c481",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-stages-parallel",
+  "task": "Run the 54 stages of the volume gate side by side where they are independent (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The same 54 stages give their verdict sooner; no stage, limit or check is removed."
+}

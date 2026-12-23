@@ -18,7 +18,7 @@ pub struct NetworkStatus {
     pub prefix: u8,
 }
 impl NetworkStatus {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         if !self.available {
             UI.network_unavailable
         } else if !self.link_up {

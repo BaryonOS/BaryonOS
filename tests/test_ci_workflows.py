@@ -1095,8 +1095,7 @@ tar() { echo extracted; exit 99; }
         with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
             import run_window_session_net as net_runner
         projects |= {f"{prefix}net-recovery/{name}" for name in
-                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY
-                       if case not in ("source-and-policy", "display-app-hang")))}
+                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY))}
         self.assertEqual(set(inputs["required-paths"].split()),
                          {prefix + "evidence/source.json", missing} | projects)
         for path in projects:
@@ -1832,6 +1831,45 @@ python3() {
             setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
             self.assertEqual(setup["with"], {"run-in-memory": "true"})
             self.assertIn("NOS_BUILD_DIR", job["env"])
+
+    def test_every_workspace_crate_has_a_hosted_test(self):
+        """Name a new crate in "Root Rust host tests" of ci.yml, or in a component suite of the catalogue."""
+        members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
+        tests = [line for workflow in self.workflows.values() for job in workflow["jobs"].values()
+                 for step in job.get("steps", ()) for line in step.get("run", "").splitlines()
+                 if re.search(r"cargo .*\b(test|llvm-cov)\b", line)]
+        named = set(re.findall(r"-p ([\w-]+)", "\n".join(tests)))
+        catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
+        suites = {manifest for workflow in catalogue["workflow"] for job in workflow.get("job", ())
+                  for variant in job.get("variant", ()) for manifest in variant["matrix"].get("manifest", "").split()}
+        for member in members:
+            if member in ("boot/loader", "kernel"):  # Freestanding: the native gates build and start these.
+                continue
+            name = tomllib.loads((ROOT / member / "Cargo.toml").read_text(encoding="utf-8"))["package"]["name"]
+            with self.subTest(member):
+                self.assertTrue(name in named or f"{member}/Cargo.toml" in suites, "no hosted step tests this crate")
+
+    def test_commit_identity_check_reads_every_page(self):
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        step, = [step for step in steps if step.get("name") == "Commit identities use the noreply or a bot form"]
+        good, bad = "1+someone@users.noreply.github.com", "someone@example.invalid"
+        for last, listed, status in ((good, 253, 0), (bad, 253, 1), (good, 250, 1)):
+            with self.subTest(last=last, listed=listed), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                commits = [{"sha": f"{n:040x}", "commit": {key: {"email": last if n == 252 else good}
+                                                           for key in ("author", "committer")}} for n in range(253)]
+                for page in range(3):
+                    (work / f"page-{page}.json").write_text(json.dumps(
+                        {"total_commits": 253, "commits": commits[:listed][page * 100:page * 100 + 100]}), encoding="utf-8")
+                gh = work / "gh"
+                gh.write_text('#!/bin/bash\n[ "$2" = --paginate ] && pages=(page-*.json) || pages=(page-0.json)\n'
+                              'exec jq -r "${@: -1}" "${pages[@]}"\n', encoding="utf-8")
+                gh.chmod(0o755)
+                result = subprocess.run(["bash", "-c", step["run"]], cwd=work, capture_output=True, text=True,
+                                        env={"PATH": f"{work}:{os.environ['PATH']}", "REPO": "o/r", "BASE_BRANCH": "main",
+                                             "HEAD_SHA": "0" * 40})
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertNotIn(bad, result.stdout + result.stderr)
 
     def test_checked_profile_is_local_to_rust_coverage(self):
         ci = self.workflows[".github/workflows/ci.yml"]

@@ -209,7 +209,8 @@ fn first() {
     wait(OTHERS, 3);
     check!(d.holds(1, 1) && d.save(1, 1) == Err(Status::Access) && d.refused(0, 2));
     done(1, 3);
-    // Every read costs the service a disk request. No pause, no answer read.
+    // The same read, again and again, without a pause and without reading an
+    // answer. After the first one the service has the bytes in memory.
     let mut read = Header::new(wire::READ, 1, d.epoch, 1);
     (read.revision, read.count) = (1, wire::DATA as u32);
     let read =
