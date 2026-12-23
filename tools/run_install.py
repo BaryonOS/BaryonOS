@@ -75,6 +75,7 @@ def _empty(size: int):
 FIRST = install_disk.esp.PART_START
 DATA = FIRST + install_disk.FIRMWARE + install_disk.STORE
 MIN_DATA = 131072  # sectors
+TOKEN = FIRST + install_disk.FIRMWARE + install_disk.REGIONS["inbox"][0]
 INSTALLS = {
     "empty": (_empty(SIZE), None, "installed"),
     "cut-content": (_cut(0), None, "installed"),
@@ -303,13 +304,14 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
 
 def starts_alone(source: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, tpm: Path) -> dict:
     """Two ordinary starts without the medium, on the computer of the installation; the second finds the document
-    of the first. `source` is the directory of that installation."""
+    of the first. The first start clears the token, and nothing else outside the volume. `source` is the directory
+    of that installation."""
     def copy(path: Path) -> tuple[int, int]:
         shutil.copyfile(source / "target.img", path)
         return installed(path, install_disk.store_of(source / "medium.img"))["data"]
     report: dict = {}
     layouts.CASES["target-alone"] = ([("target", layouts.VOLUME_SLOT, 0, copy), NEIGHBOUR], "", [layouts.CAPTURED], "target")
-    layouts.run("target-alone", directory, roms, qemu, timeout, report, source / "OVMF_VARS.fd", tpm)
+    layouts.run("target-alone", directory, roms, qemu, timeout, report, source / "OVMF_VARS.fd", tpm, TOKEN)
     return report
 
 

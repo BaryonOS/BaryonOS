@@ -380,11 +380,14 @@ def prepare(directory: Path, roms: tuple[Path, Path], variables: Path | None = N
 
 
 def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, report: dict,
-        variables: Path | None = None, tpm: Path | None = None) -> None:
+        variables: Path | None = None, tpm: Path | None = None, cleared: int | None = None) -> None:
+    """`cleared` is a sector outside the volume that the first start must fill with zeros."""
     drives, _, _, target = CASES[case]
     prepare(directory, roms, variables)
     data = {name: make(directory / f"{name}.img") for name, _, _, make in drives}
     before = (directory / f"{target}.img").read_bytes() if target else b""
+    if cleared is not None:
+        before = before[:cleared * SECTOR] + bytes(SECTOR) + before[(cleared + 1) * SECTOR:]
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
         result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout, tpm)

@@ -158,6 +158,33 @@ class InstallCasesTests(unittest.TestCase):
                 ri.installed(disk, self.store)
             disk.unlink()
 
+    def test_the_first_start_clears_the_token_and_nothing_else(self):
+        data = (self.run_dir / "target.img").read_bytes()
+        self.assertEqual(data[ri.TOKEN * 512:][:48], install_disk.TOKEN_MAGIC + b"\7" * 32)
+
+        def after(change):
+            """`layouts.run` with starts that leave the disk as `change` makes it; what it compares with."""
+            seen = []
+            with tempfile.TemporaryDirectory() as directory, \
+                    unittest.mock.patch.object(ri.layouts, "prepare"), \
+                    unittest.mock.patch.object(ri.layouts, "verdict", lambda *_: []), \
+                    unittest.mock.patch.object(ri.layouts, "boot", lambda path, *_: change(path / "disk.img") or dict(loader=[])), \
+                    unittest.mock.patch.object(ri.layouts, "stored", lambda raw, _, before, *__: seen.append(raw == before)), \
+                    unittest.mock.patch.dict(ri.layouts.CASES, probe=(
+                        [("disk", 5, 0, lambda path: path.write_bytes(data) and (0, 0))], "", [], "disk")):
+                ri.layouts.run("probe", Path(directory), (), "", 0, {}, cleared=ri.TOKEN)
+            return seen
+
+        def zeroed(count):
+            def change(path):
+                with path.open("r+b") as file:
+                    file.seek(ri.TOKEN * 512)
+                    file.write(bytes(count))
+            return change
+        self.assertEqual(after(zeroed(512)), [True, True])
+        self.assertEqual(after(zeroed(0)), [False, False])
+        self.assertEqual(after(zeroed(40)), [False, False])
+
     def test_the_firmware_holds_the_hash_of_the_token(self):
         def records(floor=(), pending=(), registered=()):
             found = [[(ri.rpb.VAR_ADDED, 3, data) for data in one] for one in (floor, pending, registered)]
