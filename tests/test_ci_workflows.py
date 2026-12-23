@@ -1082,6 +1082,11 @@ tar() { echo extracted; exit 99; }
         missing = prefix + "normal/manifest.json"
         projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
                     for name in ("manifest.json", f"test-window-session-{case}-report.json")}
+        # Every service-replacement case of the TEST runner must leave its report.
+        with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import run_window_session_net as net_runner
+        projects |= {f"{prefix}net-recovery/{name}" for name in
+                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY))}
         self.assertEqual(set(inputs["required-paths"].split()),
                          {prefix + "evidence/source.json", missing} | projects)
         for path in projects:
@@ -1567,11 +1572,12 @@ python3() {
         self.assertEqual(verify["needs"], ["package", "deploy"])
         names = [step["name"] for step in package["steps"]]
         self.assertEqual(names[-1], "Pack the site")
-        choose, take, check = (step["run"] for step in package["steps"][1:4])
+        choose, check, take = (step["run"] for step in package["steps"][1:4])
         self.assertIn('git merge-base --is-ancestor "$commit" refs/remotes/origin/main', choose)
         # The requested commit reaches the shell only as a variable, never as text of the script.
         self.assertNotIn("${{", choose + take + check)
-        self.assertIn("tools/privacy_artifact_scan.py", take)
+        # The scanner of the starting commit runs last, so what is packed is what was scanned.
+        self.assertLess(take.index('--detach "$GITHUB_SHA"'), take.index("tools/privacy_artifact_scan.py"))
         self.assertIn("docs/pages-source/build_docs.py --check", check)
         self.assertIn("test_pages_site.py", check)
 
@@ -5134,9 +5140,9 @@ class MergeGroupGateTests(unittest.TestCase):
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
-        # signed-updates#b03-product-boot runs beside b03-native-update, below the gate.
+        # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
         # reproducibility (#1262) adds its two builds and compare below the gate.
-        self.assertEqual(len(below_any), 42)
+        self.assertEqual(len(below_any), 43)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

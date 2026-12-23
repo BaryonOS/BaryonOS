@@ -304,7 +304,7 @@ established that no complete set exists. The
 condition C6 of the ADR excludes `NV_UndefineSpace`, so a kernel interface
 needs an amendment of that condition first. No kernel code calls this module
 yet. `services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
-against a disposable swtpm (TEST evidence, no hosted job yet).
+against a disposable swtpm (TEST evidence; hosted in `b03-product-boot`).
 
 `enrol` does not try the new set. The caller unlocks once with it before it
 reports the account as created.

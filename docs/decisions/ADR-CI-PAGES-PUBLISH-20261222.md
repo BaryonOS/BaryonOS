@@ -20,6 +20,7 @@ the workflow on another branch cannot publish either: the `github-pages` environ
 the project owner sets. A contract test keeps the rights, the trigger and the order.
 
 **Rollback of a publication:** start the workflow on `main` with the full SHA of an earlier commit of `main`.
+A commit from before 27 November 2026 (`bbf4df389`) has no `build_docs.py --check` and stops at the checks.
 
 **Preview:** a run from another branch packs that branch's site as a download, kept for seven days. GitHub Pages
 offers no separate address for a pull request, so there is no public preview.
