@@ -3246,6 +3246,42 @@ scenario!(
     damage_cache_rebind_requires_dense_frame
 );
 
+/// Another window size loses no input: the queue keeps it, and nobody has to press a key
+/// before the old status is back. A replaced display did lose its input.
+fn only_a_replaced_display_reports_lost_input() {
+    for (epoch, lost) in [
+        (INPUT_EPOCH + 1, true),
+        (INPUT_EPOCH + nieuw_os_surface_protocol::RESIZE_EPOCH, false),
+    ] {
+        let h = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut a = app(
+            &h,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        finish_paint(&mut a);
+        new_text(&h, &mut a);
+        let before = a.controller().view().status;
+        a.detach_presentation().unwrap();
+        let r = replace_services(&h, [COMP, SOURCE, POLICY], 7, epoch, geometry());
+        let (input, surface, g) = replacement_channels(&h, r, r.input_epoch);
+        a.rebind_presentation(input, surface, g).unwrap();
+        finish_paint(&mut a);
+        let status = a.controller().view().status;
+        assert_eq!(status == Status::InputLost, lost);
+        assert_eq!(status == before, !lost);
+        assert_eq!(a.controller().view().contents, Some("hi"));
+    }
+}
+scenario!(
+    another_window_size_keeps_the_status,
+    only_a_replaced_display_reports_lost_input
+);
+
 #[derive(Clone, Copy, Debug)]
 enum UnacknowledgedAction {
     Edit,

@@ -14,7 +14,7 @@ use nieuw_os_materiaal::{
 };
 use nieuw_os_surface_protocol::{
     client::{BatchTile, Session as Surface},
-    Geometry, Rectangle, BATCH_MAX_TILES,
+    Geometry, Rectangle, BATCH_MAX_TILES, RESIZE_EPOCH,
 };
 use ui_core::semantics::Actions;
 
@@ -894,9 +894,16 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             geometry.epoch,
         )
         .map_err(|_| Error::Binding)?;
+        let resized = self.input.binding().epoch.checked_add(RESIZE_EPOCH) == Some(binding.epoch);
         self.controller
             .resize(viewport)
-            .and_then(|()| self.controller.rebind_input(binding.epoch))
+            .and_then(|()| {
+                if resized {
+                    self.controller.resize_input(binding.epoch)
+                } else {
+                    self.controller.rebind_input(binding.epoch)
+                }
+            })
             .map_err(Error::Controller)?;
         // Every rebind is a new session: repeat both opt-ins.
         if self.retained_enabled {
