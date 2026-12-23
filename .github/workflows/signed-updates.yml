@@ -160,6 +160,22 @@ jobs:
           set -o pipefail
           mkdir -p build
           python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
+      - name: Sign-in operations of the kernel (emulated TPM, TEST profile)
+        # System call 0x94, docs/contracts/TPM2-CRB.md: 11 cases, then the compile check with the network product.
+        timeout-minutes: 12
+        run: |
+          set -eo pipefail
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/auth-tpm" NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/auth-tpm"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-auth-tpm 2>&1 | tee build/auth-tpm-build.txt
+          python3 -B -u tools/run_window_session.py --auth-tpm \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee build/auth-tpm.txt
+          for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do
+            export "$name=/dev/null"
+          done
+          cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
+            --features native-window-session-net,native-auth-tpm
       - name: Preserve product boot reports
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -171,6 +187,10 @@ jobs:
             build/product-boot.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
+            build/auth-tpm-build.txt
+            build/auth-tpm.txt
+            build/auth-tpm/window-session-report.json
+            build/auth-tpm/run/*/serial.txt
 
   b03-signed-desktop:
     # Beside b03-product-boot: together they were the last job of most merge groups.

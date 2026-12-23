@@ -339,7 +339,8 @@ buffer before its first command after the next start. That command can still tak
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
-the TEST profile `test-window-session-auth-tpm`.
+the TEST profile `test-window-session-auth-tpm`. Its 11 cases run on GitHub in
+`b03-product-boot`, against a disposable swtpm.
 
 `enrol` does not try the new set. The caller unlocks once with it before it
 reports the account as created.

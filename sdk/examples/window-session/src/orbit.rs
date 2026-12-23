@@ -80,7 +80,7 @@ impl Orbit {
         let mut compact_end = x + COMPACT + GAP + tail;
         for (index, &closed) in closed.iter().enumerate() {
             if !closed {
-                let w = LABEL_X + font.measure(APP_SLOTS[index].label) + PAD;
+                let w = LABEL_X + font.measure(APP_SLOTS[index].label()) + PAD;
                 apps[index].width = w;
                 end += w + GAP;
                 compact_end += COMPACT + GAP;
@@ -258,7 +258,7 @@ impl Orbit {
             button(
                 self.app(index),
                 Some(crate::apps::symbol(index)),
-                APP_SLOTS[index].label,
+                APP_SLOTS[index].label(),
                 state,
             );
         }
