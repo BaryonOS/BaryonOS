@@ -54,17 +54,18 @@ fn glyph(byte: u8) -> Glyph {
     canvas.text(0, 0, &[byte], ui_core::Color::new(255, 0, 0), 1);
     core::array::from_fn(|at| bytes[at * 4] != 0)
 }
-/// The first character with this picture; the font draws some alike.
+/// The character with this picture, a letter as its capital.
 fn character(picture: Glyph) -> Option<char> {
     (b' '..=b'~')
         .find(|byte| glyph(*byte) == picture)
         .map(char::from)
 }
-/// `text` as `read` gives it back.
+/// `text` as `read` gives it back. Independent of the font: only the case of a
+/// letter is lost, and what is not ASCII is a question mark.
 fn drawn(text: &str) -> String {
-    let ascii = |ch: char| if ch.is_ascii() { ch as u8 } else { b'?' };
     text.chars()
-        .map(|ch| character(glyph(ascii(ch))).unwrap())
+        .map(|ch| if ch.is_ascii() { ch } else { '?' })
+        .map(|ch| ch.to_ascii_uppercase())
         .collect()
 }
 
