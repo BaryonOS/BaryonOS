@@ -33,6 +33,11 @@ pub const P_OPEN: [u8; 32] = h("501c196abc9e732ec3471edd882639bf7368b168fd5580b6
 /// `SHA-256(0³² ‖ DIGEST_CLOSED)`: phase value after a non-trial handover.
 pub const P_CLOSED: [u8; 32] =
     h("6c3bbe55b4efb9b75ad347f6c2e1d14a23235dfda8027599614e8ef0faae57a2");
+/// `P_SEALED = SHA-256(P_OPEN ‖ DIGEST_SEAL)`: phase value after the kernel's
+/// `SEAL` in a trial start. Reachable only from `P_OPEN`, and no longer able to
+/// write `CONFIRM`.
+pub const P_SEALED: [u8; 32] =
+    h("4d9ac84b079bcb329de2ef449e6d5f439f0e2a80052277da164417d25a5fb50b");
 
 // TPM 2.0 Part 2 constants used below.
 pub const TPM_ALG_SHA256: u16 = 0x000B;
