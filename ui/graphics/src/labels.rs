@@ -495,6 +495,7 @@ catalog! {
     compare_empty: "(empty line)", "(lege regel)";
     compare_previous: "Previous lines", "Vorige regels";
     compare_next: "Next lines", "Volgende regels";
+    storage_unconfirmed: "Changes may be lost. Shut down or restart again to continue.", "Changes may be lost. Shut down or restart again to continue.";
     conflict_choose: "Choose", "Choose";
     conflict_title: "Which version stays?", "Which version stays?";
     conflict_help: "Use stored drops your unsaved text for good.", "Use stored drops your unsaved text for good.";

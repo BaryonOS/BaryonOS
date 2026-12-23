@@ -2101,6 +2101,7 @@ impl Scene {
     /// Every pixel is on the screen, which can be black.
     pub fn question_painted(&mut self, now: u64) {
         let visible = !self.blanked;
+        self.shell.warning_painted(now, visible);
         if let Some(questions) = self.shell.questions() {
             questions.painted(now, visible);
         }
