@@ -8,9 +8,9 @@
 //! (0xD4); 0xD0/0xD1 belong to observers such as the task-grant broker.
 //!
 //! Identity source: [`PrincipalBroker`] is the only caller of the binding
-//! path, and it runs only inside `AuthBroker::activate`, which `SessionFlow`
-//! calls after a granted reply for its own `AuthRequest`. The user id is that
-//! request's account. No public function takes a user id, key or PID, so an
+//! path, for the `AuthRequest` that `SessionFlow` gave to `AuthBroker::activate`
+//! after a granted reply: at once, or in [`PrincipalBroker::opened`] for a service
+//! that answers later. The user id is that request's account. No public function takes a user id, key or PID, so an
 //! app-supplied identity has no route to `session_open`.
 //!
 //! Issuer (K, 3 December 2026): window-init (INIT, the launcher) is the single
@@ -20,7 +20,9 @@
 //! TEST limits (B3, #536 issuecomment-7342156145): authentication is the
 //! wrapped fixture broker, not B's O8 service; a VM guest gets no kernel
 //! session, so its apps stay unbound and the broker denies them.
-use crate::session::{AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerTicket};
+use crate::session::{
+    AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply, BrokerTicket,
+};
 
 pub const ACTIVE: u64 = 1;
 pub const LOCKED: u64 = 2;
@@ -234,15 +236,41 @@ impl<K: SessionCalls> Principal<K> {
 pub struct PrincipalBroker<B: AuthBroker, K: SessionCalls> {
     auth: B,
     principal: Principal<K>,
+    /// The activation that the service has not answered yet.
+    opening: Option<AuthRequest>,
 }
 impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
     pub const fn new(auth: B, principal: Principal<K>) -> Self {
-        Self { auth, principal }
+        Self {
+            auth,
+            principal,
+            opening: None,
+        }
     }
 
-    /// Lock the active kernel session before presenting the lock screen.
+    /// Lock the active kernel session before presenting the lock screen, and pass
+    /// the lock on. An activation that still waits opens nothing any more.
     pub fn lock(&mut self) -> Result<(), Error> {
-        self.principal.lock()
+        self.opening = None;
+        let locked = self.principal.lock();
+        self.auth.lock();
+        locked
+    }
+
+    /// The service opened the session of `request`: bind the kernel session, then
+    /// give the reply to `SessionFlow`. Only the activation that still waits counts.
+    pub fn opened(&mut self, request: AuthRequest) -> BrokerReply {
+        if self
+            .opening
+            .take_if(|waiting| *waiting == request)
+            .is_none()
+        {
+            return BrokerReply::denied(request, AuthFailure::InvalidReply);
+        }
+        match self.principal.bind(request.account()) {
+            Ok(_) => BrokerReply::opened(request),
+            Err(_) => BrokerReply::denied(request, AuthFailure::ServiceFailure),
+        }
     }
 
     /// Retire the active session after input and pending prompts are cut off.
@@ -278,6 +306,7 @@ impl<B: AuthBroker, K: SessionCalls> PrincipalBroker<B, K> {
 
     /// Retire all held sessions when replacing or resetting the trusted flow.
     pub fn retire_all(&mut self) -> Result<(), Error> {
+        self.opening = None;
         self.principal.retire_all()
     }
 }
@@ -289,11 +318,30 @@ impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
         self.auth.begin(request, password)
     }
     fn activate(&mut self, request: AuthRequest, ticket: &BrokerTicket) -> Result<(), AuthFailure> {
+        self.opening = None;
         self.auth.activate(request, ticket)?;
+        if self.auth.activate_waits() {
+            self.opening = Some(request);
+            return Ok(());
+        }
         self.principal
             .bind(request.account())
             .map(|_| ())
             .map_err(|_| AuthFailure::ServiceFailure)
+    }
+    fn activate_waits(&self) -> bool {
+        self.auth.activate_waits()
+    }
+    fn list_accounts(&mut self) -> Result<(), AuthFailure> {
+        self.auth.list_accounts()
+    }
+    fn lock(&mut self) {
+        // The trait has no answer. A key that the kernel refuses is forgotten or
+        // retired in `Principal::lock`.
+        let _ = PrincipalBroker::lock(self);
+    }
+    fn guest_allowed(&self) -> bool {
+        self.auth.guest_allowed()
     }
 }
 
