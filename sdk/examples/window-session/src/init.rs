@@ -328,6 +328,15 @@ fn run() -> ! {
                     continue;
                 }
             }
+            // Files, the first in the list, opened a document in another app.
+            #[cfg(feature = "document-apps")]
+            if index == Some(0)
+                && m.tag() == CONTROL
+                && gone & 1 == 0
+                && documents.opened(m.payload(), gone)
+            {
+                continue;
+            }
             if let Some(slot) = app_exit::close_request(
                 index,
                 m.tag(),
@@ -397,6 +406,11 @@ fn run() -> ! {
         #[cfg(feature = "document-apps")]
         if !recovering {
             documents.end_rights(gone, tick());
+            if running && !stopping {
+                // Init does not sleep while an app with a full queue misses a notice.
+                received_this_pass |=
+                    !documents.pass_on(gone, |place, bytes| send_once(boot.apps[place], bytes));
+            }
         }
         #[cfg(feature = "test-document-close")]
         if documents.ended() != 0 && support::word(728) == 0 {
