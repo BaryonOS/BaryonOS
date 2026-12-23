@@ -53,6 +53,15 @@ class PowerCuts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.requests(data)
 
+    def test_a_half_drawn_last_picture_is_refused(self):
+        def picture(*rows):
+            return b"P6\n1 9\n255\n" + b"".join(b"abc" if y in rows else b"\0\0\0" for y in range(9))
+
+        before = picture(3, 4, 5)
+        self.assertTrue(runner.whole(before, picture(2, 3, 4, 5, 6)))
+        for end in (before, picture(2, 3, 4, 5)):
+            self.assertFalse(runner.whole(before, end))
+
     def test_an_installer_without_random_numbers_may_end_with_its_own_code_only(self):
         line = b"WINDOW:EXIT_CODE:%020d\r\n"
         self.assertIsNone(runner.NO_RANDOM.search(line % 4))

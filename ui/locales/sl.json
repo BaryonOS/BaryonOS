@@ -2833,11 +2833,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Ni gotovo, ali je Baryon OS na tem disku popoln. Odstranite namestitveni disk in znova zaženite, da to ugotovite.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS je nameščen",
    "source": "2e9389a1",
