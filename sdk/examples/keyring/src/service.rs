@@ -72,6 +72,8 @@ const RELEASE: u64 = 432;
 const RELAY_COMMIT_SEND: u64 = 496;
 const RELAY_REPLY_RECEIVE: u64 = 504;
 const RELAY_INIT_PID: u64 = 512;
+// 0: init supplies the secret. 1: the sign-in service has one opening.
+const OPENING_MODE: u64 = 528;
 const EV_COMMIT_REQUESTS: u64 = 440;
 const EV_COMMIT_OK: u64 = 448;
 const EV_COMMIT_NOT_COMMITTED: u64 = 456;
@@ -202,7 +204,8 @@ fn relay(admin: Option<&AdminIngress>, random: bool) -> Option<Relay> {
         support::word(RELAY_REPLY_RECEIVE),
         support::word(RELAY_INIT_PID),
     ];
-    if words.iter().all(|value| *value == 0) {
+    let mode = support::word(OPENING_MODE);
+    if mode == 0 && words.iter().all(|value| *value == 0) {
         return None;
     }
     let others = [48, 56, 80, 88, 96, 104].map(support::word);
@@ -229,7 +232,8 @@ fn relay(admin: Option<&AdminIngress>, random: bool) -> Option<Relay> {
             init: words[2],
         },
         held: None,
-        opening: (words[2] != admin.caller).then(|| wire::Opening::new(admin.caller)),
+        opening: wire::Opening::select(mode, admin.caller, words[2])
+            .unwrap_or_else(|_| startup_error(13)),
     })
 }
 

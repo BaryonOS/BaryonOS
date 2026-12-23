@@ -163,8 +163,11 @@ fn an_ended_sign_in_service_is_not_heard_any_more() {
 }
 
 #[test]
-fn a_withdrawal_before_the_start_is_answered() {
-    let mut machine = after(0);
-    assert_eq!(machine.on(message(Request::Lock)), Step::Lock);
-    assert_locks_and_recovers(&mut machine);
+fn a_lock_or_a_withdrawal_before_the_start_ends_that_attempt() {
+    // Of the person or of AUTH: the request to start can already be in the queue.
+    for lock in [Event::Lock, message(Request::Lock)] {
+        let mut machine = after(0);
+        assert_eq!(machine.on(lock), Step::Lock);
+        assert_locks_and_recovers(&mut machine);
+    }
 }

@@ -1983,6 +1983,13 @@ decision 2:
   starts, the broker refuses new requests of those processes, so that no client
   can prolong the wait. Every other process keeps its random bytes: the sign-in
   service will need them to end the locked state.
+- O5 of 27 November 2026 stays in force, unchanged: "a fail-closed freeze of key
+  mutations before export, lasting until the durable commit and LOCK are
+  complete. No allocation or revocation is lost." The freeze must be complete
+  before LOCK is called, because the kernel now discards an unread request to
+  store and no longer refuses LOCK for it.
+- LOCKED is false from each LOCK until the scrub of that LOCK is verified, also
+  when the session was LOCKED before.
 - LOCKED ends when a new Key Service instance starts. A process launch never
   takes the slot of the Key Service.
 

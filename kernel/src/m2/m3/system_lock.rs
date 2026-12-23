@@ -293,11 +293,11 @@ fn teardown(s: &mut State) {
         require(m4::engine().queued_from(pid) == 0, b"LOCK_QUEUE_RESIDUE");
     }
     let st = state();
-    if let Some(words) = words {
-        st.words = words;
-        st.entropy = (entropy, m4::engine().stats().entropy_objects);
-        require(st.entropy.1 + held == st.entropy.0, b"LOCK_TEARDOWN");
-    }
+    // An instance that ended on its own left no words. `finish` then reads zeros,
+    // never those of an earlier instance.
+    st.words = words.unwrap_or_default();
+    st.entropy = (entropy, m4::engine().stats().entropy_objects);
+    require(st.entropy.1 + held == st.entropy.0, b"LOCK_TEARDOWN");
     st.canary.0 = if st.locks == 0 {
         canary
     } else {
@@ -548,9 +548,18 @@ pub(super) fn fixture(s: &mut State) {
             let (code, ticket) = keyring::syscall(s, APP, 0x60, request);
             require(code == 0 && erased(), b"LOCK_HOLDS_OTHERS");
             state().fixture.other = (entropy, ticket);
+            // The words of the first instance are not evidence for this LOCK. Kept
+            // here only because `finish` judges that instance.
+            let first = (state().words, state().entropy);
+            require(first.0 != [0; KEY_WORDS.len()], b"LOCK_NO_WORDS");
             leave_canary();
             grant_lock(s, grant);
             require(state().canary.0 >= 1, b"LOCK_CANARY_ABSENT");
+            require(
+                state().words == [0; KEY_WORDS.len()] && state().entropy == (1, 1),
+                b"LOCK_OLD_WORDS",
+            );
+            (state().words, state().entropy) = first;
             state().fixture.deadline = s.ticks + 4096;
             state().fixture.stage = 4;
         }

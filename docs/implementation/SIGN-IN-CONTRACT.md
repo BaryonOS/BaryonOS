@@ -131,7 +131,7 @@ can copy it):
 | `GRANTED` to `ACTIVATE` | a reply to the same request that says that the session is open, after init has bound it (section 5); `BrokerReply` has no such outcome today, the UI workstream adds it |
 | `DENIED` | `Denied` |
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
-| `LOCKED` to `ACTIVATE` | `ServiceFailure`: a step of the unlock failed and the session stayed locked |
+| `LOCKED` to `VERIFY` or `ACTIVATE` | `ServiceFailure`: a lock or a failed step ended the attempt, and the session stayed locked |
 | `UNAVAILABLE` | `Unavailable`; AUTH1 has no reason field yet, so the two hardware values wait for one (Builder) |
 | `INVALID`, `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
 | a reply with another request number, size or sender | dropped; the 30 seconds then end in `TimedOut` |
@@ -264,6 +264,10 @@ accepts `LOCK` and `CANCEL` also during a pending `VERIFY` or `ACTIVATE`: the
 first ends in `Locked` at once, the second asks init for the lock. A late outcome
 of the withdrawn request opens nothing, but a wrong guess still counts. `BUSY`
 remains only during an enrolment or while another lock runs.
+A lock that init starts itself ends the attempt in the service as well, and a
+`VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. An unlock that
+fails after the Key Service got the secret takes the same way, because only the
+lock ends the keys: `ACTIVATE` is answered when that lock is complete.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
 fresh Key Service instance, and a later lock ends that instance too. Until this is
