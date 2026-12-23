@@ -607,9 +607,14 @@ def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
     cases = AUTH_TPM_CASES[:2] if cut else AUTH_TPM_CASES
     if cut and (b"SYSTEM:LOCK:LOCKED" in lines or AUTH_TPM_CASES[2] in lines):
         raise ValueError("The power cut came after the signed-in rest")
-    for line in (b"TPMCRB:READY", *([] if cut else [b"SYSTEM:LOCK:LOCKED"]), *cases):
+    for line in (b"TPMCRB:READY", *cases):
         if lines.count(line) != 1:
             raise ValueError(f"Missing or repeated AUTH_TPM case {line.decode()}")
+    # The LOCK of the test and the one of the power-off, each at its own place.
+    locked, last, stop = b"SYSTEM:LOCK:LOCKED", cases[-1], b"TPMCRB:STOP:WITHHELD"
+    order = [line for line in lines if line in (locked, b"WINDOW:AUTHTPM:LOCK:PASS", last, stop)]
+    if not cut and order != [locked, b"WINDOW:AUTHTPM:LOCK:PASS", last, locked, stop]:
+        raise ValueError("Missing, repeated or out-of-order key erasure or TPM stop")
     if b"TPMCRB:UNAVAILABLE:" in raw:
         raise ValueError("The kernel gave up the TPM")
     if not auth_tpm_rests(raw, cut):
