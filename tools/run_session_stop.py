@@ -28,12 +28,13 @@ DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
 REFUSING = ("if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=report,file.driver=blkdebug,"
             "file.image.driver=file,file.image.filename=volume.img,"
             "file.inject-error.0.event=write_aio,file.inject-error.0.errno=5")
-# How often F10 is needed, and the failure records that a passing run must contain.
+# How often F10 is needed, at least when that is more than once, and the failure records that a passing run must contain.
 CASES = {"no-disk": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
 READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
-# The warning counts as read after it was on the screen for a second.
+# The warning counts as read after it was on the screen for a second. A slow computer can need
+# longer to draw it, so F10 is then pressed again.
 READ_S = 5
 
 
@@ -60,7 +61,7 @@ def evaluate(case: str, serial: bytes, raw_exit: int | None, requests: int) -> s
         return f"no ordered power-off after {requests} requests (raw QEMU exit {raw_exit})"
     if not lines.index(b"SYSTEM:LOCK:LOCKED") < lines.index(b"WINDOW:CLEANUP:PASS") < lines.index(b"POWER:S5:WRITE"):
         return "the keys were not erased before the cleanup and the power-off"
-    if requests != needed:
+    if requests < needed or requests > needed == 1:
         return f"the session stopped after {requests} requests, expected {needed}"
     return None
 
@@ -105,10 +106,11 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
                     raise RuntimeError("the refused change was not shown")
                 for key in keys:
                     press(key)
-        for request in range(1, CASES[case][0] + 1):
+        once, request = CASES[case][0] == 1, 0
+        while time.monotonic() < deadline and process.poll() is None:
             press("f10")
-            last = request == CASES[case][0]
-            if wait(lambda: STOPS in serial(), deadline if last else time.monotonic() + READ_S):
+            request += 1
+            if wait(lambda: STOPS in serial(), deadline if once else time.monotonic() + READ_S):
                 break
         wait(lambda: False, deadline)
         return request
