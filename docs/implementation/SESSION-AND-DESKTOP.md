@@ -240,6 +240,48 @@ That broker is not in the repository. It is no evidence of authentication, and
 there was no accessibility trial, hardware run or user trial.
 
 Not built yet: the list of accounts, first use with a recovery key, recovery of
-a forgotten password, a choice of keyboard layout, a PIN, an on-screen keyboard
-on this page, and Restart and Shut down on the lock page, the list of users and
-the form itself.
+a forgotten password, a choice of keyboard layout and a PIN.
+
+**Restart and Shut down before a sign-in.** The lock page, the list of users and
+the form have both in the corner below, by pointer and by key. The page stays
+where it is, so the desktop is never uncovered for this. An app that does not
+close, for example because it asks about unsaved text, keeps the computer on, and
+the page says that a sign-in shows why, without the name of the app or the
+document. After that sign-in Files is in front. Apps that did close before the
+refusal stay closed, also when somebody other than the owner asked. A new stop, a sign-in and a new
+display each drop an answer of init that was not delivered yet. The
+answer to a stop stays readable for ten seconds before a wait after wrong
+passwords counts on. While the on-screen keyboard is open, and one second after
+it goes away, the two controls do nothing; the pages of the first use do not have
+them yet. The controls stand above the place where
+the desktop has its power button: a press at the moment that the screen locks
+must not stop the computer.
+
+**The password without a physical keyboard.** The keyboard symbol with the name
+of the layout, under the form, opens the board that Search uses, by pointer or by
+key. A press in the field does not open it: the pointer path does not yet say
+whether a press came from a finger. The
+semantics name Shift and the chosen layer, so a reader of them knows whether a character is a
+capital, a digit or a sign. A new display after a failure does not know that a
+letter was pressed last.
+
+- The board offers the 95 characters that a physical US keyboard types and no
+  other, so a password typed here can always be typed there.
+- It types through the same call as the physical keys, into the password field
+  of the compositor only. Nothing is synthesised to an app or to a service.
+- A pressed letter does not light up. The semantics name the keys, never which
+  one was pressed. While the board is open, and after a press on a letter until
+  the person presses beside that letter or points outside the place of the board,
+  the serial log gets no pointer position and no buttons, and no app hears a click
+  or where the pointer is, because that would tell the password. The first event
+  that an app hears again carries no distance. The log still counts input events.
+  Two things remain: the place where the pointer leaves the board can hint at the
+  column of the letter, and a click on that letter still brings the window under
+  it to the front, without a place.
+- The field, the notice and the button stay above the board from 800 by 500. The
+  key Unlock does the same as the button. Any physical key closes the board.
+
+It does not stop somebody who watches the screen. A physical Left or Right key
+does nothing in this field, so the board leaves those two out. Host tests cover
+this; on 23 December 2026 the same throwaway build showed it in QEMU, with a
+password typed, refused and sent again by pointer alone.
