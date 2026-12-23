@@ -358,7 +358,7 @@ impl Installer {
     /// Init is certain that the right to write was never given. Without a consent
     /// to answer, the service has ended.
     pub fn refused(&mut self) {
-        if self.began || self.ended {
+        if self.began || self.ended || self.shutting_down() {
             return;
         }
         let reason = match self.screen {

@@ -1040,6 +1040,12 @@ fn the_end_of_a_copy_offers_only_to_shut_down() {
     silent.tick(99 * SECOND);
     assert!(texts(&silent).join(" ").contains(UI.ins_unclear));
     assert_eq!(controls(&silent), [Control::Shutdown]);
+    act(&mut silent, Control::Shutdown);
+    let last = silent.generation();
+    silent.refused();
+    work(&mut silent, Stage::Write, 1, 9);
+    hear(&mut silent, Message::Complete);
+    assert_eq!(silent.generation(), last);
 }
 
 #[test]
