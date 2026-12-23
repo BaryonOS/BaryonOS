@@ -8,6 +8,9 @@ use capability_core::{
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 use system_journal::ServiceIdentity;
+#[cfg(feature = "native-window-session-apps")]
+#[path = "window_documents.rs"]
+mod documents;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
@@ -377,6 +380,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         MATERIAL => projects::PROBE_ELF,
         #[cfg(feature = "test-window-session-projects")]
         projects::SLOT => projects::ELF,
+        #[cfg(feature = "test-window-session-documents")]
+        n if documents::probe::ROLES.contains(&n) => documents::probe::ELF,
         #[cfg(any(
             not(feature = "test-window-session-projects"),
             feature = "test-window-session-projects-files"
@@ -703,6 +708,8 @@ pub(super) fn manifest(s: &mut State) {
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
     settings::manifest(s);
+    #[cfg(feature = "native-window-session-apps")]
+    documents::manifest(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s, registry_root);
     // The product gate asserts the loader's selected mode, so a fallback to
@@ -1503,6 +1510,8 @@ pub(super) fn poll(s: &mut State) {
     silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "native-window-session-apps")]
+    documents::poll(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::poll(s);
     #[cfg(feature = "test-window-session-projects-end")]
