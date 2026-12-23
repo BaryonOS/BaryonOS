@@ -86,7 +86,11 @@ fn native_slot_frames() {
     assert_eq!(app.url(), "http://a.b");
     assert_eq!(
         app.semantics().status,
-        "This app has no network permission for this address."
+        if cfg!(feature = "locale-nl") {
+            "Deze app heeft geen netwerkrecht voor dit adres."
+        } else {
+            "This app has no network permission for this address."
+        }
     );
     let denied = frame(&app);
     assert_ne!(open, denied);

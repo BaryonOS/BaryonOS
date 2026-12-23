@@ -240,7 +240,11 @@ fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
     let expected = [
         ui.photos_empty,
         ui.photos_opening,
-        "Access to this image was denied.",
+        if cfg!(feature = "locale-nl") {
+            "Toegang tot deze afbeelding is geweigerd."
+        } else {
+            "Access to this image was denied."
+        },
         ui.photos_closed,
         ui.photos_opened,
     ];
