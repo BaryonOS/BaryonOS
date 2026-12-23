@@ -132,7 +132,10 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
 - Numbers are right-aligned and use a decimal comma, texts are left-aligned.
   `~` marks a rounded number, as in the calculator. A number that is too wide
   for the cell loses decimals and gets `~`; if its whole part does not fit, the
-  cell is filled with `#`.
+  cell is filled with `#`, and the line above the grid says why when that cell
+  is selected.
+- A cell that does not show all of its text, typed or a result, ends with a mark
+  of three dots in the last place. No character that can be typed looks like it.
 - An error shows `#ERROR` (`#FOUT` in Dutch). For the selected cell the line
   above the grid gives the reason, after the address of the cell where the
   error arises if that is another cell, and then as much of the formula as fits.

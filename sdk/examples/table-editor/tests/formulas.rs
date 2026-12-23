@@ -61,8 +61,21 @@ fn glyph(byte: u8) -> Glyph {
     canvas.text(0, 0, &[byte], ui_core::Color::new(255, 0, 0), 1);
     core::array::from_fn(|at| bytes[at * 4] != 0)
 }
+/// Three dots on the line: the text goes on outside the cell. Read as an ellipsis.
+const CUT: Glyph = {
+    let mut picture = [false; 42];
+    let mut at = 30;
+    while at < 42 {
+        picture[at] = at % 6 % 2 == 0 && at % 6 < 5;
+        at += 1;
+    }
+    picture
+};
 /// The character with this picture, a letter as its capital.
 fn character(picture: Glyph) -> Option<char> {
+    if picture == CUT {
+        return Some('…');
+    }
     (b' '..=b'~')
         .find(|byte| glyph(*byte) == picture)
         .map(char::from)
@@ -125,6 +138,10 @@ fn number(text: &str) -> (String, Side, bool) {
 }
 fn typed(text: &str) -> (String, Side, bool) {
     (drawn(text), Side::Left, false)
+}
+/// `text` in a cell that has no room for the rest.
+fn cut(text: &str) -> (String, Side, bool) {
+    (drawn(text) + "…", Side::Left, false)
 }
 fn error() -> (String, Side, bool) {
     (drawn(UI.sheets_error()), Side::Left, true)
@@ -369,13 +386,44 @@ fn a_text_result_is_drawn_as_text() {
         "1,\"=IF(1;\"\"\"\";2)\"\n",
         "1,=C9\n",
     ));
-    let cut = typed("Zoë and mor");
+    let cut = cut("Zoë and mo");
     assert_eq!(cell(&editor, 1, 0), cut);
     assert_eq!(cell(&editor, 1, 1), cut);
     assert_eq!(cell(&editor, 2, 1), typed("yes"));
     assert_eq!(cell(&editor, 3, 1), typed(""));
     // An empty cell counts as zero, also outside the table.
     assert_eq!(cell(&editor, 4, 1), number("0"));
+}
+
+#[test]
+fn text_that_does_not_fit_is_marked() {
+    // Nothing that can be typed looks like the mark.
+    assert!((0..=255).all(|byte| glyph(byte) != CUT));
+    let editor = document(concat!(
+        "123456789012,Result\n",
+        "12345678901,=A1\n",
+        "123456789012,\n",
+        "ééééééééééé,\n",
+        "éééééééééééé,\n",
+        "~#~#~#~#~#~#,\n",
+    ));
+    // The header, typed text and results; eleven characters fit.
+    assert_eq!(cell(&editor, 0, 0), cut("1234567890"));
+    assert_eq!(cell(&editor, 1, 0), typed("12345678901"));
+    assert_eq!(cell(&editor, 2, 0), cut("1234567890"));
+    assert_eq!(cell(&editor, 3, 0), typed("ééééééééééé"));
+    assert_eq!(cell(&editor, 4, 0), cut("éééééééééé"));
+    assert_eq!(cell(&editor, 5, 0), cut("~#~#~#~#~#"));
+    assert_eq!(cell(&editor, 1, 1), cut("1234567890"));
+    // A number of the sample is right-aligned.
+    let mut editor = Editor::sample().unwrap();
+    for (text, shown) in [
+        ("12345678.90", "12345678.90"),
+        ("123456789.01", "123456789.…"),
+    ] {
+        editor.set(1, 1, text).unwrap();
+        assert_eq!(cell(&editor, 1, 1), (shown.into(), Side::Right, false));
+    }
 }
 
 #[test]
@@ -506,9 +554,9 @@ fn cells_of_256_bytes_stay_inside_their_place_at_both_scales() {
     ));
     assert_eq!(editor.table().cell(3, 0).unwrap().len(), 256);
     for (row, shown) in [
-        (1, typed(&wide[..CELL])),
+        (1, cut(&wide[..CELL - 1])),
         (2, number("1")),
-        (3, typed(&wide[..CELL])),
+        (3, cut(&wide[..CELL - 1])),
     ] {
         select(&mut editor, row, 0);
         for draft in [false, true] {

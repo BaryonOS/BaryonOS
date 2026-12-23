@@ -29,7 +29,14 @@ const ADVANCE: u32 = 6;
 /// Glyphs in a cell.
 const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
 
-/// Display-only text; longer content is clipped by the cell anyway.
+/// The last place of a cell that does not show all of its text. The font table has
+/// a spare picture here, and [`glyph`] never gives this byte, so no typed
+/// character looks like it.
+const CUT: u8 = 0x7f;
+/// Three dots, two rows high.
+const CUT_PICTURE: [u8; 7] = [0, 0, 0, 0, 0, 21, 21];
+
+/// Display-only text; longer content is cut off.
 #[derive(Clone, Copy)]
 struct Line<const N: usize = 64> {
     bytes: [u8; N],
@@ -56,6 +63,16 @@ impl<const N: usize> Write for Line<N> {
     }
 }
 
+/// `text` in a cell, with the mark if it does not fit.
+fn clip(text: &str) -> Line<FITS> {
+    let mut line = Line::new();
+    let _ = line.write_str(text);
+    if text.chars().nth(FITS).is_some() {
+        line.bytes[FITS - 1] = CUT;
+    }
+    line
+}
+
 /// What a formula cell shows instead of the formula.
 #[derive(Clone, Copy)]
 struct Shown {
@@ -78,7 +95,10 @@ impl Shown {
                 too_wide = !write_number(&mut text, number);
                 Ok(())
             }
-            Ok(Value::Text(result)) => text.write_str(result),
+            Ok(Value::Text(result)) => {
+                text = clip(result);
+                Ok(())
+            }
             Ok(Value::Empty) => Ok(()),
             Err(_) => text.write_str(UI.sheets_error()),
         };
@@ -237,6 +257,7 @@ impl Font {
                 }
             }
         }
+        rows[usize::from(CUT - 0x20)] = CUT_PICTURE;
         Self(rows)
     }
     /// Whether `text` drawn at the origin covers (`x`, `y`) relative to it.
@@ -470,20 +491,15 @@ impl<'a> Frame<'a> {
             BACKGROUND
         };
         let content = table.cell(row, column).unwrap_or("");
-        let prefix = &content.as_bytes()[..content.len().min(FITS)];
-        let mut fallback = [0; FITS];
+        let clipped;
         let result = result(&self.results, (row, column));
         let shown = if let Some(result) = result {
             result.text.as_bytes()
-        } else if prefix.is_ascii() {
-            prefix
+        } else if content.len() <= FITS && content.is_ascii() {
+            content.as_bytes()
         } else {
-            let mut used = 0;
-            for ch in content.chars().take(FITS) {
-                fallback[used] = glyph(ch) as u8;
-                used += 1;
-            }
-            &fallback[..used]
+            clipped = clip(content);
+            clipped.as_bytes()
         };
         // Numbers below the header row are right-aligned, text is left-aligned.
         let number = result.map_or(
