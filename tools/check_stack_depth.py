@@ -71,8 +71,13 @@ def parse(listing: str) -> tuple[dict, dict, dict, int]:
             # The loop below it moves the stack pointer one page at a time.
             frames[current] += int(match[1] or match[2], 16)
             probing = known = True
-        elif LOOP.search(line) and not known:
-            raise ValueError(f"{names[current]}: a stack loop of unknown size; teach PROBE its form")
+        elif LOOP.search(line):
+            if not known:
+                raise ValueError(
+                    f"{names[current]}: a stack loop of unknown size; teach PROBE its form"
+                )
+            # A probe names the size of one loop.
+            known = False
         elif match := FRAME.search(line):
             if probing and int(match[1], 16) == PAGE:
                 probing = False
@@ -146,7 +151,10 @@ def deepest(frames: dict, calls: dict, skip: set) -> tuple[int, list[int], list[
 
 def check(name: str, listing: str) -> tuple[bool, list[str]]:
     """Whether the process stays below the limit, and the lines to print."""
-    names, frames, calls, indirect = parse(listing)
+    try:
+        names, frames, calls, indirect = parse(listing)
+    except ValueError as error:
+        return False, [f"{name}: {error}"]
     if not frames or any(label.startswith(".") for label in names.values()):
         return False, [f"{name}: no function names; the check needs an ELF with symbols"]
     if max(frames.values()) <= 8:

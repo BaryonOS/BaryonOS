@@ -44,6 +44,17 @@ class StackDepthTest(unittest.TestCase):
                 function(0x10, "f", "sub    $0x1000,%rsp", "cmp    %r11,%rsp", "sub    $0x8,%rsp")
             )
 
+    def test_a_second_loop_needs_its_own_probe(self):
+        probe = ("lea    -0x8000(%rsp),%r11", "sub    $0x1000,%rsp", "cmp    %r11,%rsp")
+        self.assertEqual(self.depth(function(0x10, "f", *probe, *probe))[0], 8 + 2 * 0x8000)
+        with self.assertRaisesRegex(ValueError, "a stack loop of unknown size"):
+            self.depth(function(0x10, "f", *probe, "sub    $0x1000,%rsp", "cmp    %rax,%rsp"))
+
+    def test_an_unknown_form_fails_only_its_own_process(self):
+        good, lines = stack.check("app.elf", function(0x10, "f", "sub    %rax,%rsp"))
+        self.assertFalse(good)
+        self.assertIn("app.elf: f: ", lines[0])
+
     def test_pages_without_a_loop_all_count(self):
         found = self.depth(function(0x10, "f", *["sub    $0x1000,%rsp"] * 3))
         self.assertEqual(found[0], 8 + 0x3000)
