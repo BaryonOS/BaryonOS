@@ -237,6 +237,10 @@ class UiTextTests(unittest.TestCase):
             "header_in_use", "not_a_number", "number_too_large", "row_limit", "column_limit", "cell_too_long",
             "text_limit", "last_column", "out_of_memory", "not_allowed")]
         room |= dict.fromkeys(lines, (270, 0, 5))
+        room |= dict.fromkeys(["undo", "redo"], (122, 0, 5))  # In the menu of Sheets.
+        # The first account: notes of one line and the lines about the recovery key.
+        room |= dict.fromkeys(["recovery_making", "recovery_no_u", "accounts_unread"], (488, 0, 5))
+        room |= dict.fromkeys(["recovery_key_why", "recovery_key_once", "recovery_copy_why"], (512, 1, 6))
         english = json.loads((checker.LOCALES / "en.json").read_text(encoding="utf-8"))["messages"]
         self.assertLessEqual(set(" ".join(room).split()), english.keys())
         advances = {name: self.advances(name) for name in ("latin", *set(checker.LETTER_SETS.values()))}
