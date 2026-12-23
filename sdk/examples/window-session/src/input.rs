@@ -218,6 +218,9 @@ impl Queue {
         if self.retired {
             return Ok(());
         }
+        if self.joins_last(event) {
+            return Ok(());
+        }
         if self.length == CAPACITY {
             // Overflow drops ordinary input and coalesces appearance updates.
             let arriving = matches!(event, Event::Appearance { .. }).then_some((event, extra));
@@ -233,6 +236,41 @@ impl Queue {
         });
         self.length += 1;
         Ok(())
+    }
+    /// While an app is busy, a held key does not pile up, or it would go on after the
+    /// release, and pointer moves become one. Never into an event that the app has seen.
+    fn joins_last(&mut self, event: Event) -> bool {
+        let last = (self.head + self.length + CAPACITY - 1) % CAPACITY;
+        let Some(item) = self.items[last].as_mut().filter(|_| self.length != 0) else {
+            return false;
+        };
+        if self.offered == Some(item.sequence) {
+            return false;
+        }
+        match (&mut item.event, event) {
+            (Event::Key(old), Event::Key(new)) => {
+                new.action == ui_core::KeyAction::Repeat && *old == new
+            }
+            (
+                Event::Mouse { input, x, y },
+                Event::Mouse {
+                    input: new,
+                    x: to_x,
+                    y: to_y,
+                },
+            ) if input.changed.bits() | new.changed.bits() == 0 && input.buttons == new.buttons => {
+                (*x, *y) = (to_x, to_y);
+                *input = ui_core::MouseEvent {
+                    dx: input.dx.saturating_add(new.dx),
+                    dy: input.dy.saturating_add(new.dy),
+                    x_overflow: input.x_overflow | new.x_overflow,
+                    y_overflow: input.y_overflow | new.y_overflow,
+                    ..new
+                };
+                true
+            }
+            _ => false,
+        }
     }
     /// Wrong senders cannot advance correlation state or receive a reply.
     pub fn handle(&mut self, sender: u64, bytes: &[u8]) -> Result<[u8; wire::SIZE], Error> {
@@ -563,6 +601,70 @@ mod tests {
             q.push(event).unwrap();
         }
         assert_eq!(events(&q), typed);
+    }
+    #[test]
+    fn a_held_key_and_a_moving_pointer_do_not_pile_up() {
+        let key = |action| {
+            Event::Key(ui_core::KeyboardEvent {
+                key: ui_core::PhysicalKey::Backspace,
+                action,
+                modifiers: ui_core::KeyboardModifiers::default(),
+            })
+        };
+        let (press, repeat) = (
+            key(ui_core::KeyAction::Press),
+            key(ui_core::KeyAction::Repeat),
+        );
+        let mouse = |bits, changed, x| Event::Mouse {
+            input: ui_core::MouseEvent {
+                dx: 1,
+                dy: 0,
+                buttons: ui_core::MouseButtons::checked(bits).unwrap(),
+                changed: ui_core::MouseButtons::checked(changed).unwrap(),
+                x_overflow: false,
+                y_overflow: false,
+            },
+            x,
+            y: 5,
+        };
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push(press).unwrap();
+        for _ in 0..200 {
+            q.push(repeat).unwrap();
+        }
+        assert_eq!(events(&q), [press, repeat]);
+        // The app has seen the repeat: the next one is new.
+        for request in [1, 3] {
+            let offer = q.handle(42, &req(Operation::Peek, request, 0)).unwrap();
+            if request == 1 {
+                q.handle(42, &req(Operation::Ack, 2, word(&offer, 48)))
+                    .unwrap();
+            }
+        }
+        q.push(repeat).unwrap();
+        assert_eq!(events(&q), [repeat, repeat]);
+
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        for x in 0..200 {
+            q.push(mouse(0, 0, x)).unwrap();
+        }
+        // A press and a release keep their own place; the moves between them become one.
+        for event in [
+            mouse(1, 1, 200),
+            mouse(1, 0, 201),
+            mouse(1, 0, 202),
+            mouse(0, 1, 203),
+        ] {
+            q.push(event).unwrap();
+        }
+        let places: std::vec::Vec<_> = events(&q)
+            .iter()
+            .map(|event| match event {
+                Event::Mouse { input, x, .. } => (*x, input.dx),
+                _ => panic!("only the pointer"),
+            })
+            .collect();
+        assert_eq!(places, [(199, 200), (200, 1), (202, 2), (203, 1)]);
     }
     fn events(q: &Queue) -> std::vec::Vec<Event> {
         (0..q.length)
