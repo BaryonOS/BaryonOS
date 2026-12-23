@@ -1,0 +1,2262 @@
+{
+ "format": 1,
+ "locale": "pt",
+ "name": "Português",
+ "messages": {
+  "calc_empty": {
+   "text": "Introduza um cálculo.",
+   "source": "0d7fcb1a",
+   "status": "ai-verified"
+  },
+  "calc_syntax": {
+   "text": "Verifique o cálculo.",
+   "source": "6ac3e139",
+   "status": "ai-verified"
+  },
+  "calc_zero": {
+   "text": "Divisão por zero impossível.",
+   "source": "419684bc",
+   "status": "ai-verified"
+  },
+  "calc_range": {
+   "text": "Fora do intervalo. Até 10 dígitos antes do separador decimal.",
+   "source": "8b3b081a",
+   "status": "ai-verified"
+  },
+  "calc_too_long": {
+   "text": "Máximo de 256 caracteres. A entrada mantém-se.",
+   "source": "aa0a6082",
+   "status": "ai-verified"
+  },
+  "calc_nesting": {
+   "text": "Máximo de 32 níveis. Entrada mantida.",
+   "source": "cf68ea91",
+   "status": "ai-verified"
+  },
+  "calc_invalid": {
+   "text": "Use dígitos, + - * / ( ) e uma vírgula ou um ponto.",
+   "source": "83cb8c3a",
+   "status": "ai-verified"
+  },
+  "calc_limit": {
+   "text": "Máximo de 256 caracteres.",
+   "source": "5c77bc55",
+   "status": "ai-verified"
+  },
+  "calc_lost": {
+   "text": "Ligação de entrada perdida.",
+   "source": "f641f9dd",
+   "status": "ai-verified"
+  },
+  "calc_paste": {
+   "text": "Cole apenas números e + - * / ( ).",
+   "source": "3f89f717",
+   "status": "ai-verified"
+  },
+  "calc_digits": {
+   "text": "Máx. 10 dígitos antes do separador decimal.",
+   "source": "34ab57f5",
+   "status": "ai-verified"
+  },
+  "calc_depth": {
+   "text": "Máximo de 32 níveis aninhados.",
+   "source": "817f7735",
+   "status": "ai-verified"
+  },
+  "calc_character": {
+   "text": "Este carácter não é permitido aqui.",
+   "source": "d798f48a",
+   "status": "ai-verified"
+  },
+  "previous_result": {
+   "text": "Resultado anterior",
+   "source": "965bc324",
+   "status": "ai-verified"
+  },
+  "delete": {
+   "text": "Del",
+   "source": "730ead39",
+   "status": "ai-verified"
+  },
+  "copy_hint": {
+   "text": "Ctrl+C para copiar o resultado",
+   "source": "d81447f7",
+   "status": "ai-verified"
+  },
+  "select_hint": {
+   "text": "Selecionar resultado · Ctrl+R",
+   "source": "944f4126",
+   "status": "ai-verified"
+  },
+  "rounded": {
+   "text": "Arredondado a 9 casas decimais.",
+   "source": "6aa2a1bd",
+   "status": "ai-verified"
+  },
+  "next": {
+   "text": "Para baixo: entrada seguinte ou atual",
+   "source": "a03da9cc",
+   "status": "ai-verified"
+  },
+  "previous": {
+   "text": "Para cima: cálculo anterior",
+   "source": "68bc14a1",
+   "status": "ai-verified"
+  },
+  "undo": {
+   "text": "Anular · Ctrl+Z",
+   "source": "f616ab4d",
+   "status": "ai-verified"
+  },
+  "redo": {
+   "text": "Refazer · Ctrl+Y",
+   "source": "fab8f424",
+   "status": "ai-verified"
+  },
+  "undo_redo": {
+   "text": "Ctrl+Z Anular · Ctrl+Y Refazer",
+   "source": "7c82a33e",
+   "status": "ai-verified"
+  },
+  "clipboard_copied": {
+   "text": "Texto copiado.",
+   "source": "fc86f094",
+   "status": "ai-verified"
+  },
+  "clipboard_empty": {
+   "text": "Área de transferência vazia.",
+   "source": "c295a530",
+   "status": "ai-verified"
+  },
+  "clipboard_selection": {
+   "text": "Selecione texto primeiro.",
+   "source": "c1599008",
+   "status": "ai-verified"
+  },
+  "clipboard_too_long": {
+   "text": "Seleção demasiado grande para a área de transferência.",
+   "source": "179ddc16",
+   "status": "ai-verified"
+  },
+  "clipboard_unavailable": {
+   "text": "Falha ao copiar ou colar. Tente novamente.",
+   "source": "cbba0b61",
+   "status": "ai-verified"
+  },
+  "esc_back": {
+   "text": "Voltar · Esc",
+   "source": "7a7ce942",
+   "status": "ai-verified"
+  },
+  "search_compact": {
+   "text": "Nome/conteúdo",
+   "source": "35b63363",
+   "status": "ai-verified"
+  },
+  "fs_readonly_device": {
+   "text": "Só de leitura neste dispositivo.",
+   "source": "b4be3954",
+   "status": "ai-verified"
+  },
+  "fs_document_opened": {
+   "text": "Documento aberto.",
+   "source": "e47673c4",
+   "status": "ai-verified"
+  },
+  "fs_unsaved_changes": {
+   "text": "Alterações por guardar.",
+   "source": "efa5855f",
+   "status": "ai-verified"
+  },
+  "fs_saving": {
+   "text": "A guardar…",
+   "source": "23e39291",
+   "status": "ai-verified"
+  },
+  "fs_saved_device": {
+   "text": "Guardado neste dispositivo.",
+   "source": "d2fda512",
+   "status": "ai-verified"
+  },
+  "fs_renamed_pending_save": {
+   "text": "Renomeado. Guarde para manter a alteração.",
+   "source": "bdff96c8",
+   "status": "ai-verified"
+  },
+  "fs_restored_revision": {
+   "text": "Conteúdo anterior guardado como nova revisão.",
+   "source": "b08644fe",
+   "status": "ai-verified"
+  },
+  "fs_restore_refresh_failed": {
+   "text": "Restauro guardado, mas o recarregamento falhou. Não edite esta vista antiga.",
+   "source": "c0e60f8f",
+   "status": "ai-verified"
+  },
+  "fs_needs_save": {
+   "text": "Guarde primeiro as alterações ou continue a editar.",
+   "source": "f2a12fc1",
+   "status": "ai-verified"
+  },
+  "fs_preview_unavailable": {
+   "text": "Sem pré-visualização completa do texto. Nada foi restaurado.",
+   "source": "654d18e9",
+   "status": "ai-verified"
+  },
+  "fs_search_names_only": {
+   "text": "Falha na pesquisa de conteúdo. Só foram verificados os nomes.",
+   "source": "5da7c914",
+   "status": "ai-verified"
+  },
+  "fs_cancelled": {
+   "text": "Gravação cancelada. O seu texto fica aberto.",
+   "source": "562aea14",
+   "status": "ai-verified"
+  },
+  "fs_input_lost": {
+   "text": "Entrada perdida. O seu texto fica aberto.",
+   "source": "611dc686",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_too_long": {
+   "text": "Esta seleção ainda não cabe na área de transferência.",
+   "source": "212a3ce3",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_unavailable": {
+   "text": "Cópia ou colagem interrompida. Tente novamente.",
+   "source": "f25cd93e",
+   "status": "ai-verified"
+  },
+  "fs_protected_project": {
+   "text": "A app Ficheiros ainda não pode abrir nem restaurar este projeto.",
+   "source": "c9fb7f26",
+   "status": "ai-verified"
+  },
+  "fs_protected": {
+   "text": "Ficheiros protegidos",
+   "source": "687ed453",
+   "status": "ai-verified"
+  },
+  "fs_protected_title": {
+   "text": "Protegidos",
+   "source": "b0ed2633",
+   "status": "ai-verified"
+  },
+  "fs_protected_unavailable": {
+   "text": "Ficheiros protegidos indisponíveis. Os restantes continuam a funcionar.",
+   "source": "a9382c2f",
+   "status": "ai-verified"
+  },
+  "fs_protected_read_only": {
+   "text": "Este dispositivo ainda não pode guardar ficheiros protegidos. O texto fica aberto.",
+   "source": "d2de7f31",
+   "status": "ai-verified"
+  },
+  "fs_protected_full": {
+   "text": "Sem espaço para um ficheiro protegido. Esvazie os respetivos Eliminados recentemente.",
+   "source": "a7217d81",
+   "status": "ai-verified"
+  },
+  "fs_protected_damaged": {
+   "text": "Este ficheiro protegido está danificado. Não foi aberto.",
+   "source": "4c9e4d4f",
+   "status": "ai-verified"
+  },
+  "fs_name_too_long": {
+   "text": "Este nome é demasiado longo.",
+   "source": "8a4da0ea",
+   "status": "ai-verified"
+  },
+  "fs_invalid_utf8": {
+   "text": "Este ficheiro não é texto UTF-8 válido.",
+   "source": "e227814f",
+   "status": "ai-verified"
+  },
+  "fs_no_free_object": {
+   "text": "Sem espaço para um novo documento.",
+   "source": "a846a5ff",
+   "status": "ai-verified"
+  },
+  "fs_readonly_change_denied": {
+   "text": "Só de leitura. Não são permitidas alterações.",
+   "source": "3e6a51b8",
+   "status": "ai-verified"
+  },
+  "fs_content_too_large": {
+   "text": "O texto não cabe no espaço disponível.",
+   "source": "a3fdfa03",
+   "status": "ai-verified"
+  },
+  "fs_conflict": {
+   "text": "Existe uma nova versão. O seu texto fica aberto.",
+   "source": "34001938",
+   "status": "ai-verified"
+  },
+  "fs_storage_uncertain": {
+   "text": "Gravação incerta. O texto fica aberto.",
+   "source": "afc3860c",
+   "status": "ai-verified"
+  },
+  "fs_storage_closed": {
+   "text": "Ligação ao armazenamento perdida. O texto fica aberto.",
+   "source": "e8bbf188",
+   "status": "ai-verified"
+  },
+  "fs_busy": {
+   "text": "A guardar. O texto fica aberto.",
+   "source": "1a2a5ddd",
+   "status": "ai-verified"
+  },
+  "fs_access_denied": {
+   "text": "Sem permissão para este documento. Nada foi alterado.",
+   "source": "6ac283ba",
+   "status": "ai-verified"
+  },
+  "fs_foreign_device": {
+   "text": "Este disco já contém outros dados. Nada foi alterado.",
+   "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_full": {
+   "text": "Armazenamento cheio. Não guardado. O seu texto fica aberto.",
+   "source": "e8385f5b",
+   "status": "ai-verified"
+  },
+  "fs_quota": {
+   "text": "A sua quota está cheia. Nada foi guardado. O seu texto fica aberto.",
+   "source": "c197df84",
+   "status": "ai-verified"
+  },
+  "fs_io_failed": {
+   "text": "Falha ao ler ou guardar. Nada foi confirmado.",
+   "source": "a62bcc42",
+   "status": "ai-verified"
+  },
+  "fs_failed": {
+   "text": "A ação falhou. O seu texto fica aberto.",
+   "source": "5720b93b",
+   "status": "ai-verified"
+  },
+  "fs_restored_compact": {
+   "text": "Restaurado como nova revisão.",
+   "source": "b4799aac",
+   "status": "ai-verified"
+  },
+  "fs_restore_refresh_failed_compact": {
+   "text": "Restaurado. Reabra antes de editar.",
+   "source": "c48105c9",
+   "status": "ai-verified"
+  },
+  "fs_renamed_pending_save_compact": {
+   "text": "Renomeado. Guarde para manter.",
+   "source": "a4386653",
+   "status": "ai-verified"
+  },
+  "fs_needs_save_compact": {
+   "text": "Guarde primeiro ou continue a editar.",
+   "source": "ac53360e",
+   "status": "ai-verified"
+  },
+  "fs_assignment_failed_compact": {
+   "text": "Não movido. Reabra e organize.",
+   "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_preview_unavailable_compact": {
+   "text": "Sem pré-visualização. Nada restaurado.",
+   "source": "2d76e57d",
+   "status": "ai-verified"
+  },
+  "fs_search_names_only_compact": {
+   "text": "Pesquisa de conteúdo falhou. Repita.",
+   "source": "eace1062",
+   "status": "ai-verified"
+  },
+  "fs_cancelled_compact": {
+   "text": "Gravação parada. O texto fica aberto.",
+   "source": "708657b1",
+   "status": "ai-verified"
+  },
+  "fs_input_lost_compact": {
+   "text": "Entrada perdida. Texto aberto.",
+   "source": "a7f93632",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_too_long_compact": {
+   "text": "Seleção excede a área de transferência.",
+   "source": "c87b811d",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_unavailable_compact": {
+   "text": "Erro na área de transferência. Repita.",
+   "source": "4e8fa90e",
+   "status": "ai-verified"
+  },
+  "fs_protected_project_compact": {
+   "text": "Projeto ainda não suportado.",
+   "source": "9e44ada8",
+   "status": "ai-verified"
+  },
+  "fs_protected_unavailable_compact": {
+   "text": "Ficheiros protegidos indisponíveis.",
+   "source": "b14297d7",
+   "status": "ai-verified"
+  },
+  "fs_protected_read_only_compact": {
+   "text": "Ainda não pode guardar ficheiros protegidos.",
+   "source": "4584a2c1",
+   "status": "ai-verified"
+  },
+  "fs_protected_full_compact": {
+   "text": "Cheio. Esvazie Eliminados recentemente.",
+   "source": "ab4a7355",
+   "status": "ai-verified"
+  },
+  "fs_protected_damaged_compact": {
+   "text": "Danificado. Ficheiro não aberto.",
+   "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_invalid_utf8_compact": {
+   "text": "Não é texto UTF-8 válido.",
+   "source": "3ea70867",
+   "status": "ai-verified"
+  },
+  "fs_no_free_object_compact": {
+   "text": "Sem espaço para novo documento.",
+   "source": "9d31eff6",
+   "status": "ai-verified"
+  },
+  "fs_readonly_change_denied_compact": {
+   "text": "Só de leitura. Não pode alterar.",
+   "source": "6c1dae24",
+   "status": "ai-verified"
+  },
+  "fs_content_too_large_compact": {
+   "text": "O texto não cabe no espaço.",
+   "source": "875a867a",
+   "status": "ai-verified"
+  },
+  "fs_conflict_compact": {
+   "text": "Nova versão. O seu texto fica aberto.",
+   "source": "7fdd1800",
+   "status": "ai-verified"
+  },
+  "fs_storage_closed_compact": {
+   "text": "Armazenamento desligado. Texto aberto.",
+   "source": "64381593",
+   "status": "ai-verified"
+  },
+  "fs_full_compact": {
+   "text": "Armazenamento cheio. Texto não guardado.",
+   "source": "d88914cd",
+   "status": "ai-verified"
+  },
+  "fs_quota_compact": {
+   "text": "Quota atingida. Texto não guardado.",
+   "source": "4b0242f9",
+   "status": "ai-verified"
+  },
+  "fs_io_failed_compact": {
+   "text": "Erro de E/S. Nada confirmado.",
+   "source": "fa4307a5",
+   "status": "ai-verified"
+  },
+  "fs_access_denied_compact": {
+   "text": "Sem permissão. Nada alterado.",
+   "source": "cbd88ef2",
+   "status": "ai-verified"
+  },
+  "fs_foreign_device_compact": {
+   "text": "Disco não vazio. Nada alterado.",
+   "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_failed_compact": {
+   "text": "Falhou. O seu texto fica aberto.",
+   "source": "40b732c9",
+   "status": "ai-verified"
+  },
+  "desktop": {
+   "text": "Ambiente de trabalho",
+   "source": "9bd88f24",
+   "status": "ai-verified"
+  },
+  "windows": {
+   "text": "Janelas",
+   "source": "d598026a",
+   "status": "ai-verified"
+  },
+  "sign_out": {
+   "text": "Terminar sessão",
+   "source": "48f0d3d3",
+   "status": "ai-verified"
+  },
+  "files": {
+   "text": "Ficheiros",
+   "source": "abc7e989",
+   "status": "ai-verified"
+  },
+  "projects": {
+   "text": "Projetos",
+   "source": "04e2a972",
+   "status": "ai-verified"
+  },
+  "menu": {
+   "text": "Menu",
+   "source": "99af6606",
+   "status": "ai-verified"
+  },
+  "search": {
+   "text": "Pesquisar",
+   "source": "49c266ba",
+   "status": "ai-verified"
+  },
+  "documents": {
+   "text": "Documentos",
+   "source": "b4e929d8",
+   "status": "ai-verified"
+  },
+  "new": {
+   "text": "Novo",
+   "source": "18fdd549",
+   "status": "ai-verified"
+  },
+  "new_document": {
+   "text": "Novo documento",
+   "source": "1b268440",
+   "status": "ai-verified"
+  },
+  "editor_back": {
+   "text": "Voltar",
+   "source": "76900f1b",
+   "status": "ai-verified"
+  },
+  "editor_read": {
+   "text": "Ler",
+   "source": "9b9a8d05",
+   "status": "ai-verified"
+  },
+  "editor_write": {
+   "text": "Escrever",
+   "source": "3f00927a",
+   "status": "ai-verified"
+  },
+  "editor_read_f4": {
+   "text": "Ler · F4",
+   "source": "453b537a",
+   "status": "ai-verified"
+  },
+  "editor_write_f4": {
+   "text": "Escrever · F4",
+   "source": "c93439ad",
+   "status": "ai-verified"
+  },
+  "editor_cancel": {
+   "text": "Cancelar",
+   "source": "19766ed6",
+   "status": "ai-verified"
+  },
+  "editor_save": {
+   "text": "Guardar",
+   "source": "1509f561",
+   "status": "ai-verified"
+  },
+  "editor_cancel_save": {
+   "text": "Cancelar gravação",
+   "source": "766fb085",
+   "status": "ai-verified"
+  },
+  "editor_rename": {
+   "text": "Renomear",
+   "source": "3064d79a",
+   "status": "ai-verified"
+  },
+  "editor_organize": {
+   "text": "Organizar",
+   "source": "29cc2fca",
+   "status": "ai-verified"
+  },
+  "editor_history": {
+   "text": "Histórico",
+   "source": "0e769600",
+   "status": "ai-verified"
+  },
+  "editor_rename_hint": {
+   "text": "Renomear · F2",
+   "source": "29eee5bc",
+   "status": "ai-verified"
+  },
+  "editor_history_hint": {
+   "text": "Histórico de versões · Alt+H",
+   "source": "68b46241",
+   "status": "ai-verified"
+  },
+  "editor_actions": {
+   "text": "Ações do documento",
+   "source": "97fa0725",
+   "status": "ai-verified"
+  },
+  "editor_open_actions": {
+   "text": "Abrir ações do documento",
+   "source": "6d00dc1d",
+   "status": "ai-verified"
+  },
+  "editor_document": {
+   "text": "Documento",
+   "source": "d6bd8c0a",
+   "status": "ai-verified"
+  },
+  "editor_name": {
+   "text": "Nome do documento",
+   "source": "380b3582",
+   "status": "ai-verified"
+  },
+  "editor_name_taken": {
+   "text": "Nome em uso. Escolha outro",
+   "source": "11d5ab1a",
+   "status": "ai-verified"
+  },
+  "editor_select_all": {
+   "text": "Selecionar tudo",
+   "source": "1fc9a387",
+   "status": "ai-verified"
+  },
+  "editor_on_device": {
+   "text": "Neste dispositivo",
+   "source": "38b9d88c",
+   "status": "ai-verified"
+  },
+  "editor_read_mode": {
+   "text": "Modo de leitura",
+   "source": "ded8bbe4",
+   "status": "ai-verified"
+  },
+  "editor_edit_mode": {
+   "text": "Ler e editar",
+   "source": "03b53d7b",
+   "status": "ai-verified"
+  },
+  "editor_read_only": {
+   "text": "Só de leitura",
+   "source": "8ac76735",
+   "status": "ai-verified"
+  },
+  "editor_revision": {
+   "text": "Revisão",
+   "source": "2e516d68",
+   "status": "ai-verified"
+  },
+  "editor_discard": {
+   "text": "Rejeitar alterações",
+   "source": "f9bfa3dc",
+   "status": "ai-verified"
+  },
+  "editor_unsaved": {
+   "text": "Alterações por guardar",
+   "source": "a710c2b9",
+   "status": "ai-verified"
+  },
+  "editor_close_app": {
+   "text": "Fechar app",
+   "source": "2e99a1bc",
+   "status": "ai-verified"
+  },
+  "editor_save_or_discard": {
+   "text": "Guarde ou rejeite as alterações.",
+   "source": "74fd68a2",
+   "status": "ai-verified"
+  },
+  "editor_save_or_return": {
+   "text": "Guarde as alterações ou volte atrás.",
+   "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "fs_unreadable_name": {
+   "text": "Nome ilegível",
+   "source": "b46c42ed",
+   "status": "ai-verified"
+  },
+  "fs_item": {
+   "text": "Documento · Neste dispositivo",
+   "source": "28868869",
+   "status": "ai-verified"
+  },
+  "fs_view_versions": {
+   "text": "Ver versões",
+   "source": "f243c308",
+   "status": "ai-verified"
+  },
+  "fs_no_matches": {
+   "text": "Sem resultados",
+   "source": "a43619f3",
+   "status": "ai-verified"
+  },
+  "fs_change_query": {
+   "text": "Altere ou limpe a pesquisa.",
+   "source": "b736990e",
+   "status": "ai-verified"
+  },
+  "fs_change_query_short": {
+   "text": "Altere a pesquisa.",
+   "source": "74973ac5",
+   "status": "ai-verified"
+  },
+  "fs_create_short": {
+   "text": "Crie o seu primeiro documento.",
+   "source": "3ed50b45",
+   "status": "ai-verified"
+  },
+  "fs_recent": {
+   "text": "Eliminados recentemente",
+   "source": "90a0c00f",
+   "status": "ai-verified"
+  },
+  "fs_recent_short": {
+   "text": "Eliminados",
+   "source": "b48ff39c",
+   "status": "ai-verified"
+  },
+  "fs_recent_hint": {
+   "text": "Eliminados recentemente · Alt+R",
+   "source": "089d6020",
+   "status": "ai-verified"
+  },
+  "fs_deleted_empty": {
+   "text": "Sem ficheiros eliminados recentemente.",
+   "source": "676a099d",
+   "status": "ai-verified"
+  },
+  "fs_restore": {
+   "text": "Restaurar",
+   "source": "a76e13b9",
+   "status": "ai-verified"
+  },
+  "fs_purge": {
+   "text": "Eliminar definitivamente",
+   "source": "280b10c8",
+   "status": "ai-verified"
+  },
+  "fs_purge_short": {
+   "text": "Eliminar de vez",
+   "source": "42b4896d",
+   "status": "ai-verified"
+  },
+  "fs_erase": {
+   "text": "Apagar",
+   "source": "511a2da0",
+   "status": "ai-verified"
+  },
+  "fs_delete": {
+   "text": "Eliminar",
+   "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_moved_to_deleted": {
+   "text": "Movido para Eliminados recentemente.",
+   "source": "7538e269",
+   "status": "ai-verified"
+  },
+  "fs_undeleted": {
+   "text": "Restaurado.",
+   "source": "54fb6e45",
+   "status": "ai-verified"
+  },
+  "fs_purge_refresh_failed": {
+   "text": "Eliminado. A atualização falhou.",
+   "source": "e7ae4dd4",
+   "status": "ai-verified"
+  },
+  "fs_purged": {
+   "text": "Eliminado definitivamente.",
+   "source": "4065b223",
+   "status": "ai-verified"
+  },
+  "fs_deleted_help": {
+   "text": "Enter restaura. Shift+Delete apaga após confirmação.",
+   "source": "69609dbf",
+   "status": "ai-verified"
+  },
+  "fs_purge_title": {
+   "text": "Eliminar definitivamente?",
+   "source": "c1b15a37",
+   "status": "ai-verified"
+  },
+  "fs_purge_warning": {
+   "text": "Remove todas as versões. Podem ficar vestígios no disco.",
+   "source": "03e73dc0",
+   "status": "ai-verified"
+  },
+  "fs_refresh": {
+   "text": "Atualizar",
+   "source": "0e916101",
+   "status": "ai-verified"
+  },
+  "fs_previous": {
+   "text": "Ficheiros anteriores",
+   "source": "49d103d4",
+   "status": "ai-verified"
+  },
+  "fs_next": {
+   "text": "Ficheiros seguintes",
+   "source": "1e90d3a7",
+   "status": "ai-verified"
+  },
+  "editor_previous": {
+   "text": "Versão anterior",
+   "source": "21d886b7",
+   "status": "ai-verified"
+  },
+  "editor_earlier": {
+   "text": "Versão mais antiga",
+   "source": "e12fd2a2",
+   "status": "ai-verified"
+  },
+  "editor_content": {
+   "text": "Conteúdo anterior",
+   "source": "d7bb1401",
+   "status": "ai-verified"
+  },
+  "editor_all": {
+   "text": "Todos os documentos",
+   "source": "68a6651b",
+   "status": "ai-verified"
+  },
+  "editor_return": {
+   "text": "Voltar sem alterações",
+   "source": "6cb8ee48",
+   "status": "ai-verified"
+  },
+  "editor_restore": {
+   "text": "Restaurar como nova versão",
+   "source": "0323dd89",
+   "status": "ai-verified"
+  },
+  "editor_apply_name": {
+   "text": "Aplicar nome",
+   "source": "7528a48f",
+   "status": "ai-verified"
+  },
+  "editor_apply": {
+   "text": "Aplicar",
+   "source": "31e392d1",
+   "status": "ai-verified"
+  },
+  "editor_rename_title": {
+   "text": "Dê um nome ao documento",
+   "source": "1760fc08",
+   "status": "ai-verified"
+  },
+  "editor_rename_help": {
+   "text": "O nome é guardado com o texto.",
+   "source": "970690f0",
+   "status": "ai-verified"
+  },
+  "editor_versions": {
+   "text": "Histórico de versões",
+   "source": "a6df11e7",
+   "status": "ai-verified"
+  },
+  "editor_restore_help": {
+   "text": "Restaurar guarda o texto anterior como nova revisão.",
+   "source": "00253f1d",
+   "status": "ai-verified"
+  },
+  "editor_no_preview": {
+   "text": "Pré-visualização completa indisponível. Nada foi restaurado.",
+   "source": "9b783f12",
+   "status": "ai-verified"
+  },
+  "editor_lines": {
+   "text": "Linhas",
+   "source": "3b26a542",
+   "status": "ai-verified"
+  },
+  "editor_of": {
+   "text": "de",
+   "source": "28391d3b",
+   "status": "ai-verified"
+  },
+  "editor_truncated": {
+   "text": "Pré-visualização parcial",
+   "source": "f8be2372",
+   "status": "ai-verified"
+  },
+  "search_files": {
+   "text": "Pesquisar por nome ou conteúdo",
+   "source": "e75ef3d6",
+   "status": "ai-verified"
+  },
+  "search_hint": {
+   "text": "Pesquisar por nome ou conteúdo · Ctrl+F",
+   "source": "c8a35b16",
+   "status": "ai-verified"
+  },
+  "device": {
+   "text": "Este dispositivo",
+   "source": "d052579c",
+   "status": "ai-verified"
+  },
+  "ready": {
+   "text": "Os seus ficheiros neste dispositivo.",
+   "source": "e05ffbf7",
+   "status": "ai-verified"
+  },
+  "empty": {
+   "text": "Ainda sem documentos",
+   "source": "93e0ee61",
+   "status": "ai-verified"
+  },
+  "create_first": {
+   "text": "Crie um documento para começar.",
+   "source": "bc5d2664",
+   "status": "ai-verified"
+  },
+  "load_failed": {
+   "text": "Falha ao carregar os seus ficheiros.",
+   "source": "cfd115ac",
+   "status": "ai-verified"
+  },
+  "loading": {
+   "text": "A carregar os seus ficheiros…",
+   "source": "13d6145b",
+   "status": "ai-verified"
+  },
+  "choose_project": {
+   "text": "Escolha um projeto",
+   "source": "8ba607b1",
+   "status": "ai-verified"
+  },
+  "back_files": {
+   "text": "Voltar a Ficheiros",
+   "source": "a428b8ae",
+   "status": "ai-verified"
+  },
+  "move_project": {
+   "text": "Adicionar a projeto · Ctrl+G",
+   "source": "23ccae7d",
+   "status": "ai-verified"
+  },
+  "project_name": {
+   "text": "Nome do projeto",
+   "source": "25498193",
+   "status": "ai-verified"
+  },
+  "new_project": {
+   "text": "Novo projeto",
+   "source": "a41eb2bf",
+   "status": "ai-verified"
+  },
+  "no_project": {
+   "text": "Sem projeto",
+   "source": "f34c2be0",
+   "status": "ai-verified"
+  },
+  "save_project": {
+   "text": "Guardar no projeto",
+   "source": "fa09ff8c",
+   "status": "ai-verified"
+  },
+  "saved_project": {
+   "text": "Documento guardado no projeto.",
+   "source": "d514d2b2",
+   "status": "ai-verified"
+  },
+  "assignment_failed": {
+   "text": "Projeto guardado. Documento inalterado. Reabra-o antes de tentar novamente.",
+   "source": "639756a9",
+   "status": "ai-verified"
+  },
+  "pick_project": {
+   "text": "Escolha um projeto ou dê nome a um novo.",
+   "source": "4e053d70",
+   "status": "ai-verified"
+  },
+  "organize": {
+   "text": "Organizar ficheiros",
+   "source": "c5a5761c",
+   "status": "ai-verified"
+  },
+  "browse": {
+   "text": "Veja todos os ficheiros, documentos sem projeto ou um projeto.",
+   "source": "82f03d3d",
+   "status": "ai-verified"
+  },
+  "empty_files": {
+   "text": "Ainda sem documentos. Crie um em Ficheiros.",
+   "source": "b585480d",
+   "status": "ai-verified"
+  },
+  "open_files": {
+   "text": "Abra Ficheiros para carregar a sua biblioteca.",
+   "source": "3ce7ec68",
+   "status": "ai-verified"
+  },
+  "search_prompt": {
+   "text": "Pesquisar…",
+   "source": "7336265a",
+   "status": "ai-verified"
+  },
+  "desktop_title": {
+   "text": "Baryon OS · Ambiente de trabalho",
+   "source": "6d9304e3",
+   "status": "ai-verified"
+  },
+  "resume_desktop": {
+   "text": "Continuar onde ficou",
+   "source": "dfbc51e0",
+   "status": "ai-verified"
+  },
+  "vm_guest": {
+   "text": "Convidado · Teste de VM",
+   "source": "4ea85478",
+   "status": "ai-verified"
+  },
+  "device_documents": {
+   "text": "Documentos neste dispositivo",
+   "source": "09b14eaa",
+   "status": "ai-verified"
+  },
+  "library": {
+   "text": "A sua biblioteca",
+   "source": "1ad84286",
+   "status": "ai-verified"
+  },
+  "open_action": {
+   "text": "Abrir",
+   "source": "ed077f3d",
+   "status": "ai-verified"
+  },
+  "storage_error": {
+   "text": "Erro de armazenamento",
+   "source": "a1645367",
+   "status": "ai-verified"
+  },
+  "no_space": {
+   "text": "Sem espaço",
+   "source": "3f5f3b0e",
+   "status": "ai-verified"
+  },
+  "failed": {
+   "text": "Falhou.",
+   "source": "794548f2",
+   "status": "ai-verified"
+  },
+  "no_matching_documents": {
+   "text": "Sem documentos para esta pesquisa.",
+   "source": "1b6c5ce1",
+   "status": "ai-verified"
+  },
+  "empty_short": {
+   "text": "Vazio",
+   "source": "c6c094bc",
+   "status": "ai-verified"
+  },
+  "open_app": {
+   "text": "Abrir app",
+   "source": "e51c6b48",
+   "status": "ai-verified"
+  },
+  "document_ready": {
+   "text": "Documento pronto",
+   "source": "9fbbc58e",
+   "status": "ai-verified"
+  },
+  "no_app_found": {
+   "text": "Nenhuma app encontrada",
+   "source": "543446ee",
+   "status": "ai-verified"
+  },
+  "short_weekdays": {
+   "text": "seg ter qua qui sex sáb dom",
+   "source": "b83cdf69",
+   "status": "ai-verified"
+  },
+  "short_months": {
+   "text": "jan fev mar abr mai jun jul ago set out nov dez",
+   "source": "4864b416",
+   "status": "ai-verified"
+  },
+  "minimized": {
+   "text": "Minimizada",
+   "source": "9960a4ce",
+   "status": "ai-verified"
+  },
+  "not_installed": {
+   "text": "Esta app não está nesta imagem.",
+   "source": "87b02e8d",
+   "status": "ai-verified"
+  },
+  "not_responding": {
+   "text": "A janela não responde",
+   "source": "3278cbc5",
+   "status": "ai-verified"
+  },
+  "window_unavailable": {
+   "text": "Janela indisponível",
+   "source": "83fc6616",
+   "status": "ai-verified"
+  },
+  "switch_unavailable": {
+   "text": "Indisponível",
+   "source": "ca184496",
+   "status": "ai-verified"
+  },
+  "switch_selected": {
+   "text": "Selecionada",
+   "source": "57fd7a0c",
+   "status": "ai-verified"
+  },
+  "switch_open": {
+   "text": "Janela aberta",
+   "source": "14fc93d0",
+   "status": "ai-verified"
+  },
+  "switch_hint": {
+   "text": "Tab para selecionar · Solte Alt ou prima Enter · Esc para cancelar",
+   "source": "e1be1f04",
+   "status": "ai-verified"
+  },
+  "windows_hint": {
+   "text": "Tab para selecionar · Enter para abrir · Esc para cancelar",
+   "source": "633715cd",
+   "status": "ai-verified"
+  },
+  "no_windows": {
+   "text": "Sem janelas abertas.",
+   "source": "69c36b9c",
+   "status": "ai-verified"
+  },
+  "dismiss_notice": {
+   "text": "Dispensar",
+   "source": "48845bff",
+   "status": "ai-verified"
+  },
+  "no_notifications": {
+   "text": "Sem notificações",
+   "source": "cbce2040",
+   "status": "ai-verified"
+  },
+  "notice_hint": {
+   "text": "Tab para selecionar · Delete para dispensar · Esc para fechar",
+   "source": "d00a72a7",
+   "status": "ai-verified"
+  },
+  "minimize_window": {
+   "text": "Minimizar",
+   "source": "d72e311c",
+   "status": "ai-verified"
+  },
+  "arrange_windows": {
+   "text": "Organizar janelas",
+   "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "show_windows": {
+   "text": "Ver todas as janelas",
+   "source": "b21204a4",
+   "status": "ai-verified"
+  },
+  "focus_window": {
+   "text": "Focar esta janela",
+   "source": "7b31e9bd",
+   "status": "ai-verified"
+  },
+  "close_window": {
+   "text": "Fechar · Alt+F4",
+   "source": "ad20cd6b",
+   "status": "ai-verified"
+  },
+  "move_window": {
+   "text": "Mover · Alt+F7",
+   "source": "70edf120",
+   "status": "ai-verified"
+  },
+  "resume_work": {
+   "text": "JANELAS ABERTAS",
+   "source": "3bb2bc5a",
+   "status": "ai-verified"
+  },
+  "find_window": {
+   "text": "Pesquisar janelas abertas",
+   "source": "4b8b95fb",
+   "status": "ai-verified"
+  },
+  "no_matching_window": {
+   "text": "Sem janelas correspondentes",
+   "source": "5b344083",
+   "status": "ai-verified"
+  },
+  "enter_key": {
+   "text": "Enter",
+   "source": "dc8659db",
+   "status": "ai-verified"
+  },
+  "choose_window": {
+   "text": "Setas para selecionar · Enter para abrir",
+   "source": "7bd031b9",
+   "status": "ai-verified"
+  },
+  "internet_unverified": {
+   "text": "O acesso à internet não foi verificado.",
+   "source": "9c18d887",
+   "status": "ai-verified"
+  },
+  "closed": {
+   "text": "Esta app está fechada.",
+   "source": "edea68ef",
+   "status": "ai-verified"
+  },
+  "theme_changed": {
+   "text": "Aspeto alterado para esta sessão.",
+   "source": "0a9c0c7d",
+   "status": "ai-verified"
+  },
+  "rights_error": {
+   "text": "De momento, não é possível obter as permissões.",
+   "source": "ec2b2e30",
+   "status": "ai-verified"
+  },
+  "recovery_error": {
+   "text": "Definições de recuperação indisponíveis de momento.",
+   "source": "b524a5a0",
+   "status": "ai-verified"
+  },
+  "lock_welcome": {
+   "text": "Bem-vindo",
+   "source": "0e2226b5",
+   "status": "ai-verified"
+  },
+  "clock_utc": {
+   "text": "Hora do sistema · UTC",
+   "source": "4dae7b3f",
+   "status": "ai-verified"
+  },
+  "clock_missing": {
+   "text": "Data e hora ainda não disponíveis",
+   "source": "19e68387",
+   "status": "ai-verified"
+  },
+  "locked": {
+   "text": "Bloqueado",
+   "source": "a424e33d",
+   "status": "ai-verified"
+  },
+  "long_weekdays": {
+   "text": "segunda-feira terça-feira quarta-feira quinta-feira sexta-feira sábado domingo",
+   "source": "a951045c",
+   "status": "ai-verified"
+  },
+  "long_months": {
+   "text": "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro",
+   "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "select_user": {
+   "text": "Quem vai iniciar sessão?",
+   "source": "a515b637",
+   "status": "ai-verified"
+  },
+  "sign_in": {
+   "text": "Iniciar sessão",
+   "source": "bfd402b2",
+   "status": "ai-verified"
+  },
+  "session": {
+   "text": "Sessão",
+   "source": "6959b415",
+   "status": "ai-verified"
+  },
+  "pick_local_profile": {
+   "text": "Escolha um perfil neste dispositivo.",
+   "source": "696d24b4",
+   "status": "ai-verified"
+  },
+  "guest_no_keys": {
+   "text": "Convidado público de VM · sem chaves pessoais",
+   "source": "23a5584e",
+   "status": "ai-verified"
+  },
+  "local_profile": {
+   "text": "Perfil local neste dispositivo",
+   "source": "221311ae",
+   "status": "ai-verified"
+  },
+  "no_account_service": {
+   "text": "Ainda sem serviço de contas. Não introduza uma palavra-passe.",
+   "source": "abda1fbc",
+   "status": "ai-verified"
+  },
+  "public_session": {
+   "text": "Sessão de teste pública de VM",
+   "source": "0d7836bd",
+   "status": "ai-verified"
+  },
+  "guest_entry": {
+   "text": "Convidado de VM · sessão de teste pública",
+   "source": "227f33c9",
+   "status": "ai-verified"
+  },
+  "no_linked_user": {
+   "text": "Utilizador local · ainda por associar",
+   "source": "88837962",
+   "status": "ai-verified"
+  },
+  "new_profile": {
+   "text": "Novo perfil",
+   "source": "fcf4f3f4",
+   "status": "ai-verified"
+  },
+  "back_to_lock": {
+   "text": "Voltar ao ecrã de bloqueio",
+   "source": "58ea0b11",
+   "status": "ai-verified"
+  },
+  "open_guest": {
+   "text": "Abrir sessão de teste",
+   "source": "253e1dc2",
+   "status": "ai-verified"
+  },
+  "password": {
+   "text": "Palavra-passe",
+   "source": "e7cf3ef4",
+   "status": "ai-verified"
+  },
+  "fingerprint_missing": {
+   "text": "Impressão digital · sem sensor disponível",
+   "source": "88e02894",
+   "status": "ai-verified"
+  },
+  "fido_missing": {
+   "text": "Chave FIDO2 · serviço indisponível",
+   "source": "9da2b82d",
+   "status": "ai-verified"
+  },
+  "sign_in_unavailable": {
+   "text": "Início de sessão indisponível de momento.",
+   "source": "d52a6813",
+   "status": "ai-verified"
+  },
+  "checking": {
+   "text": "A verificar…",
+   "source": "ec963ffc",
+   "status": "ai-verified"
+  },
+  "wrong_password": {
+   "text": "Palavra-passe incorreta",
+   "source": "14b55f3d",
+   "status": "ai-verified"
+  },
+  "sign_in_timeout": {
+   "text": "Demorou demasiado. Tente novamente.",
+   "source": "36bb331f",
+   "status": "ai-verified"
+  },
+  "enter_password": {
+   "text": "Introduza a palavra-passe.",
+   "source": "f0d4a579",
+   "status": "ai-verified"
+  },
+  "method_unavailable": {
+   "text": "Indisponível. A sua sessão continua bloqueada.",
+   "source": "a60664e1",
+   "status": "ai-verified"
+  },
+  "retry_prefix": {
+   "text": "Demasiadas tentativas. Tente daqui a ",
+   "source": "021db289",
+   "status": "ai-verified"
+  },
+  "retry_suffix": {
+   "text": " s.",
+   "source": "5ec0e2ef",
+   "status": "ai-verified"
+  },
+  "device_storage": {
+   "text": "Armazenamento: neste dispositivo",
+   "source": "2a50db42",
+   "status": "ai-verified"
+  },
+  "language_input": {
+   "text": "Idioma: Português · teclado e rato",
+   "source": "d21fd426",
+   "status": "ai-verified"
+  },
+  "setup_language": {
+   "text": "Idioma e métodos de introdução",
+   "source": "c1c53072",
+   "status": "ai-verified"
+  },
+  "profile_name": {
+   "text": "Nome do perfil",
+   "source": "d3663280",
+   "status": "ai-verified"
+  },
+  "setup_storage": {
+   "text": "Armazenamento",
+   "source": "a69c4dec",
+   "status": "ai-verified"
+  },
+  "summary": {
+   "text": "Resumo",
+   "source": "8e76a94a",
+   "status": "ai-verified"
+  },
+  "create_here": {
+   "text": "Crie um perfil local neste dispositivo.",
+   "source": "0a465e95",
+   "status": "ai-verified"
+  },
+  "single_language": {
+   "text": "O idioma e os métodos de introdução são fixos nesta compilação.",
+   "source": "effa35a8",
+   "status": "ai-verified"
+  },
+  "name_prompt": {
+   "text": "Escolha um nome para este perfil.",
+   "source": "8b4c62a8",
+   "status": "ai-verified"
+  },
+  "choose_password": {
+   "text": "Escolha uma palavra-passe e confirme-a.",
+   "source": "d94ffe63",
+   "status": "ai-verified"
+  },
+  "no_vendor": {
+   "text": "Não requer conta do fornecedor.",
+   "source": "930ec51f",
+   "status": "ai-verified"
+  },
+  "verify_choices": {
+   "text": "Verifique as escolhas e crie o perfil.",
+   "source": "64c39600",
+   "status": "ai-verified"
+  },
+  "enter_profile_name": {
+   "text": "Introduza um nome de perfil.",
+   "source": "0147df87",
+   "status": "ai-verified"
+  },
+  "set_password": {
+   "text": "Introduza uma palavra-passe.",
+   "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_mismatch": {
+   "text": "As palavras-passe não coincidem",
+   "source": "b6eb82cd",
+   "status": "ai-verified"
+  },
+  "profile_prefix": {
+   "text": "Nome do perfil: ",
+   "source": "dcf8411a",
+   "status": "ai-verified"
+  },
+  "profile_created": {
+   "text": "Perfil criado. Inicie sessão.",
+   "source": "a68678f0",
+   "status": "ai-verified"
+  },
+  "setup_unavailable": {
+   "text": "A criação de perfis não está disponível nesta compilação.",
+   "source": "7bf68e78",
+   "status": "ai-verified"
+  },
+  "setup_failed": {
+   "text": "Não foi possível criar o perfil.",
+   "source": "375ca828",
+   "status": "ai-verified"
+  },
+  "setup_next": {
+   "text": "Seguinte",
+   "source": "1ff57a29",
+   "status": "ai-verified"
+  },
+  "confirm_password": {
+   "text": "Confirmar palavra-passe",
+   "source": "5ac265f3",
+   "status": "ai-verified"
+  },
+  "create_profile": {
+   "text": "Criar perfil",
+   "source": "61d30d99",
+   "status": "ai-verified"
+  },
+  "permission_example": {
+   "text": "Pedido de exemplo. Não será concedido nenhum acesso.",
+   "source": "b9fb3f95",
+   "status": "ai-verified"
+  },
+  "broker_missing": {
+   "text": "Conceder acesso · serviço indisponível",
+   "source": "590b58bc",
+   "status": "ai-verified"
+  },
+  "animations_off": {
+   "text": "Esta vista não tem animações.",
+   "source": "7e9e0d19",
+   "status": "ai-verified"
+  },
+  "service_missing": {
+   "text": "O serviço do sistema está indisponível.",
+   "source": "e0d7ef7d",
+   "status": "ai-verified"
+  },
+  "settings_defaulted": {
+   "text": "Sem definições guardadas. Estão em uso as predefinições.",
+   "source": "238ec84b",
+   "status": "ai-verified"
+  },
+  "reset_settings": {
+   "text": "Repor predefinições",
+   "source": "602f8e63",
+   "status": "ai-verified"
+  },
+  "undo_reset": {
+   "text": "Anular reposição",
+   "source": "c4961cf5",
+   "status": "ai-verified"
+  },
+  "settings_already_default": {
+   "text": "Predefinições já em uso.",
+   "source": "066830b2",
+   "status": "ai-verified"
+  },
+  "settings_reset": {
+   "text": "Predefinições repostas.",
+   "source": "3f680033",
+   "status": "ai-verified"
+  },
+  "settings_restored": {
+   "text": "Definições anteriores restauradas.",
+   "source": "23c8accf",
+   "status": "ai-verified"
+  },
+  "settings_not_saved": {
+   "text": "Não foi possível guardar a definição.",
+   "source": "9202743e",
+   "status": "ai-verified"
+  },
+  "welcome": {
+   "text": "Bem-vindo ao Baryon OS",
+   "source": "75205b82",
+   "status": "ai-verified"
+  },
+  "product": {
+   "text": "Baryon OS",
+   "source": "231248e6",
+   "status": "ai-verified"
+  },
+  "settings": {
+   "text": "Definições",
+   "source": "74a883a0",
+   "status": "ai-verified"
+  },
+  "orbit": {
+   "text": "Orbit, dock",
+   "source": "5a3b8210",
+   "status": "ai-verified"
+  },
+  "haven": {
+   "text": "Haven",
+   "source": "a7a60ab4",
+   "status": "ai-verified"
+  },
+  "calculator": {
+   "text": "Calculadora",
+   "source": "668b8045",
+   "status": "ai-verified"
+  },
+  "photos": {
+   "text": "Fotos",
+   "source": "5e3147ab",
+   "status": "ai-verified"
+  },
+  "sheets": {
+   "text": "Folhas de cálculo",
+   "source": "fdae6602",
+   "status": "ai-verified"
+  },
+  "diagnostics": {
+   "text": "Diagnóstico",
+   "source": "268f14bb",
+   "status": "ai-verified"
+  },
+  "tools": {
+   "text": "Ferramentas",
+   "source": "ea93d6a2",
+   "status": "ai-verified"
+  },
+  "downloads": {
+   "text": "Transferências",
+   "source": "d5fdc1af",
+   "status": "ai-verified"
+  },
+  "move_hint": {
+   "text": "Mover · Setas 16 px · Shift+setas 1 px · Enter para manter · Esc para cancelar",
+   "source": "fee82110",
+   "status": "ai-verified"
+  },
+  "move_hint_short": {
+   "text": "Mover · Enter para manter · Esc para cancelar",
+   "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "quantum_run": {
+   "text": "Executar simulação quântica local",
+   "source": "33cd31bf",
+   "status": "ai-verified"
+  },
+  "quantum_running": {
+   "text": "Simulação quântica iniciada",
+   "source": "83cecb02",
+   "status": "ai-verified"
+  },
+  "quantum_busy": {
+   "text": "Simulação quântica já em execução",
+   "source": "e9ce97c4",
+   "status": "ai-verified"
+  },
+  "quantum_result": {
+   "text": "Simulação",
+   "source": "45314e97",
+   "status": "ai-verified"
+  },
+  "quantum_failed": {
+   "text": "Simulação indisponível",
+   "source": "fa67388a",
+   "status": "ai-verified"
+  },
+  "launcher_hint": {
+   "text": "Escolha uma app ou escreva para pesquisar.",
+   "source": "06e68b4b",
+   "status": "ai-verified"
+  },
+  "search_empty": {
+   "text": "Sem resultados. Experimente outro nome.",
+   "source": "85053df3",
+   "status": "ai-verified"
+  },
+  "cover_screen": {
+   "text": "Ocultar ecrã",
+   "source": "0f033ab7",
+   "status": "ai-verified"
+  },
+  "cover_preview": {
+   "text": "Ocultar ecrã · Pré-visualização em VM",
+   "source": "e4a25ef5",
+   "status": "ai-verified"
+  },
+  "back_desktop": {
+   "text": "Voltar ao Ambiente de trabalho",
+   "source": "1ed51374",
+   "status": "ai-verified"
+  },
+  "open_desktop": {
+   "text": "A abrir o Ambiente de trabalho",
+   "source": "26958abc",
+   "status": "ai-verified"
+  },
+  "desktop_ready": {
+   "text": "O seu ambiente de trabalho local vai aparecer.",
+   "source": "e11a19da",
+   "status": "ai-verified"
+  },
+  "search_detail": {
+   "text": "Apps, definições e ações",
+   "source": "5d7d852c",
+   "status": "ai-verified"
+  },
+  "search_apps": {
+   "text": "Pesquisar apps, definições ou ações",
+   "source": "e8df0b03",
+   "status": "ai-verified"
+  },
+  "open_documents": {
+   "text": "Abrir documentos",
+   "source": "eadd61ba",
+   "status": "ai-verified"
+  },
+  "files_access": {
+   "text": "Acesso a ficheiros",
+   "source": "4f503dc5",
+   "status": "ai-verified"
+  },
+  "app_files": {
+   "text": "App · Ficheiros",
+   "source": "014484dc",
+   "status": "ai-verified"
+  },
+  "selected_file": {
+   "text": "Ficheiros · Documento selecionado",
+   "source": "3c68c967",
+   "status": "ai-verified"
+  },
+  "read_action": {
+   "text": "Ler · Este dispositivo",
+   "source": "2386c6fe",
+   "status": "ai-verified"
+  },
+  "once": {
+   "text": "Só esta ação · Revogável",
+   "source": "0b939c85",
+   "status": "ai-verified"
+  },
+  "network_unavailable": {
+   "text": "Rede indisponível",
+   "source": "5ad358de",
+   "status": "ai-verified"
+  },
+  "network_down": {
+   "text": "Sem rede",
+   "source": "a5b3016a",
+   "status": "ai-verified"
+  },
+  "network_wait": {
+   "text": "A obter um endereço",
+   "source": "8a1c2cef",
+   "status": "ai-verified"
+  },
+  "network_up": {
+   "text": "Rede ligada",
+   "source": "579d3f46",
+   "status": "ai-verified"
+  },
+  "notifications": {
+   "text": "Notificações · Alt+N",
+   "source": "048f0339",
+   "status": "ai-verified"
+  },
+  "clipboard_cleared": {
+   "text": "Área de transferência limpa",
+   "source": "23ad8291",
+   "status": "ai-verified"
+  },
+  "clipboard_copy": {
+   "text": "Texto copiado",
+   "source": "d87c6a16",
+   "status": "ai-verified"
+  },
+  "paste_offered": {
+   "text": "Colagem proposta",
+   "source": "136de965",
+   "status": "ai-verified"
+  },
+  "no_copy": {
+   "text": "Sem texto copiado",
+   "source": "b1171355",
+   "status": "ai-verified"
+  },
+  "clipboard_cancelled": {
+   "text": "Ação da área de transferência expirada",
+   "source": "044da89a",
+   "status": "ai-verified"
+  },
+  "switch_window": {
+   "text": "MUDAR DE JANELA",
+   "source": "7ebda006",
+   "status": "ai-verified"
+  },
+  "system_notifications": {
+   "text": "Notificações do sistema",
+   "source": "7a9c359c",
+   "status": "ai-verified"
+  },
+  "clipboard_title": {
+   "text": "Área de transferência · Este dispositivo",
+   "source": "a89fe553",
+   "status": "ai-verified"
+  },
+  "system": {
+   "text": "Sistema",
+   "source": "6725e7bb",
+   "status": "ai-verified"
+  },
+  "settings_device": {
+   "text": "Dispositivo",
+   "source": "6ba0bdec",
+   "status": "ai-verified"
+  },
+  "settings_connections": {
+   "text": "Ligações e dados",
+   "source": "84a67c00",
+   "status": "ai-verified"
+  },
+  "settings_workspace": {
+   "text": "Espaço de trabalho",
+   "source": "87bb59ba",
+   "status": "ai-verified"
+  },
+  "settings_maintenance": {
+   "text": "Manutenção",
+   "source": "17ccfa5b",
+   "status": "ai-verified"
+  },
+  "devices": {
+   "text": "Dispositivos",
+   "source": "4ba5121d",
+   "status": "ai-verified"
+  },
+  "internet": {
+   "text": "Rede e internet",
+   "source": "fc9fde7d",
+   "status": "ai-verified"
+  },
+  "display": {
+   "text": "Ecrã",
+   "source": "34e108c0",
+   "status": "ai-verified"
+  },
+  "users": {
+   "text": "Utilizadores",
+   "source": "6b0cc904",
+   "status": "ai-verified"
+  },
+  "storage": {
+   "text": "Armazenamento e NAS",
+   "source": "3ccca546",
+   "status": "ai-verified"
+  },
+  "time_language": {
+   "text": "Hora e idioma",
+   "source": "263180e3",
+   "status": "ai-verified"
+  },
+  "accessibility": {
+   "text": "Acessibilidade",
+   "source": "d3368cbf",
+   "status": "ai-verified"
+  },
+  "privacy": {
+   "text": "Privacidade e segurança",
+   "source": "c4443d04",
+   "status": "ai-verified"
+  },
+  "find_settings": {
+   "text": "Pesquisar definições",
+   "source": "255b076d",
+   "status": "ai-verified"
+  },
+  "about": {
+   "text": "Acerca do Baryon OS",
+   "source": "4195dcee",
+   "status": "ai-verified"
+  },
+  "about_alias": {
+   "text": "Acerca do BaryonOS",
+   "source": "8257ef48",
+   "status": "ai-verified"
+  },
+  "dark": {
+   "text": "Definições · Escuro",
+   "source": "74795198",
+   "status": "ai-verified"
+  },
+  "light": {
+   "text": "Definições · Claro",
+   "source": "a3530f13",
+   "status": "ai-verified"
+  },
+  "contrast": {
+   "text": "Definições · Alto contraste",
+   "source": "6d012bb4",
+   "status": "ai-verified"
+  },
+  "reduce_on": {
+   "text": "Reduzir movimento · Ligado",
+   "source": "906e5a68",
+   "status": "ai-verified"
+  },
+  "reduce": {
+   "text": "Reduzir movimento · Desligado",
+   "source": "31bd6aee",
+   "status": "ai-verified"
+  },
+  "pointer_standard": {
+   "text": "Tamanho do ponteiro · Padrão",
+   "source": "a3ffec7f",
+   "status": "ai-verified"
+  },
+  "pointer_large": {
+   "text": "Tamanho do ponteiro · Grande",
+   "source": "893487cd",
+   "status": "ai-verified"
+  },
+  "pointer_extra_large": {
+   "text": "Tamanho do ponteiro · Muito grande",
+   "source": "e7e1de4c",
+   "status": "ai-verified"
+  },
+  "keep_pointer_on": {
+   "text": "Manter ponteiro visível · Ligado",
+   "source": "712b720b",
+   "status": "ai-verified"
+  },
+  "keep_pointer": {
+   "text": "Manter ponteiro visível · Desligado",
+   "source": "95bea7df",
+   "status": "ai-verified"
+  },
+  "primary_left": {
+   "text": "Botão principal do rato · Esquerdo",
+   "source": "8abf8376",
+   "status": "ai-verified"
+  },
+  "primary_right": {
+   "text": "Botão principal do rato · Direito",
+   "source": "8fe90e25",
+   "status": "ai-verified"
+  },
+  "blank_never": {
+   "text": "Desligar ecrã · Nunca",
+   "source": "c32ef2fe",
+   "status": "ai-verified"
+  },
+  "blank_1": {
+   "text": "Desligar ecrã · Após 1 minuto",
+   "source": "b8876d32",
+   "status": "ai-verified"
+  },
+  "blank_5": {
+   "text": "Desligar ecrã · Após 5 minutos",
+   "source": "0fe11b73",
+   "status": "ai-verified"
+  },
+  "blank_15": {
+   "text": "Desligar ecrã · Após 15 minutos",
+   "source": "b74cd493",
+   "status": "ai-verified"
+  },
+  "blank_60": {
+   "text": "Desligar ecrã · Após 60 minutos",
+   "source": "9dd6a50a",
+   "status": "ai-verified"
+  },
+  "lock_1": {
+   "text": "Bloqueio automático · Após 1 minuto",
+   "source": "26dd3d5c",
+   "status": "ai-verified"
+  },
+  "lock_5": {
+   "text": "Bloqueio automático · Após 5 minutos",
+   "source": "08b55873",
+   "status": "ai-verified"
+  },
+  "lock_15": {
+   "text": "Bloqueio automático · Após 15 minutos",
+   "source": "82036a42",
+   "status": "ai-verified"
+  },
+  "lock_60": {
+   "text": "Bloqueio automático · Após 60 minutos",
+   "source": "374969e6",
+   "status": "ai-verified"
+  },
+  "pointer_changed": {
+   "text": "Definição do ponteiro alterada.",
+   "source": "732e2e95",
+   "status": "ai-verified"
+  },
+  "permissions": {
+   "text": "Ver permissões",
+   "source": "92f9bdbd",
+   "status": "ai-verified"
+  },
+  "recovery": {
+   "text": "Definições de recuperação",
+   "source": "ce275bcf",
+   "status": "ai-verified"
+  },
+  "lock": {
+   "text": "Bloquear ecrã",
+   "source": "f59d9abe",
+   "status": "ai-verified"
+  },
+  "switch_user": {
+   "text": "Mudar de utilizador",
+   "source": "4f899129",
+   "status": "ai-verified"
+  },
+  "unavailable": {
+   "text": "App indisponível",
+   "source": "cdcdd07a",
+   "status": "ai-verified"
+  },
+  "shutdown": {
+   "text": "Encerrar",
+   "source": "a4193461",
+   "status": "ai-verified"
+  },
+  "restart": {
+   "text": "Reiniciar",
+   "source": "6b983a81",
+   "status": "ai-verified"
+  },
+  "storage_not_ready": {
+   "text": "Armazenamento não pronto. Esc para voltar.",
+   "source": "5db85f31",
+   "status": "ai-verified"
+  },
+  "app_stop_timeout": {
+   "text": "A app não fechou. Esc para voltar.",
+   "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "close": {
+   "text": "Fechar",
+   "source": "7d9eb7ac",
+   "status": "ai-verified"
+  },
+  "choose_category": {
+   "text": "Escolha uma categoria ou altere a pesquisa.",
+   "source": "5b8d0bf6",
+   "status": "ai-verified"
+  },
+  "session_controls": {
+   "text": "Controlos desta sessão.",
+   "source": "c13d056a",
+   "status": "ai-verified"
+  },
+  "display_scope": {
+   "text": "Modo claro e alto contraste aplicam-se ao ambiente de trabalho e às apps suportadas.",
+   "source": "f8ccf93b",
+   "status": "ai-verified"
+  },
+  "apps_scope": {
+   "text": "Apps incluídas nesta imagem de arranque.",
+   "source": "8a88b375",
+   "status": "ai-verified"
+  },
+  "profile_scope": {
+   "text": "Só o serviço de contas pode abrir perfis.",
+   "source": "be881c81",
+   "status": "ai-verified"
+  },
+  "storage_scope": {
+   "text": "Abra os seus documentos em Ficheiros.",
+   "source": "51a3c778",
+   "status": "ai-verified"
+  },
+  "input_scope": {
+   "text": "Português · Teclado e rato",
+   "source": "27da79e9",
+   "status": "ai-verified"
+  },
+  "temporary": {
+   "text": "Estas escolhas perdem-se após reiniciar.",
+   "source": "268b5aaa",
+   "status": "ai-verified"
+  },
+  "saved": {
+   "text": "Estas escolhas mantêm-se após reiniciar.",
+   "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "no_access": {
+   "text": "Informação de acesso indisponível.",
+   "source": "70028601",
+   "status": "ai-verified"
+  },
+  "identity": {
+   "text": "Baryon OS · Orbital v2 · Rust nativo",
+   "source": "431239f4",
+   "status": "ai-verified"
+  },
+  "no_settings": {
+   "text": "Estas definições estão indisponíveis.",
+   "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "unsaved": {
+   "text": "Não se mantém após reiniciar.",
+   "source": "341361fd",
+   "status": "ai-verified"
+  },
+  "no_results": {
+   "text": "Nenhuma definição encontrada.",
+   "source": "6e42a971",
+   "status": "ai-verified"
+  },
+  "language": {
+   "text": "Idioma · Português",
+   "source": "c3294449",
+   "status": "ai-verified"
+  },
+  "input": {
+   "text": "Teclado e rato",
+   "source": "91f8fd1b",
+   "status": "ai-verified"
+  },
+  "guest_warning": {
+   "text": "Pré-visualização em VM · Os controlos do ecrã não protegem uma conta",
+   "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "search_actions": {
+   "text": "Pesquisa e ações",
+   "source": "c34e2978",
+   "status": "ai-verified"
+  },
+  "on_screen_keyboard": {
+   "text": "Teclado no ecrã",
+   "source": "8dc08a0c",
+   "status": "ai-verified"
+  },
+  "system_keyboard": {
+   "text": "Teclado do sistema",
+   "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "space": {
+   "text": "Espaço",
+   "source": "20eac5aa",
+   "status": "ai-verified"
+  },
+  "hide_keyboard": {
+   "text": "Ocultar teclado",
+   "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_left": {
+   "text": "Para a esquerda",
+   "source": "6c94221e",
+   "status": "ai-verified"
+  },
+  "move_right": {
+   "text": "Para a direita",
+   "source": "8d60decd",
+   "status": "ai-verified"
+  },
+  "shift": {
+   "text": "Shift",
+   "source": "2e544a29",
+   "status": "ai-verified"
+  },
+  "backspace": {
+   "text": "Backspace",
+   "source": "292fffe3",
+   "status": "ai-verified"
+  },
+  "keyboard_letters": {
+   "text": "Letras",
+   "source": "0b438c8a",
+   "status": "ai-verified"
+  },
+  "keyboard_numbers": {
+   "text": "Números",
+   "source": "b0640f0f",
+   "status": "ai-verified"
+  },
+  "keyboard_symbols": {
+   "text": "Símbolos",
+   "source": "9491fc41",
+   "status": "ai-verified"
+  },
+  "power": {
+   "text": "Energia",
+   "source": "848e9656",
+   "status": "ai-verified"
+  },
+  "fs_answer_question": {
+   "text": "Responda à pergunta no ecrã.",
+   "source": "51cf134b",
+   "status": "ai-verified"
+  },
+  "fs_not_allowed": {
+   "text": "Não permitido. Nada foi alterado.",
+   "source": "108aba6f",
+   "status": "ai-verified"
+  },
+  "editor_export": {
+   "text": "Exportar",
+   "source": "36648955",
+   "status": "ai-verified"
+  },
+  "editor_export_hint": {
+   "text": "Exportar cópia não protegida · Ctrl+G",
+   "source": "4a6b2dc5",
+   "status": "ai-verified"
+  },
+  "fs_damaged_not_searched": {
+   "text": "Um ficheiro danificado não foi pesquisado.",
+   "source": "c8f67ee3",
+   "status": "ai-verified"
+  },
+  "fs_ask_later": {
+   "text": "Demasiados pedidos. Tente novamente dentro de alguns minutos.",
+   "source": "8b3d35b7",
+   "status": "ai-verified"
+  },
+  "fs_damaged_not_searched_compact": {
+   "text": "Ficheiro danificado não pesquisado.",
+   "source": "c8f67ee3",
+   "status": "ai-verified"
+  },
+  "fs_ask_later_compact": {
+   "text": "Pedidos a mais. Tente mais tarde.",
+   "source": "668139c9",
+   "status": "ai-verified"
+  },
+  "ask_restore": {
+   "text": "Restaurar uma versão mais antiga?",
+   "source": "aba86fcc",
+   "status": "ai-verified"
+  },
+  "ask_recover": {
+   "text": "Recuperar um ficheiro danificado?",
+   "source": "d3cf3094",
+   "status": "ai-verified"
+  },
+  "ask_export": {
+   "text": "Exportar sem proteção?",
+   "source": "bde1c8fb",
+   "status": "ai-verified"
+  },
+  "ask_detail": {
+   "text": "A app Ficheiros pede a sua permissão para esta única ação.",
+   "source": "03f1d68e",
+   "status": "ai-verified"
+  },
+  "ask_unverified": {
+   "text": "Ficheiro protegido · nome não verificado",
+   "source": "f0c5fe04",
+   "status": "ai-verified"
+  },
+  "ask_restore_effect": {
+   "text": "A versão atual continua disponível como versão mais antiga.",
+   "source": "04981f60",
+   "status": "ai-verified"
+  },
+  "ask_recover_effect": {
+   "text": "Não é possível ler a versão mais recente.",
+   "source": "98edda0b",
+   "status": "ai-verified"
+  },
+  "ask_export_effect": {
+   "text": "Qualquer pessoa que obtenha a cópia pode lê-la.",
+   "source": "11c9ea46",
+   "status": "ai-verified"
+  },
+  "ask_export_original": {
+   "text": "O ficheiro protegido não é alterado.",
+   "source": "4e7ca86d",
+   "status": "ai-verified"
+  },
+  "ask_allow_restore": {
+   "text": "Restaurar esta versão",
+   "source": "0570daa1",
+   "status": "ai-verified"
+  },
+  "ask_allow_recover": {
+   "text": "Recuperar esta versão",
+   "source": "c7a03e32",
+   "status": "ai-verified"
+  },
+  "ask_allow_export": {
+   "text": "Exportar sem proteção",
+   "source": "61386ea2",
+   "status": "ai-verified"
+  }
+ }
+}
