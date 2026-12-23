@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "58439caf425b9e2a20bd84849bfafad67f3dbfbe",
+  "assessment_basis": "parent_commit",
+  "branch": "fix/site-header-without-search",
+  "task": "Give the header of a site without a search field a full first row on narrow screens.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One style rule in the shared website style sheet for the Autoference website, which has a text name and no search field. The Baryon OS pages do not use this class. No product behaviour changed."
+}
