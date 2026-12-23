@@ -325,7 +325,7 @@ requirements and leaves the mechanism to a later decision:
   does not decode is dropped without an answer and does not spend the opening.
   Startup word 528 selects the mode: 0 for init as the caller, 1 for the opening
   mode. Another value, or a caller that does not fit the mode, stops the service.
-  No profile starts one in this mode yet; the host tests cover the mode.
+  Only the kernel feature `native-key-gates` starts one in this mode (§7.1).
 - U4: handles to the old instance fail. Clients receive fresh-generation
   handles only after U2 and U3, in the manner of Q1.
 - U5: ordering (KL8, O4 answered by S on 26 November 2026).
@@ -381,6 +381,50 @@ requirements and leaves the mechanism to a later decision:
     a kernel-enforced, read-only grant that covers the whole volume, and the
     service itself limits what it serves to domain 1. If it counts, the order
     becomes authentication → T5f-1 → UNLOCK → T5f-2.
+
+### 7.1 The two gates (kernel feature `native-key-gates`, TEST profiles only)
+
+In a profile with the gates, two processes run only between an unlock and the next
+LOCK: the Key Service and the project service, which holds document keys and open
+text. The kernel starts them for the boot manifest and ends both before they run, so
+the machine starts LOCKED. LOCK ends both, discards their unread messages and closes
+the handles that others hold on them.
+
+Init opens both gates with syscall 0x53 on its process handle of the Key Service:
+startup word 680, and later the handle that Gate 1 returned. Argument 3 is the lock epoch N of the sign-in. The kernel compares
+N with its own epoch and with the signals of syscall 0x93, so init alone opens nothing.
+
+| | Gate 1 (phase 2) | Gate 2 (phase 3) |
+| --- | --- | --- |
+| Needs | E1(N) of the sign-in service | E2(N) of the Key Service that Gate 1 started |
+| Starts | a Key Service in the opening mode | the project service |
+| Connects | the Key Service with the sign-in service and with init | the project service with the Key Service, the volume service, Files, the compositor and init |
+| -1 | N is 0, or an unused argument is not | the same |
+| -5 | a caller other than init, or another handle | the same |
+| -7 | no room, a side closed its own handle, or the limit of counted starts | no room, or a side closed its own handle |
+| -8 | the delay before a counted start | |
+| -9 | a Key Service runs, or no LOCK proved its erasure since the last one | the Key Service ended, a LOCK was asked for, or the gate is open already |
+| -28 | no valid E1 for N | no valid E2 for N |
+
+- The check of the signal is the last one, so another refusal does not use it up.
+- The Key Service gives E2 after it opened and before it answers the sign-in service.
+  Startup word 160, its client, is the last word that Gate 2 writes.
+- A start after a LOCK is not counted. After a Key Service that ended on its own, the
+  next start counts for the limits of `window_services.rs` (three in ten minutes) and
+  goes to the incident log.
+- If the sign-in service ends between the gates, the epoch advances and the kernel
+  ends the Key Service itself, once no random bytes are under way to it.
+- Init's handle on the Key Service has only `OBSERVE`. Init ends it with LOCK.
+
+**Places.** A process that uses a replaceable service keeps its own ingress. Three
+words on its startup page name the service: 1000 a change number, 1008 the process
+(0: nobody) and 1016 the send handle. The number is odd while the kernel writes. A
+reader takes number, words and number, and accepts only an equal even pair. It also
+compares the sender of every message with word 1008. LOCK writes 0 and Gate 2 writes
+the new process. The sign-in service finds the Key Service in the same way at Gate 1.
+The volume service and Files still read their old words once, at their start, and the
+compositor refuses unknown words. So until they read these words, an image with the
+gates gives them no way to the project service.
 
 ## 8. Proposed acceptance cases (native QEMU, labelled)
 

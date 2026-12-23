@@ -283,7 +283,9 @@ pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
     }
     // Without a service the fresh compositor page names none (no questions).
     if linked().grant != 0 {
-        connect_shell(s);
+        let _held = connect_shell(s);
+        #[cfg(feature = "native-key-gates")]
+        keys::shell_linked(_held);
     }
 }
 /// Returns what the compositor holds on an endpoint of the service.

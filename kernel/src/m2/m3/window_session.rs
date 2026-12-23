@@ -31,6 +31,9 @@ compile_error!("the settings service runs only in the product window session");
 #[cfg(feature = "test-window-session-assist")]
 #[path = "window_assist.rs"]
 mod assist;
+#[cfg(feature = "test-window-session-key-gates")]
+#[path = "window_key_gates.rs"]
+mod key_gates;
 #[cfg(feature = "native-key-gates")]
 #[path = "window_keys.rs"]
 mod keys;
@@ -1248,6 +1251,11 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-session-route"
 ));
 fn survivable_fault(slot: usize) -> bool {
+    // TEST: the sign-in service ends between the gates.
+    #[cfg(feature = "test-window-session-key-gates")]
+    if slot == AUTH_SLOT {
+        return true;
+    }
     #[cfg(feature = "test-window-session-projects")]
     if slot == projects::SLOT {
         return APP_ENDS_SURVIVABLE;
@@ -1500,6 +1508,8 @@ pub(super) fn poll(s: &mut State) {
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
+    #[cfg(feature = "test-window-session-key-gates")]
+    key_gates::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {

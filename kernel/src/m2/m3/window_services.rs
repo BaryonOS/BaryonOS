@@ -76,6 +76,15 @@ fn record() -> &'static mut Record {
     unsafe { &mut *ptr::addr_of_mut!(RECORD) }
 }
 
+/// TEST only: as if every counted start was long ago.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) fn forget() {
+    record().all = Attempts::NEW;
+    for life in &mut record().lives {
+        life.attempts = Attempts::NEW;
+    }
+}
+
 /// A service that only an unlock starts and opens (window_keys.rs).
 fn gated(slot: usize) -> bool {
     cfg!(feature = "native-key-gates") && slot == KEY

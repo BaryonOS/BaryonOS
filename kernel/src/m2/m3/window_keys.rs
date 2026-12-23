@@ -152,6 +152,11 @@ pub(super) fn open(s: &mut State, epoch: u64) -> Result<u64, i64> {
     Ok(0)
 }
 
+/// A new compositor got its own handle on the project service that runs.
+pub(super) fn shell_linked(held: (u64, u64)) {
+    links().held[5] = held;
+}
+
 /// After every LOCK: nobody is in the place of the two services any more.
 pub(super) fn ended(s: &State) {
     projects::vacate(s);
