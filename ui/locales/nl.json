@@ -1996,32 +1996,32 @@
   "network_starting": {
    "text": "De netwerkdienst start.",
    "source": "ef97bd79",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_stopped": {
    "text": "De netwerkdienst is gestopt. Start de computer opnieuw op om het netwerk te gebruiken.",
    "source": "ceccae36",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_no_adapter": {
    "text": "Geen werkende netwerkadapter gevonden.",
    "source": "0ce166e7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_no_cable": {
    "text": "De netwerkkabel is niet aangesloten.",
    "source": "3b8b3094",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_name_server": {
    "text": "Naamserver",
    "source": "94995e4e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_time_left": {
    "text": "Adres geldig voor",
    "source": "5b762ad5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "notifications": {
    "text": "Meldingen · Alt+N",
@@ -2311,12 +2311,12 @@
   "app_stop_locked": {
    "text": "Een app sloot niet. Meld je aan om te zien waarom.",
    "source": "2d3f5e64",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_busy": {
    "text": "De schijf is nog bezig. Probeer het opnieuw.",
    "source": "f8624f28",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "close": {
    "text": "Sluiten",
@@ -2416,7 +2416,7 @@
   "private_typing": {
    "text": "Privé typen",
    "source": "e6f5a41f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "space": {
    "text": "Spatie",
@@ -2571,122 +2571,122 @@
   "sheets_empty": {
    "text": "Open een .csv-bestand vanuit Bestanden.",
    "source": "a63127b6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_no_table": {
    "text": "Geen CSV-tabel. Niet geopend.",
    "source": "4438bc4a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_reopen": {
    "text": "Open het opnieuw vanuit Bestanden.",
    "source": "b91e1dc0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_keep": {
    "text": "Mijn tekst open houden",
    "source": "12ffdc75",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_error": {
    "text": "#FOUT",
    "source": "a48afaeb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_refused": {
    "text": "Geweigerd",
    "source": "66b87354",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_header_in_use": {
    "text": "verwijder eerst de rijen",
    "source": "719a8e5c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_not_a_number": {
    "text": "geen getal",
    "source": "1eb0cafb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_number_too_large": {
    "text": "getal te groot",
    "source": "c867032f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_row_limit": {
    "text": "te veel rijen",
    "source": "13a74732",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_column_limit": {
    "text": "te veel kolommen",
    "source": "87b0fe12",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_cell_too_long": {
    "text": "tekst in de cel te lang",
    "source": "2077d47c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_text_limit": {
    "text": "tabel heeft te veel tekst",
    "source": "7519be56",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_last_column": {
    "text": "de laatste kolom blijft",
    "source": "3675bfc8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_too_wide": {
    "text": "getal te breed voor de cel",
    "source": "51a10660",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_out_of_memory": {
    "text": "onvoldoende geheugen",
    "source": "01f16625",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_no_undo": {
-   "text": "Deze wijziging kan niet ongedaan worden gemaakt.",
+   "text": "Dit kan niet ongedaan worden gemaakt.",
    "source": "5e4f2af2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_not_allowed": {
    "text": "niet toegestaan",
    "source": "a26075ed",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_insert_row": {
    "text": "Rij invoegen",
    "source": "c8cecf03",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_insert_column": {
    "text": "Kolom invoegen",
    "source": "e557c20c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_delete_row": {
    "text": "Rij verwijderen",
    "source": "5260f6b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_delete_column": {
    "text": "Kolom verwijderen",
    "source": "837dbb2c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_read_new": {
-   "text": "Verwerpen en opnieuw lezen",
+   "text": "Verwerpen en nieuwe lezen",
    "source": "d9210bb3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_add_row": {
    "text": "Lege tabel. Insert voegt een rij toe.",
    "source": "8003ed7b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_plan": {
    "text": "Je plan",

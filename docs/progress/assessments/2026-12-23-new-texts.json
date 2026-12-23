@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "8374e5194c158469fd7241fe297aad2e538a2087",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/new-texts",
+  "task": "Translate the new texts of Sheets, the network page and the locked screen",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The 33 texts that came with Sheets, the network page and the screen before sign-in are translated into 22 more languages and checked in Dutch, so all 600 texts are complete in 23 languages. Three critical Dutch texts of Sheets now show instead of the English ones. Texts that were too wide for a window of 320 points are shortened, and a unit test measures them in every language. A new host test covers how a row in Settings shows its value. Language models translated and checked the texts; no person reviewed them. No image was built or run natively, and no build draws the 22 other languages yet. No criterion or acceptance requirement changes."
+}
