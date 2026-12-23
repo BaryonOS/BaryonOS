@@ -8,7 +8,7 @@
 
 Work on the desktop is a chain of short steps. A key goes from the input source to the input policy, the compositor and the app. For its new picture the app sends many small requests to the compositor and waits for each answer.
 
-[ADR-K-SCHED-CONTINUE-20261126](ADR-K-SCHED-CONTINUE-20261126.md) ends the turn of a process whose call returns -8 (Again), because it waits for another process. That stays. The next process was then chosen in slot order, and this decision replaces that part. When one app keeps the processor busy, that app gets the rest of a 10 ms tick in every round. So each step of the chain that finds no message yet costs up to 10 ms. With the file browser in a loop, a digit took 6.7 s to appear in the calculator and the history panel took 10.4 s to open. Without that load they took 0.07 s and 0.39 s.
+[ADR-K-SCHED-CONTINUE-20261126](../DECISIONS.md) ends the turn of a process whose call returns -8 (Again), because it waits for another process. That stays. The next process was then chosen in slot order, and this decision replaces that part. When one app keeps the processor busy, that app gets the rest of a 10 ms tick in every round. So each step of the chain that finds no message yet costs up to 10 ms. With the file browser in a loop, a digit took 6.7 s to appear in the calculator and the history panel took 10.4 s to open. Without that load they took 0.07 s and 0.39 s.
 
 ## Rules
 
@@ -63,7 +63,7 @@ It is there for slow computers. The table gives the time of the first start with
 - Ten keys within a hundredth of a second still lose digits while an app loops: the input queues hold 16 events. A person does not type that fast.
 - The multi-CPU path keeps its own queue and is unchanged. No profile of the product uses it yet.
 - Services that poll with `yield` when they have no work still use the processor. This decision does not make them sleep.
-- A ready process can wait longer than one turn of each other process. In a model one process waited 22 ticks behind 15 others.
+- A ready process V can wait longer than one turn of each other process, but at most about two ticks of time for each of them. While V waits, all time goes to the others. The sum of another process stays between minus one half and one half of a tick while it does not count as computing, so it can use one tick, and one more in the interval in which it starts to count as computing. From then on it goes behind V. A test in which the others delay V as long as they can stays below that limit; there V waited  ticks behind 15 others.
 
 ## Not chosen
 

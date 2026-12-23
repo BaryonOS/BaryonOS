@@ -281,6 +281,35 @@ mod tests {
         }
     }
 
+    /// The others give up every turn, except when slot 0 would be next: then the last of
+    /// them computes until the tick.
+    #[test]
+    fn a_process_that_computes_waits_at_most_two_ticks_for_each_other() {
+        const N: usize = 16;
+        let mut turns = Turns::NEW;
+        let (mut now, mut last, mut longest) = (0, 0, 0);
+        for tick in 1..=20_000 {
+            let end = tick * TICK;
+            while now < end {
+                now += 2;
+                let slot = turns.next(now, N, |_| true).unwrap();
+                if slot == 0 {
+                    longest = longest.max(tick - last);
+                    last = tick;
+                }
+                let mut ahead = turns;
+                if slot == 0 || ahead.next(now + 2, N, |_| true) == Some(0) {
+                    now = end;
+                }
+            }
+            turns.tick(now);
+        }
+        assert!(
+            (N as u64..=2 * (N as u64 - 1)).contains(&longest),
+            "{longest}"
+        );
+    }
+
     /// Seventeen processes work together against slot 0, which always computes. They give up
     /// at once until the limit lets one that already had its share go before slot 0.
     #[test]

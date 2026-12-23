@@ -2042,6 +2042,15 @@ impl State {
             self.idle()
         }
     }
+    /// A tick of the clock came, also when no process ran.
+    fn note_tick(&mut self, now: u64) {
+        #[cfg(not(feature = "native-smp-m3"))]
+        self.turns.tick(now);
+        if self.last_tick != 0 {
+            self.max_tick_gap = self.max_tick_gap.max(now.saturating_sub(self.last_tick));
+        }
+        self.last_tick = pcm_tick(now);
+    }
     #[cfg(any(feature = "ipc-wait", feature = "test-h03-audio-pcm"))]
     fn wait_idle_once(&mut self) -> Option<*const u64> {
         arch::activate(self.kernel.root);
@@ -2072,11 +2081,7 @@ impl State {
             self.wait_metrics.idle_irqs = self.wait_metrics.idle_irqs.saturating_add(interrupts);
         }
         if interrupts != 0 {
-            let now = clock();
-            if self.last_tick != 0 {
-                self.max_tick_gap = self.max_tick_gap.max(now.saturating_sub(self.last_tick));
-            }
-            self.last_tick = pcm_tick(now);
+            self.note_tick(clock());
         }
         // Even a wake with zero PIT delta must poll actual brokers/observers;
         // it cannot complete a timer-only wait before the absolute deadline.
@@ -2657,19 +2662,13 @@ fn event(source: *const u64) -> *const u64 {
             state.ticks + 1
         };
         state.timer_interrupts += 1;
-        #[cfg(not(feature = "native-smp-m3"))]
-        state.turns.tick(begin);
         #[cfg(feature = "native-window-session")]
         {
             state.processes[current].cpu_ticks += 1;
         }
         #[cfg(feature = "test-system-s3")]
         system::tick_after_wake(state);
-        if state.last_tick != 0 {
-            state.max_tick_gap =
-                core::cmp::max(state.max_tick_gap, begin.saturating_sub(state.last_tick));
-        }
-        state.last_tick = pcm_tick(begin);
+        state.note_tick(begin);
         #[cfg(feature = "native-smp-m3")]
         {
             state.cpu_ticks[0] += 1;
