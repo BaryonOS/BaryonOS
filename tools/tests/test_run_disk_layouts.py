@@ -52,7 +52,7 @@ class VerdictTests(unittest.TestCase):
     def good(self, case):
         """A start as it must be."""
         drives, reason, marks, target = layouts.CASES[case]
-        ends = reason != "NO_STORE" and case not in ("no-volume", "bridge")
+        ends = reason != "NO_STORE"
         return dict(
             loader=layouts.desktop.CASES["release"][1] if not reason else ["another start"],
             refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and reason != "NO_STORE" else [],

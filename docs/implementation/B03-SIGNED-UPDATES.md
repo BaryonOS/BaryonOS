@@ -205,8 +205,10 @@ which also shows a write that was undone. A later installer run names its one ta
 other disks keep this check.
 
 `tools/run_disk_layouts.py` starts the signed desktop from one partitioned disk (#1623): alone, beside
-an empty disk or a copy, on another place, and with a wrong partition table. Each start saves a note.
-Only the volume of the right disk may change; a refused layout gives its own reason and changes no byte.
+an empty disk or a copy, on another place, and with a wrong partition table. Each start from a usable
+disk saves a note, and only the volume of that disk may change. A refused layout gives its own reason.
+Files then opens no note; the keys of a save give no acknowledgement and change no byte. On the target
+disk itself, a write outside the volume that is undone is not seen, because the counter is per drive.
 
 `tools/install_disk.py` holds the layout of #1623: firmware volume, update store and data
 volume with their fixed types, in this order, with both partition tables. `check` refuses

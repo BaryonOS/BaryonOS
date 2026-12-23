@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The signed desktop from one partitioned disk, and beside disks that it must not take.
 
-Each case starts the machine with its own new disk files, saves a note, starts again and saves it
-once more. Only the volume of the right disk may change, and only inside its data partition; without
-a usable disk no byte may change. A refused layout must give its own reason. First run
-`tools/run_signed_desktop.py --case release` on the same source."""
+Each case starts the machine with its own new disk files. From a usable disk it saves a note, starts
+again and saves it once more; only the volume may change, and only inside its data partition. Without
+a usable disk Files opens no note: the same keys must give no acknowledgement and change no byte, and
+a refused layout must give its own reason. The write counter is per drive: a write to the target disk
+outside its volume that is undone is not seen. First run `tools/run_signed_desktop.py --case release`
+on the same source."""
 from __future__ import annotations
 
 import argparse
@@ -185,10 +187,9 @@ CASES = {
 def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     """What is wrong with one boot. `boot` holds the lines, the acknowledged saves, the drives whose bytes
     changed and the drives that QEMU counted a write for."""
-    drives, reason, marks, target = CASES[case]
+    _, reason, marks, target = CASES[case]
     stopped = reason == "NO_STORE"
-    ends = [] if stopped or not any(slot == VOLUME_SLOT for _, slot, *_ in drives) else \
-        ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
+    ends = [] if stopped else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
     writes = [target] if target else []
     expected = dict(
         refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and not stopped else [], kernel=marks + ends,
@@ -241,7 +242,7 @@ class Machine:
                                               **{"hold-time": 30}))
         self.pause(0.25)
 
-    def save(self, number: int) -> list[dict]:
+    def save(self, number: int, usable: bool = True) -> list[dict]:
         """The first start writes a note; the second finds it by name and adds a letter."""
         if number == 1:
             self.keys("ret")
@@ -257,8 +258,9 @@ class Machine:
             self.keys("end")
             self.keys("x")
         self.keys("ctrl", "s")
-        self.until(lambda: cold.product_acks(self.kernel()))
-        self.pause(1)
+        if usable:
+            self.until(lambda: cold.product_acks(self.kernel()))
+        self.pause(1 if usable else 5)  # Time for a write that must not come.
         return cold.product_acks(self.kernel())
 
 
@@ -317,9 +319,8 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         else:
             machine.until(lambda: cold.product_ready(machine.kernel()))
         machine.pause(5)  # Time for a write that must not come.
-        if target:
-            result["acks"] = machine.save(number)
-        if reason != "NO_STORE" and any(slot == VOLUME_SLOT for _, slot, *_ in drives):
+        if reason != "NO_STORE":
+            result["acks"] = machine.save(number, bool(target))
             machine.keys("f10")
             machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())
             machine.pause(1)
