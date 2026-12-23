@@ -77,6 +77,16 @@
       "context": "Heading above the list of languages in the footer.",
       "critical": false
     },
+    "language.offer": {
+      "text": "View this page in English",
+      "context": "Link in a one-time suggestion to a visitor whose browser prefers this language. Name this language, not English.",
+      "critical": false
+    },
+    "language.close": {
+      "text": "Close",
+      "context": "Button that closes the suggestion.",
+      "critical": false
+    },
     "translation.method": {
       "text": "Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.",
       "context": "Below the list of languages in the footer of every page.",

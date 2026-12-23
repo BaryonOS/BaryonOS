@@ -22,7 +22,7 @@
 - **Honest start.** The start animation follows the real state of the system. It adds no waiting time, shows no invented progress and has a static form.
 - **Honest recovery.** The recovery environment offers only actions that the native system can perform. It says which actions can be undone and which can lose data.
 - **Motion.** Each animation has a purpose, a duration, a way to interrupt it and a static alternative. An automatic adjustment never overrides an accessibility choice. The earlier decision on reduced motion stays in force.
-- **Local AI.** AI is local, controllable and can be turned off completely. There is one optimisation engine. A start never waits for a full benchmark, and a new measurement needs a cause. The technical development of Autoference stays paused; this record covers design and interfaces only.
+- **Local AI.** AI is local, controllable and can be turned off completely. There is one optimisation engine. A start never waits for a full benchmark, and a new measurement needs a cause. Since the project-owner decision of 22 December 2026, Autoference is developed again, in its own repository and with its own release criteria; shared parts are agreed as versioned interfaces, and Baryon OS stays fully usable without a local model. This record covers design and interfaces only.
 
 ## Resumption of activities
 

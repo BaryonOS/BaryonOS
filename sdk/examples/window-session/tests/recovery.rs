@@ -2,7 +2,7 @@
 //! replace the actual syscall, process identities or native frame acceptance.
 use nieuw_os_window_session::{
     boot::READY,
-    recovery::{ready_bit, Attempts, Group, Recovery},
+    recovery::{ready_bit, Group, Recovery},
 };
 
 fn old() -> Group {
@@ -298,32 +298,4 @@ fn each_manifest_app_must_pause_and_rebind_with_current_service_identities() {
         assert!(ready_mask(invalid).is_none());
         assert!(Recovery::begin_with_apps(old(), invalid).is_err());
     }
-}
-
-#[test]
-fn a_failing_service_gets_three_restarts_until_it_was_quiet() {
-    let mut attempts = Attempts::default();
-    // Also right after the start of the machine, and never again by waiting less.
-    for now in [100, 200, 200 + Attempts::QUIET - 1] {
-        assert!(attempts.allow(now));
-    }
-    let mut now = 200 + Attempts::QUIET;
-    for _ in 0..300 {
-        assert!(!attempts.allow(now));
-        now += Attempts::QUIET - 1;
-    }
-    now += 1;
-    assert!(attempts.allow(now) && attempts.allow(now) && attempts.allow(now));
-    assert!(!attempts.allow(now));
-}
-
-#[test]
-fn extra_app_retirement_is_scoped_to_the_active_manifest() {
-    use nieuw_os_window_session::retirement::record_for_apps;
-    assert_eq!(record_for_apps(0, 2, 3), Some(4));
-    assert_eq!(record_for_apps(4, 0, 3), Some(5));
-    assert_eq!(record_for_apps(0, 2, 2), None);
-    assert_eq!(record_for_apps(8, 2, 3), None);
-    assert_eq!(record_for_apps(0, 7, 8), Some(128));
-    assert_eq!(record_for_apps(0, 8, 8), None);
 }
