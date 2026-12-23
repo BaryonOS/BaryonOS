@@ -792,7 +792,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn set_settings_notice(&mut self, text: &str) {
         // The lockout countdown owns the notice while it runs, and the user must be able
         // to read that a change may be lost before the session stops.
-        if !self.countdown && self.notice.as_str() != UI.storage_unconfirmed {
+        if !self.countdown && !self.warning_set() {
             self.notice.set(text);
         }
     }
@@ -1354,8 +1354,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.open(Page::Session);
         self.notice.set(UI.app_stop_timeout);
     }
+    /// The notice cuts off a long translation.
+    fn warning_set(&self) -> bool {
+        !self.notice.is_empty() && UI.storage_unconfirmed.starts_with(self.notice.as_str())
+    }
     fn warns(&self) -> bool {
-        self.page == Page::Session && self.notice.as_str() == UI.storage_unconfirmed
+        self.page == Page::Session && self.warning_set()
     }
     /// Everything that was drawn is on the screen. On a black screen the time to read the
     /// warning starts again.
