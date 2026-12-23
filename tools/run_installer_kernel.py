@@ -107,8 +107,13 @@ class Screen(net.RelinkFault):
         self.actions.append(dict(key="f12"))
 
 
+class TooLate(RuntimeError):
+    """The kernel may have read the size before the change: this run shows nothing."""
+
+
 class Medium(net.RelinkFault):
     """The medium gets another size after the loader read it and before the kernel starts its driver."""
+    late = False
 
     def __call__(self, serial, process):
         if self.actions or b"BOOT:" not in serial:
@@ -116,8 +121,10 @@ class Medium(net.RelinkFault):
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
         self.qmp.command("block_resize", {"device": "medium", "size": MEDIUM + (1 << 20)})
         self.actions.append(dict(resized=MEDIUM + (1 << 20)))
+        Medium.late = b"BOOT:EBS_OK" in (self.run_dir / "serial.txt").read_bytes()
 
 
+ATTEMPTS = 8  # Only for a run that shows nothing (TooLate); a wrong result is final.
 HOOKS = {"changed": Resize, "screen": Screen, "other-medium": Medium}
 
 
@@ -252,6 +259,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
                                   hook=HOOKS.get(name))
+    if name == "other-medium" and Medium.late:
+        raise TooLate("the size of the medium changed after the loader had ended")
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
@@ -299,7 +308,14 @@ def main() -> int:
     for name in args.case or CASES:
         report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)
         try:
-            run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+            for attempt in range(1, ATTEMPTS + 1):
+                report["attempt"] = attempt
+                try:
+                    run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+                    break
+                except TooLate:
+                    if attempt == ATTEMPTS:
+                        raise
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
