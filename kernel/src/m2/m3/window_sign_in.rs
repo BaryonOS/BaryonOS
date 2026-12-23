@@ -11,9 +11,9 @@ use super::*;
 
 /// AUTH words (`auth.rs`). The place words are number, process and send handle.
 const ENTROPY: u64 = 48;
-/// The state of this boot for the approvals: 1 is closed, 0 is unknown.
-/// shortcut: a constant of this TEST profile; the product needs the value that the
-/// loader measured.
+/// The start as the loader handed it over: 1 is ordinary, 2 is the trial of an update,
+/// also after its confirmation. AUTH only uses it to refuse first use before it shows a
+/// recovery key; the TPM decides.
 const BRANCH: u64 = 56;
 const FROM_SCREEN: u64 = 64;
 const SCREEN: u64 = 72;
@@ -262,7 +262,10 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
     let to_init = e.bootstrap_delegate(init, linked().init, auth, SEND)?;
     for (at, value) in [
         (ENTROPY, entropy),
-        (BRANCH, 1),
+        (
+            BRANCH,
+            1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
+        ),
         (FROM_SCREEN, from_screen),
         (FROM_INIT, from_init),
         (TO_INIT, to_init),
