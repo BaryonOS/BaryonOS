@@ -21,6 +21,8 @@
 pub mod protector;
 pub mod wire;
 
+pub use keyring_core::o2::records::Name;
+
 use subtle::{Choice, ConstantTimeEq};
 use wire::*;
 use zeroize::Zeroize;
@@ -125,31 +127,6 @@ pub enum Step {
     },
 }
 
-/// Display name, 1..=32 UTF-8 bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Name {
-    bytes: [u8; MAX_NAME],
-    len: u8,
-}
-
-impl Name {
-    pub fn new(name: &[u8]) -> Option<Self> {
-        if name.is_empty() || name.len() > MAX_NAME || core::str::from_utf8(name).is_err() {
-            return None;
-        }
-        let mut bytes = [0u8; MAX_NAME];
-        bytes[..name.len()].copy_from_slice(name);
-        Some(Self {
-            bytes,
-            len: name.len() as u8,
-        })
-    }
-
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..usize::from(self.len)]
-    }
-}
-
 pub struct Service {
     state: State,
     test_secret: bool,
@@ -198,13 +175,8 @@ impl Service {
             lock_epoch: 0,
             expiry: None,
             pending: None,
-            accounts: [(
-                0,
-                Name {
-                    bytes: [0; MAX_NAME],
-                    len: 0,
-                },
-            ); MAX_ACCOUNTS],
+            // Never read: `account_count` is 0.
+            accounts: [(0, Name::new(b"-").expect("a name")); MAX_ACCOUNTS],
             account_count: 0,
             enrolling: None,
         }
@@ -562,9 +534,10 @@ impl Service {
                 extra[1] = (end - start) as u8;
                 for (slot, (account, name)) in self.accounts[start..end].iter().enumerate() {
                     let at = 8 + slot * ENTRY;
+                    let name = name.as_bytes();
                     extra[at..at + 8].copy_from_slice(&account.to_le_bytes());
-                    extra[at + 8] = name.len;
-                    extra[at + 9..at + ENTRY].copy_from_slice(&name.bytes);
+                    extra[at + 8] = name.len() as u8;
+                    extra[at + 9..][..name.len()].copy_from_slice(name);
                 }
                 let used = 8 + (end - start) * ENTRY;
                 return Step::Reply(self.reply(op, id, GRANTED, now, &extra[..used]));
