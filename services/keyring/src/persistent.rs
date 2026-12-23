@@ -37,8 +37,8 @@ pub struct Owner {
     pub account: u64,
 }
 
-/// Whether a later release wrote these bytes. Whoever reads the stored object asks
-/// this before it looks at the length, which a later version may change. The
+/// Whether a later release wrote these bytes. A reader of the stored object has
+/// to ask this before it looks at the length, which a later version may change. The
 /// version is not authenticated here: a yes only stops, it never gives access,
 /// and nothing is then written, repaired or created again.
 pub fn is_newer(stored: &[u8]) -> bool {

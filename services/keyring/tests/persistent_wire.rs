@@ -269,6 +269,7 @@ fn earlier_versions_are_refused_without_changes() {
 #[test]
 fn a_newer_version_is_told_apart_from_damage_at_every_length() {
     let (mut live, mut source) = ready(5);
+    live.generate(0, &mut source).unwrap();
     let (blob, info) = export(&mut live, &mut source);
     let mut longer = [0x5a; PERSISTENT_BLOB + 40];
     longer[..PERSISTENT_BLOB].copy_from_slice(&blob);
@@ -294,7 +295,11 @@ fn a_newer_version_is_told_apart_from_damage_at_every_length() {
     let reply = admin(&mut live, &mut source, &request);
     assert_denied(&request, &reply, Status::Newer);
     assert_eq!(Status::from_code(reply.0.status), Status::Newer);
-    // Damage in a known version stays damage.
+    // Damage in a known version stays damage. The same bytes without damage open.
+    let (mut control, mut other) = ready(6);
+    control
+        .restore_persistent(&OWNER, &SECRET, &blob, 1, &mut other)
+        .unwrap();
     for at in [10, 12, 16, 32, 40, 64, PERSISTENT_BLOB - 1] {
         let mut damaged = blob;
         damaged[at] ^= 1;

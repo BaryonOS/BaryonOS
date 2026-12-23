@@ -110,9 +110,11 @@ Version 3 names the account. Version 2 had 128 bytes and no account; version 1 h
 120 bytes and two domains instead of four. Both are refused without migration,
 because only test profiles wrote them.
 
-A higher version gives the status `Newer` (-9), before the length is checked. Whoever
-reads the stored object asks `persistent::is_newer` first, because a request holds a
-blob of this length only. After that answer nothing is written, repaired or created
+A higher version gives the status `Newer` (-9), before the length is checked. A request
+holds a blob of this length only, so a reader of the stored object has to ask
+`persistent::is_newer` before it looks at the length. The two readers that exist, both in
+TEST profiles, do not do so yet: they change nothing, but report a newer state in the
+same way as a damaged one. That part of #1766 stays open. After `Newer` answer nothing is written, repaired or created
 again. The version is not authenticated at that moment, so the answer only stops and
 never gives access. Every other difference in the header stays `Auth`, and another
 length stays `Invalid`.
@@ -370,8 +372,8 @@ external secret authenticates the lineage; see ADR-051.
   a modified last byte gives `Auth`.
 - Independent disk oracle (`tools/volume_disk.py`, `run_system.check_disk`):
   objects 1 and 8 are explicitly opaque; the record does not contain the known plaintext,
-  the blob carries only `NOSKEY01`/version/suite/volume ID outside the
-  AEAD body; generation 3, three chunks, domain clocks [2, 1].
+  the blob carries only `NOSKEY01`/version/suite/volume ID, and since version 3
+  the account number, outside the AEAD body; generation 3, three chunks, domain clocks [2, 1].
 
 Exact execution, hashes and limits: PROJECT-STATE.md,
 `docs/verification/full-release-b02-keystate-*` and, for the review fix
@@ -455,8 +457,8 @@ b"NOS-SYSTEM-VOL01"`, a compile-time constant in
   without reaching `dispatch_management`. No admin request can therefore bind
   the instance to another owner before the first durable commit.
 - The first durable `GENERATE`/`REVOKE` binds the instance to
-  `RELAY_VOLUME` and the supplied account before sealing; `check_write_ahead` (unchanged
-  `persistent.rs`) refuses any later call with a different owner with
+  `RELAY_VOLUME` and the supplied account before sealing; `check_write_ahead`
+  (`persistent.rs`) refuses any later call with a different owner with
   `Invalid` and no store call (`first_bind_fixes_the_relay_volume`).
 - Init independently checks that the blob header carries `NOSKEY01`, version 3,
   suite 1, the same volume ID and the same account before it begins a transaction, and refuses
@@ -520,7 +522,7 @@ Common to the three passing cases (`tools/run_system.py` `RELAY_EXACT`,
 | `COMMIT_TICKS` | 1500 | Bound for one commit including the volume write. The measured answered commit takes 5 ticks, so the bound leaves a margin of about 300× for a slower host while keeping the timeout case under 20 s of TCG time. |
 | `MAX_COMMIT_TICKS` | 0..1499 (answered; 0 occurs under KVM when every commit finishes within one tick), 1500..2999 (timeout) | An answered commit returns before `COMMIT_TICKS`; a withheld one returns at the first tick check at or after the deadline (measured exactly 1500). The upper bound 2 × `COMMIT_TICKS` rejects a wait that ignored the deadline while tolerating scheduling delay after it. |
 | `SUM` | ≠ 0, equals FNV of the current object 8 version on disk | Init's checksum of the last acknowledged blob; random nonces make the value differ per run. |
-| Disk: object 8 | revision 3, versions [3, 2, 1], 120 bytes in this run 128 bytes in version 2 and 136 since version 3, `sleutelstatus`, header bound to `NOS-SYSTEM-VOL01`, three distinct nonzero nonces | Three commits; volume `HISTORY = 2` keeps all three. |
+| Disk: object 8 | revision 3, versions [3, 2, 1], 120 bytes in this run, 128 bytes in version 2 and 136 since version 3, `sleutelstatus`, header bound to `NOS-SYSTEM-VOL01`, three distinct nonzero nonces | Three commits; volume `HISTORY = 2` keeps all three. |
 | Disk: volume state | generation 5, 5 chunks, domain clocks [2, 3] | Five volume commits: document and sealed record in domain 0, three key-state versions in domain 1. |
 
 Per case:

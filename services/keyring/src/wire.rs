@@ -891,6 +891,7 @@ mod relay_tests {
         outcomes: [Result<(), StoreError>; 4],
         calls: usize,
         generations: [u64; 4],
+        last: [u8; PERSISTENT_BLOB],
     }
     impl KeyStateStore for Script {
         fn commit(
@@ -903,6 +904,7 @@ mod relay_tests {
             let (seen, carried) = decode_commit_request(&request).expect("canonical request");
             assert_eq!((seen, &carried), (generation, blob));
             self.generations[self.calls] = generation;
+            self.last = carried;
             let outcome = self.outcomes[self.calls];
             self.calls += 1;
             let header = Header::decode(&request).unwrap();
@@ -943,9 +945,13 @@ mod relay_tests {
     #[test]
     fn relay_opcodes_are_refused_by_every_service_dispatch_without_state_change() {
         let (mut service, mut source) = ready();
+        let supply = supply_secret_request(9, 7, &SECRET);
         for op in [SUPPLY_SECRET, COMMIT_KEYSTATE] {
             assert_eq!(body_bounds(op), None);
-            let bodies: [&[u8]; 2] = [&SECRET, &[0u8; PERSISTENT_BLOB]];
+            let bodies: [&[u8]; 2] = [
+                &supply[HEADER..HEADER + SUPPLY_SECRET_BODY],
+                &[0u8; PERSISTENT_BLOB],
+            ];
             for body in bodies {
                 let message = request(op, 0, 9, body).unwrap();
                 let header = Header::decode(&message).unwrap();
@@ -1090,6 +1096,7 @@ mod relay_tests {
             ],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         };
         let first = call(&mut service, &mut source, &mut store, GENERATE, 0);
         assert_eq!(first.status, Status::NotReady.code());
@@ -1113,6 +1120,7 @@ mod relay_tests {
             outcomes: [Ok(()), Err(StoreError::Unknown), Ok(()), Ok(())],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         };
         let ok = call(&mut service, &mut source, &mut store, GENERATE, 0);
         assert_eq!((ok.status, ok.length), (Status::Ok.code(), 1));
@@ -1135,6 +1143,7 @@ mod relay_tests {
             outcomes: [Ok(()); 4],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         };
         assert_eq!(
             call(&mut service, &mut source, &mut store, GENERATE, 0).status,
@@ -1167,6 +1176,7 @@ mod relay_tests {
             outcomes: [outcome; 4],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         }
     }
 
@@ -1322,6 +1332,17 @@ mod relay_tests {
             let refused = call(&mut service, &mut source, &mut store, GENERATE, 0);
             assert_ne!(refused.status, Status::Ok.code());
             assert_eq!(store.calls, 1);
+            // The committed state is that of the account in the message.
+            for (account, opened) in [(8, Status::Auth), (7, Status::Ok)] {
+                let owner = Owner { account, ..OWNER_7 };
+                let again = restore_persistent_request(5, &owner, &SECRET, 1, &store.last).unwrap();
+                let (mut later, _) = ready();
+                let header = Header::decode(&again).unwrap();
+                let body = &again[HEADER..HEADER + usize::from(header.length)];
+                let mut entropy = Entropy(0x0dd_ba11);
+                let reply = dispatch_management(&mut later, &mut entropy, &header, body);
+                assert_eq!(Header::decode(&reply).unwrap().status, opened.code());
+            }
         }
     }
 }

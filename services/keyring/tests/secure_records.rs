@@ -610,18 +610,24 @@ fn persistent_nonce_is_fresh_and_allocation_metadata_is_encrypted() {
 fn every_persistent_bitflip_and_wrong_secret_preserve_the_namespace() {
     let (mut original, mut source) = ready(19);
     original.generate(1, &mut source).unwrap();
-    let (blob, _) = export(&mut original, &mut source);
+    let (blob, info) = export(&mut original, &mut source);
     let (mut recipient, mut other) = ready(20);
     let before = recipient.snapshot_info();
     assert_eq!(
-        recipient.restore_persistent(&OWNER, &[0x36; SECRET_BYTES], &blob, 0, &mut other),
+        recipient.restore_persistent(
+            &OWNER,
+            &[0x36; SECRET_BYTES],
+            &blob,
+            info.generation,
+            &mut other
+        ),
         Err(Status::Auth)
     );
     for bit in 0..blob.len() * 8 {
         let mut changed = blob;
         changed[bit / 8] ^= 1 << (bit % 8);
         assert_eq!(
-            recipient.restore_persistent(&OWNER, &SECRET, &changed, 0, &mut other),
+            recipient.restore_persistent(&OWNER, &SECRET, &changed, info.generation, &mut other),
             // Every flip in the version except 3 -> 2 and 3 -> 1 makes it higher.
             Err(if (66..80).contains(&bit) {
                 Status::Newer
@@ -634,6 +640,11 @@ fn every_persistent_bitflip_and_wrong_secret_preserve_the_namespace() {
     }
     // Failed authentication did not bind or consume allocation authority.
     assert_eq!(recipient.generate(0, &mut other), Ok(0));
+    // The same bytes without a flip do open.
+    let (mut control, mut fresh) = ready(20);
+    control
+        .restore_persistent(&OWNER, &SECRET, &blob, info.generation, &mut fresh)
+        .unwrap();
 }
 
 #[test]
