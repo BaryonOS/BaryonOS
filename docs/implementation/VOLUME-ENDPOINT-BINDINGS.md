@@ -333,30 +333,30 @@ R8 requires them natively.
 ### 5.2 Native mapping of document apps
 
 `service::identify` turns the ingress and the kernel-stamped sender into a
-domain and a binding. Document apps have an ingress of their own and work on
-domain 0; an unknown sender gets no answer. The startup page names that ingress
-in word 432, and each app by a reply endpoint and a process number, words 400
-and 408 for app 0 and 416 and 424 for app 1. Zero means that the image has no
-such app; half a pair, an ingress without an app or the reverse, or a number
-that another client has, stops the service before it mounts.
+domain and a binding. Document apps send on the second ingress, the one of init,
+and work on domain 0; an unknown sender gets no answer. The startup page names
+each app by a reply endpoint and a process number, words 400 and 408 for app 0
+and 416 and 424 for app 1. Zero means that the image has no such app; half a
+pair, or a number that another client has, stops the service before it mounts.
 
-The service takes one message of each ingress per turn. An app that keeps its
-queue full therefore delays the other clients by one request per turn, and
-never keeps the requests of Files or init out of their own queues. The apps
-share one queue, in which the kernel keeps a place for each of them
-([ADR-QUEUE-SHARE-20261223](../decisions/ADR-QUEUE-SHARE-20261223.md)), so one
-app can delay the requests of the other but not keep them out. The service tries
-once to deliver a reply to an app, so an app that does not read its replies
-cannot hold up Files.
+The service takes one message of each ingress per turn, so apps that keep their
+queue full delay Files by one request per turn. Init and the apps share one
+queue of 16 messages, in which the kernel keeps a place for each sender
+([ADR-QUEUE-SHARE-20261223](../decisions/ADR-QUEUE-SHARE-20261223.md)). An app
+therefore cannot keep out init or the other app, but at most 15 requests of apps
+are answered before a request of init. Sharing depends on that rule: without it,
+one app can keep init out for as long as it sends. The service tries once to
+deliver a reply to an app, so an app that does not read its replies cannot hold
+up the other clients.
 
 `kernel/src/m2/m3/window_documents.rs` fills these words in every image with
 document apps (`native-window-session-apps` and the profiles on top of it):
 
 | Page | Words | Meaning |
 |---|---|---|
-| Volume service | 80, 72 | the second ingress, and the reply to it: init |
+| Volume service | 80, 72 | the ingress of init and the apps; the reply to init |
 | Volume service | 104 | 2: only domain 1, init, may close the volume |
-| Volume service | 432; 400, 408; 416, 424 | the ingress of the apps; reply and number of each app |
+| Volume service | 400, 408; 416, 424 | reply and number of each app |
 | Init | 608, 616, 624, 664 | request, answer, number of the service, epoch |
 | Init | 704, 712 | the place of each document app in init's list of apps, plus one; 0: none |
 | Document app | 720, 728, 736, 744, 752 | request, answer, number of the service, epoch, its number as a document app |
@@ -370,9 +370,10 @@ itself refuses such a message exists, but the project owner has allowed it for
 the four private audio endpoints only (H03-T3b, 27 November 2026,
 docs/DECISIONS.md); using it here needs a new decision.
 
-With these four ingresses the service owns as many endpoints as one process may,
-so an image cannot hold document apps and the key state of protected projects;
-the build refuses it.
+The service owns three endpoints in such an image: for Files, for init with the
+apps, and for the settings. A process may own four, so there is room for one
+more: the project domain, or the answers of the Key Service
+(`native-window-session-keystate`). Both together do not fit.
 
 Init ends the right of an app when it sees that the app has ended, also of an
 app that never reported ready or does not answer, and closes the volume before
@@ -392,10 +393,11 @@ app, or the project service, which ends at every lock and starts again at the
 unlock) follows this form. It holds for every client, because each one is known
 only by its ingress and its process number.
 
-1. **Who says so.** Only the kernel or init. The message arrives on init's
-   ingress, or in a start-up word that only the kernel can write. No client can
-   announce its own successor, and no request names a process number that
-   authority depends on.
+1. **Who says so.** Only the kernel or init. The message carries init's number,
+   which the kernel stamps on it, or stands in a start-up word that only the
+   kernel can write. Apps send on the same ingress, so the ingress alone does
+   not show that a message comes from init. No client can announce its own
+   successor, and no request names a process number that authority depends on.
 2. **First the old process ends.** The kernel has ended it, so its number is
    never used again, and has revoked its send right to the service and the
    service's right to send it replies.
@@ -428,7 +430,7 @@ mistaken for a new one.
   another client is saving (4.4).
 - Two document apps share the one staged upload of domain 0. One of them can
   keep the other from saving until Files saves or its right ends. By sending
-  without pause it can only slow the other down (5.2).
+  without pause it can only slow the other and init down (5.2).
 
 ## 7. Negative tests (host, R4)
 
@@ -491,8 +493,8 @@ of Files and of two document apps, on the links of 5.2. An app opens and saves
 the document it got and is refused everything else, also after the right ended
 and after Files opened another document in it. While it fills its queue without
 a pause, Files saves, init ends the right of the other app, which never reported
-ready and ended during a save, and init closes the volume, each within a bound. The runner then compares
-the disk with the saved versions. A restart of an app or of the volume service
+ready and ended during a save, and init closes the volume. Init gets two seconds
+for both together. The runner then compares the disk with the saved versions. A restart of an app or of the volume service
 is not tested, because no image can do either yet (5.3).
 
 ## 8. Route
