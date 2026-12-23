@@ -240,6 +240,7 @@ pub struct Scene {
     sizes: size::Sizes,
     /// The app that a person asked to open again, until the end of the turn.
     open_request: Option<usize>,
+    open_withdrawn: bool,
     /// The on-screen keyboard for an app, as it is on screen.
     board: Option<Rect>,
     pub moves: u64,
@@ -447,6 +448,7 @@ impl Scene {
             title_press: None,
             sizes: size::Sizes::default(),
             open_request: None,
+            open_withdrawn: false,
             board: None,
             notifications_open: false,
             notice_dismissed: false,

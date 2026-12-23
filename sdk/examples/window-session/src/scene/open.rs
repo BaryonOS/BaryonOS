@@ -3,7 +3,7 @@
 //! The compositor names a slot and nothing else. Init decides whether the app may
 //! start, and the kernel gives it the same image and rights as before.
 use super::*;
-use crate::app_exit::OPEN_REQUEST;
+use crate::app_exit::{OPEN_REQUEST, OPEN_WITHDRAW};
 use crate::shell::{Page, Run};
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
@@ -31,6 +31,12 @@ impl Scene {
     }
     /// The request for init, once. The room for the window is kept until the answer.
     pub fn take_open_request(&mut self, damage: &mut Damage) -> Option<[u8; 2]> {
+        // After a lock no app starts: init drops what it still holds, and answers that.
+        let withdraw = self.shell.signs_in() && self.shell.run.contains(&Run::Starting);
+        if withdraw && !core::mem::replace(&mut self.open_withdrawn, true) {
+            self.open_request = None;
+            return Some([OPEN_REQUEST, OPEN_WITHDRAW]);
+        }
         let index = self.open_request.take()?;
         if index >= self.active_count
             || self.shell.signs_in()
@@ -38,6 +44,7 @@ impl Scene {
         {
             return None;
         }
+        self.open_withdrawn = false;
         self.mark_leaves(damage);
         let room = self.reserve_start(index);
         let run = if room { Run::Starting } else { Run::NoRoom };
