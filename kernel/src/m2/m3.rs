@@ -1963,6 +1963,9 @@ impl State {
                         self.fault = true;
                         self.processes[slot].status = Status::Dying;
                         self.cleanup(slot);
+                        if let Some(next) = self.progress_observers() {
+                            return next;
+                        }
                         continue 'selection;
                     }
                     #[cfg(feature = "native-smp-m3")]
