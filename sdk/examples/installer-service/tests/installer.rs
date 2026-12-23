@@ -36,7 +36,7 @@ impl ReadOnlyTarget for Handle {
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         let disk = self.0.borrow();
-        for (at, out) in (first..).zip(out.chunks_exact_mut(SECTOR)) {
+        for (at, out) in (first..).zip(out.as_chunks_mut::<SECTOR>().0) {
             if disk.gone || disk.broken_read == Some(at) {
                 return None;
             }
@@ -55,11 +55,11 @@ impl WritableTarget for Handle {
         disk.written += 1;
         disk.writes_left -= 1;
         disk.gone = disk.writes_left == 0;
-        for (at, bytes) in (first..).zip(bytes.chunks_exact(SECTOR)) {
+        for (at, bytes) in (first..).zip(bytes.as_chunks::<SECTOR>().0) {
             if bytes.iter().all(|byte| *byte == 0) {
                 disk.sectors.remove(&at);
             } else {
-                disk.sectors.insert(at, bytes.try_into().unwrap());
+                disk.sectors.insert(at, *bytes);
             }
         }
         Some(())
@@ -79,7 +79,7 @@ impl Target for Handle {
 struct Stick;
 impl Medium for Stick {
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
-        for (at, out) in (first..).zip(out.chunks_exact_mut(SECTOR)) {
+        for (at, out) in (first..).zip(out.as_chunks_mut::<SECTOR>().0) {
             out.fill(0);
             if at % 1000 == 0 {
                 out[0] = 1 + part as u8;
