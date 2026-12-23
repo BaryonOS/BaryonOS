@@ -3590,15 +3590,24 @@ impl Paint<'_> {
                         let title_w = self.measure(title, Size::Title, Weight::Semibold);
                         self.small((w - eyebrow_w) / 2, card.y - 92, eyebrow, private);
                         self.title_color((w - title_w) / 2, card.y - 66, title, ink);
+                        let text = self.measure(UI.vm_guest, Size::Small, Weight::Regular);
+                        let width = (text + 48).max(142).min(w.saturating_sub(64));
                         let badge = Rect {
-                            x: w.saturating_sub(174),
+                            x: w.saturating_sub(32 + width),
                             y: 20,
-                            width: 142,
+                            width,
                             height: 36,
                         };
                         self.glass(badge, glass, 176, 18);
                         self.orb(badge.x + 14, badge.y + 13, 10, private);
-                        self.small(badge.x + 34, badge.y + 11, UI.vm_guest, shell_muted);
+                        self.elided(
+                            badge.x + 34,
+                            badge.y + 11,
+                            UI.vm_guest,
+                            width.saturating_sub(48),
+                            (Size::Small, Weight::Regular),
+                            shell_muted,
+                        );
                     }
                 } else {
                     let panel_width = w.saturating_sub(48).min(620);
