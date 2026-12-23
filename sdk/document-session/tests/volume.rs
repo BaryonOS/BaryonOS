@@ -444,7 +444,7 @@ fn after_lost_reply(
         before
     };
     let next = replacement(sectors);
-    assert_eq!(e.reconnect(connection(&next, EPOCH + 1)), Ok(()));
+    assert_eq!(e.replace_volume(connection(&next, EPOCH + 1)), Ok(()));
     assert!(!e.is_uncertain() && !e.is_closed());
     assert!(next
         .borrow()
@@ -537,7 +537,7 @@ fn a_result_stays_unknown_until_the_disk_could_be_read() {
             |e, host| {
                 let next = replacement(host.disk.sectors.clone());
                 next.borrow_mut().fault = Fault::BeforeEnqueue;
-                assert!(e.reconnect(connection(&next, EPOCH + 1)).is_err());
+                assert!(e.replace_volume(connection(&next, EPOCH + 1)).is_err());
                 assert!(e.is_uncertain() && e.is_dirty());
                 assert_eq!(e.save(), Err(Error::Uncertain));
             },
@@ -570,7 +570,7 @@ fn a_new_document_and_an_unfinished_upload_go_on_with_a_new_service() {
                 assert!(e.save_next().is_err() && e.is_uncertain());
             }
             let next = replacement(host.borrow().disk.sectors.clone());
-            assert_eq!(e.reconnect(connection(&next, EPOCH + 1)), Ok(()));
+            assert_eq!(e.replace_volume(connection(&next, EPOCH + 1)), Ok(()));
             assert!(!e.is_saving() && !e.is_conflicted());
             assert_eq!(e.is_dirty(), !committed);
             assert_eq!(e.draft().unwrap().contents, b"text");

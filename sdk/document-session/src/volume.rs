@@ -1974,13 +1974,20 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// unfinished upload is gone, and nothing is sent again. After an unknown
     /// result the disk decides, and until it could be read the result stays
     /// unknown.
-    pub fn reconnect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
         let _ = self.session.close();
         self.session = session;
-        self.upload = None;
+        #[cfg(feature = "projects")]
+        let project = self.is_project();
+        #[cfg(not(feature = "projects"))]
+        let project = false;
+        // The save of a project runs in the project service.
+        if !project {
+            self.upload = None;
+        }
         if self.uncertain {
             self.uncertain = false;
-            if let Err(error) = self.settle() {
+            if let Err(error) = self.read_result(project) {
                 self.uncertain = true;
                 return Err(error);
             }
@@ -1989,12 +1996,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(())
     }
 
-    fn settle(&mut self) -> Result<(), Error> {
+    fn read_result(&mut self, project: bool) -> Result<(), Error> {
         let Some(loaded) = self.loaded else {
             return Ok(());
         };
-        #[cfg(feature = "projects")]
-        if self.routes(loaded.object) {
+        if project {
             return Ok(());
         }
         let stat = match self.stage(loaded.object, None) {
