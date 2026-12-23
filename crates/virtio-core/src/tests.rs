@@ -382,6 +382,7 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
             count: 1,
         },
         Operation::Flush,
+        Operation::Identity,
     ] {
         let plan = descriptor_plan_for(op, pool(), 65536).unwrap();
         validate_descriptors_for(&plan, op, pool(), 65536).unwrap();
@@ -390,7 +391,9 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
         assert_eq!(&header[8..], &op.sector().to_le_bytes());
         assert_eq!(plan.entries[0].flags, NEXT);
         match op {
-            Operation::Read { .. } => assert_eq!(plan.entries[1].flags, NEXT | WRITE),
+            Operation::Read { .. } | Operation::Identity => {
+                assert_eq!(plan.entries[1].flags, NEXT | WRITE)
+            }
             Operation::Write { .. } => {
                 assert_eq!(&header[..4], &1u32.to_le_bytes());
                 assert_eq!(plan.entries[1].flags, NEXT);

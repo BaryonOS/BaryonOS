@@ -873,6 +873,7 @@ mod tests {
         features: (1 << 32) | (1 << 9),
         queue_max: 256,
         notify_offset: 0,
+        block_size: 512,
         capacity: 4096,
     };
 
@@ -880,6 +881,10 @@ mod tests {
     fn negotiated_state_compare_refuses_any_difference() {
         assert_eq!(negotiated_matches(SAVED, SAVED), Ok(()));
         let changes = [
+            Negotiated {
+                block_size: 4096,
+                ..SAVED
+            },
             Negotiated {
                 capacity: 4097,
                 ..SAVED
@@ -906,6 +911,7 @@ mod tests {
             },
         ];
         let expected = [
+            Error::Protocol,
             Error::Range,
             Error::Range,
             Error::Protocol,
