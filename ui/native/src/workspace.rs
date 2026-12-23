@@ -137,7 +137,7 @@ impl Workspace {
                 let entry = self.collections.get(slot - 2)?;
                 entry
                     .present
-                    .then(|| core::str::from_utf8(entry.name()).unwrap_or(UI.fs_unreadable_name))
+                    .then(|| crate::render::readable(Some(entry.name())))
             }
         }
     }
@@ -179,7 +179,7 @@ impl Workspace {
         };
         let page = &self.comparison;
         self.comparison_sides = [Label::new(); 3];
-        let chosen = self.metadata.and_then(|stat| {
+        let chosen = self.metadata.as_ref().and_then(|stat| {
             let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
             Some([Some(stat.revision), Some(version.revision)])
         });
@@ -244,10 +244,15 @@ impl Workspace {
         if value.len() > NAME || value.chars().any(char::is_control) {
             return false;
         }
-        self.form.fill(0);
-        self.form[..value.len()].copy_from_slice(value.as_bytes());
-        self.form_len = value.len();
+        self.fill_form(value.as_bytes());
         true
+    }
+    /// Replace the form text, and erase what was behind it.
+    #[inline(never)]
+    pub(crate) fn fill_form(&mut self, value: &[u8]) {
+        self.form.fill(0);
+        self.form[..value.len()].copy_from_slice(value);
+        self.form_len = value.len();
     }
     pub(crate) fn matches(&self, name: &[u8]) -> bool {
         self.query_len == 0
