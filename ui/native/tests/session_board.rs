@@ -231,6 +231,9 @@ fn snapshot(scene: &Scene, backing: &[u32], label: &str, directory: Option<&Path
                 "{label}: control outside the settings panel"
             );
             i64::from(panel.y) + i64::from(panel.height)
+        } else if matches!(scene.shell.page(), Page::Lock | Page::Users | Page::Auth) {
+            // Before a sign-in there is no footer; Restart and Shut down are there.
+            i64::from(scene.height)
         } else {
             i64::from(scene.height - 44 * scene.scale)
         };

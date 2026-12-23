@@ -33,7 +33,8 @@ const UPPER: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 const NUMBERS: [&str; 3] = ["1234567890", "-/:;()$&@", "¡¿?!'\"%"];
 const SYMBOLS: [&str; 3] = ["[]{}#%^*+=", "_\\|~<>€£\u{60}", "éëïöüàè"];
 // A password holds only what a physical US keyboard can type, so no key offers
-// another character. Together these rows have every ASCII sign once per layout.
+// another character. The two layouts together, with the bottom row, have every
+// ASCII sign; no layout has one twice.
 const PRIVATE_NUMBERS: [&str; 3] = [NUMBERS[0], NUMBERS[1], "?!'\"%+="];
 const PRIVATE_SYMBOLS: [&str; 3] = [SYMBOLS[0], "_\\|~<>\u{60}&@", "?!'\"$;:"];
 const BOTTOM: &str = ", .";
