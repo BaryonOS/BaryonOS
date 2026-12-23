@@ -1520,10 +1520,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.open(Page::Lock);
     }
     /// Init opens the session. Later messages change nothing: a lock of the user stays.
-    /// With an account the person still signs in.
+    /// Where a sign-in exists, the person still signs in.
     pub fn release(&mut self) -> bool {
         let held = core::mem::take(&mut self.held);
-        if held && self.accounts.is_empty() && self.local_account().is_none() {
+        if held
+            && self.broker.guest_allowed()
+            && self.accounts.is_empty()
+            && self.local_account().is_none()
+        {
             self.open(Page::Desktop);
         }
         held
@@ -4477,6 +4481,12 @@ mod profile_input_tests {
     #[test]
     fn a_new_display_needs_both_the_sign_in_and_init() {
         let mut shell = entry();
+        shell.hold();
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Lock);
+        // A service that has not given an account yet is no permission either.
+        let mut shell =
+            Shell::with_services(false, PendingBroker::default(), UnavailableEnrolment, &[]);
         shell.hold();
         assert!(shell.release());
         assert_eq!(shell.page(), Page::Lock);

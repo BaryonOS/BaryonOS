@@ -496,6 +496,19 @@ fn a_new_display_stays_locked_until_init_opens_the_session() {
     shell.lock();
     assert!(!shell.release());
     assert_eq!(shell.page(), Page::Lock);
+
+    // An app that ended before leaves Search and not an empty desktop.
+    let (mut scene, mut damage) = fresh();
+    scene.shell.hold();
+    for index in 0..2 {
+        scene.close_leaf(index, &mut damage).unwrap();
+    }
+    assert_eq!(scene.shell.page(), Page::Lock);
+    assert!(scene.release());
+    assert_eq!(scene.shell.page(), Page::Search);
+    scene.shell.open(Page::Desktop);
+    assert!(!scene.release());
+    assert_eq!(scene.shell.page(), Page::Desktop);
 }
 
 #[test]

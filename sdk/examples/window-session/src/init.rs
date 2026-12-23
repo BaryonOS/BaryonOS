@@ -228,7 +228,7 @@ fn run() -> ! {
         if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
             support::put(704, 0);
         }
-        opened = opened || send_once(boot.comp, &[app_exit::SESSION_OPEN]);
+        opened = opened || send_once(boot.comp, &app_exit::SESSION_OPEN);
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -567,7 +567,7 @@ fn run() -> ! {
             stopping,
         }
         .quiescent_with_apps(boot.app_count);
-        idle.pause(quiescent && opened, boot.registry, &mut NativeIdle)
+        idle.pause(quiescent, boot.registry, &mut NativeIdle)
             .unwrap_or_else(|_| fail(16));
     }
 }

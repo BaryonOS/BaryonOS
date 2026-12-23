@@ -1140,8 +1140,8 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
-                if message.payload() == [SESSION_OPEN] {
-                    if scene.shell.release() {
+                if message.payload() == SESSION_OPEN {
+                    if scene.release() {
                         #[cfg(feature = "session-preview")]
                         scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
                         damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
