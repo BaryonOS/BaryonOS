@@ -1019,18 +1019,18 @@ tar() { echo extracted; exit 99; }
                 workspace, env, reports, _, combination = self.window_evidence_fixture("native-scale2")
                 callers = dict(self.window_evidence_callers(workspace, env, combination))
                 inputs = callers["window-native-proof"]
-                serial = reports["native"].with_name("serial.txt")
+                serial_log = reports["native"].with_name("serial.txt")
                 if cause == "missing":
-                    serial.unlink()
+                    serial_log.unlink()
                 elif cause == "per-file":
-                    serial.write_bytes(b"x" * (4 * 1024 * 1024 + 1))
+                    serial_log.write_bytes(b"x" * (4 * 1024 * 1024 + 1))
                 else:
                     report = reports["native"]
                     report.write_bytes(report.read_bytes().ljust(4 * 1024 * 1024, b" "))
                 result, _, receipt, outputs = self.collect_window_fixture(workspace, env, inputs, cause)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(outputs["required-files"], "false")
-                self.assertIn(serial.relative_to(workspace).as_posix(), receipt["unretained_required_paths"])
+                self.assertIn(serial_log.relative_to(workspace).as_posix(), receipt["unretained_required_paths"])
 
     def test_window_failed_run_and_first_library_run_remain_diagnostic_evidence(self):
         """A later failed case does not discard earlier proof or invent a job pass."""
