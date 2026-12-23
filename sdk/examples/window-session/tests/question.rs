@@ -119,11 +119,11 @@ fn only_the_user_allows_and_only_after_a_second() {
     assert_eq!(d.scene.shell.page(), Page::Question);
     assert_eq!(d.sent(), [(5, outcome::WAITING)]);
     let shell = &d.scene.shell;
-    assert_eq!(shell.heading(), UI.ask_restore());
-    let lines = ["“Pears é”", UI.editor_earlier, UI.ask_restore_effect(), ""];
+    assert_eq!(shell.heading(), UI.ask_restore);
+    let lines = ["“Pears é”", UI.editor_earlier, UI.ask_restore_effect, ""];
     assert_eq!(shell.lines(), lines);
     let labels = (shell.controls(D.0, D.1, D.2)).map(|c| c.map(|c| c.label));
-    let shown = [Some(UI.editor_cancel), Some(UI.ask_allow_restore()), None];
+    let shown = [Some(UI.editor_cancel), Some(UI.ask_allow_restore), None];
     assert_eq!(labels[..3], shown);
     // Refusing has the focus.
     assert_eq!(shell.focus(), 0);
@@ -370,7 +370,7 @@ fn a_newer_question_replaces_the_older_one_and_starts_again() {
     d.receive(&frame(ask::EXPORT, 2, 0, b"Plums"));
     assert_eq!(d.scene.shell.page(), Page::Question);
     assert_eq!(d.scene.shell.focus(), 0);
-    let export = [UI.ask_export_original(), UI.ask_export_effect(), ""];
+    let export = [UI.ask_export_original, UI.ask_export_effect, ""];
     assert_eq!(d.scene.shell.lines()[0], "“Plums”");
     assert_eq!(d.scene.shell.lines()[1..], export);
     d.click(1);
@@ -440,9 +440,9 @@ fn only_the_service_can_ask_and_a_name_stays_one_line_of_text() {
             "a\u{2028}\u{200f}\u{61c}\u{2060}\u{feff}\u{ad}".as_bytes(),
             "“a??????”",
         ),
-        (b"", UI.ask_unverified()),
-        (b"\xff", UI.ask_unverified()),
-        (&[b'x'; 33], UI.ask_unverified()),
+        (b"", UI.ask_unverified),
+        (b"\xff", UI.ask_unverified),
+        (&[b'x'; 33], UI.ask_unverified),
     ] {
         let mut d = Desk::new();
         d.receive(&frame(ask::RECOVER, 1, 1, name));

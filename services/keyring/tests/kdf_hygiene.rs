@@ -118,7 +118,7 @@ fn old_drbg_fill(key: &mut [u8; 32], out: &mut [u8]) {
 #[test]
 fn existing_drbg_entropy_and_reseed_keep_byte_exact_legacy_outputs() {
     let raw = [0x71; 1024];
-    let mut expected_key = old_kdf(b"nieuw-os keyring seed v1", &raw, b"drbg");
+    let mut expected_key = old_kdf(b"baryon-os keyring seed v1", &raw, b"drbg");
     let mut actual = Drbg::from_entropy(&raw);
     for count in [0, 1, 24, 32, 64, 128] {
         let mut expected = vec![0; count];
@@ -153,10 +153,10 @@ impl EntropySource for Source {
 fn expected_random(source: &mut Source, domain: u8, epoch: u64) -> [u8; 128] {
     let mut raw = [0; 256];
     source.read(&mut raw).unwrap();
-    let mut info = b"nieuw-os random domain v1".to_vec();
+    let mut info = b"baryon-os random domain v1".to_vec();
     info.push(domain);
     info.extend_from_slice(&epoch.to_le_bytes());
-    let seed = old_kdf(b"nieuw-os random entropy v1", &raw, &info);
+    let seed = old_kdf(b"baryon-os random entropy v1", &raw, &info);
     let mut rng = ChaCha20Rng::from_seed(seed);
     let mut out = [0; 128];
     rng.fill_bytes(&mut out);

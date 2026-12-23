@@ -10,28 +10,6 @@ pub struct Group {
     pub surface_epoch: u64,
     pub input_epoch: u64,
 }
-/// Restarts of one service (K05 9.2, rule 3). Past the limit the caller ends the
-/// session, and the kernel restarts the machine or starts recovery.
-#[derive(Default)]
-pub struct Attempts {
-    count: u8,
-    last: u64,
-}
-impl Attempts {
-    pub const MAX: u8 = 3;
-    /// Ten quiet minutes at 100 Hz end a series, as for the whole machine
-    /// (`boot_protocol::session`).
-    pub const QUIET: u64 = 60_000;
-
-    pub fn allow(&mut self, now: u64) -> bool {
-        if now.saturating_sub(self.last) >= Self::QUIET {
-            self.count = 0;
-        }
-        self.last = now;
-        self.count = self.count.saturating_add(1);
-        self.count <= Self::MAX
-    }
-}
 impl Group {
     fn valid(self) -> bool {
         self.generation != 0 && self.surface_epoch != 0 && self.input_epoch != 0
@@ -108,6 +86,84 @@ impl Recovery {
     }
     pub fn complete(&self, rebound: u8) -> bool {
         self.awaiting_rebind_ack() && Some(rebound) == app_mask(self.apps)
+    }
+}
+
+/// How long a recovery step waits for the answers of the apps, in ticks of 10 ms.
+/// The display has two seconds in all and the replacement itself took about half a
+/// second in the first runs, so one wait gets half a second.
+pub const ANSWER_TICKS: u64 = 50;
+
+/// How long a display group gets to report ready, at the start of a session and as
+/// a replacement. Without it there is no screen, so past it init ends and the
+/// machine restarts. Under emulation a group needs seconds.
+pub const READY_TICKS: u64 = 6000;
+
+/// How one app stands to the display group. A pause [7] or rebind [8] goes out only
+/// after the answer to the one before it, so an answer belongs to the last one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bond {
+    /// Has an unread start [2] or rebind [8]. It takes the group of the moment at
+    /// which it reads its boot record, and answers [1] or [8] after that.
+    #[default]
+    Asked,
+    Bound,
+    /// Bound to a group that is gone. The pause is still to be sent.
+    Stale,
+    Pausing,
+    /// The rebind is still to be sent.
+    Paused,
+}
+
+/// The apps in a display replacement (recovery contract, "Waiting during recovery").
+/// Each step goes on without an app that does not answer in time; the app keeps its
+/// state and is brought back when it answers.
+// shortcut: [8] carries no generation. An app ends when a new fault comes before or during
+// its rebind. When init reads its answer only after it installed the next group, which one
+// pass can do, the app has no display until the next replacement, and three apps end
+// themselves after 60 s. Upgrade by letting an app report that its display is gone.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Bonds([Bond; crate::apps::MAX_APPS]);
+impl Bonds {
+    pub fn mask(&self, wanted: &[Bond]) -> u8 {
+        (0..self.0.len())
+            .filter(|&i| wanted.contains(&self.0[i]))
+            .fold(0, |mask, i| mask | 1 << i)
+    }
+    /// The display group ended.
+    pub fn fault(&mut self) {
+        for bond in &mut self.0 {
+            if *bond == Bond::Bound {
+                *bond = Bond::Stale;
+            }
+        }
+    }
+    /// A message of an app; `dead` while no new group is installed. `false` for one
+    /// that answers nothing.
+    pub fn answer(&mut self, app: usize, op: u8, dead: bool) -> bool {
+        self.0[app] = match (self.0[app], op) {
+            (Bond::Asked, 1 | 8) if dead => Bond::Stale,
+            (Bond::Asked, 1 | 8) => Bond::Bound,
+            (Bond::Pausing, 7) => Bond::Paused,
+            _ => return false,
+        };
+        true
+    }
+    /// The message that this app should get now; `ready` while the group works.
+    pub fn due(&self, app: usize, ready: bool) -> Option<u8> {
+        match self.0[app] {
+            Bond::Stale => Some(7),
+            Bond::Paused if ready => Some(8),
+            _ => None,
+        }
+    }
+    /// The due message is in the queue of the app.
+    pub fn sent(&mut self, app: usize) {
+        self.0[app] = match self.0[app] {
+            Bond::Stale => Bond::Pausing,
+            Bond::Paused => Bond::Asked,
+            other => other,
+        };
     }
 }
 

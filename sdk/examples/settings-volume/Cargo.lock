@@ -86,6 +86,7 @@ version = "0.1.0"
 dependencies = [
  "nieuw-os-sdk-runtime",
  "nieuw-os-settings-core",
+ "system-journal",
  "volume-core",
 ]
 
@@ -99,6 +100,10 @@ dependencies = [
  "cpufeatures",
  "digest",
 ]
+
+[[package]]
+name = "system-journal"
+version = "0.1.0"
 
 [[package]]
 name = "typenum"

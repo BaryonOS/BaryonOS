@@ -680,7 +680,8 @@ def encode_table(generation: int, request_id: int, entries, collections=None, cl
 SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-qsim",
                      "test-window-session-net-resolve", "test-window-session-net-link",
                      "test-window-session-net-relink", "test-window-session-net-settings-fault",
-                     "test-window-session-net-failure",
+                     "test-window-session-net-failure", "test-window-session-net-recovery",
+                     "test-window-session-documents",
                      "test-window-session-projects", "test-window-session-projects-end",
                      "test-window-session-projects-files", "test-window-session-projects-files-end",
                      "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")

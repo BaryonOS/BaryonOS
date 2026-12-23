@@ -81,7 +81,9 @@ MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "
 # FR-N01 Friday candidate: the window session plus the resident DHCP network service.
 # C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
 WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
-WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim")
+# TEST: the product with a fixture in the place of Files and of two document apps.
+WINDOW_DOCUMENTS_FEATURE = "test-window-session-documents"
+WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE)
 # #1198 part D TEST: the product net profile with the fault-injection compositor (F12 = ud2).
 WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 # #1198 TEST: the product net profile whose settings service fails its first COMMIT
@@ -89,13 +91,17 @@ WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
 # ADR-AUTOMATIC-RESET-20261222 TEST: the product net profile whose session fails on its own.
 WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
+# ADR-SERVICE-RECOVERY-20261222 TEST: the product net profile with host-chosen process faults.
+# It takes the product loader, because the comparison with the product image needs an equal one.
+WINDOW_RECOVERY_FEATURE = "test-window-session-net-recovery"
+WINDOW_RECOVERY_MARKER = b"RECOVERY:T0:"
 # BYUF TEST: the product net profile with the project service, its key state and a probe client.
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
                             "test-window-session-projects-files", "test-window-session-projects-files-end",
                             "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
-                       *WINDOW_PROJECTS_FEATURES)
+                       WINDOW_RECOVERY_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -273,6 +279,13 @@ S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous
                       "test-tpm-s7-anchor-revoke")
 
 
+def check_injection(kernel_feature, kernel: bytes) -> None:
+    """The fault injection of window_faults.rs is in the kernel of its own TEST profile and in no other."""
+    expected = kernel_feature == WINDOW_RECOVERY_FEATURE
+    if (WINDOW_RECOVERY_MARKER in kernel) != expected:
+        raise ValueError(f"fault injection {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+
+
 def inspect_elf(path):
     data = path.read_bytes()
     if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
@@ -430,7 +443,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # #1209 slice 1: the product images (net, apps) select the best approved
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
-                else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
+                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
                   and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
@@ -507,6 +521,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth=kernel_feature == "native-window-session-auth",
             assist=kernel_feature == "test-window-session-assist",
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES,
+            document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -524,6 +539,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
                                                **({"test_features": ["test-write-fault"]} if write_fault else {})}
+        if kernel_feature == WINDOW_DOCUMENTS_FEATURE:
+            target = TARGET / "document-probe"
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py"), "--document-probe"],
+                       "build-document-probe", extra_env={"CARGO_TARGET_DIR": str(target)})
+            probe = private_elf(target, "document-probe")
+            extra_env["NOS_DOCUMENT_PROBE_ELF"] = str(probe.resolve())
+            qsim_report["document_probe"] = {"sha256": sha256(probe), "elf": inspect_user(probe)}
         if kernel_feature in WINDOW_PROJECTS_FEATURES:
             for name, binary in build_project_users().items():
                 extra_env[f"NOS_{name.upper().replace('-', '_')}_ELF"] = str(binary.resolve())
@@ -849,6 +871,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError("AI job source changed during the build; rebuild on an unchanged source")
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
+    check_injection(kernel_feature, kernel.read_bytes())
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},

@@ -210,6 +210,16 @@ impl<T: Transport> VolumeSession<T> {
         if self.closed {
             return Err(Error::Closed);
         }
+        self.attempt(h, data, token)
+    }
+
+    /// The exchange itself. An unknown result closes the session.
+    fn attempt(
+        &mut self,
+        h: &wire::Header,
+        data: &[u8],
+        token: u32,
+    ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
         // Validate all app-controlled sizes before wire::encode's assertions.
         if data.len() > wire::DATA || h.length as usize != data.len() {
             return Err(Error::InvalidRequest);
@@ -1447,6 +1457,62 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// damaged one can go too. Its content stays as the newest history version.
     pub fn delete_closed(&mut self, object: u64, revision: u64) -> Result<u64, Error> {
         self.change_closed(wire::DELETE, object, revision, &[])
+    }
+
+    /// Let document app `app` read, and with `write` also save, a stored
+    /// document as it is at `revision`. Only the session of Files may do this;
+    /// the right replaces the one that the app had. After a refusal the app
+    /// keeps that earlier right. An unknown result closes this session, and
+    /// then the app has no right.
+    pub fn open_in_app(
+        &mut self,
+        app: usize,
+        object: u64,
+        revision: u64,
+        write: bool,
+    ) -> Result<(), Error> {
+        self.available()?;
+        self.idle()?;
+        if self.loaded.is_some_and(|l| l.object == object) && self.is_dirty() {
+            return Err(Error::UnsavedChanges);
+        }
+        let mut h = self.session.header(wire::GRANT, object)?;
+        h.revision = revision;
+        h.aux = app as u64;
+        h.count = u32::from(write);
+        let end = self.end_request(app)?;
+        // Marked as closed, the session keeps its endpoints after a failure.
+        self.session.closed = true;
+        let result = self.session.attempt(&h, &[], 0);
+        self.session.closed = false;
+        if !matches!(
+            result,
+            Ok(_)
+                | Err(Error::NotFound { .. })
+                | Err(Error::Service(Status::Stale | Status::Access))
+        ) {
+            // The right may exist. The service takes the requests of Files in
+            // order, so this one ends it, also when GRANT is still in the queue.
+            if let Ok(message) = Outgoing::new(upload::TAG, &upload::encode(&end, &[], 0)) {
+                let _ = self.session.transport.send(self.session.send, &message);
+            }
+            let _ = self.session.close();
+        }
+        result.map(drop).map_err(stale_is_conflict)
+    }
+
+    /// End the right of document app `app`. An app can end only its own.
+    pub fn end_in_app(&mut self, app: usize) -> Result<(), Error> {
+        self.idle()?;
+        let h = self.end_request(app)?;
+        self.session.exchange(&h, &[]).map(drop)
+    }
+
+    fn end_request(&mut self, app: usize) -> Result<wire::Header, Error> {
+        let base = (self.session.domain * PER_DOMAIN) as u64;
+        let mut h = self.session.header(wire::END_GRANT, base)?;
+        h.aux = app as u64;
+        Ok(h)
     }
 
     fn change_closed(

@@ -7,6 +7,50 @@ use capability_core::{Engine, Error, OBSERVE, PROCESS_RUNNING};
 pub enum Phase {
     Restart,
     Retire,
+    /// One service of the fixed table (window_services.rs), without the group.
+    Service,
+}
+/// Replacements in one series, of one service or of all of them. The kernel
+/// counts them, whatever init asks (SERVICE-STATE-CONTRACT.md, rule 7).
+#[derive(Clone, Copy)]
+pub struct Attempts {
+    count: u8,
+    last: u64,
+}
+impl Attempts {
+    pub const NEW: Self = Self { count: 0, last: 0 };
+    pub const MAX: u8 = 3;
+    pub const MAX_TOTAL: u8 = 7;
+    /// Ten quiet minutes at 100 Hz end a series, as for the whole machine
+    /// (`boot_protocol::session`).
+    pub const QUIET: u64 = 60_000;
+
+    fn series(self, now: u64) -> u8 {
+        if now.saturating_sub(self.last) >= Self::QUIET {
+            0
+        } else {
+            self.count
+        }
+    }
+    pub fn record(&mut self, now: u64) {
+        self.count = self.series(now).saturating_add(1);
+        self.last = now;
+    }
+    /// Number of the last recorded attempt in its series.
+    pub fn count(self) -> u8 {
+        self.count
+    }
+    /// -7 past a limit, -8 before the delay is over: none, one second, two.
+    pub fn permit(self, all: Self, now: u64) -> Result<(), i64> {
+        let count = self.series(now);
+        if count >= Self::MAX || all.series(now) >= Self::MAX_TOTAL {
+            return Err(-7);
+        }
+        if now.saturating_sub(self.last) < 100 * u64::from(count) {
+            return Err(-8);
+        }
+        Ok(())
+    }
 }
 #[derive(Clone, Copy)]
 pub struct Authority<const N: usize = 2> {
@@ -41,8 +85,10 @@ pub fn authorize<const N: usize>(
         return Err(-5);
     }
     let phase = match args[2] {
-        0 => Phase::Restart,
-        1 => Phase::Retire,
+        // Only the group has apps, and only a service has none.
+        0 if N != 0 => Phase::Restart,
+        1 if N != 0 => Phase::Retire,
+        2 if N == 0 => Phase::Service,
         _ => return Err(-1),
     };
     if args[3..].iter().any(|value| *value != 0) {

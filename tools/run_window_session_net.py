@@ -97,6 +97,7 @@ from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha25
 from evidence_paths import build_reference, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
+import incident_log
 import volume_disk
 import network_slirp_oracle as slirp
 from product_serial import normalise_serial
@@ -121,6 +122,18 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
          "relink": ("test-window-session-net-relink",),
          "settings-corrupt": FEATURES, "settings-fallback": FEATURES, "settings-unavailable": FEATURES,
          "settings-full": FEATURES, "settings-write-fail": ("test-window-session-net-settings-fault",)}
+# ADR-SERVICE-RECOVERY-20261222: faults of window_faults.rs ("SLOT KIND TICK COUNT"), and how often the
+# kernel replaces the network service (slot 8) and the display group (slot 4). Past three the service stays off.
+# A loop is only printed (window_silence.rs), not stored, and not for the app in slot 3.
+RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
+            "service-device": ("8 3 2000 1", 1, 0),
+            "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
+            "service-hang": ("8 2 2000 1;3 2 2000 1", 0, 0),
+            "display-app-hang": ("7 2 900 1;4 1 2000 1", 0, 1),
+            "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1)}
+# The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
+REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2}
+CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
 # #1198 recovery on a seeded domain-2 store. "settings-reopen" is boot 2 only.
@@ -128,9 +141,9 @@ PRODUCT_SETTINGS = ("settings-corrupt", "settings-fallback", "settings-unavailab
 SETTINGS_CASES = (*PRODUCT_SETTINGS, "settings-write-fail")
 SETTINGS_RESTART = ("settings-full", "settings-write-fail")
 # Runner-stopped like PRODUCT, but on a TEST image or a seeded disk.
-STOPPED = (*PRODUCT, "relink", *SETTINGS_CASES)
+STOPPED = (*PRODUCT, "relink", *SETTINGS_CASES, *RECOVERY)
 MODES = {"resolve": 16, "link": 12}
-# #1209 slice 1: product images carry the adaptive loader; TEST cases keep the fixed one.
+# #1209 slice 1: product and recovery images carry the adaptive loader; other TEST cases keep the fixed one.
 LOADER = "desktop-product"
 TEST_LOADER = "desktop-mode"
 SERIAL_LIMIT = 4 * 1024 * 1024
@@ -228,7 +241,7 @@ SERVING_FAULT = 2
 
 
 # The last chunk of the system domain, which no record in settings-write-fail uses.
-_FREE = (volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
+_FREE = (volume_disk.FIRST + volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
 LEFTOVER = slice(_FREE, _FREE + volume_disk.CHUNK)
 
 
@@ -560,6 +573,80 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
         raise ValueError(f"unknown TPM option {tpm_option!r}")
 
 
+def recovery_order(case: str, serial: bytes) -> None:
+    """Each end of the service: the record goes to zero, then a new process gets a new lease."""
+    _, services, displays = RECOVERY[case]
+    limit, hang = case == "service-limit", case == "service-hang"
+    def numbers(label: bytes) -> list[int]:
+        return [int(value) for value in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.MULTILINE)]
+    seen = {name: numbers(name.encode()) for name in
+            ("SERVICE:RESTART_SLOT", "SERVICE:RESTART_EPOCH", "SERVICE:LIMIT", "SERVICE:SILENT",
+             "WINDOW:RESTART_GENERATION")}
+    wanted = {"SERVICE:RESTART_SLOT": [8] * services, "SERVICE:RESTART_EPOCH": [*range(2, 2 + services)],
+              "SERVICE:LIMIT": [8] * limit, "SERVICE:SILENT": [8] * hang,
+              "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
+    if seen != wanted:
+        raise ValueError(f"replacements {seen}, expected {wanted}")
+    done = (numbers(b"WINDOW:RECOVERIES")[-1:], numbers(b"WINDOW:REBIND_ACKS")[-1:])
+    if displays and done != ([displays], [REBOUND[case]]):
+        raise ValueError(f"finished display replacements and apps on the last one: {done}")
+    stored = numbers(b"WINDOW:INCIDENTS:STORED")
+    count = services + limit + displays
+    if stored[-1:] != [count] * bool(count) or any(numbers(b"WINDOW:INCIDENTS:LOST")):
+        raise ValueError(f"incidents stored {stored}")
+    if hang:
+        # Both loops ran and the app passed the limit too: it is left out, not unseen.
+        loops = re.findall(rb"^RECOVERY:SILENT:(\d+):(\d+)\r?$", serial, re.MULTILINE)
+        if (sorted(numbers(b"RECOVERY:T0")) != [3, 8]
+                or max((int(ticks) for slot, ticks in loops if int(slot) == 3), default=0) < 100):
+            raise ValueError(f"loops started in {numbers(b'RECOVERY:T0')}, longest {loops}")
+    found = records(serial)
+    if EXPECTED not in found or services and NO_NIC not in found[found.index(EXPECTED):]:
+        raise ValueError(f"no lease followed by an ended service in {found}")
+    if found[-1] != (NO_NIC if limit else EXPECTED):
+        raise ValueError(f"last record {found[-1]}")
+
+
+def recovery_log(case: str, image: bytes) -> list[dict]:
+    """The stopped disk holds one entry per service and kind of fault, with the time of the run."""
+    entries = incident_log.read(image)
+    limit = case == "service-limit"
+    # After a device error the service ends by itself, so that it gets the device back.
+    fault = "ProcessExit" if case in ("service-exit", "service-device") else "InvalidInstruction"
+    network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+    # A loop is not stored: its limit is not measured yet (window_silence.rs).
+    wanted = [network] * bool(RECOVERY[case][1]) + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
+    seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
+    if sorted(seen) != sorted(wanted):
+        raise ValueError(f"incidents {seen}, expected {wanted}")
+    if not all(time.time() - 900 < entry["first"] <= entry["last"] <= time.time() + 5 for entry in entries):
+        raise ValueError(f"incident times {entries}")
+    return entries
+
+
+def guest_dhcp(path: Path) -> list[tuple[int, str | None, bool]]:
+    """Each DHCP message of the guest: its type, the address it asks for, and whether it names a server."""
+    data, at, sent = path.read_bytes(), 24, []
+    while at + 16 <= len(data):
+        length = int.from_bytes(data[at + 8:at + 12], "little")
+        frame, at = data[at + 16:at + 16 + length], at + 16 + length
+        # Ethernet, an IPv4 header without options, UDP from port 68 to 67, the DHCP cookie.
+        if frame[12:15] == b"\x08\x00\x45" and frame[34:38] == b"\x00\x44\x00\x43" and frame[278:282] == b"\x63\x82\x53\x63":
+            options = slirp._options(frame[42:])
+            sent.append((options[53][0], socket.inet_ntoa(options[50]) if 50 in options else None, 54 in options))
+    return sent
+
+
+def resumed(case: str, sent: list[tuple[int, str | None, bool]]) -> None:
+    """Only the first service searches. A replacement asks for the address of the one before it."""
+    address = socket.inet_ntoa(EXPECTED["IPV4"].to_bytes(4, "big"))
+    # The replacements of service-limit end before they send anything.
+    replacements = 0 if case == "service-limit" else RECOVERY[case][1]
+    wanted = [(1, None, False), (3, address, True)] + [(3, address, False)] * replacements
+    if sent != wanted:
+        raise ValueError(f"DHCP messages of the guest {sent}, expected {wanted}")
+
+
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
                      feature: str = FEATURES[0], tpm_option: str = "none",
                      display_memory: int = 4) -> tuple[bool, str | None]:
@@ -593,6 +680,12 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
             relink_order(serial)
         except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
             return False, report_error(error, build=BUILD)
+    if case in RECOVERY:
+        try:
+            recovery_order(case, serial)
+        except ValueError as error:
+            return False, str(error)
+        return True, None
     if case in (*SETTINGS_CASES, "settings-reopen"):
         try:
             settings_order(case, serial, link_control)
@@ -640,7 +733,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
 
 def mismatches(manifest: dict, frozen: str, case: str = "default") -> list[str]:
     feature = [] if manifest.get("kernel_feature") in CASES[case] else ["kernel_feature"]
-    return feature + [name for name, expected in (("loader_feature", LOADER if case in (*PRODUCT, *PRODUCT_SETTINGS) else TEST_LOADER),
+    return feature + [name for name, expected in (("loader_feature", LOADER if case in (*PRODUCT, *PRODUCT_SETTINGS, *RECOVERY) else TEST_LOADER),
                                                   ("source_sha256", frozen),
                                                   ("source_fingerprint_version", 3)) if manifest.get(name) != expected]
 
@@ -818,7 +911,10 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
     command = guest_command(qemu, shape, display_memory)
-    if case in ("default", *LINK_CYCLES, BURST, "relink", *SETTINGS_CASES):
+    if case in RECOVERY:
+        command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0],
+                    "-object", "filter-dump,id=dump0,netdev=net0,file=net.pcap"]
+    if case in ("default", *LINK_CYCLES, BURST, "relink", *SETTINGS_CASES, *RECOVERY):
         command += NETWORK
     elif case == "no-nic":
         command += ["-nic", "none"]
@@ -842,6 +938,9 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                           BURST: {"max_attempts": BURST_LIMIT, "offline": True},
                           "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
                           "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
+                          **{name: {"faults": plan, "services": services, "displays": displays,
+                                    "silent": [8] * (name == "service-hang")}
+                             for name, (plan, services, displays) in RECOVERY.items()},
                           **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
                              for name in PRODUCT_SETTINGS},
                           "settings-write-fail": {"lease": EXPECTED, "shown": SETTINGS_SHOWN["settings-write-fail"],
@@ -857,6 +956,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     boot = stopped_boot(case, command, directory, env, timeout, check)
     serial, link_control = boot["serial"], boot["evidence"]
     passed, error = check(case, serial, link_control)
+    if passed and case in RECOVERY:
+        try:
+            resumed(case, guest_dhcp(directory / "net.pcap"))
+        except (ValueError, OSError, KeyError, IndexError) as problem:
+            passed, error = False, report_error(problem, build=BUILD)
     if boot["control_error"]:
         passed, error = False, boot["control_error"]
         report["control_error"] = boot["control_error"]
@@ -877,6 +981,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
+    if case in RECOVERY and passed:
+        try:
+            report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes())
+        except (ValueError, KeyError, IndexError) as problem:
+            passed, error = False, report_error(problem, build=BUILD)
     if passed and not (boot["alive"] and boot["settle_completed"]):
         passed = False
         error = ("The run ended before the lease settled" if boot["alive"]
@@ -897,6 +1006,10 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
 
 
 PRODUCT_SCOPES = {
+    **dict.fromkeys(RECOVERY, "TEST image: the product net profile with faults at a chosen tick; the kernel replaces "
+                              "the ended service, or leaves it off after the last attempt, while the session goes on."),
+    "service-hang": "TEST image: the product net profile with a loop in the network service and in one app; the "
+                    "kernel prints one record for the service and none for the app, and replaces nothing.",
     "default": "boot smoke: window session plus resident DHCP service on QEMU user networking "
                "(libslirp) in a private loopback-only namespace; runner-stopped, no app network path, "
                "no internet, no hardware",
@@ -1298,7 +1411,8 @@ def main(argv: list[str] | None = None) -> int:
                              "TEST compositor fault and settings relink, runner-stopped; settings-corrupt/"
                              "settings-fallback/settings-unavailable: product image on a damaged settings "
                              "store, runner-stopped; settings-full: product image with a full private pool; "
-                             "settings-write-fail: TEST COMMIT fault. Both refusal cases cold-reopen the disk")
+                             "settings-write-fail: TEST COMMIT fault. Both refusal cases cold-reopen the disk; "
+                             "service-*: TEST faults in the network service and the display")
     parser.add_argument("--machine-shape", choices=tuple(SHAPES), default="default",
                         help="vm-fr: pc-q35-8.2, Nehalem-v1, 1 vCPU, 2 GiB (opt-in; default keeps the gate shape)")
     parser.add_argument("--tpm", choices=TPMS, default="none",

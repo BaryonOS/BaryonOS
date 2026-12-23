@@ -1,6 +1,9 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
+#[cfg(any(feature = "project-keys", feature = "document-apps"))]
+#[path = "init_link.rs"]
+mod link;
 #[cfg(feature = "project-keys")]
 #[path = "init_projects.rs"]
 mod projects;
@@ -11,13 +14,18 @@ use nieuw_os_sdk_runtime::{
     process::{ChildProcess, LaunchImage, ProcessStatus},
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
+#[cfg(feature = "document-apps")]
+use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
     app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
     apps::MAX_APPS,
     boot::CONTROL,
     idle::{Idle, InitState, NativeIdle},
     quantum::{self, Jobs},
-    recovery::{app_mask, ready_bit_with_apps, ready_mask, Attempts, Group, Recovery},
+    recovery::{
+        app_mask, ready_bit_with_apps, ready_mask, Bond, Bonds, Group, Recovery, ANSWER_TICKS,
+        READY_TICKS,
+    },
 };
 #[derive(Clone, Copy)]
 struct Boot {
@@ -136,13 +144,6 @@ fn try_send(to: SendEndpoint, payload: &[u8]) -> bool {
 fn ended(boot: &Boot, i: usize) -> Option<u8> {
     app_exit::kind(native::status(boot.observe[i]).unwrap_or_else(|_| fail(19)))
 }
-/// Ended apps get nothing. An app that ends during the send is not fatal: the
-/// next status pass marks it ended.
-fn send_app(boot: &Boot, gone: u8, i: usize, op: u8) {
-    if gone & 1 << i == 0 && !try_send(boot.apps[i], &[op]) && ended(boot, i).is_none() {
-        fail(6)
-    }
-}
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -161,6 +162,25 @@ fn lock_before_exit() {
         native::yield_now,
     )
     .unwrap_or_else(|_| fail(20));
+}
+
+/// Startup words 608 to 624 and 664: the link to the volume service. 704 and
+/// 712: the place of each document app in the list of apps, plus one.
+#[cfg(feature = "document-apps")]
+fn documents() -> Documents<link::Volume> {
+    let volume = link::Volume(link::Link::read(
+        608,
+        volume_core::wire::TAG,
+        EXCHANGE_TICKS,
+    ));
+    Documents::new(
+        volume_core::client::Client::new(volume, support::word(664), 1),
+        core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
+            0 => 0,
+            place @ 1..=8 => 1 << (place - 1),
+            _ => fail(3),
+        }),
+    )
 }
 
 fn send_once(to: SendEndpoint, payload: &[u8]) -> bool {
@@ -188,14 +208,15 @@ fn run() -> ! {
     let mut boot = read();
     #[cfg(feature = "project-keys")]
     let mut projects = projects::Projects::start();
+    #[cfg(feature = "document-apps")]
+    let mut documents = documents();
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
     let mut running = false;
-    let mut pause = 0u8;
     let mut recovering = false;
     let mut recovery: Option<Recovery> = None;
-    let mut rebound = 0u8;
+    let mut bonds = Bonds::default();
     let mut stopping = false;
     let mut refusal_pending = false;
     let mut restart = false;
@@ -206,7 +227,10 @@ fn run() -> ! {
     let mut reported = 0u8;
     let mut start = tick();
     let mut restarts = 0u64;
-    let mut attempts = Attempts::default();
+    // The network service, or none in a build without one (window_services.rs).
+    let mut network = Handle::from_raw(support::word(672))
+        .ok()
+        .map(ChildProcess::from_handle);
     let mut rejected = 0u64;
     let caller = support::word(568);
     let mut jobs = Jobs::default();
@@ -292,24 +316,20 @@ fn run() -> ! {
                 running && !recovering && !stopping,
             ) {
                 if gone & (1 << slot) == 0 && ended(&boot, slot).is_none() {
-                    send_app(&boot, gone, slot, APP_CLOSE_REQUEST);
+                    // A close request that the app does not take is dropped.
+                    let _ = send_once(boot.apps[slot], &[APP_CLOSE_REQUEST]);
                 }
                 continue;
             }
             if m.tag() == CONTROL && m.payload().len() == 1 {
                 match (index, m.payload()[0]) {
-                    (Some(i), 1) if i < boot.app_count && !running && !recovering => mask |= 1 << i,
-                    (Some(i), 7)
-                        if i < boot.app_count
-                            && recovery.as_ref().is_some_and(Recovery::awaiting_pause) =>
-                    {
-                        pause |= 1 << i
-                    }
-                    (Some(i), 8)
-                        if i < boot.app_count
-                            && recovery.as_ref().is_some_and(Recovery::awaiting_rebind_ack) =>
-                    {
-                        rebound |= 1 << i
+                    (Some(i), op @ (1 | 7 | 8)) if i < boot.app_count => {
+                        let dead = recovery.as_ref().is_some_and(Recovery::awaiting_pause);
+                        if !bonds.answer(i, op, dead) {
+                            rejected += 1;
+                        } else if op == 1 {
+                            mask |= 1 << i;
+                        }
                     }
                     // DONE precedes exit. Wait for the process handle below.
                     (Some(i), 3) if i < boot.app_count && asked & (1 << i) != 0 => {}
@@ -350,9 +370,29 @@ fn run() -> ! {
                 gone |= 1 << i;
             }
         }
-        if !running && !recovering && (mask | u16::from(gone)) == boot.ready_mask() {
-            for i in 0..boot.app_count {
-                send_app(&boot, gone, i, 2);
+        #[cfg(feature = "test-document-close")]
+        let before = tick();
+        // Also for an app that never reported ready. A display replacement waits for
+        // no other service (recovery contract), so the right ends after it.
+        #[cfg(feature = "document-apps")]
+        if !recovering {
+            documents.end_rights(gone, tick());
+        }
+        #[cfg(feature = "test-document-close")]
+        if documents.ended() != 0 && support::word(728) == 0 {
+            // For the kernel's report: the ended rights, how closing went and
+            // how long both together took.
+            support::put(720, u64::from(documents.ended()));
+            let closed = documents.close();
+            support::put(736, tick() - before);
+            support::put(728, if closed { 1 } else { 2 });
+        }
+        // The start waits for the display group only. An app that is not ready yet
+        // finds [2] in its queue when it is.
+        let group = boot.ready_mask() & !u16::from(boot.app_mask());
+        if !running && !recovering && mask & group == group {
+            for app in &boot.apps[..boot.app_count] {
+                let _ = send_once(*app, &[2]);
             }
             running = true;
             support::put(440, 1);
@@ -374,9 +414,6 @@ fn run() -> ! {
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
-                    if !attempts.allow(tick()) {
-                        fail(21);
-                    }
                     refusal_pending = false;
                     if jobs.retire_compositor() {
                         support::put(584, 1);
@@ -393,22 +430,46 @@ fn run() -> ! {
                             .unwrap_or_else(|_| fail(18)),
                     );
                     mask = u16::from(boot.app_mask());
-                    pause = 0;
-                    rebound = 0;
+                    bonds.fault();
                     start = tick();
-                    for i in 0..boot.app_count {
-                        send_app(&boot, gone, i, 7);
-                    }
                 }
                 ProcessStatus::Killed => fail(10),
             }
         }
-        if recovery
+        // One message per app and pass. A full queue is tried again on the next one.
+        let ready = recovery
             .as_ref()
-            .is_some_and(|state| state.can_restart(pause | gone))
-        {
-            let process = native::restart_service_group(boot.launch, boot.process)
-                .unwrap_or_else(|_| fail(11));
+            .map_or(running, Recovery::awaiting_rebind_ack)
+            && matches!(native::status(boot.process), Ok(ProcessStatus::Running));
+        for (i, app) in boot.apps.into_iter().enumerate().take(boot.app_count) {
+            if gone & 1 << i == 0 && bonds.due(i, ready).is_some_and(|op| send_once(app, &[op])) {
+                bonds.sent(i);
+            }
+        }
+        // A step ends when no living app in one of these states is left, or in time.
+        let all = boot.app_mask();
+        let late = |start: u64| tick().saturating_sub(start) > ANSWER_TICKS;
+        let settled = move |open: &[Bond], start: u64| {
+            if late(start) {
+                all
+            } else {
+                all & !(bonds.mask(open) & !gone)
+            }
+        };
+        // The answers in the registry are read before the installation, but an app that
+        // keeps the registry full does not hold it up. The kernel counts and delays the
+        // attempts (recovery contract, rule 7). Past the limit init ends, and the
+        // machine restarts.
+        let paused = settled(&[Bond::Stale, Bond::Pausing], start);
+        let replaced = recovery
+            .as_ref()
+            .is_some_and(|state| (registry_empty || late(start)) && state.can_restart(paused))
+            .then(|| native::restart_service_group(boot.launch, boot.process));
+        if let Some(process) = match replaced {
+            Some(Ok(process)) => Some(process),
+            Some(Err(error)) if !error.is_again() => fail(11),
+            _ => None,
+        } {
             let updated = read();
             if updated.process != process
                 || updated.generation <= boot.generation
@@ -426,49 +487,46 @@ fn run() -> ! {
             recovery
                 .as_mut()
                 .unwrap_or_else(|| fail(18))
-                .installed(updated.group(), pause | gone)
+                .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
+            // The new group gets its own time to report ready.
+            start = tick();
             // Reconcile all ends, including exits after the kernel snapshot.
             reported = 0;
             mask = u16::from(boot.app_mask());
-            pause = 0;
-            rebound = 0;
             restarts = restarts.checked_add(1).unwrap_or_else(|| fail(14));
         }
-        if recovery
-            .as_ref()
-            .is_some_and(|state| state.can_rebind(boot.group(), mask, pause))
-        {
-            recovery
-                .as_mut()
-                .unwrap_or_else(|| fail(18))
-                .rebind_sent(boot.group(), mask, pause)
-                .unwrap_or_else(|_| fail(18));
-            for i in 0..boot.app_count {
-                send_app(&boot, gone, i, 8);
+        if let Some(state) = recovery.as_mut() {
+            if state.rebind_sent(boot.group(), mask, 0).is_ok() {
+                start = tick();
+            } else if state.complete(settled(&[Bond::Paused, Bond::Asked], start)) {
+                recovering = false;
+                recovery = None;
+                support::put(432, u64::from(bonds.mask(&[Bond::Bound])));
+                support::put(480, restarts);
             }
-            pause = 4;
         }
-        if recovery
-            .as_ref()
-            .is_some_and(|state| state.complete(rebound | gone))
-        {
-            recovering = false;
-            recovery = None;
-            support::put(480, restarts);
-        }
-        // A replacement that ends before it took over would hold the screen
+        // A display group that ends before it took over would hold the screen
         // until the deadline.
-        if recovery
-            .as_ref()
-            .is_some_and(|state| !state.awaiting_pause())
-            && !matches!(native::status(boot.process), Ok(ProcessStatus::Running))
-        {
-            fail(22);
+        if recovery.as_ref().map_or(!running, Recovery::awaiting_ready) {
+            if !matches!(native::status(boot.process), Ok(ProcessStatus::Running)) {
+                fail(22);
+            }
+            // A group that does not report ready is a failure of the step itself.
+            if tick().saturating_sub(start) > READY_TICKS {
+                fail(15);
+            }
         }
-        if recovering && tick().saturating_sub(start) > 6000 {
-            fail(15);
+        // Past the limit the session stays offline, with everything else working.
+        if let Some(old) = network
+            .filter(|old| !stopping && !matches!(native::status(*old), Ok(ProcessStatus::Running)))
+        {
+            match native::restart_service(boot.launch, old) {
+                Ok(process) => network = Some(process),
+                Err(error) if error.is_again() => {}
+                Err(_) => network = None,
+            }
         }
         if running && !recovering && !stopping {
             for i in 0..boot.app_count {
@@ -476,13 +534,11 @@ fn run() -> ! {
                     continue;
                 }
                 let kind = ended(&boot, i).unwrap_or_else(|| fail(19));
-                if try_send(boot.comp, &[APP_ENDED, i as u8, kind]) {
+                // A full queue or a dead compositor: the notice stays owed and
+                // goes again on a later pass, or to the replacement.
+                if send_once(boot.comp, &[APP_ENDED, i as u8, kind]) {
                     reported |= 1 << i;
-                } else if native::status(boot.process).unwrap_or_else(|_| fail(9))
-                    == ProcessStatus::Running
-                {
-                    fail(6);
-                } // A dead compositor: recovery starts on the next pass.
+                }
             }
         }
         if stopping {
@@ -513,6 +569,8 @@ fn run() -> ! {
                     {
                         fail(6)
                     }
+                    #[cfg(feature = "document-apps")]
+                    documents.close();
                     lock_before_exit();
                     support::put(504, 1);
                     native::exit(0);
@@ -524,7 +582,6 @@ fn run() -> ! {
             (408, restarts),
             (416, rejected),
             (424, u64::from(recovering)),
-            (432, u64::from(rebound)),
         ] {
             support::put(at, v);
         }
@@ -532,7 +589,8 @@ fn run() -> ! {
             registry_empty,
             received: received_this_pass,
             running,
-            ready_mask: mask | u16::from(gone),
+            // No app holds the supervisor awake.
+            ready_mask: mask | u16::from(boot.app_mask()),
             recovering,
             recovery_pending: recovery.is_some(),
             stopping,
