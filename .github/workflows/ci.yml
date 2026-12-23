@@ -460,17 +460,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          # The commits endpoint lists at most 250 commits; a longer pull request is refused, not half-checked.
-          count=$(gh api "repos/$REPO/pulls/$PR" --jq .commits)
-          if [ "$count" -gt 250 ]; then
-            echo "::error::$count commits exceed the 250 this check can list; split the pull request"
+          # The compare listing has every commit; the one of the pull request stops at 250.
+          commits="repos/$REPO/compare/$BASE_BRANCH...$HEAD_SHA?per_page=100"
+          total=$(gh api "$commits" --jq .total_commits)
+          count=$(gh api --paginate "$commits" --jq '.commits[].sha' | sort -u | wc -l)
+          if [ "$count" -eq 0 ] || [ "$count" -ne "$total" ]; then
+            echo "::error::only $count of $total commits were listed, so their identities are not proven"
             exit 1
           fi
-          bad=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[]
+          bad=$(gh api --paginate "$commits" --jq '.commits[]
             | select([.commit.author.email, .commit.committer.email]
               | all(test("\\A[^@\\s]+@users\\.noreply\\.github\\.com\\z") or test("\\Anoreply@github\\.com\\z")) | not)
             | .sha')
