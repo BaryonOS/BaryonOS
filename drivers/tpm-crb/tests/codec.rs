@@ -198,6 +198,7 @@ fn start_policy_session_response_decodes_handle_and_nonce() {
 #[test]
 fn swtpm_transcript_policy_session_round_trip() {
     // docs/verification/b03-rel05-probe-20261125/transcript-u1u7.txt, phase A.
+    // The capture holds the earlier record mark NOSTRL01; BOSTRL01 is substituted here.
     let start = Request::StartPolicySession {
         nonce_caller: b"BaryonTrialNonce",
     };

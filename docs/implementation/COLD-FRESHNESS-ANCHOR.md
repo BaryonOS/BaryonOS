@@ -11,7 +11,7 @@ option **5A** (no cold reinstatement) until the joint native tests of B and N
 pass (condition 9).
 
 This revision replaces the earlier counter-plus-slot design (counter
-`TPM_NT_COUNTER`, 64-byte slot `BOSANC01`, `Pending` read): a hostile slot
+`TPM_NT_COUNTER`, 64-byte slot `NOSANC01`, `Pending` read): a hostile slot
 rewrite could revive an older authentic store at the same generation (review
 M1, confirmed by N's red host tests). The slot is now one hash chain per
 domain, agreed with N on 25 November 2026. Three points of this revision were

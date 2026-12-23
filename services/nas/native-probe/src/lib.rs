@@ -396,7 +396,7 @@ pub fn dispatch<S: Storage>(
             (session_admin(&record)?, Some(record))
         }
         // B3: a guest never holds administrator authority, also not through
-        // a legacy `BOSPROC1` administrator record of an older store.
+        // a legacy `NOSPROC1` administrator record of an older store.
         Ingress::Guest if service.is_administrator(caller) => return Err(Error::Denied),
         Ingress::Guest => (caller, None),
     };

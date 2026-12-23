@@ -1443,6 +1443,18 @@ mod tests {
     }
 
     #[test]
+    fn trial_and_floor_records_start_with_their_literal_marks() {
+        let floor = FloorRecord {
+            revision: 0,
+            floor: 1,
+            last_generation: 0,
+            last_digest: [0; 32],
+        };
+        assert_eq!(&TrialRecord::provisioned().encode()[..8], b"BOSTRL01");
+        assert_eq!(&floor.encode()[..8], b"BOSFLR01");
+    }
+
+    #[test]
     fn loader_record_layout_is_frozen_and_strict() {
         let bound = LoaderRecord {
             accepted: None,

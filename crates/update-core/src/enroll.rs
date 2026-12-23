@@ -126,6 +126,7 @@ mod tests {
     fn a_signed_record_verifies_and_every_changed_byte_is_refused() {
         let keys = keys(1);
         let file = keys.sign_enrollment(record()).unwrap();
+        assert_eq!(&file[..8], b"BOSENR01");
         let got = verify(signer(&keys), &file).unwrap();
         assert_eq!(
             (got.serial, got.min_floor, got.ek_name),

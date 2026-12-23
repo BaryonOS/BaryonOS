@@ -97,6 +97,13 @@ def transcript(case, ticks=7000):
 
 
 class NasRunnerTests(unittest.TestCase):
+    def test_replay_mark_and_firmware_path_are_the_literal_kernel_values(self):
+        self.assertEqual(runner.REPLAY_MAGIC, b"BOSRPL01")
+        self.assertEqual(runner.REPLAY_FW_CFG, "opt/baryon-os/nas-replay")
+        kernel = (runner.ROOT / "kernel/src/m2/m3/nas.rs").read_text()
+        self.assertIn('MAGIC: &[u8; 8] = b"BOSRPL01";', kernel)
+        self.assertIn('FW_CFG_NAME: &[u8] = b"opt/baryon-os/nas-replay";', kernel)
+
     def test_safe_serial_keeps_only_allowlisted_failure_diagnostics(self):
         serial = "\n".join([
             "NAS:FAIL:ROLE_RESULT",
