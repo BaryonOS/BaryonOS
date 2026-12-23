@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "16134aab61ca5534ecd4deafa9d49fe05a0d741e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/menu-input-check",
+  "task": "Cancel the input of an app once per cover",
+  "criteria": [
+    "U04"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Opening a cover cancelled the input of the apps in the input handler and again in the next turn, so an app that was quick to acknowledge got two cancellations and the native desktop trial waited for a count that could not come (#1724). Host regression test, and one native run of the clipboard and workspace route at scale 1."
+}

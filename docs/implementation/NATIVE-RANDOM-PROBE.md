@@ -18,7 +18,7 @@ The observer reads probe data before cleanup and retains a snapshot.
 The probe receives exactly two handles: RANDOM SEND and its own reply RECV.
 No rawEntropySource, key ingress, recovery/snapshot, storage, network,
 process management, DERIVE, TRANSFER or REVOKE. The existing Key Service owns
-two key ingresses; RANDOM becomes its third of at most four endpoints. The
+two key ingresses; RANDOM becomes its third endpoint, within the limit for one process. The
 probe owns one reply endpoint. No endpoint quotas are increased.
 
 Bootstrap retains a RANDOM root at Key and a SEND|TRANSFER|REVOKE ancestor

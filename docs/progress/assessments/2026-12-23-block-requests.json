@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "9b1e62331004c0a176f7a84b7b7f203a8b7e8a31",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/block-requests",
+  "task": "Let one block request move 1 to 8 whole sectors in both directions",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A block request reads or writes 1 to 8 whole sectors instead of one. The kernel checks the length and the complete run against the scope of the capability before it copies. The volume service reads its table and scans a blank disk in runs of eight sectors, with the buffer of its cache; it still writes one sector per request, so the order of its writes is unchanged. In QEMU with KVM, preparing a blank 676-sector volume went from 2,336 read requests to 78. All 54 native volume cases pass on this source. No physical disk was tested. No criterion or acceptance requirement changes."
+}

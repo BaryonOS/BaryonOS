@@ -44,8 +44,8 @@ as capabilities, not as an ambient right.
    passed capabilities) precede frame allocation; an error after those
    checks goes through the same `cleanup` path as a process death, so that the
    free frame count stays the same.
-7. **Quotas remain kernel quotas.** At most 16 processes, 4 own endpoints
-   per process, 64 endpoints, 1024 nodes, 256 slots. `EQUOTA` changes nothing.
+7. **Quotas remain kernel quotas.** At most 16 processes, 6 own endpoints
+   per process, 96 endpoints, 1024 nodes, 256 slots. `EQUOTA` changes nothing.
 8. **A handle is not a secret.** A `Process` or `Launch` handle of
    process B is in A at most an own slot of A (existing KS-12 rule).
 
