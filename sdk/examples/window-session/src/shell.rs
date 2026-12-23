@@ -1533,7 +1533,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let page = match page {
             _ if refused => Page::Users,
             // These pages cover the whole session.
-            Page::Lock | Page::Users | Page::Auth | Page::Unlocking => page,
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer => page,
             _ if self.held => Page::Lock,
             page => page,
         };

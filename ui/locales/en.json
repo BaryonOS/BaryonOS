@@ -1810,6 +1810,10 @@
    "context": "After the installation stopped",
    "critical": true
   },
+  "ins_try_again": {
+   "text": "To try again, restart with the installation drive in.",
+   "context": "After the installation stopped, when the drive has no complete system"
+  },
   "ins_no_restart": {
    "text": "The restart did not begin. Try again.",
    "context": "After the installation, when Restart had no effect"

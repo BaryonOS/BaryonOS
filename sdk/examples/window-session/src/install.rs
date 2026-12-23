@@ -4,8 +4,13 @@
 //! caller supplies what a read-only inventory found and carries out the
 //! [`Request`]s; what stands on the screen during the work is only what the
 //! writer reported.
+//!
+//! A display that is replaced starts this module anew, so it cannot know whether
+//! an earlier one consented. Therefore init answers `Refused` only when no right
+//! was given in this start, and the service answers `Look` during and after the
+//! work with the state of that work, never with a list of drives.
 use install_plan::{
-    plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, DiskIdentity, Refusal,
+    plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, Refusal,
 };
 pub use install_plan::{
     wire::{Drive, Message, Name},
@@ -124,16 +129,11 @@ pub struct Installer {
     unrestarted: bool,
     /// There are more drives than the list can hold.
     too_many: bool,
-    /// The drive the person agreed to last.
-    agreed: Option<DiskIdentity>,
-    /// Work was agreed to or reported, and its end was not. No answer names a
-    /// drive, so until then nobody can agree to other work.
-    at_work: bool,
-    /// The service reported this work: the right was given.
+    /// The service reported work: the right was given. That happens once in a
+    /// start, so there is no way from there to other work.
     began: bool,
-    /// Drives where the full read found something. The short look for the list
-    /// does not see that, and would offer them again.
-    found: [Option<DiskIdentity>; MAX_DRIVES],
+    /// The service reported the end of the work.
+    ended: bool,
     /// Since when the service says nothing about the work.
     silent: Option<u64>,
     /// First drive on the screen, and how many fit. The drawing sets the last.
@@ -164,10 +164,8 @@ impl Installer {
             stopping: false,
             unrestarted: false,
             too_many: false,
-            agreed: None,
-            at_work: false,
             began: false,
-            found: [None; MAX_DRIVES],
+            ended: false,
             silent: None,
             first: 0,
             fits: 1,
@@ -224,10 +222,7 @@ impl Installer {
         refusal(drive).or_else(|| {
             let own = drive.entry?.identity;
             let same = |other: &&Drive| other.entry.is_some_and(|entry| entry.identity == own);
-            if self.drives().filter(same).count() > 1 {
-                return Some(Why::Twice);
-            }
-            self.found.contains(&Some(own)).then_some(Why::NotEmpty)
+            (self.drives().filter(same).count() > 1).then_some(Why::Twice)
         })
     }
     /// An installation from this medium was stopped on the drive at `index`.
@@ -317,8 +312,8 @@ impl Installer {
             }
             // Also after silence, and on a page that replaces one that broke off:
             // this is now happening to the drive.
-            Message::Working(progress) if self.reported() => {
-                (self.at_work, self.began) = (true, true);
+            Message::Working(progress) if !self.ended => {
+                self.began = true;
                 // A service that reports on but does not stop has not answered.
                 if !self.stopping {
                     self.silent = None;
@@ -331,21 +326,16 @@ impl Installer {
                     self.changed();
                 }
             }
-            Message::Stopped(Stopped { why, left }) if self.reported() => {
-                if why == Failure::NotBlank && !self.found.contains(&self.agreed) {
-                    if let Some(free) = self.found.iter_mut().find(|found| found.is_none()) {
-                        *free = self.agreed;
-                    }
-                }
+            Message::Stopped(Stopped { why, left }) if !self.ended => {
+                self.ended = true;
                 self.end(Reason::Writer(why), left);
             }
-            Message::Complete if self.reported() => self.close(Screen::Complete),
+            Message::Complete if !self.ended => {
+                self.ended = true;
+                self.close(Screen::Complete);
+            }
             _ => {}
         }
-    }
-    /// What the service says of the work is of this work. After its end nothing is.
-    fn reported(&self) -> bool {
-        self.at_work || self.agreed.is_none()
     }
     /// One message as it arrived. Only init can say that the right was never given.
     pub fn receive(&mut self, from_init: bool, tag: u64, payload: &[u8]) {
@@ -357,10 +347,16 @@ impl Installer {
     }
     /// Init is certain that the right to write was never given.
     pub fn refused(&mut self) {
-        if self.at_work && !self.began {
+        let asked = matches!(
+            self.screen,
+            Screen::Working(_)
+                | Screen::Stopped {
+                    reason: Reason::NoAnswer,
+                    ..
+                }
+        );
+        if asked && !self.began {
             self.end(Reason::Refused, Left::Unchanged);
-            // Other work, agreed to on a page before this one, may still go on.
-            self.agreed = None;
         }
     }
     /// Silence does not tell what is on the drive.
@@ -371,17 +367,15 @@ impl Installer {
         let since = *self.silent.get_or_insert(now);
         let limit = if self.began { REPORT } else { ANSWER };
         if now.saturating_sub(since) >= limit {
-            let began = self.began;
+            // The work may still be going on: a later report shows it again.
             self.end(Reason::NoAnswer, Left::Unclear);
-            // The work may still be going on, or turn out to have begun.
-            (self.at_work, self.began) = (true, began);
         }
     }
     fn end(&mut self, reason: Reason, left: Left) {
         self.close(Screen::Stopped { reason, left });
     }
     fn close(&mut self, screen: Screen) {
-        (self.at_work, self.began, self.silent) = (false, false, None);
+        self.silent = None;
         self.chosen = None;
         self.stopping = false;
         self.open(screen, None);
@@ -422,18 +416,13 @@ impl Installer {
                     each(Control::Stop);
                 }
             }
-            Screen::Stopped { reason, left } => {
-                // The writer withstands a power cut at every write.
-                if reason == Reason::NoAnswer {
-                    each(Control::Restart);
-                    return;
-                }
-                if may_start(reason, left) {
-                    each(Control::Restart);
-                }
-                each(Control::ToPlan);
-            }
-            Screen::Complete => each(Control::Restart),
+            // Only without the right can the person choose again in this start.
+            Screen::Stopped {
+                reason: Reason::Refused,
+                ..
+            } => each(Control::ToPlan),
+            // The writer withstands a power cut at every write, also in silence.
+            Screen::Stopped { .. } | Screen::Complete => each(Control::Restart),
         }
     }
     pub fn has(&self, control: Control) -> bool {
@@ -597,8 +586,7 @@ impl Installer {
                     }),
                     None,
                 );
-                self.agreed = Some(identity);
-                (self.at_work, self.silent) = (true, Some(now));
+                self.silent = Some(now);
                 Some(Request::Install(consent))
             }
             Control::Look => {

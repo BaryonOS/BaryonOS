@@ -2663,6 +2663,11 @@
    "source": "8d91b857",
    "status": "machine-translated"
   },
+  "ins_try_again": {
+   "text": "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.",
+   "source": "d4dde63b",
+   "status": "machine-translated"
+  },
   "ins_no_restart": {
    "text": "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.",
    "source": "072a4891",
