@@ -44,6 +44,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         list_loaded: true,
         list_scroll: 0,
         contents: None,
+        proposed: None,
         protected: false,
         title: b"Mijn document",
         revision: 0,
@@ -53,6 +54,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         scroll: 0,
         editable: true,
         can_save: false,
+        conflicted: false,
         can_inspect: false,
         saving: false,
         document_dirty: false,
@@ -1329,7 +1331,7 @@ fn light_files_list_actions_history_and_editor_use_readable_roles_at_both_scales
             }
             ui.activate_semantic(SemanticId::History, ui.view().generation)
                 .unwrap();
-            assert_eq!(ui.view().workspace.preview(), Some("Earlier version"));
+            assert_eq!(ui.view().proposed, Some("Earlier version"));
             let history = pixels(ui.view());
             let layout = Frame::new(ui.view()).layout();
             pair(&history, vp, layout.preview, ink, bg, 4.5);

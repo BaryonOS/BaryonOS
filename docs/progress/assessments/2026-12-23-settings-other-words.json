@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "b53783110eb00f741e05694a5248821c5f421a78",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/settings-synonyms",
+  "task": "Find a page in Settings by a word other than its name.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests in both languages and three cold starts of the packaged product with a settings search; no criterion is accepted."
+}

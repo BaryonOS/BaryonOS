@@ -313,6 +313,24 @@ impl<T: Transport> VolumeSession<T> {
         Err(self.interrupted(Delivery::Enqueued, None))
     }
 
+    /// One mutation of exactly `revision`. Returns the new revision.
+    #[inline(never)]
+    fn change(
+        &mut self,
+        operation: u16,
+        object: u64,
+        revision: u64,
+        aux: u64,
+        name: &[u8],
+    ) -> Result<u64, Error> {
+        let mut h = self.header(operation, object)?;
+        h.revision = revision;
+        h.aux = aux;
+        h.length = name.len() as u32;
+        h.name_length = h.length;
+        Ok(self.exchange(&h, name)?.0.revision)
+    }
+
     pub fn stat(&mut self, object: u64) -> Result<Stat, Error> {
         let h = self.header(wire::STAT, object)?;
         let (reply, body) = self.exchange(&h, &[])?;
@@ -678,6 +696,11 @@ pub struct DocumentSession<'a, T> {
     buffers: Buffers<'a>,
     loaded: Option<Loaded>,
     upload: Option<Upload>,
+    /// Object, current revision and length of the verified historical text
+    /// in `staging`.
+    viewed: Option<(u64, u64, usize)>,
+    /// The version of another writer that `viewed` shows instead.
+    stored: Option<Stat>,
     conflict: bool,
     uncertain: bool,
     /// The next commit leaves the history as it is.
@@ -710,6 +733,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             loaded: None,
             upload: None,
             replace: false,
+            viewed: None,
+            stored: None,
             conflict: false,
             uncertain: false,
         })
@@ -777,6 +802,29 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         }
     }
 
+    fn editable(&self) -> Result<(), Error> {
+        self.idle()?;
+        if self.mode == EditMode::ReadOnly {
+            return Err(Error::ReadOnly);
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn writable(&self) -> Result<(), Error> {
+        self.available()?;
+        self.editable()
+    }
+
+    #[inline(never)]
+    fn unconflicted(&self) -> Result<(), Error> {
+        self.writable()?;
+        if self.conflict {
+            return Err(Error::Conflict);
+        }
+        Ok(())
+    }
+
     fn failed(&mut self, error: Error, committing: bool) -> Error {
         if error == Error::Service(Status::Stale) {
             self.conflict = true;
@@ -826,8 +874,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if stat.revision != revision {
             return Err(Error::Conflict);
         }
-        self.buffers.draft.fill(0);
-        self.buffers.original.fill(0);
+        self.unload();
         self.place(object, &stat, 0);
         Ok(())
     }
@@ -838,6 +885,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        self.stage(object, expected)
+    }
+
+    fn stage(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
+        self.available()?;
+        self.idle()?;
         let stat = self.session.stat(object)?;
         if expected.is_some_and(|revision| stat.revision != revision) {
             return Err(Error::Conflict);
@@ -845,6 +898,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if stat.length > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);
         }
+        self.forget_history();
         self.session.read(
             object,
             stat.revision,
@@ -869,12 +923,104 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let stat = self.stage_read(object, expected)?;
         #[cfg(feature = "projects")]
         self.leave_project();
-        self.buffers.draft.fill(0);
-        self.buffers.original.fill(0);
+        self.place_staged(object, &stat);
+        Ok(())
+    }
+
+    fn place_staged(&mut self, object: u64, stat: &Stat) {
+        self.unload();
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.buffers.original[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
-        self.place(object, &stat, stat.length);
+        self.place(object, stat, stat.length);
+    }
+
+    /// Read the version that another writer stored while the draft stays as it
+    /// is, and return its revision. `viewed_history` then holds its text, for a
+    /// decision between the two. Nothing is written.
+    pub fn view_stored(&mut self) -> Result<u64, Error> {
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stat = self.stage(loaded.object, None)?;
+        if core::str::from_utf8(&self.buffers.staging[..stat.length]).is_err() {
+            self.forget_history();
+            return Err(Error::InvalidUtf8);
+        }
+        self.viewed = Some((loaded.object, loaded.revision, stat.length));
+        let revision = stat.revision;
+        self.stored = Some(stat);
+        Ok(revision)
+    }
+
+    /// The name of the version that `view_stored` read.
+    pub fn stored_name(&self) -> Option<&[u8]> {
+        let stat = self.stored.as_ref()?;
+        Some(&stat.name[..stat.name_length])
+    }
+
+    /// Whether the draft has a name of its own: a new one, or one that changed.
+    pub fn renamed(&self) -> bool {
+        self.loaded.is_some_and(|l| {
+            l.created || l.name[..l.name_length] != l.original_name[..l.original_name_length]
+        })
+    }
+
+    /// The decision for the draft: it becomes a change of exactly the version
+    /// that `view_stored` read, so the next save puts it on top and that
+    /// version stays in the history. A name that the draft did not change
+    /// follows the stored one. A still newer version refuses the save again.
+    pub fn keep_draft(&mut self) -> Result<(), Error> {
+        self.editable()?;
+        let stat = self.stored.take().ok_or(Error::InvalidRequest)?;
+        let renamed = self.renamed();
+        let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
+        if !renamed {
+            loaded.name = stat.name;
+            loaded.name_length = stat.name_length;
+        }
+        loaded.original_name = stat.name;
+        loaded.original_name_length = stat.name_length;
+        loaded.revision = stat.revision;
+        loaded.original_length = stat.length;
+        loaded.created = false;
+        self.buffers.original.copy_from_slice(self.buffers.staging);
+        self.conflict = false;
+        self.forget_history();
         Ok(())
+    }
+
+    /// The decision for the stored version: exactly the text that
+    /// `view_stored` read replaces the draft, which is gone afterwards.
+    pub fn use_stored(&mut self) -> Result<(), Error> {
+        self.idle()?;
+        let stat = self.stored.take().ok_or(Error::InvalidRequest)?;
+        let object = self.loaded.ok_or(Error::NotLoaded)?.object;
+        self.place_staged(object, &stat);
+        self.forget_history();
+        Ok(())
+    }
+
+    /// The decision for both: the draft becomes a new, unsaved document in the
+    /// free slot `object`, and the stored version is left alone.
+    pub fn keep_both(&mut self, object: u64, name: &[u8]) -> Result<(), Error> {
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        self.writable()?;
+        self.start_draft(object, name, true, loaded.length)?;
+        self.forget_history();
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn unload(&mut self) {
+        self.loaded = None;
+        self.buffers.draft.fill(0);
+        self.buffers.original.fill(0);
     }
 
     fn place(&mut self, object: u64, stat: &Stat, length: usize) {
@@ -910,14 +1056,21 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         name: &[u8],
         reserve_deleted: bool,
     ) -> Result<(), Error> {
-        self.available()?;
-        self.idle()?;
-        if self.mode == EditMode::ReadOnly {
-            return Err(Error::ReadOnly);
-        }
+        self.writable()?;
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        self.start_draft(object, name, reserve_deleted, 0)
+    }
+
+    /// `keep` bytes of the present draft become the text of the new one.
+    fn start_draft(
+        &mut self,
+        object: u64,
+        name: &[u8],
+        reserve_deleted: bool,
+        keep: usize,
+    ) -> Result<(), Error> {
         if name.len() > NAME || !volume_core::valid_name(name) {
             return Err(Error::InvalidRequest);
         }
@@ -939,7 +1092,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.leave_project();
         let mut title = [0; NAME];
         title[..name.len()].copy_from_slice(name);
-        self.buffers.draft.fill(0);
+        self.buffers.draft[keep..].fill(0);
         self.buffers.original.fill(0);
         self.loaded = Some(Loaded {
             object,
@@ -948,7 +1101,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             name_length: name.len(),
             original_name: title,
             original_name_length: name.len(),
-            length: 0,
+            length: keep,
             original_length: 0,
             created: true,
         });
@@ -957,10 +1110,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     pub fn replace_contents(&mut self, contents: &[u8]) -> Result<(), Error> {
-        self.idle()?;
-        if self.mode == EditMode::ReadOnly {
-            return Err(Error::ReadOnly);
-        }
+        self.editable()?;
         if contents.len() > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);
         }
@@ -972,10 +1122,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     pub fn replace_range(&mut self, range: Range<usize>, replacement: &[u8]) -> Result<(), Error> {
-        self.idle()?;
-        if self.mode == EditMode::ReadOnly {
-            return Err(Error::ReadOnly);
-        }
+        self.editable()?;
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
         if range.start > range.end || range.end > loaded.length {
             return Err(Error::InvalidRange);
@@ -995,10 +1142,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     pub fn rename_draft(&mut self, name: &[u8]) -> Result<(), Error> {
-        self.idle()?;
-        if self.mode == EditMode::ReadOnly {
-            return Err(Error::ReadOnly);
-        }
+        self.editable()?;
         if name.len() > NAME || !volume_core::valid_name(name) {
             return Err(Error::InvalidRequest);
         }
@@ -1078,22 +1222,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     fn clean_write(&self) -> Result<(), Error> {
-        self.available()?;
-        self.idle()?;
-        if self.mode == EditMode::ReadOnly {
-            return Err(Error::ReadOnly);
-        }
-        if self.conflict {
-            return Err(Error::Conflict);
-        }
+        self.unconflicted()?;
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
         Ok(())
     }
 
-    fn expected_document(&self, expected: u64) -> Result<Loaded, Error> {
-        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+    fn expected_document(&self, expected: u64) -> Result<&Loaded, Error> {
+        let loaded = self.loaded.as_ref().ok_or(Error::NotLoaded)?;
         if expected == u64::MAX {
             return Err(Error::InvalidRequest);
         }
@@ -1120,16 +1257,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         {
             return Err(Error::InvalidRequest);
         }
-        let mut h = self
-            .session
-            .header(wire::COLLECTION, (self.session.domain * PER_DOMAIN) as u64)?;
-        h.revision = expected;
-        h.aux = index as u64;
-        h.length = name.len() as u32;
-        h.name_length = h.length;
+        let base = (self.session.domain * PER_DOMAIN) as u64;
         self.session
-            .exchange(&h, name)
-            .map(|(reply, _)| reply.revision)
+            .change(wire::COLLECTION, base, expected, index as u64, name)
             .map_err(|error| self.failed(error, true))
     }
 
@@ -1143,34 +1273,31 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         collection: u8,
     ) -> Result<u64, Error> {
         self.clean_write()?;
-        let loaded = self.expected_document(expected_revision)?;
+        let object = self.expected_document(expected_revision)?.object;
         if collection as usize > volume_core::COLLECTIONS {
             return Err(Error::InvalidRequest);
         }
-        let mut h = self.session.header(wire::META, loaded.object)?;
-        h.revision = expected_revision;
-        h.aux = wire::meta(tags, kind, collection);
-        match self.session.exchange(&h, &[]) {
-            Ok((reply, _)) => {
-                self.loaded.as_mut().unwrap().revision = reply.revision;
-                Ok(reply.revision)
-            }
-            Err(error) => Err(self.failed(error, true)),
-        }
+        let aux = wire::meta(tags, kind, collection);
+        let revision = self
+            .session
+            .change(wire::META, object, expected_revision, aux, &[])
+            .map_err(|error| self.failed(error, true))?;
+        self.loaded.as_mut().unwrap().revision = revision;
+        Ok(revision)
     }
 
     fn history_stat(&mut self, expected: u64, selector: usize) -> Result<Stat, Error> {
-        let loaded = self.expected_document(expected)?;
+        let object = self.expected_document(expected)?.object;
         if !(1..=volume_core::HISTORY).contains(&selector) {
             return Err(Error::InvalidRequest);
         }
-        let stat = self.session.stat(loaded.object)?;
+        let stat = self.session.stat(object)?;
         if stat.revision != expected {
             return Err(self.failed(Error::Service(Status::Stale), false));
         }
         if selector > stat.history_count {
             return Err(Error::NotFound {
-                object: loaded.object,
+                object,
                 revision: stat.revision,
             });
         }
@@ -1210,12 +1337,60 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             copied -= 1;
         }
         out[..copied].copy_from_slice(&self.buffers.staging[..copied]);
-        self.buffers.staging[..info.length].fill(0);
+        self.viewed = self
+            .loaded
+            .map(|loaded| (loaded.object, expected_revision, info.length));
         Ok(HistoryPrefix {
             copied,
             total: info.length,
             truncated: copied < info.length,
         })
+    }
+
+    /// The whole text that the last `read_history_prefix` verified, to compare
+    /// with the draft. `None` as soon as the loaded document or its revision is
+    /// no longer the one it was read for. `restore_history` does not check that
+    /// its selector is this version; the caller passes the one it showed.
+    pub fn viewed_history(&self) -> Option<&str> {
+        let (object, revision, length) = self.viewed?;
+        self.loaded
+            .filter(|loaded| loaded.object == object && loaded.revision == revision)?;
+        core::str::from_utf8(&self.buffers.staging[..length]).ok()
+    }
+
+    /// Erase the historical text when it is no longer shown.
+    #[inline(never)]
+    pub fn forget_history(&mut self) {
+        self.viewed = None;
+        self.stored = None;
+        self.buffers.staging.fill(0);
+    }
+
+    /// The name of a retained version, which a restore brings back with its
+    /// text. `None` when the service does not name that version (it lies
+    /// behind a gap in the revisions) or cannot be asked; nothing else changes.
+    pub fn history_name(
+        &mut self,
+        expected_revision: u64,
+        selector: usize,
+        out: &mut [u8; NAME],
+    ) -> Option<usize> {
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return None;
+        }
+        let object = self
+            .loaded
+            .filter(|_| (1..=volume_core::HISTORY).contains(&selector))?
+            .object;
+        let mut h = self.session.header(wire::VERSION_STAT, object).ok()?;
+        h.revision = expected_revision;
+        h.name_length = selector as _;
+        let (reply, body) = self.session.exchange(&h, &[]).ok()?;
+        let length = reply.length as usize;
+        out.get_mut(..length)?
+            .copy_from_slice(wire::data(&body, length));
+        Some(length)
     }
 
     fn load_history(
@@ -1224,6 +1399,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
         output_limit: usize,
     ) -> Result<HistoryInfo, Error> {
+        self.forget_history();
         self.available()?;
         self.idle()?;
         #[cfg(feature = "projects")]
@@ -1283,18 +1459,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         {
             return Err(self.failed(error, false));
         }
-        let mut h = self.session.header(wire::RESTORE, object)?;
-        h.revision = expected_revision;
-        h.aux = selector as u64;
-        let revision = match self.session.exchange(&h, &[]) {
-            Ok((reply, _)) => reply.revision,
-            Err(error) => return Err(self.failed(error, true)),
-        };
-        if self.load(object, Some(revision)).is_err() {
-            self.conflict = true;
-            return Err(Error::CommittedRefreshFailed { revision });
-        }
-        Ok(revision)
+        let revision = self
+            .session
+            .change(
+                wire::RESTORE,
+                object,
+                expected_revision,
+                selector as u64,
+                &[],
+            )
+            .map_err(|error| self.failed(error, true))?;
+        self.load_restored(object, revision)
     }
 
     /// Move the loaded, saved document to "Recently deleted" (DELETE). The
@@ -1302,12 +1477,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// CAS token for `undelete`/`purge`. The editor then holds no document.
     pub fn delete(&mut self, expected_revision: u64) -> Result<u64, Error> {
         self.clean_write()?;
-        let loaded = self.expected_document(expected_revision)?;
+        let object = self.expected_document(expected_revision)?.object;
         #[cfg(feature = "projects")]
-        if self.routes(loaded.object) {
-            return self.trash_project(loaded.object, expected_revision);
+        if self.routes(object) {
+            return self.trash_project(object, expected_revision);
         }
-        self.delete_revision(loaded.object, expected_revision)
+        self.delete_revision(object, expected_revision)
     }
 
     /// Check a list selection without opening it over the editor's saved
@@ -1346,18 +1521,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     fn delete_revision(&mut self, object: u64, expected_revision: u64) -> Result<u64, Error> {
-        let mut h = self.session.header(wire::DELETE, object)?;
-        h.revision = expected_revision;
-        let revision = match self.session.exchange(&h, &[]) {
-            Ok((reply, _)) => reply.revision,
+        let revision = match self
+            .session
+            .change(wire::DELETE, object, expected_revision, 0, &[])
+        {
+            Ok(revision) => revision,
             Err(error) if self.loaded.is_some_and(|loaded| loaded.object == object) => {
                 return Err(self.failed(error, true));
             }
             Err(error) => return Err(self.failed_elsewhere(error)),
         };
-        self.loaded = None;
-        self.buffers.draft.fill(0);
-        self.buffers.original.fill(0);
+        self.unload();
         Ok(revision)
     }
 
@@ -1370,9 +1544,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         }
         #[cfg(feature = "projects")]
         self.leave_project();
-        self.loaded = None;
-        self.buffers.draft.fill(0);
-        self.buffers.original.fill(0);
+        self.unload();
         Ok(())
     }
 
@@ -1460,13 +1632,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.loaded.is_some_and(|l| l.object == object) || matches!(revision, 0 | u64::MAX) {
             return Err(Error::InvalidRequest);
         }
-        let mut h = self.session.header(operation, object)?;
-        h.revision = revision;
-        h.length = name.len() as u32;
-        h.name_length = h.length;
         self.session
-            .exchange(&h, name)
-            .map(|(reply, _)| reply.revision)
+            .change(operation, object, revision, 0, name)
             .map_err(|error| self.failed_elsewhere(error))
     }
 
@@ -1535,14 +1702,16 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.session
             .refuse_project(deleted.object, deleted.revision, 1)
             .map_err(stale_is_conflict)?;
-        let mut h = self.session.header(wire::RESTORE, deleted.object)?;
-        h.revision = deleted.revision;
-        h.aux = 1;
-        let revision = match self.session.exchange(&h, &[]) {
-            Ok((reply, _)) => reply.revision,
-            Err(error) => return Err(self.failed_elsewhere(error)),
-        };
-        if self.load(deleted.object, Some(revision)).is_err() {
+        let revision = self
+            .session
+            .change(wire::RESTORE, deleted.object, deleted.revision, 1, &[])
+            .map_err(|error| self.failed_elsewhere(error))?;
+        self.load_restored(deleted.object, revision)
+    }
+
+    #[inline(never)]
+    fn load_restored(&mut self, object: u64, revision: u64) -> Result<u64, Error> {
+        if self.load(object, Some(revision)).is_err() {
             self.conflict = true;
             return Err(Error::CommittedRefreshFailed { revision });
         }
@@ -1558,11 +1727,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             return self.purge_project(deleted);
         }
         self.check_deleted(deleted)?;
-        let mut h = self.session.header(wire::PURGE, deleted.object)?;
-        h.revision = deleted.revision;
         self.session
-            .exchange(&h, &[])
-            .map(|(reply, _)| reply.revision)
+            .change(wire::PURGE, deleted.object, deleted.revision, 0, &[])
             .map_err(|error| self.failed_elsewhere(error))
     }
 
@@ -1576,14 +1742,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     pub fn begin_save(&mut self) -> Result<(), Error> {
-        self.available()?;
-        self.idle()?;
-        if self.mode == EditMode::ReadOnly {
-            return Err(Error::ReadOnly);
-        }
-        if self.conflict {
-            return Err(Error::Conflict);
-        }
+        self.unconflicted()?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         if loaded.revision == u64::MAX {
             return Err(Error::InvalidRequest);
@@ -1701,14 +1860,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     pub fn save(&mut self) -> Result<SaveOutcome, Error> {
-        self.available()?;
-        self.idle()?;
-        if self.mode == EditMode::ReadOnly {
-            return Err(Error::ReadOnly);
-        }
-        if self.conflict {
-            return Err(Error::Conflict);
-        }
+        self.unconflicted()?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         if !self.is_dirty() {
             return Ok(SaveOutcome::Unchanged {
