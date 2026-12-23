@@ -480,6 +480,27 @@ class NativeTpmBackendTests(unittest.TestCase):
                 shutdown.assert_called_once_with(control)
                 self.assertEqual(report["backend"]["exit_status"], 0)
 
+    def test_a_swtpm_that_hides_power_cuts_is_told_not_to(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            binary = root / "swtpm"
+            binary.write_bytes(b"test executable identity")
+            known = "flags-opt-disable-auto-shutdown"
+            for tpm2, known, flags in ((True, known, "startup-clear,disable-auto-shutdown"),
+                                       (True, "", "startup-clear"), (False, known, "startup-clear")):
+                with self.subTest(tpm2=tpm2, known=known), patch.object(probe, "ROOT", root), \
+                        patch.object(probe, "BUILD", root / "build"), \
+                        patch.object(probe, "swtpm", return_value=(binary, {})), \
+                        patch.object(probe.subprocess, "check_output",
+                                     return_value=known), \
+                        patch.object(probe.subprocess, "Popen") as start, \
+                        patch.object(Path, "is_socket", return_value=True):
+                    start.return_value.poll.return_value = None
+                    start.return_value.wait.return_value = 0
+                    with probe.backend({}, tpm2=tpm2):
+                        command = start.call_args.args[0]
+                    self.assertEqual(command[command.index("--flags") + 1], flags)
+
     def test_private_state_uses_portable_options_and_terminates_its_child(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -514,6 +535,7 @@ class NativeTpmBackendTests(unittest.TestCase):
                 self.assertEqual(root / "build" / saved["log"], state.parent / "backend.log")
                 self.assertEqual(saved["directory"], state.parent.relative_to(root / "build").as_posix())
                 self.assertNotIn(str(root), str(saved))
+                self.assertEqual(command[command.index("--flags") + 1], "startup-clear")
                 # A second boot reuses exactly that state; nothing else is accepted.
                 with probe.backend(report, state.parent):
                     command = start.call_args.args[0]

@@ -169,8 +169,12 @@ impl Tpm {
             .map_err(|e| format!("{name}: {e:?}"))
     }
 
-    /// swtpm control channel CMD_INIT (power cycle), then TPM2_Startup(Clear).
+    /// An orderly restart: `TPM2_Shutdown(Clear)`, which a newer swtpm would send
+    /// itself, CMD_INIT on the control channel, then `TPM2_Startup(Clear)`.
     fn power_cycle(&mut self) -> Step<()> {
+        let shutdown = Request::Shutdown(Startup::Clear);
+        self.run("Shutdown(Clear)", shutdown, |c, r| c.decode(r))?
+            .map_err(|e| format!("Shutdown: {e:?}"))?;
         self.ctrl
             .write_all(&[0, 0, 0, 2, 0, 0, 0, 0])
             .map_err(|e| e.to_string())?;
