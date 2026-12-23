@@ -1179,10 +1179,10 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
         (72, Delete, true, None),
     ] {
         let cell = match key {
-            Insert => ["A9"; 5].join("+"),
-            _ => ["A2"; 18].join("+"),
+            Insert => format!("={}", ["A9"; 5].join("+")),
+            _ => format!("={}", ["A2"; 18].join("+")),
         };
-        let content = format!("{}\n", [format!("={cell}"); 8].join(",")).repeat(rows);
+        let content = format!("{}\n", [cell.as_str(); 8].join(",")).repeat(rows);
         with(Heap::Native, || {
             let read = |content: &[u8]| {
                 let before = NATIVE.usage().engine_used;
