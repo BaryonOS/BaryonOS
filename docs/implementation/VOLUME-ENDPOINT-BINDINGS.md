@@ -342,9 +342,11 @@ that another client has, stops the service before it mounts.
 
 The service takes one message of each ingress per turn. An app that keeps its
 queue full therefore delays the other clients by one request per turn, and
-never keeps the requests of Files or init out of their own queues. The apps do
-share one queue, so one app can keep the requests of the other out. The service
-tries once to deliver a reply to an app, so an app that does not read its
+never keeps the requests of Files or init out of their own queues. The apps
+share one queue, in which the kernel keeps a place for each of them
+([ADR-QUEUE-SHARE-20261223](../decisions/ADR-QUEUE-SHARE-20261223.md)), so one
+app can delay the requests of the other but not keep them out. The service tries
+once to deliver a reply to an app, so an app that does not read its
 replies cannot hold up Files.
 
 `kernel/src/m2/m3/window_documents.rs` fills these words in every image with
@@ -424,8 +426,7 @@ mistaken for a new one.
 - A create-only `Busy` reveals that a session is staged on the domain (I6).
 - A document app learns from `Quota` how full domain 0 is, and from `Busy` that
   another client is saving (4.4).
-- Two document apps share one queue and the one staged upload of domain 0. One
-  of them can keep the other from saving until Files saves or its right ends.
+- Two document apps share the one staged upload of domain 0. One of them can keep the other from saving until Files saves or its right ends.
 
 ## 7. Negative tests (host, R4)
 
