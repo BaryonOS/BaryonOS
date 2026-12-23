@@ -318,7 +318,11 @@ impl Installer {
             // Also after silence, and on a page that replaces one that broke off:
             // this is now happening to the drive.
             Message::Working(progress) if self.reported() => {
-                (self.at_work, self.began, self.silent) = (true, true, None);
+                (self.at_work, self.began) = (true, true);
+                // A service that reports on but does not stop has not answered.
+                if !self.stopping {
+                    self.silent = None;
+                }
                 let next = Screen::Working(progress);
                 if !matches!(self.screen, Screen::Working(_)) {
                     self.open(next, None);
@@ -355,6 +359,8 @@ impl Installer {
     pub fn refused(&mut self) {
         if self.at_work && !self.began {
             self.end(Reason::Refused, Left::Unchanged);
+            // Other work, agreed to on a page before this one, may still go on.
+            self.agreed = None;
         }
     }
     /// Silence does not tell what is on the drive.
@@ -458,6 +464,7 @@ impl Installer {
     fn open(&mut self, screen: Screen, focus: Option<Control>) {
         self.screen = screen;
         self.focus = focus;
+        self.unrestarted = false;
         self.unseen();
         self.changed();
     }
@@ -522,7 +529,7 @@ impl Installer {
         self.seen?;
         let control = control.filter(|control| self.has(*control));
         if down {
-            self.pressed = control;
+            self.pressed = control.filter(|control| self.ready(*control, now));
             self.focus = control.or(self.focus);
             self.generation = self.generation.wrapping_add(1);
         }
@@ -541,16 +548,18 @@ impl Installer {
             self.generation = self.generation.wrapping_add(1);
         }
     }
+    /// The control is there and visible, and consent had a second to be read.
+    fn ready(&self, control: Control, now: u64) -> bool {
+        let wait = u64::from(control == Control::Install) * MONOTONIC_HZ;
+        self.seen
+            .is_some_and(|seen| now.saturating_sub(seen) >= wait)
+            && self.has(control)
+    }
 
     /// Nothing counts before it was visible, and consent only after a second,
     /// as for every question of the system.
     pub fn activate(&mut self, control: Control, now: u64) -> Option<Request> {
-        let wait = if control == Control::Install {
-            MONOTONIC_HZ
-        } else {
-            0
-        };
-        if now.saturating_sub(self.seen?) < wait || !self.has(control) {
+        if !self.ready(control, now) {
             return None;
         }
         match control {
@@ -611,7 +620,7 @@ impl Installer {
                 None
             }
             Control::Stop => {
-                self.stopping = true;
+                (self.stopping, self.silent) = (true, None);
                 self.changed();
                 Some(Request::Stop)
             }
