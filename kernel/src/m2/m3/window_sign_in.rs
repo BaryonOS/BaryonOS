@@ -79,7 +79,9 @@ fn alive(s: &State, slot: usize) -> bool {
     s.processes[slot].status != Status::Dead
 }
 
-/// Once per boot, after the first display group and before the service table.
+/// Once per boot, after the first display group and before the service table. A refusal
+/// stops the start: no process has run yet, so only this profile itself can cause one, such
+/// as a process past its six endpoints. The table holds six for every process.
 pub(super) fn manifest(s: &mut State) {
     let init = s.processes[INIT].pid;
     let e = m4::engine();
@@ -263,13 +265,17 @@ fn connect_screen(s: &State, auth: u64, comp: u64) -> Result<(), Error> {
 /// AUTH can close its own handles; then this compositor finds no service.
 pub(super) fn link(s: &State, comp: u64, answers: u64) {
     let e = m4::engine();
-    let transfer = SEND | capability_core::TRANSFER;
-    linked().comp = e.derive(comp, answers, transfer).unwrap();
-    if alive(s, AUTH_SLOT) && linked().screen != 0 {
-        let auth = s.processes[AUTH_SLOT].pid;
-        if connect_screen(s, auth, comp).is_err() {
-            serial::write(b"WINDOW:SIGN_IN:NO_SCREEN\n");
+    let grant = e.derive(comp, answers, SEND | capability_core::TRANSFER);
+    // 0 is no handle, so an AUTH that starts later finds no screen either.
+    linked().comp = grant.unwrap_or(0);
+    let connected = grant.and_then(|_| {
+        if alive(s, AUTH_SLOT) && linked().screen != 0 {
+            return connect_screen(s, s.processes[AUTH_SLOT].pid, comp);
         }
+        Ok(())
+    });
+    if connected.is_err() {
+        serial::write(b"WINDOW:SIGN_IN:NO_SCREEN\n");
     }
 }
 
