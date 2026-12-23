@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "0e5c87e7dcf05b121a6a6ef953b800c5f9aa94f6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/desktop-cases-parallel",
+  "task": "Run the signed desktop cases three at a time and the M6b gate once per merge group (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The same product tests give their verdict sooner; no case, limit or check is removed."
+}
