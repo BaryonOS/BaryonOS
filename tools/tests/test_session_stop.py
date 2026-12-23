@@ -1,4 +1,4 @@
-"""The verdict and the machine of the shutdown cases with an absent or refusing data disk."""
+"""The verdict and the machine of the shutdown cases with an absent or refusing device."""
 from pathlib import Path
 import sys
 import unittest
@@ -30,6 +30,10 @@ class SessionStopTest(unittest.TestCase):
         absent, refusing = (stop.command_for(case, Path("qemu")) for case in ("no-disk", "write-fail"))
         self.assertTrue(any("drive=volume" in item for item in normal))
         self.assertFalse(any("volume" in item for item in absent))
+        without = stop.command_for("no-random", Path("qemu"))
+        self.assertTrue(any("rng" in item for item in normal))
+        self.assertFalse(any("rng" in item for item in without))
+        self.assertTrue(any("drive=volume" in item for item in without))
         self.assertEqual([a for a, b in zip(normal, refusing) if a != b], [stop.DRIVE])
 
     def test_picture(self):
