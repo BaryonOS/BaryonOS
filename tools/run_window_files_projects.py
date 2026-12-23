@@ -57,6 +57,7 @@ import time
 import uuid
 
 from common import BUILD, environment, sha256, source_hash
+from capture_graphics import encode_png
 from run_fpu import private_path, publish, publish_json
 import run_materiaal_preview as preview
 import run_settings
@@ -78,6 +79,12 @@ QUESTIONS = {
     "restore": "ddc4087fbb553a68",  # Restore an older version?
     "recover": "a957a33ce860584d",  # Recover a damaged file?
     "export": "3fa7e08657a6bf61",  # Export without protection?
+}
+ANSWERS = (0, 405, 1280, 706)  # from the first answer to the last line of the screen
+WHOLE = {
+    "restore": "71a175d197b04c45",
+    "recover": "46fc5d3221f78a8f",
+    "export": "2647b11da7a39801",
 }
 SAYS = {
     "unsaved": "bca558e5d96a7b87",  # Unsaved changes.
@@ -185,12 +192,30 @@ class Desktop:
             return self.last if fingerprint(self.last, STATUS) == SAYS[name] else None
         return self.until(name, look)
 
+    def settle(self) -> None:
+        """Wait until the screen stayed the same for 2.5 seconds."""
+        self.last, still = self.frame(), time.monotonic()
+        while time.monotonic() - still < 2.5:
+            self.serial()
+            time.sleep(0.3)
+            before, self.last = self.last, self.frame()
+            if self.last != before:
+                still = time.monotonic()
+
     def asks(self, name: str) -> None:
         def look():
             self.last = self.frame()
             return fingerprint(self.last, ASKS) == QUESTIONS[name]
         self.until(f"question: {name}", look)
-        time.sleep(1.5)  # an allowance counts only a second after the question was visible
+        # The question takes no key before all of it is on the screen, and a slow computer
+        # shows the heading seconds earlier.
+        def whole():
+            self.last = self.frame()
+            return fingerprint(self.last, ANSWERS) == WHOLE[name]
+        self.until("its answers", whole)
+        # The compositor paints from where it was and goes on at the top, so another part can
+        # be the last one. An allowance counts only a second after that.
+        self.settle()
 
     def allow(self) -> None:
         self.keys("tab", "ret")
@@ -227,6 +252,7 @@ class Desktop:
         """From the start: open the choice of lists and take protected files."""
         self.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
         self.until("protected files", lambda: fingerprint(self.frame(), HEADING) == PROTECTED)
+        self.settle()  # the heading comes before the names
 
     def rows(self) -> bytes:
         return lit(self.frame(), ROWS)
@@ -618,8 +644,8 @@ def main() -> int:
         if running and getattr(running, "last", None):
             report["status_line"] = fingerprint(running.last, STATUS)
         if running and (screens := sorted(running.directory.glob("screen-*.ppm"))):
-            # CI keeps this one screen; those of the other steps stay on the machine.
-            publish(root / "failed-screen.ppm", screens[-1].read_bytes())
+            # CI keeps this one screen, and no file above 1 MB; those of the other steps stay on the machine.
+            publish(root / "failed-screen.png", encode_png(screens[-1].read_bytes()))
             report["screen"] = str(screens[-1].relative_to(BUILD))
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)
