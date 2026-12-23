@@ -138,13 +138,18 @@ The wiring in `src/app.rs` needs these calls only:
 | Call | When |
 |---|---|
 | `Document::new(app, buffers)` | At the start. `app` is the number of this app in the volume service; three buffers of `volume_core::MAX_LENGTH`. |
-| `connect(VolumeSession)` | Init gave the endpoints. |
-| `notice()` | `Notice::Uncertain` or `Notice::Failed(Error::Closed)`: the endpoints are lost. Init must give a new pair (`connect`) and renew the right (`open`); until then the result of the save stays unknown. |
-| `open(object, revision, write)` | After `connect`, for each notice that a file was opened here. Also when init renews the right to the file that is still open here, for example after an unlock or a lost connection. |
+| `connect(VolumeSession)` | Init gave the endpoints, the first or a new pair. |
+| `notice()` | `Notice::Uncertain` or `Notice::Failed(Error::Closed)`: the endpoints are lost, also when that happens while a file opens. Init then renews the right as described below; until then the result of a save stays unknown. |
+| `open(object, revision, write)` | After `connect`, for each notice that a file was opened here. Also when the right to the file that is still open here is renewed, for example after an unlock or a lost connection. |
 | `right_ended()` | Init says that the right ended, for example at a lock. |
 | `request_close()` | The person closes the file or its window. |
-| `is_open()` | False after a close is complete. The window can go then, and init ends the right too: over lost endpoints Sheets cannot. |
+| `is_open()` | Init sends the stop only after `request_close` led to `is_open() == false`, and ends the right too: over lost endpoints Sheets cannot. False alone is no close: it is also false before the first file and after a refused one, whose title says why. |
 | `step()`, `is_saving()` | One part of a save per turn; do not wait for input while saving. Already in `src/app.rs`. |
+
+**Renewing a right** takes three steps in this order: a new GRANT from Files,
+`connect`, `open`. Init never renews a right by itself and never skips the
+GRANT: the GRANT discards the old upload, so a COMMIT that was still on its way
+is refused after Sheets has said "not saved".
 
 Keys and clicks go through `key` and `choose`. Ctrl+S saves, also from a cell
 that is still being typed. In a question only Tab moves to another choice.
@@ -161,11 +166,12 @@ that is still being typed. In a question only Tab moves to another choice.
   Files. Reopening the same file keeps the cells and their old revision, so a
   version saved in the meantime is a conflict.
 - **Unknown result.** If the answer to the last part of a save is lost, the
-  title says that the result is unknown. After `connect` and `open` the stored
-  file is read again, and only then Sheets says saved, not saved or conflict.
+  title says that the result is unknown. After a renewed right the stored file is
+  read again, and only then Sheets says saved, not saved or conflict.
 - **Close.** Unsaved cells are asked about first. A close during a save waits
-  for its result; new endpoints (`connect`) end that save and drop the close. A close gives the right back, unless the endpoints are lost;
-  then only init can end it.
+  for its result; new endpoints (`connect`) end that save and drop the close.
+  A close gives the right back, unless the endpoints are lost; then only init
+  can end it.
 - **Another file** does not replace unsaved cells. The new right is given back,
   and the person opens that file again after closing this one.
 

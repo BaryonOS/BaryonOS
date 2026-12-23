@@ -202,8 +202,8 @@ impl<'a, T: Transport> Document<'a, T> {
         Ok(())
     }
 
-    /// Files opened `object` here as it is at `revision`, or init renewed the
-    /// right to the file that is still open here.
+    /// Files opened `object` here as it is at `revision`, or gave the right to
+    /// the file that is still open here again.
     pub fn open(&mut self, object: u64, revision: u64, write: bool) {
         // A new right ends the upload of a running save: its next part fails.
         while self.is_saving() {
