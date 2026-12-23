@@ -451,7 +451,7 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
   .language-menu { justify-self: start; }
   .language-menu ul { inset: 100% auto auto 0; }
   .brand { grid-column: span 2; width: 144px; }
-  .brand-name { grid-column: 1 / -1; width: auto; }
+  .brand-name { grid-column: 1 / -1; justify-self: start; width: auto; }
   .nav-list a { width: fit-content; margin-inline: auto; white-space: nowrap; }
   .header-search input { font-size: 1rem; height: 2.625rem; }
 }
