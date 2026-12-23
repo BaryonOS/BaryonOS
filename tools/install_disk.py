@@ -18,7 +18,7 @@ import zlib
 
 import hw_inventory_image as esp
 import volume_disk
-from update_disk import SECTOR, STORE_SECTORS
+from update_disk import REGIONS, SECTOR, STORE_SECTORS
 
 # Issue #1623. The type of the data volume is the permission to format it.
 STORE_TYPE = uuid.UUID("631a289b-50fb-4104-9a79-1d4ccc867fd9")
@@ -31,6 +31,7 @@ STORE = -(-STORE_SECTORS // MIB) * MIB
 TABLE = 32  # sectors of 128 entries
 HEADER = "<8sIIIIQQQQ16sQIII"
 NIL = bytes(16)
+TOKEN_MAGIC = b"BARYON-INSTALL-1"
 
 
 # A test disk. Holds the update store, which needs 96 MiB. The files are sparse.
@@ -70,6 +71,33 @@ def _table(file, at: int, other: int, entries_at: int, total: int) -> tuple[byte
     if any(raw[92:]) or disk == NIL or first < 2 + TABLE or last > total - 2 - TABLE:
         raise ValueError(f"the table header at sector {at} is wrong")
     return disk, entries, first, last
+
+
+def store_of(path: Path) -> bytes:
+    """The update store of an installed disk or of a medium."""
+    with path.open("rb") as file:
+        return _read(file, esp.PART_START + FIRMWARE, STORE_SECTORS)
+
+
+def installed_store(medium: bytes, token: bytes) -> bytes:
+    """What the store of a medium becomes on the disk: the release of its inbox in slot A and the
+    token of this installation at the start of the inbox. The installer itself is not copied."""
+    slot = (STORE_SECTORS - 2) // 6 * SECTOR
+    inbox, a = REGIONS["inbox"][0] * SECTOR, REGIONS["A"][0] * SECTOR
+    store = bytearray(len(medium))
+    store[:SECTOR], store[-SECTOR:] = medium[:SECTOR], medium[-SECTOR:]
+    store[a:a + slot] = medium[inbox:inbox + slot]
+    store[inbox:inbox + 48] = TOKEN_MAGIC + token
+    return bytes(store)
+
+
+def token_of(store: bytes) -> bytes:
+    """The token on an installed disk that did not start yet."""
+    at = REGIONS["inbox"][0] * SECTOR
+    token = store[at + 16:at + 48]
+    if store[at:at + 16] != TOKEN_MAGIC or not any(token):
+        raise ValueError("no token on the disk")
+    return token
 
 
 def check(path: Path, store: bytes) -> dict:

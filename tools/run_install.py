@@ -7,16 +7,18 @@ not write: its bytes afterwards, and the write counter of QEMU during the run,
 which also shows a write that was undone.
 
 Without `--case` no disk may be written. `--case` installs from the medium onto one
-disk with the keyboard, as a person does, beside a neighbour that keeps every byte. `install_disk.check` then reads the result and
-`install_order.check` the order in which it was written; an installed disk starts twice
-without the medium and keeps a document. This needs the installer start of the product.
+disk with the keyboard, as a person does, beside a neighbour that keeps every byte. The computer never
+ran Baryon OS: blank firmware variables, a new TPM, and nothing prepared. `install_disk.check` then reads
+the result and `install_order.check` the order in which it was written; an installed disk starts twice
+without the medium, with the same firmware and TPM, and keeps a document.
 
 Every disk is a new regular file in a new run directory; no option takes a disk
-or a path. First run `tools/run_signed_desktop.py --case release` on the same
-source: this uses its images. QEMU evidence only.
+or a path. First run `tools/run_installer_service.py --build` on the same source for
+`--case`, or `tools/run_signed_desktop.py --case release` without it. QEMU evidence only.
 """
 from __future__ import annotations
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -29,6 +31,7 @@ import install_disk
 from install_disk import COUNTERS, SIZE, digest
 import install_order
 import run_disk_layouts as layouts
+import run_installer_kernel as medium
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import run_tpm
@@ -82,12 +85,30 @@ INSTALLS = {
     "first-write-fails": (_empty(SIZE), FIRST, "failed"),
     "last-write-fails": (_empty(SIZE), DATA - 1, "failed"),
     "flush-fails": (_empty(SIZE), "flush", "failed"),
-    "new-computer": (_empty(SIZE), None, "installed"),
-    "new-computer-tpm": (_empty(SIZE), None, "installed"),
+    # A computer without a TPM: the installer says so, and no disk can be written.
+    "no-tpm": (_empty(SIZE), None, "refused"),
 }
-# Nothing of ours in the firmware variables or the TPM, as on a computer that never ran Baryon OS.
-# Every other case starts with the version floor of an earlier start and without a TPM.
-NEW = "new-computer", "new-computer-tpm"
+
+
+def installed(disk: Path, store: bytes) -> dict:
+    """The disk holds what the medium with this store installs."""
+    return install_disk.check(disk, install_disk.installed_store(store, install_disk.token_of(install_disk.store_of(disk))))
+
+
+def firmware_after(case: str, directory: Path) -> None:
+    """The start of the medium leaves one record: the hash of the token that is on the disk."""
+    found = medium.records(directory)
+    if case == "no-tpm":
+        if any(found):
+            raise ValueError("a computer without a TPM got a record in its firmware")
+        return
+    floor, pending, registered = medium.live(found)
+    if floor or registered or len(pending) != 1:
+        raise ValueError("the firmware holds something else than one new record of the medium")
+    if INSTALLS[case][2] == "installed":
+        token = install_disk.token_of(install_disk.store_of(directory / "target.img"))
+        if pending != [medium.pending(hashlib.sha256(token).digest())]:
+            raise ValueError("the record in the firmware is not that of the token on the disk")
 
 
 def judge(case: str, disk: Path, log: Path, before: str, store: bytes) -> dict:
@@ -103,7 +124,7 @@ def judge(case: str, disk: Path, log: Path, before: str, store: bytes) -> dict:
         return {}
     order = install_order.check(log, disk.stat().st_size // 512, fail)
     if outcome == "installed":
-        order["layout"] = install_disk.check(disk, store)
+        order["layout"] = installed(disk, store)
     elif order["table_writes"]:
         raise ValueError("a failed installation left a partition table")
     return order
@@ -181,7 +202,8 @@ class Writes(desktop.net.RelinkFault):
 
 
 # The list does not offer these disks, so the person can agree to nothing.
-NOT_OFFERED = "installed", "too-small", "large-sectors"
+NOT_OFFERED = "installed", "too-small", "large-sectors", "no-tpm"
+NO_TPM = f"INSTALLER:NO_TOKEN:{medium.REASONS['no-tpm']:020d}"
 TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 
 
@@ -204,6 +226,11 @@ def said(case: str, lines: list[str]) -> list[str]:
     marks = [line for line in lines if line.startswith("INSTALLER:")]
     end = {"installed": "INSTALLER:DONE", "failed": "INSTALLER:STOPPED", "refused": "INSTALLER:STOPPED"}[INSTALLS[case][2]]
     rights = marks.count("INSTALLER:WRITE_RIGHT")
+    if case == "no-tpm":
+        # The list may show the drive, but nothing can be chosen.
+        if marks[:2] != [NO_TPM, "INSTALLER:START"] or any(not mark.startswith("INSTALLER:TARGET") for mark in marks[2:]):
+            raise ValueError(f"expected only the reason that there is no TPM: {marks}")
+        return marks
     if marks[:1] != ["INSTALLER:START"] or not any(mark.startswith("INSTALLER:TARGET") for mark in marks):
         raise ValueError(f"no installer with a target: {marks}")
     ends = [mark for mark in marks if mark.startswith(("INSTALLER:DONE", "INSTALLER:STOPPED"))]
@@ -219,13 +246,15 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
             tpm: Path | None = None) -> dict:
     """One installation. `good` is the directory of an earlier one that succeeded."""
     make, fail, _ = INSTALLS[case]
-    medium, disk, log = (directory / name for name in ("medium.img", "target.img", "target.log"))
-    layouts.prepare(directory, roms, firmware()[1] if case in NEW else None)
-    install_disk.write(medium, layouts.store_image(), layouts.boot_image(), SIZE, medium=True)
+    stick, disk, log = (directory / name for name in ("medium.img", "target.img", "target.log"))
+    layouts.prepare(directory, roms, firmware()[1])
+    if any(medium.records(directory)):
+        raise ValueError("the firmware template is not blank")
+    shutil.copyfile(medium.OUT / "medium.img", stick)
     make(good, disk)
     _neighbour(directory / "neighbour.img")
     log.open("xb").close()
-    before = {path: digest(path) for path in (medium, disk, directory / "neighbour.img")}
+    before = {path: digest(path) for path in (stick, disk, directory / "neighbour.img")}
     # The medium is the disk of this start, wherever it sits.
     drives = [("medium", 10 if case == "smallest" else 9, 0, None), NEIGHBOUR, TARGET]
     # A drive without a serial number is shown, but nobody can choose it.
@@ -237,7 +266,8 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
         machine.pause(5)
         # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.
         for step, mark in enumerate((b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET")):
-            machine.until(lambda: mark in machine.kernel())
+            if case != "no-tpm":
+                machine.until(lambda: mark in machine.kernel())
             machine.pause(2)
             machine.keys("tab")
             machine.pause(1)
@@ -258,39 +288,40 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
         lines = machine.kernel().replace(b"\r", b"").decode("ascii", "replace").splitlines()
     if changed := [path.stem for path in before if path != disk and digest(path) != before[path]]:
         raise ValueError(f"changed without permission: {changed}")
-    return dict(marks=said(case, lines), **judge(case, disk, log, before[disk], layouts.store_image()))
+    result = dict(marks=said(case, lines), **judge(case, disk, log, before[disk], install_disk.store_of(stick)))
+    firmware_after(case, directory)
+    return result
 
 
-def starts_alone(installed: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int,
-                 variables: Path | None = None, tpm: Path | None = None) -> dict:
-    """Two starts without the medium; the second finds the document of the first."""
+def starts_alone(source: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, tpm: Path) -> dict:
+    """Two ordinary starts without the medium, on the computer of the installation; the second finds the document
+    of the first. `source` is the directory of that installation."""
     def copy(path: Path) -> tuple[int, int]:
-        shutil.copyfile(installed, path)
-        return install_disk.check(path, layouts.store_image())["data"]
+        shutil.copyfile(source / "target.img", path)
+        return installed(path, install_disk.store_of(source / "medium.img"))["data"]
     report: dict = {}
     layouts.CASES["target-alone"] = ([("target", layouts.VOLUME_SLOT, 0, copy), NEIGHBOUR], "", [layouts.CAPTURED], "target")
-    layouts.run("target-alone", directory, roms, qemu, timeout, report, variables, tpm)
+    layouts.run("target-alone", directory, roms, qemu, timeout, report, source / "OVMF_VARS.fd", tpm)
     return report
 
 
 def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str) -> bool:
-    """The other cases start from what the case `empty` leaves, so that one runs first; the `NEW` ones need nothing."""
+    """The other cases start from what the case `empty` leaves, so that one runs first; `no-tpm` needs nothing."""
     good, passed = None, True
-    needed = [] if set(cases) <= set(NEW) else ["empty"]
+    needed = [] if cases == ["no-tpm"] else ["empty"]
     for case in [*needed, *(case for case in cases if case != "empty")]:
         directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
         directory.mkdir()
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
         try:
-            tpm = run_tpm.fresh_state() if case == "new-computer-tpm" else None
+            tpm = None if case == "no-tpm" else run_tpm.fresh_state()
             report["install"] = install(case, good, directory, roms, qemu, timeout, tpm)
             if case == "empty":
                 good = directory
             if INSTALLS[case][2] == "installed":
                 alone = directory / "alone"
                 alone.mkdir()
-                report["alone"] = starts_alone(directory / "target.img", alone, roms, qemu, timeout,
-                                               directory / "OVMF_VARS.fd" if case in NEW else None, tpm)
+                report["alone"] = starts_alone(directory, alone, roms, qemu, timeout, tpm)
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
@@ -304,7 +335,7 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--case", action="append", choices=INSTALLS, help="install; `empty` runs first, except for a new computer")
+    parser.add_argument("--case", action="append", choices=INSTALLS, help="install; `empty` runs first, except before `no-tpm` alone")
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=900, help="seconds per start; an installation takes minutes")
@@ -315,11 +346,13 @@ def main() -> int:
         raise RuntimeError("qemu-system-x86_64 not found")
     report = dict(schema_version=1, case="untouched", source_sha256=frozen, passed=False)
     try:
+        if args.case:
+            if json.loads((medium.OUT / "build.json").read_text(encoding="utf-8"))["source_sha256"] != frozen:
+                raise ValueError("run tools/run_installer_service.py --build on this source first")
+            return int(not run_cases(args.case, (args.bios_rom, args.vga_rom), qemu, args.timeout, frozen))
         release = json.loads((rpb.OUT / "desktop-release.json").read_text(encoding="utf-8"))
         if release["passed"] is not True or release["source_sha256"] != frozen:
             raise ValueError("no passed release case of this source")
-        if args.case:
-            return int(not run_cases(args.case, (args.bios_rom, args.vga_rom), qemu, args.timeout, frozen))
         seeded = rpb.OUT / "desktop-release"
         state = ((seeded / "store.img").read_bytes(), (seeded / "OVMF_VARS.fd").read_bytes())
         directory, disks = rpb.OUT / f"install-{uuid.uuid4().hex[:8]}", Disks()
