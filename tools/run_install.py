@@ -7,7 +7,7 @@ not write: its bytes afterwards, and the write counter of QEMU during the run,
 which also shows a write that was undone.
 
 Without `--case` no disk may be written. `--case` installs from the medium onto one
-disk with the keyboard, as a person does. `install_disk.check` then reads the result and
+disk with the keyboard, as a person does, beside a neighbour that keeps every byte. `install_disk.check` then reads the result and
 `install_order.check` the order in which it was written; an installed disk starts twice
 without the medium and keeps a document. This needs the installer start of the product.
 
@@ -179,6 +179,20 @@ NOT_OFFERED = "installed", "too-small", "large-sectors"
 TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 
 
+def _neighbour(path: Path) -> None:
+    """Another disk of the machine, with a partition table and data. No start may write it."""
+    with path.open("xb") as file:
+        file.truncate(SIZE)
+        for sector, offset, magic in volume_disk.FOREIGN_SIGNATURES["gpt"]:
+            file.seek(sector * 512 + offset)
+            file.write(magic)
+        file.seek(SIZE // 2)
+        file.write(b"a file of somebody")
+
+
+NEIGHBOUR = ("neighbour", 0xB, None, _neighbour)
+
+
 def said(case: str, lines: list[str]) -> list[str]:
     """The marks of the installer. The write right comes at most once, and nothing follows the end."""
     marks = [line for line in lines if line.startswith("INSTALLER:")]
@@ -202,43 +216,51 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
     layouts.prepare(directory, roms)
     install_disk.write(medium, layouts.store_image(), layouts.boot_image(), SIZE, medium=True)
     make(good, disk)
+    _neighbour(directory / "neighbour.img")
     log.open("xb").close()
-    before = {path: digest(path) for path in (medium, disk)}
+    before = {path: digest(path) for path in (medium, disk, directory / "neighbour.img")}
     # The medium is the disk of this start, wherever it sits.
-    drives = [("medium", 10 if case == "smallest" else 9, 0, None), TARGET]
-    options = ",logical_block_size=4096,physical_block_size=4096" if case == "large-sectors" else ""
+    drives = [("medium", 10 if case == "smallest" else 9, 0, None), NEIGHBOUR, TARGET]
+    # A drive without a serial number is shown, but nobody can choose it.
+    options = ",serial=BARYON-TEST-TARGET"
+    options += ",logical_block_size=4096,physical_block_size=4096" if case == "large-sectors" else ""
     with layouts.started(directory, 0, drives, qemu, timeout, {"target": install_order.drive("target", fail)},
                          options) as machine:
         machine.until(lambda: b"INSTALLER:START" in machine.kernel())
         machine.pause(5)
         # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.
-        for mark in (b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET"):
+        for step, mark in enumerate((b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET")):
             machine.until(lambda: mark in machine.kernel())
             machine.pause(2)
             machine.keys("tab")
+            machine.pause(1)
+            # A picture of each step: without it a run that stops here says nothing.
+            machine.control.command("screendump", dict(filename=str(directory / f"step-{step}.ppm")))
             machine.keys("ret")
+        machine.pause(2)
+        machine.control.command("screendump", dict(filename=str(directory / "after-keys.ppm")))
         if case in NOT_OFFERED:
             machine.pause(10)
         else:
             machine.until(lambda: b"INSTALLER:DONE" in machine.kernel() or b"INSTALLER:STOPPED" in machine.kernel())
             machine.pause(3)  # Time for a write after the end.
-        if "medium" in layouts.written(machine, drives):
-            raise ValueError("the installation medium was written")
+        if others := {"medium", "neighbour"}.intersection(layouts.written(machine, drives)):
+            raise ValueError(f"written without permission: {sorted(others)}")
         # No power-off: what the installer calls done must already be on the disk.
         layouts.quit_now(machine)
         lines = machine.kernel().replace(b"\r", b"").decode("ascii", "replace").splitlines()
-    if digest(medium) != before[medium]:
-        raise ValueError("the installation medium changed")
+    if changed := [path.stem for path in before if path != disk and digest(path) != before[path]]:
+        raise ValueError(f"changed without permission: {changed}")
     return dict(marks=said(case, lines), **judge(case, disk, log, before[disk], layouts.store_image()))
 
 
 def starts_alone(installed: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int) -> dict:
-    """Two starts with the installed disk only; the second finds the document of the first."""
+    """Two starts without the medium; the second finds the document of the first."""
     def copy(path: Path) -> tuple[int, int]:
         shutil.copyfile(installed, path)
         return install_disk.check(path, layouts.store_image())["data"]
     report: dict = {}
-    layouts.CASES["target-alone"] = ([("target", layouts.VOLUME_SLOT, 0, copy)], "", [layouts.CAPTURED], "target")
+    layouts.CASES["target-alone"] = ([("target", layouts.VOLUME_SLOT, 0, copy), NEIGHBOUR], "", [layouts.CAPTURED], "target")
     layouts.run("target-alone", directory, roms, qemu, timeout, report)
     return report
 
