@@ -106,6 +106,35 @@ answers keeps its old size and picture, and its part of the store. An app that
 cannot open its surface after a change keeps its work, but it draws no more until
 the display is replaced.
 
+## Opening an app again
+
+A person can open an app again after it closed or stopped: in the menu, in Search, or
+with the button in the window of a stopped app. An app that stops by itself never
+starts by itself. It comes back at the place and size of its window, without the old
+picture. Issue #1758 tracks the parts that are not built yet.
+
+| Message on CONTROL | From, to | Meaning |
+|---|---|---|
+| `22, slot` | compositor, init | a person wants this ended app again |
+| `22, 255` | compositor, init | the session was locked: drop every request that did not start an app yet |
+| `23, slot, outcome` | init, compositor | 0 it runs, 1 it did not work, 2 it started too often |
+
+Init keeps at most one request for an app, for at most 2 seconds, and starts one app at
+most three times in 60 seconds. It ends the right of the old process on its document
+first. A replaced display gets no answer to a question of the old one.
+
+**The new process for a running compositor.** The kernel fills one record of 64 bytes
+at 752 on the startup page of the compositor before the call of init returns: the
+process, two reply endpoints, the epochs for picture and input, the input number, zero,
+and as the last word the slot plus one. The records at 160 cannot serve for this,
+because the running compositor writes its counters over them. The compositor reads the
+record only after outcome 0 and clears the last word. While that word is not zero the
+kernel starts no other app; it uses the word for nothing else, because the compositor
+can write it. The compositor makes the same checks as at its start: no process, endpoint
+or input number may be in use, and the process and the lower half of both epochs must
+differ from the earlier ones. Epochs are compared for equality only. A record that fails
+a check counts as a start that did not work.
+
 ## Acceptance
 
 First host tests for geometry, bounds, focus, offer/ACK, malformed messages
