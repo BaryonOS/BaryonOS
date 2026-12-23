@@ -132,7 +132,7 @@ pub(super) fn bind(s: &State, e: &mut Engine, binding: Binding) {
         binding.probe_pid
     };
     require(
-        read(s, key, 120) == u64::from_le_bytes(*b"NOSRNG01")
+        read(s, key, 120) == u64::from_le_bytes(*b"BOSRNG01")
             && read(s, key, 144) == caller
             && read(s, key, 152) == 0,
         b"SERVICE_STARTUP",

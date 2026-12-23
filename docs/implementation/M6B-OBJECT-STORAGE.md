@@ -42,7 +42,7 @@ at 64. Other bytes are canonically zero. GET=1, PUT=2, DELETE=3. NotFound=-19
 may return the tombstone revision for an authorised object; Access does not
 reveal it.
 
-A 512-byte journal record has magic `NOSM6B01`, version 1, header size 64,
+A 512-byte journal record has magic `BOSM6B01`, version 1, header size 64,
 global sequence at 16, request ID at 24, object ID at 32, object revision at
 40, operation at 48, length at 50, data at 64 and FNV64 at 504. The checksum
 is calculated over the complete record with a zero checksum field. This is

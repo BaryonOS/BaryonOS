@@ -22,7 +22,7 @@ use crate::store::{ArtifactDescriptor, ArtifactRef};
 use crate::{PackageIdentity, IDENTITY_LEN};
 use sha2::{Digest, Sha256};
 
-const MAGIC: [u8; 8] = *b"NOSAPPJ1";
+const MAGIC: [u8; 8] = *b"BOSAPPJ1";
 const VERSION: u32 = 1;
 const HEADER_LEN: usize = 32;
 const ENTRY_LEN: usize = IDENTITY_LEN + 32 + 8 + 8 + 32;
