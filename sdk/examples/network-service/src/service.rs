@@ -83,7 +83,7 @@ fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
     let deadline = native::monotonic_ticks()
         .map_err(|_| ())?
         .saturating_add(BUSY_TICKS);
-    for _ in 0..100_000 {
+    loop {
         match native::entropy_request(source, length) {
             Err(error)
                 if error.is_again() && native::monotonic_ticks().map_err(|_| ())? < deadline =>
@@ -93,14 +93,13 @@ fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
             ticket => return ticket.map_err(|_| ()),
         }
     }
-    Err(())
 }
 impl RandomSource for Entropy {
     type Error = ();
     fn random_u32(&mut self) -> Result<u32, ()> {
         let ticket = entropy_request(self.source, 4)?;
         let mut bytes = [0; 4];
-        native::entropy_wait(self.source, ticket, &mut bytes, 100_000).map_err(|_| ())?;
+        native::entropy_wait(self.source, ticket, &mut bytes, usize::MAX).map_err(|_| ())?;
         self.draws += 1;
         Ok(u32::from_le_bytes(bytes))
     }
@@ -386,7 +385,8 @@ fn resident() -> ! {
     }
     let ticket = entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
     let mut seed = [0; 8];
-    native::entropy_wait(entropy, ticket, &mut seed, 100_000).unwrap_or_else(|_| fail(7));
+    // The kernel ends the request within its own time budget.
+    native::entropy_wait(entropy, ticket, &mut seed, usize::MAX).unwrap_or_else(|_| fail(7));
     let random_seed = u64::from_le_bytes(seed);
     seed.fill(0);
     let (mut rx, mut tx) = ([0; 1514], [0; 1514]);
@@ -443,6 +443,7 @@ fn resident() -> ! {
     let mut reported = None;
     let mut reported_link_epoch = 0;
     let mut withdrawn = false;
+    let mut last_frame = 0;
     support::put(400, 1);
     loop {
         if bridge.watch && !bridge.offline {
@@ -502,8 +503,14 @@ fn resident() -> ! {
         if bridge.offline {
             // Degraded: no device work is left, so sleep instead of spinning.
             native::ipc_wait(&[], now().saturating_add(100)).unwrap_or_else(|_| fail(43));
-        } else if support::word(424) == frames {
-            // A frame has no wake-up of its own, and no lease needs one sooner.
+            continue;
+        }
+        if support::word(424) != frames {
+            last_frame = tick;
+        }
+        // The device holds one frame at a time, so more may follow the last one.
+        // A frame has no wake-up of its own, and no lease needs one sooner.
+        if tick > last_frame.saturating_add(1) {
             native::ipc_wait(&[], now().saturating_add(1)).unwrap_or_else(|_| fail(43));
         } else {
             native::yield_now().unwrap_or_else(|_| fail(28));

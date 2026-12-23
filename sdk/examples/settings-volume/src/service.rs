@@ -35,7 +35,13 @@ use volume_core::{
     wire, Status,
 };
 
-const LIMIT: usize = 400_000;
+/// In 100 Hz ticks. A number of passes would end sooner the less the other processes do.
+const LIMIT: u64 = 1000;
+/// Passes of a wait that ends after `LIMIT`.
+fn passes() -> impl Iterator<Item = ()> {
+    let end = native::monotonic_ticks().map_or(0, |now| now.saturating_add(LIMIT));
+    core::iter::from_fn(move || (native::monotonic_ticks().ok()? < end).then_some(()))
+}
 
 /// TEST-only write fault (#1198): the first COMMIT while serving fails with
 /// `Io` before it is sent, after BEGIN and APPEND staged the upload, as the
@@ -80,7 +86,7 @@ impl Transport for Native {
         fault::fire(request)?;
         let message = Outgoing::new(wire::TAG, request).map_err(|_| Status::Protocol)?;
         let mut sent = false;
-        for _ in 0..LIMIT {
+        for _ in passes() {
             tick();
             match native::send(self.send, &message) {
                 Ok(()) => {
@@ -96,7 +102,7 @@ impl Transport for Native {
         if !sent {
             return Err(Status::Timeout);
         }
-        for _ in 0..LIMIT {
+        for _ in passes() {
             tick();
             match native::receive(self.receive) {
                 Ok(reply) => {
@@ -129,7 +135,7 @@ fn reply(endpoint: SendEndpoint, body: &[u8; proto::SIZE]) {
     let Ok(message) = Outgoing::new(proto::TAG, body) else {
         return;
     };
-    for _ in 0..LIMIT {
+    for _ in passes() {
         match native::send(endpoint, &message) {
             Err(error) if error.is_again() => {
                 let _ = native::yield_now();
@@ -196,10 +202,12 @@ fn run() -> ! {
                 support::put(480, service.served());
                 support::put(488, service.dropped());
             }
-            // A rebind has no wake-up of its own, so the wait ends at the next tick.
+            // A rebind closes this endpoint, which ends the wait with an error.
             Err(error) if error.is_again() => {
                 let next = native::monotonic_ticks().map_or(0, |now| now.saturating_add(1));
-                let _ = native::ipc_wait(&[WaitCondition::receive(from)], next);
+                if native::ipc_wait(&[WaitCondition::receive(from)], next).is_err() {
+                    let _ = native::yield_now();
+                }
             }
             // The old channel was closed by a rebind after the check above.
             Err(_) if support::word(192) != link => {}

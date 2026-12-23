@@ -28,6 +28,8 @@ use nieuw_os_sdk_runtime::{
 };
 
 const POLL_LIMIT: usize = 200_000;
+/// Longer than one request of another holder may take, in 100 Hz ticks.
+const BUSY_TICKS: u64 = 256;
 
 // Evidence words read by the kernel (see kernel keyring.rs SERVICE_WORDS).
 const EV_STATE: u64 = 192;
@@ -267,7 +269,8 @@ impl EntropySource for Broker {
         // The broker serializes requests across holders: EAGAIN means another
         // instance's request is in flight, not a failing source.
         let mut ticket = None;
-        for _ in 0..POLL_LIMIT {
+        let end = native::monotonic_ticks().map_or(0, |now| now.saturating_add(BUSY_TICKS));
+        while native::monotonic_ticks().is_ok_and(|now| now < end) {
             tick();
             match native::entropy_request(self.source, out.len()) {
                 Ok(value) => {
@@ -281,7 +284,8 @@ impl EntropySource for Broker {
             }
         }
         let ticket = ticket.ok_or(Status::Entropy)?;
-        native::entropy_wait(self.source, ticket, out, POLL_LIMIT).map_err(|_| Status::Entropy)
+        // The kernel ends the request within its own time budget.
+        native::entropy_wait(self.source, ticket, out, usize::MAX).map_err(|_| Status::Entropy)
     }
 }
 
