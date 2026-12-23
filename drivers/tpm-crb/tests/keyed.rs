@@ -157,7 +157,7 @@ fn a_stop_or_a_lock_at_a_question_leaves_only_the_flushes() {
     }
 }
 
-/// `TPM_RC_RETRY` did not start the command (Part 2, 6.6.3), so its nonce was not used.
+/// `TPM_RC_RETRY` says that the TPM did not start the command, so its nonce was not used.
 #[test]
 fn a_retry_sends_the_same_bytes_without_another_question() {
     for at in [first, second] {

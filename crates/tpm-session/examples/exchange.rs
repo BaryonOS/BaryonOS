@@ -264,7 +264,7 @@ fn flush_all(tpm: &mut Tpm) {
         direct(tpm, 0, &command);
     }
 }
-/// `DictionaryAttackLockReset` with the empty lockoutAuth (Part 3, 25.2).
+/// `DictionaryAttackLockReset` with the empty lockoutAuth.
 fn reset_attempts(tpm: &mut Tpm) -> Result<(), String> {
     let mut command = vec![0x80, 2, 0, 0, 0, 27, 0, 0, 1, 0x39, 0x40, 0, 0, 0x0a];
     command.extend([0, 0, 0, 9, 0x40, 0, 0, 9, 0, 0, 0, 0, 0]);
