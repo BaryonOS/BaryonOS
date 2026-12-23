@@ -1374,12 +1374,47 @@ fn the_second_click_of_a_double_click_on_save_decides_nothing() {
             assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
             assert_eq!(mutations(&host.borrow()), before);
         }
-        // The next click at the same place works.
-        let b = Layout::for_screen(ui.view().viewport, Screen::Conflict).history_slot(2);
-        let (x, y) = (b.x + b.width / 2, b.y + b.height / 2);
-        send(ui, &mut seq, mouse(x, y, 1, 1));
-        send(ui, &mut seq, mouse(x, y, 0, 1));
+    });
+}
+
+/// Rests the pointer on a choice, saves into the question and clicks there.
+fn click_where_the_question_opened(
+    ui: &mut Controller<'_, Port>,
+    seq: &mut u64,
+    slot: usize,
+    clicks: usize,
+) -> (u32, u32) {
+    key(ui, seq, PhysicalKey::Escape);
+    let b = Layout::for_screen(ui.view().viewport, Screen::Conflict).history_slot(slot);
+    let (x, y) = (b.x + b.width / 2, b.y + b.height / 2);
+    send(ui, seq, mouse(x, y, 0, 0));
+    assert!(try_save(ui).is_err());
+    for _ in 0..clicks {
+        send(ui, seq, mouse(x, y, 1, 1));
+        send(ui, seq, mouse(x, y, 0, 1));
+    }
+    (x, y)
+}
+
+#[test]
+fn clicks_on_one_spot_never_erase_the_draft() {
+    conflict(|_, ui| {
+        let mut seq = 0;
+        // In a small window at 200 % Save lies under Use stored.
+        let (x, y) = click_where_the_question_opened(ui, &mut seq, 2, 4);
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
+        // After the pointer has moved the click is a choice.
+        send(ui, &mut seq, mouse(x + 12, y, 0, 0));
+        send(ui, &mut seq, mouse(x + 12, y, 1, 1));
+        send(ui, &mut seq, mouse(x + 12, y, 0, 1));
         assert_eq!(ui.view().contents, Some("Train at ten"));
+    });
+    // A choice that loses nothing works from the second click.
+    conflict(|host, ui| {
+        click_where_the_question_opened(ui, &mut 0, 1, 2);
+        finish_save(ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(0), b"Mine. Train at nine");
     });
 }
 

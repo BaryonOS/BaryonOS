@@ -122,7 +122,8 @@ comparison before a restore.
 
 - Back has the first focus, so Enter by accident decides nothing. The first
   click after the question opened is ignored where the pointer already was,
-  because it can be the second half of a double click.
+  because it can be the second half of a double click. Use stored drops the
+  draft, so there the pointer has to move first, however often it is clicked.
 - Each choice carries its result as a description in the semantic tree.
 - Every choice applies to the version that was shown. When the file changed
   again in the meantime, the service refuses once more and the app asks again

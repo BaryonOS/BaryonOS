@@ -3552,12 +3552,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 if input.changed.left() && input.buttons.left() {
                     self.pending_accent = None;
-                    // One press only: a place that stays dead looks broken.
-                    self.pressed = if self.question_at.take().is_some() {
-                        None
-                    } else {
-                        self.hit(x, y)
-                    };
+                    self.pressed = self.hit(x, y);
+                    if self.question_at.is_some() {
+                        // One press only: a place that stays dead looks broken.
+                        // Use stored drops the draft, so there the pointer must move.
+                        if self.pressed != Some(Focus::UseStored) {
+                            self.question_at = None;
+                        }
+                        self.pressed = None;
+                    }
                     match self.pressed {
                         // Keep the footer's target equal to the focused row.
                         Some(Focus::DeletedItem(index)) => self.focus_deleted(index),
