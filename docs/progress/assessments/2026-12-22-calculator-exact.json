@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "09f3bfc4219d6f9bef47313b8e8431272c546eb4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/calculator-exact",
+  "task": "Show the exact fraction beside a rounded calculator answer, and round once instead of at each step",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The calculator recalculates a rounded result with whole-number fractions, so 1/3*3 gives 1, and shows the exact fraction before an answer that still has to be rounded. Host tests compare it with an independent reference in Python and find planted faults; the existing native result, recall and undo cases run on the changed app in a virtual machine. The app still gives no text to a screen reader. FR-A08 is not complete, and no criterion or acceptance requirement changes."
+}
