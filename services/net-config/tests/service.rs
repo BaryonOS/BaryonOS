@@ -743,6 +743,118 @@ fn auto_candidate(service: &mut Service<'_>) {
     service.receive_frame(&reply(5, XID, 53), 100).unwrap();
 }
 
+/// The options of a sent DHCP frame: type, requested address, server.
+fn request_options(frame: &[u8]) -> (u8, Option<Vec<u8>>, bool) {
+    let (mut kind, mut requested, mut server) = (0, None, false);
+    let mut rest = &frame[14 + 20 + 8 + 240..];
+    while rest[0] != 255 {
+        let (code, length) = (rest[0], usize::from(rest[1]));
+        match code {
+            53 => kind = rest[2],
+            50 => requested = Some(rest[2..2 + length].to_vec()),
+            54 => server = true,
+            _ => {}
+        }
+        rest = &rest[2 + length..];
+    }
+    (kind, requested, server)
+}
+
+const RESUME: [u32; 6] = [XID, 10100, 10100, 10100, XID + 1, 10100];
+
+fn resumed(service: &mut Service<'_>, random: &mut Numbers) {
+    service.automatic_resume(0, ADDRESS).unwrap();
+    assert!(matches!(
+        service.drive(0, random),
+        Ok(DriveOutcome::Published(_))
+    ));
+    let frame = complete(service, 0);
+    assert_eq!(
+        request_options(&frame),
+        (3, Some(ADDRESS.to_vec()), false),
+        "a request for the previous address that names no server"
+    );
+    assert_eq!(frame[26..34], [0, 0, 0, 0, 255, 255, 255, 255]);
+    assert_eq!(frame[14 + 20 + 8 + 12..][..4], [0; 4]);
+}
+
+/// The next step sends DHCPDISCOVER at once.
+fn discovers(service: &mut Service<'_>, random: &mut Numbers, ticks: u64) {
+    assert!(matches!(
+        service.drive(ticks, random),
+        Ok(DriveOutcome::Published(_))
+    ));
+    assert_eq!(request_options(&complete(service, ticks)), (1, None, false));
+}
+
+#[test]
+fn a_resumed_service_asks_for_its_address_and_still_probes_it() {
+    with_service(|service| {
+        let mut random = Numbers::new(&RESUME);
+        resumed(service, &mut random);
+        service.receive_frame(&reply(5, XID, 53), 0).unwrap();
+        assert_eq!(service.phase(0), Ok(Phase::CheckingAddress));
+        assert!(service.configuration(0).unwrap().is_none());
+        assert_eq!(random.calls, 4, "no random delay");
+    });
+}
+
+#[test]
+fn a_refused_or_unanswered_address_leads_to_a_normal_start_at_once() {
+    with_service(|service| {
+        let mut random = Numbers::new(&[&RESUME[..], &[10100, 10100, 40100]].concat());
+        resumed(service, &mut random);
+        service.receive_frame(&reply(6, XID, 53), 0).unwrap();
+        assert_eq!(service.phase(0), Ok(Phase::Invalidated));
+        discovers(service, &mut random, 0);
+    });
+    with_service(|service| {
+        let mut random = Numbers::new(&[&RESUME[..], &[10100, 10100, 40100]].concat());
+        resumed(service, &mut random);
+        assert_eq!(
+            service.drive(99, &mut random),
+            Ok(DriveOutcome::WaitingUntil(100))
+        );
+        assert!(matches!(
+            service.drive(100, &mut random),
+            Ok(DriveOutcome::Published(_))
+        ));
+        assert_eq!(request_options(&complete(service, 100)).0, 3);
+        discovers(service, &mut random, 200);
+        // The late answer to the first request belongs to an old transaction.
+        assert!(service.receive_frame(&reply(5, XID, 53), 200).is_err());
+        assert_eq!(service.phase(200), Ok(Phase::Selecting));
+    });
+}
+
+#[test]
+fn only_the_requested_address_is_accepted_and_a_link_change_forgets_it() {
+    with_service(|service| {
+        let mut random = Numbers::new(&RESUME);
+        resumed(service, &mut random);
+        let mut other = reply(5, XID, 53);
+        other[14 + 20 + 8 + 16 + 3] ^= 1;
+        other[40..42].fill(0); // no UDP checksum
+        assert!(service.receive_frame(&other, 0).is_err());
+        assert_eq!(service.phase(0), Ok(Phase::Requesting));
+    });
+    for address in [None, Some([0; 4]), Some([127, 0, 0, 1]), Some([255; 4])] {
+        with_service(|service| {
+            service
+                .automatic_resume(0, address.unwrap_or(ADDRESS))
+                .unwrap();
+            if address.is_none() {
+                service.automatic_link_up(0).unwrap();
+            }
+            // A normal start with its random delay.
+            assert_eq!(
+                service.drive(0, &mut Numbers::new(&[90100])),
+                Ok(DriveOutcome::WaitingUntil(100))
+            );
+        });
+    }
+}
+
 #[test]
 fn automatic_loop_uses_randomized_exponential_backoff_without_resetting_xid() {
     with_service(|service| {

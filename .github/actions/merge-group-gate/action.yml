@@ -57,7 +57,7 @@ runs:
             if skip is None:
                 reason = "merge-hold at the trusted base has no merge_group_skip, so every job runs"
             elif skip(os.environ["WORKFLOW"]) is True:
-                run, reason = "false", "merge-hold leaves this workflow out of the queue commit, so its jobs skip"
+                run, reason = "false", "the rule of merge-hold at the trusted base leaves this out, so what this gate guards skips"
         except BaseException as error:  # any doubt runs every job; merge-hold still judges them
             # As merge_hold.hidden_listing: ASCII-escape the text and escape % so the runner decodes nothing.
             detail = json.dumps(f"{type(error).__name__}: {error}", ensure_ascii=True).replace("%", "%25")

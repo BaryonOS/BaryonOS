@@ -206,6 +206,7 @@ version = "0.1.0"
 name = "nieuw-os-window-session"
 version = "0.1.0"
 dependencies = [
+ "byuf-client",
  "nieuw-os-display-client",
  "nieuw-os-graphics",
  "nieuw-os-input-client",

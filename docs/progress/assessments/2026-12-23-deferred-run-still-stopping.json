@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "57fd400a3c035a2a67f018eac42775e3f7aa815f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/deferred-run-still-stopping",
+  "task": "Keep the record of a deferred pull request run while its cancellation has not finished (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A run that gave way to the merge queue and was still stopping at the next pass lost its record and was never restarted. The record now stays until the run has ended."
+}
