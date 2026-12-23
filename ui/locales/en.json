@@ -655,6 +655,65 @@
   "editor_of": {
    "text": "of"
   },
+  "conflict_choose": {
+   "text": "Choose",
+   "critical": true
+  },
+  "conflict_title": {
+   "text": "Which version stays?",
+   "critical": true
+  },
+  "conflict_help": {
+   "text": "Use stored drops your unsaved text for good.",
+   "critical": true
+  },
+  "conflict_compact": {
+   "text": "Use stored erases your text",
+   "critical": true
+  },
+  "conflict_both": {
+   "text": "Keep both",
+   "critical": true
+  },
+  "conflict_both_help": {
+   "text": "Your text becomes a new file.",
+   "critical": true
+  },
+  "conflict_mine": {
+   "text": "Keep mine",
+   "critical": true
+  },
+  "conflict_mine_help": {
+   "text": "The stored version moves to the history.",
+   "critical": true
+  },
+  "conflict_stored": {
+   "text": "Use stored",
+   "critical": true
+  },
+  "conflict_yours": {
+   "text": "Yours",
+   "critical": true
+  },
+  "conflict_theirs": {
+   "text": "Stored",
+   "critical": true
+  },
+  "conflict_only_yours": {
+   "text": "Only in yours",
+   "critical": true
+  },
+  "conflict_only_stored": {
+   "text": "Only in stored",
+   "critical": true
+  },
+  "conflict_gone": {
+   "text": "The stored file is gone or cannot be shown. You can keep your text as a new file.",
+   "critical": true
+  },
+  "conflict_copy": {
+   "text": " (copy)"
+  },
   "search_files": {
    "text": "Search by name or content"
   },
@@ -943,14 +1002,14 @@
    "text": "Checking…"
   },
   "wrong_password": {
-   "text": "Incorrect password",
+   "text": "That password did not match.",
    "critical": true
   },
   "sign_in_timeout": {
    "text": "That took too long. Try again."
   },
   "enter_password": {
-   "text": "Enter your password.",
+   "text": "Type your password.",
    "critical": true
   },
   "method_unavailable": {
@@ -958,14 +1017,65 @@
    "critical": true
   },
   "retry_prefix": {
-   "text": "Too many attempts. Try again in ",
+   "text": "Please wait ",
    "critical": true,
    "context": "Followed by a number of seconds and then retry_suffix"
   },
   "retry_suffix": {
-   "text": " s.",
+   "text": " s",
    "critical": true,
    "context": "Follows retry_prefix and a number of seconds; s is the unit"
+  },
+  "sign_in_paused": {
+   "text": "Please wait before you try again.",
+   "critical": true
+  },
+  "sign_in_ready": {
+   "text": "You can try again.",
+   "critical": true
+  },
+  "unlock": {
+   "text": "Unlock",
+   "critical": true
+  },
+  "another_user": {
+   "text": "Another user",
+   "critical": true
+  },
+  "show_password": {
+   "text": "Show password",
+   "critical": true
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock is on.",
+   "critical": true
+  },
+  "device_started": {
+   "text": "This device has started",
+   "critical": true
+  },
+  "signed_out": {
+   "text": "Signed out",
+   "critical": true
+  },
+  "not_signed_in": {
+   "text": "Not signed in yet",
+   "critical": true
+  },
+  "keyboard_layout": {
+   "text": "Keyboard: English (US)"
+  },
+  "sign_in_failed": {
+   "text": "Sign-in failed. Try again.",
+   "critical": true
+  },
+  "sign_in_no_chip": {
+   "text": "Sign-in is unavailable. The security chip does not respond.",
+   "critical": true
+  },
+  "sign_in_chip_removed": {
+   "text": "Sign-in is unavailable. The security chip is missing.",
+   "critical": true
   },
   "device_storage": {
    "text": "Storage: on this device"
@@ -1009,6 +1119,10 @@
   },
   "set_password": {
    "text": "Enter a password.",
+   "critical": true
+  },
+  "password_length": {
+   "text": "Use 8 to 128 characters.",
    "critical": true
   },
   "password_mismatch": {
