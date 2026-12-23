@@ -199,6 +199,11 @@ fn expire_job(jobs: &mut Jobs, local: &mut Option<SendEndpoint>) {
 
 #[inline(never)]
 fn run() -> ! {
+    // TEST only: syscall 0x94 refuses every process but AUTH.
+    #[cfg(feature = "auth-tpm-test")]
+    if native::auth_tpm_submit(1, &[]) != Err(nieuw_os_sdk_runtime::Error::Kernel(-5)) {
+        fail(60);
+    }
     #[cfg(feature = "auth-principal")]
     if native::auth_lock_epoch() != Err(nieuw_os_sdk_runtime::Error::Kernel(-1)) {
         fail(98);
@@ -240,6 +245,12 @@ fn run() -> ! {
         None
     };
     loop {
+        // TEST only: the kernel sets this word while AUTH has a key in the
+        // TPM. A busy broker refuses; the next pass asks again.
+        #[cfg(feature = "auth-tpm-test")]
+        if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
+            support::put(704, 0);
+        }
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
