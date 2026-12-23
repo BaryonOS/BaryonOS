@@ -157,7 +157,8 @@ class First(Person):
         if self.page != DESKTOP:
             yield lambda: self.page == DESKTOP or self.waited(15)
         if self.page != DESKTOP:
-            yield from self.form()
+            if self.page != AUTH:
+                yield from self.form()
             yield from self.enter()
         else:
             self.note("desktop")
