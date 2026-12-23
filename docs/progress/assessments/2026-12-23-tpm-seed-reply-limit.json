@@ -1,9 +1,0 @@
-{
-  "date": "2026-12-23",
-  "source_commit": "8c35cec0d90faa8a7dd61d3c74e63e3a3508c23f",
-  "assessment_basis": "parent_commit",
-  "branch": "claude/tpm-seed-limits",
-  "task": "Give the seed TPM emulator one reply limit and name the step that ran out of time (#494)",
-  "previous_score": 49,
-  "summary": "49/100 unchanged. Test harness only; the 44 product boot cases and their expected results are the same, and no case is repeated."
-}
