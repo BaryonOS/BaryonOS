@@ -1594,14 +1594,15 @@ evidence = ["tls1-native-bad-time-signature-evidence"]
 path = ".github/workflows/pages-publish.yml"
 owner = "ci-owner"
 granularity = "job"
-events = ["workflow_dispatch"]
+events = ["push", "workflow_dispatch"]
+trigger.push = { branches = ["main"], paths = ["docs/pages/**"] }
 obligation = []
 
 [[workflow.job]]
 id = "package"
 name = "Check and pack the site"
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 timeout_minutes = 10
 evidence = []
 
@@ -1610,7 +1611,7 @@ id = "deploy"
 name = "Publish the packed site"
 needs = ["package"]
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 condition = "github.ref == 'refs/heads/main'"
 timeout_minutes = 15
 evidence = []
@@ -1620,7 +1621,7 @@ id = "verify"
 name = "Compare the live site with the packed site"
 needs = ["package", "deploy"]
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 timeout_minutes = 15
 evidence = []
 
