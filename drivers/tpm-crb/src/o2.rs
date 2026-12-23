@@ -6,12 +6,18 @@
 //! produces commands and takes answers: the kernel drives it over the CRB
 //! transport, and `services/auth/examples/sign_in_swtpm.rs` over a disposable swtpm.
 //!
-//! Sessions are password sessions: a virtual TPM under TEST only (item 8).
+//! [`Exchange::new`] uses password sessions: a virtual TPM under TEST only (item
+//! 8). [`Exchange::keyed`] uses a session that is salted to the endorsement key,
+//! whose key only the principal has. The exchange then asks it for every HMAC
+//! ([`Exchange::question`], [`Exchange::answer`]): the principal sees each command
+//! and each answer, and fills only fixed fields of it.
 use crate::codec::{
-    self, Auth, Command, EcdsaP256, Error, Name, NvIndex, ObjectHandle, Password, PolicySession,
-    Request, Response, VerifiedTicket, DIGEST, EAO_PUBLIC, MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC,
-    SEALED_PUBLIC,
+    self, Auth, Command, EcdsaP256, Error, HmacSession, Keyed, Name, NvIndex, ObjectHandle,
+    Password, PolicySession, Request, Response, VerifiedTicket, AUDIT_SESSION, CONTINUE, DECRYPT,
+    DIGEST, EAO_PUBLIC, ENCRYPT, MAX_PRIVATE, MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
+use core::ops::Range;
+use core::sync::atomic::{AtomicU64, Ordering};
 use zeroize::{Zeroize, Zeroizing};
 
 /// The one epoch counter of the device (condition C5): owner range, directly
@@ -27,6 +33,14 @@ const UNSEAL_ITEM: usize = UNSEAL_PAK + wrapped(PAK_PUBLIC);
 pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC);
 const NAME: usize = 34;
 pub const REPLY_MAX: usize = wrapped(SEALED_PUBLIC) + NAME;
+
+/// An answer to a question: the point (x, y) and the first nonce, or a nonce,
+/// an HMAC and the encrypted sensitive area of an object to create.
+pub const ANSWER_MAX: usize = 2 * DIGEST + SENSITIVE + DIGEST;
+/// `TPMS_SENSITIVE_CREATE`: a sized authValue of 32 bytes and sized data.
+const SENSITIVE: usize = 2 + DIGEST + 2;
+/// `TPM_PT_NV_COUNTERS_AVAIL` (Part 2, 6.13).
+const COUNTERS_LEFT: u32 = 0x20b;
 
 const PCRS: u32 = 1 << 7 | 1 << 13;
 const CC_NV_INCREMENT: u32 = 0x134;
@@ -104,6 +118,90 @@ impl Op {
             Self::Unseal => DIGEST,
         }
     }
+    /// The part of the password request that a keyed request has: without the
+    /// authValues and `U`, which never leave the principal in clear.
+    const fn keyed_request(self) -> Range<usize> {
+        match self {
+            Self::CreatePak | Self::CreateEao => 0..0,
+            Self::DefineEpoch => 0..DIGEST,
+            Self::Seal => DIGEST..2 * DIGEST,
+            Self::EpochAdvance | Self::Approve | Self::Unseal => DIGEST..self.request_len(),
+            Self::Pcrs | Self::EpochRead => 0..0,
+        }
+    }
+    /// The program in a session salted to the endorsement key.
+    const fn keyed_program(self) -> &'static [Do] {
+        match self {
+            Self::Pcrs => &[Do::Ek, Do::Start, Do::FlushEk, Do::PcrPair],
+            Self::EpochRead => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::EpochName,
+                Do::EpochValue,
+            ],
+            Self::CreatePak => &[Do::Ek, Do::Start, Do::FlushEk, Do::Srk, Do::CreatePak],
+            Self::CreateEao => &[Do::Ek, Do::Start, Do::FlushEk, Do::Srk, Do::CreateEao],
+            Self::Seal => &[Do::Ek, Do::Start, Do::FlushEk, Do::Srk, Do::Seal],
+            // Without an index `Present` skips the two steps after it.
+            Self::DefineEpoch => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::CountersLeft,
+                Do::Present,
+                Do::EpochName,
+                Do::Undefine,
+                Do::Define,
+            ],
+            Self::EpochAdvance => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::Srk,
+                Do::LoadEao,
+                Do::Session,
+                Do::Secret,
+                Do::IncrementOnly,
+                Do::Increment,
+            ],
+            Self::Approve => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::Srk,
+                Do::LoadPak,
+                Do::Sign,
+            ],
+            Self::Unseal => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::Srk,
+                Do::LoadPak,
+                Do::LoadSealed,
+                Do::State,
+                Do::Bound,
+                Do::Verify,
+                Do::Authorize,
+                Do::AuthValue,
+                Do::Unseal,
+            ],
+        }
+    }
+    /// Session attributes of a step that the principal authorizes (Part 2, 8.4).
+    const fn attributes(self, step: Do) -> Option<u8> {
+        match step {
+            Do::PcrPair | Do::EpochValue | Do::CountersLeft | Do::Present => Some(AUDIT_SESSION),
+            Do::Srk if matches!(self, Self::CreatePak | Self::CreateEao | Self::Seal) => {
+                Some(CONTINUE)
+            }
+            Do::CreatePak | Do::CreateEao | Do::Seal => Some(CONTINUE | DECRYPT),
+            Do::Undefine | Do::Define | Do::Secret | Do::Sign => Some(CONTINUE),
+            Do::Unseal => Some(CONTINUE | ENCRYPT),
+            _ => None,
+        }
+    }
     const fn program(self) -> &'static [Do] {
         match self {
             Self::Pcrs => &[Do::Pcr(7), Do::Pcr(13)],
@@ -162,8 +260,17 @@ enum Do {
     Authorize,
     Password,
     Unseal,
+    /// Only in a keyed program.
+    Ek,
+    Start,
+    FlushEk,
+    PcrPair,
+    CountersLeft,
+    Present,
+    AuthValue,
     /// Cleanup, after the program or a refusal.
     FlushSession,
+    FlushSalted,
     FlushObject(usize),
 }
 impl Do {
@@ -171,8 +278,29 @@ impl Do {
     const fn loads(self) -> bool {
         matches!(
             self,
-            Self::Srk | Self::LoadPak | Self::LoadEao | Self::LoadSealed | Self::Session
+            Self::Srk
+                | Self::LoadPak
+                | Self::LoadEao
+                | Self::LoadSealed
+                | Self::Session
+                | Self::Ek
+                | Self::Start
         )
+    }
+    const fn cleans(self) -> bool {
+        matches!(
+            self,
+            Self::FlushSession | Self::FlushSalted | Self::FlushObject(_)
+        )
+    }
+    /// Contents of the first parameter that the principal encrypts.
+    const fn secret(self) -> usize {
+        match self {
+            Self::CreatePak => SENSITIVE,
+            Self::CreateEao => SENSITIVE + codec::EAO_DATA.len(),
+            Self::Seal => SENSITIVE + DIGEST,
+            _ => 0,
+        }
     }
 }
 
@@ -189,6 +317,16 @@ pub enum Answer<'a> {
 const SRK: usize = 0;
 const KEY: usize = 1;
 const ITEM: usize = 2;
+/// The endorsement key is flushed before the first of them is loaded.
+const EK: usize = 0;
+
+/// The number of the next question. Unique over all exchanges, so an answer that
+/// was made for one question fits no other. It is no secret.
+static NUMBER: AtomicU64 = AtomicU64::new(1);
+
+fn number() -> u64 {
+    NUMBER.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Holds authValues and `U`; dropping it wipes them. Fill [`Self::request_mut`]
 /// in place, then call [`Self::start`]: moving a filled value leaves a copy.
@@ -200,6 +338,18 @@ pub struct Exchange {
     at: usize,
     objects: [Option<ObjectHandle>; 3],
     session: Option<PolicySession>,
+    salted: Option<HmacSession>,
+    keyed: bool,
+    /// Of the current question, or else of the next one; 0 without questions.
+    number: u64,
+    /// The answer to the last question, as long as its command may be sent
+    /// again. All zero in a command that is only shown.
+    given: Option<Zeroizing<[u8; ANSWER_MAX]>>,
+    /// The principal's point, before its first nonce in the first answer.
+    point: ([u8; DIGEST], [u8; DIGEST]),
+    /// The TPM's answers since the last question that the principal must see.
+    heard: Zeroizing<[u8; MAX_RESPONSE]>,
+    heard_len: usize,
     key: Option<Name>,
     ticket: Option<VerifiedTicket>,
     refused: Option<u32>,
@@ -224,6 +374,13 @@ impl Exchange {
             at: 0,
             objects: [None; 3],
             session: None,
+            salted: None,
+            keyed: false,
+            number: 0,
+            given: None,
+            point: ([0; DIGEST], [0; DIGEST]),
+            heard: Zeroizing::new([0; MAX_RESPONSE]),
+            heard_len: 0,
             key: None,
             ticket: None,
             refused: None,
@@ -234,13 +391,99 @@ impl Exchange {
             flush_retries: RETRIES,
         }
     }
+    /// An exchange in a session that is salted to the endorsement key.
+    pub fn keyed(op: Op) -> Self {
+        Self {
+            keyed: true,
+            number: number(),
+            ..Self::new(op)
+        }
+    }
     pub const fn op(&self) -> Op {
         self.op
     }
 
-    /// The request, exactly [`Op::request_len`] bytes.
+    /// The request, exactly [`Op::request_len`] bytes; in a keyed exchange
+    /// without the authValues and `U`.
     pub fn request_mut(&mut self) -> &mut [u8] {
-        &mut self.input[..self.op.request_len()]
+        let part = if self.keyed {
+            self.op.keyed_request()
+        } else {
+            0..self.op.request_len()
+        };
+        &mut self.input[part]
+    }
+
+    fn attributes(&self, step: Do) -> Option<u8> {
+        self.op.attributes(step).filter(|_| self.keyed)
+    }
+
+    /// Whether the principal needs the raw answer to `step`.
+    fn hears(&self, step: Do) -> bool {
+        self.keyed
+            && (matches!(step, Do::Ek | Do::Start | Do::EpochName)
+                || self.attributes(step).is_some())
+    }
+
+    /// Whether the exchange waits for the principal. No command is under way
+    /// then, so whoever ends it calls [`Self::abort`] at once.
+    pub fn waiting(&self) -> bool {
+        !self.discarded
+            && self.given.is_none()
+            && self.pending().is_some_and(|step| {
+                self.keyed && (matches!(step, Do::Start) || self.attributes(step).is_some())
+            })
+    }
+
+    /// What the principal must see while [`Self::waiting`]: the number that its
+    /// answer has to name, the answers since
+    /// its last question, one after the other, and the next command with zeros
+    /// in the fields that it fills.
+    #[allow(clippy::type_complexity)]
+    pub fn question<'b>(
+        &self,
+        out: &'b mut [u8],
+    ) -> Option<Result<(u64, &[u8], Command<'b>), Error>> {
+        let step = self.pending().filter(|_| self.waiting())?;
+        let command = self.encode(step, out);
+        Some(command.map(|command| (self.number, &self.heard[..self.heard_len], command)))
+    }
+
+    /// The only size that [`Self::answer`] takes now; 0 without a question.
+    pub fn answer_len(&self) -> usize {
+        match self.pending().filter(|_| self.waiting()) {
+            Some(Do::Start) => 3 * DIGEST,
+            Some(step) => 2 * DIGEST + step.secret(),
+            None => 0,
+        }
+    }
+
+    fn given(&self) -> &[u8; ANSWER_MAX] {
+        self.given.as_deref().unwrap_or(&[0; ANSWER_MAX])
+    }
+
+    /// Takes the principal's answer to question `number`. An answer to any other
+    /// question than the open one is refused and changes nothing. Any other
+    /// length aborts the exchange.
+    pub fn answer(&mut self, number: u64, bytes: &[u8]) -> Result<(), Error> {
+        if !self.waiting() || number != self.number {
+            return Err(Error::Input);
+        }
+        if bytes.len() != self.answer_len() {
+            self.abort();
+            return Err(Error::Input);
+        }
+        let mut rest = bytes;
+        if matches!(self.pending(), Some(Do::Start)) {
+            self.point.0.copy_from_slice(&bytes[..DIGEST]);
+            self.point.1.copy_from_slice(&bytes[DIGEST..2 * DIGEST]);
+            rest = &bytes[2 * DIGEST..];
+        }
+        self.given.insert(Zeroizing::new([0; ANSWER_MAX]))[..rest.len()].copy_from_slice(rest);
+        self.number = self::number();
+        self.heard.zeroize();
+        self.heard_len = 0;
+        Ok(())
     }
 
     /// Refuses a wrapped area with an impossible private length or with
@@ -265,22 +508,46 @@ impl Exchange {
     /// error the caller calls [`Self::abort`] and goes on, or objects stay loaded.
     pub fn command<'b>(&self, out: &'b mut [u8]) -> Option<Result<Command<'b>, Error>> {
         let step = self.pending()?;
-        if self.discarded && !self.aborted {
-            // The request is gone: only the flushes after an abort are left.
+        if self.discarded && !self.aborted || self.waiting() {
+            // The request is gone: only the flushes after an abort are left. Or
+            // the principal did not authorize this command yet.
             return Some(Err(Error::Input));
         }
-        Some(
-            self.request(step)
-                .and_then(|request| codec::encode(request, out)),
-        )
+        Some(self.encode(step, out))
+    }
+
+    fn encode<'b>(&self, step: Do, out: &'b mut [u8]) -> Result<Command<'b>, Error> {
+        let request = self.request(step)?;
+        let Some(attributes) = self.attributes(step) else {
+            let command = codec::encode(request, out)?;
+            return Ok(if self.hears(step) {
+                command.keep_raw()
+            } else {
+                command
+            });
+        };
+        let session = match step {
+            Do::Unseal => self.session.map(PolicySession::raw),
+            _ => self.salted.map(HmacSession::raw),
+        };
+        let (nonce_caller, rest) = self.given().split_first_chunk().ok_or(Error::Length)?;
+        let (hmac, secret) = rest.split_first_chunk().ok_or(Error::Length)?;
+        let keyed = Keyed {
+            session: session.ok_or(Error::Input)?,
+            attributes,
+            nonce_caller,
+            hmac,
+            secret: (attributes & DECRYPT != 0).then_some(&secret[..step.secret()]),
+        };
+        codec::encode_keyed(request, &keyed, out)
     }
 
     /// Whether the answer to the current command must be taken raw.
     pub fn raw(&self) -> bool {
-        matches!(
-            self.pending(),
-            Some(Do::CreatePak | Do::CreateEao | Do::Seal | Do::Unseal)
-        )
+        self.pending().is_some_and(|step| {
+            self.hears(step)
+                || matches!(step, Do::CreatePak | Do::CreateEao | Do::Seal | Do::Unseal)
+        })
     }
 
     /// Whether the answer to the current command names a new handle. Without
@@ -303,7 +570,7 @@ impl Exchange {
         if accepted.is_err() {
             self.leaked |= step.is_some_and(Do::loads);
             // A flush with an unusable answer is not sent again, so the exchange always ends.
-            if let Some(step @ (Do::FlushSession | Do::FlushObject(_))) = step {
+            if let Some(step) = step.filter(|step| step.cleans()) {
                 self.forget(step);
                 self.leaked = true;
             }
@@ -325,8 +592,11 @@ impl Exchange {
 
     /// Nobody waits for the reply any more: wipes request and reply at once,
     /// also while a command is under way. Its answer is still due, but only a
-    /// handle in it is kept.
+    /// handle in it is kept. A question has no command under way, so it aborts.
     pub fn discard(&mut self) {
+        if self.waiting() {
+            self.abort();
+        }
         if !self.discarded {
             self.discarded = true;
             self.wipe();
@@ -336,6 +606,9 @@ impl Exchange {
     fn wipe(&mut self) {
         self.input.zeroize();
         self.reply.zeroize();
+        self.given = None;
+        self.heard.zeroize();
+        self.heard_len = 0;
         self.signature.r.zeroize();
         self.signature.s.zeroize();
         self.key = None;
@@ -345,7 +618,7 @@ impl Exchange {
     fn advance(&mut self, answer: Answer) -> Result<(), Error> {
         let step = self.pending().ok_or(Error::Input)?;
         let retries = match step {
-            Do::FlushSession | Do::FlushObject(_) => &mut self.flush_retries,
+            step if step.cleans() => &mut self.flush_retries,
             _ => &mut self.retries,
         };
         match answer {
@@ -353,10 +626,10 @@ impl Exchange {
             Answer::Refused(rc) => match step {
                 // No index to replace is the normal case. If the TPM refused
                 // for another reason, the definition that follows fails.
-                Do::Undefine => self.at += 1,
+                Do::Undefine if !self.keyed => self.at += 1,
                 // The result of the program stands. Only a format-one code is
                 // about the handle and says that nothing is loaded there.
-                Do::FlushSession | Do::FlushObject(_) => {
+                step if step.cleans() => {
                     self.forget(step);
                     self.leaked |= rc & FORMAT_ONE == 0;
                 }
@@ -365,31 +638,43 @@ impl Exchange {
             answer => {
                 self.take(step, answer)?;
                 match step {
-                    Do::FlushSession | Do::FlushObject(_) => self.forget(step),
+                    step if step.cleans() => self.forget(step),
                     _ => self.at += 1,
                 }
+                self.given = None;
             }
         }
         Ok(())
     }
 
-    /// The reply after a successful end; otherwise the response code of the
+    /// The reply after a successful end, in a keyed exchange the raw answers
+    /// since the last question; otherwise the response code of the
     /// refused command, or `None` for an exchange that was aborted or has not
     /// ended.
     pub fn outcome(&self) -> Result<&[u8], Option<u32>> {
         if self.aborted || self.refused.is_some() || self.pending().is_some() {
             return Err(self.refused.filter(|_| !self.aborted));
         }
+        if self.keyed {
+            return Ok(&self.heard[..self.heard_len]);
+        }
         Ok(&self.reply[..self.op.reply_len()])
     }
 
     fn pending(&self) -> Option<Do> {
-        let program = self.op.program();
+        let program = if self.keyed {
+            self.op.keyed_program()
+        } else {
+            self.op.program()
+        };
         if !self.aborted && self.refused.is_none() && self.at < program.len() {
             return Some(program[self.at]);
         }
         if self.session.is_some() {
             return Some(Do::FlushSession);
+        }
+        if self.salted.is_some() {
+            return Some(Do::FlushSalted);
         }
         let object = self.objects.iter().position(Option::is_some)?;
         Some(Do::FlushObject(object))
@@ -398,6 +683,7 @@ impl Exchange {
     fn forget(&mut self, step: Do) {
         match step {
             Do::FlushObject(object) => self.objects[object] = None,
+            Do::FlushSalted => self.salted = None,
             _ => self.session = None,
         }
     }
@@ -530,6 +816,28 @@ impl Exchange {
                 session: session()?,
                 auth_value: first,
             },
+            Do::Ek => Request::CreateEk,
+            Do::Start => Request::StartKeyedSession {
+                key: self.object(EK)?,
+                ephemeral: &self.point,
+                nonce_caller: self.given().first_chunk().ok_or(Error::Length)?,
+                policy: matches!(self.op, Op::Unseal),
+            },
+            Do::FlushEk => Request::FlushObject {
+                handle: self.object(EK)?,
+            },
+            Do::PcrPair => Request::PcrReadPair { pcrs: [7, 13] },
+            Do::CountersLeft => Request::Properties {
+                first: COUNTERS_LEFT,
+                count: 1,
+            },
+            Do::Present => Request::NvIndexPresent { index },
+            Do::AuthValue => Request::PolicyAuthValue {
+                session: session()?,
+            },
+            Do::FlushSalted => Request::FlushSalted {
+                session: self.salted.ok_or(Error::Input)?,
+            },
             Do::FlushSession => Request::FlushContext {
                 session: session()?,
             },
@@ -541,6 +849,7 @@ impl Exchange {
 
     fn take(&mut self, step: Do, answer: Answer) -> Result<(), Error> {
         let response = match answer {
+            Answer::Raw(bytes) if self.hears(step) => return self.hear(step, bytes),
             Answer::Raw(_) if self.discarded => return Ok(()),
             Answer::Raw(bytes) => return self.take_raw(step, bytes),
             Answer::Decoded(response) => response,
@@ -577,6 +886,7 @@ impl Exchange {
                 self.reply[..DIGEST].copy_from_slice(&r);
                 self.reply[DIGEST..2 * DIGEST].copy_from_slice(&s);
             }
+            (Do::FlushEk, Response::Empty) => self.objects[EK] = None,
             (Do::Verify, Response::Verified(ticket)) => self.ticket = Some(ticket),
             (
                 Do::Undefine
@@ -587,12 +897,47 @@ impl Exchange {
                 | Do::Bound
                 | Do::Authorize
                 | Do::Password
+                | Do::AuthValue
                 | Do::FlushSession
+                | Do::FlushSalted
                 | Do::FlushObject(_),
                 Response::Empty,
             ) => {}
             _ => return Err(Error::Protocol),
         }
+        Ok(())
+    }
+
+    /// An answer for the principal. Here only its form is checked, and what
+    /// this exchange itself needs is read from it: the principal alone can tell
+    /// whether the TPM made it. A made-up answer can stop the operation, no more.
+    fn hear(&mut self, step: Do, bytes: &[u8]) -> Result<(), Error> {
+        if self.discarded && !step.loads() {
+            return Ok(());
+        }
+        let mut buffer = [0; codec::MAX_COMMAND];
+        let command = self.encode(step, &mut buffer)?;
+        if matches!(step, Do::CreatePak | Do::CreateEao | Do::Seal | Do::Unseal) {
+            command.check(bytes)?;
+        } else {
+            match (step, command.decode(bytes)?) {
+                (Do::Ek, Response::Endorsement { handle, .. }) => self.objects[EK] = Some(handle),
+                (Do::Start, Response::Salted { handle, .. }) => self.salted = Some(handle),
+                (Do::Start, Response::Session { handle, .. }) => self.session = Some(handle),
+                (Do::Srk, Response::Object { handle, .. }) => self.objects[SRK] = Some(handle),
+                (Do::Present, Response::NvIndexPresent(false)) => self.at += 2,
+                _ => {}
+            }
+        }
+        if self.discarded {
+            return Ok(());
+        }
+        let to = self.heard_len + bytes.len();
+        self.heard
+            .get_mut(self.heard_len..to)
+            .ok_or(Error::Length)?
+            .copy_from_slice(bytes);
+        self.heard_len = to;
         Ok(())
     }
 

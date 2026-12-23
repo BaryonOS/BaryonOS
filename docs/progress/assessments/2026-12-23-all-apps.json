@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "2b6e7d03bf7ea6ee182f50948828ddae23b61689",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/all-apps",
+  "task": "Start Photos, Sheets and Diagnostics in the product image and remove the separate profile that had them.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product image starts five apps instead of two, in 12 instead of 9 isolated processes, and the network, settings and service recovery cases pass with them. Photos has no way to open a file yet and says so; Sheets still shows a sample that it cannot save. No criterion gained evidence."
+}
