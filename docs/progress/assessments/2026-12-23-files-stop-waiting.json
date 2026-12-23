@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "93177d5bc6a23983c6d9905fa103c4f884f412a2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/files-stop-waiting",
+  "task": "Files waits a bounded time for storage and answers a request to stop while it waits for a read (issue 1734, second part)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a local trial with a storage service that stays silent, one F10 powers the machine off in 4.1 s while Files still waits. After typed keys that Files did not take, the first F10 is dropped without a notice. No criterion is complete because of this change."
+}

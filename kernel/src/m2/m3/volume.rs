@@ -184,6 +184,9 @@ const NO_LANE: Lane = Lane {
 
 struct Runtime {
     lanes: [Lane; 2],
+    /// Installer start: the disk on lane 0 is the one the write right was given
+    /// for. The first reset of that lane ends this for good.
+    target_writes: bool,
     now: u64,
     roots: [u64; 2],
     replies: [u64; 2],
@@ -221,6 +224,7 @@ struct Runtime {
 }
 static mut RUNTIME: Runtime = Runtime {
     lanes: [NO_LANE, NO_LANE],
+    target_writes: false,
     now: 0,
     roots: [0; 2],
     replies: [0; 2],
@@ -478,7 +482,7 @@ mod latch_test {
         INJECTED[operation_index(op)].fetch_add(1, Relaxed);
         let count = latched(&r.lanes[1].policy);
         match op {
-            Operation::Read { .. } => {
+            Operation::Read { .. } | Operation::Identity => {
                 return print_number(b"VOLUME:LATCH:READ_ERROR_LATCHED:", count)
             }
             Operation::Flush => return print_number(b"VOLUME:LATCH:FLUSH_ERROR_LATCHED:", count),
@@ -1428,7 +1432,7 @@ mod dest_test {
             return;
         }
         let (index, nibble) = match op {
-            Operation::Read { .. } => (0, None),
+            Operation::Read { .. } | Operation::Identity => (0, None),
             Operation::Write { sector, .. } => (
                 1,
                 write_nibble(sector.wrapping_sub(dest_scope::FIRST_SECTOR)),
@@ -2748,7 +2752,7 @@ fn archive_case() -> bool {
 /// export cases. Destination boots also require FLUSH at mount. The archive
 /// restore, wrong-device, verify and L2 26..=30 cases attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=45)
+    medium().is_none() && matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=45)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -2892,8 +2896,9 @@ fn map_regions(
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     let pool = dma_pool(frames, kernel);
     runtime().lanes[0].pool = pool;
-    #[cfg(feature = "test-volume-archive-device")]
-    prepare_archive_device(frames, kernel);
+    if let Some(function) = second_function() {
+        prepare_second_device(frames, kernel, function);
+    }
     let info = match virtio_blk_driver::discover() {
         Ok(i) => i,
         Err(_) => {
@@ -2932,11 +2937,32 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     }
 }
 
-/// Test-only archive disk on 00:06.0. Absence or any failure sets lane 1
+/// Where lane 1 is: the medium of an installer start, or the test archive disk.
+fn second_function() -> Option<virtio_blk_driver::Function> {
+    use virtio_blk_driver::Function;
+    if cfg!(feature = "test-volume-archive-device") {
+        Some(Function::Archive)
+    } else {
+        medium().map(Function::Boot)
+    }
+}
+/// The disk that an installer start came from. Nothing ever writes it.
+fn medium() -> Option<u8> {
+    #[cfg(feature = "native-window-session-installer")]
+    if let boot_protocol::disk::Disk::Installer { slot, .. } = crate::m2::disk() {
+        return Some(slot);
+    }
+    None
+}
+
+/// Second disk. Absence or any failure sets lane 1
 /// offline (-14) and never touches lane 0. Lane 1 has its own Policy (K5),
 /// brought up here on a successful initialisation.
-#[cfg(feature = "test-volume-archive-device")]
-fn prepare_archive_device(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
+fn prepare_second_device(
+    frames: &mut Frames<FRAME_COUNT>,
+    kernel: &mut Paging,
+    function: virtio_blk_driver::Function,
+) {
     let pool = dma_pool(frames, kernel);
     let zero = runtime().lanes[0].pool;
     for page in pool_pages(pool) {
@@ -2948,8 +2974,7 @@ fn prepare_archive_device(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging)
     let lane = &mut runtime().lanes[1];
     lane.pool = pool;
     lane.offline = -14;
-    let Ok(info) = virtio_blk_driver::discover_function(virtio_blk_driver::Function::Archive)
-    else {
+    let Ok(info) = virtio_blk_driver::discover_function(function) else {
         return;
     };
     // One compact window: every needed region in a single BAR that fits it.
@@ -3286,14 +3311,14 @@ fn err(e: virtio_core::Error) -> i64 {
 }
 fn operation_index(op: Operation) -> usize {
     match op {
-        Operation::Read { .. } => 0,
+        Operation::Read { .. } | Operation::Identity => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 2,
     }
 }
 fn required(op: Operation) -> u64 {
     match op {
-        Operation::Read { .. } => BLOCK_READ,
+        Operation::Read { .. } | Operation::Identity => BLOCK_READ,
         Operation::Write { .. } => BLOCK_WRITE,
         Operation::Flush => BLOCK_FLUSH,
     }
@@ -3397,7 +3422,7 @@ fn latch(s: &State, slot: usize, a: [u64; 6]) -> Result<u64, i64> {
     let scope = auth.scope();
     let dev = match scope.device {
         0 => 0,
-        1 if cfg!(feature = "test-volume-archive-device") => 1,
+        1 if second_function().is_some() => 1,
         _ => return Err(-5),
     };
     // Range (no whole entry inside the scope) is -5 here, not err()'s -1.
@@ -3413,15 +3438,22 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if n == 0x44 {
         return latch(s, slot, a);
     }
-    if !matches!(n, 0x40..=0x43) {
+    if !(matches!(n, 0x40..=0x43) || n == 0x45 && medium().is_some()) {
         return Err(-2);
     }
-    if a[4] != 0 || a[5] != 0 || n == 0x43 && a[1..4].iter().any(|v| *v != 0) {
+    if n == 0x45 && (a[2] != install::DRIVE as u64 || a[3] != 0)
+        || a[4] != 0
+        || a[5] != 0
+        || n == 0x43 && a[1..4].iter().any(|v| *v != 0)
+    {
         return Err(-1);
     }
     // A poll names the 320-byte envelope, or the exact buffer of a READ of whole
     // sectors, which gets the bytes without an envelope.
-    if matches!(n, 0x41 | 0x42) && !whole_sectors(a[3]) && !(n == 0x41 && a[3] == 320) {
+    if matches!(n, 0x41 | 0x42)
+        && !whole_sectors(a[3])
+        && !(n == 0x41 && (a[3] == 320 || a[3] == install::DRIVE as u64 && medium().is_some()))
+    {
         return Err(-11);
     }
     // ADR-H05-S3-SYSTEM-20261123: the wake reset the device. Every later
@@ -3439,7 +3471,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     }
     let pid = s.processes[slot].pid;
     let rights = match n {
-        0x40 => BLOCK_READ,
+        0x40 | 0x45 => BLOCK_READ,
         0x42 => BLOCK_WRITE,
         0x43 => BLOCK_FLUSH,
         _ => 0,
@@ -3454,9 +3486,14 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     })?;
     let dev = match auth.scope().device {
         0 => 0,
-        1 if cfg!(feature = "test-volume-archive-device") => 1,
+        1 if second_function().is_some() => 1,
         _ => return Err(-5),
     };
+    // Whatever the rights say: the medium takes no write, and the target only
+    // while it is the disk that was checked.
+    if matches!(n, 0x42 | 0x43) && medium().is_some() && (dev == 1 || !runtime().target_writes) {
+        return Err(-5);
+    }
     let binding = Binding {
         pid,
         object_key: auth.object_key(),
@@ -3483,10 +3520,14 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             }
             block_plan(s, slot, a[2], a[3], true)?
         } else {
-            if a[3] != 320 {
+            let length = match request.operation {
+                Operation::Identity => install::DRIVE as u64,
+                _ => 320,
+            };
+            if a[3] != length {
                 return Err(-11);
             }
-            m4::plan(s, slot, a[2], 320, true).map_err(|e| e.code())?
+            m4::plan(s, slot, a[2], length, true).map_err(|e| e.code())?
         };
         let lane = &mut runtime().lanes[dev];
         if let Some((_, code)) = lane.error.take() {
@@ -3518,6 +3559,14 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             lane.policy.consume(binding, a[1]).map_err(err)?;
             return Ok(a[3]);
         }
+        if request.operation == Operation::Identity {
+            let drive = install::Drive::of(lane).ok_or(-14)?;
+            m4::write_plan(&output, &drive.encode());
+            lane.policy.consume(binding, a[1]).map_err(err)?;
+            #[cfg(feature = "native-window-session-installer")]
+            super::window_session::installer::looked(dev, drive.capacity);
+            return Ok(a[3]);
+        }
         let mut message = Message::new();
         message.tag = a[1];
         if matches!(request.operation, Operation::Read { .. }) {
@@ -3541,6 +3590,9 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     }
     let op = if n == 0x43 {
         Operation::Flush
+    } else if n == 0x45 {
+        m4::plan(s, slot, a[1], a[2], true).map_err(|e| e.code())?;
+        Operation::Identity
     } else {
         if n == 0x40 {
             read_range(a)?;
@@ -3590,6 +3642,22 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     } else {
         None
     };
+    submit(s, dev, binding, op, input)
+}
+
+/// Give one checked request to the device; the ticket comes back.
+fn submit(
+    s: &State,
+    dev: usize,
+    binding: Binding,
+    op: Operation,
+    input: Option<&[u8]>,
+) -> Result<u64, i64> {
+    // Also for a request that does not come from `device_call`.
+    #[cfg(feature = "test-system-s3")]
+    if device_lost() {
+        return Err(-14);
+    }
     let r = runtime();
     // O13 L1b: from here a device-side refusal of a WRITE or FLUSH latches
     // (latch_operation ignores READ); the lane's own transient -8 does not.
@@ -3702,6 +3770,9 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
     if device_lost() {
         super::system::device_access_suppressed();
         return;
+    }
+    if index == 0 {
+        r.target_writes = false;
     }
     lane.policy.start_reset().unwrap();
     lane.resetting = true;
@@ -3997,6 +4068,10 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 .policy
                 .complete(request.epoch, request.ticket, Completion::Success)
                 .unwrap();
+            // The counters below are about a volume.
+            if medium().is_some() {
+                return;
+            }
             if let Operation::Write { sector, .. } = request.operation {
                 // Archive sectors are neither volume table nor content writes;
                 // device-1 sectors start at 0 and must never reach the
@@ -4637,6 +4712,9 @@ fn finish(s: &mut State) -> ! {
     serial::exit(0x10)
 }
 
+#[path = "volume_install.rs"]
+pub(super) mod install;
+
 /// Device progress only; volume fixture barriers/observers are not product policy.
 #[cfg(feature = "native-system")]
 pub(super) fn broker_tick(s: &State) {
@@ -4673,7 +4751,8 @@ pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {
     (
         r.publications,
         r.completions,
-        r.lanes[0].offline == 0 && r.lanes.iter().all(Lane::idle),
+        // An installer start may have no second disk.
+        (r.lanes[0].offline == 0 || medium().is_some()) && r.lanes.iter().all(Lane::idle),
     )
 }
 

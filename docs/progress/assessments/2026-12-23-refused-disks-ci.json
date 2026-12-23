@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "66c88a2044317823d32a3618bd103176319cec4d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/refused-disks",
+  "task": "Test refused disks for each change and run the disk layouts side by side (#1623)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Three layouts in which the kernel refuses the disk join the existing step, which now runs three cases at a time."
+}

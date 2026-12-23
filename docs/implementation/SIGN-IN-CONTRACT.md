@@ -244,8 +244,8 @@ read would look free, and an enrolment would replace it.
    incomplete; the screen marks that group and the person corrects it, as often
    as needed. That is acceptable only here, because the person just saw the key:
    no answer about a password or a later recovery tells where the difference is.
-   After a match the service reads the disk again, makes the records,
-   unlocks once with the password and once with the recovery key, erases the password,
+   After a match the service reads the disk again, makes the records, unlocks
+   once with the password and once with the recovery key, erases the password,
    stores the records, reads them back and answers with the account. When the answer of
    the disk is lost, it reads and never writes again. Until that answer comes an empty
    disk proves nothing, so the list stays `UNAVAILABLE` and first use stays closed: a
@@ -270,11 +270,11 @@ The adapter gives each `begin` and `confirm` a number and drops an answer with a
 older number; `abandon` ends everything before it. The screen waits 60 seconds
 for an answer and 10 minutes for a matching copy; a wrong copy does not lengthen
 those 10 minutes, and a copy sent just before their end still gets its 60
-seconds. A clock that steps back ends first use. The two AUTH1
-messages are `ENROL` (6), with the name and the password, and `CONFIRM` (8), with the
-length and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`, say that an
-account cannot be made on this machine now, restart and shut down only;
-`Rejected`, say that the account was not made and read the list again.
+seconds. A clock that steps back ends first use. The two AUTH1 messages are
+`ENROL` (6), with the name and the password, and `CONFIRM` (8), with the length
+and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`,
+say that an account cannot be made on this machine now, restart and shut down
+only; `Rejected`, say that the account was not made and read the list again.
 
 `AuthBroker::list_accounts` asks for the accounts and only sends too. The answer
 goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or

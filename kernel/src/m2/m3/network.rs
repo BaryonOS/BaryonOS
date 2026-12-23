@@ -194,6 +194,15 @@ pub(super) fn usable_link_epoch() -> Option<u64> {
         None
     }
 }
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn cable_out() -> bool {
+    link::out(runtime())
+}
+/// The cable changed so often that the link stays off until the next start of the computer.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn link_exhausted() -> bool {
+    runtime().link.exhausted.is_some()
+}
 pub(super) fn bind(pid: u64, handle: u64, key: u64) {
     assert!(runtime().owner.is_none());
     runtime().owner = Some((pid, handle, key));
@@ -1075,6 +1084,12 @@ pub(super) mod link {
         r.link.polled = None;
         r.link.window = None;
         r.link.tx_epoch = None;
+    }
+
+    /// The device itself reported that nothing is connected.
+    #[cfg(feature = "native-window-session-net")]
+    pub(super) fn out(r: &Runtime) -> bool {
+        r.link.supported && r.link.state.is_some_and(|(_, up)| !up)
     }
 
     /// Unknown counts as unusable; without STATUS the link is assumed active.

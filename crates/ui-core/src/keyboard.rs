@@ -228,6 +228,42 @@ pub fn us_character(key: PhysicalKey, shift: bool, caps: bool) -> Option<u8> {
     Some(if shift { shifted } else { plain })
 }
 
+/// The accent that Right Alt with `'` or `"` holds for the next character. Plain
+/// quotes remain printable. Callers decide when a held accent ends.
+pub fn us_accent(key: PhysicalKey, modifiers: KeyboardModifiers) -> Option<u8> {
+    let other = modifiers.control() || modifiers.super_key() || modifiers.left_alt;
+    if key != PhysicalKey::Quote || !modifiers.right_alt || other {
+        return None;
+    }
+    us_character(key, modifiers.shift(), false)
+}
+
+/// The text of a `us_character` after a held accent, to insert as one edit.
+pub fn accented(accent: Option<u8>, byte: u8, out: &mut [u8; 2]) -> &str {
+    if let Some(accent) = accent {
+        let vowels = if accent == b'\'' {
+            "áéíóúÁÉÍÓÚ"
+        } else {
+            "äëïöüÄËÏÖÜ"
+        };
+        let vowel = "aeiouAEIOU".find(char::from(byte));
+        // Each of these letters is two bytes.
+        if let Some(vowel) = vowel.and_then(|at| vowels.get(2 * at..2 * at + 2)) {
+            return vowel;
+        }
+        // An unsupported pair stays as typed. Space quotes the accent.
+        *out = [accent, byte];
+    } else {
+        *out = [byte, b' '];
+    }
+    let length = if accent.is_none() || byte == b' ' {
+        1
+    } else {
+        2
+    };
+    core::str::from_utf8(&out[..length]).unwrap_or("")
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyboardError {
     InvalidByte,

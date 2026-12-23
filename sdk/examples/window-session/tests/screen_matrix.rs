@@ -3,6 +3,7 @@
 use byuf_client::wire::{ask, op, Header, TAG};
 use nieuw_os_graphics::{probe, text::labels::UI, Rect};
 use nieuw_os_window_session::{
+    network::{NetworkStatus, State},
     scene::{Scene, MAX_PIXELS},
     settings::{self, Theme},
     shell::{Page, Shell},
@@ -91,6 +92,29 @@ fn every_text_is_whole_and_readable() {
                 click(&mut scene, &[label]);
                 look(&scene, label);
             }
+            scene.shell.open(Page::Settings);
+            click(&mut scene, &[UI.internet]);
+            for state in [
+                State::Starting,
+                State::Stopped,
+                State::NoAdapter,
+                State::NoCable,
+                State::Waiting,
+                State::Connected,
+            ] {
+                // The widest numbers of a connection.
+                let widest = NetworkStatus {
+                    state,
+                    ipv4: u32::MAX,
+                    prefix: 32,
+                    gateway: u32::MAX,
+                    name_server: u32::MAX,
+                    minutes: 49_710 * 24 * 60,
+                };
+                assert!(scene.shell.set_network_status(widest));
+                look(&scene, &format!("Network {state:?}"));
+            }
+            scene.shell.set_network_status(NetworkStatus::default());
             for page in PAGES {
                 scene.shell.open(page);
                 assert_eq!(scene.shell.page(), page);

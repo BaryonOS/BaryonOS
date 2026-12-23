@@ -145,7 +145,8 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
                        if window_session else "framebuffer")
     names = WINDOW_APP_NAMES if window_session else APP_NAMES
     if manifest.get("kernel_feature") == WINDOW_NET_PROFILE:
-        names += EXTRA_APP_NAMES
+        # Embedded, but only a start from the installation medium runs it.
+        names += ("installer-service", *EXTRA_APP_NAMES)
     if (manifest.get("kernel_feature") not in (PROFILE, SESSION_PROFILE, *WINDOW_PROFILES)
             or manifest.get("loader_feature") != expected_loader
             or manifest.get("source_fingerprint_version") != 3

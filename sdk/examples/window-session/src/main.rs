@@ -598,10 +598,11 @@ fn run() -> ! {
         if scene.shell.advance_time(turn_now.saturating_mul(10)) {
             scene.mark_shell_damage(was, &mut damage);
         }
-        if let Some(status) = network::read(support::word) {
+        if let Some(status) = network::read(support::word, turn_now) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                support::put(network::REPORT, status.state as u64);
             }
         }
         if turn_now.saturating_sub(clock_tick) >= 6000 {
@@ -737,6 +738,17 @@ fn run() -> ! {
                     changed: false,
                     command: ShellCommand::None,
                 };
+                // Before the shell: the installer's page takes every key.
+                #[cfg(feature = "fault-injection")]
+                if matches!(event, Event::Key(key)
+                    if key.key == PhysicalKey::F12 && key.action == KeyAction::Press)
+                {
+                    // SAFETY: Deliberate CPL3 fault only in the explicitly
+                    // selected acceptance executable; no host instruction.
+                    unsafe {
+                        core::arch::asm!("ud2", options(noreturn));
+                    }
+                }
                 let effect = match event {
                     Event::Key(_) if palette_key => nieuw_os_window_session::shell::Effect {
                         consumed: true,
@@ -867,16 +879,6 @@ fn run() -> ! {
                         Event::Key(key) if key.key == PhysicalKey::F11 => {
                             if key.action == KeyAction::Press {
                                 EXPIRE_MATERIAL.store(true, core::sync::atomic::Ordering::Relaxed);
-                            }
-                        }
-                        #[cfg(feature = "fault-injection")]
-                        Event::Key(key) if key.key == PhysicalKey::F12 => {
-                            if key.action == KeyAction::Press {
-                                // SAFETY: Deliberate CPL3 fault only in the explicitly
-                                // selected acceptance executable; no host instruction.
-                                unsafe {
-                                    core::arch::asm!("ud2", options(noreturn));
-                                }
                             }
                         }
                         // Shift+F10 remains the app context-menu chord.
@@ -1104,12 +1106,11 @@ fn run() -> ! {
                 continue;
             }
             project_service!();
-            let from_init = message.0 == boot.init_pid;
             if let Some(installer) = (scene.shell.installer())
-                .filter(|_| from_init || boot.installer.is_some_and(|link| link.pid == message.0))
+                .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
-                    installer.receive(from_init, message.2, message.3);
+                    installer.receive(false, message.2, message.3);
                 }
             } else if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
@@ -1245,6 +1246,13 @@ fn run() -> ! {
                     *reply = None;
                 }
                 native::exit(0);
+            }
+            // Init answers a consent on its own channel, not on that of the installer.
+            if message.sender() == boot.init_pid && message.tag() == install::TAG {
+                if let Some(installer) = scene.shell.installer() {
+                    installer.receive(true, message.tag(), message.payload());
+                    continue;
+                }
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
@@ -1504,11 +1512,17 @@ fn run() -> ! {
             }
         }
         // ADR-CURSOR-APP-ROLE-20261217 item 7: the pointer recipient's own role,
-        // otherwise the compositor's; damage only on change.
-        let role = scene
-            .pointer_recipient()
-            .and_then(|index| surfaces.get(index))
-            .map_or(cursor::Role::Default, Receiver::cursor);
+        // otherwise the compositor's; damage only on change. Over an app that takes
+        // no input the pointer waits, whatever the app asked for before.
+        let mut unanswered = [false; MAX_APPS];
+        for (queue, unanswered) in queues.iter_mut().zip(&mut unanswered) {
+            *unanswered = queue.unanswered(now);
+        }
+        let role = match scene.pointer_recipient() {
+            Some(index) if unanswered[index] => cursor::Role::Busy,
+            Some(index) => surfaces[index].cursor(),
+            None => scene.own_pointer_role(),
+        };
         scene.set_pointer_role(role, &mut damage);
         if scene.set_clipboard_notice(clipboard.notice()) {
             damage.mark(scene.clipboard_notice_bounds());

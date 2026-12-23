@@ -273,7 +273,18 @@ fn advance(s: &mut State, t: &mut Test) {
     match t.step {
         Step::Boot => {
             require(dead(s, KEY) && dead(s, PROJECTS), b"GATES_BOOT_KEYS");
-            if word(s, INIT, 440) == 1 && word(s, VOLUME, 192) == 1 {
+            // An idle kernel polls too, and a LOCK there asks for a scrub of the stack
+            // that the idle loop is on. The next tick must not carry it out,
+            // and the test goes on only after such a tick. Without the delay init is
+            // due at that tick and the scrub runs at its return.
+            if s.current == MAX {
+                system::wipe_stack();
+                wait::delay(s);
+            }
+            if system::longest_scrub_wait() != 0
+                && word(s, INIT, 440) == 1
+                && word(s, VOLUME, 192) == 1
+            {
                 let auth = s.processes[AUTH_SLOT].pid;
                 t.entropy.0 = m4::engine().create_entropy(auth).unwrap();
                 t.others = [VOLUME, MATERIAL, COMP].map(|slot| s.processes[slot].pid);
@@ -436,6 +447,7 @@ fn advance(s: &mut State, t: &mut Test) {
                     dead(s, KEY) && s.auth.holder().is_none(),
                     b"GATES_SIGN_IN_ENDED",
                 );
+                print_number(b"WINDOW:GATES:SCRUB_WAIT:", system::longest_scrub_wait());
                 serial::write(b"WINDOW:GATES:PASS\n");
                 t.step = Step::Done;
             }

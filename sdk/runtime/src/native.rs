@@ -4,7 +4,7 @@ use core::arch::asm;
 use zeroize::Zeroizing;
 
 use crate::{
-    block::{self, BlockDevice, READ_MAX, RUN_MAX, SECTOR_SIZE},
+    block::{self, BlockDevice, DRIVE_SIZE, READ_MAX, RUN_MAX, SECTOR_SIZE},
     decode_return,
     entropy::{EntropySource, ENTROPY_MAX},
     network::{NetworkSource, NET_FRAME_MAX},
@@ -137,6 +137,17 @@ pub fn ipc_wait(conditions: &[crate::WaitCondition], deadline: u64) -> Result<u1
     crate::decode_wait_mask(mask, conditions.len())
 }
 
+/// `ipc_wait` for a deadline that may be further away than the kernel accepts at once.
+pub fn ipc_wait_until(conditions: &[crate::WaitCondition], deadline: u64) -> Result<u16, Error> {
+    loop {
+        let part = crate::wait_part(monotonic_ticks()?, deadline);
+        let ready = ipc_wait(conditions, part)?;
+        if ready != 0 || part == deadline {
+            return Ok(ready);
+        }
+    }
+}
+
 pub fn exit(code: u64) -> ! {
     let _ = call(2, [code, 0, 0, 0, 0, 0]);
     // SAFETY: Exit may not return. An unexpected return terminates this user
@@ -259,6 +270,61 @@ pub fn block_flush(device: BlockDevice) -> Result<u64, Error> {
 /// scope. Needs the WRITE right; no device access; idempotent.
 pub fn block_latch(device: BlockDevice) -> Result<u64, Error> {
     call(0x44, [device.handle().raw(), 0, 0, 0, 0, 0])
+}
+
+/// Ask the disk behind this handle who it is (installer start only, needs READ).
+/// `out` is only checked here; `block_described` with the ticket fills it.
+pub fn block_describe(device: BlockDevice, out: &mut [u8; DRIVE_SIZE]) -> Result<u64, Error> {
+    call(
+        0x45,
+        [
+            device.handle().raw(),
+            out.as_mut_ptr() as u64,
+            DRIVE_SIZE as u64,
+            0,
+            0,
+            0,
+        ],
+    )
+}
+/// One poll for the answer: 0 capacity in sectors of 512 bytes, 8 flags (1: the
+/// disk has such sectors, 2: it has an identity), 12 length of the identity,
+/// 16 identity, 80 name.
+pub fn block_described(
+    device: BlockDevice,
+    ticket: u64,
+    out: &mut [u8; DRIVE_SIZE],
+) -> Result<(), Error> {
+    call(
+        0x41,
+        [
+            device.handle().raw(),
+            ticket,
+            out.as_mut_ptr() as u64,
+            DRIVE_SIZE as u64,
+            0,
+            0,
+        ],
+    )
+    .map(|_| ())
+}
+/// Only init, in an installer start: let this installer write the disk that says to
+/// be `identity`. While the kernel asks the disk, the error `is_again`: call again.
+/// -17: the right was given already, so never show a refusal. Every other error
+/// means that no right was given; do not ask again.
+pub fn grant_install(installer: ChildProcess, identity: &[u8]) -> Result<(), Error> {
+    call(
+        0x54,
+        [
+            installer.handle().raw(),
+            identity.as_ptr() as u64,
+            identity.len() as u64,
+            0,
+            0,
+            0,
+        ],
+    )
+    .map(|_| ())
 }
 
 /// Poll one ticket until completion, yielding while the broker reports

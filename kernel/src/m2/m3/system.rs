@@ -14,6 +14,8 @@ mod keylock;
     not(feature = "test-system-s3-lock-busy")
 ))]
 pub(super) use keylock::lock;
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) use keylock::longest_scrub_wait;
 #[cfg(feature = "keyring-lock-core")]
 pub(super) use keylock::{
     asked as lock_asked, reserved as lock_reserved, started as process_started,

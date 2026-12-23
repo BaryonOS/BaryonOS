@@ -406,17 +406,14 @@ pub(super) fn finish(s: &mut State) {
     s.cleanup(SLOT);
 }
 
-/// Send the waiting service to an unmapped address, in the middle of a save. It
-/// faults when the next request wakes it, and its client gets no answer.
+/// Send the waiting service to an unmapped address, in the middle of a save: it has
+/// answered a NEW, which only the first save of a project sends. The text that follows
+/// wakes it, so it faults and its client gets no answer.
 #[cfg(feature = "test-window-session-projects-end")]
 pub(super) fn fault(s: &mut State) {
-    // Files first lists (8 answers), makes a file and hands over its text.
-    let answered = if cfg!(feature = "test-window-session-projects-files") {
-        10
-    } else {
-        4
-    };
-    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= answered {
+    /// `op::NEW` of the project service.
+    const NEW: u64 = 2;
+    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 504) == NEW {
         s.processes[SLOT].context[17] = 0;
     }
 }

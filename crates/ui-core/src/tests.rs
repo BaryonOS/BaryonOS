@@ -108,6 +108,57 @@ fn original_glyph_has_expected_pixels_and_clips_safely() {
     assert_eq!(bytes, before);
 }
 #[test]
+fn every_printable_ascii_character_has_its_own_picture() {
+    let fallback = crate::font::glyph(0x7f);
+    for byte in b' '..=b'~' {
+        let picture = crate::font::glyph(byte);
+        assert_eq!(picture == fallback, byte == b'?', "{}", char::from(byte));
+        assert!(picture.iter().all(|row| *row < 32));
+        for other in b' '..byte {
+            // Deliberately alike: a lowercase letter and its capital.
+            let alike = byte.is_ascii_lowercase() && other == byte.to_ascii_uppercase();
+            assert_eq!(
+                picture == crate::font::glyph(other),
+                alike,
+                "{} {}",
+                char::from(other),
+                char::from(byte)
+            );
+        }
+    }
+}
+#[test]
+fn an_accent_joins_a_vowel_and_stays_beside_any_other_character() {
+    use crate::{accented, us_accent};
+    let held = |left_shift, left_alt| KeyboardModifiers {
+        right_alt: true,
+        left_shift,
+        left_alt,
+        ..KeyboardModifiers::default()
+    };
+    assert_eq!(
+        us_accent(PhysicalKey::Quote, held(false, false)),
+        Some(b'\'')
+    );
+    assert_eq!(us_accent(PhysicalKey::Quote, held(true, false)), Some(b'"'));
+    assert_eq!(us_accent(PhysicalKey::Quote, held(false, true)), None);
+    assert_eq!(us_accent(PhysicalKey::E, held(false, false)), None);
+    assert_eq!(
+        us_accent(PhysicalKey::Quote, KeyboardModifiers::default()),
+        None
+    );
+    for (accent, byte, text) in [
+        (None, b'e', "e"),
+        (None, b' ', " "),
+        (Some(b'\''), b'e', "é"),
+        (Some(b'"'), b'O', "Ö"),
+        (Some(b'"'), b' ', "\""),
+        (Some(b'\''), b'q', "'q"),
+    ] {
+        assert_eq!(accented(accent, byte, &mut [0; 2]), text);
+    }
+}
+#[test]
 fn scene_row_and_canvas_keep_padding_and_typed_input_changes_only_input_area() {
     let g = Geometry::new(640, 360, 644, 644 * 360 * 4, PixelFormat::Bgr).unwrap();
     let mut pixels = vec![0xa5; g.required_bytes() + 16];

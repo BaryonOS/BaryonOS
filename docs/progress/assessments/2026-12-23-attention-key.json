@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "c513696e69e0bf999a1834833a592b30b4008def",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/secure-attention",
+  "task": "Lock the session with Ctrl+Alt+Delete from every page of the desktop (#1717)",
+  "criteria": [
+    "U02"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The compositor locks on Ctrl+Alt+Delete before an app or an overlay sees the key, also from a black screen. The native session route locks from Search and from the desktop; the other pages have host tests. The key still depends on the compositor: a key path outside it is a later part of the issue."
+}
