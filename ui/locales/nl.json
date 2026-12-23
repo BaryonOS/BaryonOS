@@ -1738,6 +1738,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "Je herstelsleutel",
+   "source": "d419d274",
+   "status": "machine-translated"
+  },
+  "recovery_key_why": {
+   "text": "Hij opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.",
+   "source": "cb375501",
+   "status": "machine-translated"
+  },
+  "recovery_key_once": {
+   "text": "Niemand kan je deze sleutel nog eens laten zien.",
+   "source": "cdc0d074",
+   "status": "machine-translated"
+  },
+  "recovery_making": {
+   "text": "Je herstelsleutel wordt gemaakt",
+   "source": "9acfdeb9",
+   "status": "machine-translated"
+  },
+  "recovery_copy": {
+   "text": "Typ je herstelsleutel over",
+   "source": "3bfe252e",
+   "status": "machine-translated"
+  },
+  "recovery_copy_why": {
+   "text": "Typ hem over van je papier. Dan weet je dat je hem later kunt lezen.",
+   "source": "8068d6de",
+   "status": "machine-translated"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Groep ",
+   "source": "1ca0f75f",
+   "status": "machine-translated"
+  },
+  "recovery_wrong_suffix": {
+   "text": " klopt nog niet. Vergelijk hem met je papier.",
+   "source": "f2d8e3cc",
+   "status": "machine-translated"
+  },
+  "recovery_no_u": {
+   "text": "In de sleutel staat geen letter U. Misschien is het een V.",
+   "source": "44d35d08",
+   "status": "machine-translated"
+  },
+  "accounts_unread": {
+   "text": "De accounts op deze computer konden niet worden gelezen.",
+   "source": "4a81a40e",
+   "status": "machine-translated"
+  },
+  "read_again": {
+   "text": "Opnieuw lezen",
+   "source": "d8cb92fa",
+   "status": "machine-translated"
+  },
   "setup_next": {
    "text": "Volgende",
    "source": "1ff57a29",
