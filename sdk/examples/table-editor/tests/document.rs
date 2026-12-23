@@ -1767,3 +1767,86 @@ fn a_change_of_the_system_theme_changes_only_the_colours() {
         assert!(drawn[0] != drawn[1] && drawn[1] != before && drawn[0] != before);
     }
 }
+
+#[test]
+fn an_accent_that_waits_ends_with_a_click_a_question_a_save_and_a_lost_window() {
+    use PhysicalKey::*;
+    let accent = KeyboardModifiers {
+        right_alt: true,
+        ..KeyboardModifiers::default()
+    };
+    let control = KeyboardModifiers {
+        left_control: true,
+        ..KeyboardModifiers::default()
+    };
+    let ends: [(&str, &dyn Fn(&mut Sheets)); 5] = [
+        ("nothing", &|_| {}),
+        ("click", &|sheets| sheets.click(None, false)),
+        ("window", &|sheets| sheets.cancel_input()),
+        ("question", &|sheets| {
+            sheets.request_close();
+            keys(sheets, &[Escape]);
+        }),
+        ("save", &|sheets| press(sheets, S, control)),
+    ];
+    for (name, end) in ends {
+        let (_host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        keys(&mut sheets, &[F2]);
+        press(&mut sheets, Quote, accent);
+        end(&mut sheets);
+        keys(&mut sheets, &[E]);
+        let draft = sheets.cells().draft().unwrap();
+        let last = draft[..sheets.cells().draft_caret()].chars().last();
+        let expected = if name == "nothing" { '\u{e9}' } else { 'e' };
+        assert_eq!(last, Some(expected), "{name}");
+    }
+}
+
+#[test]
+fn a_click_beside_an_open_menu_selects_nothing() {
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    click(&mut sheets, cell(1, 0), true);
+    for right in [false, true] {
+        for other in [cell(0, 1), cell(1, 1)] {
+            let view = View::new(&sheets, SIZE.0, SIZE.1, 1);
+            assert!(matches!(view.hit(other.0, other.1), Some(Target::Cell(..))));
+            click(&mut sheets, other, right);
+            assert_eq!(sheets.cells().cursor(), (1, 0));
+            assert_eq!(sheets.ask(), Some(Ask::Menu));
+        }
+    }
+}
+
+#[test]
+fn a_click_at_the_edge_of_a_cell_is_in_that_cell_at_both_scales() {
+    let (_host, sheets) = opened(b"a,b\nc,d\n");
+    for scale in [1, 2] {
+        let view = View::new(&sheets, SIZE.0 * scale, SIZE.1 * scale, scale);
+        let (width, height) = (pixels::column(scale), pixels::ROW * scale);
+        let left = pixels::gutter(scale);
+        let top = (52 + pixels::LINE + pixels::ROW) * scale;
+        let at = |x, y| match view.hit(x, y) {
+            Some(Target::Cell(at, _)) => Some(at),
+            _ => None,
+        };
+        for row in 0..2 {
+            for column in 0..2 {
+                let (x, y) = (left + column * width, top + row * height);
+                let cell = Some((row as usize, column as usize));
+                for (x, y) in [(x, y), (x + width - 1, y + height - 1)] {
+                    assert_eq!(at(x, y), cell, "{x},{y} {scale}x");
+                }
+            }
+        }
+        let (right, bottom) = (left + 2 * width, top + 2 * height);
+        for (x, y) in [
+            (left - 1, top),
+            (left, top - 1),
+            (right, top),
+            (left, bottom),
+        ] {
+            assert_eq!(at(x, y), None, "{x},{y} {scale}x");
+        }
+    }
+}

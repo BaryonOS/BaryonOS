@@ -90,7 +90,7 @@ impl<const N: usize> Write for Line<N> {
 }
 
 /// The part of `text` that fits in `room`, and whether [`MARK`] follows it.
-fn fit(text: &str, font: Font, room: u32) -> (&str, bool) {
+pub(crate) fn fit(text: &str, font: Font, room: u32) -> (&str, bool) {
     let mark = font.measure(MARK);
     let (mut width, mut end) = (0u32, 0);
     for (at, ch) in text.char_indices() {
@@ -103,6 +103,22 @@ fn fit(text: &str, font: Font, room: u32) -> (&str, bool) {
         }
     }
     (text, false)
+}
+
+/// Draw what [`fit`] gives, with its mark; the width that it takes.
+pub(crate) fn write(
+    canvas: &mut Canvas<'_>,
+    (x, y): (i32, i32),
+    (text, cut): (&str, bool),
+    font: Font,
+    color: u32,
+) -> u32 {
+    canvas.text(x, y, text, font, color);
+    let width = font.measure(text);
+    if cut {
+        canvas.text(x + width as i32, y, MARK, font, color);
+    }
+    width + u32::from(cut) * font.measure(MARK)
 }
 
 /// The part of `text` in `room` with the caret and the character after it. A side
@@ -509,22 +525,6 @@ impl<'a> Frame<'a> {
         (self.first_row, self.first_column)
     }
 
-    /// `text` with the mark if it is cut off; the width that it takes.
-    fn write(
-        &self,
-        canvas: &mut Canvas<'_>,
-        (x, y): (i32, i32),
-        (text, cut): (&str, bool),
-        color: u32,
-    ) -> u32 {
-        canvas.text(x, y, text, self.font, color);
-        let width = self.font.measure(text);
-        if cut {
-            canvas.text(x + width as i32, y, MARK, self.font, color);
-        }
-        width + u32::from(cut) * self.font.measure(MARK)
-    }
-
     /// Draw the part in `canvas`, with the line above the grid at `top`.
     pub fn draw(&self, canvas: &mut Canvas<'_>, top: u32, look: &Look) {
         let palette = &look.palette;
@@ -610,7 +610,7 @@ impl<'a> Frame<'a> {
             } else {
                 palette.text
             };
-            self.write(canvas, (x, place.y + inset), text, color);
+            write(canvas, (x, place.y + inset), text, self.font, color);
         }
         // Between the names of the rows and the cells.
         let height = self.row * (1 + table.rows().min(self.rows_visible) as u32);
@@ -639,19 +639,20 @@ impl<'a> Frame<'a> {
             x += size + field::GAP * scale;
         } else if !address.as_str().is_empty() {
             let address = (address.as_str(), false);
-            x += self.write(canvas, (x as i32, y), address, palette.muted);
+            x += write(canvas, (x as i32, y), address, self.font, palette.muted);
             x += field::INSET * scale;
         }
         if !reason.as_str().is_empty() {
             let reason = fit(reason.as_str(), self.font, end.saturating_sub(x));
-            x += self.write(canvas, (x as i32, y), reason, look.danger) + field::INSET * scale;
+            x +=
+                write(canvas, (x as i32, y), reason, self.font, look.danger) + field::INSET * scale;
         }
         let room = end.saturating_sub(x);
         let Some(caret) = *caret else {
             // Not even room for the mark after a long reason.
             if room >= self.font.measure(MARK) {
                 let text = fit(text, self.font, room);
-                self.write(canvas, (x as i32, y), text, palette.text);
+                write(canvas, (x as i32, y), text, self.font, palette.text);
             }
             return;
         };
@@ -667,10 +668,10 @@ impl<'a> Frame<'a> {
         canvas.stroke_rounded_rect(outline, radius, 2 * scale, palette.accent);
         let (from, to) = window(text, caret, self.font, room - (CARET * scale).min(room));
         if from > 0 {
-            x += self.write(canvas, (x as i32, y), ("", true), palette.text);
+            x += write(canvas, (x as i32, y), ("", true), self.font, palette.text);
         }
         let shown = (&text[from..to], to < text.len());
-        self.write(canvas, (x as i32, y), shown, palette.text);
+        write(canvas, (x as i32, y), shown, self.font, palette.text);
         x += self.font.measure(&text[from..caret]);
         let caret = Rect::new(x as i32, y, CARET * scale, self.font.height());
         canvas.fill_rect(caret, palette.accent);

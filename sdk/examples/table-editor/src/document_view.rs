@@ -2,7 +2,7 @@
 //! the cells, in the colours of the system theme.
 use crate::{
     document::{Action, Ask, Document, Notice, Target},
-    render::{Frame, Look},
+    render::{fit, write, Frame, Look},
 };
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Error;
@@ -60,6 +60,8 @@ fn symbol(notice: Notice) -> Symbol {
 /// menu, except the one that closes it.
 pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, &'static str) {
     match action {
+        // In the title, the words about the file need the room of the symbol.
+        Action::Save if ask.is_none() => (None, l.editor_save),
         Action::Save => (Some(Symbol::Check), l.editor_save),
         Action::Keep if ask == Some(Ask::Conflict) => (Some(Symbol::Back), l.sheets_keep),
         Action::Keep => (Some(Symbol::Back), l.editor_cancel),
@@ -157,13 +159,25 @@ impl<'a> View<'a> {
         )
     }
 
-    /// Left edge and width of the panel of a question.
-    fn panel(&self) -> (u32, u32) {
+    /// The panel of a question, its padding, and whether the window is so low that the
+    /// first two of three choices stand beside each other.
+    fn panel(&self) -> (u32, u32, u32, u32, u32, bool) {
         let width = self
             .width
             .saturating_sub(2 * tokens::SPACE_4)
             .min(PANEL_WIDTH);
-        ((self.width - width) / 2, width)
+        let x = (self.width - width) / 2;
+        let height = |pad, rows| {
+            3 * pad + 3 * tokens::TYPE_BODY_LINE - tokens::SPACE_3
+                + rows * (button::HEIGHT + tokens::SPACE_3)
+        };
+        let (pad, top) = (tokens::SPACE_4, window::BAR_HEIGHT + tokens::SPACE_4);
+        let stacked = height(pad, self.actions.len() as u32);
+        if top + stacked <= self.height {
+            return (x, top, width, stacked, pad, false);
+        }
+        let (pad, top) = (tokens::SPACE_2, window::BAR_HEIGHT + tokens::SPACE_1);
+        (x, top, width, height(pad, 2), pad, true)
     }
 
     fn button(&self, index: usize) -> Rect {
@@ -201,15 +215,18 @@ impl<'a> View<'a> {
                 button::HEIGHT,
             );
         }
-        let (x, width) = self.panel();
+        let (x, top, width, _, pad, low) = self.panel();
+        let (index, inner) = (index as u32, width - 2 * pad);
+        let half = (inner - tokens::SPACE_3) / 2;
+        let pair = low && self.actions.len() == 3;
+        let (row, column, width) = match index {
+            0 | 1 if pair => (0, index, half),
+            _ => (index - u32::from(pair), 0, inner),
+        };
         self.physical(
-            x + tokens::SPACE_4,
-            window::BAR_HEIGHT
-                + 2 * tokens::SPACE_4
-                + 3 * tokens::TYPE_BODY_LINE
-                + tokens::SPACE_4
-                + index as u32 * (button::HEIGHT + tokens::SPACE_3),
-            width - 2 * tokens::SPACE_4,
+            x + pad + column * (half + tokens::SPACE_3),
+            top + 2 * pad + 3 * tokens::TYPE_BODY_LINE + row * (button::HEIGHT + tokens::SPACE_3),
+            width,
             button::HEIGHT,
         )
     }
@@ -250,6 +267,14 @@ impl<'a> View<'a> {
         }
     }
 
+    /// Where the texts of the title end: before the first button, or at the edge.
+    fn title_end(&self) -> u32 {
+        if self.ask.is_some() || self.actions.is_empty() {
+            return self.width.saturating_sub(window::BAR_INSET_END);
+        }
+        (self.button(0).x as u32 / self.scale).saturating_sub(tokens::SPACE_2)
+    }
+
     fn bar(&self, canvas: &mut Canvas<'_>) {
         canvas.fill_rect(
             self.physical(0, 0, self.width + 1, window::BAR_HEIGHT),
@@ -278,8 +303,9 @@ impl<'a> View<'a> {
             None => self.sample.then_some(UI.unsaved),
         };
         let at = |y| (y * self.scale) as i32;
+        let room = self.title_end().saturating_sub(x) * self.scale;
         let mut line = |y, text, font, color| {
-            canvas.text(at(x), at(y), text, font, color);
+            write(canvas, (at(x), at(y)), fit(text, font, room), font, color);
         };
         // A name without a line below it is in the middle.
         let y = match status {
@@ -313,11 +339,7 @@ impl<'a> View<'a> {
             let (x, y, width, height) = self.menu();
             return self.raised(canvas, self.physical(x, y, width, height));
         }
-        let (x, width) = self.panel();
-        let top = window::BAR_HEIGHT + tokens::SPACE_4;
-        let count = self.actions.len() as u32;
-        let height = 3 * tokens::SPACE_4 + 3 * tokens::TYPE_BODY_LINE - tokens::SPACE_3
-            + count * (button::HEIGHT + tokens::SPACE_3);
+        let (x, top, width, height, pad, _) = self.panel();
         self.raised(canvas, self.physical(x, top, width, height));
         let (heading, body) = match (ask, self.notice) {
             (Ask::Conflict, _) => (self.name, UI.fs_conflict),
@@ -326,18 +348,14 @@ impl<'a> View<'a> {
             }
             _ => (UI.editor_unsaved, UI.editor_save_or_discard),
         };
-        let (left, mut y) = (x + tokens::SPACE_4, top + tokens::SPACE_4);
-        let width = (width - 2 * tokens::SPACE_4) * self.scale;
+        let (left, mut y) = (x + pad, top + pad);
+        let width = (width - 2 * pad) * self.scale;
         let strong = self.font(Size::Body, Weight::Semibold);
         let plain = self.font(Size::Body, Weight::Regular);
         let mut line = |text: &str, font| {
-            canvas.text(
-                (left * self.scale) as i32,
-                (y * self.scale) as i32,
-                text,
-                font,
-                self.look.palette.text,
-            );
+            let at = ((left * self.scale) as i32, (y * self.scale) as i32);
+            let color = self.look.palette.text;
+            write(canvas, at, fit(text, font, width), font, color);
             y += tokens::TYPE_BODY_LINE;
         };
         line(heading, strong);
@@ -353,15 +371,6 @@ impl<'a> View<'a> {
         let scale = self.scale;
         let (symbol, label) = choice(action, self.ask, &UI);
         let radius = button::RADIUS * scale;
-        // The button in the title covers the end of a long name.
-        canvas.fill_rect(
-            rect,
-            if self.ask.is_some() {
-                self.look.raised
-            } else {
-                self.look.palette.background
-            },
-        );
         let ink = if action == Action::Save {
             canvas.rounded_rect(rect, radius, self.look.primary);
             self.look.primary_text
@@ -427,6 +436,7 @@ fn wrap(text: &str, font: Font, width: u32) -> (&str, &str) {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
     use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
 
@@ -468,6 +478,151 @@ mod tests {
                 let (second, third) = wrap(rest, font, width);
                 assert!(font.measure(first).max(font.measure(second)) <= width);
                 assert_eq!(third, "", "{text}");
+            }
+        }
+    }
+
+    fn view(
+        ask: Option<Ask>,
+        actions: &'static [Action],
+        notice: Option<Notice>,
+        scale: u32,
+    ) -> View<'static> {
+        View {
+            cells: None,
+            look: Look::DARK,
+            sample: false,
+            name: "A long name of a table that does not fit in the title.csv",
+            notice,
+            ask,
+            actions,
+            focus: Action::Keep,
+            unavailable: [None; 2],
+            width: 320,
+            height: 234,
+            scale,
+        }
+    }
+
+    #[test]
+    fn every_choice_of_every_question_is_whole_in_the_smallest_window() {
+        use Action::*;
+        let questions: [(Ask, &[Action]); 4] = [
+            (Ask::Close, &[Save, Keep, Discard]),
+            (Ask::Close, &[Keep, Discard]),
+            (Ask::Conflict, &[Keep, ReadNew]),
+            (
+                Ask::Menu,
+                &[
+                    InsertRow,
+                    InsertColumn,
+                    DeleteRow,
+                    DeleteColumn,
+                    Undo,
+                    Redo,
+                    Keep,
+                ],
+            ),
+        ];
+        for scale in [1, 2] {
+            for (ask, actions) in questions {
+                let view = view(Some(ask), actions, Some(Notice::Conflict), scale);
+                let panel = if ask == Ask::Menu {
+                    let (x, y, width, height) = view.menu();
+                    view.physical(x, y, width, height)
+                } else {
+                    let (x, y, width, height, pad, _) = view.panel();
+                    let texts = y + pad + 3 * tokens::TYPE_BODY_LINE;
+                    assert!((texts * scale) as i32 <= view.button(0).y);
+                    view.physical(x, y, width, height)
+                };
+                // Only the menu may cover the title.
+                let bar = window::BAR_HEIGHT * scale * u32::from(ask != Ask::Menu);
+                let bar = bar as i32;
+                let inside = |inner: Rect, outer: Rect| {
+                    inner.x >= outer.x
+                        && inner.y >= outer.y
+                        && inner.x + inner.width as i32 <= outer.x + outer.width as i32
+                        && inner.y + inner.height as i32 <= outer.y + outer.height as i32
+                };
+                let below = Rect::new(0, bar, 320 * scale, 234 * scale - bar as u32);
+                assert!(inside(panel, below), "{panel:?}");
+                for (index, action) in actions.iter().enumerate() {
+                    let rect = view.button(index);
+                    // With the mark of the focus.
+                    assert!(inside(grown(rect, 4 * scale), panel), "{action:?} {rect:?}");
+                    for other in 0..index {
+                        assert!(!view.button(other).intersects(rect), "{action:?}");
+                    }
+                    let (symbol, label) = choice(*action, Some(ask), &UI);
+                    let (inset, size) = match ask {
+                        Ask::Menu => (tokens::SPACE_2, Size::Small),
+                        _ => (button::INSET, Size::Body),
+                    };
+                    let icon = symbol.map_or(0, |_| button::ICON + button::GAP);
+                    let text = view.font(size, Weight::Semibold).measure(label);
+                    assert!((2 * inset + icon) * scale + text <= rect.width, "{label}");
+                }
+            }
+        }
+    }
+
+    /// Also when the words do not fit beside the buttons, they keep their meaning.
+    #[test]
+    fn the_title_ends_before_its_buttons() {
+        use Action::*;
+        let notices = [
+            // What must stay readable, if that is not the first sentence.
+            (Notice::ReadOnly, None),
+            (Notice::Unsaved, Some(["Unsaved", "Onopgeslagen"])),
+            (Notice::Saving, None),
+            (Notice::Saved, None),
+            (Notice::Reopen, Some(["Open it again", "Open het opnieuw"])),
+            (Notice::Conflict, None),
+            (Notice::Uncertain, None),
+            (Notice::NotText, Some(["Not valid", "Geen geldige UTF-8"])),
+            (Notice::NoTable, None),
+            (
+                Notice::TooLarge,
+                Some(["Text does not fit", "Tekst past niet"]),
+            ),
+            (Notice::Damaged, None),
+            (Notice::Failed(Error::Closed), None),
+            (Notice::Failed(Error::Service(Status::Full)), None),
+            (Notice::Failed(Error::Service(Status::Quota)), None),
+            (Notice::Failed(Error::Service(Status::Io)), None),
+            (Notice::Failed(Error::Busy), None),
+        ];
+        let start = window::BAR_INSET_START + TITLE_SYMBOL + window::BAR_GAP;
+        for scale in [1, 2] {
+            for (notice, needed) in notices {
+                let actions: &[&'static [Action]] = match notice {
+                    Notice::Unsaved => &[&[Save, Menu]],
+                    Notice::Saving | Notice::Saved => &[&[Menu]],
+                    _ => &[&[Save], &[]],
+                };
+                for actions in actions {
+                    let view = view(None, actions, Some(notice), scale);
+                    let font = view.font(Size::Small, Weight::Regular);
+                    let full = words(notice, &UI);
+                    let room = (view.title_end() - start) * scale;
+                    let (shown, _) = fit(full, font, room);
+                    let needed = needed.map_or_else(
+                        || full.split_inclusive('.').next().unwrap(),
+                        |words| words[usize::from(cfg!(feature = "locale-nl"))],
+                    );
+                    assert!(shown.starts_with(needed), "{shown} {actions:?}");
+                    // Between the texts and the first button is nothing.
+                    let end = view.title_end() * scale;
+                    let button = actions.first().map(|_| view.button(0).x as u32);
+                    let button = button.unwrap_or(320 * scale);
+                    assert!(end < button);
+                    let height = (window::BAR_HEIGHT - 1) * scale;
+                    let mut pixels = std::vec![0; ((button - end) * height) as usize];
+                    view.tile(end, 0, button - end, height, &mut pixels);
+                    let background = view.look.palette.background;
+                    assert!(pixels.iter().all(|pixel| *pixel == background));
+                }
             }
         }
     }

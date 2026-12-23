@@ -921,3 +921,14 @@ fn moving_the_cursor_does_not_calculate_again() {
     let said = said(&address, UI.sheets_out_of_memory, formula);
     assert_eq!(line(&editor), said);
 }
+
+#[test]
+fn columns_that_come_into_view_get_their_results() {
+    let mut editor = document("A,B,C,D,E,F\n=1+1,=1+2,=1+3,=1+4,=1+5,=1+6\n");
+    // Only the first column in view changes; the table and the window do not.
+    for (column, slot, result) in [(0, 0, "2"), (5, 2, "7"), (3, 2, "5"), (0, 0, "2")] {
+        select(&mut editor, 1, column);
+        let shown = frame(&editor);
+        assert_eq!(place(&shown, SIZE, 1, 1, slot), number(result), "{column}");
+    }
+}
