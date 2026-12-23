@@ -15,7 +15,7 @@ mod access;
 mod wire;
 
 pub use access::{Access, Mapped, Page, DMA_PAGES, PAGE_BYTES};
-pub use virtio_core::{Completion, Error, Operation, MAX_SECTORS};
+pub use virtio_core::{Completion, Error, Operation, IDENTITY_BYTES, MAX_SECTORS};
 
 use wire::{controller, namespace, Capabilities, Command};
 
@@ -250,6 +250,11 @@ impl<A: Access> Device<A> {
     pub fn fault(&self) -> Option<Error> {
         self.fault
     }
+    /// The disk still takes requests and has not been reset or removed since it
+    /// started. A changed size is not seen: that needs a new start.
+    pub fn unchanged(&self) -> bool {
+        self.state == State::Ready && self.healthy().is_ok()
+    }
     /// A request is with the controller.
     pub fn pending(&self) -> bool {
         matches!(self.request, Request::Published(_))
@@ -303,8 +308,8 @@ impl<A: Access> Device<A> {
         self.since = now_ms;
         let blocks = u64::from(self.disk.sector_bytes) / SECTOR_BYTES as u64;
         let command = match operation {
-            // Without a cache every completed write is stored; `poll_into` answers.
-            Operation::Flush if self.disk.write_cache == WriteCache::Absent => return Ok(()),
+            Operation::Identity => return Ok(()),
+            Operation::Flush if self.answers(operation) => return Ok(()),
             Operation::Flush => Command::flush(self.namespace),
             Operation::Read { .. } | Operation::Write { .. } => Command::transfer(
                 operation.is_mutating(),
@@ -329,8 +334,8 @@ impl<A: Access> Device<A> {
         self.publish_prepared(now_ms)
     }
 
-    /// The result of the request, once. The whole sectors of a successful read are
-    /// copied to the start of `data`.
+    /// The result of the request, once. The whole sectors of a successful read, or the
+    /// [`IDENTITY_BYTES`] of the serial number, are copied to the start of `data`.
     ///
     /// - `Success`: done. For a flush: every write that completed before it is stored.
     /// - `Io` or `Unsupported`: the controller refused or failed the request. After a
@@ -348,7 +353,7 @@ impl<A: Access> Device<A> {
             };
         };
         let length = match operation {
-            Operation::Read { .. } => operation.sectors() as usize * SECTOR_BYTES,
+            Operation::Read { .. } | Operation::Identity => operation.transfer() as usize,
             _ => 0,
         };
         let data = data.get_mut(..length).ok_or(Error::Invalid)?;
@@ -362,6 +367,14 @@ impl<A: Access> Device<A> {
         });
         match outcome {
             Ok(None) => return Ok(None),
+            Ok(Some(Completion::Success)) if operation == Operation::Identity => {
+                // The contract has zeros behind the serial number, NVMe has spaces.
+                let serial = self.identity.serial;
+                let end = serial.iter().rposition(|byte| *byte != b' ');
+                let used = end.map_or(0, |last| last + 1);
+                data.fill(0);
+                data[..used].copy_from_slice(&serial[..used]);
+            }
             Ok(Some(Completion::Success)) => self.access.load(Page::Data, 0, data),
             _ => {}
         }
@@ -727,7 +740,7 @@ impl<A: Access> Device<A> {
 
     /// The bounds of a request, before anything is written.
     fn check(&self, operation: Operation) -> Result<(), Error> {
-        if operation == Operation::Flush {
+        if matches!(operation, Operation::Flush | Operation::Identity) {
             return Ok(());
         }
         if operation.is_mutating() && self.disk.write_protected {
@@ -826,11 +839,21 @@ impl<A: Access> Device<A> {
         Ok(())
     }
 
+    /// Requests that need no command. Without a cache every completed write is stored,
+    /// and the serial number cannot change while the controller runs.
+    fn answers(&self, operation: Operation) -> bool {
+        match operation {
+            Operation::Flush => self.disk.write_cache == WriteCache::Absent,
+            Operation::Identity => true,
+            Operation::Read { .. } | Operation::Write { .. } => false,
+        }
+    }
+
     fn outcome(&mut self, operation: Operation, now_ms: u64) -> Result<Option<Completion>, Error> {
         if self.state != State::Ready {
             return Err(Error::Offline);
         }
-        if operation == Operation::Flush && self.disk.write_cache == WriteCache::Absent {
+        if self.answers(operation) {
             self.healthy()?;
             return Ok(Some(Completion::Success));
         }

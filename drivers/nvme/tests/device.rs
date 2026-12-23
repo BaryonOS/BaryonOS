@@ -387,6 +387,28 @@ fn the_write_cache_decides_about_the_flush_command() {
 }
 
 #[test]
+fn the_identity_request_returns_the_serial_number_without_a_command() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    let sent = host.0.borrow().opcodes.len();
+    let mut data = [0x5a; 32];
+    assert_eq!(
+        run(&mut device, Operation::Identity, &mut data),
+        Ok(Some(Completion::Success))
+    );
+    assert_eq!(&data[..20], b"TEST-SERIAL\0\0\0\0\0\0\0\0\0");
+    assert_eq!(data[20..], [0x5a; 12]);
+    assert_eq!(host.0.borrow().opcodes.len(), sent);
+    assert!(device.unchanged());
+    // A disk that is gone has no identity.
+    device.submit(Operation::Identity, None, 0).unwrap();
+    assert_eq!(device.poll_into(0, &mut [0; 19]), Err(Error::Invalid));
+    host.0.borrow_mut().removed = true;
+    assert!(!device.unchanged());
+    assert_eq!(device.poll_into(0, &mut data), Err(Error::Offline));
+    closed(&host, &mut device);
+}
+
+#[test]
 fn a_write_protected_disk_gets_no_write() {
     let mut controller = Controller::new(9, 100);
     controller.namespace[99] = 1;

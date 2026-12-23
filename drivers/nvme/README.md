@@ -34,6 +34,8 @@ has at most 4,096 bytes and passes through the data page of the driver.
 - `Success`: the request is done. After a flush, every write that completed before it
   is stored. A disk without a volatile cache stores a write when it completes, so its
   flush sends no command.
+- `Operation::Identity` returns the serial number that was read at the start, with zeros
+  behind it, and sends no command.
 - `Io` or `Unsupported`: the controller refused or failed the request. After a failed
   write the sectors can hold old data, new data or a mixture.
 - `Unknown`: a write or flush that may or may not have happened. The disk is closed.

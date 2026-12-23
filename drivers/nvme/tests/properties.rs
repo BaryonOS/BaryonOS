@@ -298,7 +298,8 @@ fn no_value_of_the_controller_breaks_the_driver() {
             ready += 1;
             assert!(disk.capacity != 0 && matches!(disk.sector_bytes, 512 | 4096));
             for _ in 0..random.below(30) {
-                let operation = match random.below(3) {
+                let operation = match random.below(4) {
+                    3 => Operation::Identity,
                     0 => Operation::Read {
                         sector: 0,
                         offset: 0,
