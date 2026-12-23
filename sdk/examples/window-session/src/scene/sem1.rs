@@ -15,7 +15,7 @@ use super::{app_name, Scene, WORK_NAMES};
 use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::{Font, Rect, Size, Weight};
+use nieuw_os_graphics::Rect;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -330,7 +330,6 @@ impl Scene {
                 bounds: rect(panel)?,
                 ..Node::default()
             })?;
-            let body = Font::new(Size::Body, Weight::Regular, s == 2);
             if quantum_status {
                 out.push(Node {
                     id: QUANTUM_STATUS,
@@ -344,17 +343,14 @@ impl Scene {
             }
             for (line, label) in shell.lines().into_iter().enumerate() {
                 if !label.is_empty() {
+                    let caps_lock = shell.page() == Page::Auth && line == 0;
                     out.push(Node {
                         id: REQUEST + line as u32,
                         parent: PANEL,
-                        role: Role::Text,
+                        role: if caps_lock { Role::Status } else { Role::Text },
+                        live: if caps_lock { Live::Polite } else { Live::Off },
                         label,
-                        bounds: rect(Rect::new(
-                            panel.x + 28 * s as i32,
-                            panel.y + (120 + line as i32 * 34) * s as i32,
-                            panel.width - 56 * s,
-                            body.height(),
-                        ))?,
+                        bounds: rect(shell.line_bounds(line, panel, s))?,
                         ..Node::default()
                     })?;
                 }
@@ -376,6 +372,9 @@ impl Scene {
                 }
                 if shell.selected_result(index) {
                     states = states | States::SELECTED;
+                }
+                if shell.reveals(index) == Some(true) {
+                    states = states | States::PRESSED;
                 }
                 // INV-7: a secret field exposes neither value nor length.
                 if let Some(Field::Secure { filled }) = field {
@@ -417,13 +416,7 @@ impl Scene {
                 }
             }
             if !shell.notice().is_empty() {
-                let small = Font::new(Size::Small, Weight::Regular, s == 2);
-                let bounds = rect(Rect::new(
-                    panel.x + 28 * s as i32,
-                    panel.y + panel.height as i32 - 22 * s as i32,
-                    panel.width - 56 * s,
-                    small.height(),
-                ))?;
+                let bounds = rect(shell.notice_bounds(panel, s))?;
                 // Live text is announced on change, so the seconds stay outside it.
                 let counting = shell.counting_down();
                 if counting {

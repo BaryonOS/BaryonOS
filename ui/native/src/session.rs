@@ -468,6 +468,12 @@ impl SessionFlow {
         Ok(())
     }
 
+    /// The typed password, only for the field of the trusted screen while the
+    /// person asks to see it. Never for semantics, logs or a message.
+    pub fn password_to_show(&self) -> &str {
+        core::str::from_utf8(&self.password.bytes[..self.password.len]).unwrap_or_default()
+    }
+
     pub fn clear_password(&mut self) {
         self.password.clear();
     }

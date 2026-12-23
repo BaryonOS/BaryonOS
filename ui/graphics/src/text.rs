@@ -64,6 +64,13 @@ impl Font {
             ..Self::display(false)
         }
     }
+    /// The display face for the name of a person, in physical pixels.
+    pub fn name(pixels: u32) -> Self {
+        Self {
+            clock_em: pixels.clamp(28, 96) as u16,
+            ..Self::display(false)
+        }
+    }
     const fn factor(self) -> u32 {
         if self.magnify {
             2
