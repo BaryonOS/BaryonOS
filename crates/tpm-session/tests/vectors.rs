@@ -1,0 +1,151 @@
+//! The session functions against values of OpenSSL 4.1.1, which shares no code
+//! with this crate: `pkeyutl -derive`, `kdf SSKDF` (KDFe), `kdf KBKDF` (KDFa),
+//! `mac HMAC`. The EK is the one of `transcript.txt`; every secret is a public
+//! TEST value.
+use nieuw_os_tpm_crb::codec::Trailer;
+use tpm_session::{cp_hash, ek_name, salt, AuthValue, Error, SessionKey};
+
+const SECRET: [u8; 32] = [0x42; 32];
+const NONCE_TPM: [u8; 32] = [0x51; 32];
+const CODE: u32 = 0x12a;
+const NO_AUTH: AuthValue = [0; 32];
+
+fn hex<const N: usize>(text: &str) -> [u8; N] {
+    std::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
+}
+
+fn ek() -> [u8; 122] {
+    let answer = include_str!("transcript.txt").lines().nth(1).unwrap();
+    hex(&answer[40..])
+}
+
+fn key() -> SessionKey {
+    let salt = salt::<()>(&SECRET, &ek(), &ek_name(&ek())).unwrap().0;
+    SessionKey::new(&salt, &NONCE_TPM, &[0x62; 32])
+}
+
+/// 29 bytes and three zeros. OpenSSL got the 29 bytes.
+fn auth() -> AuthValue {
+    std::array::from_fn(|i| if i < 29 { i as u8 + 1 } else { 0 })
+}
+
+fn parameters() -> [u8; 40] {
+    std::array::from_fn(|i| 200 + i as u8)
+}
+
+#[test]
+fn the_salt_and_the_ephemeral_point() {
+    let (salt, (x, y)) = salt::<()>(&SECRET, &ek(), &ek_name(&ek())).unwrap();
+    assert_eq!(
+        *salt,
+        hex("72a81827dfe9b86153efcf44122d67c5528ceffd07eab7d140ec1e40e287bec6")
+    );
+    assert_eq!(
+        (x, y),
+        (
+            hex("3ad3861a95621392516bb593ef05583ed2e5866f5cb6260a3017237fd89b90af"),
+            hex("d0961c7e37075a6791a39c61f56295b02b6d26567b615e60aa41ee1c8e83388d")
+        )
+    );
+}
+
+#[test]
+fn a_salt_goes_only_to_the_enrolled_key() {
+    for at in 0..34 {
+        let mut other = ek_name(&ek());
+        other[at] ^= 1;
+        assert_eq!(salt::<()>(&SECRET, &ek(), &other), Err(Error::OtherKey));
+    }
+    // No point of the curve, and no scalar of it.
+    let mut bad = ek();
+    bad[121] ^= 1;
+    let result = salt::<()>(&SECRET, &bad, &ek_name(&bad));
+    assert_eq!(result, Err(Error::Entropy));
+    for secret in [[0; 32], [0xff; 32]] {
+        let result = salt::<()>(&secret, &ek(), &ek_name(&ek()));
+        assert_eq!(result, Err(Error::Entropy));
+    }
+}
+
+#[test]
+fn the_hmac_of_a_command() {
+    let mut name = [0x71; 34];
+    name[..2].copy_from_slice(&[0, 0x0b]);
+    let hash = cp_hash(CODE, &[&name, &[0x40, 0, 0, 1]], &parameters());
+    assert_eq!(
+        hash,
+        hex("475f34e8f07d5723dd0ed32cac76c2a3135e2f04ec696acebd57940708893a9b")
+    );
+    for (auth, mac) in [
+        (
+            auth(),
+            "e8595bb4a1c624443038641f9119259dea5162e63d810f31d2a2492d9854978a",
+        ),
+        (
+            NO_AUTH,
+            "35950826c7c6f0f1703757ed081f9419a253ee928f51a28df84f09179ddfe4cc",
+        ),
+    ] {
+        let got = key().command(&auth, &hash, &[0x63; 32], &NONCE_TPM, 0x61);
+        assert_eq!(got, hex(mac));
+    }
+}
+
+#[test]
+fn only_the_exact_answer_is_accepted() {
+    let (parameters, nonce_tpm, caller) = (parameters(), [0x52; 32], [0x63; 32]);
+    let hmac = hex("a4581602ef8db04730b3c0542bc2523b41661029e38f47662133e882255649c2");
+    let good = Trailer {
+        command_code: CODE,
+        parameters: &parameters,
+        nonce_tpm: &nonce_tpm,
+        attributes: 0x41,
+        hmac: &hmac,
+    };
+    assert!(key().accepts(&auth(), &good, &caller));
+    // Another nonce: the answer to an earlier command.
+    assert!(!key().accepts(&auth(), &good, &[0x62; 32]));
+    assert!(!key().accepts(&NO_AUTH, &good, &caller));
+    let refused = |change: Trailer<'_>| assert!(!key().accepts(&auth(), &change, &caller));
+    refused(Trailer {
+        command_code: CODE + 1,
+        ..good
+    });
+    refused(Trailer {
+        attributes: 0x40,
+        ..good
+    });
+    refused(Trailer {
+        parameters: &parameters[..39],
+        ..good
+    });
+    for at in 0..32 {
+        let (mut nonce, mut mac) = (nonce_tpm, hmac);
+        nonce[at] ^= 1;
+        mac[at] ^= 1;
+        refused(Trailer {
+            nonce_tpm: &nonce,
+            ..good
+        });
+        refused(Trailer { hmac: &mac, ..good });
+    }
+    for at in 0..40 {
+        let mut other = parameters;
+        other[at] ^= 1;
+        refused(Trailer {
+            parameters: &other,
+            ..good
+        });
+    }
+}
+
+/// Two full blocks and six bytes: KDFa is the KBKDF of OpenSSL in counter mode
+/// with HMAC-SHA-256, a zero byte after the label and the length in 32 bits.
+#[test]
+fn the_mask_of_a_parameter() {
+    let mut parameter = [0; 70];
+    key().obfuscate(&auth(), &[0x63; 32], &NONCE_TPM, &mut parameter);
+    assert_eq!(parameter, hex("eddf2cdcb0aa3a6870e76c8f6ea6afc8f727c19af0e90d9ba5b3056fd5d70077af604d00f8ccb3cfc3bc8e258225613a12a5e9ea6141cfdad0c661c1be09920d52231e5d9a19"));
+    key().obfuscate(&auth(), &[0x63; 32], &NONCE_TPM, &mut parameter);
+    assert_eq!(parameter, [0; 70]);
+}

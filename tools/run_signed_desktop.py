@@ -156,8 +156,9 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
 
 def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
          report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True, enrollment: bytes | None = None,
-         control: Path | None = None, failure: str | None = None) -> tuple[bytes, bytes]:
-    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them."""
+         control: Path | None = None, failure: str | None = None, disks=None) -> tuple[bytes, bytes]:
+    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
+    `disks` adds the test disks of run_install.py."""
     directory.mkdir()
     shutil.copytree(rpb.OUT / "esp-desktop", directory / "esp")
     if enrollment is not None:
@@ -192,6 +193,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         command.remove("-no-reboot")
     if failure == "display":
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    if disks is not None:
+        command += disks.create(directory)
     tpm = "none" if control is None else "swtpm-crb"
     def check(serial: bytes) -> tuple[bool, str | None]:
         return failure_verdict(failure, serial, tpm) if failure else verdict(serial, lines, trial, tpm, runs)
@@ -201,7 +204,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                               # The loader names the lost release slots with BOOT:FAIL before it starts recovery;
                               # a loader that halts ends QEMU itself.
                               lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]),
-                              hook=DisplayFaults if failure == "display" else None)
+                              hook=disks.watch if disks else DisplayFaults if failure == "display" else None)
     report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
                   duration_s=result["duration_s"])
     passed, error = check(result["serial"])
