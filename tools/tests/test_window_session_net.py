@@ -9,6 +9,7 @@ import socket
 import sys
 import unittest
 import tempfile
+import threading
 import time
 from contextlib import ExitStack, redirect_stdout
 from copy import deepcopy
@@ -525,8 +526,16 @@ class ProductCases(unittest.TestCase):
                     guest.sendall(b"\x02\xff\x02\x01")
                     self.assertEqual(len(receive(256)), 256)
                     self.assertTrue(1 <= time.monotonic() - started < 2)
-                with patch.object(runner, "RANDOM_HOLD_S", 60):
+                held, seen = threading.Event(), source._seen
+                def watch(line: bytes) -> bool:
+                    found = seen(line)
+                    if b"FAULT_SLOT" in line and not found:
+                        held.set()
+                    return found
+                with patch.object(runner, "RANDOM_HOLD_S", 60), patch.object(source, "_seen", watch):
                     guest.sendall(b"\x02\x08")
+                    # Only a request that is open before the fault counts.
+                    self.assertTrue(held.wait(5))
                     guest.settimeout(0.1)
                     with self.assertRaises(TimeoutError):
                         guest.recv(1)
