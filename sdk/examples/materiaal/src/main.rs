@@ -317,6 +317,7 @@ pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
     send(config.registry_send, 1);
     let mut go = false;
