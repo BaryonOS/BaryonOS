@@ -79,7 +79,7 @@ fn record() -> &'static mut Record {
 /// TEST only: as if every counted start was long ago.
 #[cfg(feature = "test-window-session-key-gates")]
 pub(super) fn forget() {
-    record().all = Attempts::NEW;
+    (record().all, record().group) = (Attempts::NEW, Attempts::NEW);
     for life in &mut record().lives {
         life.attempts = Attempts::NEW;
     }

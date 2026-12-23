@@ -344,6 +344,32 @@ fn a_text_without_a_service_says_so_until_a_new_one_starts() {
 }
 
 #[test]
+fn a_new_service_that_refuses_first_is_asked_again() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.delay = 5;
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        assert!(!ui.advance_save().unwrap());
+        assert_eq!(host.borrow().projects.stored[&24].revision, 2);
+        host.borrow_mut().projects.restart();
+        host.borrow_mut().projects.refuse = Some(Refusal::Busy);
+        let uncertain = Status::Failed(Error::Storage(StorageError::Uncertain));
+        assert!(ui.replace_projects(client(Port(host.clone()))).is_err());
+        assert!(ui.settle_projects().is_err());
+        assert_eq!(ui.view().status, uncertain);
+        assert_eq!(ui.view().contents, Some("more secret"));
+        host.borrow_mut().projects.refuse = None;
+        ui.settle_projects().unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
+        ui.insert("and ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        assert_eq!(host.borrow().projects.stored[&24].text, b"more and secret");
+    });
+}
+
+#[test]
 fn an_unsaved_text_is_saved_through_a_new_service() {
     // The old service ends before, during and after the text was sent to it.
     for steps in 0..3 {

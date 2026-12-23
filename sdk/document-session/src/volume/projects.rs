@@ -81,13 +81,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// to store it, the stored version decides if that happened.
     pub fn replace_projects(&mut self, client: Client<T>) -> Result<(), Error> {
         self.projects = Some(client);
-        let Some(loaded) = self.loaded.filter(|l| self.routes(l.object)) else {
+        if self.is_project() {
+            self.unsure |= self.upload.take().is_some_and(|u| u.token != PUT);
+        }
+        self.settle_projects()
+    }
+    /// Find out if an unconfirmed save was stored. After a refusal the caller can
+    /// ask again; until then the text stays and no save starts.
+    pub fn settle_projects(&mut self) -> Result<(), Error> {
+        let Some(loaded) = self.loaded.filter(|_| self.unsure && self.is_project()) else {
             return Ok(());
         };
-        self.unsure |= self.upload.take().is_some_and(|u| u.token != PUT);
-        if !self.unsure {
-            return Ok(());
-        }
         let settled = self.settle(&loaded);
         self.buffers.staging.fill(0);
         settled

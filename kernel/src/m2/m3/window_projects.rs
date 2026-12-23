@@ -30,6 +30,8 @@ const RECEIVERS: [(usize, usize); 2] = [(VOLUME, 0), (MATERIAL, 1)];
 const SHELL: usize = 2;
 #[cfg(feature = "native-key-gates")]
 pub(super) const KEY_SLOTS: usize = 5;
+#[cfg(feature = "native-key-gates")]
+pub(super) const KEY_ENDPOINTS: usize = 2;
 
 /// Handles that are not on a startup page or change there.
 struct Link {
@@ -238,13 +240,16 @@ fn receives(s: &State, (slot, index): (usize, usize)) -> bool {
 }
 
 /// Whether `connect` has all that it needs from processes that can close their own
-/// handles or fill their own table: the volume service, and room for the four
-/// handles of the Key Service and the root that `channel` holds for a moment.
-/// Files is not needed. The Key Service cannot use up its share of endpoints: no
-/// system call makes one.
+/// handles or fill their own table: the volume service, and in the Key Service room
+/// for two endpoints, their four handles and the root that `channel` holds for a
+/// moment. Files is not needed.
 #[cfg(feature = "native-key-gates")]
 pub(super) fn ready(s: &State) -> bool {
-    receives(s, RECEIVERS[0]) && m4::engine().available_slots(s.processes[KEY].pid) >= KEY_SLOTS
+    let (e, key) = (m4::engine(), s.processes[KEY].pid);
+    receives(s, RECEIVERS[0])
+        && e.available_slots(key) >= KEY_SLOTS
+        && e.process_usage(key)
+            .is_ok_and(|usage| usage.remaining_owned_endpoint_quota >= KEY_ENDPOINTS)
 }
 
 /// The service is gone: nobody is in its place any more.

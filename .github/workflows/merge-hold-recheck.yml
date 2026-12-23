@@ -17,6 +17,7 @@ name: Merge hold re-check
 on:
   workflow_run:
     workflows:
+      - AArch64 portability
       - App package and artifact quality
       - Artifact store contract quality
       - B01 entropy and key management acceptance

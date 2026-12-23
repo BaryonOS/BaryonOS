@@ -345,7 +345,7 @@ pub extern "C" fn materiaal_main() -> ! {
     let window_session = support::word(656) == 1;
     let session_preview = support::word(648) == 1;
     let mut projects = config.projects;
-    let mut paused = false;
+    let (mut paused, mut unsettled) = (false, false);
     #[cfg(feature = "test-save-conflict")]
     let mut saved_elsewhere = false;
     loop {
@@ -360,7 +360,11 @@ pub extern "C" fn materiaal_main() -> ! {
             if service != p.service {
                 p.service = service;
                 // A failure is on the screen; the open text stays.
-                let _ = app.controller_mut().replace_projects(project_client(*p));
+                let next = app.controller_mut().replace_projects(project_client(*p));
+                unsettled = next.is_err();
+            } else if unsettled && support::word(8) % 256 == 0 {
+                // Now and then, so that a service that keeps refusing costs little.
+                unsettled = app.controller_mut().settle_projects().is_err();
             }
         }
         if !paused {
