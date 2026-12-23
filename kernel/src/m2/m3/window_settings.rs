@@ -98,8 +98,9 @@ pub(super) fn report(s: &State, incident: &Incident) {
 }
 
 /// A fresh compositor gets a fresh link; the service re-reads words 72, 80
-/// and 184 when word 192 (the group generation) changes.
-pub(super) fn link(s: &State, comp: u64, generation: u64) {
+/// and 184 when word 192 (the group generation) changes. `answers` is the
+/// compositor's endpoint for service messages.
+pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
     // Ended: the fresh compositor page keeps 672..696 zero (local-only).
     if !alive(s) {
         return;
@@ -107,7 +108,8 @@ pub(super) fn link(s: &State, comp: u64, generation: u64) {
     let settings = s.processes[SLOT].pid;
     let e = m4::engine();
     let (from, request) = channel(e, settings, comp);
-    let (answer, to) = channel(e, comp, settings);
+    let answer = e.derive(comp, answers, RECV).unwrap();
+    let to = e.bootstrap_delegate(comp, answers, settings, SEND).unwrap();
     for (at, value) in [
         (672, request),
         (680, answer),

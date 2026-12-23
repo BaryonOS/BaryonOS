@@ -1,0 +1,18 @@
+<!-- source: b4e699bc status: ai-verified -->
+<h2>Où le travail quotidien devrait-il résider ?</h2>
+<p>Les tâches essentielles sont destinées à fonctionner sur le stockage local. Les documents, les collections, les métadonnées et les révisions relèvent du modèle Matériau. Les modifications confirmées nécessitent un comportement explicite de durabilité et de récupération ; une écriture incertaine ne doit pas être signalée comme enregistrée en toute sécurité.</p>
+
+<h2>Comment un NAS personnel ou partagé peut-il être utilisé ?</h2>
+<p>La conception permet à un utilisateur d’appairer explicitement un NAS personnel ou de recevoir de l’espace de stockage de sa famille ou d’amis ; l’appairage authentifié entre appareils n’est pas encore disponible. Le client est conçu pour chiffrer les contenus, les noms et les métadonnées sensibles avant le transfert. L’administrateur du NAS peut fixer des quotas, révoquer l’accès et supprimer les copies hébergées, mais ne devrait recevoir ni clés de contenu ni autorisation d’effacer les copies locales de l’utilisateur.</p>
+
+<h2>Un fournisseur de stockage externe peut-il être sélectionné ?</h2>
+<p>La conception le permet, sous la forme d’une couche de stockage opaque facultative ; aucune intégration de fournisseur n’existe encore. Le fournisseur recevrait des objets chiffrés et les métadonnées de stockage et de connexion nécessaires, telles que l’utilisation du compte, la taille des objets, l’horodatage et l’adresse IP, mais pas les clés de contenu de Baryon OS ni un accès automatique à d’autres données. Il ne constitue ni une solution de repli silencieuse ni un moyen de séquestre de clés. La disponibilité, le retour à un état antérieur et la fuite de métadonnées continuent de faire partie du modèle de menace.</p>
+
+<h2>Comment la synchronisation devrait-elle se comporter ?</h2>
+<p>Les appareils précédemment autorisés devraient reprendre la synchronisation dans le périmètre sélectionné, privilégier une route locale disponible lorsque c’est approprié et préserver le travail effectué hors ligne. Les modifications concurrentes, les transferts interrompus, l’épuisement des quotas, la révocation et les changements d’identité exigent des issues explicites en matière de conflit ou de récupération. L’intégration native entre plusieurs appareils reste un point ouvert.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Conception relative au NAS et à Internet <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Stockage d’objets chiffrés <span aria-hidden="true">↗</span></a>
+  <a href="/docs/privacy/">Confidentialité et contrôle des données <span aria-hidden="true">→</span></a>
+</div>

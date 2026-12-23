@@ -1,0 +1,18 @@
+<!-- source: 68975a21 status: ai-verified -->
+<h2>¿Qué entorno es la referencia para el desarrollo?</h2>
+<p>El primer objetivo es x86_64 con firmware UEFI en QEMU. Una configuración virtual fija hace reproducible el comportamiento nativo mientras se integran el kernel, los servicios y el producto. No acredita la compatibilidad con un portátil, un ordenador de sobremesa, una GPU, un adaptador wifi o un controlador de energía cualesquiera.</p>
+
+<h2>¿Por qué no se admite la instalación física?</h2>
+<p>Los requisitos para publicar una versión todavía incluyen una matriz de hardware compatible, una instalación y recuperación seguras, gráficos y audio utilizables, hardware de red, suspensión y reactivación, comportamiento térmico y de la batería, límites de DMA/IOMMU y cargas de trabajo combinadas y repetidas. Esas funciones pueden fallar de maneras que una máquina virtual no reproduce.</p>
+
+<h2>¿Qué necesitaría un dispositivo compatible?</h2>
+<p>Una configuración de referencia identificada por su nombre necesita que se registren su firmware y sus componentes exactos, que se prueben sus rutas normales y de fallo y que se publiquen sus limitaciones. La evidencia sobre un dispositivo no implica compatibilidad con todos los PC. La instalación en un disco real o las operaciones de firmware requieren una autorización explícita aparte y procedimientos que permitan la recuperación.</p>
+
+<h2>¿Dónde está el límite de lo que es una versión publicable?</h2>
+<p>Una versión es más que una imagen arrancable. Requiere artefactos reproducibles, licencias y procedencia, una recuperación accesible, medidas para parches y mantenimiento, una notificación responsable, evidencia con cargas de trabajo sostenidas y tareas de producto completadas sobre el código fuente final integrado.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Requisitos completos para publicar una versión <span aria-hidden="true">↗</span></a>
+  <a href="/docs/try/">La compilación de desarrollo <span aria-hidden="true">→</span></a>
+  <a href="/status/">Grado de preparación actual <span aria-hidden="true">→</span></a>
+</div>

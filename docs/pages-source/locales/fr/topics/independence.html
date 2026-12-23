@@ -1,0 +1,36 @@
+<!-- source: 10e19e88 status: ai-verified -->
+<h2>Que signifie ici l’indépendance ?</h2>
+<p>L’indépendance n’est pas une propriété unique. Un système peut fonctionner sur son propre noyau et dépendre malgré tout d’un compte auprès d’un éditeur, et un bureau respectueux de la confidentialité peut malgré tout reposer sur une infrastructure qui échappe au contrôle de l’utilisateur. Baryon OS traite donc l’indépendance comme un ensemble de couches, chacune avec sa propre exigence, ses propres preuves et sa propre dépendance restante.</p>
+<p><strong class="status-mark" data-status="planned">État : prévu dans son ensemble.</strong> Des parties existent : le chargeur de démarrage et le noyau fonctionnent dans une machine virtuelle isolée, et certains parcours de stockage, de réseau et d’autorisation disposent de preuves consignées. Les exigences relatives à l’usage quotidien, à l’IA locale et aux applications sont des décisions de conception contraignantes ; la couche des données est une orientation de conception. La plupart de ces exigences ne sont pas encore mises en œuvre dans une version compilée qu’une personne pourrait utiliser tous les jours, et aucune n’est certifiée.</p>
+
+<h2>Quelles couches sont distinguées ?</h2>
+<ul>
+  <li><strong>Le système lui-même.</strong> La chaîne de démarrage et le noyau sont écrits par le projet et ne reposent pas sur un noyau de système d’exploitation existant. La page <a href="/docs/project/">À propos de Baryon OS</a> décrit ce que cela recouvre et ce que cela ne recouvre pas.</li>
+  <li><strong>L’usage quotidien.</strong> L’installation de base est censée fonctionner avec un compte local. Le contrat de confidentialité exige que le stockage personnel reste sur l’appareil, sur un NAS personnel ou familial explicitement appairé avec chiffrement de bout en bout, ou sous forme chiffrée chez un fournisseur de stockage que l’utilisateur sélectionne, qu’aucun cloud d’éditeur ne soit obligatoire, qu’aucun service distant ne devienne une solution de repli silencieuse et que le système d’exploitation n’envoie aucune télémétrie. La page <a href="/docs/privacy/">Confidentialité et contrôle des données</a> donne les détails.</li>
+  <li><strong>L’IA locale.</strong> L’inférence de l’IA du système doit s’exécuter sur l’appareil, sans autorisation réseau. Voir <a href="/docs/local-ai/">IA locale</a>.</li>
+  <li><strong>Les données.</strong> Le travail est censé rester facile à retrouver et transférable entre des outils remplaçables, sans être enfermé dans une seule application.</li>
+  <li><strong>Les applications.</strong> Les applications tierces restent possibles. L’installation n’accorde en elle-même aucun accès, et chaque autorisation est une décision distincte. Voir <a href="/docs/apps/">Applications et autorisations</a>.</li>
+</ul>
+
+<h2>Qu’apporte l’orientation européenne ?</h2>
+<p>Deux exigences l’illustrent. Les exigences d’accessibilité comprennent l’utilisation complète au clavier, un focus clairement visible, un texte redimensionnable, un contraste suffisant, la réduction des mouvements et la prise en charge des lecteurs d’écran. La boutique d’applications prévue est appelée à donner la préférence aux fournisseurs et aux emplacements de données situés dans l’Union européenne.</p>
+<p>Cette orientation est un cahier des charges de conception. Elle n’est ni une certification, ni une déclaration de conformité juridique, ni une preuve que le produit respecte la confidentialité ou qu’il est sécurisé. Ces affirmations nécessitent leurs propres tests.</p>
+
+<h2>Où subsiste-t-il des dépendances ?</h2>
+<ul>
+  <li><strong>Matériel et micrologiciels.</strong> Les processeurs, les micrologiciels et les appareils conservent leurs propres dépendances externes. Un noyau indépendant ne rend pas le matériel auditable.</li>
+  <li><strong>Outils et bibliothèques.</strong> Les compilateurs, l’émulateur utilisé pour les tests et les bibliothèques tierces examinées ne sont pas écrits par le projet. La provenance et les licences sont consignées pour les dépendances dont la version est figée ; l’inventaire complet est encore en cours.</li>
+  <li><strong>Infrastructure du projet.</strong> Le dépôt des sources, le suivi des tickets et ce site web sont hébergés sur GitHub, une plateforme externe qui échappe au contrôle du projet. L’historique du code reste transférable grâce à Git.</li>
+  <li><strong>Licence.</strong> Le code source est lisible publiquement, mais Baryon OS est un logiciel propriétaire à code source consultable et non un logiciel open source. Compiler ou exécuter Baryon OS nécessite une licence écrite du propriétaire du projet.</li>
+  <li><strong>Applications avec accès au réseau.</strong> Une application autorisée à la fois à lire un document et à accéder à Internet peut envoyer ce document ailleurs. La conception rend cette combinaison visible ; elle ne promet pas qu’une fuite soit impossible.</li>
+</ul>
+
+<h2>Qu’est-ce qui a été démontré jusqu’à présent ?</h2>
+<p>Le chargeur de démarrage et le noyau indépendants fonctionnent dans une machine virtuelle isolée, et certains parcours de stockage, de réseau et d’autorisation disposent de preuves consignées. Une installation qu’une personne pourrait utiliser tous les jours n’existe pas encore ; son comportement réseau n’a donc pas été mesuré, et une version compilée partielle ne peut pas montrer qu’une version publiée complète respecte la confidentialité. La page <a href="/docs/progress/">Feuille de route et preuves</a> énumère ce qui est accepté.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrat de confidentialité contraignant <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEPENDENCIES.md">Provenance des dépendances <span aria-hidden="true">↗</span></a>
+  <a href="/docs/mission/">Mission et vision <span aria-hidden="true">→</span></a>
+</div>
