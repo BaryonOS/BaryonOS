@@ -213,8 +213,11 @@ impl Volume {
     }
 }
 
+/// Small letters, so that the image can show the text. Each document and text differs.
 fn letter(document: usize, text: u64, offset: usize) -> u8 {
-    (document * 31 + text as usize * 7 + offset * 13 + offset / 251 + offset / 65_521) as u8
+    let seed = (document as u64) << 40 ^ text << 32 ^ offset as u64;
+    let mixed = (seed ^ seed >> 29).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    b'a' + ((mixed ^ mixed >> 32).wrapping_mul(0xbf58_476d_1ce4_e5b9) >> 40) as u8 % 26
 }
 fn text(document: usize, text: u64, length: usize) -> Vec<u8> {
     (0..length).map(|at| letter(document, text, at)).collect()
@@ -579,6 +582,13 @@ fn old(bytes: &[u8]) -> Sparse {
     }
     disk
 }
+/// The old volumes were written with these texts.
+fn old_text(document: usize, text: u64, length: usize) -> Vec<u8> {
+    let first = document * 31 + text as usize * 7;
+    (0..length)
+        .map(|at| (first + at * 13 + at / 251 + at / 65_521) as u8)
+        .collect()
+}
 /// Everything of an old volume is there: names, texts, earlier texts, labels and the collection.
 fn all_old(volume: &mut Volume, domains: usize) {
     for domain in 0..domains {
@@ -605,7 +615,7 @@ fn all_old(volume: &mut Volume, domains: usize) {
                     .unwrap();
                 let number = if at == 0 { 3 - selector as u64 } else { 1 };
                 assert!(
-                    found == text(object as usize, number, length),
+                    found == old_text(object as usize, number, length),
                     "{object}: {selector}"
                 );
             }
@@ -650,4 +660,57 @@ fn an_old_volume_opens_without_loss() {
         }
         assert!(cut > 4, "{cut} cuts");
     }
+}
+
+/// The two halves of the run on the release image: `tools/run_volume_capacity.py` writes the
+/// volume into the data partition, edits document 0 on the image, cuts the power and reads back.
+fn native(name: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
+}
+#[test]
+#[ignore = "used by tools/run_volume_capacity.py"]
+fn write_for_the_image() {
+    let mut volume = blank();
+    fill(
+        &mut volume,
+        native("CAPACITY_DOCUMENTS").parse().unwrap(),
+        SMALL,
+    );
+    let revision = volume.revision(0).unwrap();
+    volume
+        .client()
+        .write(0, revision, b"document-0", 6, |offset, out| {
+            out.copy_from_slice(&b"baryon"[offset..offset + out.len()])
+        })
+        .unwrap();
+    let disk = restart(volume).disk;
+    let mut image = vec![0; PARTITION as usize * SECTOR];
+    for (sector, data) in &disk.durable {
+        image[*sector as usize * SECTOR..][..SECTOR].copy_from_slice(data);
+    }
+    std::fs::write(native("CAPACITY_VOLUME"), image).unwrap();
+}
+#[test]
+#[ignore = "used by tools/run_volume_capacity.py"]
+fn read_after_the_image() {
+    let image = std::fs::read(native("CAPACITY_VOLUME")).unwrap();
+    let mut disk = Sparse::new(PARTITION);
+    for (sector, data) in image.as_chunks::<SECTOR>().0.iter().enumerate() {
+        if *data != [0; SECTOR] {
+            disk.durable.insert(sector as u64, *data);
+        }
+    }
+    let mut volume = open(disk);
+    let documents = native("CAPACITY_DOCUMENTS").parse().unwrap();
+    same(
+        &mut volume,
+        &(1..documents).map(|n| (n, (1, SMALL))).collect(),
+    );
+    let edited = String::from_utf8(volume.load(0).unwrap()).unwrap();
+    assert!(
+        native("CAPACITY_EDITED")
+            .split(',')
+            .any(|text| text == edited),
+        "document 0 holds {edited:?}"
+    );
 }
