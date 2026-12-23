@@ -134,6 +134,24 @@ impl Queue {
             length: 0,
         })
     }
+    /// Another window size: the app starts a later epoch on the same endpoints. Typed
+    /// keys stay; a pointer position belongs to the size that is gone.
+    pub fn renew(&mut self) {
+        let items = core::mem::replace(&mut self.items, [None; CAPACITY]);
+        let (head, length) = (self.head, self.length);
+        let kept = (0..length)
+            .filter_map(|n| items[(head + n) % CAPACITY])
+            .filter(|item| !matches!(item.event, Event::Mouse { .. }));
+        self.head = 0;
+        self.length = 0;
+        for item in kept {
+            self.items[self.length] = Some(item);
+            self.length += 1;
+        }
+        self.epoch += nieuw_os_surface_protocol::RESIZE_EPOCH;
+        self.last_request = 0;
+        self.offered = None;
+    }
     pub fn cancel(&mut self, reason: CancelReason) -> Result<(), Error> {
         self.reset(reason, None)
     }
