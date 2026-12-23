@@ -1162,7 +1162,7 @@ pub fn recover_with_state_scoped(
     out: &mut Table,
     sectors: u64,
 ) -> Result<bool, Status> {
-    match recover_or_unclaimed(disk, out, sectors)? {
+    match recover_or_unclaimed(disk, out, sectors, &mut [0; CHUNK])? {
         Recovered::Mounted(initialized) => Ok(initialized),
         Recovered::Unclaimed => Err(Status::Corrupt),
     }
@@ -1181,16 +1181,18 @@ pub enum Recovered {
 }
 
 /// `recover_with_state_scoped` that tells an unclaimed non-zero scope apart
-/// from a damaged volume of ours. Reads only.
+/// from a damaged volume of ours. Reads only. `buffer` holds what is read ahead; the
+/// stack of the service has no room for it.
 pub fn recover_or_unclaimed(
     disk: &mut impl Disk,
     out: &mut Table,
     sectors: u64,
+    buffer: &mut [u8; CHUNK],
 ) -> Result<Recovered, Status> {
     let mut ahead = ReadAhead {
         first: 0,
         length: 0,
-        bytes: [0; CHUNK],
+        bytes: buffer,
     };
     let zero = SlotScan::scan(0, |index| ahead.table(disk, 0, index), out)?;
     let one = SlotScan::scan(1, |index| ahead.table(disk, 1, index), out)?;
@@ -1266,12 +1268,12 @@ pub fn write_format_marker(disk: &mut impl Disk) -> Result<(), Status> {
 
 /// The table sectors after the requested one, so that a copy, which is read in
 /// order, costs one request per chunk.
-struct ReadAhead {
+struct ReadAhead<'a> {
     first: u64,
     length: usize,
-    bytes: [u8; CHUNK],
+    bytes: &'a mut [u8; CHUNK],
 }
-impl ReadAhead {
+impl ReadAhead<'_> {
     fn table(
         &mut self,
         disk: &mut impl Disk,

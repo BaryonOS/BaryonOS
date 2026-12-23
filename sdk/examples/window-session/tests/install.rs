@@ -894,6 +894,27 @@ fn after_the_end_of_the_work_no_report_counts() {
     assert!(installer.has(Control::Install));
 }
 
+#[test]
+fn a_service_that_does_not_stop_does_not_keep_the_screen() {
+    let mut installer = working();
+    work(&mut installer, Stage::Write, 0, 9999);
+    let start = seen(&mut installer);
+    installer.tick(start);
+    act(&mut installer, Control::Stop);
+    for second in 0..=120 {
+        assert!(matches!(installer.screen(), Screen::Working(_)));
+        work(&mut installer, Stage::Write, second, 9999);
+        installer.tick(start + second * SECOND);
+    }
+    assert_eq!(controls(&installer), [Control::Restart]);
+    // The next report shows the work again, and it can be stopped again.
+    installer.restart_refused();
+    work(&mut installer, Stage::Write, 500, 9999);
+    assert_eq!(controls(&installer), [Control::Stop]);
+    hear(&mut installer, Message::Complete);
+    assert!(!installer.unrestarted());
+}
+
 /// Init starts a compositor that broke off again. The service works on.
 #[test]
 fn a_page_that_replaces_another_shows_the_work_that_goes_on() {
@@ -904,6 +925,12 @@ fn a_page_that_replaces_another_shows_the_work_that_goes_on() {
     assert_eq!(controls(&installer), [Control::Stop]);
     hear(&mut installer, Message::Complete);
     assert_eq!(installer.screen(), Screen::Complete);
+
+    // Init refused a second consent because the first work still goes on.
+    let mut installer = working();
+    installer.refused();
+    work(&mut installer, Stage::Write, 1, 9);
+    assert_eq!(controls(&installer), [Control::Stop]);
 }
 
 #[test]
@@ -921,6 +948,15 @@ fn a_press_does_not_outlast_a_black_screen() {
             .pointer(install, false, up, now + 9 * SECOND)
             .is_none());
     }
+    // A press that began before the plan could be read does not count either.
+    let mut installer = planned();
+    let now = seen(&mut installer) - SECOND;
+    installer.painted(now, false);
+    installer.painted(now, true);
+    installer.pointer(install, true, false, now + SECOND - 1);
+    assert!(installer
+        .pointer(install, false, true, now + 9 * SECOND)
+        .is_none());
 }
 
 #[test]
