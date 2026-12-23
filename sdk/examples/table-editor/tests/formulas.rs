@@ -5,7 +5,7 @@ use nieuw_os_spreadsheet::{decimal, CellError};
 use nieuw_os_table_editor::{
     editor::{Editor, Refusal, NATIVE_LIMITS},
     render::{self, Frame},
-    Table,
+    Error, Table,
 };
 use std::time::Instant;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
@@ -254,6 +254,22 @@ fn every_word_and_reason_fits() {
     for labels in [&ENGLISH, &DUTCH] {
         let word = labels.sheets_error();
         assert!(word.is_ascii() && word.len() <= CELL, "{word}");
+        for refusal in [
+            Refusal::NotANumber,
+            Refusal::NumberTooLarge,
+            Refusal::HeaderInUse,
+            Refusal::LastColumn,
+            Refusal::Table(Error::RowLimit),
+            Refusal::Table(Error::ColumnLimit),
+            Refusal::Table(Error::FieldLimit),
+            Refusal::Table(Error::TextLimit),
+            Refusal::Table(Error::OutOfMemory),
+            Refusal::Table(Error::CellOutOfBounds),
+        ] {
+            let reason = render::reason(refusal, labels);
+            let text = format!("{}: {reason}", labels.sheets_refused());
+            assert!(text.is_ascii() && text.len() <= LINE, "{text}");
+        }
     }
     use decimal::Kind::*;
     let arithmetic = [
@@ -281,6 +297,16 @@ fn every_word_and_reason_fits() {
         let text = format!("P256  P255: {reason}");
         assert!(text.is_ascii() && text.len() <= LINE, "{text}");
     }
+}
+
+#[test]
+fn a_refusal_is_said_in_the_language_of_the_app() {
+    let dutch = cfg!(feature = "locale-nl");
+    let mut editor = Editor::sample().unwrap();
+    select(&mut editor, 1, 1);
+    keys(&mut editor, &[X, Enter]);
+    let said = ["REFUSED: NOT A NUMBER", "GEWEIGERD: GEEN GETAL"];
+    assert_eq!(line(&editor), said[usize::from(dutch)]);
 }
 
 #[test]

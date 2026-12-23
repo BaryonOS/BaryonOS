@@ -4,7 +4,7 @@ use capability_core::Message;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::{Buffers, Error, VolumeSession};
 use nieuw_os_graphics::text::{
-    labels::{DUTCH, ENGLISH},
+    labels::{DUTCH, ENGLISH, UI},
     Font, Size, Weight,
 };
 use nieuw_os_heap_allocator::UserAllocator;
@@ -983,7 +983,8 @@ fn a_lack_of_memory_is_said_and_keeps_the_text() {
         }
         refused[1] += 1;
         // The line above the grid, and one cell with the formula as text.
-        let said = grid(&opened(b"OUT OF MEMORY  Item").1);
+        let said = format!("{}  Item", UI.sheets_out_of_memory());
+        let said = grid(&opened(said.as_bytes()).1);
         assert_eq!(drawn[320 * 12..320 * 24], said[320 * 12..320 * 24]);
         let ink = (0..12 * 72)
             .filter(|at| drawn[(36 + at / 72) * 320 + 96 + at % 72] == render::TEXT)

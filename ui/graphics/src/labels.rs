@@ -478,6 +478,17 @@ keyboard_labels! {
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
     sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
+    sheets_refused: "REFUSED", "GEWEIGERD";
+    sheets_header_in_use: "DELETE DATA ROWS FIRST", "WIS EERST DE GEGEVENSRIJEN";
+    sheets_not_a_number: "NOT A NUMBER", "GEEN GETAL";
+    sheets_number_too_large: "NUMBER TOO LARGE", "GETAL TE GROOT";
+    sheets_row_limit: "ROW LIMIT REACHED", "MAXIMUM AANTAL RIJEN BEREIKT";
+    sheets_column_limit: "COLUMN LIMIT REACHED", "MAXIMUM AANTAL KOLOMMEN BEREIKT";
+    sheets_cell_too_long: "CELL TEXT TOO LONG", "TEKST IN DE CEL TE LANG";
+    sheets_text_limit: "TABLE TEXT LIMIT REACHED", "TABEL HEEFT TE VEEL TEKST";
+    sheets_last_column: "LAST COLUMN STAYS", "DE LAATSTE KOLOM BLIJFT";
+    sheets_out_of_memory: "OUT OF MEMORY", "ONVOLDOENDE GEHEUGEN";
+    sheets_not_allowed: "NOT ALLOWED", "NIET TOEGESTAAN";
     sheets_read_new: "Discard and read new version", "Verwerpen en opnieuw lezen";
 }
 

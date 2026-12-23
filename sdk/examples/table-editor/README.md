@@ -97,7 +97,8 @@ columns: row 0 is the literal header, `Kind::Number` cells accept only
 stored as typed.
 Column kinds are app state only; the CSV file does not store them yet.
 Refusals (not a number, number too large, row/column/cell/text limit,
-last column) change nothing and are shown as `REFUSED: ...`.
+last column) change nothing and are shown as `REFUSED: ...`
+(`GEWEIGERD: ...` in Dutch).
 `editor::NATIVE_LIMITS` (256 rows, 16 columns, 256-byte cells, 64 KiB text)
 bounds the table inside the app's private 1 MiB arena. A file holds at most
 64 KiB with its separators, so a table that is full of text can be too large
@@ -136,7 +137,7 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
   above the grid gives the reason, after the address of the cell where the
   error arises if that is another cell, and then as much of the formula as fits.
 - If memory runs out, every cell shows its own text and the line says
-  `OUT OF MEMORY`, until the table or the view changes.
+  `OUT OF MEMORY` (`ONVOLDOENDE GEHEUGEN`), until the table or the view changes.
 - Results are calculated for the cells in view and kept until the table or the
   view changes. Inserting or deleting rows and columns does not change the
   references in formulas.

@@ -5,7 +5,7 @@ use crate::editor::{Editor, Kind, Refusal};
 use crate::Error;
 use alloc::vec::Vec;
 use core::fmt::Write;
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::text::labels::{Labels, UI};
 use nieuw_os_spreadsheet::{
     decimal::{self, Evaluation},
     Address, Calculation, Error as CalculationError, Value,
@@ -166,18 +166,19 @@ fn results(editor: &Editor, first: (usize, usize), visible: (usize, usize)) -> O
     Some(copy)
 }
 
-fn reason(refusal: Refusal) -> &'static str {
+/// The words of a refusal on the line above the grid.
+pub fn reason(refusal: Refusal, l: &Labels) -> &'static str {
     match refusal {
-        Refusal::HeaderInUse => "DELETE DATA ROWS FIRST",
-        Refusal::NotANumber => "NOT A NUMBER",
-        Refusal::NumberTooLarge => "NUMBER TOO LARGE",
-        Refusal::Table(Error::RowLimit) => "ROW LIMIT REACHED",
-        Refusal::Table(Error::ColumnLimit) => "COLUMN LIMIT REACHED",
-        Refusal::Table(Error::FieldLimit) => "CELL TEXT TOO LONG",
-        Refusal::Table(Error::TextLimit) => "TABLE TEXT LIMIT REACHED",
-        Refusal::LastColumn => "LAST COLUMN STAYS",
-        Refusal::Table(Error::OutOfMemory) => "OUT OF MEMORY",
-        Refusal::Table(_) => "NOT ALLOWED",
+        Refusal::HeaderInUse => l.sheets_header_in_use(),
+        Refusal::NotANumber => l.sheets_not_a_number(),
+        Refusal::NumberTooLarge => l.sheets_number_too_large(),
+        Refusal::Table(Error::RowLimit) => l.sheets_row_limit(),
+        Refusal::Table(Error::ColumnLimit) => l.sheets_column_limit(),
+        Refusal::Table(Error::FieldLimit) => l.sheets_cell_too_long(),
+        Refusal::Table(Error::TextLimit) => l.sheets_text_limit(),
+        Refusal::LastColumn => l.sheets_last_column(),
+        Refusal::Table(Error::OutOfMemory) => l.sheets_out_of_memory(),
+        Refusal::Table(_) => l.sheets_not_allowed(),
     }
 }
 
@@ -311,7 +312,9 @@ impl<'a> Frame<'a> {
         let mut label = [0; 2];
         let place = column_label(column, &mut label);
         let _ = match (editor.refusal(), editor.draft()) {
-            (Some(refusal), _) => write!(status, "REFUSED: {}", reason(refusal)),
+            (Some(refusal), _) => {
+                write!(status, "{}: {}", UI.sheets_refused(), reason(refusal, &UI))
+            }
             (None, Some(draft)) => {
                 // Draw the caret underscore at the edit position, splitting the
                 // draft there; the editor keeps the caret on a character
@@ -341,7 +344,7 @@ impl<'a> Frame<'a> {
                 // The reason comes first: the formula can be longer than the line.
                 let _ = match result(&results, (row, column)).and_then(|cell| cell.error) {
                     _ if results.is_none() => {
-                        write!(status, "{}  ", reason(Refusal::Table(Error::OutOfMemory)))
+                        write!(status, "{}  ", UI.sheets_out_of_memory())
                     }
                     Some(CalculationError::Cell { address, kind, .. })
                         if (address.row(), address.column()) == (row + 1, column) =>
