@@ -379,8 +379,8 @@ docs/DECISIONS.md); using it here needs a new decision.
 
 The service owns three endpoints in such an image: for Files, for init with the
 apps, and for the settings. The project domain is a fourth and the answers of
-the Key Service (`native-window-session-keystate`) are a fifth; a process may
-own six ([ADR-ENDPOINT-SHARE-20261223](../decisions/ADR-ENDPOINT-SHARE-20261223.md)).
+the Key Service (`native-window-session-keystate`) would be a fifth, but those two
+do not run in one image yet; a process may own six ([ADR-ENDPOINT-SHARE-20261223](../decisions/ADR-ENDPOINT-SHARE-20261223.md)).
 
 With the project service, init stores the sealed key state on this same link
 (words 608, 616, 624 and 664). It numbers those requests from 1 and the ones for

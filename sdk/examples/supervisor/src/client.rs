@@ -217,7 +217,7 @@ impl Client {
 
 /// Six negative checks: an app without launch or process authority gets the
 /// documented error codes and never a process, and endpoint creation stops at
-/// the quota of four owned endpoints.
+/// the quota of owned endpoints.
 fn denied_checks(reply_root: Handle) -> (u64, u64) {
     let mut matched = 0;
     let bogus = Handle::from_raw((1 << 32) | 250).unwrap_or_else(|_| fail(40));

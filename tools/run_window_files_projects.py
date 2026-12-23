@@ -246,6 +246,8 @@ class Desktop:
         if net.FAILURE.search(serial):
             raise ValueError("the serial log reports a failure")
         self.outcome = projects.outcome(serial)
+        if self.outcome["admin_held"] != [0]:
+            raise ValueError(f"init kept its key management links: {self.outcome['admin_held']}")
         self.__exit__()
         return private_path(self.directory / "volume.img", regular=True).read_bytes()
 

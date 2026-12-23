@@ -8,6 +8,9 @@
 //! (WINDOW:PROJECTS:ENDED).
 use super::*;
 
+#[cfg(feature = "native-window-session-keystate")]
+compile_error!("the project service and the volume service both use the first key ingress");
+
 const WATERMARK: u64 = 0xa57c_3be1_c369_5a87;
 
 /// Before the settings slot, which stays last.

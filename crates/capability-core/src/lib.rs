@@ -153,7 +153,8 @@ pub const PROCESS_EXITED: u8 = 2;
 pub const PROCESS_FAULTED: u8 = 3;
 pub const PROCESS_KILLED: u8 = 4;
 pub const MAX_OWNED_ENDPOINTS: usize = 6;
-// Every process can use its whole share, so none can fill the table for the others.
+// Room for the whole share of every process. An ended process still takes places
+// while another one holds handles to its endpoints.
 const _: () = assert!(MAX_PROCESSES * MAX_OWNED_ENDPOINTS <= MAX_ENDPOINTS);
 pub const QUEUE_CAPACITY: usize = 16;
 pub const MAX_DEPTH: u8 = 8;
