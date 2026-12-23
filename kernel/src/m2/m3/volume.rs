@@ -3743,7 +3743,10 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
             .and_then(|mut device| {
                 // The grants were made for the disk of before the reset.
                 virtio_blk_driver::negotiated_matches(before, device.negotiated())
-                    .inspect_err(|_| device.begin_reset())
+                    .inspect_err(|_| {
+                        device_access();
+                        device.begin_reset();
+                    })
                     .map(|()| device)
             });
             match initialized {

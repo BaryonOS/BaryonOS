@@ -76,6 +76,8 @@ INSTALLS = {
     "installed": (_keep, None, "refused"),
     "smallest": (_empty((DATA + MIN_DATA + 33) * 512), None, "installed"),
     "too-small": (_empty((DATA + MIN_DATA + 32) * 512), None, "refused"),
+    # The table counts in sectors of 512 bytes, so firmware would not find it on this disk.
+    "large-sectors": (_empty(SIZE), None, "refused"),
     "first-write-fails": (_empty(SIZE), FIRST, "failed"),
     "last-write-fails": (_empty(SIZE), DATA - 1, "failed"),
     "flush-fails": (_empty(SIZE), "flush", "failed"),
@@ -173,7 +175,7 @@ class Writes(desktop.net.RelinkFault):
 
 
 # The list does not offer these disks, so the person can agree to nothing.
-NOT_OFFERED = "installed", "too-small"
+NOT_OFFERED = "installed", "too-small", "large-sectors"
 MEDIUM = ("medium", 9, 0, None)
 TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 
@@ -204,7 +206,9 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
     log.open("xb").close()
     before = {path: digest(path) for path in (medium, disk)}
     drives = [MEDIUM, TARGET]
-    with layouts.started(directory, 0, drives, qemu, timeout, {"target": install_order.drive("target", fail)}) as machine:
+    options = ",logical_block_size=4096,physical_block_size=4096" if case == "large-sectors" else ""
+    with layouts.started(directory, 0, drives, qemu, timeout, {"target": install_order.drive("target", fail)},
+                         options) as machine:
         machine.until(lambda: b"INSTALLER:START" in machine.kernel())
         machine.pause(5)
         # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.

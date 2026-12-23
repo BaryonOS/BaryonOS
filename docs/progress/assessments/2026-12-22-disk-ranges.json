@@ -1,6 +1,6 @@
 {
   "date": "2026-12-22",
-  "source_commit": "ed62e6b6aa8fa09b87a5bf401f64262bc3bed91d",
+  "source_commit": "729307b27eb3d51fcf1850e27ae37d11cdc04ef3",
   "assessment_basis": "parent_commit",
   "branch": "builder/disk-kernel",
   "task": "Hand the partitions of one disk from the firmware to the kernel (loader and kernel parts of issue 1623)",

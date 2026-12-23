@@ -220,7 +220,8 @@ class ImageSbomTests(unittest.TestCase):
         # The byte search finds a font only while its file is a verbatim static; a compile-time
         # transformation would hide it, so the include form is pinned.
         sources = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "ui/graphics/src").glob("*.rs"))
-        for asset in image_sbom.FONT_ASSETS:
+        # A letter set is no part of an app; the resource that holds it takes the file unchanged.
+        for asset in (name for name in image_sbom.FONT_ASSETS if name.endswith(".rle")):
             self.assertIn(f'pub static DATA: &[u8] = include_bytes!("../assets/{asset}");', sources)
 
     def test_a_font_data_crate_carries_its_glyph_licence(self):

@@ -263,8 +263,9 @@ class Machine:
 
 
 @contextlib.contextmanager
-def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None):
-    """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive."""
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options=""):
+    """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
+    `options` belong to the last drive."""
     log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
                "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
@@ -281,6 +282,7 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
         command += ["-drive", image,
                     "-device", f"virtio-blk-pci,drive={name},id={name}blk,{place},disable-legacy=on,num-queues=1,"
                     "queue-size=8" + ("" if order is None else f",bootindex={order}")]
+    command[-1] += options
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
