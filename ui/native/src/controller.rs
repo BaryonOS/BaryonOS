@@ -537,6 +537,15 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.invalidate()
     }
+    /// Again after `replace_projects` failed. The screen changes only on success.
+    pub fn settle_projects(&mut self) -> Result<(), Error> {
+        if !self.document.is_project() || !self.document.is_uncertain() {
+            return Ok(());
+        }
+        self.document.settle_projects().map_err(Error::Storage)?;
+        self.update_edit_status();
+        self.invalidate()
+    }
 
     fn invalidate(&mut self) -> Result<(), Error> {
         // SEM1 borrows its strings from the immutable view. Bind this one to

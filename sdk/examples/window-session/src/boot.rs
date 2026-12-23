@@ -46,8 +46,8 @@ pub struct AssistLink {
 }
 const ASSIST_AT: usize = SETTINGS_AT + 32;
 /// Link with the project service. Boot-page word 728 is the receive handle of this
-/// compositor's one endpoint for service messages; with a settings service that is
-/// the endpoint of word 680. Zero: no service in this image, so no questions.
+/// compositor's one endpoint for service messages. With a settings service, word 680
+/// is another handle of the same endpoint; a repeated handle is refused. Zero: no service in this image, so no questions.
 ///
 /// The service ends at a lock and another starts at the unlock. Bytes 1000..1024
 /// say who it is now (`Peer`): only its questions are accepted, and only it gets
