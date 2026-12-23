@@ -238,16 +238,23 @@ impl Editor {
     }
 
     /// The only place that inserts or deletes a row or a column. The references in
-    /// all formulas move along. A refusal changes no cell.
+    /// all formulas move along, but not for a new last row or column: it takes the
+    /// place of empty space that formulas may already refer to. A refusal changes
+    /// no cell.
     fn apply(&mut self, shift: Shift) -> Result<(), Error> {
         let mut formula = String::new();
         let mut text_bytes = 0;
+        let last = [
+            Shift::InsertRow(self.table.rows()),
+            Shift::InsertColumn(self.table.columns()),
+        ]
+        .contains(&shift);
         for row in 0..self.table.rows() {
             for column in 0..self.table.columns() {
                 if [Shift::DeleteRow(row), Shift::DeleteColumn(column)].contains(&shift) {
                     continue;
                 }
-                let changed = self.moved(row, column, shift, &mut formula)?;
+                let changed = !last && self.moved(row, column, shift, &mut formula)?;
                 let text = &mut self.table.rows[row].cells[column].text;
                 let length = if changed { formula.len() } else { text.len() };
                 if changed && length > self.table.limits.field_bytes {
@@ -286,7 +293,7 @@ impl Editor {
         // From here on nothing fails: every length and all memory is there.
         for row in 0..self.table.rows() {
             for column in 0..self.table.columns() {
-                if self.moved(row, column, shift, &mut formula) == Ok(true) {
+                if !last && self.moved(row, column, shift, &mut formula) == Ok(true) {
                     let text = &mut self.table.rows[row].cells[column].text;
                     text.clear();
                     text.push_str(&formula);

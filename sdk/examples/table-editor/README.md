@@ -146,9 +146,9 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
 - **References move along** when a row or column is inserted or deleted, by the
   rules of the [engine](../spreadsheet/README.md#moving-references); nothing else
   in a formula changes. A reference to a deleted cell becomes `#REF!` and the cell
-  shows an error until the formula is repaired. This also holds for a row below the
-  last one: a formula that already refers to the empty cell there keeps that cell,
-  one place further.
+  shows an error until the formula is repaired. A new row below the last one or a new
+  column after the last one moves no reference: a formula that already refers to
+  the empty space there finds what is typed in it.
 - An insert or a delete that gives a formula of more than 256 bytes or a table of
   more than 64 KiB of text, or for which memory runs out, is refused and changes
   nothing. `Editor::apply` is the only place that inserts and deletes.

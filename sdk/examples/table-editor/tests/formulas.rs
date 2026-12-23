@@ -555,6 +555,29 @@ fn an_insert_or_a_delete_changes_only_the_references_in_formulas() {
 }
 
 #[test]
+fn a_new_last_row_or_column_takes_the_place_that_formulas_refer_to() {
+    // The place itself, a place after it, and ranges that end at and past it.
+    let row = "N,Sum\n1,=A4+A9\n2,=SUM(A2:A3)+SUM(A2:A4)+SUM(A2:A256)\n";
+    let column = "N,Sum\n1,=C2+P2\n2,=SUM(A2:B2)*0+SUM(C2:D2)+SUM(C2:P2)\n";
+    let new_column = column.replace('\n', ",\n");
+    for (csv, action, expected, place, results) in [
+        (row, ROW, format!("{row},\n"), (3, 0), ["5", "19"]),
+        (column, COLUMN, new_column, (1, 2), ["5", "10"]),
+    ] {
+        let mut editor = document(csv);
+        select(&mut editor, 2, 1);
+        action(&mut editor);
+        assert_eq!((editor.refusal(), editor.edits()), (None, 1));
+        let kept = editor.table().export_kept().unwrap();
+        assert_eq!(String::from_utf8(kept).unwrap(), expected);
+        editor.set(place.0, place.1, "5").unwrap();
+        assert_eq!([1, 2].map(|row| cell(&editor, row, 1).0), results);
+    }
+    // Anywhere else the references past the end move too.
+    assert_eq!(after("N\n=A4\n3\n", (1, 0), ROW), "N\n=A5\n\n3\n");
+}
+
+#[test]
 fn a_formula_whose_cell_is_deleted_says_so_and_can_be_repaired() {
     let mut editor = document("N,Sum\n1,=A3*2\n2,=IFERROR(B2;0)\n3,=SUM(A2:A4)\n");
     assert_eq!(cell(&editor, 3, 1), number("6"));
@@ -639,7 +662,7 @@ fn an_insert_or_a_delete_without_memory_changes_nothing() {
         let mut failed = 0;
         loop {
             let mut editor = document(csv);
-            select(&mut editor, 3, 0);
+            select(&mut editor, 2, 0);
             LEFT.set(Some(failed));
             action(&mut editor);
             LEFT.set(None);
@@ -649,7 +672,7 @@ fn an_insert_or_a_delete_without_memory_changes_nothing() {
             }
             let why = Refusal::Table(Error::OutOfMemory);
             assert_eq!((editor.refusal(), editor.edits()), (Some(why), 0));
-            assert_eq!(editor.cursor(), (3, 0));
+            assert_eq!(editor.cursor(), (2, 0));
             assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
             failed += 1;
         }
