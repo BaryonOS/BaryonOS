@@ -13,8 +13,9 @@ use volume_core::{
     wire as vw, Status,
 };
 
-/// Bound of one exchange, in 100 Hz ticks.
-const TICKS: u64 = 3000;
+/// Bound of one exchange, in 100 Hz ticks. The volume answers only after it has
+/// read every sector of a blank disk: 30 to 40 s on a slow emulated machine.
+const TICKS: u64 = 6000;
 /// The last `Next` value, for the kernel's report.
 const STATE: u64 = 656;
 
