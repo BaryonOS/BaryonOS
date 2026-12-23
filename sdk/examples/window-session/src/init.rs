@@ -26,6 +26,7 @@ use nieuw_os_window_session::{
         app_mask, ready_bit_with_apps, ready_mask, Bond, Bonds, Group, Recovery, ANSWER_TICKS,
         READY_TICKS,
     },
+    starts::{self, Starts},
     window_size::{self, APP_RESIZE},
 };
 #[derive(Clone, Copy)]
@@ -144,6 +145,34 @@ fn try_send(to: SendEndpoint, payload: &[u8]) -> bool {
         }
     }
 }
+/// Start app `slot` again. `None`: ask later. Only what belongs to this app may change
+/// on the startup page.
+fn start_app(boot: &mut Boot, slot: usize) -> Option<bool> {
+    let process = match native::restart_app(boot.launch, boot.observe[slot]) {
+        Ok(process) => process,
+        Err(error) if error.is_again() => return None,
+        Err(_) => return Some(false),
+    };
+    let updated = read();
+    let others = |i: &usize| *i != slot;
+    if updated.observe[slot] != process
+        || updated.pids[slot] == boot.pids[slot]
+        || updated.apps[slot] == boot.apps[slot]
+        || updated.app_count != boot.app_count
+        || updated.group() != boot.group()
+        || updated.process != boot.process
+        || (0..boot.app_count + 3)
+            .filter(others)
+            .any(|i| updated.pids[i] != boot.pids[i])
+        || (0..boot.app_count)
+            .filter(others)
+            .any(|i| updated.apps[i] != boot.apps[i] || updated.observe[i] != boot.observe[i])
+    {
+        fail(23);
+    }
+    *boot = updated;
+    Some(true)
+}
 /// The compositor kind (0 clean, 1 abnormal) once app `i` has ended.
 fn ended(boot: &Boot, i: usize) -> Option<u8> {
     app_exit::kind(native::status(boot.observe[i]).unwrap_or_else(|_| fail(19)))
@@ -237,6 +266,7 @@ fn run() -> ! {
     let mut stopping = false;
     let mut refusal = app_exit::Refusal::default();
     let mut sizes = window_size::Changes::default();
+    let mut starts = Starts::default();
     let mut restart = false;
     let mut asked_at = 0;
     let mut asked = 0u8;
@@ -367,6 +397,15 @@ fn run() -> ! {
                 sizes.ask(slot, may, || send_once(boot.apps[slot], &[APP_RESIZE]));
                 continue;
             }
+            if let Some(slot) = starts::request(
+                index == Some(boot.app_count) && m.tag() == CONTROL,
+                m.payload(),
+                boot.app_count,
+            ) {
+                let may = running && !recovering && !stopping && gone & reported & 1 << slot != 0;
+                starts.ask(slot, may, tick());
+                continue;
+            }
             if m.tag() == CONTROL && m.payload().len() == 1 {
                 match (index, m.payload()[0]) {
                     (Some(i), APP_RESIZE) if i < boot.app_count && sizes.done(i) => {}
@@ -462,6 +501,7 @@ fn run() -> ! {
                     // notification, once per pass, for this compositor.
                     refusal.send(|bytes| send_once(boot.comp, bytes));
                     sizes.send(|bytes| send_once(boot.comp, bytes));
+                    starts.send(|bytes| send_once(boot.comp, bytes));
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
                             send_once(boot.comp, bytes)
@@ -553,6 +593,7 @@ fn run() -> ! {
             boot = updated;
             // A request that the old display left behind gets no answer from the new one.
             sizes.clear();
+            starts.clear();
             opened = false;
             start = tick();
             if !again {
@@ -594,6 +635,30 @@ fn run() -> ! {
                 Ok(process) => network = Some(process),
                 Err(error) if error.is_again() => {}
                 Err(_) => network = None,
+            }
+        }
+        if let Some(slot) = starts.due().filter(|_| running && !recovering && !stopping) {
+            let bit = 1 << slot;
+            // The right of the old process on its document ends before a new one starts.
+            #[cfg(feature = "document-apps")]
+            let free = documents.as_ref().is_none_or(|d| d.is_free(bit));
+            #[cfg(not(feature = "document-apps"))]
+            let free = true;
+            match free.then(|| start_app(&mut boot, slot)).flatten() {
+                None => starts.wait(slot, tick()),
+                Some(false) => starts.finish(slot, None),
+                Some(true) => {
+                    starts.finish(slot, Some(tick()));
+                    gone &= !bit;
+                    reported &= !bit;
+                    bonds.started(slot);
+                    sizes.started(slot);
+                    #[cfg(feature = "document-apps")]
+                    if let Some(documents) = &mut documents {
+                        documents.started(bit);
+                    }
+                    let _ = send_once(boot.apps[slot], &[2]);
+                }
             }
         }
         if running && !recovering && !stopping {
@@ -665,7 +730,8 @@ fn run() -> ! {
             recovery_pending: recovery.is_some(),
             stopping,
         }
-        .quiescent_with_apps(boot.app_count);
+        .quiescent_with_apps(boot.app_count)
+            && starts.due().is_none();
         idle.pause(quiescent, boot.registry, &mut NativeIdle)
             .unwrap_or_else(|_| fail(16));
     }
