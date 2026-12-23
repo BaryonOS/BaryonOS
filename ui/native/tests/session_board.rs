@@ -10,7 +10,7 @@ use nieuw_os_calculator::{
     render as calculator,
 };
 use nieuw_os_document_session::{volume::Buffers, EditMode};
-use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
+use nieuw_os_graphics::{text::labels::UI, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_materiaal::{render::Frame, Scale, Viewport, TILE_HEIGHT, TILE_PIXELS, TILE_WIDTH};
 use nieuw_os_window_session::{
     scene::{Scene, MAX_PIXELS},
@@ -231,8 +231,10 @@ fn snapshot(scene: &Scene, backing: &[u32], label: &str, directory: Option<&Path
                 "{label}: control outside the settings panel"
             );
             i64::from(panel.y) + i64::from(panel.height)
-        } else if matches!(scene.shell.page(), Page::Lock | Page::Users | Page::Auth) {
-            // Before a sign-in there is no footer; Restart and Shut down are there.
+        } else if [UI.restart, UI.shutdown].contains(&control.label)
+            && matches!(scene.shell.page(), Page::Lock | Page::Users | Page::Auth)
+        {
+            // Before a sign-in only these two stand in the place of the footer.
             i64::from(scene.height)
         } else {
             i64::from(scene.height - 44 * scene.scale)
