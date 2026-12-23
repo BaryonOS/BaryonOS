@@ -2710,6 +2710,10 @@ fn status_labels(status: Status) -> &'static [&'static str; 2] {
         // #1209: the device holds a partition table or file system that is
         // not ours; the user has permission, so the copy names the disk.
         V::Foreign => &[UI.fs_foreign_device, UI.fs_foreign_device_compact],
+        V::NoDevice => &[UI.fs_no_disk, UI.fs_no_disk_compact],
+        // Also a damaged document, so the copy does not blame the whole disk.
+        V::Corrupt => &[UI.fs_damaged, UI.fs_damaged_compact],
+        V::RemountRefused | V::Quarantined => &[UI.fs_restart, UI.fs_restart_compact],
         V::Full => &[UI.fs_full, UI.fs_full_compact],
         V::Quota => &[UI.fs_quota, UI.fs_quota_compact],
         // Io also reaches here from READ (open, metadata), so the copy must not

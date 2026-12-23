@@ -421,13 +421,24 @@ fn edit_after_refusal() {
 }
 
 #[test]
-fn a_foreign_disk_is_named_and_offers_nothing_that_writes() {
-    run_scenario(foreign_disk);
+fn an_unusable_disk_is_named_and_offers_nothing_that_writes() {
+    run_scenario(|| {
+        for reason in [
+            VolumeStatus::Foreign,
+            VolumeStatus::NoDevice,
+            VolumeStatus::Io,
+            VolumeStatus::Corrupt,
+            VolumeStatus::RemountRefused,
+            VolumeStatus::Quarantined,
+        ] {
+            unusable_disk(reason);
+        }
+    });
 }
 
-fn foreign_disk() {
+fn unusable_disk(reason: VolumeStatus) {
     let host = Host::new();
-    host.borrow_mut().foreign = true;
+    host.borrow_mut().refuse_all = Some(reason);
     let before = sectors(&mut host.borrow_mut().disk);
     let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
     let mut ui = controller(
@@ -439,7 +450,7 @@ fn foreign_disk() {
             staging: &mut s,
         },
     );
-    let refused = Error::Storage(StorageError::Service(VolumeStatus::Foreign));
+    let refused = Error::Storage(StorageError::Service(reason));
     assert_eq!(ui.refresh(), Err(refused));
     assert_eq!(ui.view().focus, Focus::Refresh);
     let check = |ui: &Controller<'_, Port>, step: &str| {
@@ -474,8 +485,18 @@ fn foreign_disk() {
     }
     let _ = ui.set_search_query("a");
     check(&ui, "search");
-    assert_eq!(ui.create(), Err(refused));
+    assert!(ui.create().is_err());
     check(&ui, "create");
+    host.borrow_mut().refuse_all = None;
+    if matches!(reason, VolumeStatus::Foreign | VolumeStatus::Io) {
+        assert_eq!(ui.refresh(), Ok(()), "{reason:?}");
+        assert!(ui.view().list_loaded && ui.view().editable);
+        assert_eq!(ui.view().status, Status::Ready);
+    } else {
+        // The session ended with that answer.
+        assert!(ui.refresh().is_err());
+        check(&ui, "refresh");
+    }
     let mut h = host.borrow_mut();
     assert!(h.requests.iter().all(|r| matches!(
         r.operation,

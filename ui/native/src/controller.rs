@@ -289,6 +289,16 @@ impl TabStops {
 }
 /// The disk holds data that is not ours (#1209); the service refuses everything.
 const FOREIGN: Error = Error::Storage(StorageError::Service(volume_core::Status::Foreign));
+/// A list refused for these reasons means that there is no usable volume.
+fn unusable(error: StorageError) -> bool {
+    use volume_core::Status as V;
+    matches!(
+        error,
+        StorageError::Service(
+            V::Foreign | V::NoDevice | V::Io | V::Corrupt | V::RemountRefused | V::Quarantined
+        )
+    )
+}
 const MENU_ORDER: [usize; 5] = [0, 1, 2, 4, 3];
 /// The controls that need no index or state to find the one from the other.
 const CONTROLS: &[(SemanticId, Focus)] = &[
@@ -555,11 +565,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.focus = Focus::Save;
             }
         }
-        self.status = Status::Failed(if self.document.is_uncertain() {
-            Error::Storage(StorageError::Uncertain)
-        } else {
-            error
-        });
+        self.status = match self.idle_status {
+            _ if self.document.is_uncertain() => {
+                Status::Failed(Error::Storage(StorageError::Uncertain))
+            }
+            // The session closes after some of these answers: keep the reason.
+            Status::Failed(_) if error == Error::Storage(StorageError::Closed) => self.idle_status,
+            _ => Status::Failed(error),
+        };
         // A repaint or a local name filter must not revive pre-error metadata.
         self.workspace.detail_needs_refresh = true;
         // Counter exhaustion must never clear outstanding repaint work.
@@ -856,6 +869,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             .list_filtered(self.workspace.filter, &mut objects)
         {
             Ok(count) => {
+                if matches!(self.idle_status, Status::Failed(_)) {
+                    // The volume opened after all.
+                    self.editable = true;
+                    self.idle_status = Status::Ready;
+                    self.status = Status::Ready;
+                }
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
                 self.filter_query()?;
@@ -870,12 +889,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.forget_library();
                 }
                 self.list_loaded = false;
+                let unusable = self.editable && unusable(error);
                 let error = self.failed(Error::Storage(error));
-                if error == FOREIGN {
-                    // The disk holds other data until the next start: offer
-                    // nothing that writes, and keep saying why.
+                if unusable {
+                    // Offer nothing that writes, and keep saying why.
                     self.editable = false;
-                    self.idle_status = Status::Failed(FOREIGN);
+                    self.idle_status = Status::Failed(error);
                     if self.focus == Focus::New {
                         self.focus = Focus::Refresh;
                     }
