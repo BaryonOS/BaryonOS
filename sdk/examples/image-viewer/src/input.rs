@@ -16,6 +16,12 @@ pub fn apply<T: Transport>(
     // ACK borrows the offer. Lost focus, a retired service or an uncertain
     // response must never commit the old zoom, drag or close action.
     let outcome = session.ack(offer).map_err(Error::Session)?;
+    if outcome == AckOutcome::Acknowledged
+        && matches!(offer.event(), Event::Appearance { .. })
+        && nieuw_os_graphics::text::labels::set_language(offer.language())
+    {
+        viewer.language_changed().map_err(Error::Viewer)?;
+    }
     let event = match outcome {
         AckOutcome::Acknowledged => offer.event(),
         AckOutcome::Superseded => Event::Cancel(CancelReason::Resync),

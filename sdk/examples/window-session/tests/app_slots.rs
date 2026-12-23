@@ -507,7 +507,7 @@ fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
                 });
                 let task = selected.next().unwrap();
                 assert!(selected.next().is_none());
-                assert_eq!(task.label, app.label);
+                assert_eq!(task.label, app.label());
                 assert_eq!((task.bounds.x, task.bounds.y), (r.x as u32, r.y as u32));
                 assert_eq!((task.bounds.width, task.bounds.height), (r.width, r.height));
             }
@@ -522,7 +522,7 @@ fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
             assert!(nodes[..count].iter().any(|node| node.id == sem1::DOCK));
             assert!(!nodes[..count]
                 .iter()
-                .any(|node| node.parent == sem1::DOCK && node.label == APP_SLOTS[gone].label));
+                .any(|node| node.parent == sem1::DOCK && node.label == APP_SLOTS[gone].label()));
 
             // The vacant slot can now belong to Settings or a widened live app.
             let point = (r.x as u32 + 24 * s, r.y as u32 + 24 * s);

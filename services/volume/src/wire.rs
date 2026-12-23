@@ -76,8 +76,11 @@ pub const SEARCH: u16 = 24;
 /// read and save (`count` 1) `object` as it is at `revision`
 /// (VOLUME-ENDPOINT-BINDINGS.md 3.4).
 pub const GRANT: u16 = 25;
-/// End the grant of document app `aux`. An app can end only its own.
+/// End the grant of document app `aux`. An app can end only its own. From init
+/// (domain 1) it says that the process has ended, and `aux` can be `FILES`.
 pub const END_GRANT: u16 = 26;
+/// The place of Files in an END_GRANT of init, after the document apps.
+pub const FILES: usize = DOCUMENT_APPS;
 
 /// Whether this peer serves `operation`; every other code is NoSys. Explicit,
 /// because `LAST` depends on the `l2-install` feature and SEARCH lies above it.
@@ -436,7 +439,7 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
                 && length == 0
                 && h.name_length == 0
                 && h.count == 0
-                && h.aux < DOCUMENT_APPS as u64
+                && (h.aux < DOCUMENT_APPS as u64 || domain == 1 && h.aux == FILES as u64)
         }
         COLLECTION_STAT => {
             base && h.revision == 0

@@ -33,6 +33,7 @@ test-document-close = ["document-apps"]
 [dependencies]
 # Fixtures and native windows must use the same Orbital type metrics.
 nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
+install-plan = { path = "../../../crates/install-plan" }
 nieuw-os-sdk-runtime = { path = "../../runtime" }
 nieuw-os-display-client = { path = "../../display-client" }
 nieuw-os-input-client = { path = "../../input-client" }
@@ -51,6 +52,7 @@ volume-core = { path = "../../../services/volume", optional = true }
 zeroize = { version = "=1.9.2", default-features = false }
 
 [dev-dependencies]
+auth-core = { path = "../../../services/auth" }
 nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-probe"] }
 keyring-core = { path = "../../../services/keyring" }
 volume-core = { path = "../../../services/volume" }
@@ -92,6 +94,7 @@ bench = false
 
 [profile.dev]
 panic = "abort"
+opt-level = 1 # Host tests render whole screens; every image is built with --release.
 
 [profile.release]
 panic = "abort"

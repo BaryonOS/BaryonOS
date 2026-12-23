@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "729307b27eb3d51fcf1850e27ae37d11cdc04ef3",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/disk-kernel",
+  "task": "Hand the partitions of one disk from the firmware to the kernel (loader and kernel parts of issue 1623)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product loader takes the ranges of the update store and the data volume from the firmware, and the kernel gives the volume service only the data range, so one disk with partitions can carry both. Doubt about the layout gives no volume and no write to a disk by the loader. A range whose first four sectors are in use is refused, also when it carries a valid volume table. This has run in QEMU on disposable images only. Only the disk at PCI address 00:05.0 works, the volume has no authentication, and there is no installer yet, so no criterion is complete."
+}

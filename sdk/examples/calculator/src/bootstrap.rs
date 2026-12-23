@@ -229,6 +229,12 @@ pub mod presentation {
             polls,
         )
         .map_err(|_| OpenStep::Input)?;
+        // Only the window compositor knows the base colour and the language.
+        let input = if retained {
+            input.with_window_theme()
+        } else {
+            input
+        };
         Ok(Channels {
             input,
             surface,

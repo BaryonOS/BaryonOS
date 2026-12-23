@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "3021c2b39c63f4780db93fe514d55a08ca9da912",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/installer-page",
+  "task": "Installer, screen part: the plan, the choice of the drive, the progress, the stop and the end, as the only page of a start that installs.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged; R01 remains open. The compositor has one extra page that word 744 of its boot page opens. The page asks a service for the drives and for a stop, and sends the consent with the identity of the drive to init, which is to ask the kernel for the right to write. The page itself reads and writes no drive. The consent counts only for a drive that was visible for one second, and no key, press, search, idle lock or shutdown shortcut leaves the page. The screens show only what the service or init reported. Host tests cover the screens, the boot words, the routing and the sender of each message. A run in the virtual machine showed the screens and their use with the keyboard, with messages made up inside a local build that is not part of this change. No kernel sets word 744 yet, no init accepts the consent, no service answers and nothing was installed."
+}

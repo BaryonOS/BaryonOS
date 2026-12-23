@@ -1,11 +1,13 @@
 # Product tasks and privacy checks
 
-The [product task register](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md) contains 299 cases. It separates 26 checks that reuse existing observations, 194 that refine an outcome and 79 additions. The [scope decision](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-PRODUCT-TASKS-20261220.md) explains which release profile applies. These numbers describe the work, not the number of delivered features.
+The [product task register](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md) contains 299 cases from the original comparison and 24 planned additions of 23 December 2026. The comparison separates 26 checks that reuse existing observations, 194 that refine an outcome and 79 additions. The [scope decision](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-PRODUCT-TASKS-20261220.md) explains which release profile applies. These numbers describe the work, not the number of delivered features.
+
+The profile table counts the original comparison. The additions hold 9 Option and 15 Later cases.
 
 | Profile | Cases | Example |
 |---|---:|---|
-| Base | 89 | **034** checks that the real suffix of a double-extension file is visible before opening. Revealing hidden names must not expand access. |
-| Option | 175 | **254** checks a local reading view with headings, captions and keyboard navigation when that feature is offered. |
+| Base | 90 | **034** checks that the real suffix of a double-extension file is visible before opening. Revealing hidden names must not expand access. |
+| Option | 174 | **254** checks a local reading view with headings, captions and keyboard navigation when that feature is offered. |
 | Later | 35 | **359** limits a paired phone used as a touchpad to pointer input. Keyboard, clipboard and file access stay separate. |
 
 ## Look up a product case
@@ -38,6 +40,8 @@ Numbers preserve the original comparison. There are intentional gaps. Follow the
 | [Accessible workflows and device settings](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md#accessible-workflows-and-device-settings) | 11 | `326`–`339` |
 | [Touch, pointer and file selection](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md#touch-pointer-and-file-selection) | 16 | `344`–`367` |
 | [Video, language input and advanced storage](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md#video-language-input-and-advanced-storage) | 11 | `368`–`378` |
+| [Additional desktop and shared outcomes](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md#additional-desktop-and-shared-outcomes) | 10 | `379`–`388` |
+| [Phone and tablet](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md#phone-and-tablet) | 14 | `389`–`402` |
 
 ## A useful failure case
 
