@@ -250,13 +250,14 @@ impl View<'_> {
                 }
                 self.unrestarted(&mut c);
                 c.gap(SPACE_6);
-                c.buttons(&[if self.installer.has(Control::Restart) {
-                    (Control::Restart, true, UI.restart)
+                let restart = (Control::Restart, reason != Reason::Refused, UI.restart);
+                if reason == Reason::Refused {
+                    c.buttons(&[(Control::ToPlan, true, UI.ins_to_plan), restart]);
                 } else if self.installer.has(Control::Shutdown) {
-                    (Control::Shutdown, true, UI.shutdown)
+                    c.buttons(&[(Control::Shutdown, true, UI.shutdown)]);
                 } else {
-                    (Control::ToPlan, true, UI.ins_to_plan)
-                }]);
+                    c.buttons(&[restart]);
+                }
             }
             Screen::Complete => {
                 c.title(UI.ins_complete);

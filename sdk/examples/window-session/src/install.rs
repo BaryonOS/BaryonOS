@@ -436,11 +436,15 @@ impl Installer {
                     each(Control::Stop);
                 }
             }
-            // Only without the right can the person choose again in this start.
+            // Only without the right can the person choose again in this start, unless the
+            // kernel refuses every drive from now on.
             Screen::Stopped {
                 reason: Reason::Refused,
                 ..
-            } => each(Control::ToPlan),
+            } => {
+                each(Control::ToPlan);
+                each(Control::Restart);
+            }
             // The new system must not start with the installation drive in.
             Screen::Complete => each(Control::Shutdown),
             Screen::Stopped { reason, left } if may_start(reason, left) => each(Control::Shutdown),

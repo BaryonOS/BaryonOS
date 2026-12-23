@@ -288,7 +288,7 @@ fn a_right_for_another_disk_or_without_a_list_writes_nothing() {
 }
 
 #[test]
-fn a_stop_that_overtakes_the_right_still_counts_until_a_new_list() {
+fn a_stop_that_overtakes_the_right_still_counts_also_after_a_new_list() {
     let (disk, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);
     screen.inbox.push_back(Message::Stop);
@@ -300,11 +300,15 @@ fn a_stop_that_overtakes_the_right_still_counts_until_a_new_list() {
     );
     assert_eq!(disk.0.borrow().written, 0);
 
-    let (_, mut installer, mut screen) = setup();
+    let (disk, mut installer, mut screen) = setup();
     screen.inbox.push_back(Message::Stop);
     look(&mut installer, &mut screen);
     installer.install(&confirmed(), &mut screen);
-    assert_eq!(screen.last_report, Some(Message::Complete));
+    assert_eq!(
+        screen.last_report,
+        stopped(Failure::Cancelled, Left::Unchanged)
+    );
+    assert_eq!(disk.0.borrow().written, 0);
 }
 
 #[test]

@@ -861,7 +861,7 @@ fn an_installer_that_ended_before_the_work_never_leaves_a_page_without_a_way_out
     // It also ends with the consent under way: init answers both.
     let mut crossed = working();
     crossed.refused();
-    assert_eq!(controls(&crossed), [Control::ToPlan]);
+    assert_eq!(controls(&crossed), [Control::ToPlan, Control::Restart]);
     for mut installer in [Installer::new(), looking, planned(), crossed] {
         // Only init knows it.
         hear(&mut installer, Message::Refused);
@@ -909,7 +909,7 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
     let mut installer = silent();
     installer.refused();
     assert!(texts(&installer).join(" ").contains(UI.ins_unchanged));
-    assert_eq!(controls(&installer), [Control::ToPlan]);
+    assert_eq!(controls(&installer), [Control::ToPlan, Control::Restart]);
 
     // During the work a part may take long. Every report starts the time again.
     let mut installer = working();
