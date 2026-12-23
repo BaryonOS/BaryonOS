@@ -291,6 +291,90 @@ fn idle_lock_tracks_real_motion_and_button_changes_but_ignores_repeats_and_resyn
 }
 
 #[test]
+fn ctrl_alt_delete_locks_from_every_page_before_an_app_or_overlay_sees_it() {
+    use PhysicalKey::{Delete, KeypadDecimal, LeftAlt, LeftControl, RightAlt};
+    let both = KeyboardModifiers {
+        left_control: true,
+        right_alt: true,
+        ..Default::default()
+    };
+    let one = |control| KeyboardModifiers {
+        left_control: control,
+        left_alt: !control,
+        ..Default::default()
+    };
+    let send = |scene: &mut Scene, queues: &mut [Queue], broker: &mut Broker, key| {
+        let event = scene.prepare_input(Event::Key(key));
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let owners = [&mut Some(0), &mut Some(0)];
+        scene
+            .accept_acknowledged_input(1, event, &mut damage, owners, queues, broker)
+            .unwrap()
+    };
+    for page in [
+        Page::Desktop,
+        Page::Search,
+        Page::Settings,
+        Page::Session,
+        Page::Launcher,
+        Page::Users,
+        Page::Auth,
+        Page::Welcome,
+        Page::Password,
+    ] {
+        for key in [Delete, KeypadDecimal] {
+            let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+            let mut queues = [Queue::new(42, 1, 17).unwrap()];
+            let mut broker = Broker::new();
+            if page == Page::Password {
+                scene.shell = nieuw_os_window_session::shell::Shell::new(true);
+            }
+            scene.shell.open(page);
+            let page = scene.shell.page();
+            for modifiers in [Default::default(), one(true), one(false)] {
+                let event = chord(key, modifiers);
+                let forwarded = AckDecision::Forward(Event::Key(event));
+                assert_eq!(send(&mut scene, &mut queues, &mut broker, event), forwarded);
+                assert_eq!(scene.shell.page(), page);
+            }
+            if page == Page::Desktop {
+                // The switcher would otherwise own the keyboard.
+                let tab = alt(PhysicalKey::Tab);
+                let mut damage = Damage::new(1280, 720).unwrap();
+                assert!(scene.switcher_key(tab, &mut damage).unwrap());
+            }
+            let before = queues[0].generation();
+            let event = chord(key, both);
+            assert_eq!(
+                send(&mut scene, &mut queues, &mut broker, event),
+                AckDecision::Locked
+            );
+            assert_eq!(scene.shell.page(), Page::Lock, "{page:?}");
+            assert_eq!(scene.shell.held_secret_bytes(), 0);
+            assert_eq!(queues[0].generation(), before + 1);
+            assert_eq!(broker.notice(), Notice::Cleared);
+            // The rest of the chord acts on nothing, and a second one stays here.
+            scene.input_drained();
+            for held in [key, LeftControl, LeftAlt] {
+                let release = KeyboardEvent {
+                    action: KeyAction::Release,
+                    ..plain(held)
+                };
+                assert_eq!(scene.prepare_input(Event::Key(release)), None);
+            }
+            for pressed in [LeftControl, RightAlt] {
+                send(&mut scene, &mut queues, &mut broker, plain(pressed));
+            }
+            assert_eq!(
+                send(&mut scene, &mut queues, &mut broker, event),
+                AckDecision::Ignored
+            );
+            assert_eq!(scene.shell.page(), Page::Lock);
+        }
+    }
+}
+
+#[test]
 fn idle_lock_checks_the_deadline_even_without_a_dispatchable_offer() {
     // Both refused and superseded ACKs commit no event.
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();

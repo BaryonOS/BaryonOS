@@ -257,6 +257,16 @@ them yet. The controls stand above the place where
 the desktop has its power button: a press at the moment that the screen locks
 must not stop the computer.
 
+**Ctrl+Alt+Delete.** The compositor takes this chord before a page, the window
+switcher or an app sees it, and locks through the same route as the idle lock:
+apps lose their input, copied text is cleared, typed secrets are erased and the
+rest of the held keys count for nothing. After it, the person knows that the next
+page is the lock page of the system and not a picture made by an app. On the lock
+page and the installer it does nothing. This is the first part of the secure
+attention sequence in [Profiles and users](PROFILES-AND-USERS.md): the keys still
+go to the desktop process, not only to the session service, and the page with
+switching, signing out and a task manager does not exist yet.
+
 **The password without a physical keyboard.** The keyboard symbol with the name
 of the layout, under the form, opens the board that Search uses, by pointer or by
 key. A press in the field does not open it: the pointer path does not yet say
