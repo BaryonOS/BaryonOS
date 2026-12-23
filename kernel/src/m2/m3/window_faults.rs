@@ -22,7 +22,6 @@ use core::arch::asm;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 #[cfg(any(
-    feature = "native-window-session-apps",
     feature = "native-window-session-probe",
     feature = "native-smp"
 ))]

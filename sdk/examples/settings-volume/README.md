@@ -161,8 +161,8 @@ TEST only: `build.py --bin settings-service --test-write-fault` (cargo feature
 sent, after BEGIN and APPEND; the adapter then sends ABORT and the service
 replies FAILED, and report word 40 becomes 2. `tools/build.py` builds it only for
 the TEST kernel feature `test-window-session-net-settings-fault`
-(`tools/run_window_session_net.py --case settings-write-fail`); the kernel refuses
-that feature together with `native-window-session-apps`.
+(`tools/run_window_session_net.py --case settings-write-fail`), never for the
+product feature `native-window-session-net`.
 
 ## Sign-in records (SIR1)
 

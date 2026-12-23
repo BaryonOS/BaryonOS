@@ -22,16 +22,22 @@ use bootstrap::{
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
 use nieuw_os_heap_allocator::UserAllocator;
+#[cfg(feature = "test-picture")]
 use nieuw_os_image_codec::{Cancellation, Limits};
-use nieuw_os_image_viewer::{Selection, State, Viewer};
+#[cfg(feature = "test-picture")]
+use nieuw_os_image_viewer::Selection;
+use nieuw_os_image_viewer::{State, Viewer};
 use nieuw_os_input_client::{AckOutcome, Peek};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
 const BACKGROUND: u32 = nieuw_os_graphics::theme::ORBITAAL_DARK.background;
+/// TEST: the picture that tools/run_image_viewer.py compares with the screen.
 /// Same bytes as the runner's host oracle (`alpha.png.rgba`); 128x96 RGBA8.
+#[cfg(feature = "test-picture")]
 const FIXTURE: &[u8] = include_bytes!("../../../../services/image-codec/fixtures/alpha.png");
+#[cfg(feature = "test-picture")]
 const SELECTION: Selection = Selection {
     object: 1,
     revision: 1,
@@ -39,6 +45,7 @@ const SELECTION: Selection = Selection {
     pixel_budget: 256 * 256,
 };
 const ARENA_BYTES: usize = 1 << 20;
+#[cfg(feature = "test-picture")]
 const LIMITS: Limits = Limits {
     input_bytes: 64 * 1024,
     width: 4096,
@@ -158,10 +165,13 @@ pub extern "C" fn viewer_main() -> ! {
         geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
     let mut viewer = Viewer::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
-    let load = viewer.begin(SELECTION).unwrap_or_else(|_| fail(20));
-    viewer
-        .decode(load, SELECTION, FIXTURE, LIMITS, &Cancellation::default())
-        .unwrap_or_else(|_| fail(21));
+    #[cfg(feature = "test-picture")]
+    {
+        let load = viewer.begin(SELECTION).unwrap_or_else(|_| fail(20));
+        viewer
+            .decode(load, SELECTION, FIXTURE, LIMITS, &Cancellation::default())
+            .unwrap_or_else(|_| fail(21));
+    }
     let (mut frame, mut next_tile) = (0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks, mut presented) = (0, 0, 0, 0, 0, 0);
     let mut paused = false;
@@ -272,7 +282,7 @@ pub extern "C" fn viewer_main() -> ! {
         }
         // At most eight tile transactions; ACK only after the real COMMIT reply.
         for _ in 0..8 {
-            if paused || lost || viewer.state() != State::Ready || viewer.semantics().presented {
+            if paused || lost || !viewer.drawable() || viewer.semantics().presented {
                 break;
             }
             if frame != viewer.generation() {

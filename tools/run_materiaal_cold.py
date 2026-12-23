@@ -29,8 +29,7 @@ from soak_check import soak_check
 import volume_disk
 
 
-PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "native-window-session-release",
-                    "native-window-session-apps")
+PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "native-window-session-release")
 PRODUCT_TEXT = b"baryon 2026"
 # SHA-256 of the trusted header at (300, 10), 160 x 22 RGB pixels. English
 # "Text copied" and "Paste offered" on the default 1280 x 720 first boot.
@@ -57,8 +56,7 @@ FIRMWARE_FILES = {
 # SeaBIOS-format bundles such as C6 carry 16 MiB and the desktop-mode loader.
 VGA_DEVICE = {OVMF_ONLY: "VGA,vgamem_mb=4,romfile=", LEGACY_SEABIOS: "VGA,vgamem_mb=16,romfile=VGA.rom"}
 # Bundles built before #1209 slice 1 carry desktop-mode for every product profile.
-PRODUCT_LOADERS = {"native-window-session-net": ("desktop-mode", "desktop-product"),
-                   "native-window-session-apps": ("desktop-mode", "desktop-product")}
+PRODUCT_LOADERS = {"native-window-session-net": ("desktop-mode", "desktop-product")}
 PRODUCT_INPUTS = PRODUCT_BASE + FIRMWARE_FILES[OVMF_ONLY]
 # Compositor report word printed as WINDOW:SETTINGS:SHOWN (window-session settings::REPORT):
 # the SET1 value of the record its shell shows from a service reply, with these flags.
@@ -165,9 +163,12 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
             or not isinstance(qemu.get("minimum_version"), str)
             or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", qemu["minimum_version"]) is None):
         raise ValueError("Product session/QEMU contract differs")
-    if manifest["kernel_feature"] == "native-window-session-apps" and (
-            type(session.get("app_count")) is not int or session["app_count"] != 5
-            or session["initial_processes"] != 12 or session.get("authentication_integrated") is not False
+    # Bundles built before the product had five apps say two apps and nine processes.
+    if manifest["kernel_feature"] == "native-window-session-net" and (
+            type(session.get("app_count")) is not int
+            or (session["app_count"], session["initial_processes"]) not in ((2, 9), (5, 12))):
+        raise ValueError("Product app and process inventory differ")
+    if five_apps(manifest) and (session.get("authentication_integrated") is not False
             or session.get("classification") != "public-workspace-research"):
         raise ValueError("Five-app session manifest differs")
     preview.qemu_machine(qemu.get("machine"))
@@ -177,7 +178,7 @@ def validate_product_bundle(directory: Path, *, expected_source: str, manifest_s
     required = PRODUCT_BASE + FIRMWARE_FILES[bundle_firmware(files)]
     if not set(required) <= files.keys() or not len(required) <= len(files) <= 256:
         raise ValueError("Product manifest lacks a bounded file inventory")
-    if manifest["kernel_feature"] == "native-window-session-apps" and "licenses/image-codec-NOTICE.md" not in files:
+    if five_apps(manifest) and "licenses/image-codec-NOTICE.md" not in files:
         raise ValueError("Photos requires the image-codec notice")
     if {name for name in files if name.startswith("esp/")} != set(PRODUCT_BASE[:2]):
         raise ValueError("Product ESP contains an unreviewed loadable path")
@@ -266,6 +267,11 @@ def product_acks(raw: bytes, *, final: bool = False) -> list[dict]:
     if final and pending:
         raise ValueError("Incomplete final product SAVE:ACK")
     return records
+
+
+def five_apps(manifest: dict) -> bool:
+    """Photos, Sheets and Diagnostics beside Files and Calculator."""
+    return manifest.get("session", {}).get("app_count") == 5
 
 
 def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
@@ -593,7 +599,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 kernel_sha256=kernel_sha256, loader_sha256=loader_sha256)
     try:
         manifest = validate_product_bundle(bundle, **pins)
-        viewer = manifest["kernel_feature"] == "native-window-session-apps"
+        viewer = five_apps(manifest)
         scope = volume_disk.scope_for(manifest["kernel_feature"])
         settings = scope == volume_disk.VOLUME_SECTORS_V4
         report["settings_scope"] = ("Boot 1 disables reduced motion, selects Large, enables keep-visible and "

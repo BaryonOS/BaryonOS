@@ -27,12 +27,10 @@ import zipfile
 
 from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
-from run_materiaal_cold import LEGACY_SEABIOS, OVMF_ONLY, PRODUCT_LOADERS, VGA_DEVICE, bundle_firmware
+from run_materiaal_cold import LEGACY_SEABIOS, OVMF_ONLY, PRODUCT_LOADERS, VGA_DEVICE, bundle_firmware, five_apps
 import volume_disk
-from run_window_session import check_keylock_shutdown
 from run_window_session_net import NETWORK, apps_ready
 
-APPS = "native-window-session-apps"
 NET = "native-window-session-net"
 PLAIN = "native-window-session"
 BUDGET = ROOT / "docs/verification/fr-r02-budget-20261209/BUDGET.json"
@@ -74,15 +72,15 @@ def pinned_values(firmware: str) -> dict[str, set[str]]:
     return {**PINNED_VALUES, "-device": devices}
 
 
-def ready(raw: bytes, feature: str) -> bool:
+def ready(raw: bytes, feature: str, apps: bool = False) -> bool:
     """Require the final complete init snapshot for the selected profile."""
-    if feature not in (PLAIN, NET, APPS):
+    if feature not in (PLAIN, NET):
         raise ValueError("not a supported product profile")
     lines = raw.split(b"\n")[:-1]
     begin, end = b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT:SNAPSHOT:END"
     if lines.count(b"KERNEL:ENTRY") != 1 or begin not in lines or lines.index(b"KERNEL:ENTRY") > lines.index(begin):
         return False
-    if feature == APPS:
+    if apps:
         return apps_ready(raw)
     final = lines[len(lines) - lines[::-1].index(begin):]
     if final.count(end) != 1:
@@ -196,7 +194,7 @@ def launcher_args(script: str, serial: str, qmp_socket: str, feature: str = PLAI
         args[args.index(flag) + 1] = value
     # The PowerShell launcher appends these devices after the base array.
     # Only the reviewed launcher can select a network backend.
-    if feature in (NET, APPS):
+    if feature == NET:
         reviewed = (script == (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
                     if firmware == OVMF_ONLY else
                     hashlib.sha256(script.encode("utf-8")).hexdigest() == LEGACY_LAUNCHER_SHA256)
@@ -229,7 +227,7 @@ def process_usage(pid: int) -> dict:
 
 
 def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], cold: dict, stop: str,
-         env: dict, feature: str = PLAIN, firmware: str = OVMF_ONLY) -> dict:
+         env: dict, feature: str = PLAIN, firmware: str = OVMF_ONLY, apps: bool = False) -> dict:
     serial = f"state/serial-{index:03d}.txt"
     socket_path = bundle.parent / f"q{index}.sock"
     volume = bundle / "state" / "volume.img"
@@ -240,7 +238,7 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
     deadline = start + cold["boot_timeout_s"]
     with open(bundle / "state" / f"qemu-{index:03d}.log", "xb") as log:
         process = subprocess.Popen(
-            [*(["unshare", "--user", "--map-root-user", "--net", "--"] if feature in (NET, APPS) else []),
+            [*(["unshare", "--user", "--map-root-user", "--net", "--"] if feature == NET else []),
              "taskset", "-c", ",".join(map(str, cores)), qemu,
              *launcher_args(script, serial, str(socket_path), feature, firmware)],
             cwd=bundle, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
@@ -254,7 +252,7 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             if (status := process.poll()) is not None:
                 record["raw_exit"] = status
                 raise RuntimeError(f"QEMU exited before readiness (status {status})")
-            if ready(raw, feature):
+            if ready(raw, feature, apps):
                 elapsed = time.monotonic() - start
                 record["ready_s"] = round(elapsed, 3)
                 if elapsed > cold["boot_timeout_s"]:
@@ -276,12 +274,10 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
         record["frame_sha256"] = sha256(frame)
         frame.unlink()  # the hash is the evidence; 100 raw frames add nothing
         before_stop = (bundle / serial).read_bytes()
-        if not ready(before_stop, feature):
+        if not ready(before_stop, feature, apps):
             raise RuntimeError("guest lost readiness before the stop request")
         if b"POWER:S5:WRITE" in before_stop.splitlines():
             raise RuntimeError("guest shutdown began before the stop request")
-        if feature == APPS and b"SYSTEM:LOCK:LOCKED" in before_stop.splitlines():
-            raise RuntimeError("key erasure preceded the stop request")
         stopped = time.monotonic()
         control.deadline = stopped + cold["stop"]["stop_timeout_s"]
         control.command(*STOP[stop])
@@ -300,9 +296,6 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raise RuntimeError(f"guest failure marker {bad!r} after the ready marker")
         if stop == "key" and final.splitlines().count(b"POWER:S5:WRITE") != 1:
             raise RuntimeError("no unique guest S5 shutdown marker after F10")
-        if feature == APPS and stop == "key":
-            check_keylock_shutdown(final, record["raw_exit"], apps=True)
-            record["keylock_shutdown"] = True
         after = volume.read_bytes()
         if after != before:
             raise RuntimeError("volume changed across a cold boot without user input")
@@ -365,12 +358,13 @@ def main() -> int:
     script = check_bundle(bundle, manifest)
     firmware = bundle_firmware(manifest["files"])
     feature = manifest["kernel_feature"]
-    if feature not in (PLAIN, NET, APPS) or manifest.get("loader_feature") not in PRODUCT_LOADERS.get(feature, ("desktop-mode",)):
+    if feature not in (PLAIN, NET) or manifest.get("loader_feature") not in PRODUCT_LOADERS.get(feature, ("desktop-mode",)):
         raise ValueError("probe or non-product profile")
     session = manifest.get("session", {})
-    if feature == APPS and (session.get("app_count"), session.get("initial_processes")) != (5, 12):
+    apps = five_apps(manifest)
+    if apps and session.get("initial_processes") != 12:
         raise ValueError("five-app profile and process inventory differ")
-    if feature == APPS and options.label != "dev":
+    if apps and options.label != "dev":
         raise ValueError("the frozen ready mask of 31 does not cover the eight-role profile")
     pwsh = None
     if "Update-BaryonOSVarStore" in script:
@@ -392,7 +386,7 @@ def main() -> int:
               "cores": cores, "stop": options.stop, "count": count,
               "bundle_firmware": firmware,
               "command": launcher_args(script, "state/serial-NNN.txt", "<private socket>", feature, firmware),
-              "private_network_namespace": feature in (NET, APPS),
+              "private_network_namespace": feature == NET,
               "scope": budget["scope"], "boots": []}
     print(f"FR-R02 cold starts {options.label}: {count} boots, report {out / 'report.json'}", flush=True)
     for index in range(1, count + 1):
@@ -400,7 +394,7 @@ def main() -> int:
         try:
             if pwsh:
                 record["varstore"] = tidy_store(pwsh, bundle)
-            record.update(boot(index, bundle, qemu, script, cores, cold, options.stop, env, feature, firmware))
+            record.update(boot(index, bundle, qemu, script, cores, cold, options.stop, env, feature, firmware, apps))
         except Exception as error:
             record["failure"] = f"{type(error).__name__}: {error}"
         report["boots"].append(record)

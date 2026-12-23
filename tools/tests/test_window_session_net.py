@@ -29,7 +29,10 @@ TPM_ABSENT = TPM_CHECKS + b"TPMCRB:ABSENT\n"
 # Every product fixture boots without a TPM unless a test attaches one.
 DESKTOP_MODE = (b"WINDOW:DISPLAY:WIDTH:00000000000000001280\nWINDOW:DISPLAY:HEIGHT:00000000000000000720\n"
                 b"WINDOW:SCALE:00000000000000000001\n")
-MANIFESTS = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + TPM_ABSENT
+STARTED = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + TPM_ABSENT
+# The product starts Photos, Sheets and Diagnostics too: eight ready roles.
+ROLES = b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\nWINDOW:INIT:SNAPSHOT:END\n"
+MANIFESTS = STARTED + ROLES
 STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 SERVED = (b"WINDOW:SETTINGS:SERVING:%020d\nWINDOW:SETTINGS:SERVED:%020d\n"
           b"WINDOW:SETTINGS:DROPPED:%020d\n" % (1, 1, 0))
@@ -45,19 +48,19 @@ class Verdict(unittest.TestCase):
         for case in ("default", "product-link", "no-nic"):
             with self.subTest(case=case):
                 self.assertEqual(runner.evaluate_product(
-                    case, b"KEYRING:FAIL:UNLOCK\n", feature="native-window-session-apps"),
+                    case, b"KEYRING:FAIL:UNLOCK\n", feature="native-window-session-net"),
                     (False, "KEYRING:FAIL:UNLOCK"))
 
     def test_network_snapshot_must_follow_current_boot(self):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
                     b"WINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
-        startup = MANIFESTS + record()
+        startup = STARTED + record()
         for transcript in (snapshot + startup, startup + snapshot + b"BOOT:EBS_OK\n",
-                           startup + snapshot + MANIFESTS, startup + snapshot + MANIFESTS + snapshot):
+                           startup + snapshot + STARTED, startup + snapshot + STARTED + snapshot):
             with self.subTest(transcript=transcript):
                 self.assertFalse(runner.evaluate_product(
-                    "default", transcript, feature="native-window-session-apps")[0])
+                    "default", transcript, feature="native-window-session-net")[0])
 
     def test_default_requires_a_served_settings_request(self):
         base = MANIFESTS + record()
@@ -68,7 +71,7 @@ class Verdict(unittest.TestCase):
         self.assertEqual(runner.evaluate_product("default", base + SERVED), (True, None))
 
     def test_product_requires_exactly_the_desktop_display_mode(self):
-        tail = b"WINDOW:SCALE:00000000000000000001\nNET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + record() + SERVED
+        tail = b"WINDOW:SCALE:00000000000000000001\nNET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + ROLES + record() + SERVED
         for modes in (b"", b"WINDOW:DISPLAY:WIDTH:00000000000000000800\nWINDOW:DISPLAY:HEIGHT:00000000000000000600\n", b"WINDOW:DISPLAY:WIDTH:00000000000000001920\nWINDOW:DISPLAY:HEIGHT:00000000000000001080\n",
                       DESKTOP_MODE * 2, b"WINDOW:DISPLAY:WIDTH:00000000000000001280\n",
                       DESKTOP_MODE + b"WINDOW:DISPLAY:HEIGHT:00000000000000000720\n"):
@@ -81,7 +84,7 @@ class Verdict(unittest.TestCase):
 
     def test_display_memory_pins_the_one_mode_and_never_the_scale(self):
         # #1209 slice 1: each VGA memory size admits exactly its own mode, always at scale 1.
-        tail = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + record() + SERVED
+        tail = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + TPM_ABSENT + ROLES + record() + SERVED
         lines = {mode: b"WINDOW:DISPLAY:WIDTH:%020d\nWINDOW:DISPLAY:HEIGHT:%020d\n" % mode
                  for mode in runner.DISPLAY_MEMORY.values()}
         one, two = b"WINDOW:SCALE:%020d\n" % 1, b"WINDOW:SCALE:%020d\n" % 2
@@ -108,7 +111,7 @@ class Verdict(unittest.TestCase):
         snapshot = (b"WINDOW:INIT:SNAPSHOT:BEGIN\r"
                     b"WINDOW:INITMASK:00000000000000000255\r"
                     b"WINDOW:INIT:SNAPSHOT:END\r\n")
-        transcript = MANIFESTS + record() + snapshot
+        transcript = STARTED + record() + snapshot
         self.assertTrue(runner.apps_ready(transcript))
         self.assertFalse(runner.apps_ready(transcript[:-1]))
 
@@ -118,28 +121,28 @@ class Verdict(unittest.TestCase):
             b"WINDOW:INITMASK:00000000000000000255\n"
             b"WINDOW:INIT:SNAPSHOT:END\n"
         )
-        transcript = MANIFESTS + record() + SERVED + snapshot
+        transcript = STARTED + record() + SERVED + snapshot
         self.assertEqual(runner.evaluate_product(
-            "default", MANIFESTS + record() + snapshot, feature="native-window-session-apps"),
+            "default", STARTED + record() + snapshot, feature="native-window-session-net"),
             (False, "settings service never served the compositor"))
         for newline in (b"\r\n", b"\r"):
             with self.subTest(newline=newline):
                 wire = transcript.replace(b"\n", newline)
                 self.assertEqual(runner.evaluate_product(
-                    "default", wire, feature="native-window-session-apps"), (True, None))
+                    "default", wire, feature="native-window-session-net"), (True, None))
                 self.assertFalse(runner.evaluate_product(
-                    "default", wire[:-len(newline)], feature="native-window-session-apps")[0])
+                    "default", wire[:-len(newline)], feature="native-window-session-net")[0])
         incomplete = transcript.replace(b"\n", b"\r\n")[:-1]
         self.assertFalse(runner.apps_ready(incomplete))
         for case in ("default", "product-link", "no-nic"):
             with self.subTest(case=case):
                 passed, reason = runner.evaluate_product(
-                    case, incomplete, feature="native-window-session-apps")
+                    case, incomplete, feature="native-window-session-net")
                 self.assertFalse(passed)
                 self.assertIn("snapshot", reason)
         self.assertTrue(
             runner.evaluate_product(
-                "default", transcript, feature="native-window-session-apps"
+                "default", transcript, feature="native-window-session-net"
             )[0]
         )
         for suffix in (
@@ -164,8 +167,8 @@ class Verdict(unittest.TestCase):
             self.assertFalse(
                 runner.evaluate_product(
                     "default",
-                    MANIFESTS + record() + suffix,
-                    feature="native-window-session-apps",
+                    STARTED + record() + suffix,
+                    feature="native-window-session-net",
                 )[0]
             )
 
@@ -228,7 +231,7 @@ class Verdict(unittest.TestCase):
 
     def test_only_the_net_apps_and_release_profiles_are_accepted(self):
         good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
-        for feature in ("native-window-session-net", "native-window-session-apps", "native-window-session-release"):
+        for feature in ("native-window-session-net", "native-window-session-release"):
             self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), [])
         for feature in ("native-window-session", "native-window-session-release-x", None):
             self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s"), ["kernel_feature"])
@@ -374,22 +377,22 @@ class ProductCases(unittest.TestCase):
         def shown(apps: int, incidents: int, *slots: int) -> bytes:
             return (b"".join(b"WINDOW:FAULT_SLOT:%020d\n" % slot for slot in slots) + b"WINDOW:RESTART_GENERATION:%020d\nWINDOW:RECOVERIES:%020d\nWINDOW:REBIND_ACKS:%020d\n"
                     % (2, 1, apps) + stored(incidents))
-        display = shown(3, 2, 4, 8)
+        display = shown(31, 2, 4, 8)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
         loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
         hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
-        alone = start + shown(1, 1, 4)
+        alone = start + shown(29, 1, 4)
         for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
                                  ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display), ("display-app-hang", alone),
-                                 ("start-app-hang", start + shown(2, 1, 4)),
-                                 ("source-fault", start + shown(3, 1, 5)),
-                                 ("source-exit", start + shown(3, 1, 5).replace(b"FAULT", b"EXIT")),
-                                 ("policy-fault", start + shown(3, 1, 6)),
-                                 ("policy-exit", start + shown(3, 1, 6).replace(b"FAULT", b"EXIT")),
-                                 ("source-and-policy", start + shown(3, 1, 6, 5))):
-            self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
+                                 ("start-app-hang", start + shown(30, 1, 4)),
+                                 ("source-fault", start + shown(31, 1, 5)),
+                                 ("source-exit", start + shown(31, 1, 5).replace(b"FAULT", b"EXIT")),
+                                 ("policy-fault", start + shown(31, 1, 6)),
+                                 ("policy-exit", start + shown(31, 1, 6).replace(b"FAULT", b"EXIT")),
+                                 ("source-and-policy", start + shown(31, 1, 6, 5))):
+            self.assertEqual(runner.evaluate_product(case, transcript, feature=runner.CASES[case][0]), (True, None), case)
         for case, transcript in (
                 ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
@@ -400,12 +403,12 @@ class ProductCases(unittest.TestCase):
                 ("service-hang", hang.replace(b"RECOVERY:T0:%020d\n" % 3, b"")),
                 ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
-                ("display-app-hang", start + shown(0, 1, 4)), ("source-fault", start + shown(3, 1, 4)),
-                ("source-fault", start + shown(3, 1, 4, 5)), ("source-and-policy", start + shown(3, 1, 5)), ("start-app-hang", alone),
+                ("display-app-hang", start + shown(0, 1, 4)), ("source-fault", start + shown(31, 1, 4)),
+                ("source-fault", start + shown(31, 1, 4, 5)), ("source-and-policy", start + shown(31, 1, 5)), ("start-app-hang", alone),
                 ("source-fault", alone), ("policy-exit", start + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
-            self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
+            self.assertFalse(runner.evaluate_product(case, transcript, feature=runner.CASES[case][0])[0], (case, transcript[-200:]))
 
     def test_the_incident_log_reader_refuses_damage(self):
         entry = bytearray(incident_log.ENTRY)
@@ -461,7 +464,7 @@ class ProductCases(unittest.TestCase):
         family = b"TPMCRB:FAMILY:%020d\n" % 0x322E3000
         ready = TPM_CHECKS + family + b"TPMCRB:READY\n"
         unusable = TPM_CHECKS + b"TPMCRB:EFFECT:00000000000000000001\nTPMCRB:UNAVAILABLE:FAULT\n"
-        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + b"%s" + SERVED + NO_NIC
+        boot = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" + DESKTOP_MODE + b"%s" + ROLES + SERVED + NO_NIC
 
         def verdict(tpm, option):
             return runner.evaluate_product("no-nic", boot % tpm, tpm_option=option)[0]
@@ -501,7 +504,6 @@ class ProductCases(unittest.TestCase):
 
     def test_product_cases_accept_only_product_features(self):
         good = {"loader_feature": runner.LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
-        self.assertIn("native-window-session-apps", runner.FEATURES)
         for case in ("product-link", "no-nic"):
             for feature in runner.FEATURES:
                 self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case), [])
@@ -509,10 +511,10 @@ class ProductCases(unittest.TestCase):
                 self.assertEqual(runner.mismatches({**good, "kernel_feature": feature}, "s", case),
                                  ["kernel_feature"])
 
-    def test_native_window_session_apps_rejected_for_resolve_and_link(self):
+    def test_the_product_is_rejected_for_resolve_and_link(self):
         good = {"loader_feature": runner.TEST_LOADER, "source_sha256": "s", "source_fingerprint_version": 3}
         for case in ("resolve", "link"):
-            self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-apps"}, "s", case),
+            self.assertEqual(runner.mismatches({**good, "kernel_feature": "native-window-session-net"}, "s", case),
                              ["kernel_feature"])
 
     def test_handshake_toggles_only_on_status_records(self):
@@ -829,7 +831,7 @@ class SmokeLifecycle(unittest.TestCase):
             return report
 
     def test_identical_snapshots_reuse_only_the_live_verdict(self):
-        apps = "native-window-session-apps"
+        apps = "native-window-session-net"
         complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
         with mock.patch.object(runner, "apps_ready", wraps=runner.apps_ready) as check:
@@ -844,7 +846,7 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertFalse(report["passed"])
 
     def test_apps_must_be_ready_before_settle_and_still_ready_at_shutdown(self):
-        apps = "native-window-session-apps"
+        apps = "native-window-session-net"
         complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
         partial = complete.replace(b"255", b"031")
@@ -857,7 +859,7 @@ class SmokeLifecycle(unittest.TestCase):
         self.assertFalse(lost["passed"])
 
     def test_late_app_crash_after_complete_settle_is_rejected(self):
-        apps = "native-window-session-apps"
+        apps = "native-window-session-net"
         complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
         for suffix in (b"WINDOW:EXIT_SLOT:00000000000000000010\n",
@@ -868,7 +870,7 @@ class SmokeLifecycle(unittest.TestCase):
             self.assertFalse(report["passed"])
 
     def test_restored_app_readiness_requires_a_fresh_settle_interval(self):
-        apps = "native-window-session-apps"
+        apps = "native-window-session-net"
         complete = (b"WINDOW:INIT:SNAPSHOT:BEGIN\nWINDOW:INITMASK:00000000000000000255\n"
                     b"WINDOW:INIT:SNAPSHOT:END\n")
         changes = ((0.5, complete.replace(b"255", b"031")), (5.0, complete))
