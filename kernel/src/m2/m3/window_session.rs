@@ -11,10 +11,7 @@ use capability_core::{
 use system_journal::ServiceIdentity;
 #[cfg(all(
     feature = "native-window-session-net",
-    not(any(
-        feature = "test-window-session-net-resolve",
-        feature = "test-window-session-projects"
-    ))
+    not(feature = "test-window-session-net-resolve")
 ))]
 #[path = "window_documents.rs"]
 mod documents;
@@ -781,10 +778,7 @@ pub(super) fn manifest(s: &mut State) {
         settings::manifest(s);
         #[cfg(all(
             feature = "native-window-session-net",
-            not(any(
-                feature = "test-window-session-net-resolve",
-                feature = "test-window-session-projects"
-            ))
+            not(feature = "test-window-session-net-resolve")
         ))]
         documents::manifest(s);
     }
@@ -1606,10 +1600,7 @@ pub(super) fn poll(s: &mut State) {
     settings::poll(s);
     #[cfg(all(
         feature = "native-window-session-net",
-        not(any(
-            feature = "test-window-session-net-resolve",
-            feature = "test-window-session-projects"
-        ))
+        not(feature = "test-window-session-net-resolve")
     ))]
     if !installer::installing() {
         documents::poll(s);
