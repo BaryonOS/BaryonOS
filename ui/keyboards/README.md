@@ -6,10 +6,11 @@ No program reads them yet.
 
 | Field | Meaning |
 |---|---|
+| `format`, `locale` | Version of this format (1) and the language code |
 | `name` | The language in its own words, with the layout where it has a name of its own |
 | `source` | The national standard, where the source names one, and the layout consulted |
 | `rows` | The three letter rows in their usual order, in lower case |
-| `hold` | The letters behind a held key: first those of the language, most used first, then other letters used in the European Union |
+| `hold` | The letters behind a held key: first those of the language, most used first, then letters of names and of other languages in the European Union |
 | `upper` | Capitals that differ from the default Unicode mapping |
 | `quotes` | Four quotation marks: the outer pair, then the inner pair |
 | `currency`, `decimal` | The first currency sign and the decimal sign |
@@ -19,7 +20,8 @@ No program reads them yet.
 | `also_used` | Other layouts in common use in the language |
 
 Every letter used in the interface texts of a language is on a key or behind a held key. A letter with an
-accent that has its own key is also behind the held key of its base letter.
+accent that has its own key is also behind the held key of its base letter, except
+й, which is a letter of its own.
 `tools/tests/test_keyboards.py` checks this, and that the letter sets in
 `ui/graphics/assets` can draw every character.
 
@@ -31,6 +33,6 @@ texts of this repository and of Autoference, which is a small sample.
 The places of the letters are facts read from xkeyboard-config 2.46; no file of
 that project is included. Dutch, French and Spanish quotation marks follow national
 custom. The other quotation marks, the letters of each language and the decimal
-signs come from the Unicode CLDR data in ICU 78, copyright 1991-2022
-Unicode, Inc., under the Unicode License
+signs come from the Unicode CLDR data in ICU 78, copyright 2016-2025
+Unicode, Inc., under the Unicode License v3
 (<https://www.unicode.org/license.txt>).

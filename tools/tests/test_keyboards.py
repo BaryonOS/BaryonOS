@@ -1,4 +1,5 @@
 import json
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -39,11 +40,21 @@ class KeyboardTests(unittest.TestCase):
                     self.assertLessEqual(len(held), 12)
                     self.assertEqual(len(held), len(set(held)))
 
+    def test_a_letter_with_an_accent_is_also_behind_its_base_letter(self):
+        for name, board in KEYBOARDS.items():
+            keys = set("".join(board["rows"])) - {"й"}
+            for key in keys:
+                base = unicodedata.normalize("NFD", key)[0]
+                if base != key and base in keys:
+                    with self.subTest(name, key=key):
+                        self.assertIn(key, board["hold"].get(base, ""))
+
     def test_every_character_can_be_drawn(self):
         for name, board in KEYBOARDS.items():
             letters = "".join(board["rows"]) + "".join(board["hold"].values())
             shown = letters + "".join(board["upper"].get(c, c.upper()) for c in letters)
             shown += board["name"] + board["quotes"] + board["currency"] + board["decimal"]
+            shown += board.get("number_keys", "") + board.get("other_keys", "")
             script = {"bg": "cyrillic", "el": "greek"}.get(name, "latin")
             with self.subTest(name):
                 self.assertEqual(text.missing_glyphs(shown, text.letters(script)), "")
