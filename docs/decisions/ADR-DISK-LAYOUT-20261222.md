@@ -1,6 +1,6 @@
 # ADR-DISK-LAYOUT-20261222 — One disk with three partitions, found by the firmware
 
-**Status:** Accepted by Builder on 22 December 2026 for virtual machines. The loader part is built and tested on the host; the kernel part and the installer follow (issue 1623).
+**Status:** Accepted by Builder on 22 December 2026 for virtual machines. The loader and the kernel parts are built and have run in QEMU on disposable images; the installer follows (issue 1623).
 
 **Decision:** An installed system uses one disk with a GUID partition table and three partitions: the EFI system partition, the update store and the data volume. The firmware reads the table. The loader takes the two ranges from the firmware and hands them to the kernel, which grants its services sectors inside those ranges only.
 
@@ -21,15 +21,16 @@ The contents of the store and of the volume do not change; their first sector is
 ## Rules
 
 1. **Nobody but the firmware parses the table.** The loader finds the store by its content, as before, and takes the range from the partition that the firmware offers for it. The data partition is the only one of its type on the same disk, and the loader itself was read from that disk.
-2. **Three answers.** The record in the BootInfo page (offset 480, 56 bytes) says that the store is on a separate drive, or gives both ranges with the size of the disk and its place on the PCI bus, or says that the layout is rejected. A store that lies outside every partition of a partitioned disk is rejected too. Doubt is always a rejection. An absent record means separate drives, because older loaders and test loaders leave the bytes zero.
-3. **Rejected means no volume.** The system may start, but no sector is granted, written or formatted.
-4. **The kernel checks again.** Ranges that overlap, reach one of the two copies of the partition table, are too short, or belong to another device or a disk of another size than the one it drives are rejected.
-5. **Formatting needs the installation.** A blank data partition is formatted at the first save. The confirmed installation, which wrote the partition with this type, is the request for it. A disk without such a partition is never formatted by the release image.
-6. **A false table gains nothing.** The store is verified by signature and the volume by its own keys. A changed table can make the system refuse, not run other code or read other data.
+2. **Three answers.** The record in the BootInfo page (offset 480, 56 bytes) says that the store is on a separate drive, or gives both ranges with the size of the disk and its place on the PCI bus, or says that the layout is rejected. The answer "separate drive" makes the kernel use absolute sectors of the disk at PCI address 00:05.0. The loader therefore gives it only when the store lies outside every partition and the firmware shows no partition on the disk of the store or on the disk at 00:05.0. Doubt is always a rejection. An absent record means separate drives, because older loaders and test loaders leave the bytes zero.
+3. **Rejected means no volume and no write to a disk.** The kernel grants no sector, so nothing is read, written or formatted. The loader does not install or erase a recovery image either. The selected release or recovery image still starts when its signature and version are accepted, and the version floor in the firmware and the TPM can still change.
+4. **The kernel checks again.** Ranges that overlap, reach one of the two copies of the partition table, are too short, or belong to another device or a disk of another size than the one it drives are rejected. After a reset of the device, the kernel uses it again only with the same size and features.
+5. **What is formatted.** At the first save, the volume service formats a range in which its first four sectors and every sector that it uses are zero. On an installed disk that range is the data partition; the confirmed installation, which wrote the partition with this type, is the request for it. With separate drives it is the whole disk at 00:05.0, and there is no such request: a blank disk at that address is formatted.
+6. **A false table runs no other code.** The store is verified by signature. The volume has no keys and no authentication yet, so a changed table can show another or an older volume, and whoever can write to the disk can read and change the documents.
+7. **A volume with a used head is refused.** The first four sectors of the range hold no data of a volume. When one of them is not zero or cannot be read, the volume service refuses the range, also when it finds a valid copy of its own table, because a partition table may have come later. Every request then gets the answer that the disk holds other data; the file list shows this and is never empty. A disk that gives no answer at all is a failed volume, not a refused one. Nothing is written, and there is no function yet that makes such a volume usable again.
 
 ## Limits
 
-- One virtual disk that is itself a PCI function on the first bus, with 512-byte sectors only. Drivers for real disks, sectors of 4,096 bytes and firmware without partition information are open.
+- Only the disk at PCI address 00:05.0 works, because the kernel drives no other one. It must be a virtual disk that is itself a PCI function on the first bus, with 512-byte sectors. Drivers for real disks, sectors of 4,096 bytes and firmware without partition information are open.
 - With two installed disks in one computer, the loader takes the first store that the firmware offers. When that is not the disk it was read from, the layout is rejected.
 - No second operating system on the disk and no change of size of a partition.
 - How an interrupted installation is recognised and continued is not decided. The installer writes the table last, so an interrupted disk has none.

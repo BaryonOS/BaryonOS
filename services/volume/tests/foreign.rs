@@ -1,11 +1,14 @@
-//! #1209: a device whose sectors 0 to 2 show a partition table or file system
-//! is never formatted. The refusal holds for every mutating request on an
-//! unmarked scope, with no write or flush; a blank device still formats, and
-//! a device that already carries the format marker still mounts and saves.
+//! #1209 and #1623: a device whose sectors 0 to 3 are not blank is neither
+//! formatted nor mounted, also when its scope carries the format marker. The
+//! refusal holds for every request, with no write or flush; a blank device
+//! still formats.
 mod common;
 
 use common::{fill, Local, SimDisk};
-use volume_core::{client::Client, service::Service, table::Table, Status};
+use volume_core::{
+    client::Client, service::Service, table::Table, wire::ListEntry, Status, PER_DOMAIN, SECTOR,
+    TABLE_SECTORS,
+};
 
 const EPOCH: u64 = 7;
 
@@ -26,7 +29,7 @@ fn save(service: &mut Service, disk: &mut SimDisk, expected: u64) -> Result<(), 
 fn mounted(refused: bool, disk: &mut SimDisk) -> Service {
     let mut service = Service::new(EPOCH, Table::EMPTY, false);
     if refused {
-        service.refuse_format();
+        service.refuse();
     }
     service.mount(disk).unwrap();
     service
@@ -36,7 +39,7 @@ fn mounted(refused: bool, disk: &mut SimDisk) -> Service {
 fn a_foreign_unmarked_device_is_never_written_and_a_blank_one_still_formats() {
     let mut disk = SimDisk::new();
     let mut service = mounted(true, &mut disk);
-    assert!(service.format_refused());
+    assert!(service.refused());
     assert_eq!(save(&mut service, &mut disk, 0), Err(Status::Foreign));
     assert_eq!(
         disk.mutating_ops, 0,
@@ -47,18 +50,63 @@ fn a_foreign_unmarked_device_is_never_written_and_a_blank_one_still_formats() {
     // Control: the same blank device without a foreign signature formats.
     let mut blank = SimDisk::new();
     let mut service = mounted(false, &mut blank);
-    assert!(!service.format_refused());
+    assert!(!service.refused());
     assert_eq!(save(&mut service, &mut blank, 0), Ok(()));
     assert!(blank.mutating_ops > 0);
-
-    // Control: a marked volume is ours; a foreign signature does not block it.
-    let mut ours = SimDisk::from_image(blank.settled());
-    let mut service = mounted(true, &mut ours);
-    assert!(!service.format_refused());
-    assert_eq!(save(&mut service, &mut ours, 1), Ok(()));
 }
 
-/// Every other mutating path is refused with `Foreign`, not `Access`, so the
+/// A partition tool ran on the disk of a volume with a document: it wrote the
+/// head, and in the second case also zeros over the first copy of our table.
+/// The other copy is valid, but the next commit could reach a partition entry.
+#[test]
+fn a_volume_under_a_later_partition_table_is_refused_and_never_empty() {
+    let mut disk = SimDisk::new();
+    let mut service = mounted(false, &mut disk);
+    assert_eq!(save(&mut service, &mut disk, 0), Ok(()));
+    let whole = disk.settled();
+    let mut second_copy = whole.clone();
+    second_copy[..TABLE_SECTORS as usize].fill([0; SECTOR]);
+    for image in [whole, second_copy] {
+        // Control: without the head the document is there.
+        let mut disk = SimDisk::from_image(image.clone());
+        assert_eq!(list(&mut mounted(false, &mut disk), &mut disk), Ok(1));
+
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut service = mounted(true, &mut disk);
+        assert!(service.refused());
+        assert_eq!(list(&mut service, &mut disk), Err(Status::Foreign));
+        assert_eq!(save(&mut service, &mut disk, 1), Err(Status::Foreign));
+        assert_eq!(disk.mutating_ops, 0);
+        assert_eq!(disk.settled(), image);
+    }
+}
+
+/// Without a disk the head cannot be read either. That is a failed volume: a
+/// refusal would tell the user that the disk holds other data, and would count
+/// as a working volume in the trial of an update.
+#[test]
+fn a_disk_that_does_not_answer_is_an_error_and_not_a_refusal() {
+    let mut disk = SimDisk::new();
+    disk.fail_reads_from = Some(0);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    service.refuse();
+    assert_eq!(service.mount(&mut disk), Err(Status::Io));
+    assert_eq!(disk.mutating_ops, 0);
+}
+
+fn list(service: &mut Service, disk: &mut SimDisk) -> Result<usize, Status> {
+    let transport = Local {
+        service,
+        disk,
+        domain: 0,
+    };
+    let mut out = [ListEntry::EMPTY; PER_DOMAIN];
+    Client::new(transport, EPOCH, 300)
+        .list(0, &mut out)
+        .map(|(count, _)| count)
+}
+
+/// Every other path is refused with `Foreign`, not `Access`, so the
 /// user sees the real reason. SHUTDOWN is refused too (init ignores its
 /// result), so it issues no barrier.
 #[test]
@@ -80,6 +128,7 @@ fn rename_delete_and_shutdown_leave_a_foreign_device_untouched() {
         Some(Status::Foreign)
     );
     assert_eq!(client.shutdown(0), Err(Status::Foreign));
+    assert_eq!(client.stat(0).err().map(|e| e.0), Some(Status::Foreign));
     assert_eq!(disk.mutating_ops, 0);
     assert_eq!(disk.settled(), SimDisk::new().durable);
 }

@@ -5,8 +5,12 @@
 //! offers for each partition: Block I/O, the Hard Drive node that ends the
 //! device path, and the EFI Partition Information Protocol (UEFI, chapters
 //! "Protocols - Device Path Protocol" and "Protocols - Media Access").
-use super::{aligned, check, serial, Failure, Firmware, Result};
-use boot_protocol::disk::{pci_slot, Disk, Range, MIN_STORE_SECTORS};
+use super::{
+    aligned, check, serial,
+    signed::{connect_all, media},
+    Failure, Firmware, Result,
+};
+use boot_protocol::disk::{pci_slot, Disk, Range, KERNEL_SLOT, MIN_STORE_SECTORS};
 use core::{mem::size_of, ptr, slice};
 use r_efi::{
     efi,
@@ -40,10 +44,17 @@ const MAX_PATH: usize = 1024;
 /// The record for the kernel. `store` is the handle that the store was found
 /// on, `boot` the one that this loader was read from.
 pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle) -> Disk {
-    // SAFETY: Live boot services at application level. The higher level keeps the
-    // events away that connect or remove a device while its data is read.
+    // A store outside a partition also needs an answer about the kernel's disk,
+    // which a firmware that starts quickly may not have connected.
+    let connected = match path(fw, store).and_then(hard_drive) {
+        Some(_) => Ok(()),
+        None => connect_all(fw),
+    };
+    // SAFETY: Live boot services at application level. Events at TPL_CALLBACK, where
+    // firmware usually handles a device that comes or goes, wait until the data is
+    // read. Events at TPL_NOTIFY and above still run.
     let level = unsafe { (fw.services().raise_tpl)(efi::TPL_CALLBACK) };
-    let disk = ranges(fw, store, boot);
+    let disk = connected.and_then(|()| ranges(fw, store, boot));
     // SAFETY: Restores the level that the call above returned.
     unsafe { (fw.services().restore_tpl)(level) };
     disk.unwrap_or_else(|reason| {
@@ -95,8 +106,13 @@ fn scan(
     let Some((disk, node)) = hard_drive(whole) else {
         return if media(fw, store)?.logical_partition {
             Err(b"DEVICE_PATH")
-        } else if partitions(fw, handles, whole.0).next().is_some() {
-            // An old store on a disk that has a partition table since.
+        } else if handles.iter().any(|&handle| {
+            path(fw, handle)
+                .and_then(hard_drive)
+                .is_some_and(|(disk, _)| disk == whole.0 || pci_slot(disk) == Some(KERNEL_SLOT))
+        }) {
+            // An old store on a disk that has a partition table since, or a kernel's disk
+            // whose absolute sectors belong to its partitions.
             Err(b"PARTITIONED")
         } else {
             Ok(Disk::Unavailable)
@@ -165,8 +181,8 @@ fn path(fw: &Firmware, handle: efi::Handle) -> Option<(&[u8], usize)> {
         let node = unsafe { start.add(at).cast::<device_path::Protocol>().read() };
         let length = usize::from(u16::from_le_bytes(node.length));
         if node.r#type == device_path::TYPE_END {
-            // SAFETY: The nodes before the end are `at` contiguous bytes of the live path, which
-            // stays while `find` keeps the events of drivers away.
+            // SAFETY: The nodes before the end are `at` contiguous bytes of the live path. The
+            // firmware frees it only with its device, and this loader removes none.
             let nodes = unsafe { slice::from_raw_parts(start, at) };
             return (node.sub_type == device_path::End::SUBTYPE_ENTIRE).then_some((nodes, last));
         }
@@ -241,15 +257,4 @@ fn sectors(fw: &Firmware, handle: efi::Handle, partition: bool) -> Result<u64> {
         return Err(b"MEDIA");
     }
     media.last_block.checked_add(1).ok_or(b"MEDIA")
-}
-
-fn media(fw: &Firmware, handle: efi::Handle) -> Result<block_io::Media> {
-    let protocol = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)?;
-    // SAFETY: GUID-bound protocol instance; media pointer validated before the read.
-    let media = unsafe { (*protocol).media };
-    if !aligned(media) {
-        return Err(b"MEDIA");
-    }
-    // SAFETY: Non-null aligned media description owned by the live driver.
-    Ok(unsafe { *media })
 }
