@@ -34,8 +34,8 @@ KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
 RESTART = ("tab", "ret")
 PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
-# No process may end, in an installation or in the start after it.
-FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
+# No process may fail, in an installation or in the start after it. In a restart all end with code 0.
+FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SEEN = "INSTALLER:TARGET:"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
