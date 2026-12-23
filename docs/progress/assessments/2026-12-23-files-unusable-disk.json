@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "76d997a0bb47937b5750206dea7ab2c57ce5256b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/files-foreign-disk",
+  "task": "Make every text of Files and the sign-in pages readable and say why a disk cannot be used",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The nine places that the screen test listed as faint or cut are repaired and the list of exceptions is gone. Files names the reason when the list is refused, offers nothing that writes and forgets the rows. Local virtual machine starts with an ordinary disk passed, and together with the storage change of pull request 1656 also with three disks of another system. No criterion or acceptance requirement changes."
+}

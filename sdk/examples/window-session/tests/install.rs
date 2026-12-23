@@ -301,24 +301,9 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
             ] {
                 assert_eq!(all.contains(each), each == words, "{all}");
             }
-            // The old consent is gone: the plan starts again without a drive.
-            assert!(matches!(
-                act(&mut installer, Control::ToPlan),
-                Some(Request::Look)
-            ));
-            list(&mut installer, &[blank()]);
-            assert_eq!(installer.screen(), Screen::Plan);
-            assert!(!installer.has(Control::Install));
-            act(&mut installer, Control::ChooseDrive);
-            if why == Failure::NotBlank {
-                assert!(!installer.has(Control::Drive(0)));
-                continue;
-            }
-            // The next installation can be stopped again.
-            act(&mut installer, Control::Drive(0));
-            act(&mut installer, Control::Install);
-            work(&mut installer, Stage::Scan, 0, 1);
-            assert!(installer.has(Control::Stop));
+            assert_eq!(all.contains(UI.ins_try_again), left != Left::Unclear);
+            // The right to write is given once in a start.
+            assert_eq!(controls(&installer), [Control::Restart]);
         }
     }
 }
@@ -881,17 +866,13 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
 fn after_the_end_of_the_work_no_report_counts() {
     let mut installer = working();
     stop(&mut installer, Failure::Disk, Left::Incomplete);
-    act(&mut installer, Control::ToPlan);
-    list(&mut installer, &[blank()]);
-    act(&mut installer, Control::ChooseDrive);
-    act(&mut installer, Control::Drive(0));
+    let end = installer.screen();
     work(&mut installer, Stage::Write, 1, 9);
     stop(&mut installer, Failure::Disk, Left::Unclear);
     hear(&mut installer, Message::Complete);
     installer.refused();
     installer.tick(9999 * SECOND);
-    assert_eq!(installer.screen(), Screen::Plan);
-    assert!(installer.has(Control::Install));
+    assert_eq!(installer.screen(), end);
 }
 
 #[test]
@@ -972,28 +953,6 @@ fn progress_alone_does_not_ask_for_a_new_frame_at_once() {
 }
 
 #[test]
-fn a_drive_where_something_was_found_is_not_offered_again() {
-    let other = drive(9, "Other drive", 64 * GB, Classification::Blank);
-    let mut installer = working();
-    stop(&mut installer, Failure::NotBlank, Left::Unchanged);
-    act(&mut installer, Control::ToPlan);
-    act(&mut installer, Control::ChooseDrive);
-    // The short look still says that it seems empty, in every later list.
-    for _ in 0..2 {
-        list(&mut installer, &[other, blank()]);
-        assert_eq!(installer.refusal(0), None);
-        assert_eq!(installer.refusal(1), Some(Why::NotEmpty));
-        assert!(!installer.has(Control::Drive(1)));
-    }
-    // Another failure does not close the way back to the same drive.
-    let mut installer = working();
-    stop(&mut installer, Failure::Disk, Left::Incomplete);
-    act(&mut installer, Control::ToPlan);
-    list(&mut installer, &[blank()]);
-    assert_eq!(installer.refusal(0), None);
-}
-
-#[test]
 fn a_restart_is_offered_only_when_the_work_has_ended() {
     let mut ended = working();
     stop(&mut ended, Failure::Disk, Left::Unclear);
@@ -1010,9 +969,6 @@ fn a_restart_is_offered_only_when_the_work_has_ended() {
     silent.tick(99 * SECOND);
     assert!(texts(&silent).join(" ").contains(UI.ins_unclear));
     assert_eq!(controls(&silent), [Control::Restart]);
-    let mut incomplete = working();
-    stop(&mut incomplete, Failure::Disk, Left::Incomplete);
-    assert_eq!(controls(&incomplete), [Control::ToPlan]);
 }
 
 #[test]

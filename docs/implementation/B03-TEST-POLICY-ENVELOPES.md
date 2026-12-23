@@ -44,7 +44,7 @@ Zero predecessor bytes do not create an enrolment capability.
 
 ## 2. Binding an image to a policy
 
-The existing signed **3,500-byte `NOSMAN01` manifest remains unchanged**.
+The existing signed **3,500-byte `BOSMAN01` manifest remains unchanged**.
 The additional binding envelope is exactly **3,461 bytes**:
 
 | Offset | Bytes | Field |

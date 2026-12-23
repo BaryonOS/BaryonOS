@@ -18,10 +18,30 @@ The boot smoke test must pass on a marker written only by the project's own kern
 | Emulator integration | Boot, exceptions, processes, syscall/IPC, crash recovery | Virtual hardware is not physical hardware |
 | Fuzzing/fault injection | IPC, untrusted parsers, updates, full disk, failures | Limited to examined inputs and execution time |
 | Formal model | Rights cannot grow spontaneously; revocation/lifetimes | The model must match the implementation and assumptions |
+| Bounded proof on the code (not in use yet) | All inputs up to a stated size, on one small core crate | Nothing beyond that size; no concurrency, assembly, timing or hardware |
 | Physical reference tests | DMA, firmware, sleep, power and device recovery | Only the exact hardware/firmware combination |
 | External review | Invariants, design and implementation | Review scope and residual risks explicit |
 
 Use tools such as Miri/sanitizers only for components/targets they support; do not present a host test as a full kernel check. Keep test/debug facilities out of production profiles.
+
+**Bounded proof, assessed 23 December 2026: adopt later, as an extra check and not as
+a gate.** A bounded model checker such as [Kani](https://model-checking.github.io/kani/)
+runs the real Rust code for every input up to a limit, where a test tries examples.
+It has no support for inline assembly and concurrency
+([limits](https://model-checking.github.io/kani/limitations.html)), and a result counts
+only when all loop limits are shown to be sufficient
+([soundness](https://model-checking.github.io/kani/soundness.html)). It therefore fits
+the pure core crates and not the kernel around them.
+
+1. First `elf-loader-core`: small, no concurrency, and it calculates memory bounds from
+   an untrusted file. Property: no accepted load plan has a segment outside its range,
+   an overlap, or a page that is writable and executable.
+2. Then one property of `capability-core`: a derived right is never larger than its
+   source, and a withdrawn right is refused.
+
+It starts after the integrated release image, with a pinned version and its own
+toolchain outside the product build. If the first crate shows nothing that the present
+tests do not show, it stops there. A proof never becomes a claim about the whole system.
 
 ## Integration requirements for each milestone
 - No related regression; known failing tests remain visible.

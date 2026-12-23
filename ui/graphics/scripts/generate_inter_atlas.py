@@ -35,8 +35,9 @@ NAMES = 'Български Ελληνικά Čeština Latviešu Lietuvių Româ
 LATIN = 'ĀāĂăĄąĆćĊċČčĎďĐđĒēĖėĘęĚěĠġĢģĦħĪīĮįĶķĹĺĻļĽľŁłŃńŅņŇňŐőŒœŔŕŘřŚśŠšŤťŪūŮůŰűŲųŸŹźŻżŽžȘșȚț‚„ẞ'
 GREEK = 'ΆΈΉΊΌΎΏΐ' + ''.join(chr(n) for n in range(0x391, 0x3CF) if n != 0x3A2) + '‚„'
 CYRILLIC = 'Ѝѝ№' + ''.join(chr(n) for n in range(0x410, 0x450)) + '‚„'
-SETS = {'latin': LATIN, 'greek': GREEK, 'cyrillic': CYRILLIC}
-SET_VERSION = 1
+SIGNS = '‑†‰‹™←→√∞≈≠≤≥✓✗'  # in every set: signs of the designed screens; Greek has its own π
+SETS = {'latin': LATIN + SIGNS + 'π', 'greek': GREEK + SIGNS, 'cyrillic': CYRILLIC + SIGNS + 'π'}
+SET_VERSION = 2
 FEATURES = ['cv05', 'cv08', 'ss01']
 DIGITS = '0123456789'  # not str.isdigit(): that also matches superscripts in Latin-1
 BLANK = {' ', ' ', '­'}

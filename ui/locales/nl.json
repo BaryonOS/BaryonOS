@@ -328,6 +328,21 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_no_disk": {
+   "text": "Geen schijf gevonden. Bestanden kan geen documenten openen of opslaan.",
+   "source": "0ad1d53b",
+   "status": "machine-translated"
+  },
+  "fs_damaged": {
+   "text": "Opgeslagen gegevens zijn beschadigd. Er is niets gewijzigd.",
+   "source": "0b215d1c",
+   "status": "machine-translated"
+  },
+  "fs_restart": {
+   "text": "De schijf kon na de slaapstand niet worden gecontroleerd. Start de computer opnieuw op om je bestanden te gebruiken.",
+   "source": "b5796334",
+   "status": "machine-translated"
+  },
   "fs_full": {
    "text": "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open.",
    "source": "e8385f5b",
@@ -492,6 +507,21 @@
    "text": "Schijf niet leeg. Niets gewijzigd.",
    "source": "949a4e3d",
    "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Geen schijf gevonden.",
+   "source": "fed6b870",
+   "status": "machine-translated"
+  },
+  "fs_damaged_compact": {
+   "text": "Gegevens beschadigd. Niets gewijzigd.",
+   "source": "d6ffd1db",
+   "status": "machine-translated"
+  },
+  "fs_restart_compact": {
+   "text": "Start opnieuw op voor je bestanden.",
+   "source": "bd21d455",
+   "status": "machine-translated"
   },
   "fs_failed_compact": {
    "text": "Mislukt. Je tekst blijft open.",
@@ -2636,6 +2666,11 @@
   "ins_unclear": {
    "text": "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.",
    "source": "8d91b857",
+   "status": "machine-translated"
+  },
+  "ins_try_again": {
+   "text": "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.",
+   "source": "d4dde63b",
    "status": "machine-translated"
   },
   "ins_no_restart": {

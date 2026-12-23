@@ -22,6 +22,15 @@ test('AES-256-GCM encrypts name and content and authenticates a real round trip'
   assert.equal(JSON.stringify(cipher).includes(cipher.exportRecoveryKey().toString('base64')), false);
 });
 
+test('an envelope sealed outside this code with the literal context decrypts', () => {
+  // Python cryptography AESGCM: key 00..1f, nonce 00..0b, associated data
+  // ["baryon-os/nas-object",1,"aes-256-gcm","aa...","bb...",1]
+  const reader = restoreDocumentReader(namespace, Buffer.from(Array.from({ length: 32 }, (_, i) => i)));
+  const envelope = { v: 1, algorithm: 'aes-256-gcm', namespace, ...expected, nonce: 'AAECAwQFBgcICQoL',
+    tag: '7RLKOYHygFrxhcG4yiXzQg==', ciphertext: 'PCC4eqiA4CGvL/j/1MtUT+C56UCVFSteAkWD7GUMZJJ3dc2IwLMw5Q==' };
+  assert.deepEqual(reader.decrypt(expected, Buffer.from(JSON.stringify(envelope))), { name: 'note', content: 'fixed vector' });
+});
+
 test('each encryption obtains a distinct cryptographically random nonce and ciphertext', () => {
   const cipher = createDocumentCipher(namespace); const nonces = new Set(); const ciphertexts = new Set();
   for (let revision = 1; revision <= 128; revision++) {
