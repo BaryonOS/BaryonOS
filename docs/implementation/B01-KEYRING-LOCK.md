@@ -416,7 +416,10 @@ syscall 0x93, so init alone opens nothing.
 - Files is not needed for Gate 2. It can end or close its own handle and nothing starts
   it again; then the project service runs without a client, and Files shows no projects.
 - If the sign-in service ends between the gates, the epoch advances and the kernel
-  ends the Key Service itself, once no random bytes are under way to it.
+  ends the Key Service itself, once no random bytes are under way to it. That can happen
+  while no process is ready. The idle loop runs on the service stack, so the scrub then
+  waits for the next return to ring 3. Init waits one tick at a time; after one second
+  the machine stops.
 - Init's handle on the Key Service has only `OBSERVE`. Init ends it with LOCK.
 
 **Places.** The volume service, Files and the compositor keep their own ingress and

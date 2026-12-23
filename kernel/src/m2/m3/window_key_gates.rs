@@ -77,6 +77,8 @@ struct Test {
     step: Step,
     run: u64,
     since: u64,
+    /// A scrub of the service stack waited while the kernel was idle on it.
+    idled: bool,
     epoch: u64,
     generation: u64,
     state: [u8; MAX_STATE],
@@ -110,6 +112,7 @@ static mut TEST: Test = Test {
     step: Step::Boot,
     run: 0,
     since: 0,
+    idled: false,
     epoch: 0,
     generation: 0,
     state: [0; MAX_STATE],
@@ -273,7 +276,13 @@ fn advance(s: &mut State, t: &mut Test) {
     match t.step {
         Step::Boot => {
             require(dead(s, KEY) && dead(s, PROJECTS), b"GATES_BOOT_KEYS");
-            if word(s, INIT, 440) == 1 && word(s, VOLUME, 192) == 1 {
+            // An idle kernel polls too, and a LOCK there asks for a scrub of the stack
+            // that the idle loop is on. The next tick must not carry it out.
+            if s.current == MAX {
+                system::wipe_stack();
+                t.idled = true;
+            }
+            if t.idled && word(s, INIT, 440) == 1 && word(s, VOLUME, 192) == 1 {
                 let auth = s.processes[AUTH_SLOT].pid;
                 t.entropy.0 = m4::engine().create_entropy(auth).unwrap();
                 t.others = [VOLUME, MATERIAL, COMP].map(|slot| s.processes[slot].pid);
@@ -436,6 +445,7 @@ fn advance(s: &mut State, t: &mut Test) {
                     dead(s, KEY) && s.auth.holder().is_none(),
                     b"GATES_SIGN_IN_ENDED",
                 );
+                print_number(b"WINDOW:GATES:SCRUB_WAIT:", system::longest_scrub_wait());
                 serial::write(b"WINDOW:GATES:PASS\n");
                 t.step = Step::Done;
             }

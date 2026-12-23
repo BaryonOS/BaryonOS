@@ -65,6 +65,10 @@ static mut m3_scrubs: u64 = 0;
 #[no_mangle]
 static mut m3_scrub_residue: u64 = 0;
 
+/// One second: an idle kernel that leaves a scrub for longer stops the machine.
+#[cfg(feature = "native-key-gates")]
+const SCRUB_TICKS: u64 = 100;
+
 struct LockState {
     /// The last instance started in each slot of `ERASED`. A slot forgets the
     /// PID when its process ends, but messages of that PID can still be queued.
@@ -82,6 +86,9 @@ struct LockState {
     /// ends as well, as soon as no random bytes are under way to it.
     #[cfg(feature = "native-key-gates")]
     revoked: bool,
+    /// Since when a scrub waits because no process is ready to run, and the longest wait.
+    #[cfg(feature = "native-key-gates")]
+    idle: (Option<u64>, u64),
     log: [i64; 8],
     logged: usize,
     dropped: u64,
@@ -119,6 +126,8 @@ static mut LOCK_STATE: LockState = LockState {
     wipes: 0,
     #[cfg(feature = "native-key-gates")]
     revoked: false,
+    #[cfg(feature = "native-key-gates")]
+    idle: (None, 0),
     log: [0; 8],
     logged: 0,
     dropped: 0,
@@ -350,6 +359,19 @@ pub(crate) fn settle(s: &mut State) {
     if state().revoked && quiet() {
         teardown(s);
     }
+    // An idle kernel keeps the scrub for the next return to ring 3, because its own
+    // loop is on that stack. Init waits one tick at a time, so it soon comes.
+    let st = state();
+    st.idle.0 = (scrub_result().2 != 0).then(|| st.idle.0.unwrap_or(s.ticks));
+    if let Some(since) = st.idle.0 {
+        st.idle.1 = st.idle.1.max(s.ticks.saturating_sub(since));
+        require(st.idle.1 <= SCRUB_TICKS, b"LOCK_SCRUB_LATE");
+    }
+}
+/// The longest that a scrub waited for a process that is ready, in ticks.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(crate) fn longest_scrub_wait() -> u64 {
+    state().idle.1
 }
 
 fn end_instance(s: &mut State, slot: usize) {
