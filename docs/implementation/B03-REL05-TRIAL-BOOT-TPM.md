@@ -565,7 +565,7 @@ answers U18 for this profile):
 
 | # | Check |
 |---|---|
-| H1 | init, the compositor, the volume service and, in a build that has it, the network service run |
+| H1 | init, the compositor, the volume service and, in a build that has it, the network service run; the network service reported its start |
 | H2 | init reports every service ready and none in recovery |
 | H3 | the compositor has drawn the first trusted frame |
 | H4 | the volume service serves the user volume |
