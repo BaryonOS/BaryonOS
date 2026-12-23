@@ -716,7 +716,7 @@ fn new_endpoints_during_a_save_drop_the_close_that_waited_for_it() {
 }
 
 /// STAT cannot tell the two files apart by `created`: that stamp belongs to the
-/// number and stays. The revision never goes back, so it does.
+/// number and stays. Deleting and saving again only raise the revision.
 #[test]
 fn a_new_file_with_the_same_number_is_a_conflict() {
     let (host, mut sheets) = opened(TABLE);

@@ -1269,6 +1269,28 @@ fn a_lost_save_result_is_settled_only_by_the_stored_bytes() {
 }
 
 #[test]
+fn an_equal_revision_with_other_bytes_is_a_conflict() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let stamps = |e: &mut DocumentSession<'_, Port>| {
+                let stat = e.metadata().unwrap();
+                (stat.revision, stat.created)
+            };
+            let first = stamps(e);
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"other");
+            // `created` counts commits, so it is equal here too.
+            assert_eq!(stamps(e), first);
+            assert_eq!(e.settle(), Err(Error::Conflict));
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+        });
+    });
+}
+
+#[test]
 fn settling_an_unsaved_draft_does_not_call_it_saved() {
     run(|| {
         library_case(EditMode::ReadWrite, |_, e| {

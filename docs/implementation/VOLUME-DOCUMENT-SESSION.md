@@ -35,7 +35,7 @@ the existing volume and remains an open product limit for the full test release.
 | `cancel_save()` | ABORT on the same upload ID. No COMMIT, no draft loss. Saving after cancellation is a new explicit user action. |
 | `read_new(accept)` | Reads the stored version of the loaded document and gives its bytes to `accept`. The draft is replaced only when `accept` takes them; otherwise the draft, its old revision and its conflict stay. |
 | `reconnect(session)` | Continues over a new endpoint pair and closes the old one. The draft stays, and so does an unknown save result. |
-| `settle()` | Reads the stored document again and compares it with the draft; writes nothing. Stored bytes equal to the draft: clean at that revision. Loaded revision still current: not saved, the draft stays dirty. Anything else: `Conflict`. Only for the lost result of a save, not of a delete or restore. |
+| `settle()` | Reads the stored document again and compares it with the draft; writes nothing. Stored bytes equal to the draft: clean at that revision. Loaded revision still current with the loaded bytes: not saved, the draft stays dirty. Anything else: `Conflict`. Only for the lost result of a save, not of a delete or restore. |
 | `metadata()` | Returns current STAT including type, labels, collection and version history. Never silently replaces the loaded CAS baseline. |
 | `list(out)` | Paged LIST of own domain. Only a complete list with the same domain clock is published into `out`. |
 | `discard_changes()` | Restores only the last loaded/confirmed local baseline; a new unsaved object is released locally. Does not silently resolve uncertainty or conflict. |

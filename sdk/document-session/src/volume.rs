@@ -950,7 +950,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 self.place(loaded.object, &stat, stat.length);
                 Ok(())
             }
-            Some(stat) if stat.revision == loaded.revision => Ok(()),
+            // The volume can issue a revision twice: after a restart from its
+            // older table copy, or on a new volume. The bytes decide.
+            Some(stat)
+                if stat.revision == loaded.revision
+                    && self.buffers.staging[..stat.length]
+                        == self.buffers.original[..loaded.original_length] =>
+            {
+                Ok(())
+            }
             _ => {
                 self.conflict = true;
                 Err(Error::Conflict)
