@@ -587,6 +587,8 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    fs_protected_newer: "A newer version of Baryon OS made this file. It was not opened.", "A newer version of Baryon OS made this file. It was not opened.";
+    fs_protected_newer_compact: "Newer version. File not opened.", "Newer version. File not opened.";
 }
 
 /// The words of the current language. Read them again for every frame.

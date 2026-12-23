@@ -1418,7 +1418,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             // Only this older version, or there is none. The open file is not affected.
-            Err(StorageError::ProjectDamaged) => {
+            Err(StorageError::ProjectDamaged | StorageError::ProjectNewer) => {
                 self.status = Status::PreviewUnavailable;
                 self.focus = Focus::FormCancel;
                 self.invalidate()

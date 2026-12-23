@@ -59,6 +59,15 @@ release acceptance retain their separate evidence requirements.
   and validate all entries, lengths, order, bounds, critical types and
   overlaps before returning any payload. Reject `0x1001–0x1003` and
   `0x8000–0xffff`. Treat optional `0x1004–0x7fff` records as inert.
+- Another layout gets another name at bytes 8..12; `PRV1` keeps its meaning. A
+  record that changes the meaning of the file, such as an owner or a retention
+  period, gets a required number from `0x8000`, so that an older version refuses
+  the file instead of ignoring the record.
+- The members of a team or an organisation never go into the file. The header has
+  room for six envelopes, and its hash is part of the associated data of every
+  record, so one member more or less would mean encrypting the whole file again. A
+  shared file opens with the key of its space, and the list of members belongs to
+  the space.
   Never run macros, embedded code or a file-supplied decoder. Authenticate
   each requested part before disclosure. Full verification covers the entire
   committed project. A partial read cannot attest to untouched media.
@@ -194,9 +203,10 @@ release acceptance retain their separate evidence requirements.
   the newest older version. If that one is damaged too, a new question names the
   one before it. Without a yes the file stays closed and unchanged. The service
   first checks every stored byte of the current version, and it refuses the
-  recovery when that version is whole. A layout that this version does not
-  support counts as damaged too. That is safe only while one layout exists: a
-  second one first needs its own message in Files, without a recovery.
+  recovery when that version is whole. A layout or a
+  required record that this version does not know is not damage: a newer version
+  may have written it. Files then says so, offers no recovery, and the service
+  refuses one.
 - Files offers the export in the place of Organize, because protected files have
   no groups. After a yes it saves the text as a new ordinary document under the
   same name without the suffix. The project stays as it is. The copy has no

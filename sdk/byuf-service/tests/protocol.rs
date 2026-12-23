@@ -684,7 +684,7 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
                 c.allow(ask::RECOVER, FIRST, 3, 2);
             },
             recover,
-            Err(Status::Unsupported as u8),
+            Err(Status::Damaged as u8),
             Ok(b"two"),
         ),
         (
@@ -1702,6 +1702,30 @@ fn a_name_is_only_readable_inside_the_project() {
     let neutral = b"protected-25.byuf";
     let mut written = writes.iter();
     assert!(written.any(|(_, s)| s.windows(neutral.len()).any(|w| w == neutral)));
+}
+
+#[test]
+fn a_layout_of_a_newer_version_is_never_replaced_by_an_older_one() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    c.create(FIRST, b"text");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    // The same bytes with another layout name, stored as the next version.
+    let mut other = buffers();
+    let mut files = document_in(&host, &mut other, PROJECT_DOMAIN);
+    files.open(FIRST).unwrap();
+    let mut stored = files.draft().unwrap().contents.to_vec();
+    stored[8..12].copy_from_slice(b"PRV2");
+    files.replace_contents(&stored).unwrap();
+    files.save().unwrap();
+    let before = host.borrow().disk.0.clone();
+    assert_eq!(c.open(FIRST), Err(Status::Unsupported as u8));
+    let listed = c.list(FIRST);
+    assert_eq!((listed.0, listed.4), (state::STORED, vec![]));
+    let asked = c.ask(ask::RECOVER, FIRST, 2, 1);
+    assert_eq!(asked, Err(Status::Unsupported as u8));
+    assert!(host.borrow().disk.0 == before);
 }
 
 #[test]

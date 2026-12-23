@@ -178,6 +178,10 @@
    "text": "This protected file is damaged. It was not opened.",
    "critical": true
   },
+  "fs_protected_newer": {
+   "text": "A newer version of Baryon OS made this file. It was not opened.",
+   "critical": true
+  },
   "fs_name_too_long": {
    "text": "This name is too long."
   },
@@ -310,6 +314,10 @@
   },
   "fs_protected_damaged_compact": {
    "text": "Damaged. File not opened.",
+   "critical": true
+  },
+  "fs_protected_newer_compact": {
+   "text": "Newer version. File not opened.",
    "critical": true
   },
   "fs_invalid_utf8_compact": {

@@ -281,8 +281,16 @@ impl<T: Transport> Broker<T> {
         version: u64,
         f: impl FnOnce(&Project, &mut Buffer<'_>, &mut Bound<'_, T>) -> Core<R>,
     ) -> Result<R> {
-        if identify(b) != Some(Kind::Project) || b[13] != 3 {
-            return Err(Error::Unsupported);
+        // Only another layout name can be the work of a newer version. The known
+        // one with other content around it is damage.
+        let known = |l: &[u8]| l[..4] == *b"PRV1" && l[4] <= 1;
+        match identify(b) {
+            Some(Kind::Project) if b[13] == 3 => {}
+            None => return Err(Format::InvalidMagic.into()),
+            Some(Kind::Unsupported) if b.get(8..13).is_none_or(known) => {
+                return Err(Format::Integrity.into())
+            }
+            _ => return Err(Error::Unsupported),
         }
         let mut s = Buffer {
             source: b,
