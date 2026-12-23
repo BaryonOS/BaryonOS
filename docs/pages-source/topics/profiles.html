@@ -13,8 +13,8 @@
 <h2>How far is sign-in?</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> Baryon OS cannot sign a user in yet. Parts of the foundation exist as libraries, tested on a development computer:</p>
 <ul>
-  <li><strong>Security chip.</strong> Code that creates a sign-in key and unlocks it through a security chip (TPM). A separate recovery key opens the same account key without the chip. The tests used a software version of the chip, not a physical one.</li>
-  <li><strong>Storage of sign-in records.</strong> Code that replaces a set of records in one step. The records hold encrypted keys, not a readable secret.</li>
+  <li><strong>Security chip.</strong> This code creates a sign-in key and unlocks it through a security chip (TPM). A separate recovery key opens the same account key without the chip. The tests used a software version of the chip, not a physical one.</li>
+  <li><strong>Storage of sign-in records.</strong> This code replaces a set of records in one step. The records hold encrypted keys, not a readable secret.</li>
 </ul>
 <p>These parts are not connected to a running system. The sign-in screen, the connection between the parts and tests with physical chips remain open.</p>
 

@@ -1,6 +1,6 @@
 <h2>What should happen when a system service fails?</h2>
 <p>In the design, a failed system service is replaced on its own while the rest of the system keeps working. A full restart is the last resort. The project owner accepted this as a basic property of the architecture on 22 December 2026.</p>
-<p><strong class="status-mark" data-status="planned">Status: planned as a whole.</strong> The rules below are binding for the design. A first part of the shared mechanism exists for the network and display services. The other system services do not use it yet.</p>
+<p><strong class="status-mark" data-status="planned">Status: planned as a whole.</strong> The rules below are binding for the design. A first part of the shared mechanism exists. It covers the network service, and the display service together with the two services that handle input. The other system services do not have it yet.</p>
 
 <h2>Which rules are fixed?</h2>
 <ul>
@@ -18,12 +18,13 @@
 <h2>What is being tested?</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> These parts passed tests with deliberately caused failures in a virtual machine. They do not count as accepted roadmap results yet.</p>
 <ul>
-  <li><strong>Network service.</strong> A failed network service was replaced while the desktop session continued. When the limit on attempts was reached, the network stayed off and the session continued offline.</li>
-  <li><strong>Automatic restart.</strong> After a fatal failure or a system that stopped responding, the machine restarted by itself. When the same system image kept failing, the loader started the recovery image, or stopped if there was none.</li>
-  <li><strong>Failure log.</strong> The system keeps a log of service and session failures that remains after a restart. It has at most 40 entries. An entry contains no content, file name, address or identity of the device or user, and nothing is sent from the device.</li>
+  <li><strong>Network service.</strong> A network service that ended because of a fault was replaced while the desktop session continued. When the limit on attempts was reached, the network stayed off and the session continued offline.</li>
+  <li><strong>Display and input.</strong> When one of the two input services ended, it was replaced together with the display service. The running applications continued.</li>
+  <li><strong>Automatic restart.</strong> After a fatal failure or a system that stopped responding, the machine restarted by itself. When the same system image kept failing, the loader started a second, separately signed test image from the recovery slot. Without such an image, the machine stayed stopped after the next failure. The test image was an ordinary desktop, not the planned recovery environment.</li>
+  <li><strong>Failure log.</strong> The system keeps a log of service and session failures that remains after a restart. It has at most 40 entries. An entry records times and the length of the session. It contains no content, file name, address or identity of the device or user, and nothing is sent from the device.</li>
   <li><strong>Applications that do not respond.</strong> Such an application no longer holds up the replacement of the display service or the start of a session.</li>
 </ul>
-<p>There are known limits. No screen shows, exports or erases the log yet. Failures of applications and updates are not recorded, and a failure followed by a loss of power can be missing from the log. The system does not yet tell the user that an application has stopped responding.</p>
+<p>There are known limits. A system service that keeps running but no longer responds is not replaced yet. No screen shows, exports or erases the log yet. Failures of applications and updates are not recorded. A failure that stops the machine can be missing from the log if the power is then lost. The system does not yet tell the user that an application has stopped responding. The restart limit and the detection of a system that has stopped responding have not been tested on physical hardware, where they may not work.</p>
 
 <h2>What has been demonstrated?</h2>
 <p>Separate parts have passed their acceptance checks in a virtual machine:</p>
@@ -38,7 +39,7 @@
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Service recovery decision <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Automatic restart decision <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Failure log decision <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Failure log decision (proposed) <span aria-hidden="true">↗</span></a>
   <a href="/docs/storage/">Storage, sync and NAS <span aria-hidden="true">→</span></a>
   <a href="/docs/packages/">Packages and updates <span aria-hidden="true">→</span></a>
   <a href="/docs/progress/">Roadmap and evidence <span aria-hidden="true">→</span></a>
