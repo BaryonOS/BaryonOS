@@ -247,26 +247,15 @@ impl Queue {
         if self.offered == Some(item.sequence) {
             return false;
         }
-        match (&mut item.event, event) {
+        match (item.event, event) {
             (Event::Key(old), Event::Key(new)) => {
-                new.action == ui_core::KeyAction::Repeat && *old == new
+                new.action == ui_core::KeyAction::Repeat && old == new
             }
-            (
-                Event::Mouse { input, x, y },
-                Event::Mouse {
-                    input: new,
-                    x: to_x,
-                    y: to_y,
-                },
-            ) if input.changed.bits() | new.changed.bits() == 0 && input.buttons == new.buttons => {
-                (*x, *y) = (to_x, to_y);
-                *input = ui_core::MouseEvent {
-                    dx: input.dx.saturating_add(new.dx),
-                    dy: input.dy.saturating_add(new.dy),
-                    x_overflow: input.x_overflow | new.x_overflow,
-                    y_overflow: input.y_overflow | new.y_overflow,
-                    ..new
-                };
+            (Event::Mouse { input: old, .. }, Event::Mouse { input: new, .. })
+                if old.changed.bits() | new.changed.bits() == 0 && old.buttons == new.buttons =>
+            {
+                // Apps go by the place. A sum of the steps can be more than a message holds.
+                item.event = event;
                 true
             }
             _ => false,
@@ -660,11 +649,11 @@ mod tests {
         let places: std::vec::Vec<_> = events(&q)
             .iter()
             .map(|event| match event {
-                Event::Mouse { input, x, .. } => (*x, input.dx),
+                Event::Mouse { x, .. } => *x,
                 _ => panic!("only the pointer"),
             })
             .collect();
-        assert_eq!(places, [(199, 200), (200, 1), (202, 2), (203, 1)]);
+        assert_eq!(places, [199, 200, 202, 203]);
     }
     fn events(q: &Queue) -> std::vec::Vec<Event> {
         (0..q.length)
