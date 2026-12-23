@@ -21,6 +21,7 @@ pub mod policy;
 pub mod policy_anchor;
 #[cfg(feature = "experimental-policy-test")]
 pub mod policy_envelope;
+pub mod registration;
 #[cfg(feature = "test-signing-anchors")]
 pub mod test_policy;
 pub mod trial;
