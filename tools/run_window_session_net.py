@@ -617,15 +617,16 @@ def recovery_order(case: str, serial: bytes) -> None:
         raise ValueError(f"last record {found[-1]}")
 
 
-def recovery_log(case: str, image: bytes) -> list[dict]:
+def recovery_log(case: str, image: bytes, serial: bytes) -> list[dict]:
     """The stopped disk holds one entry per service and kind of fault, with the time of the run."""
     entries = incident_log.read(image)
     limit = case == "service-limit"
     # After a device error the service ends by itself, so that it gets the device back.
     fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
-    # The log names the process whose end took the group down.
-    display = {"source": "Input", "policy": "Policy"}.get(case.split("-")[0], "Compositor")
+    # The log names the process whose end took the group down: the first of the three.
+    ended = re.findall(rb"^WINDOW:(?:FAULT|EXIT)_SLOT:0*([456])\r?$", serial, re.MULTILINE)
+    display = {b"5": "Input", b"6": "Policy"}.get(ended[0] if ended else b"", "Compositor")
     # A loop is not stored: its limit is not measured yet (window_silence.rs).
     wanted = [network] * bool(RECOVERY[case][1]) + [(display, fault, "Restarted", 1, 1)] * RECOVERY[case][2]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
@@ -995,7 +996,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
             passed, error = False, "the seeded settings store changed on disk"
     if case in RECOVERY and passed:
         try:
-            report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes())
+            report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes(), serial)
         except (ValueError, KeyError, IndexError) as problem:
             passed, error = False, report_error(problem, build=BUILD)
     if passed and not (boot["alive"] and boot["settle_completed"]):
