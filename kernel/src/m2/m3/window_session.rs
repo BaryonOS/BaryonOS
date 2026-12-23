@@ -1758,7 +1758,7 @@ pub(super) fn poll(s: &mut State) {
     // After a LOCK `erased` was required above: no bytes for an ended process. A
     // request of a process that lives until the end does not hold the end up.
     let entropy_idle =
-        cfg!(feature = "native-window-session-keylock") || keyring::broker_at_rest();
+        cfg!(feature = "native-window-session-keylock") || keyring::broker_summary().2;
     let (submitted, completed, block_idle) = m5::broker_summary();
     if APP_ENDS_SURVIVABLE {
         // A failed disk does not keep the machine on: the compositor told the user (word
