@@ -122,6 +122,8 @@ class Medium(net.RelinkFault):
         self.qmp.command("block_resize", {"device": "medium", "size": MEDIUM + (1 << 20)})
         self.actions.append(dict(resized=MEDIUM + (1 << 20)))
         Medium.late = b"BOOT:EBS_OK" in (self.run_dir / "serial.txt").read_bytes()
+        if Medium.late:
+            raise TooLate("the size of the medium changed after the loader had ended")
 
 
 ATTEMPTS = 8  # Only for a run that shows nothing (TooLate); a wrong result is final.
@@ -260,7 +262,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
                                   hook=HOOKS.get(name))
     if name == "other-medium" and Medium.late:
-        raise TooLate("the size of the medium changed after the loader had ended")
+        raise TooLate(result["control_error"])
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
