@@ -230,6 +230,7 @@ jobs:
           (
             set -e
             python3 -B -m unittest discover -s experiments/ai/native-job/tests
+            python3 -B -m unittest discover -s experiments/quantum/native/tests
             python3 -B -m unittest discover -s tests -p 'test_ci_evidence*.py'
             coverage run --parallel-mode -m unittest discover -s tests -p 'test_ci_workflows.py'
             python3 -B -m unittest discover -s tests -p 'test_security_alerts_summary.py'
@@ -908,7 +909,7 @@ jobs:
           base="$(git rev-parse HEAD^1)" || exit 0
           echo "### Progress rows" >> "$GITHUB_STEP_SUMMARY"
           if ! python3 -B -I tools/progress.py --check-rows --base "$base" >> "$GITHUB_STEP_SUMMARY"; then
-            echo "::warning title=Progress rows (advisory)::Row findings for the PR guard; see the job summary."
+            echo "::warning title=Progress rows (advisory)::Row findings for the criterion owner; see the job summary."
           fi
       - name: Preserve the CI impact plan
         if: ${{ always() }}

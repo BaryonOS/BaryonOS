@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "b68e6f14b8c69e0a9067648cd1e943654183afbf",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-files",
+  "task": "Show, open, edit, save, rename and delete BYUF projects in Files",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Files edits projects through the confined service and keeps working without it. Host tests cover the document session against the real service and the interface against a stand-in. There is no native run of Files with the service yet, and no export, versions or recovery in the interface."
+}

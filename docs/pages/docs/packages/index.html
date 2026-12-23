@@ -5,12 +5,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Provenance, installation, permissions, system updates and remaining integration work.">
+  <link rel="canonical" href="https://baryonos.org/docs/packages/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/packages/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/packages/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/docs/packages/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/docs/packages/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/docs/packages/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/docs/packages/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Baryon OS">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:title" content="Packages and updates · Baryon OS Docs">
+  <meta property="og:description" content="Provenance, installation, permissions, system updates and remaining integration work.">
+  <meta property="og:url" content="https://baryonos.org/docs/packages/">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Packages and updates · Baryon OS Docs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Packages and updates","item":"https://baryonos.org/docs/packages/"}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -25,7 +44,7 @@
       <nav aria-label="Primary navigation">
         <ul class="nav-list">
           <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="page">Docs</a></li>
+          <li><a href="/docs/" aria-current="true">Docs</a></li>
           <li><a href="/status/">Status</a></li>
           <li><a href="/contribute/">Contribute</a></li>
           <li class="nav-search">
@@ -39,12 +58,24 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Language: </span>English</summary>
+              <ul>
+                <li><a href="/docs/packages/" lang="en" hreflang="en" aria-current="true">✓ English</a></li>
+                <li><a href="/nl/docs/packages/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+                <li><a href="/de/docs/packages/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+                <li><a href="/fr/docs/packages/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+                <li><a href="/es/docs/packages/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+              </ul>
+            </details>
+          </li>
         </ul>
       </nav>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -66,12 +97,13 @@
         <p>The intended installer reserves space, streams the verified immutable image, commits it transactionally and updates a durable catalogue. Interruption and uncertain I/O must fail closed and recover from authoritative state. Installation grants no document, network, device or administrative capability.</p>
 
         <h2>How do app updates differ from system updates?</h2>
-        <p>App updates follow selected publisher/source policy and preserve the separation between code and user data. System updates additionally need an authentic boot and distribution chain, safe migration, interruption recovery, downgrade resistance and a valid previous system slot. Both paths require explicit provenance and recovery behavior.</p>
+        <p>App updates follow selected publisher/source policy and preserve the separation between code and user data. System updates additionally need an authentic boot and distribution chain, safe migration, interruption recovery, downgrade resistance and a valid previous system slot. Both paths require explicit provenance and recovery behaviour.</p>
 
         <h2>What works now?</h2>
-        <p>Package verification, source policy and host-model transaction/catalogue work exist, while the native installer and full app lifecycle remain open. Signed system update and rollback behavior has accepted evidence for its recorded criterion, but the broader trusted release and physical recovery chain is not complete.</p>
+        <p>Package verification, source policy and host-model transaction/catalogue work exist, while the native installer and full app lifecycle remain open. Signed system update and rollback behaviour has accepted evidence for its recorded criterion, but the broader trusted release and physical recovery chain is not complete.</p>
 
         <div class="guide-links">
+          <a href="/docs/recovery/">Recovery and reliability <span aria-hidden="true">→</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">App package specification <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/B03-SIGNED-UPDATES.md">Signed update design <span aria-hidden="true">↗</span></a>
           <a href="/docs/apps/">Apps and permissions <span aria-hidden="true">→</span></a>
@@ -86,7 +118,9 @@
           <li class="guide-topic-heading">Inside the system</li>
           <li><a href="/docs/architecture/">System architecture</a></li>
           <li><a href="/docs/security/">Security model</a></li>
+          <li><a href="/docs/recovery/">Recovery and reliability</a></li>
           <li><a href="/docs/packages/" aria-current="page">Packages and updates</a></li>
+          <li><a href="/autoference/">Autoference in Baryon OS</a></li>
           <li><a href="/docs/research/">Research tracks</a></li>
           <li class="guide-topic-heading">Explore</li>
           <li><a href="/docs/#topics">All Docs topics</a></li>
@@ -106,8 +140,17 @@
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
       </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/docs/packages/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/docs/packages/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/docs/packages/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/docs/packages/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/docs/packages/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+      </div>
     </div>
   </footer>
-
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>

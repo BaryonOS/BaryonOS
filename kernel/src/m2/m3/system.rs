@@ -372,7 +372,7 @@ pub(super) fn suspend(s: &mut State, slot: usize, a: [u64; 6]) -> i64 {
 }
 /// After a validated wake every device is reset by the platform. Submission
 /// paths (keyring 0x60, volume 0x40-0x43) refuse with -14; broker progress
-/// (`advance`) and owner teardown (keyring `quarantine_pending`, volume
+/// (`advance`, keyring `quarantine_pending`) and owner teardown (volume
 /// `reset`) skip every device MMIO and PCI config access (review R1). Only
 /// test-system-s3-reinit lifts the keyring latch, after its validated re-init.
 #[cfg(feature = "test-system-s3")]

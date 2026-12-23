@@ -21,7 +21,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::trial::TrialHandoff;
+use boot_protocol::{session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{arch::asm, ffi::c_void, ptr};
@@ -39,7 +39,7 @@ use update_core::{
 };
 
 const MAX_HANDLES: usize = 32;
-/// Vendor GUID of the non-volatile variable `NieuwOsMinVersion`.
+/// Vendor GUID of the non-volatile variable `BaryonOsMinVersion`.
 const FLOOR_GUID: efi::Guid = efi::Guid::from_fields(
     0x5040_2e54,
     0xa387,
@@ -48,11 +48,7 @@ const FLOOR_GUID: efi::Guid = efi::Guid::from_fields(
     0x75,
     &[0xdc, 0xd7, 0x9c, 0xd0, 0xa6, 0x03],
 );
-/// "NieuwOsMinVersion" as a terminated UTF-16 string.
-const FLOOR_NAME: [u16; 18] = [
-    78, 105, 101, 117, 119, 79, 115, 77, 105, 110, 86, 101, 114, 115, 105, 111, 110, 0,
-];
-const _: () = assert!(FLOOR_NAME[FLOOR_NAME.len() - 1] == 0);
+const FLOOR_NAME: [u16; 19] = utf16(b"BaryonOsMinVersion\0");
 /// The only attributes a trusted floor or anchor variable may carry: firmware
 /// writes it, nothing after ExitBootServices can (no runtime access).
 const FLOOR_ATTRIBUTES: u32 = efi::VARIABLE_NON_VOLATILE | efi::VARIABLE_BOOTSERVICE_ACCESS;
@@ -60,7 +56,7 @@ const FLOOR_ATTRIBUTES: u32 = efi::VARIABLE_NON_VOLATILE | efi::VARIABLE_BOOTSER
 /// encoding: version, body digest, image floor, last transition), under the
 /// same vendor GUID.
 #[cfg(feature = "policy-ingress-test")]
-const POLICY_ANCHOR_NAME: [u16; 20] = utf16(b"NieuwOsPolicyAnchor\0");
+const POLICY_ANCHOR_NAME: [u16; 21] = utf16(b"BaryonOsPolicyAnchor\0");
 /// B04 TEST: the signed policy envelope in the ESP root.
 #[cfg(feature = "policy-ingress-test")]
 const POLICY_PATH: [u16; 12] = utf16(b"\\policy.bin\0");
@@ -71,7 +67,6 @@ const PREDECESSOR_PATH: [u16; 17] = utf16(b"\\policy-prev.bin\0");
 #[cfg(feature = "policy-ingress-test")]
 const BINDING_PATHS: [[u16; 12]; 2] = [utf16(b"\\bind-a.bin\0"), utf16(b"\\bind-b.bin\0")];
 
-#[cfg(any(feature = "policy-ingress-test", feature = "product-boot-test"))]
 const fn utf16<const N: usize>(ascii: &[u8; N]) -> [u16; N] {
     // Every name constant is built here at compile time: refuse a missing NUL.
     assert!(N > 0 && ascii[N - 1] == 0, "UTF-16 name without NUL terminator");
@@ -393,11 +388,6 @@ struct Context {
 /// name in the session record.
 type Loaded = (usize, Option<TrialHandoff>, u64);
 
-fn image_id(m: &Manifest) -> u64 {
-    let [a, b, c, d, e, f, g, h, ..] = m.image_sha256;
-    u64::from_le_bytes([a, b, c, d, e, f, g, h])
-}
-
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
     // duration of this single call and reads the result afterwards.
@@ -564,7 +554,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                     raise_floor(fw, FLOOR_NAME, manifest.version)?;
                 }
                 serial::write(b"BOOT:SIGNED:OK\n");
-                return Ok((length, image_id(&manifest)));
+                return Ok((length, image_name(&manifest.image_sha256, false)));
             }
             Err(reject) => {
                 report(slot, reject, &mut printed);
@@ -632,7 +622,9 @@ fn product(
     // release or recovery, and come back to it when neither can start.
     let mut exhausted = [None; 2];
     for slot in 0..2 {
-        let id = manifests[slot].as_ref().map(image_id);
+        let id = manifests[slot]
+            .as_ref()
+            .map(|m| image_name(&m.image_sha256, false));
         if id.is_some_and(|id| session.is_some_and(|s| s.exhausted(id))) {
             exhausted[slot] = manifests[slot].take();
             serial::write(b"BOOT:SLOT:");
@@ -735,7 +727,7 @@ fn product(
             };
             // The file buffer holds the last slot verified: read and verify again.
             match image(&store, sector, &m, file_address) {
-                Ok(len) => (length, id) = (len, image_id(&m)),
+                Ok(len) => (length, id) = (len, image_name(&m.image_sha256, from_recovery)),
                 Err(reject) => {
                     slots[usize::from(slot)] = None;
                     if from_recovery {
@@ -1082,7 +1074,7 @@ impl Ingress<'_> {
 
 /// B04 TEST ingress: read `\policy.bin` into the file buffer, copy it into
 /// `envelope`, authenticate it with the pinned synthetic TEST root and decide
-/// it against the stored policy anchor (`NieuwOsPolicyAnchor`, the canonical
+/// it against the stored policy anchor (`BaryonOsPolicyAnchor`, the canonical
 /// 120-byte `PolicyAnchor` encoding):
 /// - no anchor: only the pinned bootstrap policy (`BOOTSTRAP_POLICY_DIGEST`);
 /// - older version: `POLICY_ROLLBACK`;

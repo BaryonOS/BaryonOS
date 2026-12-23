@@ -68,7 +68,7 @@ class TableV5(unittest.TestCase):
 
     def test_older_readers_and_scopes_refuse_v5(self):
         volume = bytes(rust_volume())
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "other table copy unexplained"):
             vd.choose(volume, allow_v4=True)
         with self.assertRaisesRegex(ValueError, "v5 table extension outside the volume scope"):
             vd.choose(volume[:vd.VOLUME_SECTORS_V4 * vd.SECTOR], allow_v4=True)

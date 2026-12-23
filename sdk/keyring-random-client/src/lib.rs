@@ -94,7 +94,7 @@ impl<T: Transport> Session<T> {
     /// Ownership starts on success. Endpoints must be exclusively owned and
     /// already bound to the intended principal/generation by trusted bootstrap.
     /// Request IDs start at 1; a new lease needs a fresh principal slot/service
-    /// lifecycle or an independently coordinated monotone request allocator.
+    /// lifecycle or a higher epoch (`in_epoch`).
     pub fn new(
         transport: T,
         send: SendEndpoint,
@@ -119,6 +119,13 @@ impl<T: Transport> Session<T> {
             pending: None,
             closed: false,
         })
+    }
+    /// For a replaced process beside a running key service, which refuses each
+    /// request ID that is not above the last one of the domain. `epoch`
+    /// comes from trusted bootstrap and is higher after every replacement.
+    pub fn in_epoch(mut self, epoch: u32) -> Self {
+        self.next_id = u64::from(epoch) << 32 | 1;
+        self
     }
     pub fn is_closed(&self) -> bool {
         self.closed
@@ -167,10 +174,11 @@ impl<T: Transport> Session<T> {
             return Err(error(Failure::InvalidLength));
         }
         let id = self.next_id;
-        let Some(next) = id.checked_add(1) else {
+        // The next number belongs to the next epoch.
+        if id as u32 == u32::MAX {
             return Err(self.fail(Failure::Exhausted, Delivery::NotEnqueued));
-        };
-        self.next_id = next;
+        }
+        self.next_id = id + 1;
         self.pending = Some(Pending {
             id,
             length,
@@ -376,16 +384,21 @@ mod tests {
             }
         }
         let h = |slot: u64| Handle::from_raw((1u64 << 32) | slot).unwrap();
-        let mut session = Session::new(
-            NoPublication,
-            SendEndpoint::from_handle(h(1)),
-            ReceiveEndpoint::from_handle(h(2)),
-            7,
-            4,
-        )
-        .unwrap();
-        session.next_id = u64::MAX;
-        assert_eq!(session.begin(32).unwrap_err().failure, Failure::Exhausted);
-        assert!(session.is_closed());
+        for epoch in [0, 1, u32::MAX] {
+            let mut session = Session::new(
+                NoPublication,
+                SendEndpoint::from_handle(h(1)),
+                ReceiveEndpoint::from_handle(h(2)),
+                7,
+                4,
+            )
+            .unwrap()
+            .in_epoch(epoch);
+            assert_eq!(session.next_id, u64::from(epoch) << 32 | 1);
+            // It never takes a number of the next epoch.
+            session.next_id |= u64::from(u32::MAX);
+            assert_eq!(session.begin(32).unwrap_err().failure, Failure::Exhausted);
+            assert!(session.is_closed());
+        }
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded synthetic Ethernet counterparty for a real Nieuw OS QEMU client.
+"""Bounded synthetic Ethernet counterparty for a real Baryon OS QEMU client.
 
 Only listens on ephemeral 127.0.0.1. It replies to received ARP/UDP/DNS packets;
 it is not a host implementation of the OS client and emits no guest markers.

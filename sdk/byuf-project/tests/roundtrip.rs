@@ -22,7 +22,7 @@ fn project(markdown: &[u8]) -> Parts<'_> {
 const PNG: &[u8] = include_bytes!("pixel.png");
 
 fn roundtrip() {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize], None);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();
@@ -34,8 +34,10 @@ fn roundtrip() {
         volume: Service::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }));
@@ -45,7 +47,7 @@ fn roundtrip() {
         let mut mem = buffers();
         let mut doc = document(&host, &mut mem);
         let mut user = broker(&host, Some(0), Some(2));
-        let mut rng = random(&host);
+        let mut rng = random(&host, 1);
         let note = || Parts {
             png: &[],
             ..project(b"Draft")
@@ -75,7 +77,8 @@ fn roundtrip() {
             user.create(&mut doc, "Orchard", note(), &mut rng),
             Ok(SaveOutcome::Saved { revision: 1 })
         );
-        assert_eq!(doc.draft().unwrap().name, b"Orchard.byuf");
+        assert_eq!(doc.draft().unwrap().name, b"protected-0.byuf");
+        assert_eq!(user.name(&mut doc).unwrap(), "Orchard.byuf");
         assert_eq!(&doc.draft().unwrap().contents[..4], b"BYUF");
         assert_eq!(
             user.with_part(&mut doc, Part::Png, |_| ()),
@@ -94,17 +97,17 @@ fn roundtrip() {
             ..project(b"Too large")
         };
         assert_eq!(
-            user.save(&mut doc, oversize, &mut rng),
+            user.save(&mut doc, None, oversize, &mut rng),
             Err(Error::Format(Format::TooLarge))
         );
         assert_eq!(doc.draft().unwrap().contents, original);
         assert!(!doc.is_dirty());
         assert_eq!(
-            user.save(&mut doc, project(text), &mut rng),
+            user.save(&mut doc, None, project(text), &mut rng),
             Ok(SaveOutcome::Saved { revision: 2 })
         );
         assert_eq!(
-            user.save(&mut doc, note(), &mut rng),
+            user.save(&mut doc, None, note(), &mut rng),
             Err(Error::Format(Format::Missing))
         );
         assert!(!doc.is_dirty());
@@ -169,11 +172,11 @@ fn roundtrip() {
         assert!(reader.export(&mut doc, part, &mut dest, id, name).is_err());
     }
     let mut editor = broker(&host, Some(0), Some(2));
-    let mut rng = random(&host);
+    let mut rng = random(&host, 1);
     let confirmed = doc.draft().unwrap().contents.to_vec();
     host.borrow_mut().break_token = true;
     assert!(editor
-        .save(&mut doc, project(b"discard"), &mut rng)
+        .save(&mut doc, None, project(b"discard"), &mut rng)
         .is_err());
     host.borrow_mut().break_token = false;
     assert!(!doc.is_dirty());
@@ -195,14 +198,14 @@ fn roundtrip() {
     let mut doc = document(&host, &mut active_mem);
     editor.open(&mut doc, 0).unwrap();
     assert_eq!(
-        editor.save(&mut doc, project(b"retained"), &mut rng),
+        editor.save(&mut doc, None, project(b"retained"), &mut rng),
         Err(Error::Volume(VolumeError::Service(Status::Busy)))
     );
     assert_eq!(doc.draft().unwrap().contents, confirmed);
     assert!(!doc.is_dirty());
     other.cancel_save().unwrap();
     assert_eq!(
-        editor.save(&mut doc, project(b"retained"), &mut rng),
+        editor.save(&mut doc, None, project(b"retained"), &mut rng),
         Ok(SaveOutcome::Saved { revision: 3 })
     );
     editor
@@ -210,12 +213,14 @@ fn roundtrip() {
         .unwrap();
     host.borrow_mut().lose_commit_reply = true;
     assert!(editor
-        .save(&mut doc, project(b"pending"), &mut rng)
+        .save(&mut doc, None, project(b"pending"), &mut rng)
         .is_err());
     assert!(doc.is_uncertain());
     let pending = doc.draft().unwrap().contents.to_vec();
     assert!(pending.starts_with(b"BYUF"));
-    assert!(editor.save(&mut doc, project(b"later"), &mut rng).is_err());
+    assert!(editor
+        .save(&mut doc, None, project(b"later"), &mut rng)
+        .is_err());
     assert_eq!(doc.draft().unwrap().contents, pending);
     host.borrow_mut().lose_commit_reply = false;
     check.release().unwrap();
@@ -246,23 +251,23 @@ fn roundtrip() {
             current,
             version,
         };
-        assert!(editor.restore(&mut check, wrong, &mut rng).is_err());
+        assert!(editor.restore(&mut check, wrong, None, &mut rng).is_err());
     }
     for (content, search) in [(Some(0), None), (None, Some(2)), (Some(3), Some(2))] {
         assert_eq!(
-            broker(&host, content, search).restore(&mut check, grant(4, 2), &mut rng),
+            broker(&host, content, search).restore(&mut check, grant(4, 2), None, &mut rng),
             Err(Error::Format(Format::Authorization))
         );
     }
     assert_eq!(
-        editor.restore(&mut check, grant(4, 2), &mut |_| Err(Format::Locked)),
+        editor.restore(&mut check, grant(4, 2), None, &mut |_| Err(Format::Locked)),
         Err(Error::Format(Format::Locked))
     );
     assert!(!check.is_dirty());
     assert_eq!(check.draft().unwrap().contents, pending);
     // The approved revision 2 becomes revision 5 and opens in a new session.
     assert_eq!(
-        editor.restore(&mut check, grant(4, 2), &mut rng),
+        editor.restore(&mut check, grant(4, 2), None, &mut rng),
         Ok(SaveOutcome::Saved { revision: 5 })
     );
     let mut later_mem = buffers();
@@ -276,7 +281,7 @@ fn roundtrip() {
     assert!(editor.search(&mut later, "orchard").unwrap());
     // The replaced version is kept and can be restored too.
     assert_eq!(
-        editor.restore(&mut later, grant(5, 4), &mut rng),
+        editor.restore(&mut later, grant(5, 4), None, &mut rng),
         Ok(SaveOutcome::Saved { revision: 6 })
     );
     editor
@@ -284,7 +289,7 @@ fn roundtrip() {
         .unwrap();
     // The other session is stale now and cannot restore over the newer revision.
     assert_eq!(
-        editor.restore(&mut check, grant(5, 4), &mut rng),
+        editor.restore(&mut check, grant(5, 4), None, &mut rng),
         Err(Error::Volume(VolumeError::Conflict))
     );
     // The volume's own RESTORE copies bytes that are bound to another revision.
@@ -308,7 +313,7 @@ fn roundtrip() {
     later.open(0).unwrap();
     // The broker recovers from that unreadable current version.
     assert_eq!(
-        editor.restore(&mut later, grant(7, 6), &mut rng),
+        editor.restore(&mut later, grant(7, 6), None, &mut rng),
         Ok(SaveOutcome::Saved { revision: 8 })
     );
     editor

@@ -20,6 +20,8 @@ pub mod report {
     pub const STEP: u64 = 240;
     pub const ANSWERED: u64 = 480;
     pub const DROPPED: u64 = 488;
+    /// The number of the question that waits for the user, or 0.
+    pub const ASKING: u64 = 496;
     /// Values of `STATE`.
     pub const SERVING: u64 = 1;
     pub const REFUSED: u64 = 2;
@@ -40,19 +42,26 @@ pub struct Channel {
 pub struct Config {
     /// Key domain of this user's projects.
     pub key_domain: u8,
-    /// Volume domain of the same user's documents.
-    pub volume_domain: usize,
     pub volume_epoch: u64,
     pub epoch: u32,
     pub files: Channel,
-    /// Absent in a profile without a trusted shell. Nobody can approve then.
-    pub shell: Option<Channel>,
+    /// The trusted shell writes to the same endpoint as Files. Absent in a
+    /// profile without one. Nobody can allow anything then.
+    pub shell: Option<(SendEndpoint, u64)>,
     pub init: Channel,
     pub volume: Channel,
     pub keys: Channel,
     /// A separate endpoint pair of the key service.
     pub random: Channel,
 }
+/// The kernel replaces these words together with the shell, and changes word
+/// `SHELL_LINK` after that.
+pub fn shell(word: impl Fn(u64) -> u64) -> Option<(SendEndpoint, u64)> {
+    let peer = word(160);
+    let send = Handle::from_raw(word(80)).ok().filter(|_| peer != 0)?;
+    Some((SendEndpoint::from_handle(send), peer))
+}
+pub const SHELL_LINK: u64 = 200;
 impl Config {
     /// `None` for a missing, partial or contradictory set of startup words.
     pub fn read(word: impl Fn(u64) -> u64) -> Option<Self> {
@@ -67,23 +76,22 @@ impl Config {
                 peer,
             })
         };
-        let shell = if [72, 80, 160].iter().all(|at| word(*at) == 0) {
-            None
-        } else {
-            Some(channel(72, 80, 160)?)
+        let shell = match shell(&word) {
+            None if (word(80), word(160)) != (0, 0) => return None,
+            shell => shell,
         };
-        let handles = [56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144].map(&word);
+        let handles = [56, 64, 80, 88, 96, 104, 112, 120, 128, 136, 144].map(&word);
         let peers = [152, 160, 168, 176, 184].map(&word);
         let repeated =
             |all: &[u64]| (1..all.len()).any(|i| all[i] != 0 && all[..i].contains(&all[i]));
         if repeated(&handles) || repeated(&peers) {
             return None;
         }
-        // Key domains 2 and 3 belong to the users of volume domains 0 and 1.
-        let key_domain = u8::try_from(word(0)).ok().filter(|d| (2..4).contains(d))?;
+        // Key domain 2 holds the projects of the first user. A second user
+        // needs a volume domain of their own, which does not exist yet.
+        let key_domain = u8::try_from(word(0)).ok().filter(|d| *d == 2)?;
         Some(Self {
             key_domain,
-            volume_domain: usize::from(key_domain - 2),
             volume_epoch: Some(word(32)).filter(|e| *e != 0)?,
             epoch: u32::try_from(word(192)).ok().filter(|e| *e != 0)?,
             files: channel(56, 64, 152)?,

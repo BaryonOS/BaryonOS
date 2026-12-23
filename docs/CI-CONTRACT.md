@@ -1109,7 +1109,8 @@ skipped; its matrix stays the full list, so GitHub never sees an empty matrix.
 **Matrix source.** For `component-quality` the catalogue is the only source of
 the matrix: each variant's `matrix` table (component, manifest, toolchain,
 features). Add or change a leaf in `.github/ci-impact.toml`, not in the
-workflow. `coverage` checks the wiring (`matrix-mismatch`, `select-wiring`,
+workflow. A `manifest` may list several paths: `small-suites` runs suites of a few
+seconds each on one runner, and `scalar` names those with a freestanding library. `coverage` checks the wiring (`matrix-mismatch`, `select-wiring`,
 rendered check names, evidence names) instead of comparing YAML combinations.
 
 **Verification.** merge-hold (phase 3) recomputes its own plan. Every gate it

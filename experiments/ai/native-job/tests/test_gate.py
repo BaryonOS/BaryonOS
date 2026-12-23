@@ -2,6 +2,7 @@ import importlib.util
 import os
 from pathlib import Path
 import stat
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -16,6 +17,27 @@ OK = ("0000000040020000 <job>:\n  40020000:\tmulss  xmm0,DWORD PTR [rdi]\n  4002
 
 
 class Gate(unittest.TestCase):
+    def test_report_names_no_host_directory(self):
+        """#713: the build report is evidence, so its commands hold no absolute path."""
+        def run(command, **_):
+            return subprocess.CompletedProcess(command, int(command[0] == "nm"), stdout="", stderr="")
+
+        for parent in (None, build.ROOT):
+            with self.subTest(parent=parent), tempfile.TemporaryDirectory(dir=parent) as directory:
+                output, target = Path(directory) / "out", Path(directory) / "target"
+                binary = target / build.TARGET / "release/ai-job-native"
+                binary.parent.mkdir(parents=True)
+                binary.write_bytes(b"elf")
+                with mock.patch.object(build.subprocess, "run", run), \
+                        mock.patch("sys.argv", ["build.py", "--output-dir", str(output), "--target-dir", str(target)]), \
+                        self.assertRaises(RuntimeError):
+                    build.main()
+                text = (output / "build-report.json").read_text()
+                self.assertIn('"experiments/ai/native-job/Cargo.toml"', text)
+                self.assertIn('ai-job-native.elf"', text)
+                self.assertNotIn(str(build.ROOT), text)
+                self.assertNotIn(directory, text)
+
     def test_accepts_sse2_profile(self):
         self.assertEqual(build.inspect_instructions(OK)["sse_sse2_instructions"], 1)
 

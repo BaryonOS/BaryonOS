@@ -56,6 +56,7 @@ HOST_PYTHON_COMMANDS = (
     "python3 -m compileall -q tools tests userspace/tests experiments/quantum/native "
     "experiments/quantum/native/job experiments/ai/native-job .agents/skills/os-dev",
     "python3 -B -m unittest discover -s experiments/ai/native-job/tests",
+    "python3 -B -m unittest discover -s experiments/quantum/native/tests",
     "python3 -B -m unittest discover -s tests -p 'test_ci_evidence*.py'",
     "coverage run --parallel-mode -m unittest discover -s tests -p 'test_ci_workflows.py'",
     "python3 -B -m unittest discover -s tests -p 'test_security_alerts_summary.py'",
@@ -199,6 +200,17 @@ LEGACY_MILESTONE_DESTINATIONS = {
     "H02–H06 — Hardware, drivers and power": "M9",
     "B04–B06 — Chain of trust and security review": "M8",
     "R01–R03 — Full test release and maintenance": "M11",
+}
+
+
+# The one step whose failure may be tolerated outside evidence storage: without its answer the scan runs.
+RUST_SCAN_DECISION = {
+    "name": "Decide whether this merge group needs the Rust scan",
+    "id": "scope",
+    "if": "github.event_name == 'merge_group' && matrix.language == 'rust'",
+    "continue-on-error": "true",
+    "uses": "./.github/actions/merge-group-gate",
+    "with": {"workflow": ".github/workflows/codeql.yml#rust"},
 }
 
 
@@ -920,8 +932,8 @@ tar() { echo extracted; exit 99; }
         inputs["full-evidence"] = "false"  # Ordinary PR fixture; no uploads are executed.
         for key in ("path", "required-paths", "name", "package-path"):
             value = render_matrix(inputs[key], combination)
-            value = re.sub(r"\$\{\{ matrix\.scale == 1 && '([^']+)' \|\| '' \}\}",
-                           lambda match: match.group(1) if combination["scale"] == "1" else "", value)
+            value = re.sub(r"\$\{\{ matrix\.scale == (\d) && '([^']+)' \|\| '' \}\}",
+                           lambda match: match.group(2) if combination["scale"] == match.group(1) else "", value)
             value = re.sub(r"\$\{\{ steps\.window-proof-paths\.outputs\.([\w-]+) \}\}",
                            lambda match: outputs[match.group(1)], value)
             self.assertNotIn("${{", value)
@@ -1065,6 +1077,13 @@ tar() { echo extracted; exit 99; }
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
         missing = prefix + "normal/manifest.json"
+        projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
+                    for name in ("manifest.json", f"test-window-session-{case}-report.json")}
+        self.assertEqual(set(inputs["required-paths"].split()),
+                         {prefix + "evidence/source.json", missing} | projects)
+        for path in projects:
+            (workspace / path).parent.mkdir(parents=True, exist_ok=True)
+            (workspace / path).write_bytes(b'{"synthetic_archive_metadata": true}\n')
         result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-normal")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(receipt["unretained_required_paths"], [missing])
@@ -1568,6 +1587,19 @@ python3() {
         self.assertIn(".github/workflows/native-smp.yml", checked)
         self.assertGreaterEqual(len(checked), 21)
 
+    def test_only_a_merge_group_can_leave_out_the_rust_scan_and_doubt_runs_it(self):
+        """ADR-CI-RUST-SCAN-20261222: pull requests, main and the schedule never reach the decision."""
+        job = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]
+        self.assertNotIn("if", job)  # the job always runs and reports, so the required gate cannot hang
+        deciders = [step for step in job["steps"] if step.get("uses") == "./.github/actions/merge-group-gate"]
+        self.assertEqual(deciders, [RUST_SCAN_DECISION])
+        # The scan stops only on an explicit "false"; a failed or skipped decision leaves the output empty.
+        for step in job["steps"]:
+            if "scope" in step.get("if", ""):
+                self.assertIn("steps.scope.outputs.run != 'false'", step["if"])
+        analyses = [step for step in job["steps"] if "codeql-action/analyze@" in step.get("uses", "")]
+        self.assertEqual([step["if"] for step in analyses], ["steps.scope.outputs.run != 'false'"])
+
     def test_codeql_uses_fast_pre_merge_and_extended_main_analysis(self):
         """Keep all languages pre-merge while deferring only extra lower-precision queries."""
         job = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]
@@ -1580,7 +1612,8 @@ python3() {
         fast, extended = init
         self.assertEqual(
             fast["if"],
-            "github.event_name == 'pull_request' || github.event_name == 'merge_group'",
+            "github.event_name == 'pull_request' || "
+            "(github.event_name == 'merge_group' && steps.scope.outputs.run != 'false')",
         )
         self.assertNotIn("queries", fast["with"])
         self.assertEqual(
@@ -1593,7 +1626,8 @@ python3() {
             self.assertEqual(step["with"]["languages"], "${{ matrix.language }}")
         # Every Rust scan sees the same joined workspace, so alerts do not differ per event.
         join = [step for step in job["steps"] if "codeql_one_workspace.py" in step.get("run", "")]
-        self.assertEqual([step["if"] for step in join], ["matrix.language == 'rust'"])
+        self.assertEqual([step["if"] for step in join],
+                         ["matrix.language == 'rust' && steps.scope.outputs.run != 'false'"])
         self.assertLess(job["steps"].index(join[0]), job["steps"].index(fast))
 
     def test_node_consumers_share_one_exact_runtime(self):
@@ -2615,7 +2649,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                          {"actions": "write", "contents": "read", "pull-requests": "read"})
         for key in ("needs", "continue-on-error", "strategy", "defaults", "container", "services", "env"):
             self.assertNotIn(key, job)
-        checkout, cleanup, name_record, save_record = job["steps"]
+        # workflow_run jobs may not save a cache by default; without the record no run resumes.
+        self.assertEqual(job["cache-mode"], "write-only")
+        checkout, cleanup, name_record, save_record, restart = job["steps"]
         self.assertEqual(checkout["uses"], "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1")
         # No ref, repository or persisted credentials: workflow_run uses the default branch.
         self.assertEqual(checkout["with"], {
@@ -2639,6 +2675,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                          "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9")
         self.assertEqual(save_record["with"], {"path": "deferred-runs.txt",
                                                "key": "${{ steps.record.outputs.key }}"})
+        self.assertEqual(restart["if"], save_record["if"])
+        self.assertEqual(restart["env"], cleanup["env"])
+        self.assertEqual(restart["run"],
+                         "python3 -B tools/merge_hold_recheck.py --restart-unrecorded")
         for step in (checkout, cleanup):
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
@@ -2660,6 +2700,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             if step.get("continue-on-error", "false") != "false":
                 with self.subTest(path=path, job=job_id, step=step.get("name")):
                     self.assertEqual(step["continue-on-error"], "true")
+                    if (path, job_id) == (".github/workflows/codeql.yml", "analyze"):
+                        self.assertEqual(step, RUST_SCAN_DECISION)  # a failed decision runs the full scan
+                        continue
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 
@@ -2681,6 +2724,22 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
         for size in (16, 2):
             report = f"build/window-session-ci/normal/window-session-net-vgamem{size}-report.json"
+            self.assertIn(report, upload["with"]["path"])
+            self.assertIn(report, upload["with"]["required-paths"])
+
+    def test_project_keys_run_in_the_shorter_packaging_leg(self):
+        """#1529: both Projects TEST profiles boot in the scale 2 leg and keep their reports."""
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        step = next(step for step in steps if step.get("name", "").startswith("Project keys through power cuts"))
+        self.assertEqual(step["if"], "${{ success() && matrix.scale == 2 }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn("set -eo pipefail", step["run"])
+        self.assertIn("for case in projects projects-end; do", step["run"])
+        self.assertIn('tools/build.py --kernel-feature "test-window-session-$case"', step["run"])
+        self.assertIn("tools/run_window_projects.py", step["run"])
+        upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
+        for case in ("projects", "projects-end"):
+            report = f"build/window-session-ci/{case}/test-window-session-{case}-report.json"
             self.assertIn(report, upload["with"]["path"])
             self.assertIn(report, upload["with"]["required-paths"])
 
@@ -3965,8 +4024,10 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
         self.assertEqual(self.job["timeout-minutes"], "75")
-        timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps)
-        self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5)
+        for scale, other in ((1, 2), (2, 1)):  # each leg runs its own steps only
+            timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps
+                              if step.get("if") != "${{ success() && matrix.scale == %d }}" % other)
+            self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5, scale)
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/image-sbom-digest.txt", "evidence/bundle-sbom-digest.json",
                      "evidence/product-cold-pins.json", "evidence/product-cold.txt",
@@ -4572,7 +4633,8 @@ class CiImpactShadowTests(unittest.TestCase):
         leaves = self.load(".github/workflows/component-leaves.yml")["jobs"]["component-quality"]
         self.assertEqual(leaves["strategy"]["matrix"],
                          "${{ fromJSON(needs.select.outputs.matrix-component-quality) }}")
-        self.assertEqual(leaves["strategy"]["max-parallel"], "4")
+        # A limit makes each round of these short jobs wait for a runner again, with the merge queue behind it.
+        self.assertNotIn("max-parallel", leaves["strategy"])
 
     def test_select_action_passes_expressions_only_through_env(self):
         steps = self.action["runs"]["steps"]
@@ -4992,7 +5054,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
-        self.assertEqual(len(below_any), 38)
+        # signed-updates#b03-product-boot runs beside b03-native-update, below the gate.
+        self.assertEqual(len(below_any), 39)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "39f2bd3a82beeef06624dc374f95b0b7e3defaa2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/deferral-record",
+  "task": "Resume the pull request runs that the merge queue cleanup deferred.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Repairs a pipeline fault; it accepts no criterion."
+}

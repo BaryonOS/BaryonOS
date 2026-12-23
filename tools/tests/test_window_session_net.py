@@ -380,6 +380,27 @@ class ProductCases(unittest.TestCase):
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
 
+    def test_a_replacement_asks_for_the_previous_address_and_never_searches(self):
+        def message(kind: int, requested: bool, server: bool, source: bytes = b"\x00\x44") -> bytes:
+            options = bytes([53, 1, kind]) + (bytes([50, 4, 10, 0, 2, 15]) if requested else b"")
+            options += (bytes([54, 4, 10, 0, 2, 2]) if server else b"") + b"\xff"
+            frame = (bytes(12) + b"\x08\x00\x45" + bytes(19) + source + b"\x00\x43" + bytes(4)
+                     + bytes(236) + b"\x63\x82\x53\x63" + options)
+            return bytes(8) + len(frame).to_bytes(4, "little") * 2 + frame
+        search, select, again = message(1, False, False), message(3, True, True), message(3, True, False)
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "net.pcap"
+            # A frame from another port is not a message of the DHCP client.
+            capture.write_bytes(bytes(24) + search + select + message(3, True, False, b"\x00\x45") + again)
+            sent = runner.guest_dhcp(capture)
+        self.assertEqual(sent, [(1, None, False), (3, "10.0.2.15", True), (3, "10.0.2.15", False)])
+        runner.resumed("service-exit", sent)
+        runner.resumed("service-limit", sent[:2])
+        for case, wrong in (("service-exit", sent[:2]), ("service-exit", sent[:2] + sent[:2]),
+                            ("service-exit", sent[:2] + [(3, "10.0.2.16", False)]), ("service-limit", sent)):
+            with self.assertRaises(ValueError, msg=(case, wrong)):
+                runner.resumed(case, wrong)
+
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
 
@@ -1077,12 +1098,13 @@ class SettingsFailurePaths(unittest.TestCase):
     def test_the_seeds_hold_one_valid_record_and_an_unreadable_copy_of_it(self):
         settings, disk = runner.run_settings, runner.volume_disk
         valid = runner.settings_seed("settings-write-fail")
+        self.assertTrue(all(valid[runner.LEFTOVER]))
         slots = runner.settings_slots(valid)
         self.assertEqual(settings.expected_recovery(slots), (1, runner.SETTINGS_OLDER, 0))
         self.assertEqual([settings.decode_record(raw)[0] for raw in slots], ["good", "blank"])
         broken = runner.settings_seed("settings-unavailable")
         # One byte of the record chunk differs and no checksum was repaired: the volume refuses it.
-        self.assertEqual(sum(a != b for a, b in zip(valid, broken)), 1)
+        self.assertEqual(sum(a != b for a, b in zip(valid[:runner.LEFTOVER.start], broken)), 1)
         with self.assertRaises(ValueError):
             runner.settings_slots(broken)
         with self.assertRaises(ValueError):
@@ -1223,8 +1245,13 @@ class SettingsFailurePaths(unittest.TestCase):
                 boots.append(Path(cwd))
                 commands.append(command)
                 (Path(cwd) / "serial.txt").touch()  # QEMU's -serial file
+                volume = Path(cwd) / "volume.img"
                 if len(boots) == 1 and boot_one_disk is not None:
-                    (Path(cwd) / "volume.img").write_bytes(boot_one_disk)
+                    volume.write_bytes(boot_one_disk)
+                elif case == "settings-write-fail":  # the start wipes the free chunk
+                    disk = bytearray(volume.read_bytes())
+                    disk[runner.LEFTOVER] = bytes(runner.volume_disk.CHUNK)
+                    volume.write_bytes(disk)
                 return Process()
 
             first = FULL if case == "settings-full" else WRITE_FAIL
@@ -1298,6 +1325,9 @@ class SettingsFailurePaths(unittest.TestCase):
         report, commands, _ = self.run_two_boots(boot_one_disk=written)
         self.assertFalse(report["passed"])
         self.assertIn("slots changed", report["error"])
+        self.assertEqual(len(commands), 1)
+        report, commands, _ = self.run_two_boots(boot_one_disk=runner.settings_seed("settings-write-fail"))
+        self.assertIn("kept its old content", report["error"])
         self.assertEqual(len(commands), 1)
 
 

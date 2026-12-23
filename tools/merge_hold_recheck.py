@@ -711,6 +711,10 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             exc.close()
             return settled("deferred run deleted")
         identity = pull_run_identity(run, repo)
+        if run.get("id") == run_id and identity is not None and run.get("status") in ACTIVE_RUN_STATUS:
+            # A job that started just before the cancel can take minutes to stop: keep the record.
+            stats["skipped"]["cancellation not finished"] += 1
+            return False
         if (run.get("id") != run_id or identity is None
                 or (run.get("status"), run.get("conclusion")) != ("completed", "cancelled")):
             return settled("deferred run re-run or no longer cancelled")
@@ -790,12 +794,40 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
                    f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
         except OSError as exc:  # HTTPError included
             # A timeout, reset or 5xx may hide an applied cancellation: record it anyway (a
-            # record of a run that was not cancelled settles on resume). A 4xx was refused.
+            # record of a run that was not cancelled settles once it ends). A 4xx was refused.
             if apply and record and not (isinstance(exc, error.HTTPError) and exc.code < 500):
                 record(run["id"])
             raise
         if apply and record:
             record(run["id"])
+
+
+def restart_unrecorded(repo, run_ids, get, post, sleep=time.sleep):
+    """Restart deferred runs that no saved record names: nothing else would resume them."""
+    for attempt in range(QUEUE_LISTING_READS):  # a record saved a moment ago may be listed late
+        saved = {run_id for _, _, ids in deferral_markers(get, repo)[0] for run_id in ids}
+        missing = [run_id for run_id in run_ids if run_id not in saved]
+        if not missing:
+            return
+        if attempt + 1 < QUEUE_LISTING_READS:
+            sleep(QUEUE_REREAD_SECONDS)
+    paths = {run_id: f"/repos/{repo}/actions/runs/{run_id}" for run_id in missing}
+    runs = {run_id: get(path) for run_id, path in paths.items()}
+    for _ in range(QUEUE_LISTING_READS):  # a re-run needs a finished cancellation; one wait covers all runs
+        unfinished = [run_id for run_id, run in runs.items() if run["status"] != "completed"]
+        if not unfinished:
+            break
+        sleep(QUEUE_REREAD_SECONDS)
+        runs.update((run_id, get(paths[run_id])) for run_id in unfinished)
+    for run_id, run in runs.items():
+        # A re-run for an older head would cancel the run of the current one.
+        pulls = (get(f"/repos/{repo}/pulls/{pull['number']}") for pull in run["pull_requests"])
+        current = any(pull["state"] == "open" and pull["head"]["sha"] == run["head_sha"] for pull in pulls)
+        restart = current and (run["status"], run["conclusion"]) == ("completed", "cancelled")
+        if restart:
+            post(paths[run_id] + "/rerun")
+        yield (f"::error::The deferral of run {run_id} was not recorded; "
+               + ("restarted." if restart else "not restarted, check it by hand."))
 
 
 def priority_summary(stats, apply):
@@ -919,6 +951,8 @@ def main(argv=()):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cleanup-retired-groups", action="store_true")
     parser.add_argument("--apply", action="store_true", help="apply verified retired-group cancellations")
+    parser.add_argument("--restart-unrecorded", action="store_true",
+                        help="restart the runs in DEFERRED_FILE that have no saved deferral record")
     args = parser.parse_args(argv)
     if args.apply and not args.cleanup_retired_groups:
         parser.error("--apply requires --cleanup-retired-groups")
@@ -926,6 +960,14 @@ def main(argv=()):
         with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
             event = json.load(handle)
         get, post = client(os.environ["GH_TOKEN"])
+        if args.restart_unrecorded:
+            with open(os.environ["DEFERRED_FILE"], encoding="utf-8") as handle:
+                run_ids = [int(line) for line in handle]
+            unrecorded = 0
+            for line in restart_unrecorded(os.environ["REPO"], run_ids, get, post):
+                print(line, flush=True)  # per run: a later API error must not hide a restart
+                unrecorded += 1
+            return int(bool(unrecorded))
         if args.cleanup_retired_groups:
             deferred_file = os.environ.get("DEFERRED_FILE")
 

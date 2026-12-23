@@ -2,17 +2,19 @@
 //! derivations, the session rule for hardware profiles, the domain-2 record
 //! formats ([`records`]), the sealed epoch secret ([`epoch`]), the
 //! recovery-key codec ([`rk`]) and the recovery protector ([`recovery`]).
-//! Second slice: the A/B slot sets of item 6 ([`sets`]) and the counter rules
-//! of item 4 ([`transition`]).
+//! Second slice: the A/B slot sets of item 6 ([`sets`]), their stored form
+//! ([`side`]) and the counter rules of item 4 ([`transition`]).
 //!
 //! Not yet: TPM commands and the trust-state check. Host tests prove the
 //! model, not a native run.
 
 pub mod epoch;
+pub mod policy;
 pub mod records;
 pub mod recovery;
 pub mod rk;
 pub mod sets;
+pub mod side;
 pub mod transition;
 
 use hkdf_protected::Hkdf;
@@ -47,6 +49,9 @@ pub enum O2Error {
     /// step whose precondition on the approvals and the counter does not hold
     /// (a pending transition must complete or be abandoned first).
     Busy,
+    /// A side that a newer release stored; nothing decoded. It can be the only
+    /// complete set, so AUTH never overwrites or deletes a side on this error.
+    Newer,
 }
 
 /// Where the TPM protector runs.

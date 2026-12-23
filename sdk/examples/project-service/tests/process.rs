@@ -6,7 +6,7 @@ use byuf_service::{
     Service,
 };
 use capability_core::{Engine, Error, Message, SEND};
-use common::{broker, document, Host, Memory, Noise, Port, Shared};
+use common::{broker, document_in, Host, Memory, Noise, Port, Shared};
 use keyring_core::{EntropySource, Service as Keys};
 use nieuw_os_project_service::{
     command, peer_gone,
@@ -14,11 +14,15 @@ use nieuw_os_project_service::{
     refuse, Command, Config, CONTROL,
 };
 use nieuw_os_sdk_runtime::Received;
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+    MAX_LENGTH, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
 };
 
 const FILES: u64 = 7;
@@ -55,23 +59,24 @@ fn received(sender: u64, tag: u64, payload: &[u8]) -> Received {
 fn every_startup_word_is_required_except_the_shell() {
     let all = words();
     let c = read(&all).unwrap();
-    assert_eq!((c.key_domain, c.volume_domain, c.epoch), (2, 0, 1));
+    assert_eq!((c.key_domain, c.epoch), (2, 1));
     assert!(c.shell.is_none());
     for at in all.keys() {
         let mut w = all.clone();
         w.remove(at);
         assert!(read(&w).is_none(), "word {at}");
     }
-    let shell = [(72, (1 << 32) | 72), (80, (1 << 32) | 80), (160, 9)];
-    for present in 1..8 {
+    let shell = [(80, (1 << 32) | 80), (160, 9)];
+    for present in 1..4 {
         let mut w = all.clone();
-        w.extend((0..3).filter(|i| present & (1 << i) != 0).map(|i| shell[i]));
-        assert_eq!(read(&w).is_some(), present == 7, "shell words {present}");
+        w.extend((0..2).filter(|i| present & (1 << i) != 0).map(|i| shell[i]));
+        assert_eq!(read(&w).is_some(), present == 3, "shell words {present}");
     }
     // System key domains, a long epoch, a shared handle and a shared process.
     for (at, value) in [
         (0, 0),
         (0, 1),
+        (0, 3),
         (0, 4),
         (192, 1 << 32),
         (64, (1 << 32) | 56),
@@ -196,7 +201,14 @@ fn boot(host: &Shared, cut: usize) -> (Result<u64, u64>, [u64; 2]) {
     let mut mem: [Vec<u8>; 3] = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
     let keys = broker(host, Some(0), Some(2));
     let mut link = Direct {
-        service: Service::new(FILES, 0, 1, true, keys, document(host, &mut mem)),
+        service: Service::new(
+            FILES,
+            0,
+            1,
+            true,
+            keys,
+            document_in(host, &mut mem, PROJECT_DOMAIN),
+        ),
         words: BTreeMap::new(),
         cut,
     };
@@ -207,7 +219,7 @@ fn boot(host: &Shared, cut: usize) -> (Result<u64, u64>, [u64; 2]) {
 
 #[test]
 fn the_probe_continues_after_every_restart_and_power_cut() {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize], None);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();
@@ -219,22 +231,28 @@ fn the_probe_continues_after_every_restart_and_power_cut() {
         volume: VolumeService::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }));
-    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [0, 2]));
-    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [2, 3]));
-    let mut stored = 3;
+    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [0, 3]));
+    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [3, 5]));
+    let revision = || host.borrow().volume.table().entries[probe::OBJECT as usize].revision;
+    let mut reached = BTreeSet::new();
     for cut in 0.. {
-        let (result, [found, saved]) = boot(&host, cut);
+        let stored = revision();
+        let (result, [found, _]) = boot(&host, cut);
         assert!(cut == 0 || found == stored, "cut {cut}: {found}");
-        stored += u64::from(saved != 0);
+        reached.insert(revision() - stored);
         if result.is_ok() {
-            assert!(cut > 20, "{cut}");
             break;
         }
+        assert!(cut < 1000, "{result:?}");
     }
+    // Cut before the text was saved, between the text and the name, and after both.
+    assert_eq!(reached, BTreeSet::from([0, 1, 2]));
     assert_ne!(probe::text(3), probe::text(4));
 }

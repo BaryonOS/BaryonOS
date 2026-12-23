@@ -544,7 +544,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         output = self.root / "unused" / ".." / "packages" / "bundle.zip"
         result = self.package_to(output)
         expected = self.root / "packages" / "bundle.zip"
-        self.assertEqual(result["output"], str(expected))
+        self.assertEqual(result["output"], expected.name)
         self.assertTrue(expected.is_file())
         self.assertFalse((self.root / "unused").exists())
 
@@ -877,8 +877,8 @@ class VarStoreResetTests(unittest.TestCase):
 
     def test_rollback_floor_secure_boot_and_unknown_data_keep_the_store(self):
         kept = [
-            [(0x3F, FLOOR, "NieuwOsMinVersion", bytes(8))],
-            [(0x3C, FLOOR, "NieuwOsMinVersion", bytes(8))],  # deleted records count too
+            [(0x3F, FLOOR, "BaryonOsMinVersion", bytes(8))],
+            [(0x3C, FLOOR, "BaryonOsMinVersion", bytes(8))],  # deleted records count too
             [(0x3F, GLOBAL, "PK", bytes(40))],
             [(0x3E, GLOBAL, "conout", bytes(8))],  # names are case-sensitive
             [(0x3F, GLOBAL, "ConOut\n", bytes(8))],  # a trailing newline is not the name (\z, not $)
@@ -918,11 +918,11 @@ class VarStoreResetTests(unittest.TestCase):
         last = good.rindex(b"\xaa\x55")  # the final live record, past the threshold
         bad_start[last:last + 2] = b"\x00\x00"
         # A plausible positive length ending exactly before a protected record.
-        hidden = bytearray(var_store(self.CHURN + self.LIVE + [(0x3F, FLOOR, "NieuwOsMinVersion", bytes(8))]))
+        hidden = bytearray(var_store(self.CHURN + self.LIVE + [(0x3F, FLOOR, "BaryonOsMinVersion", bytes(8))]))
         hidden[0x58:0x5C] = struct.pack("<I", hidden.rindex(b"\xaa\x55") - 0x48)
         roomless = [bytes(hidden)]
         for size in (28, 0):  # 28 once divided by zero and then reset a store holding a floor variable
-            store = bytearray(var_store(self.CHURN + self.LIVE + [(0x3F, FLOOR, "NieuwOsMinVersion", bytes(8))]))
+            store = bytearray(var_store(self.CHURN + self.LIVE + [(0x3F, FLOOR, "BaryonOsMinVersion", bytes(8))]))
             store[0x48 + 16:0x48 + 20] = struct.pack("<I", size)
             roomless.append(bytes(store))
         stores = [bytes(truncated), bytes(trailing), bytes(odd_state), bytes(bad_start), *roomless,

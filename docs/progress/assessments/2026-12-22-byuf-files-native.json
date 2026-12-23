@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "cec84eb158a32ea351ede841951c42931be82de9",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-files-native",
+  "task": "Run the real Files app with the BYUF project service in the desktop",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. In a test profile under KVM, Files made, saved, reopened and changed protected files by keyboard. A damaged file, a damaged key state and a service that ended during a save left the other files usable. This is not the product profile. Names are not protected yet, and export, versions and recovery are not in the interface."
+}

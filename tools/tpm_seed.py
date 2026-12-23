@@ -92,7 +92,11 @@ class Tpm:
     def __init__(self, path):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(10)
-        self.sock.connect(str(path))
+        try:
+            self.sock.connect(str(path))
+        except OSError:
+            self.sock.close()
+            raise
 
     def read(self, size):
         data = b""
@@ -355,7 +359,7 @@ SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_clea
 
 def observe(tpm):
     """Public facts only: PERMANENT, the DA lockout counter, the HAUTH, LREC, ANCHOR0 and update index
-    public areas, digests of the records and the public counters in full."""
+    public areas, digests of the LREC and ANCHOR records, and the public update records and counters in full."""
     facts = {"permanent": tpm.property(PT_PERMANENT),
              "lockout_counter": tpm.property(PT_LOCKOUT_COUNTER)}
     for label, index in (("hauth", HAUTH), ("lrec", LREC), ("anchor", ANCHOR0)):
@@ -373,6 +377,9 @@ def observe(tpm):
             if public[0] & WRITTEN:
                 facts[label]["value"] = tpm.value(index, 8 if index == GEN else 64).hex()
     return facts
+
+
+START_SECONDS = 5
 
 
 def shutdown(control: Path):
@@ -398,27 +405,46 @@ def server(binary, env, directory: Path):
          "--server", "type=unixio,path=seed.sock", "--ctrl", "type=unixio,path=seed-ctrl.sock,mode=0600",
          "--flags", "not-need-init,startup-clear"],
         cwd=directory, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    stopped = False
     try:
-        deadline = time.monotonic() + 5
-        while not command.is_socket():
-            if process.poll() is not None or time.monotonic() >= deadline:
-                raise RuntimeError("Seed swtpm did not start")
-            time.sleep(0.01)
-        tpm = Tpm(command)
+        deadline = time.monotonic() + START_SECONDS
+        while True:
+            # The socket file appears at bind(); swtpm accepts a connection only after listen().
+            try:
+                tpm = Tpm(command)
+                break
+            except OSError:
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Seed swtpm did not start")
+                time.sleep(0.01)
         try:
             yield tpm
-        finally:
+        except BaseException:
             tpm.sock.close()
-            shutdown(control)
+            try:
+                shutdown(control)
+                stopped = True
+            except OSError:
+                pass  # the caller's error is the one to report; the emulator is stopped below
+            raise
+        tpm.sock.close()
+        shutdown(control)
+        stopped = True
     finally:
-        try:
-            status = process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
+        if stopped:
+            try:
+                # Measured on hosted runners: an accepted shutdown ends the emulator within 0.1 s.
+                status = process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+                raise RuntimeError("Seed swtpm did not stop")
+            if status != 0:
+                raise RuntimeError(f"Seed swtpm exited with {status}")
+        else:
+            # An error is on its way out and no shutdown was accepted, so no exit follows by itself.
             process.kill()
             process.wait(timeout=5)
-            raise RuntimeError("Seed swtpm did not stop")
-        if status != 0:
-            raise RuntimeError(f"Seed swtpm exited with {status}")
 
 
 def seed(binary, env, directory, name):

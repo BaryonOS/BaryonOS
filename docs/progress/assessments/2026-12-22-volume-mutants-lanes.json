@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "37fa5c378072a00bc7c3b0289e044ca6b4eb55ee",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-mutants-lanes",
+  "task": "Run the volume mutation check in lanes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The volume mutation check runs its 104 mutants in six scratch copies instead of two and compiles them without debug information. Every mutant is still required to be caught. No criterion or acceptance requirement changes."
+}

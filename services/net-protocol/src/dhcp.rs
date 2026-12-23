@@ -345,7 +345,7 @@ fn build_request(
     elapsed_seconds: u16,
     client_address: [u8; 4],
     request_type: RequestType,
-    selected: Option<([u8; 4], [u8; 4])>,
+    selected: Option<([u8; 4], Option<[u8; 4]>)>,
 ) -> Result<usize, Error> {
     if !valid_mac(mac) {
         return Err(Error::InvalidMac);
@@ -353,8 +353,8 @@ fn build_request(
     let decline = matches!(request_type, RequestType::Decline);
     let option_bytes = if decline {
         DECLINE_OPTION_BYTES
-    } else if selected.is_some() {
-        SELECT_OPTION_BYTES
+    } else if let Some((_, server)) = selected {
+        SELECT_OPTION_BYTES - if server.is_none() { 6 } else { 0 }
     } else {
         DHCP_OPTION_BYTES
     };
@@ -384,7 +384,9 @@ fn build_request(
     put_option(output, &mut cursor, 61, &client_identifier);
     if let Some((requested_address, server_identifier)) = selected {
         put_option(output, &mut cursor, 50, &requested_address);
-        put_option(output, &mut cursor, 54, &server_identifier);
+        if let Some(server) = server_identifier {
+            put_option(output, &mut cursor, 54, &server);
+        }
     }
     if decline {
         put_option(output, &mut cursor, 56, DECLINE_MESSAGE);
@@ -440,7 +442,30 @@ pub fn build_selecting_request(
         elapsed_seconds,
         [0; 4],
         RequestType::Request,
-        Some((requested_address, server_identifier)),
+        Some((requested_address, Some(server_identifier))),
+    )
+}
+
+/// Build the INIT-REBOOT DHCPREQUEST of RFC 2131 section 4.3.2 for an address
+/// from an earlier lease. It names no server, so every server may answer.
+pub fn build_reboot_request(
+    output: &mut [u8],
+    transaction_id: u32,
+    mac: [u8; 6],
+    elapsed_seconds: u16,
+    previous_address: [u8; 4],
+) -> Result<usize, Error> {
+    if !unicast_ipv4(previous_address) {
+        return Err(Error::InvalidAddress);
+    }
+    build_request(
+        output,
+        transaction_id,
+        mac,
+        elapsed_seconds,
+        [0; 4],
+        RequestType::Request,
+        Some((previous_address, None)),
     )
 }
 
@@ -487,6 +512,6 @@ pub fn build_decline(
         0,
         [0; 4],
         RequestType::Decline,
-        Some((address, server)),
+        Some((address, Some(server))),
     )
 }

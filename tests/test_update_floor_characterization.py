@@ -64,8 +64,8 @@ class Plan(unittest.TestCase):
         self.assertEqual(cf.expected_lines("control-v1")[-1], "M1:PASS")
 
     def test_floor_variable_needle_is_utf16(self):
-        self.assertTrue(cf.floor_variable_present(b"\0" + "NieuwOsMinVersion".encode("utf-16-le") + b"\0"))
-        self.assertFalse(cf.floor_variable_present(b"NieuwOsMinVersion"))
+        self.assertTrue(cf.floor_variable_present(b"\0" + "BaryonOsMinVersion".encode("utf-16-le") + b"\0"))
+        self.assertFalse(cf.floor_variable_present(b"BaryonOsMinVersion"))
 
 
 M, X = "marker sequence", "raw exit"

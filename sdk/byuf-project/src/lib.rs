@@ -2,21 +2,21 @@
 #![forbid(unsafe_code)]
 //! BYUF document operations for a broker with already granted KEY1 and v7 endpoints.
 //! No global handles, key caching, automatic format conversion or fallback.
+//! The name of a project is sealed inside it. The volume only gets a neutral
+//! name (ADR-BYUF-PROJECT-NAMES-20261222).
 extern crate alloc;
 mod keys;
-use alloc::{string::String, vec, vec::Vec};
-use baryon_format::{Bytes, Domain, Error as Format, Head, Project, Storage, IMAGE, INDEX, TEXT};
+use alloc::{format, string::String, vec, vec::Vec};
+use baryon_format::{
+    Bytes, Domain, Error as Format, Head, Keyring, Project, Storage, IMAGE, INDEX, TEXT,
+};
 use keys::Bound;
 pub use keys::{fill, Broker};
 use nieuw_os_catalog_client::Transport as Volume;
 pub use nieuw_os_document_session::byuf::MAX_BYTES;
-/// Largest project that this library writes: 10 of the 40 chunks in a volume
-/// domain, so the current version, two older ones and a new one fit. Larger
-/// existing projects still open. Raise it only together with the volume quota.
-pub const MAX_STORED: usize = 40_960;
 use nieuw_os_document_session::{
     byuf::{identify, Kind},
-    volume::{Deleted, DocumentSession, Error as StorageError},
+    volume::{Deleted, DocumentSession, Error as StorageError, Stat},
     SaveOutcome,
 };
 use nieuw_os_keyring_client::Transport;
@@ -40,6 +40,12 @@ impl From<Format> for Error {
 }
 type Result<T> = core::result::Result<T, Error>;
 type Core<T> = core::result::Result<T, Format>;
+
+/// The record with the name, one of the optional extensions of PRV1. Another
+/// reader keeps it and need not understand it. This profile requires it.
+const NAME: u16 = 0x1004;
+/// Plain bytes of every name record, zero filled, so its size tells nothing.
+const NAME_BYTES: usize = volume_core::NAME;
 
 pub struct Parts<'a> {
     pub markdown: &'a [u8],
@@ -85,13 +91,101 @@ pub struct RecoveryGrant {
     pub version: u64,
 }
 
-/// The volume object name of a project: its title with the native suffix.
+/// The name of a project: its title with the native suffix. The limit counts
+/// bytes, and a title that does not fit is refused, never shortened.
 pub fn file_name(title: &str) -> Result<String> {
     let stem = title.strip_suffix(".byuf").unwrap_or(title);
-    if stem.trim().is_empty() || stem.len() > 32 - ".byuf".len() {
+    let name = [stem, ".byuf"].concat();
+    if stem.trim().is_empty() || !volume_core::valid_name(name.as_bytes()) {
         return Err(Error::InvalidPart);
     }
-    Ok([stem, ".byuf"].concat())
+    Ok(name)
+}
+/// What the volume stores as the name. It says nothing about the project.
+fn neutral_name(object: u64) -> String {
+    format!("protected-{object}.byuf")
+}
+/// The authenticated name of an open project.
+fn name_of<S: Storage>(p: &Project, s: &mut S, k: &mut impl Keyring) -> Core<String> {
+    let bytes = p.read(s, k, NAME, 0)?;
+    let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+    let name = core::str::from_utf8(&bytes[..end]).map_err(|_| Format::Integrity)?;
+    if bytes.len() != NAME_BYTES
+        || bytes[end..].iter().any(|b| *b != 0)
+        || !file_name(name).is_ok_and(|n| n == name)
+    {
+        return Err(Format::Integrity);
+    }
+    Ok(name.into())
+}
+
+/// A stored project that is read in pieces: a list needs only the names.
+struct Pieces<'a, 'b, V: Volume> {
+    doc: &'a mut DocumentSession<'b, V>,
+    object: u64,
+    revision: u64,
+    length: usize,
+    failed: Option<StorageError>,
+}
+impl<V: Volume> Storage for Pieces<'_, '_, V> {
+    fn extent(&self) -> Core<u64> {
+        Ok(self.length as u64)
+    }
+    fn read(&mut self, at: u64, out: &mut [u8]) -> Core<()> {
+        let at = usize::try_from(at).map_err(|_| Format::Bounds)?;
+        if at
+            .checked_add(out.len())
+            .is_none_or(|end| end > self.length)
+        {
+            return Err(Format::Bounds);
+        }
+        self.doc
+            .read_piece(self.object, self.revision, at, out)
+            .map_err(|e| {
+                self.failed = Some(e);
+                Format::Io
+            })
+    }
+    fn write(&mut self, _: u64, _: &[u8]) -> Core<()> {
+        Err(Format::Unsupported)
+    }
+    fn trim(&mut self, _: u64) -> Core<()> {
+        Err(Format::Unsupported)
+    }
+    fn flush(&mut self) -> Core<()> {
+        Err(Format::Unsupported)
+    }
+}
+
+/// All parts of one authenticated version.
+struct Everything {
+    name: String,
+    markdown: Bytes,
+    png: Bytes,
+    index: Bytes,
+    parity: bool,
+}
+impl Everything {
+    fn parts(&self) -> Parts<'_> {
+        Parts {
+            markdown: &self.markdown,
+            png: &self.png,
+            index: &self.index,
+        }
+    }
+}
+fn everything<S: Storage>(p: &Project, s: &mut S, k: &mut impl Keyring) -> Core<Everything> {
+    p.verify(s, k)?;
+    Ok(Everything {
+        name: name_of(p, s, k)?,
+        markdown: p.read(s, k, TEXT, 0)?,
+        png: match p.blocks(IMAGE) {
+            0 => Bytes::default(),
+            _ => p.read(s, k, IMAGE, 0)?,
+        },
+        index: p.read(s, k, INDEX, 0)?,
+        parity: p.has_parity(),
+    })
 }
 
 struct Buffer<'a> {
@@ -116,7 +210,7 @@ impl Storage for Buffer<'_> {
         if !self.source.is_empty() || at != self.encoded.len() as u64 {
             return Err(Format::Bounds);
         }
-        if b.len() > MAX_STORED - self.encoded.len() {
+        if b.len() > MAX_BYTES - self.encoded.len() {
             return Err(Format::TooLarge);
         }
         self.encoded.extend_from_slice(b);
@@ -141,8 +235,9 @@ impl<T: Transport> Broker<T> {
     ) -> Result<SaveOutcome> {
         self.permit(Domain::Content)?;
         self.permit(Domain::Search)?;
-        doc.create_available(self.object, file_name(title)?.as_bytes())?;
-        let result = self.save(doc, parts, rng);
+        let name = file_name(title)?;
+        doc.create_available(self.object, neutral_name(self.object).as_bytes())?;
+        let result = self.commit(doc, &name, parts, false, false, rng);
         if result.is_err() && !doc.is_uncertain() {
             doc.discard_changes()?;
         }
@@ -189,12 +284,27 @@ impl<T: Transport> Broker<T> {
         if identify(b) != Some(Kind::Project) || b[13] != 3 {
             return Err(Error::Unsupported);
         }
+        let mut s = Buffer {
+            source: b,
+            encoded: Vec::new(),
+        };
+        self.opened(&mut s, version, f)
+    }
+    fn opened<S: Storage, R>(
+        &mut self,
+        s: &mut S,
+        version: u64,
+        f: impl FnOnce(&Project, &mut S, &mut Bound<'_, T>) -> Core<R>,
+    ) -> Result<R> {
+        let end = s.extent()?;
+        let mut footer = [0; 512];
+        s.read(end.checked_sub(512).ok_or(Format::Bounds)?, &mut footer)?;
         // The v7 object and content revision are bound by every KEY1 record.
         // This footer locator is only trusted after KEY1 and directory authentication.
         let head = Head {
             revision: 1,
-            end: b.len() as u64,
-            root: *blake3::hash(&b[b.len() - 512..]).as_bytes(),
+            end,
+            root: *blake3::hash(&footer).as_bytes(),
         };
         let mut keys = Bound {
             broker: self,
@@ -202,22 +312,92 @@ impl<T: Transport> Broker<T> {
             head: Some(head),
             rng: None,
         };
-        let mut s = Buffer {
-            source: b,
-            encoded: Vec::new(),
-        };
-        let p = Project::open(&mut s, &mut keys)?;
+        let p = Project::open(s, &mut keys)?;
         let images = p.blocks(IMAGE);
         if images > 1
-            || p.record_count() != 2 + images
+            || p.record_count() != 3 + images
+            || p.blocks(NAME) != 1
             || p.blocks(TEXT) != 1
             || p.blocks(INDEX) != 1
         {
             return Err(Error::Unsupported);
         }
-        let result = f(&p, &mut s, &mut keys)?;
+        let result = f(&p, s, &mut keys)?;
         self.ready()?;
         Ok(result)
+    }
+    /// Authenticate every stored byte of the open project. `open` checks only
+    /// the directory.
+    pub fn verify<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>) -> Result<()> {
+        self.access(doc, |p, s, k| p.verify(s, k))
+    }
+    /// The name of the open project.
+    pub fn name<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>) -> Result<String> {
+        self.permit(Domain::Content)?;
+        self.access(doc, |p, s, k| name_of(p, s, k))
+    }
+    /// The name inside a stored project that need not be open. Only the name
+    /// and the directory are authenticated, not the other parts.
+    pub fn stored_name<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        object: u64,
+        stat: &Stat,
+    ) -> Result<String> {
+        self.stored(doc, object, stat, |p, s, k| name_of(p, s, k))
+    }
+    /// The text inside a stored project that need not be open.
+    pub fn stored_text<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        object: u64,
+        stat: &Stat,
+    ) -> Result<Bytes> {
+        self.stored(doc, object, stat, |p, s, k| p.read(s, k, TEXT, 0))
+    }
+    fn stored<'b, V: Volume, R>(
+        &mut self,
+        doc: &mut DocumentSession<'b, V>,
+        object: u64,
+        stat: &Stat,
+        f: impl FnOnce(&Project, &mut Pieces<'_, 'b, V>, &mut Bound<'_, T>) -> Core<R>,
+    ) -> Result<R> {
+        let mut s = Pieces {
+            doc,
+            object,
+            revision: stat.revision,
+            length: stat.length,
+            failed: None,
+        };
+        let found = self.elsewhere(object, |broker| {
+            broker.opened(&mut s, stat.version_revision, f)
+        });
+        match s.failed {
+            Some(e) => Err(e.into()),
+            None => found,
+        }
+    }
+    /// The name inside a deleted project.
+    pub fn deleted_name<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        deleted: &Deleted,
+    ) -> Result<String> {
+        let mut old = vec![0; MAX_BYTES];
+        let n = doc.read_deleted(deleted, &mut old)?;
+        self.elsewhere(deleted.object, |broker| {
+            broker.authenticated(&old[..n], deleted.content_revision, |p, s, k| {
+                name_of(p, s, k)
+            })
+        })
+    }
+    /// Use another object for one step. The selected one stays selected.
+    fn elsewhere<R>(&mut self, object: u64, f: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
+        let selected = core::mem::replace(&mut self.object, object);
+        let result = self.permit(Domain::Content).map_err(Error::from);
+        let result = result.and_then(|()| f(self));
+        self.object = selected;
+        result
     }
     pub fn search<V: Volume>(
         &mut self,
@@ -261,9 +441,11 @@ impl<T: Transport> Broker<T> {
     /// project. Reject edits that would discard unknown records. Retain the
     /// caller's input for an explicit retry. If the commit result is uncertain,
     /// reconcile with the volume in a new session before attempting another save.
+    /// Without a `title` the project keeps its name.
     pub fn save<V: Volume>(
         &mut self,
         doc: &mut DocumentSession<'_, V>,
+        title: Option<&str>,
         parts: Parts<'_>,
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
@@ -272,28 +454,43 @@ impl<T: Transport> Broker<T> {
         if doc.is_closed() {
             return Err(StorageError::Closed.into());
         }
-        let parity = if doc.has_saved_document() {
-            self.access(doc, |p, s, k| {
-                if p.blocks(IMAGE) != 0 && parts.png.is_empty() {
-                    return Err(Format::Missing);
-                }
-                p.verify(s, k)?;
-                Ok(p.has_parity())
-            })?
-        } else {
-            false
-        };
-        self.commit(doc, parts, parity, rng)
+        let title = title.map(file_name).transpose()?;
+        let (name, parity) = self.access(doc, |p, s, k| {
+            if p.blocks(IMAGE) != 0 && parts.png.is_empty() {
+                return Err(Format::Missing);
+            }
+            p.verify(s, k)?;
+            Ok((name_of(p, s, k)?, p.has_parity()))
+        })?;
+        self.commit(doc, &title.unwrap_or(name), parts, parity, false, rng)
+    }
+
+    /// Store the open project under a new name. The new version takes the
+    /// place of the current one: it holds the same parts, so nothing is lost,
+    /// and the older versions stay.
+    pub fn rename<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        title: &str,
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
+        self.permit(Domain::Content)?;
+        self.permit(Domain::Search)?;
+        let name = file_name(title)?;
+        let all = self.access(doc, |p, s, k| everything(p, s, k))?;
+        self.commit(doc, &name, all.parts(), all.parity, true, rng)
     }
 
     /// Restore an older version of the open document. The old bytes are bound to
     /// their own revision, so authenticate all of them there and seal the parts
     /// as a new revision. The current version may be damaged and stays in the
     /// history. The v7 RESTORE operation must not be used: its copy cannot be opened.
+    /// Without a `title` the project gets the name that the older version has.
     pub fn restore<V: Volume>(
         &mut self,
         doc: &mut DocumentSession<'_, V>,
         grant: RecoveryGrant,
+        title: Option<&str>,
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
         self.permit(Domain::Content)?;
@@ -301,26 +498,51 @@ impl<T: Transport> Broker<T> {
         if doc.is_dirty() {
             return Err(StorageError::UnsavedChanges.into());
         }
-        let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
-        let loaded = draft.loaded_revision;
-        self.check_object(draft.object)?;
         self.check_object(grant.object)?;
+        let old = self.retained(doc, grant.current, grant.version)?;
+        self.renew(doc, &old, grant.version, title, rng)
+    }
+    /// One part of an older version of the open document, authenticated under
+    /// the revision that wrote it. Nothing changes.
+    pub fn older_part<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        current: u64,
+        version: u64,
+        part: Part,
+    ) -> Result<Bytes> {
+        self.permit(Domain::Content)?;
+        let old = self.retained(doc, current, version)?;
+        let bytes = self.authenticated(&old, version, |p, s, k| p.read(s, k, part.kind(), 0))?;
+        part.check(&bytes)?;
+        Ok(bytes)
+    }
+    /// The stored bytes of an older version, not authenticated.
+    fn retained<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        current: u64,
+        version: u64,
+    ) -> Result<Vec<u8>> {
+        let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
+        let (object, loaded) = (draft.object, draft.loaded_revision);
+        self.check_object(object)?;
         let stat = doc.metadata()?;
-        if stat.revision != loaded || grant.current != loaded {
+        if stat.revision != loaded || current != loaded {
             return Err(StorageError::Conflict.into());
         }
-        let retained = &stat.history[..stat.history_count];
-        let selector = retained
+        let selector = stat.history[..stat.history_count]
             .iter()
-            .position(|v| v.revision == grant.version)
+            .position(|v| v.revision == version)
             .ok_or(StorageError::NotFound {
-                object: grant.object,
-                revision: grant.version,
+                object,
+                revision: version,
             })?
             + 1;
         let mut old = vec![0; MAX_BYTES];
         let n = doc.read_history(loaded, selector, &mut old)?;
-        self.renew(doc, &old[..n], grant.version, rng)
+        old.truncate(n);
+        Ok(old)
     }
 
     /// Bring a deleted project back as a new revision of the same object. The
@@ -338,7 +560,7 @@ impl<T: Transport> Broker<T> {
         let mut old = vec![0; MAX_BYTES];
         let n = doc.read_deleted(deleted, &mut old)?;
         doc.create_over(deleted)?;
-        let result = self.renew(doc, &old[..n], deleted.content_revision, rng);
+        let result = self.renew(doc, &old[..n], deleted.content_revision, None, rng);
         if result.is_err() && !doc.is_uncertain() {
             doc.discard_changes()?;
         }
@@ -352,34 +574,21 @@ impl<T: Transport> Broker<T> {
         doc: &mut DocumentSession<'_, V>,
         old: &[u8],
         version: u64,
+        title: Option<&str>,
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
-        let (markdown, png, index, parity) = self.authenticated(old, version, |p, s, k| {
-            p.verify(s, k)?;
-            let png = match p.blocks(IMAGE) {
-                0 => Bytes::default(),
-                _ => p.read(s, k, IMAGE, 0)?,
-            };
-            Ok((
-                p.read(s, k, TEXT, 0)?,
-                png,
-                p.read(s, k, INDEX, 0)?,
-                p.has_parity(),
-            ))
-        })?;
-        let parts = Parts {
-            markdown: &markdown,
-            png: &png,
-            index: &index,
-        };
-        self.commit(doc, parts, parity, rng)
+        let all = self.authenticated(old, version, |p, s, k| everything(p, s, k))?;
+        let name = title.map_or(Ok(all.name.clone()), file_name)?;
+        self.commit(doc, &name, all.parts(), all.parity, false, rng)
     }
 
     fn commit<V: Volume>(
         &mut self,
         doc: &mut DocumentSession<'_, V>,
+        name: &str,
         parts: Parts<'_>,
         parity: bool,
+        replace: bool,
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
         let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
@@ -409,7 +618,11 @@ impl<T: Transport> Broker<T> {
             source: &[],
             encoded: Vec::new(),
         };
+        let mut sealed = [0; NAME_BYTES];
+        sealed[..name.len()].copy_from_slice(name.as_bytes());
+        // The name comes first, so a list finds it beside the header.
         let mut items = [
+            (NAME, &sealed[..]),
             (INDEX, parts.index),
             (TEXT, parts.markdown),
             (IMAGE, parts.png),
@@ -427,7 +640,10 @@ impl<T: Transport> Broker<T> {
         })?;
         self.ready()?;
         doc.replace_contents(&s.encoded)?;
-        let result = doc.save();
+        let result = match replace {
+            true => doc.save_in_place(),
+            false => doc.save(),
+        };
         // Only a clean project or an empty new draft can reach this point.
         // On a lost commit reply keep the sealed candidate for reconciliation.
         if result.is_err() && !doc.is_uncertain() {

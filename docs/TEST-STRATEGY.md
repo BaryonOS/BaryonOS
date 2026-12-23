@@ -121,6 +121,17 @@ timer period or commit. Each run is a new start from the same disk image with on
 injected fault, except the case that fails at every start. Several faults in one
 start are a separate series, because the restart count and memory state carry over.
 
+**Memory retention across a reset.** A separate case per hardware class, without a
+recovery time. The limit on automatic restarts depends on it: the loader keeps the
+count in memory that a reset must preserve. If the firmware clears that memory, every
+start counts as the first and the limit does not work. QEMU with OVMF keeps it;
+physical computers are unproven. For each reference system, report how often the
+record was read back intact after a reset by the system, a watchdog reset and the
+reset button, and after a firmware update or a changed firmware setting. A power cut
+is the control: there the record must be gone. One lost record on a system means that
+its restart limit is not proven, and that system needs another place for the count.
+This case comes before the first unattended use of a physical reference system.
+
 **Hardware classes and runs**
 
 | Class | Runs per main case | Runs per other case | Use |
@@ -164,7 +175,7 @@ Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEME
 | Step | Criterion | Test form |
 |---|---|---|
 | A: reset | Every injected kernel and critical-service failure restarts without human action; proposed limit 30 s | Virtual machine without the debug-exit device; later the reference hardware |
-| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in the endurance series | Virtual-machine hang injection and soak; hardware for the real timer |
+| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in an endurance run | Virtual-machine hang injection and soak; hardware for the real timer |
 | A: restart limit | The configured maximum is never exceeded, also across resets; then the limited state or recovery route starts | Host test of the state machine; virtual-machine crash loop |
 | A: state contract | Each restartable service lists lost, kept and unknown state; no unknown write is acknowledged or replayed | Contract review; negative tests per service |
 | A: incident record | After a reset the previous failure is readable, bounded and free of user content | Virtual-machine reset with record check; host tests for damaged records |
@@ -178,14 +189,12 @@ failure during a replacement; recovery under processor, graphics, memory and sto
 load; full memory and handle tables; false alarms of the protection rules; a changed
 image or state; and an attempt by the desktop to erase recovery copies.
 
-Endurance is a number of intensive runs after each other without a failure, not one
-long run (project owner decision, 22 December 2026). The series starts when all
-functions are in the image and the image boots. Each run starts cold on the disk that
-the run before it left behind, works without pauses and has injected faults. The runs
-compare free memory and handles in equal idle states, and message latency and recovery
-time over the series. They run locally under KVM or on the reference hardware, outside
-the merge queue, and are not a pull request check. After a failure the series starts
-again at the first run. The content of a run is in issue #1629.
+The endurance test is ten intensive runs in a row without an error on a frozen image,
+each of at most 4 hours ([ADR-ENDURANCE-SERIES-20261222](decisions/ADR-ENDURANCE-SERIES-20261222.md)).
+Every second run injects faults at a fixed rate and compares message latency and
+recovery time at the start and the end. Every run compares memory, handles and free
+storage after each round of work. The series runs outside the merge queue and is not
+a pull request check. After an error it starts again at the first run.
 
 Inject exit, fault, hang and repeated failure per service, in disposable virtual machines only. Also check that old handles fail after recovery and that the restart limit holds. Process termination alone does not represent real driver defects.
 
