@@ -291,10 +291,10 @@ impl<'a, T: Transport> Document<'a, T> {
                 Enter | KeypadEnter | Space => return self.choose(self.focus),
                 Escape => return self.choose(Action::Keep),
                 Tab if m.shift() => at + actions.len() - 1,
-                // Arrows belong to the cells: a person who types on must not
-                // reach a choice that loses text.
                 Tab => at + 1,
-                _ => return,
+                LeftShift | RightShift => return,
+                // A person who types on must not reach a choice that loses text.
+                _ => actions.iter().position(|a| *a == Action::Keep).unwrap_or(0),
             };
             self.focus = actions[next % actions.len()];
             self.changes += 1;

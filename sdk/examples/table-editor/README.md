@@ -194,7 +194,8 @@ GRANT: the GRANT discards the old upload, so a COMMIT that was still on its way
 is refused after Sheets has said "not saved".
 
 Keys and clicks go through `key` and `choose`. Ctrl+S saves, also from a cell
-that is still being typed. In a question only Tab moves to another choice. A
+that is still being typed. In a question only Tab moves to another choice,
+and every other key goes back to keeping the cells. A
 question only follows something the person does: one that came up while they type
 could take a key as the choice that loses the cells.
 

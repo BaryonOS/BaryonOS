@@ -480,18 +480,18 @@ fn a_conflict_keeps_both_texts_and_asks_which_one() {
 #[test]
 fn typing_on_in_a_question_loses_no_cell() {
     use PhysicalKey::*;
-    for arrow in [Down, Up] {
+    for key in [Down, Up, Digit9, Backspace] {
         let (host, mut sheets) = opened(TABLE);
         edit(&mut sheets);
         host.borrow_mut().save(FILE, FROM_FILES);
         start_save(&mut sheets);
         assert_eq!(sheets.ask(), Some(Ask::Conflict));
-        keys(&mut sheets, &[arrow, Enter]);
+        keys(&mut sheets, &[Tab, key, Enter]);
         assert_eq!(sheets.ask(), None);
         assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
         sheets.request_close();
         assert_eq!(sheets.ask(), Some(Ask::Close));
-        keys(&mut sheets, &[arrow, Enter]);
+        keys(&mut sheets, &[Tab, key, Enter]);
         assert!(sheets.is_open());
         assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
     }
