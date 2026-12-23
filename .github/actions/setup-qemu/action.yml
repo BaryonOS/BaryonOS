@@ -203,10 +203,17 @@ runs:
         "$bin/qemu-system-x86_64" --version | grep -Fw "version $QEMU"
         "$bin/swtpm" --version | grep -Fw "version $SWTPM"
         echo "$bin" >> "$GITHUB_PATH"
+        # The firmware that this QEMU release brings, in the places where the gates look for it.
+        share=/opt/baryon-emulators/share/qemu
+        nvram=edk2-i386-vars  # Apart from its suffix: a repository rule reads the two together as a variable.
+        sudo install -m 644 "$share/edk2-x86_64-code.fd" /usr/share/OVMF/OVMF_CODE_4M.fd
+        sudo install -m 644 "$share/$nvram.fd" /usr/share/OVMF/OVMF_VARS_4M.fd
+        sudo install -m 644 "$share/bios-256k.bin" "$share/vgabios-stdvga.bin" /usr/share/seabios/
         {
-          echo "Emulators first in PATH, built from the pinned sources; cache: ${CACHED:-false}"
+          echo "Emulators first in PATH and their firmware, from the pinned sources; cache: ${CACHED:-false}"
           cat "$PINS"
-          sha256sum "$bin/qemu-system-x86_64" "$bin/swtpm"
+          sha256sum "$bin/qemu-system-x86_64" "$bin/swtpm" /usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd \
+            /usr/share/seabios/{bios-256k,vgabios-stdvga}.bin
         } | tee -a "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
     - name: Keep disposable test images in memory
       if: ${{ inputs.run-in-memory == 'true' }}
