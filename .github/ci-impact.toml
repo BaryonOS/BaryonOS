@@ -1390,8 +1390,8 @@ evidence = ["native-window-session-readonly-compile-evidence"]
 id = "normal-and-package"
 class = "rwa"
 activation = "automatic"
-needs = ["readonly-compile"]
-condition = "${{ !cancelled() && needs.readonly-compile.result == 'success' }}"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 75
 input_sets = ["native"]
 evidence = []

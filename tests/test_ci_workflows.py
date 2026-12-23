@@ -3427,8 +3427,6 @@ GATE_CONDITION = "${{ github.event_name == 'merge_group' || github.event_name ==
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
-# Packaging runs beside the host checks and native legs (#494); it needs no output of either.
-PACKAGING_NEEDS = ["readonly-compile"]
 
 
 def below_gate_condition(needs):
@@ -3437,14 +3435,13 @@ def below_gate_condition(needs):
 
 
 def packaging_gate_problems(jobs):
-    """Packaging starts after the read-only gate: exact needs, no other job-level override.
+    """Packaging runs beside the read-only gate, the host checks and the native legs (#494).
 
-    Its one `if` names the success of each need: below the merge-group gate, implicit success()
-    would skip it whenever the gate is skipped, and anything else (always()) could package after
-    a failed gate."""
+    It uses no output of them, and all of them block the merge themselves. Its `needs` and `if`
+    are those of every other root below the merge-group gate, with no other override."""
     job = jobs["normal-and-package"]
-    problems = sorted(set(PACKAGING_NEEDS) ^ set(job.get("needs", [])))
-    if job.get("if") != below_gate_condition(PACKAGING_NEEDS):
+    problems = [] if job.get("needs") == GATE_JOB else [f"needs: {job.get('needs')}"]
+    if job.get("if") != "${{ " + GATE_RUNS + " }}":
         problems.append(f"job-level if: {job.get('if')}")
     return problems
 
@@ -3865,16 +3862,16 @@ python3() {
                 else:
                     self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
-    def test_packaging_override_after_failed_gate_is_rejected(self):
-        """An `always()` job condition would package after a failed host or read-only gate."""
-        line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
-        self.assertEqual(self.text.count(line), 1)
-        dropped = below_gate_condition(PACKAGING_NEEDS[:-1])
+    def test_packaging_condition_override_is_rejected(self):
+        """An `always()` job condition would package although the merge-group gate left the round out."""
+        head, start, body = self.text.partition("  normal-and-package:\n")
+        line = "    if: ${{ " + GATE_RUNS + " }}\n"
+        self.assertEqual(body.count(line), 1)
         for replacement, problem in (("    if: ${{ always() }}\n", "job-level if: ${{ always() }}"),
-                                     (f"    if: {dropped}\n", f"job-level if: {dropped}"),
+                                     ("    if: ${{ !cancelled() }}\n", "job-level if: ${{ !cancelled() }}"),
                                      ("", "job-level if: None")):
             with self.subTest(problem=problem):
-                jobs = yaml.load(self.text.replace(line, replacement), Loader=UniqueKeyLoader)["jobs"]
+                jobs = yaml.load(head + start + body.replace(line, replacement), Loader=UniqueKeyLoader)["jobs"]
                 self.assertEqual(packaging_gate_problems(jobs), [problem])
 
     def test_every_offline_job_fetches_through_the_one_shared_action(self):
