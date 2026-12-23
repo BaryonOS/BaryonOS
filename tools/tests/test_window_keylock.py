@@ -41,9 +41,10 @@ class WindowKeylock(unittest.TestCase):
                 session.run(timeout=100, bios_rom=None, vga_rom=None, auth_shutdown=True, **options)
 
     def test_auth_tpm_requires_every_case_once_over_a_usable_tpm(self):
-        lines = [b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *session.AUTH_TPM_CASES]
+        lines = [b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *session.AUTH_TPM_CASES, b"TPMCRB:CLEAR"]
         session.check_auth_tpm(b"\n".join([*lines, b""]))
-        for wrong in (*(lines[:i] + lines[i + 1:] for i in range(len(lines))), [*lines, lines[-1]],
+        for wrong in (*(lines[:i] + lines[i + 1:] for i in range(len(lines))), [*lines[:-1], *lines[-2:]],
+                      [lines[-1], *lines[:-1]],  # the TPM was used after TPM2_Shutdown
                       [*lines, b"TPMCRB:UNAVAILABLE:TIMEOUT"]):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 session.check_auth_tpm(b"\n".join([*wrong, b""]))

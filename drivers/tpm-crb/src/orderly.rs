@@ -61,7 +61,6 @@ impl Orderly {
 
     pub fn accepted(&mut self) {
         self.due = None;
-        self.refusals = 0;
     }
 
     /// The TPM answered with an error or was too slow; it stays in use.
@@ -123,11 +122,15 @@ mod tests {
         }
         orderly.refused(now);
         assert!(!orderly.due(now + 1_000 * RETRY));
-        assert_eq!(orderly.stop(now), Stop::Wait);
-        assert!(orderly.due(now), "a stop tries again");
         orderly.used(now);
         orderly.refused(now);
         assert!(orderly.due(now + RETRY), "a use starts the count again");
+        for _ in 1..REFUSALS {
+            orderly.refused(now);
+        }
+        assert!(!orderly.due(now + RETRY));
+        assert_eq!(orderly.stop(now), Stop::Wait);
+        assert!(orderly.due(now), "a stop tries again");
     }
 
     #[test]
