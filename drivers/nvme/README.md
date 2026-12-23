@@ -21,7 +21,7 @@ No function waits. Each step gets the time in milliseconds and has a limit:
 
 | Wait | Limit |
 |---|---|
-| Controller becomes ready, or stops | reported by the controller, 0.5 to 127.5 s |
+| Controller becomes ready, or stops | reported by the controller, 0.5 to 127.5 s for each |
 | One command | 30 s |
 | Shutdown | twice the reported typical time, 5 to 60 s |
 
@@ -43,19 +43,28 @@ A closed disk accepts nothing. Only a reset and a new `Device::start` open it ag
 
 ## Duties of the kernel
 
-1. Turn on memory decoding and bus mastering, and turn off INTx, MSI and MSI-X.
-2. Map BAR0 uncached, and pass its exact length.
-3. Reserve `DMA_PAGES` pages of 4,096 bytes for the driver only. Do not use them again
-   before `reset_acknowledged` is `true`. If that never happens, turn off bus mastering
-   and keep the pages reserved until the computer restarts.
+1. Turn on memory decoding, turn off INTx, MSI and MSI-X, map BAR0 uncached and pass
+   its exact length.
+2. Turn on bus mastering before `poll_start`. If firmware may have left the controller
+   running, it can still use old queue addresses. In that case, first run a reset
+   (`Device::start`, `begin_reset`, `poll_reset`) with bus mastering off.
+3. Reserve `DMA_PAGES` pages of 4,096 bytes for the driver only. Before other use of
+   the pages, `reset_acknowledged` must be `true` and bus mastering off. Without the
+   acknowledgement, turn off bus mastering and keep the pages reserved until the
+   computer restarts. When `Device::start` itself fails, it has written no register and
+   no page.
 4. Pass a monotonic clock in milliseconds.
 5. Do not log `Identity`. The model and serial number are untrusted bytes, and the
    serial number identifies a computer.
+6. After a fault, `begin_shutdown` refuses. Before the power goes off, reset and start
+   the disk again, flush it and shut it down; otherwise data that is only in its cache
+   can be lost.
 
 ## Untrusted controller
 
 The driver bounds each reported value and checks each completion: phase, command,
-queue and queue position. A completion that nobody asked for closes the disk.
+queue and queue position. A completion that nobody asked for closes the disk
+at the next request or shutdown.
 Unsupported disks are refused: more than one namespace, metadata, protection
 information, and sectors other than 512 or 4,096 bytes.
 

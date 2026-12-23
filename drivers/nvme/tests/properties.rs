@@ -1,7 +1,7 @@
 //! Random requests, faults and power cuts, and a controller that answers anything.
 mod model;
 
-use model::{Controller, Fault, Host};
+use model::{check_command, Controller, Fault, Host};
 use nvme_driver::{Access, Completion, Device, Error, Operation, Page, DMA_PAGES, PAGE_BYTES};
 use std::cell::Cell;
 
@@ -188,6 +188,8 @@ struct Hostile {
     truth: Host,
     /// One of this many values is wrong.
     rarity: u64,
+    /// Low half of the queue address that is being written.
+    low: u32,
 }
 impl Hostile {
     fn bent(&self, value: u32) -> u32 {
@@ -215,6 +217,12 @@ impl Access for Hostile {
         // model's own rules do not hold. `Host` checks them where it is not misled.
         assert!(offset.is_multiple_of(4) && offset + 4 <= self.register_bytes());
         assert!(offset >= 0x1000 || (0x14..0x38).contains(&offset));
+        match offset {
+            0x28 | 0x30 => self.low = value,
+            // Outside `catch_unwind`: these addresses are never a lie.
+            0x2c | 0x34 => _ = Controller::page(u64::from(self.low) | u64::from(value) << 32),
+            _ => {}
+        }
         let mut truth = self.truth.clone();
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             truth.write32(offset, value)
@@ -236,12 +244,17 @@ impl Access for Hostile {
     fn store(&mut self, page: Page, offset: usize, bytes: &[u8]) {
         assert!(!matches!(page, Page::AdminCompletion | Page::Completion));
         assert!(offset + bytes.len() <= PAGE_BYTES);
+        if page != Page::Data {
+            check_command(bytes);
+        }
         self.truth.store(page, offset, bytes);
     }
     fn clear(&mut self, page: Page) {
         self.truth.clear(page);
     }
-    fn barrier(&self) {}
+    fn barrier(&self) {
+        self.truth.barrier();
+    }
 }
 
 /// Whatever the controller answers: no panic, no address outside the pages or
@@ -266,6 +279,7 @@ fn no_value_of_the_controller_breaks_the_driver() {
             random: Random::new(seed),
             truth,
             rarity,
+            low: 0,
         };
         let Ok(mut device) = Device::start(access, 0) else {
             continue;

@@ -440,6 +440,17 @@ fn unusable_controllers_and_disks_are_refused() {
         ("impossible namespace", Error::Protocol, |c| {
             c.namespaces = vec![257]
         }),
+        ("broadcast namespace", Error::Protocol, |c| {
+            c.controller[516..520].fill(0xff);
+            c.namespaces = vec![u32::MAX]
+        }),
+        ("reserved namespace", Error::Protocol, |c| {
+            c.controller[516..520].fill(0xff);
+            c.namespaces = vec![u32::MAX - 1]
+        }),
+        ("format past the count", Error::Protocol, |c| {
+            c.namespace[25] = 0
+        }),
         ("empty disk", Error::Range, |c| c.namespace[..8].fill(0)),
         ("impossible size", Error::Range, |c| {
             c.namespace[..8].fill(0xff)
@@ -451,7 +462,7 @@ fn unusable_controllers_and_disks_are_refused() {
             c.namespace[134] = 255
         }),
         ("unlisted format", Error::Unsupported, |c| {
-            c.namespace[26] = 15
+            (c.namespace[25], c.namespace[26]) = (15, 15)
         }),
         ("metadata", Error::Unsupported, |c| c.namespace[132] = 8),
         ("protection", Error::Unsupported, |c| c.namespace[29] = 1),
@@ -536,6 +547,15 @@ fn a_controller_that_firmware_left_running_is_stopped_first() {
     assert_eq!(host.0.borrow().cc & 1, 1);
     host.0.borrow_mut().csts = 1;
     assert!((0..100).any(|now| device.poll_start(now) == Ok(true)));
+    // A late first poll still gives the controller its time to stop.
+    let mut controller = Controller::new(9, 100);
+    (controller.cc, controller.csts, controller.follows) = (0x46_0001, 1, false);
+    let host = Host::new(controller);
+    let mut device = Device::start(host.clone(), 0).unwrap_or_else(|_| panic!());
+    assert_eq!(device.poll_start(9_000), Ok(false));
+    host.0.borrow_mut().csts = 0;
+    host.0.borrow_mut().follows = true;
+    assert!((9_001..9_100).any(|now| device.poll_start(now) == Ok(true)));
     // Never stops.
     let mut controller = Controller::new(9, 100);
     (controller.cc, controller.csts, controller.follows) = (0x46_0001, 1, false);
@@ -591,6 +611,76 @@ fn a_reset_during_the_start_waits_until_the_controller_can_stop() {
     assert_eq!(host.0.borrow().cc & 1, 0);
     host.0.borrow_mut().csts = 0;
     assert_eq!(device.poll_reset(3), Ok(true));
+}
+
+#[test]
+fn a_reset_after_an_early_fatal_error_waits_the_whole_limit() {
+    let mut controller = Controller::new(9, 100);
+    controller.follows = false;
+    let host = Host::new(controller);
+    let mut device = Device::start(host.clone(), 0).unwrap_or_else(|_| panic!());
+    assert_eq!(device.poll_start(0), Ok(false));
+    host.0.borrow_mut().csts = 2;
+    assert_eq!(device.poll_start(1), Err(Error::Io));
+    device.begin_reset(10);
+    assert_eq!(host.0.borrow().cc & 1, 0);
+    // RDY was 0 all along, so only the time says that the controller has stopped.
+    assert_eq!(device.poll_reset(10), Ok(false));
+    device.begin_reset(100);
+    assert_eq!(device.poll_reset(5_099), Ok(false));
+    assert!(!device.reset_acknowledged());
+    assert_eq!(device.poll_reset(5_100), Ok(true));
+}
+
+#[test]
+fn a_controller_that_ignores_the_stop_does_not_prolong_the_wait() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    host.0.borrow_mut().stuck = true;
+    device.begin_reset(0);
+    for now in (0..5_000).step_by(100) {
+        assert_eq!(device.poll_reset(now), Ok(false));
+    }
+    assert_eq!(device.poll_reset(5_000), Err(Error::Timeout));
+    assert!(!device.reset_acknowledged());
+}
+
+#[test]
+fn a_reset_writes_no_settings_that_were_not_read() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    host.0.borrow_mut().cc = u32::MAX;
+    let writes = host.0.borrow().writes;
+    device.begin_reset(0);
+    assert_eq!(device.poll_reset(0), Err(Error::Offline));
+    assert_eq!(host.0.borrow().writes, writes);
+    assert!(!device.reset_acknowledged());
+}
+
+#[test]
+fn a_fatal_error_during_an_admin_command_ends_the_start() {
+    let host = Host::new(Controller::new(9, 100));
+    let mut device = Device::start(host.clone(), 0).unwrap_or_else(|_| panic!());
+    while host.0.borrow().opcodes.is_empty() {
+        assert_eq!(device.poll_start(0), Ok(false));
+    }
+    // The answer disappears, and the controller reports a fatal error.
+    host.0.borrow_mut().poke(Page::AdminCompletion, 0, &[0; 16]);
+    host.0.borrow_mut().csts |= 2;
+    assert_eq!(device.poll_start(0), Err(Error::Io));
+    // The first reason stays.
+    assert_eq!(device.poll_start(0), Err(Error::Offline));
+    assert_eq!(device.fault(), Some(Error::Io));
+}
+
+#[test]
+fn identifiers_wrap_without_the_reserved_one() {
+    // The model refuses identifier FFFFh.
+    let (_, mut device) = started(Controller::new(9, 100));
+    for _ in 0..70_000 {
+        assert_eq!(
+            run(&mut device, Operation::Flush, &mut []),
+            Ok(Some(Completion::Success))
+        );
+    }
 }
 
 #[test]

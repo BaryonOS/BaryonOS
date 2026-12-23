@@ -149,6 +149,9 @@ pub mod controller {
 /// Offsets in the Identify Namespace structure (NVM figure 123).
 pub mod namespace {
     pub const SIZE: usize = 0;
+    /// NLBAF, counted from 0, and NULBAF, counted from 1.
+    pub const LAST_COMMON_FORMAT: usize = 25;
+    pub const UNIQUE_FORMATS: usize = 82;
     pub const FORMAT: usize = 26;
     pub const PROTECTION: usize = 29;
     pub const ATTRIBUTES: usize = 99;

@@ -63,6 +63,9 @@ pub struct Mapped {
     register_bytes: u64,
     pages: [(*mut u8, u64); DMA_PAGES],
 }
+// SAFETY: by the contract of `new` the mappings hold in every context that uses the
+// value, and only the value reaches the registers and the pages.
+unsafe impl Send for Mapped {}
 impl Mapped {
     /// Takes the registers and, for each page of [`Page::ALL`], its mapped and its
     /// physical address.
@@ -71,7 +74,11 @@ impl Mapped {
     /// - `registers` maps `register_bytes` bytes of BAR0 of one NVMe controller, uncached.
     /// - Each page is mapped RAM of 4,096 bytes that only this value uses, and its second
     ///   address is the address at which the controller reaches that same page.
-    /// - No reference to the registers or the pages exists.
+    /// - No reference to the registers or the pages exists, and nothing else writes the
+    ///   registers.
+    /// - The value goes to `Device::start` and nothing else calls its [`Access`]
+    ///   methods: a register write can make the controller overwrite any memory.
+    /// - Every context that uses the value has these mappings.
     /// - The mappings and the pages stay as they are, also after this value is dropped,
     ///   until `Device::reset_acknowledged` was true or the computer restarts.
     pub unsafe fn new(

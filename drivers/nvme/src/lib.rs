@@ -146,6 +146,10 @@ pub struct Device<A: Access> {
     state: State,
     /// Start of the current wait.
     since: u64,
+    /// This stop has cleared CC.EN.
+    stop_sent: bool,
+    /// CC.EN was cleared while CSTS.RDY was 0, so RDY = 0 confirms nothing by itself.
+    blind_stop: bool,
     ready_ms: u64,
     shutdown_ms: u64,
     stride: u64,
@@ -162,7 +166,8 @@ pub struct Device<A: Access> {
 
 impl<A: Access> Device<A> {
     /// Reads the capabilities and begins to start the controller. The caller has
-    /// turned on memory decoding and bus mastering and turned off all interrupts.
+    /// turned on memory decoding and turned off all interrupts, and turns on bus
+    /// mastering before [`Self::poll_start`]. An error means that nothing was written.
     pub fn start(access: A, now_ms: u64) -> Result<Self, Error> {
         if access.register_bytes() < wire::DOORBELLS {
             return Err(Error::Range);
@@ -194,6 +199,8 @@ impl<A: Access> Device<A> {
             access,
             state: State::Disabling,
             since: now_ms,
+            stop_sent: false,
+            blind_stop: false,
             ready_ms: u64::from(units) * READY_UNIT_MS,
             shutdown_ms: *SHUTDOWN_MS.start(),
             stride: caps.stride,
@@ -398,11 +405,12 @@ impl<A: Access> Device<A> {
     pub fn begin_reset(&mut self, now_ms: u64) {
         self.state = State::Resetting;
         self.since = now_ms;
+        self.stop_sent = false;
         if let Request::Prepared(_) = self.request {
             self.request = Request::None;
         }
         // The first step now, so that a kernel that never polls has asked for the stop.
-        let _ = self.disabled();
+        let _ = self.disabled(now_ms);
     }
     /// One step of the reset. `true`: the controller has stopped. After an error the
     /// DMA pages stay out of use; polling again is allowed.
@@ -412,7 +420,7 @@ impl<A: Access> Device<A> {
             State::Resetting => {}
             _ => return Err(Error::Invalid),
         }
-        if self.disabled()? {
+        if self.disabled(now_ms)? {
             self.state = State::Reset;
             return Ok(true);
         }
@@ -420,7 +428,9 @@ impl<A: Access> Device<A> {
         Ok(false)
     }
     /// The controller has confirmed that it stopped (CC.EN = 0 and CSTS.RDY = 0). Only
-    /// then may the DMA pages be used again, for example by a new [`Self::start`].
+    /// then, and with bus mastering off, may the DMA pages be used for something else.
+    /// After a fatal error before it was ready this takes the whole time limit, because
+    /// RDY was 0 already.
     pub fn reset_acknowledged(&self) -> bool {
         self.state == State::Reset
     }
@@ -466,14 +476,22 @@ impl<A: Access> Device<A> {
 
     /// One step to CC.EN = 0 and CSTS.RDY = 0. Base figure 41: EN may change only when
     /// RDY equals it, so a controller that is still starting is awaited first, unless
-    /// it reports a fatal error.
-    fn disabled(&mut self) -> Result<bool, Error> {
+    /// it reports a fatal error. CAP.TO applies to each change of RDY, so the wait
+    /// begins again, once, when EN is cleared.
+    fn disabled(&mut self, now_ms: u64) -> Result<bool, Error> {
         let status = self.status()?;
         let settings = self.access.read32(wire::CC);
-        if settings & wire::CC_ENABLE == 0 {
-            return Ok(status & wire::CSTS_READY == 0);
+        if settings == u32::MAX {
+            return Err(Error::Offline);
         }
-        if status & (wire::CSTS_READY | wire::CSTS_FATAL) != 0 {
+        if settings & wire::CC_ENABLE == 0 {
+            let waited = !self.blind_stop || self.within(now_ms, self.ready_ms).is_err();
+            return Ok(waited && status & wire::CSTS_READY == 0);
+        }
+        if !self.stop_sent && status & (wire::CSTS_READY | wire::CSTS_FATAL) != 0 {
+            self.stop_sent = true;
+            self.blind_stop = status & wire::CSTS_READY == 0;
+            self.since = now_ms;
             self.access.barrier();
             self.access.write32(wire::CC, settings & !wire::CC_ENABLE);
         }
@@ -506,7 +524,7 @@ impl<A: Access> Device<A> {
     fn advance(&mut self, now_ms: u64) -> Result<(), Error> {
         match self.state {
             State::Disabling => {
-                if !self.disabled()? {
+                if !self.disabled(now_ms)? {
                     return self.within(now_ms, self.ready_ms);
                 }
                 self.enable();
@@ -608,7 +626,8 @@ impl<A: Access> Device<A> {
                     // No namespace, or several: which one to use is not decided here.
                     return Err(Error::Unsupported);
                 }
-                if first > self.last_namespace {
+                // Base 3.2.1.2: the two highest values name no single namespace.
+                if first > self.last_namespace || first >= 0xffff_fffe {
                     return Err(Error::Protocol);
                 }
                 self.namespace = first;
@@ -675,6 +694,11 @@ impl<A: Access> Device<A> {
         let blocks = u64::from_le_bytes(self.field(namespace::SIZE));
         // NVM 5.6: without LBAFEE, which the driver leaves off, at most 16 formats.
         let [format] = self.field(namespace::FORMAT);
+        let [last_common] = self.field(namespace::LAST_COMMON_FORMAT);
+        let [unique] = self.field(namespace::UNIQUE_FORMATS);
+        if u32::from(format & 0xf) > u32::from(last_common) + u32::from(unique) {
+            return Err(Error::Protocol);
+        }
         let entry = namespace::FORMAT_LIST + 4 * usize::from(format & 0xf);
         let entry = u32::from_le_bytes(self.field(entry));
         let [protection] = self.field(namespace::PROTECTION);

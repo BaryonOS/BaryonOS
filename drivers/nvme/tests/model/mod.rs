@@ -2,7 +2,11 @@
 //! It checks every command that it gets: addresses, reserved fields and queues.
 #![allow(dead_code)] // Each test file uses a part of the model.
 use nvme_driver::{Access, Page, PAGE_BYTES};
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+};
 
 /// What the controller does with the next command of the I/O queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +64,8 @@ pub struct Controller {
     pub refuse_admin: Option<(u8, u16)>,
     /// CSTS.RDY follows CC.EN by itself.
     pub follows: bool,
+    /// CC.EN stays set, whatever the host writes.
+    pub stuck: bool,
     /// CC.SHN is answered.
     pub shuts_down: bool,
     pub removed: bool,
@@ -75,6 +81,10 @@ pub struct Controller {
     /// Register writes of the host.
     pub writes: usize,
     doubled: bool,
+    /// Accesses that still need a barrier: a store before the next register write that
+    /// shows it, and a phase bit before the rest of its entry.
+    stored: bool,
+    peeked: Cell<bool>,
 }
 
 fn put(bytes: &mut [u8], at: usize, value: &[u8]) {
@@ -119,6 +129,7 @@ impl Controller {
             cache_state: Ok(1),
             refuse_admin: None,
             follows: true,
+            stuck: false,
             shuts_down: true,
             removed: false,
             fault: None,
@@ -131,6 +142,8 @@ impl Controller {
             pages: [[0xa5; PAGE_BYTES]; 5],
             writes: 0,
             doubled: false,
+            stored: false,
+            peeked: Cell::new(false),
         }
     }
     /// The power fails: only the medium keeps its data.
@@ -160,7 +173,7 @@ impl Controller {
         self.completion = [None; 2];
     }
     /// The page with this physical address. Any other address is a wrong DMA.
-    fn page(address: u64) -> usize {
+    pub fn page(address: u64) -> usize {
         let page = address.checked_sub(PHYSICAL).expect("DMA below the pages");
         assert!(
             page.is_multiple_of(0x3000) && page / 0x3000 < 5,
@@ -183,6 +196,8 @@ impl Controller {
     }
     fn write(&mut self, offset: u64, value: u32) {
         self.writes += 1;
+        let shows = offset >= 0x1000 || offset == 0x14 && value & 1 == 1;
+        assert!(!(shows && self.stored), "no barrier after a store");
         if self.removed {
             return;
         }
@@ -222,6 +237,9 @@ impl Controller {
         }
     }
     fn configure(&mut self, value: u32) {
+        if self.stuck {
+            return;
+        }
         let (was, is) = (self.cc & 1, value & 1);
         self.cc = value;
         if was != is {
@@ -451,6 +469,16 @@ impl Controller {
     }
 }
 
+/// The addresses of a command or of the admin queues are those of the pages.
+pub fn check_command(entry: &[u8]) {
+    let word = |at: usize| u32::from_le_bytes(entry[at..at + 4].try_into().unwrap());
+    let data = u64::from(word(24)) | u64::from(word(28)) << 32;
+    if data != 0 {
+        Controller::page(data);
+    }
+    assert_eq!((word(32), word(36)), (0, 0), "second data pointer");
+}
+
 /// The host side of the model; the test keeps the other handle.
 #[derive(Clone)]
 pub struct Host(pub Rc<RefCell<Controller>>);
@@ -478,6 +506,12 @@ impl Access for Host {
     fn load32(&self, page: Page, offset: usize) -> u32 {
         let mut bytes = [0; 4];
         self.load(page, offset, &mut bytes);
+        let state = self.0.borrow();
+        if offset % 16 == 12 {
+            state.peeked.set(true);
+        } else {
+            assert!(!state.peeked.get(), "no barrier after the phase bit");
+        }
         u32::from_le_bytes(bytes)
     }
     fn load(&self, page: Page, offset: usize, bytes: &mut [u8]) {
@@ -486,9 +520,15 @@ impl Access for Host {
     }
     fn store(&mut self, page: Page, offset: usize, bytes: &[u8]) {
         self.0.borrow_mut().poke(page, offset, bytes);
+        self.0.borrow_mut().stored = true;
     }
     fn clear(&mut self, page: Page) {
         self.0.borrow_mut().poke(page, 0, &[0; PAGE_BYTES]);
+        self.0.borrow_mut().stored = true;
     }
-    fn barrier(&self) {}
+    fn barrier(&self) {
+        let mut state = self.0.borrow_mut();
+        state.stored = false;
+        state.peeked.set(false);
+    }
 }
