@@ -94,7 +94,7 @@ SAYS = {
     "restored": "877245240813114a",  # Earlier content saved as a new revision.
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "unsaved nl": "0d83ba599d37346c",  # Niet-opgeslagen wijzigingen.
-    "saved nl": "680e8c76a3bc7522",  # Opgeslagen op dit apparaat.
+    "saved nl": "680e8c76a3bc7522",  # Op dit apparaat opgeslagen.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
