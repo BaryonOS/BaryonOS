@@ -40,6 +40,12 @@ class ExpectedBody(unittest.TestCase):
         self.assertEqual(len(oracle), body[2] * body[3] * 3)
         self.assertEqual(oracle[:3], bytes(viewer.BACKGROUND))
 
+    def test_the_turned_oracle_turns_right_and_then_mirrors_left_to_right(self):
+        picture = b"".join(bytes((n, 0, 0, 255)) for n in (1, 2, 3, 4, 5, 6))  # 1 2 3 / 4 5 6
+        right, mirrored = viewer.turned_and_mirrored(picture, (3, 2))
+        self.assertEqual((list(right[0][::4]), right[1]), ([4, 1, 5, 2, 6, 3], (2, 3)))
+        self.assertEqual((list(mirrored[0][::4]), mirrored[1]), ([1, 4, 2, 5, 3, 6], (2, 3)))
+
     def test_wrong_fixture_size_is_refused(self):
         with self.assertRaises(ValueError):
             viewer.expected_body(b"\0" * 3, (1, 1), (0, 0, 1, 1), (0, 0, 0))
