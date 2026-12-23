@@ -188,6 +188,8 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The granted endpoints, or new ones after the old pair closed. `open`
     /// follows, also for a file that is still open here.
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        // A close waits only for the save that ends here.
+        self.closing = false;
         if let Some(old) = self.session.as_mut() {
             old.reconnect(session);
         } else {

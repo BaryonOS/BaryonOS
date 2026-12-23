@@ -617,6 +617,23 @@ fn closing_waits_for_the_save_and_stays_open_when_it_fails() {
 }
 
 #[test]
+fn new_endpoints_during_a_save_drop_the_close_that_waited_for_it() {
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    sheets.request_close();
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(sheets.is_open());
+}
+
+#[test]
 fn another_file_does_not_replace_unsaved_cells() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);

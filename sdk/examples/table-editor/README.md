@@ -164,7 +164,7 @@ that is still being typed. In a question only Tab moves to another choice.
   title says that the result is unknown. After `connect` and `open` the stored
   file is read again, and only then Sheets says saved, not saved or conflict.
 - **Close.** Unsaved cells are asked about first. A close during a save waits
-  for its result. A close gives the right back, unless the endpoints are lost;
+  for its result; new endpoints (`connect`) end that save and drop the close. A close gives the right back, unless the endpoints are lost;
   then only init can end it.
 - **Another file** does not replace unsaved cells. The new right is given back,
   and the person opens that file again after closing this one.
