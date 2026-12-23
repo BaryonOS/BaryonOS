@@ -577,7 +577,7 @@
     {
       "name": "subtle",
       "version": "2.6.1",
-      "profile": "B",
+      "profile": "A",
       "upstream_licence": "BSD-3-Clause",
       "elected": "BSD-3-Clause",
       "source": "crates.io",
