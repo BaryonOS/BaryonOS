@@ -29,6 +29,21 @@ class InstallOrderTests(unittest.TestCase):
         self.assertEqual(self.check((34, 933, order.DISCARD), FILES, SYNC, STORE, SYNC, BACKUP, HEADER, SYNC),
                          dict(content_writes=3, table_writes=2, flushes=3))
 
+    def test_the_rest_of_an_earlier_attempt_may_be_removed_first(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "target.log"
+        for data, table in ((b"\0", 1), (b"\0" * 511 + b"\1", None)):
+            log = struct.pack("<QQQI", order.MAGIC, 1, 5, 512).ljust(512, b"\0")
+            for (first, length, flags), fill in ((HEADER, data), (FILES, b"\1"), (SYNC, b""), (HEADER, b"\1"),
+                                                 (SYNC, b"")):
+                log += struct.pack("<4Q", first, length, flags, 0).ljust(512, b"\0")
+                log += (fill * 512)[:512] * length
+            path.write_bytes(log)
+            if table:
+                self.assertEqual(order.check(path, TOTAL)["table_writes"], table)
+            else:
+                with self.assertRaisesRegex(ValueError, "after the partition table"):
+                    order.check(path, TOTAL)
+
     def test_every_unsafe_order_is_refused(self):
         for reason, *entries in (
                 ("before the rest is flushed", FILES, SYNC, STORE, HEADER, SYNC),

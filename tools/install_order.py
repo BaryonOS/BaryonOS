@@ -54,6 +54,7 @@ def check(log: Path, total: int, fail: int | str | None = None) -> dict:
             first, length, flags, _ = struct.unpack("<4Q", file.read(32))
             # QEMU keeps the data of a write behind its entry; a discard has none.
             at += SECTOR * (1 if flags & DISCARD else 1 + length)
+            zeros = not flags & DISCARD and not any(file.read(length * SECTOR))
             if flags & FLUSH:
                 flushes += 1
                 pending = False
@@ -68,7 +69,7 @@ def check(log: Path, total: int, fail: int | str | None = None) -> dict:
                 if table:
                     raise ValueError(f"sector {first} is written after the partition table")
                 content += 1
-            else:
+            elif not zeros:  # zeros first only remove what an earlier attempt left
                 if pending and not table:
                     raise ValueError("the partition table is written before the rest is flushed")
                 table += 1
