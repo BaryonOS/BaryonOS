@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Tiedosto on muuttunut. Tarkista erot ja valitse versio uudelleen.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Kyseistä versiota ei enää säilytetä. Valitse versio.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Ei koko tekstin esikatselua. Mitään ei palautettu.",
    "source": "654d18e9",
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Tallennus epävarma. Teksti pysyy avoinna.",
+   "text": "Tallennus epävarma. Teksti on auki.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Tällä levyllä on jo muuta dataa. Mitään ei muutettu.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Levyä ei löytynyt. Tiedostot-sovellus ei voi avata tai tallentaa asiakirjoja.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Tallennettu data on vioittunut. Mitään ei muutettu.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Levyä ei voitu tarkistaa lepotilan jälkeen. Käynnistä tietokone uudelleen, jotta voit käyttää tiedostojasi.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -344,12 +369,12 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Palautettu. Avaa uudelleen ennen muokkausta.",
+   "text": "Palautettu. Avaa ensin uudelleen.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Nimetty uudelleen. Tallenna säilyttääksesi.",
+   "text": "Nimetty uudelleen. Tallenna nimi.",
    "source": "a4386653",
    "status": "ai-verified"
   },
@@ -363,18 +388,28 @@
    "source": "ae31ff41",
    "status": "ai-verified"
   },
+  "fs_compared_again_compact": {
+   "text": "Tiedosto muuttui. Valitse uudelleen.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Versiota ei enää säilytetä.",
+   "source": "d4a64218",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Ei esikatselua. Mitään ei palautettu.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Sisältöhaku epäonnistui. Yritä uudelleen.",
+   "text": "Sisältöhaku epäonnistui. Yritä taas.",
    "source": "eace1062",
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Tallennus pysäytetty. Teksti pysyy auki.",
+   "text": "Tallennus pysähtyi. Teksti on auki.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -399,12 +434,12 @@
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
-   "text": "Suojatut tiedostot eivät ole käytettävissä.",
+   "text": "Suojatut tiedostot eivät avaudu.",
    "source": "b14297d7",
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Suojattuja tiedostoja ei voi vielä tallentaa.",
+   "text": "Suojattuja ei voi vielä tallentaa.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -449,7 +484,7 @@
    "status": "ai-verified"
   },
   "fs_full_compact": {
-   "text": "Tallennustila täynnä. Tekstiä ei tallennettu.",
+   "text": "Tila täynnä. Tekstiä ei tallennettu.",
    "source": "d88914cd",
    "status": "ai-verified"
   },
@@ -471,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Levy ei ole tyhjä. Mitään ei muutettu.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Levyä ei löytynyt.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Data vioittunut. Mitään ei muutettu.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Käynnistä uudelleen tiedostoja varten",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Aiempi sisältö",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Kaikki asiakirjat",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Palautus tallentaa aiemman tekstin uutena revisiona.",
-   "source": "00253f1d",
+   "text": "Palauttaa tekstin ja nimen. Säilyttää kaksi aiempaa versiota.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Rivit",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Vertailu",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Nykyinen",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Ehdotettu",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Rivi",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Muuttumaton",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Muuttunut",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Vain välilyönnit tai rivinvaihdot eroavat",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Ei tiedossa tästä versiosta",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Nimi",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Vain nykyisessä",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Vain ehdotetussa",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Ei eroja tekstissä",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Eroja:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Nykyistä tiedostoa ei voi lukea tekstinä",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Koko teksti",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(tyhjä rivi)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Edelliset rivit",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Seuraavat rivit",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Osittainen esikatselu",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Valitse",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Kumpi versio jää voimaan?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "”Käytä tiedostoa” hylkää tallentamattoman tekstisi pysyvästi.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "”Käytä tiedostoa” poistaa tekstisi",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Säilytä molemmat",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Tekstistäsi tulee uusi tiedosto.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Säilytä omani",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Tiedostossa oleva versio siirtyy historiaan.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Käytä tiedostoa",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Omasi",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Tiedostossa",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Vain omassasi",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Vain tiedostossa",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Tiedostoa ei enää ole tai sitä ei voi näyttää. Voit säilyttää tekstisi uutena tiedostona.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (kopio)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Väärä salasana",
-   "source": "14b55f3d",
+   "text": "Salasana ei ole oikea.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Kirjoita salasanasi.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Liian monta yritystä. Yritä uudelleen ",
-   "source": "021db289",
+   "text": "Odota ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s kuluttua.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Odota, ennen kuin yrität uudelleen.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Voit yrittää uudelleen.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Avaa lukitus",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Toinen käyttäjä",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Näytä salasana",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock on päällä.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Tämä laite on käynnistynyt",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Kirjauduttu ulos",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Ei vielä kirjauduttu sisään",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Näppäimistö: englanti (USA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Sisäänkirjautuminen epäonnistui. Yritä uudelleen.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Sisäänkirjautuminen ei ole käytettävissä. Turvasiru ei vastaa.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Sisäänkirjautuminen ei ole käytettävissä. Turvasiru puuttuu.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1411,7 +1676,7 @@
   "change_language_later": {
    "text": "Voit vaihtaa kielen myöhemmin Asetuksissa.",
    "source": "81c701c5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Valitse nimi tälle profiilille.",
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Kirjoita salasana.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Käytä 8–128 merkkiä.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1998,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Muutoksia voi kadota. Jos haluat jatkaa, toista valintasi.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "Sovellus ei sulkeutunut. Esc palaa.",
    "source": "13bdf513",
@@ -2154,7 +2429,7 @@
    "status": "ai-verified"
   },
   "fs_answer_question": {
-   "text": "Vastaa näytöllä olevaan kysymykseen.",
+   "text": "Vastaa näytön kysymykseen.",
    "source": "51cf134b",
    "status": "ai-verified"
   },

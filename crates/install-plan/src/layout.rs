@@ -17,6 +17,10 @@ pub const STORE_SECTORS: u64 = 196_652;
 /// Smallest data partition: room for a larger volume than the present one.
 #[cfg(not(test))]
 pub const MIN_DATA_SECTORS: u64 = 64 * ALIGN;
+/// Sectors written between two flushes. Each request has a time limit, and a slow drive
+/// may keep everything it still has to write for the flush.
+#[cfg(not(test))]
+pub(crate) const FLUSH_SECTORS: u64 = 8 * ALIGN;
 
 // The unit tests cut the power at every write, so they use a small disk.
 #[cfg(test)]
@@ -27,6 +31,8 @@ pub const FIRMWARE_SECTORS: u64 = 40;
 pub const STORE_SECTORS: u64 = 44;
 #[cfg(test)]
 pub const MIN_DATA_SECTORS: u64 = 40;
+#[cfg(test)]
+pub(crate) const FLUSH_SECTORS: u64 = 64;
 
 pub(crate) const FIRMWARE_AT: u64 = ALIGN;
 const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
