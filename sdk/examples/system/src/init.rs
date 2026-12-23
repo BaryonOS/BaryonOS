@@ -645,9 +645,9 @@ fn suspend_sequence(power: Handle, image: LaunchImage, forged: Handle, held: boo
 const LOCK_BUSY_ATTEMPTS: usize = 8;
 
 /// H05-T5d (ADR-KEYRING-LOCK-20261126): LOCK 0x92 with the POWER handle. -8
-/// (an entropy request or a reply of the instance still in flight) is retried
-/// with a bounded number of yields; the A7 profile expects exactly
-/// LOCK_BUSY_ATTEMPTS refusals and no grant. Anything else fails.
+/// (an entropy request still in flight) is retried with a bounded number of
+/// yields; the A7 profile expects exactly LOCK_BUSY_ATTEMPTS refusals and no
+/// grant. Anything else fails.
 #[cfg(feature = "lock-caller")]
 #[inline(never)]
 fn lock_sequence(power: Handle, busy: bool) -> bool {
