@@ -1814,6 +1814,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn entry_page(&self) -> bool {
         matches!(self.page, Page::Lock | Page::Users | Page::Auth)
     }
+    /// Nobody, or somebody else, may be there after this page.
+    pub(crate) fn signs_in(&self) -> bool {
+        self.entry_page() || self.page == Page::Unlocking
+    }
     fn lock_font(width: u32, height: u32, scale: u32) -> Font {
         let w = width / scale;
         let em = if height / scale <= 540 {

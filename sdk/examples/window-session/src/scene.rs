@@ -2155,7 +2155,8 @@ impl Scene {
     }
 
     /// Call this in every turn before the input. Whatever covered the desktop, or locked
-    /// it from another page, since the last call: no app keeps input or copied text.
+    /// it from another page, since the last call: no app keeps input, and a lock clears
+    /// copied text.
     pub fn revoke_new_cover(
         &mut self,
         damage: &mut Damage,
@@ -2163,7 +2164,7 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
-        let now = (self.shell.blocks_apps(), self.shell.entry_page());
+        let now = (self.shell.blocks_apps(), self.shell.signs_in());
         let before = core::mem::replace(&mut self.cover, now);
         if now.0 && !before.0 || now.1 && !before.1 {
             self.revoke_cover_input(damage, owners, queues, clipboard)?;
@@ -2191,7 +2192,13 @@ impl Scene {
                 .cancel(nieuw_os_input_core::CancelReason::FocusLost)
                 .map_err(|_| Invalid)?;
         }
-        clipboard.clear(queues).map_err(|_| Invalid)
+        // Copied text is for the next app, also when Search or the menu starts it.
+        if self.shell.signs_in() {
+            clipboard.clear(queues)
+        } else {
+            clipboard.revoke(queues)
+        }
+        .map_err(|_| Invalid)
     }
 
     /// Init can report a failed stop after the user has locked the desktop.
