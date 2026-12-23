@@ -391,8 +391,9 @@ the machine starts LOCKED. LOCK ends both, discards their unread messages and cl
 the handles that others hold on them.
 
 Init opens both gates with syscall 0x53 on its process handle of the Key Service:
-startup word 680, and later the handle that Gate 1 returned. Argument 3 is the lock epoch N of the sign-in. The kernel compares
-N with its own epoch and with the signals of syscall 0x93, so init alone opens nothing.
+startup word 680, and later the handle that Gate 1 returned. Argument 3 is the lock
+epoch N of the sign-in. The kernel compares N with its own epoch and with the signals of
+syscall 0x93, so init alone opens nothing.
 
 | | Gate 1 (phase 2) | Gate 2 (phase 3) |
 | --- | --- | --- |

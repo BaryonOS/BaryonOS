@@ -19,7 +19,9 @@ const LAST_CYCLE: u64 = 20;
 const LIMIT_RUN: u64 = 25;
 const FIRST_SAVE: u64 = 4;
 /// An object of the project service, in two parts. Each of its bytes is its revision.
-const OBJECT: u64 = 5;
+const OBJECT: u64 = 31;
+/// An object that stays free.
+const FREE_OBJECT: u8 = 24;
 const PART: usize = 160;
 const VOLUME_TAG: u64 = 0x4d36_454c_4b00_0007;
 const STAT: u16 = 1;
@@ -427,7 +429,9 @@ fn project_message(op: u8, part: u8, question: u8) -> Message {
     let mut m = Message::new();
     (m.tag, m.len) = (u64::from_le_bytes(*b"BYUFSV01"), 48);
     (m.data[0], m.data[1], m.data[32]) = (op, part, question);
-    m.data[4] = u8::from(op == 14);
+    if op == 14 {
+        (m.data[4], m.data[24]) = (1, FREE_OBJECT);
+    }
     m
 }
 

@@ -262,7 +262,7 @@ impl Bootstrap {
             w(SETTINGS_AT + 8),
             w(ASSIST_AT),
             (b.projects.and_then(|link| link.service.send())).map_or(0, |to| to.handle().raw()),
-            w(PROJECTS_AT + 8),
+            w(PROJECTS_AT),
         ]);
         for index in 0..app_count {
             handles[12 + 2 * index] = w(168 + index * 64);
