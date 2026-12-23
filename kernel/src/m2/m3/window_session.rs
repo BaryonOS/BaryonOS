@@ -986,10 +986,11 @@ fn construct_group(s: &State) {
         settings::link(s, comp, answers, r.generation);
         #[cfg(feature = "test-window-session-projects")]
         projects::link(s, comp, answers, r.generation);
-        e.close(comp, answers).unwrap();
+        // The links took the engine themselves.
+        m4::engine().close(comp, answers).unwrap();
     }
     #[cfg(feature = "test-window-session-assist")]
-    assist::link(s, e, comp);
+    assist::link(s, m4::engine(), comp);
     installer::link(s, comp, r.generation);
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NOSISRC1")),
@@ -1167,6 +1168,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     installer::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
+    // The unlinks took the engine themselves: take it again.
+    let e = m4::engine();
     close_recorded(e, init, r.compositor_control);
     close_recorded(e, init, r.compositor_process);
     for role in GROUP {

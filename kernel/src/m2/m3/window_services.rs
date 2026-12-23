@@ -175,6 +175,8 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         return Err(code);
     }
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
+    // `fault` took the engine itself: take it again.
+    let e = m4::engine();
     let room = user::issue_pid(s.next_pid).is_ok()
         && s.free_count() >= image.pages + SPAWN_FRAME_MARGIN
         && e.available_processes() >= 1
