@@ -3591,7 +3591,7 @@ impl Paint<'_> {
                         self.small((w - eyebrow_w) / 2, card.y - 92, eyebrow, private);
                         self.title_color((w - title_w) / 2, card.y - 66, title, ink);
                         let text = self.measure(UI.vm_guest, Size::Small, Weight::Regular);
-                        let width = (text + 48).max(142).min(w.saturating_sub(64));
+                        let width = (text + 47).max(142).min(w.saturating_sub(64));
                         let badge = Rect {
                             x: w.saturating_sub(32 + width),
                             y: 20,
@@ -3604,7 +3604,7 @@ impl Paint<'_> {
                             badge.x + 34,
                             badge.y + 11,
                             UI.vm_guest,
-                            width.saturating_sub(48),
+                            width - 47,
                             (Size::Small, Weight::Regular),
                             shell_muted,
                         );
