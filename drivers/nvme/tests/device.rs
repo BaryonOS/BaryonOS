@@ -1,0 +1,674 @@
+//! The driver against a model of a controller, correct and faulty.
+mod model;
+
+use model::{Controller, Fault, Host};
+use nvme_driver::{
+    Access, Completion, Device, Error, Mapped, Operation, Page, WriteCache, COMMAND_LIMIT_MS,
+};
+
+type Outcome = Result<Option<Completion>, Error>;
+
+fn read(sector: u64, count: u64) -> Operation {
+    let length = count * 512;
+    Operation::Read {
+        sector,
+        offset: 0,
+        length,
+    }
+}
+fn write(sector: u64, count: u64) -> Operation {
+    Operation::Write { sector, count }
+}
+fn try_start(host: &Host) -> Result<Device<Host>, Error> {
+    let mut device = Device::start(host.clone(), 0)?;
+    for now in 0..100 {
+        if device.poll_start(now)? {
+            return Ok(device);
+        }
+    }
+    panic!("the start does not end");
+}
+fn started(controller: Controller) -> (Host, Device<Host>) {
+    let host = Host::new(controller);
+    let device = try_start(&host).unwrap_or_else(|error| panic!("{error:?}"));
+    (host, device)
+}
+/// One request to its end; the model answers at once or never.
+fn run(device: &mut Device<Host>, operation: Operation, bytes: &mut [u8]) -> Outcome {
+    let input = matches!(operation, Operation::Write { .. }).then(|| bytes.to_vec());
+    device.submit(operation, input.as_deref(), 0)?;
+    device.poll_into(0, bytes)
+}
+fn reset(device: &mut Device<Host>) {
+    device.begin_reset(0);
+    assert!((0..5).any(|now| device.poll_reset(now) == Ok(true)));
+    assert!(device.reset_acknowledged());
+}
+
+#[test]
+fn start_reports_the_disk_and_transfers_sectors() {
+    for (shift, blocks, capacity) in [(9, 1000, 1000), (12, 125, 1000)] {
+        let (host, mut device) = started(Controller::new(shift, blocks));
+        let disk = device.disk().unwrap();
+        assert_eq!((disk.capacity, disk.sector_bytes), (capacity, 1 << shift));
+        assert_eq!(disk.write_cache, WriteCache::On);
+        assert!(!disk.write_protected);
+        let names = device.identity().unwrap();
+        assert_eq!(&names.serial, b"TEST-SERIAL         ");
+        assert!(names.model.starts_with(b"TEST MODEL "));
+        // More requests than the queue has entries, so that the phase bit turns.
+        for round in 0..40u64 {
+            let sector = round * 8 % 1000;
+            let mut bytes: Vec<u8> = (0..4096).map(|i| (i as u64 * 7 + round) as u8).collect();
+            let expected = bytes.clone();
+            assert_eq!(
+                run(&mut device, write(sector, 8), &mut bytes),
+                Ok(Some(Completion::Success))
+            );
+            bytes.fill(0);
+            assert_eq!(
+                run(&mut device, read(sector, 8), &mut bytes),
+                Ok(Some(Completion::Success))
+            );
+            assert!(bytes == expected);
+        }
+        assert!(host.0.borrow().medium.is_empty());
+        assert_eq!(
+            run(&mut device, Operation::Flush, &mut []),
+            Ok(Some(Completion::Success))
+        );
+        assert!(host.0.borrow().cached.is_empty());
+        assert_eq!(device.poll_into(0, &mut []), Ok(None));
+        assert_eq!(device.fault(), None);
+    }
+}
+
+#[test]
+fn requests_outside_the_contract_send_nothing() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    let sent = host.0.borrow().opcodes.len();
+    let slice = |offset, length| Operation::Read {
+        sector: 0,
+        offset,
+        length,
+    };
+    for operation in [
+        read(100, 1),
+        read(93, 8),
+        read(u64::MAX, 1),
+        read(u64::MAX - 7, 8),
+        read(0, 0),
+        read(0, 9),
+        slice(500, 13),
+        slice(1, 512),
+        slice(u64::MAX, 1),
+        slice(0, u64::MAX),
+        slice(0, 513),
+    ] {
+        assert_eq!(
+            device.submit(operation, None, 0),
+            Err(Error::Range),
+            "{operation:?}"
+        );
+    }
+    let data = vec![0; 512 * 9];
+    for (operation, length) in [
+        (write(0, 0), 0),
+        (write(0, 9), 512 * 9),
+        (write(99, 2), 1024),
+    ] {
+        assert_eq!(
+            device.submit(operation, Some(&data[..length]), 0),
+            Err(Error::Range)
+        );
+    }
+    for (operation, input) in [
+        (write(0, 1), None),
+        (write(0, 1), Some(&data[..511])),
+        (write(0, 1), Some(&data[..1024])),
+        (read(0, 1), Some(&data[..512])),
+        (Operation::Flush, Some(&data[..0])),
+    ] {
+        assert_eq!(device.submit(operation, input, 0), Err(Error::Invalid));
+    }
+    assert_eq!(device.publish_prepared(0), Err(Error::Invalid));
+    assert_eq!(host.0.borrow().opcodes.len(), sent);
+    // The last sector, and a slice, are inside.
+    let mut sector = [0; 512];
+    assert_eq!(
+        run(&mut device, read(99, 1), &mut sector),
+        Ok(Some(Completion::Success))
+    );
+    assert_eq!(
+        run(&mut device, slice(500, 12), &mut sector),
+        Ok(Some(Completion::Success))
+    );
+    // One request at a time, and a result only for a buffer that holds it.
+    device.submit(read(0, 2), None, 0).unwrap();
+    assert!(device.pending());
+    assert_eq!(device.submit(read(0, 1), None, 0), Err(Error::Busy));
+    assert_eq!(device.begin_shutdown(0), Err(Error::Busy));
+    assert_eq!(device.poll_into(0, &mut sector), Err(Error::Invalid));
+    assert_eq!(
+        device.poll_into(0, &mut [0; 1024]),
+        Ok(Some(Completion::Success))
+    );
+}
+
+#[test]
+fn large_sectors_refuse_a_part_of_a_sector() {
+    let (_, mut device) = started(Controller::new(12, 10));
+    let mut data = vec![0; 4096];
+    for operation in [read(0, 1), read(4, 8), read(8, 7), read(80, 8)] {
+        assert_eq!(
+            device.submit(operation, None, 0),
+            Err(Error::Range),
+            "{operation:?}"
+        );
+    }
+    assert_eq!(
+        device.submit(write(0, 4), Some(&data[..2048]), 0),
+        Err(Error::Range)
+    );
+    assert_eq!(
+        run(&mut device, read(72, 8), &mut data),
+        Ok(Some(Completion::Success))
+    );
+}
+
+#[test]
+fn a_wrong_answer_is_never_success_and_closes_the_disk() {
+    use Fault::*;
+    for (fault, reason) in [
+        (WrongIdentifier, Error::Protocol),
+        (WrongQueue, Error::Protocol),
+        (WrongHead, Error::Protocol),
+        (Swapped, Error::Protocol),
+        (Fatal, Error::Io),
+        (SelfReset, Error::Offline),
+        (Removed, Error::Offline),
+    ] {
+        for operation in [read(0, 1), write(0, 1), Operation::Flush] {
+            let (host, mut device) = started(Controller::new(9, 100));
+            // Earlier requests, so that an earlier identifier exists.
+            for _ in 0..9 {
+                assert_eq!(
+                    run(&mut device, read(1, 1), &mut [0; 512]),
+                    Ok(Some(Completion::Success))
+                );
+            }
+            host.0.borrow_mut().fault = Some(fault);
+            let mut bytes = [0x5a; 512];
+            let outcome = run(&mut device, operation, &mut bytes);
+            if operation.is_mutating() {
+                assert_eq!(
+                    outcome,
+                    Ok(Some(Completion::Unknown)),
+                    "{fault:?} {operation:?}"
+                );
+            } else {
+                assert_eq!(outcome, Err(reason), "{fault:?}");
+                assert_eq!(bytes, [0x5a; 512]);
+            }
+            assert_eq!(device.fault(), Some(reason));
+            closed(&host, &mut device);
+        }
+    }
+}
+/// Nothing more is sent, and polling ends.
+fn closed(host: &Host, device: &mut Device<Host>) {
+    let writes = host.0.borrow().writes;
+    assert_eq!(device.poll_into(0, &mut [0; 512]), Err(Error::Offline));
+    assert_eq!(device.poll_start(0), Err(Error::Offline));
+    assert_eq!(device.submit(read(0, 1), None, 0), Err(Error::Offline));
+    assert_eq!(
+        device.submit(Operation::Flush, None, 0),
+        Err(Error::Offline)
+    );
+    assert_eq!(device.begin_shutdown(0), Err(Error::Offline));
+    assert_eq!(device.poll_shutdown(0), Err(Error::Offline));
+    assert_eq!(host.0.borrow().writes, writes);
+}
+
+#[test]
+fn a_missing_answer_ends_at_the_limit() {
+    for fault in [Fault::Silent, Fault::Lost, Fault::WrongPhase] {
+        for operation in [read(0, 1), write(0, 1), Operation::Flush] {
+            let (host, mut device) = started(Controller::new(9, 100));
+            host.0.borrow_mut().fault = Some(fault);
+            let bytes = [7; 512];
+            let input = matches!(operation, Operation::Write { .. }).then_some(&bytes[..]);
+            device.submit(operation, input, 1000).unwrap();
+            let mut data = [0; 512];
+            // A clock that steps back does not end the wait early.
+            for now in [1000, 0, 1000 + COMMAND_LIMIT_MS - 1] {
+                assert_eq!(device.poll_into(now, &mut data), Ok(None));
+            }
+            let outcome = device.poll_into(1000 + COMMAND_LIMIT_MS, &mut data);
+            assert_eq!(
+                outcome,
+                match operation.is_mutating() {
+                    true => Ok(Some(Completion::Unknown)),
+                    false => Err(Error::Timeout),
+                }
+            );
+            assert_eq!(device.fault(), Some(Error::Timeout));
+            closed(&host, &mut device);
+        }
+    }
+}
+
+#[test]
+fn an_answer_that_came_in_time_counts_when_the_poll_is_late() {
+    let (_, mut device) = started(Controller::new(9, 100));
+    device.submit(write(0, 1), Some(&[1; 512]), 0).unwrap();
+    assert_eq!(
+        device.poll_into(u64::MAX, &mut []),
+        Ok(Some(Completion::Success))
+    );
+}
+
+#[test]
+fn a_second_answer_stops_the_next_request() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    host.0.borrow_mut().fault = Some(Fault::Double);
+    assert_eq!(
+        run(&mut device, write(0, 1), &mut [1; 512]),
+        Ok(Some(Completion::Success))
+    );
+    let sent = host.0.borrow().opcodes.len();
+    assert_eq!(
+        device.submit(write(1, 1), Some(&[2; 512]), 0),
+        Err(Error::Protocol)
+    );
+    assert_eq!(host.0.borrow().opcodes.len(), sent);
+    closed(&host, &mut device);
+}
+
+#[test]
+fn a_controller_that_failed_between_requests_gets_none() {
+    for (csts, reason) in [
+        (3, Error::Io),
+        (0, Error::Offline),
+        (0b1001, Error::Offline),
+        (u32::MAX, Error::Offline),
+    ] {
+        let (host, mut device) = started(Controller::new(9, 100));
+        let sent = host.0.borrow().opcodes.len();
+        host.0.borrow_mut().csts = csts;
+        assert_eq!(device.submit(write(0, 1), Some(&[1; 512]), 0), Err(reason));
+        assert_eq!(host.0.borrow().opcodes.len(), sent);
+        assert!(!device.pending());
+        closed(&host, &mut device);
+    }
+}
+
+#[test]
+fn a_refused_request_is_reported_and_a_failed_flush_closes() {
+    for (status, outcome) in [
+        (0x001, Completion::Unsupported),
+        (0x002, Completion::Unsupported),
+        (0x4002, Completion::Unsupported),
+        (0x006, Completion::Io),
+        (0x280, Completion::Io),
+        (0x281, Completion::Io),
+        (0x700, Completion::Io),
+        (0x100, Completion::Io),
+    ] {
+        let (host, mut device) = started(Controller::new(9, 100));
+        for operation in [read(0, 1), write(0, 1)] {
+            host.0.borrow_mut().fault = Some(Fault::Status(status));
+            let mut bytes = [0x5a; 512];
+            assert_eq!(run(&mut device, operation, &mut bytes), Ok(Some(outcome)));
+            assert_eq!(bytes, [0x5a; 512]);
+        }
+        assert_eq!(
+            run(&mut device, read(0, 1), &mut [0; 512]),
+            Ok(Some(Completion::Success))
+        );
+        host.0.borrow_mut().fault = Some(Fault::Status(status));
+        assert_eq!(
+            run(&mut device, Operation::Flush, &mut []),
+            Ok(Some(Completion::Unknown))
+        );
+        assert_eq!(device.fault(), Some(Error::Io));
+        closed(&host, &mut device);
+    }
+}
+
+#[test]
+fn a_read_without_data_shows_no_earlier_request() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    assert_eq!(
+        run(&mut device, write(0, 1), &mut [0x77; 512]),
+        Ok(Some(Completion::Success))
+    );
+    host.0.borrow_mut().fault = Some(Fault::NoData);
+    let mut bytes = [0x5a; 512];
+    assert_eq!(
+        run(&mut device, read(5, 1), &mut bytes),
+        Ok(Some(Completion::Success))
+    );
+    assert_eq!(bytes, [0; 512]);
+}
+
+#[test]
+fn the_write_cache_decides_about_the_flush_command() {
+    for (present, state, cache) in [
+        (false, Ok(0), WriteCache::Absent),
+        (true, Ok(0), WriteCache::Off),
+        (true, Ok(1), WriteCache::On),
+        (true, Err(0x02), WriteCache::On),
+    ] {
+        let mut controller = Controller::new(9, 100);
+        controller.controller[525] = u8::from(present);
+        controller.cache_state = state;
+        controller.volatile = present;
+        let (host, mut device) = started(controller);
+        assert_eq!(device.disk().unwrap().write_cache, cache);
+        assert_eq!(
+            run(&mut device, write(3, 1), &mut [9; 512]),
+            Ok(Some(Completion::Success))
+        );
+        assert_eq!(
+            run(&mut device, Operation::Flush, &mut []),
+            Ok(Some(Completion::Success))
+        );
+        assert_eq!(host.0.borrow().opcodes.contains(&(1, 0)), present);
+        assert_eq!(host.0.borrow().medium[&3], [9; 512]);
+    }
+    // Without a command the flush still notices that the disk is gone.
+    let mut controller = Controller::new(9, 100);
+    controller.controller[525] = 0;
+    let (host, mut device) = started(controller);
+    device.submit(Operation::Flush, None, 0).unwrap();
+    host.0.borrow_mut().removed = true;
+    assert_eq!(device.poll_into(0, &mut []), Ok(Some(Completion::Unknown)));
+}
+
+#[test]
+fn a_write_protected_disk_gets_no_write() {
+    let mut controller = Controller::new(9, 100);
+    controller.namespace[99] = 1;
+    let (host, mut device) = started(controller);
+    assert!(device.disk().unwrap().write_protected);
+    assert_eq!(
+        device.submit(write(0, 1), Some(&[0; 512]), 0),
+        Err(Error::Unsupported)
+    );
+    assert_eq!(
+        run(&mut device, read(0, 1), &mut [0; 512]),
+        Ok(Some(Completion::Success))
+    );
+    assert!(!host.0.borrow().opcodes.contains(&(1, 1)));
+}
+
+#[test]
+fn unusable_controllers_and_disks_are_refused() {
+    type Change = fn(&mut Controller);
+    let cases: &[(&str, Error, Change)] = &[
+        ("absent", Error::Offline, |c| c.removed = true),
+        ("no NVM commands", Error::Unsupported, |c| {
+            c.cap &= !(1 << 37)
+        }),
+        ("no 4 KiB pages", Error::Unsupported, |c| c.cap |= 1 << 48),
+        ("queue of one entry", Error::Protocol, |c| c.cap &= !0xffff),
+        ("doorbells outside", Error::Range, |c| c.cap |= 15 << 32),
+        ("short registers", Error::Range, |c| {
+            c.register_bytes = 0x100f
+        }),
+        ("no doorbells", Error::Range, |c| c.register_bytes = 0xfff),
+        ("discovery controller", Error::Unsupported, |c| {
+            c.controller[111] = 2
+        }),
+        ("large commands", Error::Unsupported, |c| {
+            c.controller[512] = 0x77
+        }),
+        ("small commands", Error::Unsupported, |c| {
+            c.controller[512] = 0x54
+        }),
+        ("large completions", Error::Unsupported, |c| {
+            c.controller[513] = 0x55
+        }),
+        ("small completions", Error::Unsupported, |c| {
+            c.controller[513] = 0x33
+        }),
+        ("no namespace", Error::Unsupported, |c| c.namespaces.clear()),
+        ("two namespaces", Error::Unsupported, |c| {
+            c.namespaces = vec![1, 2]
+        }),
+        ("impossible namespace", Error::Protocol, |c| {
+            c.namespaces = vec![257]
+        }),
+        ("empty disk", Error::Range, |c| c.namespace[..8].fill(0)),
+        ("impossible size", Error::Range, |c| {
+            c.namespace[..8].fill(0xff)
+        }),
+        ("1 KiB sectors", Error::Unsupported, |c| {
+            c.namespace[134] = 10
+        }),
+        ("sectors of 2^255", Error::Unsupported, |c| {
+            c.namespace[134] = 255
+        }),
+        ("unlisted format", Error::Unsupported, |c| {
+            c.namespace[26] = 15
+        }),
+        ("metadata", Error::Unsupported, |c| c.namespace[132] = 8),
+        ("protection", Error::Unsupported, |c| c.namespace[29] = 1),
+        ("Identify unknown", Error::Unsupported, |c| {
+            c.refuse_admin = Some((6, 1))
+        }),
+        ("no queue count", Error::Io, |c| {
+            c.refuse_admin = Some((9, 6))
+        }),
+        ("no completion queue", Error::Io, |c| {
+            c.refuse_admin = Some((5, 0x102))
+        }),
+        ("no submission queue", Error::Io, |c| {
+            c.refuse_admin = Some((1, 0x101))
+        }),
+        ("fatal", Error::Io, |c| c.csts = 2),
+    ];
+    for (name, error, change) in cases {
+        let mut controller = Controller::new(9, 100);
+        change(&mut controller);
+        let host = Host::new(controller);
+        assert_eq!(try_start(&host).map(|_| ()), Err(*error), "{name}");
+        assert!(!host.0.borrow().opcodes.iter().any(|(queue, _)| *queue == 1));
+    }
+}
+
+#[test]
+fn limits_of_a_controller_are_kept() {
+    // The largest doorbell stride that fits, and the smallest queue.
+    let mut controller = Controller::new(9, 100);
+    controller.cap = controller.cap & !0xffff | 1 | 10 << 32;
+    controller.register_bytes = 0x1000 + 3 * (4 << 10) + 4;
+    let (_, mut device) = started(controller);
+    for i in 0..10 {
+        assert_eq!(
+            run(&mut device, write(i, 1), &mut [1; 512]),
+            Ok(Some(Completion::Success))
+        );
+    }
+    // The largest disk whose bytes have 64-bit addresses.
+    let (_, mut device) = started(Controller::new(12, u64::MAX / 4096));
+    let last = device.disk().unwrap().capacity - 8;
+    assert_eq!(
+        run(&mut device, read(last, 8), &mut [0; 4096]),
+        Ok(Some(Completion::Success))
+    );
+    assert_eq!(device.submit(read(last + 8, 8), None, 0), Err(Error::Range));
+}
+
+#[test]
+fn the_time_to_become_ready_comes_from_the_controller_and_is_bounded() {
+    for (cap_to, crms, crto, limit) in [
+        (10, false, 0xffff, 5_000),
+        (0, false, 0, 500),
+        (10, true, 40, 20_000),
+        (255, true, 0xffff, 127_500),
+    ] {
+        let mut controller = Controller::new(9, 100);
+        controller.cap = controller.cap & !(0xff << 24) | cap_to << 24 | u64::from(crms) << 59;
+        controller.crto = 0xffff_0000 | crto;
+        controller.follows = false;
+        let mut device = Device::start(Host::new(controller), 50).unwrap_or_else(|_| panic!());
+        assert_eq!(device.poll_start(60), Ok(false));
+        assert_eq!(device.poll_start(60 + limit - 1), Ok(false));
+        assert_eq!(device.poll_start(60 + limit), Err(Error::Timeout));
+        assert!(device.disk().is_none() && device.identity().is_none());
+    }
+}
+
+#[test]
+fn a_controller_that_firmware_left_running_is_stopped_first() {
+    let mut controller = Controller::new(9, 100);
+    (controller.cc, controller.csts) = (0x46_0001, 1);
+    let (_, device) = started(controller);
+    assert!(device.disk().is_some());
+    // Still starting: EN is cleared only after RDY.
+    let mut controller = Controller::new(9, 100);
+    (controller.cc, controller.csts) = (0x46_0001, 0);
+    let host = Host::new(controller);
+    let mut device = Device::start(host.clone(), 0).unwrap_or_else(|_| panic!());
+    assert_eq!(device.poll_start(0), Ok(false));
+    assert_eq!(host.0.borrow().cc & 1, 1);
+    host.0.borrow_mut().csts = 1;
+    assert!((0..100).any(|now| device.poll_start(now) == Ok(true)));
+    // Never stops.
+    let mut controller = Controller::new(9, 100);
+    (controller.cc, controller.csts, controller.follows) = (0x46_0001, 1, false);
+    let mut device = Device::start(Host::new(controller), 0).unwrap_or_else(|_| panic!());
+    assert_eq!(device.poll_start(0), Ok(false));
+    assert_eq!(device.poll_start(5_000), Err(Error::Timeout));
+}
+
+#[test]
+fn a_reset_during_a_write_makes_it_unknown() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    host.0.borrow_mut().fault = Some(Fault::Silent);
+    device.submit(write(0, 1), Some(&[1; 512]), 0).unwrap();
+    host.0.borrow_mut().follows = false;
+    device.begin_reset(10);
+    assert_eq!(device.poll_reset(20), Ok(false));
+    assert!(!device.reset_acknowledged());
+    assert_eq!(device.poll_into(20, &mut []), Ok(Some(Completion::Unknown)));
+    assert_eq!(device.poll_into(20, &mut []), Err(Error::Offline));
+    // No answer: the pages stay out of use, also when the disk has gone.
+    assert_eq!(device.poll_reset(10 + 5_000), Err(Error::Timeout));
+    host.0.borrow_mut().removed = true;
+    assert_eq!(device.poll_reset(6_000), Err(Error::Offline));
+    assert!(!device.reset_acknowledged());
+    host.0.borrow_mut().removed = false;
+    host.0.borrow_mut().csts = 0;
+    assert_eq!(device.poll_reset(7_000), Ok(true));
+    assert!(device.reset_acknowledged());
+    // Only a new start opens the disk again.
+    closed(&host, &mut device);
+    host.0.borrow_mut().follows = true;
+    let mut device = try_start(&host).unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(
+        run(&mut device, read(0, 1), &mut [0; 512]),
+        Ok(Some(Completion::Success))
+    );
+}
+
+#[test]
+fn a_reset_during_the_start_waits_until_the_controller_can_stop() {
+    let mut controller = Controller::new(9, 100);
+    controller.follows = false;
+    let host = Host::new(controller);
+    let mut device = Device::start(host.clone(), 0).unwrap_or_else(|_| panic!());
+    assert_eq!(device.poll_start(0), Ok(false));
+    device.begin_reset(0);
+    // RDY is still 0 from before: that is no confirmation.
+    assert_eq!(device.poll_reset(1), Ok(false));
+    assert!(!device.reset_acknowledged());
+    assert_eq!(host.0.borrow().cc & 1, 1);
+    host.0.borrow_mut().csts = 1;
+    assert_eq!(device.poll_reset(2), Ok(false));
+    assert_eq!(host.0.borrow().cc & 1, 0);
+    host.0.borrow_mut().csts = 0;
+    assert_eq!(device.poll_reset(3), Ok(true));
+}
+
+#[test]
+fn a_shutdown_ends_the_queues_and_is_confirmed() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    assert_eq!(device.poll_shutdown(0), Err(Error::Offline));
+    assert_eq!(
+        run(&mut device, write(0, 1), &mut [3; 512]),
+        Ok(Some(Completion::Success))
+    );
+    device.begin_shutdown(0).unwrap();
+    assert!((0..10).any(|now| device.poll_shutdown(now) == Ok(true)));
+    assert_eq!(host.0.borrow().medium[&0], [3; 512]);
+    assert_eq!(device.submit(read(0, 1), None, 0), Err(Error::Offline));
+    assert_eq!(device.poll_shutdown(0), Ok(true));
+    reset(&mut device);
+    try_start(&host).unwrap_or_else(|error| panic!("{error:?}"));
+
+    // Refused queue commands do not stop the shutdown; a missing answer ends it.
+    for (latency_us, limit) in [(0u32, 5_000), (10_000_000, 20_000), (u32::MAX, 60_000)] {
+        let mut controller = Controller::new(9, 100);
+        controller.controller[88..92].copy_from_slice(&latency_us.to_le_bytes());
+        controller.shuts_down = false;
+        let (host, mut device) = started(controller);
+        device.begin_shutdown(0).unwrap();
+        for _ in 0..10 {
+            assert_eq!(device.poll_shutdown(0), Ok(false));
+        }
+        // Complete, but of the whole subsystem: not the shutdown that was asked for.
+        host.0.borrow_mut().csts = 1 << 6 | 2 << 2 | 1;
+        assert_eq!(device.poll_shutdown(limit - 1), Ok(false));
+        assert_eq!(device.poll_shutdown(limit), Err(Error::Timeout));
+    }
+}
+
+#[test]
+fn pages_and_registers_outside_the_contract_are_refused() {
+    #[repr(align(4096))]
+    struct Memory([[u8; 4096]; 7]);
+    let mut memory = Box::new(Memory([[0; 4096]; 7]));
+    let base = (&raw mut memory.0).cast::<u8>();
+    let at = |page: usize| base.wrapping_add(page * 4096);
+    let registers = at(0);
+    let good: [(*mut u8, u64); 5] =
+        core::array::from_fn(|i| (at(i + 1), 0x10_0000 + i as u64 * 4096));
+    // SAFETY: private memory of this test, larger than what `Mapped` may reach.
+    let build = |registers, pages| unsafe { Mapped::new(registers, 8192, pages) };
+    assert!(build(core::ptr::null_mut(), good).is_err());
+    assert!(build(registers.wrapping_add(8), good).is_err());
+    for (mapped, physical) in [
+        (core::ptr::null_mut(), 0x20_0000),
+        (at(6).wrapping_add(16), 0x20_0000),
+        (good[0].0, 0x20_0000),
+        (at(6), 0),
+        (at(6), 0x20_0010),
+        (at(6), good[1].1),
+        (at(6), 1 << 52),
+    ] {
+        let mut pages = good;
+        pages[4] = (mapped, physical);
+        assert!(build(registers, pages).is_err(), "{mapped:?} {physical:x}");
+    }
+    let mut access = build(registers, good).unwrap_or_else(|_| panic!());
+    access.write32(0x14, 0x1234_5678);
+    assert_eq!(access.read32(0x14), 0x1234_5678);
+    access.store(Page::Data, 4092, &[1, 2, 3, 4]);
+    assert_eq!(access.load32(Page::Data, 4092), 0x0403_0201);
+    let mut bytes = [0; 2];
+    access.load(Page::Data, 4093, &mut bytes);
+    assert_eq!(bytes, [2, 3]);
+    access.clear(Page::Data);
+    assert_eq!(access.load32(Page::Data, 4092), 0);
+    assert_eq!(access.physical(Page::Data), good[4].1);
+    let outside = |act: &dyn Fn()| {
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(act)).is_err());
+    };
+    outside(&|| _ = access.read32(8192));
+    outside(&|| _ = access.read32(2));
+    outside(&|| _ = access.load32(Page::Data, 4096));
+    outside(&|| access.load(Page::Data, 4095, &mut [0; 2]));
+}
