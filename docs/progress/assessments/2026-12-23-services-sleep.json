@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "c13bafeff32928f187910e63138146656600703c",
+  "source_commit": "6d2a99d9705e9bc9b613a6e4b257b1b9bda957ea",
   "assessment_basis": "parent_commit",
   "branch": "claude/services-sleep",
   "task": "Let the resident network and settings services sleep until the next tick when they have no work, and end waits for a device by time.",
