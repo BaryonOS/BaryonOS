@@ -27,7 +27,7 @@ SIZE = 1024 * 1024 * 1024
 SECTOR = 2048
 MARK = b"INSTALLER-PROBE1".ljust(512, b"\0")
 KNOWN, OTHER = "BARYON-TEST-TARGET", "BARYON-TEST-OTHER"
-LINE = re.compile(rb"^((?:INSTALLER:|TEST:INSTALLER_|DISK:).*?)\r?$", re.M)
+LINE = re.compile(rb"^((?:INSTALLER:|TEST:INSTALLER_(?!GRANT)|DISK:).*?)\r?$", re.M)
 # The kernel stops here, or a check of init failed.
 FAILURE = re.compile(rb"^(?:WINDOW:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SECTORS = SIZE // 512
@@ -39,6 +39,10 @@ REPLACED = SIZE * 2  # The probe then waits until the screen is replaced.
 GIVEN = [*START, SEEN, "INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3)), "INSTALLER:DONE",
          f"TEST:INSTALLER_EXIT:{0:020d}"]
 SCREEN = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 2)), *GIVEN[4:7], f"TEST:INSTALLER_LINK:{2:020d}", *GIVEN[7:]]
+# Init fetches the answer after the installer has ended, and still hears that the right was given.
+ENDS = SIZE * 3
+ENDED = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 3)), "INSTALLER:WRITE_RIGHT", f"TEST:INSTALLER_EXIT:{101:020d}",
+         f"INSTALLER:STOPPED:{0:020d}"]
 # Name: identity and options of the target (None: no such disk), serial of the medium, lines.
 CASES = {
     "given": (KNOWN, "", "MEDIUM", GIVEN),
@@ -50,6 +54,7 @@ CASES = {
     "large-sectors": (KNOWN, ",logical_block_size=4096,physical_block_size=4096", "MEDIUM", REFUSED),
     "changed": (KNOWN, "", "MEDIUM", REFUSED),
     "screen": (KNOWN, "", "MEDIUM", SCREEN),
+    "ends": (KNOWN, "", "MEDIUM", ENDED),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
 }
 
@@ -129,7 +134,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         shutil.copyfile(OUT / "installed.img", target)
     else:
         with target.open("xb") as file:
-            file.truncate(REPLACED if name == "screen" else SIZE)
+            file.truncate({"screen": REPLACED, "ends": ENDS}.get(name, SIZE))
     before = digest(directory / "medium.img"), digest(target), digest(target, SECTOR)
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -153,7 +158,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
 
     def check(_case, serial, _evidence):
         found = lines(serial)
-        return found == expected, f"lines {found}"
+        answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
+        good = found == expected and answers == expected.count("INSTALLER:WRITE_RIGHT")
+        return good, f"lines {found}, {answers} answers"
     result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
                               hook=HOOKS.get(name))
     passed, error = check(name, result["serial"], None)

@@ -18,6 +18,8 @@ const PHASE: u64 = 200;
 const LINK: u64 = 240;
 /// Sectors of the target for which the runner replaces the screen during the writing.
 const REPLACED: u64 = 4 << 20;
+/// Sectors of the target for which the installer ends as soon as it has the right.
+const ENDS: u64 = 6 << 20;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
 /// In 100 Hz ticks, longer than init waits.
@@ -113,6 +115,9 @@ pub extern "C" fn _start() -> ! {
     }
     let write = device(WRITE).unwrap_or_else(|| native::exit(30));
     let capacity = word(&drive, 0);
+    if capacity == ENDS {
+        native::exit(101);
+    }
     let length = word(&drive, 8) >> 32;
     check(word(&drive, 8) & 3 == 3, 31);
     check(support::word(128) == length, 32);

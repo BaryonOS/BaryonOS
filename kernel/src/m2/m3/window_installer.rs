@@ -208,7 +208,8 @@ mod start {
     }
 
     /// 0x54, only for init: let the installer write the target, when that disk
-    /// itself still says to be `identity`. -8: asked, call again.
+    /// itself still says to be `identity`. -8: asked, call again. Every other error
+    /// means that this identity gave no right, also when the installer has ended.
     pub fn grant(s: &State, slot: usize, a: [u64; 6]) -> Result<(), i64> {
         if !installing() {
             return Err(-2);
@@ -223,7 +224,8 @@ mod start {
         let named = m4::engine()
             .check_process(init, a[0], OBSERVE)
             .map_err(|e| e.code())?;
-        if named.child != installer || !alive(s) {
+        let given = matches!(install().right, Right::Given { .. });
+        if named.child != installer || !given && !alive(s) {
             return Err(-5);
         }
         let length = a[2] as usize;
@@ -265,12 +267,13 @@ mod start {
                 length: l,
                 identity: i,
             } => {
-                install().right = Right::Refused(-5);
-                if (l, i) == (length, identity) {
-                    Ok(())
-                } else {
-                    Err(-5)
+                if (l, i) != (length, identity) {
+                    return Err(-5);
                 }
+                install().right = Right::Refused(-5);
+                #[cfg(feature = "test-window-session-installer")]
+                serial::write(b"TEST:INSTALLER_GRANT_ANSWERED\n");
+                Ok(())
             }
             Right::Refused(code) => Err(code),
         }

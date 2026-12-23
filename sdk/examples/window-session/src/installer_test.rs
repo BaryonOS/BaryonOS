@@ -6,15 +6,18 @@ use nieuw_os_sdk_runtime::Error;
 const TARGET: &[u8] = b"BARYON-TEST-TARGET";
 /// The probe first tries what it may not do yet.
 const DELAY: u64 = 300;
+/// Between two questions, so that the probe can end before the answer is fetched.
+const AGAIN: u64 = 100;
 
 #[derive(Default)]
 pub struct Test {
     done: bool,
+    next: u64,
 }
 impl Test {
     pub fn step(&mut self, ticks: u64) {
         let name = support::word(712);
-        if self.done || name == 0 || ticks < DELAY {
+        if self.done || name == 0 || ticks < DELAY.max(self.next) {
             return;
         }
         let installer =
@@ -26,6 +29,7 @@ impl Test {
         }
         let result = native::grant_install(installer, TARGET);
         if result.is_err_and(|e| e.is_again()) {
+            self.next = ticks + AGAIN;
             return;
         }
         self.done = true;
