@@ -29,7 +29,8 @@ const STACK_BYTES: u64 = 32768;
 #[cfg(feature = "test-system-lock")]
 const TAG: u64 = 0x4b45_5931;
 /// Labelled residue canary (A10). It travels only in the request id of one
-/// KEY1 administrative request; the Key Service echoes it in its reply.
+/// KEY1 administrative request; the Key Service echoes it in its reply. The
+/// later LOCKs have no such request, so the fixture leaves it on the stack.
 #[cfg(feature = "test-system-lock")]
 const CANARY: [u8; 8] = *b"B01LKCNY";
 /// A6 app startup words (system app `after_lock`): the kernel's probe and go
@@ -73,7 +74,8 @@ struct LockState {
     dropped: u64,
     words: [u64; KEY_WORDS.len()],
     entropy: (usize, usize),
-    /// Canary copies on the whole service stack at LOCK and one tick later.
+    /// Canary copies on the whole service stack: the fewest that any LOCK found
+    /// before its scrub, and those left one tick after the last LOCK.
     canary: (u64, u64),
     #[cfg(feature = "test-system-lock")]
     owned: [u64; FRAME_COUNT.div_ceil(64)],
@@ -261,7 +263,11 @@ fn teardown(s: &mut State) {
         st.entropy = (entropy, m4::engine().stats().entropy_objects);
         require(st.entropy.1 + held == st.entropy.0, b"LOCK_TEARDOWN");
     }
-    st.canary.0 += canary;
+    st.canary.0 = if st.locks == 0 {
+        canary
+    } else {
+        st.canary.0.min(canary)
+    };
     // KL4: `m3_restore` zeroes and verifies the whole service stack before the
     // next ring-3 instruction. The noscrub red controls (S5 and S3) omit only this request.
     #[cfg(not(any(
@@ -462,17 +468,21 @@ pub(super) fn fixture(s: &mut State) {
             // LOCK without an instance succeeds and proves its own scrub.
             require(state().locked && erased(), b"LOCK_NOT_ERASED");
             require(supervisor::free_slot(s) != Some(KEY), b"LOCK_SLOT_GIVEN");
+            leave_canary();
             grant_lock(s, grant);
+            require(state().canary.0 >= 1, b"LOCK_CANARY_ABSENT");
             state().fixture.stage = 4;
         }
         4 => {
-            // A12: a new instance ends LOCKED, and LOCK ends that one too. It
-            // never runs, so `finish` still judges the words of the first one.
+            // A12: a new instance gets random bytes again. This one ends on its
+            // own and leaves a message that init never reads.
             require(state().locked && erased(), b"LOCK_NOT_ERASED");
-            let words = state().words;
-            // One that ends on its own leaves a message that init never reads:
-            // the next start discards it, because LOCK knows only the last PID.
-            let ended = start_instance(s);
+            let (ended, entropy) = start_instance(s);
+            let request = [entropy, 32, 0, 0, 0, 0];
+            require(
+                keyring::syscall(s, KEY, 0x60, request).0 >= 0,
+                b"LOCK_ENTROPY_REFUSED",
+            );
             let init = s.processes[INIT].pid;
             let root = m4::engine().create_endpoint(init).unwrap();
             let leaf = m4::engine()
@@ -481,23 +491,44 @@ pub(super) fn fixture(s: &mut State) {
             require(send_canary(ended, leaf), b"LOCK_CANARY_SEND");
             end_instance(s, KEY);
             require(m4::engine().queued_from(ended) == 1, b"LOCK_NO_REPLY");
-            start_instance(s);
+            state().fixture.deadline = s.ticks + 4096;
+            state().fixture.stage = 5;
+        }
+        5 => {
+            // The request of the ended instance has to leave the broker first.
+            if !keyring::broker_quiet() {
+                require(s.ticks < f.deadline, b"LOCK_BROKER_STUCK");
+                return;
+            }
+            // The next start discards the old message, because LOCK knows only the
+            // last PID. LOCK ends that instance too, although it holds no entropy
+            // object. It never runs, so `finish` still judges the first one.
+            let ended = state().pids[0];
+            let first = (state().words, state().entropy);
+            let (pid, entropy) = start_instance(s);
+            m4::engine().close(pid, entropy).unwrap();
+            require(
+                m4::engine().stats().entropy_objects == 0,
+                b"LOCK_ENTROPY_OBJECT",
+            );
             require(m4::engine().queued_from(ended) == 0, b"LOCK_OLD_MESSAGE");
             require(
                 live(s) && !state().locked && !erased(),
                 b"LOCK_SPEAKS_FOR_LIVE",
             );
+            leave_canary();
             grant_lock(s, grant);
-            state().words = words;
-            state().fixture.stage = 5;
-        }
-        5 => {
-            require(state().locked && erased(), b"LOCK_NOT_ERASED");
-            put(s, APP, APP_GO, 1);
-            state().fixture.deadline = s.ticks + 4096;
+            require(state().canary.0 >= 1, b"LOCK_CANARY_ABSENT");
+            (state().words, state().entropy) = first;
             state().fixture.stage = 6;
         }
         6 => {
+            require(state().locked && erased(), b"LOCK_NOT_ERASED");
+            put(s, APP, APP_GO, 1);
+            state().fixture.deadline = s.ticks + 4096;
+            state().fixture.stage = 7;
+        }
+        7 => {
             // A6: the app asked the dead instance to unseal its record.
             if evidence().app.is_none() {
                 require(s.ticks < f.deadline, b"LOCK_APP_STUCK");
@@ -510,15 +541,25 @@ pub(super) fn fixture(s: &mut State) {
     }
 }
 
-/// A Key Service that has not run yet, with the entropy object that every start
-/// gives it in the same kernel hold.
+/// Copies of the canary below the caller, deep enough for LOCK to find some.
 #[cfg(feature = "test-system-lock")]
-fn start_instance(s: &mut State) -> u64 {
+#[inline(never)]
+fn leave_canary() {
+    let mut copies = [[0u8; 8]; 512];
+    for copy in &mut copies {
+        // SAFETY: `copy` is a live, exclusive reference; [u8; 8] has alignment 1.
+        unsafe { ptr::write_volatile(copy, CANARY) };
+    }
+}
+
+/// A Key Service that has not run yet: its PID, and the handle of the entropy
+/// object that every start gives it in the same kernel hold.
+#[cfg(feature = "test-system-lock")]
+fn start_instance(s: &mut State) -> (u64, u64) {
     s.spawn_process_from(KEY, process_elf(KEY));
     let pid = s.processes[KEY].pid;
     m4::engine().register(pid).unwrap();
-    m4::engine().create_entropy(pid).unwrap();
-    pid
+    (pid, m4::engine().create_entropy(pid).unwrap())
 }
 
 /// A granted LOCK in the ring-3 0x92 order: the handler, then `poll` → `latch`

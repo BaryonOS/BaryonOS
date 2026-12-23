@@ -1453,12 +1453,11 @@ BOOT_LINES = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
 
 
 
-# B01-LOCK: the values of the first passing native power-lock run, which had one
-# LOCK. Edited by hand for three LOCKs: LOCK_COUNT and LOCK_STACK_SCRUBS (1 to 3)
-# and LOCK_REFUSALS (6 to 4).
+# B01-LOCK: the values of a passing native power-lock run with three LOCKs
+# (23 December 2026, KVM).
 LOCK_VALUES = dict(LOCK_COUNT=3, LOCK_REFUSALS=4, LOCK_STACK_SCRUBS=3, LOCK_STACK_RESIDUE=0,
                    LOCK_CANARY_BEFORE=6, LOCK_CANARY_AFTER=0, LOCK_ENTROPY_OBJECTS_BEFORE=1,
-                   LOCK_ENTROPY_OBJECTS_AFTER=0, LOCK_FRAMES_ZEROED=65, LOCK_GRANT_HOLDS=724,
+                   LOCK_ENTROPY_OBJECTS_AFTER=0, LOCK_FRAMES_ZEROED=66, LOCK_GRANT_HOLDS=7558,
                    LOCK_APP_SEND=10, LOCK_APP_RECEIVE=8)
 
 

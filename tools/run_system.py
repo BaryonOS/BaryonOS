@@ -65,7 +65,8 @@ S3_NOSCRUB = "power-s3-noscrub"
 # Exact LOCK evidence: three LOCKs (a live instance with an unread reply, no
 # instance, a new instance), the fixture's four refusals (-1, -6, -4, -8), one
 # verified whole-stack scrub for each LOCK, no canary after it; the minimums prove
-# that the canary and the instance's frames were there to be erased.
+# that the canary was there before every LOCK (the fewest copies are reported) and
+# that the instance's frames were there to be erased.
 LOCK_EXACT = {"LOCK_COUNT": 3, "LOCK_REFUSALS": 4, "LOCK_STACK_SCRUBS": 3, "LOCK_STACK_RESIDUE": 0,
               "LOCK_CANARY_AFTER": 0, "LOCK_APP_SEND": 10, "LOCK_APP_RECEIVE": 8}
 LOCK_MINIMUM = {"LOCK_CANARY_BEFORE": 1, "LOCK_FRAMES_ZEROED": 1, "LOCK_GRANT_HOLDS": 1}
