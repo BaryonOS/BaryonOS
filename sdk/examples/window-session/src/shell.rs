@@ -1240,6 +1240,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 UI.device_storage,
                 "",
             ],
+            Page::Settings => {
+                let view = self.settings_view();
+                [self.settings.note(view.query, view.persistent), "", "", ""]
+            }
             _ => ["", "", "", ""],
         }
     }
@@ -1422,6 +1426,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Place of `lines()[line]` in `panel`.
     pub(crate) fn line_bounds(&self, line: usize, panel: Rect, scale: u32) -> Rect {
+        if self.page == Page::Settings {
+            return self
+                .settings
+                .text_bounds(panel, scale, self.settings_view())[1];
+        }
         let s = scale as i32;
         let height = Font::new(Size::Body, Weight::Regular, scale == 2).height();
         let (x, y) = if self.sign_in_form() {
@@ -4140,7 +4149,15 @@ pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
 }
 
 /// Elide only the painted name. Selection and SEM1 retain the complete profile.
-fn entry_label(c: &mut Canvas<'_>, x: i32, y: i32, label: &str, font: Font, ink: u32, width: u32) {
+pub(crate) fn entry_label(
+    c: &mut Canvas<'_>,
+    x: i32,
+    y: i32,
+    label: &str,
+    font: Font,
+    ink: u32,
+    width: u32,
+) {
     if !c.bounds().intersects(Rect::new(x, y, width, font.height())) {
         return;
     }

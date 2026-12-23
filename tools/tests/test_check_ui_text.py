@@ -218,8 +218,9 @@ class UiTextTests(unittest.TestCase):
 
         On a screen of 320 points that warning has 184 points and ends in "..." in every language.
 
-        A longer text ends in "...", which can hide what a button erases. The widths are those
-        of the letter sets, at 100 % and 200 %, as Font::measure rounds them.
+        The button for recently deleted files has 88 points for text on a narrow screen. A longer text ends
+        in "...", which can hide what a button erases. The widths are those of the letter sets, at
+        100 % and 200 %, as Font::measure rounds them.
         """
         source = (checker.ROOT / "ui/native/src/render.rs").read_text(encoding="utf-8")
         body = source[source.index("fn status_labels("):source.index("pub fn status_label(")]
@@ -227,7 +228,8 @@ class UiTextTests(unittest.TestCase):
         self.assertGreater(len(pairs), 40, "status_labels in render.rs has another form")
         self.assertEqual(sum(map(len, pairs)), body.count("&ui."), "a status text is not measured")
         # Letter-set records: Body regular at 100 % and 200 %, then Body semibold.
-        room = {pair[-1]: (272, 1, 6) for pair in pairs} | {"conflict_compact": (264, 2, 7)}
+        room = {pair[-1]: (272, 1, 6) for pair in pairs} | {"conflict_compact": (264, 2, 7),
+                                                                "fs_recent_short": (88, 2, 7)}
         english = json.loads((checker.LOCALES / "en.json").read_text(encoding="utf-8"))["messages"]
         self.assertLessEqual(room.keys(), english.keys())
         advances = {name: self.advances(name) for name in ("latin", *set(checker.LETTER_SETS.values()))}
