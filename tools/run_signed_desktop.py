@@ -26,6 +26,7 @@ import shutil
 import struct
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
@@ -338,8 +339,8 @@ def main() -> int:
                                                              *machine),
                  "failure-tpm": lambda report: run_failure_tpm(report, (bytes(failing), variables), *machine),
                  "display": lambda report: run_failure(report, "display", (bytes(display), variables), *machine)}
-        passed = True
-        for name in args.case or cases:
+
+        def judge(name: str) -> bool:
             report = dict(schema_version=2, case=name, source_sha256=frozen, passed=False)
             try:
                 cases[name](report)
@@ -348,7 +349,11 @@ def main() -> int:
                 report["error"] = report_error(error)
             save_json(rpb.OUT / f"desktop-{name}.json", report)
             print(f"signed desktop {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
-            passed &= report["passed"]
+            return report["passed"]
+
+        # Every case has its own directory and images; three single-threaded machines leave a hosted runner one CPU.
+        with ThreadPoolExecutor(3) as pool:
+            passed = all(list(pool.map(judge, dict.fromkeys(args.case or cases))))
     finally:
         build()  # restore the normal artifacts, as tools/test.py does
     return 0 if passed else 1
