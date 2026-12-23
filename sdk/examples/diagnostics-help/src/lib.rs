@@ -183,11 +183,13 @@ pub struct App {
     high_contrast: bool,
 }
 
-const DUTCH: bool = matches!(UI.language_tag.as_bytes(), b"nl");
+fn dutch() -> bool {
+    UI.language_tag == "nl"
+}
 
-fn localized(english: &'static str, dutch: &'static str) -> &'static str {
-    if DUTCH {
-        dutch
+fn localized(english: &'static str, other: &'static str) -> &'static str {
+    if dutch() {
+        other
     } else {
         english
     }
@@ -255,7 +257,7 @@ impl App {
             tab: Tab::Help,
             topic: 0,
             open: false,
-            dutch_help: DUTCH,
+            dutch_help: dutch(),
             scroll: 0,
             source: Source::NotGranted,
             entries: [None; MAX_ENTRIES],
@@ -546,6 +548,14 @@ impl App {
                 self.scroll = 0;
             }
         }
+    }
+
+    /// The words changed: draw all of it again and keep everything else.
+    pub fn language_changed(&mut self) -> Result<(), Error> {
+        self.dutch_help = dutch();
+        self.scroll = self.scroll.min(self.max_scroll());
+        self.reveal_topic();
+        self.changed()
     }
 
     /// Only call for an acknowledged, validated INP1 offer (or a local cancel).
@@ -929,7 +939,7 @@ impl App {
     }
 
     fn diagnostic_message(&self) -> (&'static str, &'static [&'static str]) {
-        if !DUTCH {
+        if !dutch() {
             return match self.source {
                 Source::NotGranted => (
                     "No diagnostic source granted",

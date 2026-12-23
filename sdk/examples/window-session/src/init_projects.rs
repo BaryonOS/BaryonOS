@@ -26,7 +26,10 @@ impl Admin for Keys {
         &mut self,
         request: &[u8; keyring_core::wire::SIZE],
     ) -> Option<[u8; keyring_core::wire::SIZE]> {
-        self.0.exchange(request).ok()
+        let number = |body: &[u8; keyring_core::wire::SIZE]| {
+            keyring_core::wire::Header::decode(body).map(|header| header.request)
+        };
+        self.0.exchange(request, number).ok()
     }
 }
 

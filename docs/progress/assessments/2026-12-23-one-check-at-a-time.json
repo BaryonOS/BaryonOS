@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "bbd8de27800bdfd8a27d604869b83c390e61c0e4",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/key-lock-next",
+  "task": "One password check at a time in the sign-in service",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sign-in service now asks the TPM for one check at a time: a withdrawn check keeps the next one waiting until its outcome is in. When no failures are left after a failed unlock, the reply says that the service has stopped. The sign-in contract states the order of the messages of init and that a lock is reported in the turn in which it succeeds. Host tests cover both changes, and the test of the service and init together passes with the same rule (62641 states). The model is not the adapter, which is still to be written: no native unlock, no TPM, no run on hardware and no criterion change."
+}

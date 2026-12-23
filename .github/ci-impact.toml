@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 49
+revision = 50
 
 [policy]
 mode = "select"
@@ -281,7 +281,7 @@ path = ".github/workflows/artifact-store-quality.yml"
 owner = "ci-owner"
 granularity = "job"
 events = ["pull_request", "merge_group", "push", "workflow_dispatch"]
-obligation = [{ cite = "crates/AGENTS.md:3", anchor = "(`app-management-quality.yml`, `artifact-store-quality.yml`)" }, { cite = "tests/test_ci_workflows.py:3025", anchor = "(\"artifact-store-quality.yml\", \"artifact-store-core\", \"artifact-store-core\")" }]
+obligation = [{ cite = "crates/AGENTS.md:3", anchor = "(`app-management-quality.yml`, `artifact-store-quality.yml`)" }, { cite = "tests/test_ci_workflows.py:3069", anchor = "(\"artifact-store-quality.yml\", \"artifact-store-core\", \"artifact-store-core\")" }]
 trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/**", ".github/actions/**", "crates/artifact-store-core/**", ".github/workflows/artifact-store-quality.yml"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
@@ -425,7 +425,7 @@ path = ".github/workflows/component-leaves.yml"
 owner = "ci-owner"
 granularity = "variant"
 events = ["pull_request", "merge_group", "push", "workflow_dispatch"]
-obligation = [{ cite = "experiments/AGENTS.md:4", anchor = "is gated in `component-leaves.yml`" }, { cite = "services/AGENTS.md:7", anchor = "(`net-broker-quality.yml`, `component-leaves.yml`)" }, { cite = "tests/test_ci_workflows.py:3013", anchor = "leaves = next(wf for wf in catalogue[\"workflow\"] if wf[\"path\"] == \".github/workflows/component-leaves.yml\")" }, { cite = "AGENTS.md:188", anchor = "**Merge conditions:**" }]
+obligation = [{ cite = "experiments/AGENTS.md:4", anchor = "is gated in `component-leaves.yml`" }, { cite = "services/AGENTS.md:7", anchor = "(`net-broker-quality.yml`, `component-leaves.yml`)" }, { cite = "tests/test_ci_workflows.py:3057", anchor = "leaves = next(wf for wf in catalogue[\"workflow\"] if wf[\"path\"] == \".github/workflows/component-leaves.yml\")" }, { cite = "AGENTS.md:188", anchor = "**Merge conditions:**" }]
 trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@metadata" }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
@@ -695,7 +695,7 @@ path = ".github/workflows/materiaal-probe.yml"
 owner = "ci-owner"
 granularity = "job"
 events = ["workflow_dispatch", "pull_request"]
-obligation = [{ cite = "tests/test_ci_workflows.py:2959", anchor = "workflow = self.workflows[\".github/workflows/materiaal-probe.yml\"]" }]
+obligation = [{ cite = "tests/test_ci_workflows.py:3003", anchor = "workflow = self.workflows[\".github/workflows/materiaal-probe.yml\"]" }]
 trigger.pull_request = { types = ["opened", "reopened", "synchronize", "labeled", "ready_for_review"], branches = ["main"] }
 
 [[workflow.job]]
@@ -859,7 +859,7 @@ path = ".github/workflows/native-display-input.yml"
 owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
-obligation = [{ cite = "drivers/AGENTS.md:6", anchor = "Native gates: `native-rtc.yml`, `native-power.yml`, `native-display-input.yml` and `native-system.yml`" }, { cite = "ui/AGENTS.md:7", anchor = "Native UI gates: `native-display-input.yml` and `native-window-session.yml`" }, { cite = "tests/test_ci_workflows.py:3026", anchor = "(\"native-display-input.yml\", \"native-display-input\", \"ui/native/Cargo.toml\")" }]
+obligation = [{ cite = "drivers/AGENTS.md:6", anchor = "Native gates: `native-rtc.yml`, `native-power.yml`, `native-display-input.yml` and `native-system.yml`" }, { cite = "ui/AGENTS.md:7", anchor = "Native UI gates: `native-display-input.yml` and `native-window-session.yml`" }, { cite = "tests/test_ci_workflows.py:3070", anchor = "(\"native-display-input.yml\", \"native-display-input\", \"ui/native/Cargo.toml\")" }]
 trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
@@ -1317,7 +1317,7 @@ path = ".github/workflows/native-window-session.yml"
 owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
-obligation = [{ cite = "ui/AGENTS.md:7", anchor = "Native UI gates: `native-display-input.yml` and `native-window-session.yml`" }, { cite = "docs/PROGRESS.md:259", anchor = "| Native keyboard, pointer and focus operation |" }, { cite = "tests/test_ci_workflows.py:2936", anchor = "workflow = self.workflows[\".github/workflows/native-window-session.yml\"]" }]
+obligation = [{ cite = "ui/AGENTS.md:7", anchor = "Native UI gates: `native-display-input.yml` and `native-window-session.yml`" }, { cite = "docs/PROGRESS.md:259", anchor = "| Native keyboard, pointer and focus operation |" }, { cite = "tests/test_ci_workflows.py:2980", anchor = "workflow = self.workflows[\".github/workflows/native-window-session.yml\"]" }]
 trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
@@ -1594,14 +1594,15 @@ evidence = ["tls1-native-bad-time-signature-evidence"]
 path = ".github/workflows/pages-publish.yml"
 owner = "ci-owner"
 granularity = "job"
-events = ["workflow_dispatch"]
+events = ["push", "workflow_dispatch"]
+trigger.push = { branches = ["main"], paths = ["docs/pages/**"] }
 obligation = []
 
 [[workflow.job]]
 id = "package"
 name = "Check and pack the site"
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 timeout_minutes = 10
 evidence = []
 
@@ -1610,7 +1611,7 @@ id = "deploy"
 name = "Publish the packed site"
 needs = ["package"]
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 condition = "github.ref == 'refs/heads/main'"
 timeout_minutes = 15
 evidence = []
@@ -1620,7 +1621,7 @@ id = "verify"
 name = "Compare the live site with the packed site"
 needs = ["package", "deploy"]
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 timeout_minutes = 15
 evidence = []
 
@@ -1879,6 +1880,21 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 30
 input_sets = ["native"]
 evidence = ["s08-storage-resilience-report"]
+
+[[workflow]]
+path = ".github/workflows/tool-versions.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "schedule"]
+obligation = [{ cite = "docs/DECISIONS.md:4274", anchor = "ADR-VERSION-POLICY-20261117" }]
+
+[[workflow.job]]
+id = "compare"
+class = "operational"
+activation = "schedule"
+condition = "github.ref == 'refs/heads/main'"
+timeout_minutes = 5
+evidence = []
 
 [[workflow]]
 path = ".github/workflows/volume-acceptance.yml"

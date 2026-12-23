@@ -28,6 +28,7 @@ use nieuw_os_window_session::{
     },
     idle::{CompositorState, Idle, NativeIdle},
     input::{PrimaryButton, Queue},
+    install::{self, Message, Request as Wish},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Scene, MAX_PIXELS},
     settings,
@@ -414,8 +415,15 @@ fn run() -> ! {
     if let Some(link) = boot.projects {
         scene.shell.connect_projects(link.pid);
     }
+    if boot.installer.is_some() {
+        scene.shell.connect_installer(geometry.height, boot.scale);
+    }
+    let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
-    let services = (boot.settings.map(|link| link.reply)).or(boot.projects.map(|link| link.reply));
+    // A start that installs reads those of its own service.
+    let services = (boot.installer.map(|link| link.reply))
+        .or(boot.settings.map(|link| link.reply))
+        .or(boot.projects.map(|link| link.reply));
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
     // SAFETY: The only call for this static.
@@ -925,7 +933,7 @@ fn run() -> ! {
                 if was_blocked != scene.shell.blocks_apps() {
                     // Entering or leaving a trusted cover: close every Veld
                     // overlay, release a swallowed overlay press and revoke
-                    // all app input and clipboard state (main's strict path).
+                    // all app input (main's strict path); a lock clears copied text.
                     scene
                         .revoke_cover_input(
                             &mut damage,
@@ -1044,7 +1052,14 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
-            if boot.projects.is_some_and(|link| link.pid == message.0) {
+            let from_init = message.0 == boot.init_pid;
+            if let Some(installer) = (scene.shell.installer())
+                .filter(|_| from_init || boot.installer.is_some_and(|link| link.pid == message.0))
+            {
+                if message.1 == 0 {
+                    installer.receive(from_init, message.2, message.3);
+                }
+            } else if boot.projects.is_some_and(|link| link.pid == message.0) {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
@@ -1067,14 +1082,45 @@ fn run() -> ! {
                 }
             }
         }
+        scene.shell.tick_installer(tick());
+        if let Some(link) = boot.installer {
+            let (to, message) = match scene.shell.wish() {
+                Some(Wish::Look) => (link.send, Some(Message::Look)),
+                Some(Wish::Stop) => (link.send, Some(Message::Stop)),
+                // Init asks the kernel for the right to write; the service only gets it.
+                Some(Wish::Install(consent)) => (
+                    boot.registry,
+                    Some(Message::Install(consent.plan().target().identity)),
+                ),
+                Some(Wish::Restart) | None => (link.send, None),
+            };
+            if let Some(message) = message {
+                let message =
+                    Outgoing::new(install::TAG, &message.encode()).unwrap_or_else(|_| fail(18));
+                // Without an answer the screen says that it does not know.
+                if !native::send(to, &message).is_err_and(|e| e.is_again()) {
+                    *scene.shell.wish() = None;
+                }
+            }
+        }
+        if let Some(now) = scene.shell.installer().map(|i| i.generation()) {
+            // Progress waits for the frame that is being drawn: reports that come
+            // faster would keep every frame, and so every control, from counting.
+            if now.1 != installer_drawn.0 .1 || now != installer_drawn.0 && !damage.has_pending() {
+                let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
+                damage.mark(installer_drawn.1);
+                damage.mark(panel);
+                installer_drawn = (now, panel);
+            }
+        }
         // Only a confirmed, shown setting can reach app presentation.
-        if let Some(theme) = scene.theme_change(appearance, &mut damage) {
+        if let Some(shown) = scene.theme_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
-                    .push_theme(theme, appearance)
+                    .push_theme(shown.0, shown.1, appearance.map(|old| old.0))
                     .unwrap_or_else(|_| fail(43));
             }
-            appearance = Some(theme);
+            appearance = Some(shown);
         }
         repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a

@@ -29,6 +29,11 @@ class ScreenTests(unittest.TestCase):
         self.assertNotEqual(files.fingerprint(screen(at), files.STATUS), files.fingerprint(screen(), files.STATUS))
         self.assertEqual(len(set(files.SAYS.values())), len(files.SAYS))
 
+    def test_every_expected_text_was_recorded_from_a_screen(self):
+        for value in (*files.SAYS.values(), *files.QUESTIONS.values(), files.DOCUMENTS, files.PROTECTED,
+                      files.PROTECTED_NL, files.OLDER):
+            self.assertRegex(value, "^[0-9a-f]{16}$")
+
     def test_one_readable_word_is_enough_to_refuse_a_disk(self):
         files.absent(b"sealed", "orchard notes")
         with self.assertRaises(ValueError):

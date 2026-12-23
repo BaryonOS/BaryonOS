@@ -46,9 +46,9 @@ CHECKED_HOST_PROFILE = {
     "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
     "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
 }
-CARGO_LLVM_COV_VERSION = "0.9.1"
-CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
-CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
+CARGO_LLVM_COV_VERSION = "0.9.4"
+CARGO_LLVM_COV_SHA256 = "d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"
+CARGO_LLVM_COV_TAG_COMMIT = "72dbaf99c6db8ca85e6f85bf01796a679a3f6d23"
 HOST_PYTHON_STEP = "Python syntax and DocumentSession host tests"
 # #494: the step's serial commands before it ran lanes; lanes may only regroup them. tools/tests is
 # split by first letter, and test_host_python_tools_lanes_cover_every_file proves that covers all of it.
@@ -1095,8 +1095,7 @@ tar() { echo extracted; exit 99; }
         with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
             import run_window_session_net as net_runner
         projects |= {f"{prefix}net-recovery/{name}" for name in
-                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY
-                       if case not in ("source-and-policy", "display-app-hang")))}
+                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY))}
         self.assertEqual(set(inputs["required-paths"].split()),
                          {prefix + "evidence/source.json", missing} | projects)
         for path in projects:
@@ -1508,7 +1507,7 @@ python3() {
 
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads,
-        the merge-hold re-check and retired-group cleanup, and the full round on main."""
+        the merge-hold re-check and retired-group cleanup, the full round on main and the tool version issue."""
         for path, workflow in self.workflows.items():
             with self.subTest(path=path):
                 self.assertNotIn("pull_request_target", workflow["on"])
@@ -1552,6 +1551,11 @@ python3() {
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
                     self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
                     self.assertEqual(permissions, {"actions": "write", "contents": "read", "issues": "write"})
+                elif (path, job_id) == (".github/workflows/tool-versions.yml", "compare"):
+                    # Never on a pull request: keeps one issue about outdated tools.
+                    self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
+                    self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+                    self.assertEqual(permissions, {"contents": "read", "issues": "write"})
                 elif (path, job_id) in (
                     (".github/workflows/ci.yml", "upload-coverage-rust"),
                     (".github/workflows/ci.yml", "upload-coverage-python"),
@@ -1567,10 +1571,11 @@ python3() {
                         set(permissions.values()), {"read", "none"}
                     )
 
-    def test_the_site_is_published_by_hand_from_main_by_one_job_that_runs_no_repository_code(self):
+    def test_the_site_is_published_from_main_by_one_job_that_runs_no_repository_code(self):
         """ADR-CI-PAGES-PUBLISH-20261222: rights only in deploy, and only the checked package goes out."""
         workflow = self.workflows[PAGES_PUBLISH]
-        self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+        self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
+        self.assertEqual(workflow["on"]["push"], {"branches": ["main"], "paths": ["docs/pages/**"]})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
         package, deploy, verify = (workflow["jobs"][name] for name in ("package", "deploy", "verify"))
@@ -1650,14 +1655,15 @@ python3() {
         """Every workflow with a push trigger and a concurrency group gives each pushed commit its own group.
 
         GitHub keeps one pending run per group, so a shared main group drops a queued main run even
-        without cancel-in-progress (#494). ci.yml documents that choice for host checks.
+        without cancel-in-progress (#494). ci.yml documents that choice for host checks. The site has one
+        address, so its publications wait for each other, and the newest waiting one holds all the others.
         """
         checked = []
         for path, workflow in self.workflows.items():
             concurrency = workflow.get("concurrency")
             if not isinstance(concurrency, dict) or "push" not in workflow["on"]:
                 continue
-            if path == ".github/workflows/ci.yml":
+            if path in (".github/workflows/ci.yml", PAGES_PUBLISH):
                 continue
             branches = (workflow["on"]["push"] or {}).get("branches", ["main"])
             if "main" not in branches:
@@ -1729,7 +1735,7 @@ python3() {
                 version = inputs["node-version"]
                 self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
                 versions.add(version)
-        self.assertEqual(versions, {"26.15.0"})
+        self.assertEqual(versions, {"26.15.1"})
 
     def test_external_actions_are_pinned_to_full_commits(self):
         """All executable references are immutable or safe checkout-local paths."""
@@ -1827,6 +1833,45 @@ python3() {
             setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
             self.assertEqual(setup["with"], {"run-in-memory": "true"})
             self.assertIn("NOS_BUILD_DIR", job["env"])
+
+    def test_every_workspace_crate_has_a_hosted_test(self):
+        """Name a new crate in "Root Rust host tests" of ci.yml, or in a component suite of the catalogue."""
+        members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
+        tests = [line for workflow in self.workflows.values() for job in workflow["jobs"].values()
+                 for step in job.get("steps", ()) for line in step.get("run", "").splitlines()
+                 if re.search(r"cargo .*\b(test|llvm-cov)\b", line)]
+        named = set(re.findall(r"-p ([\w-]+)", "\n".join(tests)))
+        catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
+        suites = {manifest for workflow in catalogue["workflow"] for job in workflow.get("job", ())
+                  for variant in job.get("variant", ()) for manifest in variant["matrix"].get("manifest", "").split()}
+        for member in members:
+            if member in ("boot/loader", "kernel"):  # Freestanding: the native gates build and start these.
+                continue
+            name = tomllib.loads((ROOT / member / "Cargo.toml").read_text(encoding="utf-8"))["package"]["name"]
+            with self.subTest(member):
+                self.assertTrue(name in named or f"{member}/Cargo.toml" in suites, "no hosted step tests this crate")
+
+    def test_commit_identity_check_reads_every_page(self):
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        step, = [step for step in steps if step.get("name") == "Commit identities use the noreply or a bot form"]
+        good, bad = "1+someone@users.noreply.github.com", "someone@example.invalid"
+        for last, listed, status in ((good, 253, 0), (bad, 253, 1), (good, 250, 1)):
+            with self.subTest(last=last, listed=listed), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                commits = [{"sha": f"{n:040x}", "commit": {key: {"email": last if n == 252 else good}
+                                                           for key in ("author", "committer")}} for n in range(253)]
+                for page in range(3):
+                    (work / f"page-{page}.json").write_text(json.dumps(
+                        {"total_commits": 253, "commits": commits[:listed][page * 100:page * 100 + 100]}), encoding="utf-8")
+                gh = work / "gh"
+                gh.write_text('#!/bin/bash\n[ "$2" = --paginate ] && pages=(page-*.json) || pages=(page-0.json)\n'
+                              'exec jq -r "${@: -1}" "${pages[@]}"\n', encoding="utf-8")
+                gh.chmod(0o755)
+                result = subprocess.run(["bash", "-c", step["run"]], cwd=work, capture_output=True, text=True,
+                                        env={"PATH": f"{work}:{os.environ['PATH']}", "REPO": "o/r", "BASE_BRANCH": "main",
+                                             "HEAD_SHA": "0" * 40})
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertNotIn(bad, result.stdout + result.stderr)
 
     def test_checked_profile_is_local_to_rust_coverage(self):
         ci = self.workflows[".github/workflows/ci.yml"]
