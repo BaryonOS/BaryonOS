@@ -14,9 +14,13 @@ use volume_core::{
 
 /// The data partition of a 256 MiB installation, in sectors (`tools/install_disk.py`).
 const PARTITION: u64 = 190_464;
-const DOCUMENTS: usize = 500;
+const DOCUMENTS: usize = 512;
 const SMALL: usize = 3 * 1024;
-const LARGE: usize = 8 * 1024 * 1024;
+/// A document that a person edits, and one that is only stored and shown, such as a photo.
+const EDITED: usize = 1024 * 1024;
+const STORED: usize = 8 * 1024 * 1024;
+/// An installer clears this many sectors of the data partition (#1623).
+const CLEARED: u64 = 7_240;
 /// Calls to the disk that a first start on a blank partition may take. Today a volume of 2 MiB
 /// takes this many, which is 30 to 40 seconds on a slow emulated machine.
 const FIRST_START_CALLS: usize = 4_000;
@@ -24,15 +28,29 @@ const FIRST_START_CALLS: usize = 4_000;
 type Sector = [u8; SECTOR];
 
 /// A sparse disk with a write cache. Only flushed writes are sure to survive a power cut.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Sparse {
+    sectors: u64,
     durable: HashMap<u64, Sector>,
     pending: Vec<(u64, Sector)>,
     calls: usize,
     changes: usize,
     cut_at: Option<usize>,
+    /// This change is confirmed and never happens.
+    lost: Option<usize>,
 }
 impl Sparse {
+    fn new(sectors: u64) -> Self {
+        Self {
+            sectors,
+            durable: HashMap::new(),
+            pending: Vec::new(),
+            calls: 0,
+            changes: 0,
+            cut_at: None,
+            lost: None,
+        }
+    }
     fn change(&mut self) -> Result<(), Status> {
         self.calls += 1;
         self.changes += 1;
@@ -53,7 +71,7 @@ impl Sparse {
         }
         Self {
             durable,
-            ..Self::default()
+            ..Self::new(self.sectors)
         }
     }
     /// Every state that a cut can leave behind and that this test looks at.
@@ -75,7 +93,7 @@ impl Sparse {
 }
 impl Disk for Sparse {
     fn read(&mut self, sector: u64, buffer: &mut Sector) -> Result<(), Status> {
-        assert!(sector < PARTITION, "read outside the partition");
+        assert!(sector < self.sectors, "read outside the partition");
         self.calls += 1;
         *buffer = match self.pending.iter().rev().find(|(at, _)| *at == sector) {
             Some((_, data)) => *data,
@@ -84,9 +102,11 @@ impl Disk for Sparse {
         Ok(())
     }
     fn write(&mut self, sector: u64, buffer: &Sector) -> Result<(), Status> {
-        assert!(sector < PARTITION, "write outside the partition");
+        assert!(sector < self.sectors, "write outside the partition");
         self.change()?;
-        self.pending.push((sector, *buffer));
+        if self.lost != Some(self.changes) {
+            self.pending.push((sector, *buffer));
+        }
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
@@ -111,12 +131,13 @@ impl Transport for &mut Volume {
 impl Volume {
     /// `None` when the disk holds something that is not a volume of ours.
     fn open(disk: Sparse) -> Result<Option<Self>, (Status, Sparse)> {
+        let sectors = disk.sectors;
         let mut volume = Self {
             service: Box::new(Service::new(3, Table::EMPTY, false)),
             disk,
             domain: 0,
         };
-        match volume.service.mount_or_refuse(&mut volume.disk, PARTITION) {
+        match volume.service.mount_or_refuse(&mut volume.disk, sectors) {
             Ok(false) => Ok(Some(volume)),
             Ok(true) => Ok(None),
             Err(status) => Err((status, volume.disk)),
@@ -125,16 +146,13 @@ impl Volume {
     fn client(&mut self) -> Client<&mut Self> {
         Client::new(self, 3, 1)
     }
-    /// The number of a document of a person. Today there are eight.
-    fn object(document: usize) -> Result<u64, Status> {
-        if document < volume_core::PER_DOMAIN {
-            Ok(document as u64)
-        } else {
-            Err(Status::Full)
-        }
+    /// The number of a document of a person. The first eight keep the numbers of today; 8 to 31
+    /// belong to an app, the system and projects.
+    fn object(document: usize) -> u64 {
+        document as u64 + if document < 8 { 0 } else { 24 }
     }
     fn revision(&mut self, document: usize) -> Result<u64, Status> {
-        match self.client().stat(Self::object(document)?) {
+        match self.client().stat(Self::object(document)) {
             Ok(stat) => Ok(stat.revision),
             Err((Status::NotFound, revision)) => Ok(revision),
             Err((status, _)) => Err(status),
@@ -146,7 +164,7 @@ impl Volume {
         let name = format!("document-{document}");
         self.client()
             .write(
-                Self::object(document)?,
+                Self::object(document),
                 expected,
                 name.as_bytes(),
                 length,
@@ -159,7 +177,7 @@ impl Volume {
             .map(|_| ())
     }
     fn load(&mut self, document: usize) -> Result<Vec<u8>, Status> {
-        let object = Self::object(document)?;
+        let object = Self::object(document);
         let stat = self.client().stat(object).map_err(|(status, _)| status)?;
         assert_eq!(
             &stat.name[..stat.name_length],
@@ -173,7 +191,7 @@ impl Volume {
         Ok(text)
     }
     fn remove(&mut self, document: usize) -> Result<(), Status> {
-        let object = Self::object(document)?;
+        let object = Self::object(document);
         let revision = self.revision(document)?;
         let revision = self.client().delete(object, revision).map_err(|e| e.0)?;
         self.client()
@@ -181,9 +199,9 @@ impl Volume {
             .map(|_| ())
             .map_err(|e| e.0)
     }
-    /// The largest document that the volume promises to keep.
-    fn largest() -> usize {
-        volume_core::MAX_LENGTH
+    /// The largest document that fits now, from the service. Today no request answers this.
+    fn largest(&mut self) -> Result<usize, Status> {
+        Err(Status::NoSys)
     }
     /// The free bytes that a person sees. Today no request answers this.
     fn free(&mut self) -> Result<u64, Status> {
@@ -198,7 +216,7 @@ fn text(document: usize, text: u64, length: usize) -> Vec<u8> {
     (0..length).map(|at| letter(document, text, at)).collect()
 }
 fn blank() -> Volume {
-    open(Sparse::default())
+    open(Sparse::new(PARTITION))
 }
 fn open(disk: Sparse) -> Volume {
     match Volume::open(disk) {
@@ -244,31 +262,39 @@ fn hundreds_of_documents_survive_a_restart() {
     same(&mut restart(volume), &expected);
 }
 
+/// The service names the limit. Both sides of it are tried.
 #[test]
 fn a_large_document_is_kept_and_the_limit_is_exact() {
-    let largest = Volume::largest();
-    assert!(largest >= LARGE, "the limit is {largest} bytes");
     let mut volume = blank();
+    let largest = volume.largest().unwrap();
+    assert!(largest >= EDITED, "the limit is {largest} bytes");
     volume.save(0, 1, SMALL).unwrap();
-    volume.save(1, 1, largest).unwrap();
+    volume.save(1, 1, SMALL).unwrap();
+    let largest = volume.largest().unwrap();
     assert!(volume.save(1, 2, largest + 1).is_err());
-    let expected = Expected::from([(0, (1, SMALL)), (1, (1, largest))]);
+    volume.save(1, 3, largest).unwrap();
+    let expected = Expected::from([(0, (1, SMALL)), (1, (3, largest))]);
     same(&mut restart(volume), &expected);
+}
+#[test]
+fn a_photo_is_kept() {
+    let mut volume = blank();
+    volume.save(0, 1, STORED).unwrap();
+    same(&mut restart(volume), &Expected::from([(0, (1, STORED))]));
 }
 
 /// Fill the disk, look at everything, make room and use it again. A leak of space shows as a
 /// later round that holds less.
 #[test]
 fn a_full_volume_loses_nothing_and_gives_its_space_back() {
-    const LENGTH: usize = 1024 * 1024;
     let mut volume = blank();
     let mut counts = Vec::new();
     for round in 1..=3 {
         let mut expected = Expected::new();
         let refusal = loop {
             let document = expected.len();
-            match volume.save(document, round, LENGTH) {
-                Ok(()) => expected.insert(document, (round, LENGTH)),
+            match volume.save(document, round, EDITED) {
+                Ok(()) => expected.insert(document, (round, EDITED)),
                 Err(status) => break status,
             };
         };
@@ -295,8 +321,8 @@ fn the_free_space_is_true() {
     let mut volume = blank();
     let empty = volume.free().unwrap();
     assert!(empty > PARTITION * SECTOR as u64 / 2 && empty <= PARTITION * SECTOR as u64);
-    volume.save(0, 1, LARGE).unwrap();
-    assert!(volume.free().unwrap() <= empty - LARGE as u64);
+    volume.save(0, 1, EDITED).unwrap();
+    assert!(volume.free().unwrap() <= empty - EDITED as u64);
     volume.remove(0).unwrap();
     assert_eq!(volume.free().unwrap(), empty);
 }
@@ -373,11 +399,12 @@ fn a_damaged_sector_harms_one_document() {
     }
 }
 
-/// The first start on a blank partition is quick, and still refuses every disk with other data.
+/// The first start is quick on a disk of any size. It refuses other data in the range that an
+/// installer clears; behind it, the type of the partition is the permission.
 #[test]
 fn a_first_start_is_quick_and_refuses_foreign_data() {
-    for sector in [0, 5, 4_000, 60_000, PARTITION / 2 + 1, PARTITION - 1] {
-        let mut disk = Sparse::default();
+    for sector in [0, 5, 1_000, 4_000, CLEARED - 1] {
+        let mut disk = Sparse::new(PARTITION);
         disk.durable.insert(sector, [0x5a; SECTOR]);
         let after = match Volume::open(disk) {
             Ok(Some(_)) => panic!("sector {sector} with foreign data is taken over"),
@@ -386,8 +413,115 @@ fn a_first_start_is_quick_and_refuses_foreign_data() {
         };
         assert_eq!(after.changes, 0, "sector {sector}: a refused disk changed");
     }
-    let calls = blank().disk.calls;
-    assert!(calls <= FIRST_START_CALLS, "{calls} calls to the disk");
+    for sectors in [PARTITION, 4 << 31] {
+        let mut volume = open(Sparse::new(sectors));
+        assert!(
+            volume.disk.calls <= FIRST_START_CALLS,
+            "{}",
+            volume.disk.calls
+        );
+        volume.save(0, 1, SMALL).unwrap();
+        same(&mut restart(volume), &Expected::from([(0, (1, SMALL))]));
+    }
+    assert!(size_of::<Service>() <= 512 * 1024);
+}
+
+/// What each of the first documents shows: the number of its own text, or nothing. Any other
+/// content is a failure.
+fn shown(volume: &mut Volume, documents: usize, texts: u64) -> Vec<Option<u64>> {
+    (0..documents)
+        .map(|document| {
+            let found = volume.load(document).ok()?;
+            let number = (1..=texts).find(|n| found == text(document, *n, found.len()));
+            assert!(number.is_some(), "document {document} shows a strange text");
+            number
+        })
+        .collect()
+}
+
+/// After damage and a power cut a volume may show an older text. It must not change its mind
+/// later: a page of the interrupted save must not come back when other documents are saved.
+#[test]
+fn what_a_volume_shows_does_not_change_by_itself() {
+    const SOME: usize = 7;
+    let mut volume = blank();
+    fill(&mut volume, SOME, SMALL);
+    let before = restart(volume).disk;
+    let mut volume = open(before.clone());
+    volume.save(0, 2, SMALL).unwrap();
+    let last = restart(volume).disk;
+    let written: Vec<u64> = last
+        .durable
+        .iter()
+        .filter(|(sector, data)| before.durable.get(sector) != Some(data))
+        .map(|(sector, _)| *sector)
+        .collect();
+    let mut cut = 0;
+    loop {
+        let mut run = open(last.clone());
+        run.disk.cut_at = Some(run.disk.changes + cut);
+        let done = run.save(1, 2, SMALL).is_ok();
+        let image = run.disk.after_cut(run.disk.pending.len(), false);
+        for sector in &written {
+            let mut disk = image.clone();
+            disk.durable.get_mut(sector).unwrap()[60] ^= 1;
+            let Ok(Some(mut after)) = Volume::open(disk) else {
+                continue; // A refusal shows nothing.
+            };
+            let first = shown(&mut after, SOME, 2);
+            for number in 1..=4 {
+                // Document 7 is a new one; the others are not touched.
+                if after.save(SOME, number, SMALL).is_err() {
+                    break;
+                }
+                after = restart(after);
+                assert_eq!(
+                    shown(&mut after, SOME, 2),
+                    first,
+                    "cut {cut}, sector {sector}"
+                );
+            }
+        }
+        if done {
+            break;
+        }
+        cut += 1;
+    }
+}
+
+/// A drive that confirms a write and loses it may cost a document or its last text. It never
+/// shows the text of another document, or of the previous installation on the same disk.
+#[test]
+fn a_lost_write_never_shows_another_document() {
+    const SOME: usize = 7;
+    let mut previous = blank();
+    for document in 0..SOME {
+        previous.save(document, 90, SMALL).unwrap();
+        previous.save(document, 91, SMALL).unwrap();
+    }
+    let mut disk = restart(previous).disk;
+    disk.durable.retain(|sector, _| *sector >= CLEARED);
+    let steps = |volume: &mut Volume, lost: Option<usize>| -> Result<(), Status> {
+        volume.disk.lost = lost;
+        for number in 1..=3 {
+            for document in 0..SOME {
+                volume.save(document, number, SMALL)?;
+            }
+        }
+        Ok(())
+    };
+    let mut run = open(disk.clone());
+    steps(&mut run, None).unwrap();
+    assert!(shown(&mut run, SOME, 3) == vec![Some(3); SOME]);
+    for lost in 1..=run.disk.changes {
+        let mut run = open(disk.clone());
+        // An error after the loss is honest.
+        let _ = steps(&mut run, Some(lost));
+        let all = run.disk.pending.len();
+        if let Ok(Some(mut after)) = Volume::open(run.disk.after_cut(all, false)) {
+            shown(&mut after, SOME, 3);
+        }
+    }
 }
 
 /// Volumes that the code of `a46d5f1c7` wrote, as records of a sector number and its bytes. The
@@ -402,7 +536,7 @@ const OLD: [(&[u8], usize); 3] = [
 const OLD_LENGTHS: [usize; 2] = [5_000, 700];
 
 fn old(bytes: &[u8]) -> Sparse {
-    let mut disk = Sparse::default();
+    let mut disk = Sparse::new(PARTITION);
     for record in bytes.as_chunks::<{ 8 + SECTOR }>().0 {
         let sector = u64::from_le_bytes(record[..8].try_into().unwrap());
         disk.durable.insert(sector, record[8..].try_into().unwrap());
