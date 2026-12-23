@@ -397,6 +397,43 @@ Three more limits must be resolved before a release uses these operations:
   authorization, anyone who can send raw TPM commands can reset the failure
   count. Provisioning must set that authorization (open).
 
+### Exchange authorized by the principal (`Exchange::keyed`)
+
+The same nine operations, but the kernel holds no authValue and no `U`. The
+principal computes them with `crates/tpm-session`; the kernel keeps the fixed
+program, templates and handles. No product code and no kernel profile uses this
+yet: the system call is a later change.
+
+The kernel first creates the endorsement key and one HMAC session that is salted
+to it (Part 1, 19.6.8 and 19.6.13; Part 3, 11.1). While `waiting` holds, `command`
+gives an error and the caller shows `question` to the principal:
+
+- the complete answers of the TPM since the last question, one after the other;
+- the next command, with zeros in the nonce, the HMAC and an encrypted parameter.
+
+`answer` takes exactly `answer_len` bytes. For `StartAuthSession` these are the
+ephemeral point x and y and the nonce, 96 bytes. For any other command they are
+the nonce, the HMAC and the parameter that the principal encrypted. Another
+length, or an answer without a question, aborts the exchange; then only flushes
+are left. A command that the TPM did not start (`TPM_RC_RETRY`) is sent again with
+the same bytes and without another question.
+
+Duties of the principal:
+
+- compare the Name of the endorsement key with the enrolled one, or the salt goes
+  to whoever answered;
+- check the HMAC of each answer before it uses anything from it, and take the
+  Name of each parent from a checked answer. The response HMAC does not cover a
+  handle: a swapped handle makes the next command fail, because its cpHash holds
+  the Name (Part 1, 16 and 18.7);
+- use a nonce once, also after an error;
+- after `EpochAdvance`, read the epoch with `EpochRead`. The increment itself runs in a
+  policy session without an HMAC, so its answer proves nothing.
+
+A changed or invented answer can stop an operation; it cannot make a principal
+that follows these duties accept a wrong value. While a question waits and the
+caller has to stop, it calls `abort` at once.
+
 ### Orderly stop (`src/orderly.rs`)
 
 A TPM may count a stop without `TPM2_Shutdown` as a failed authorization, always

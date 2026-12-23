@@ -431,9 +431,9 @@ impl Exchange {
         Some(command.map(|command| (&self.heard[..self.heard_len], command)))
     }
 
-    /// The only size that [`Self::answer`] takes now.
+    /// The only size that [`Self::answer`] takes now; 0 without a question.
     pub fn answer_len(&self) -> usize {
-        match self.pending() {
+        match self.pending().filter(|_| self.waiting()) {
             Some(Do::Start) => 3 * DIGEST,
             Some(step) => 2 * DIGEST + step.secret(),
             None => 0,

@@ -2,13 +2,12 @@
 //! with this crate: `pkeyutl -derive`, `kdf SSKDF` (KDFe), `kdf KBKDF` (KDFa),
 //! `mac HMAC`. The EK is the one of `transcript.txt`; every secret is a public
 //! TEST value.
-use crate::{cp_hash, ek_name, salt, AuthValue, Error, Key};
+use crate::{cp_hash, ek_name, salt, AuthValue, Error, Key, Role};
 use nieuw_os_tpm_crb::codec::Trailer;
 
 const SECRET: [u8; 32] = [0x42; 32];
 const NONCE_TPM: [u8; 32] = [0x51; 32];
 const CODE: u32 = 0x12a;
-const NO_AUTH: AuthValue = [0; 32];
 
 fn hex<const N: usize>(text: &str) -> [u8; N] {
     std::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
@@ -29,7 +28,9 @@ fn key() -> Key {
 
 /// 29 bytes and three zeros. OpenSSL got the 29 bytes.
 fn auth() -> AuthValue {
-    std::array::from_fn(|i| if i < 29 { i as u8 + 1 } else { 0 })
+    AuthValue::new(&std::array::from_fn(
+        |i| if i < 29 { i as u8 + 1 } else { 0 },
+    ))
 }
 
 fn parameters() -> [u8; 40] {
@@ -85,7 +86,7 @@ fn the_hmac_of_a_command() {
             "e8595bb4a1c624443038641f9119259dea5162e63d810f31d2a2492d9854978a",
         ),
         (
-            NO_AUTH,
+            AuthValue::EMPTY,
             "35950826c7c6f0f1703757ed081f9419a253ee928f51a28df84f09179ddfe4cc",
         ),
     ] {
@@ -108,7 +109,7 @@ fn only_the_exact_answer_is_accepted() {
     assert!(key().accepts(&auth(), &good, &caller));
     // Another nonce: the answer to an earlier command.
     assert!(!key().accepts(&auth(), &good, &[0x62; 32]));
-    assert!(!key().accepts(&NO_AUTH, &good, &caller));
+    assert!(!key().accepts(&AuthValue::EMPTY, &good, &caller));
     let refused = |change: Trailer<'_>| assert!(!key().accepts(&auth(), &change, &caller));
     refused(Trailer {
         command_code: CODE + 1,
@@ -159,24 +160,36 @@ fn a_nonce_never_comes_back() {
     let mut session = crate::SessionKey::new(&SECRET, &NONCE_TPM, &[0xff; 32]);
     let mut masks = std::collections::BTreeSet::new();
     let mut nonces = std::collections::BTreeSet::new();
+    let auth = auth();
     for round in 0..600 {
         let mut secret = [0; 32];
-        let turn = session.turn(Some((&auth(), &mut secret)));
+        let turn = session.turn(Role::Value(&auth), Some(&mut secret));
         assert!(nonces.insert(turn.nonce()) && masks.insert(secret));
         if round % 2 == 0 {
-            let (hmac, sent) = turn.sign(&auth(), &[0; 32], 0x21);
-            assert!(!sent.accept(
-                &auth(),
-                &Trailer {
-                    command_code: CODE,
-                    parameters: &[],
-                    nonce_tpm: &[0x52; 32],
-                    attributes: 0x21,
-                    hmac: &hmac,
-                }
-            ));
+            let (hmac, sent) = turn.sign(&[0; 32], 0x21);
+            let answer = Trailer {
+                command_code: CODE,
+                parameters: &[],
+                nonce_tpm: &[0x52; 32],
+                attributes: 0x21,
+                hmac: &hmac,
+            };
+            assert!(sent.accept(&answer).is_err());
         }
     }
+}
+
+/// The empty authValue is that of an audit session; a policy leaves the value
+/// out of the HMAC and not out of the mask.
+#[test]
+fn the_role_chooses_where_the_value_counts() {
+    let auth = auth();
+    let is = |role: Role<'_>| (role.hmac().0 == auth.0, role.mask().0 == auth.0);
+    assert_eq!(is(Role::Audit), (false, false));
+    assert_eq!(is(Role::Value(&auth)), (true, true));
+    assert_eq!(is(Role::Policy(&auth)), (false, true));
+    assert_eq!(Role::Audit.mask().0, [0; 32]);
+    assert_eq!(Role::Policy(&auth).hmac().0, [0; 32]);
 }
 
 /// `open` gives the value of the right answer and nothing of any other.
@@ -186,15 +199,16 @@ fn only_an_accepted_answer_is_opened() {
     // The TPM's side of one answer, with the attributes and the size it states.
     let open = |attributes: u8, asked: u8, size: u8, extra: usize, flip: bool| {
         let mut session = crate::SessionKey::new(&SECRET, &NONCE_TPM, &[0x62; 32]);
-        let turn = session.turn(None);
+        let auth = auth();
+        let turn = session.turn(Role::Value(&auth), None);
         let caller = turn.nonce();
-        let (_, sent) = turn.sign(&auth(), &[0; 32], asked);
+        let (_, sent) = turn.sign(&[0; 32], asked);
         let mut parameters = vec![0x33; 34 + extra];
         parameters[..2].copy_from_slice(&[0, size]);
         let tpm = Key::new(&SECRET, &NONCE_TPM, &[0x62; 32]);
-        tpm.obfuscate(&auth(), &nonce_tpm, &caller, &mut parameters[2..34]);
+        tpm.obfuscate(&auth, &nonce_tpm, &caller, &mut parameters[2..34]);
         let rp_hash = crate::sha256(&[&[0; 4], &CODE.to_be_bytes(), &parameters]);
-        let mut hmac = tpm.command(&auth(), &rp_hash, &nonce_tpm, &caller, attributes);
+        let mut hmac = tpm.command(&auth, &rp_hash, &nonce_tpm, &caller, attributes);
         hmac[31] ^= u8::from(flip);
         let answer = Trailer {
             command_code: CODE,
@@ -203,8 +217,7 @@ fn only_an_accepted_answer_is_opened() {
             attributes,
             hmac: &hmac,
         };
-        sent.open::<32>(&auth(), &auth(), &answer)
-            .map(|value| *value)
+        Some(*sent.accept(&answer).ok()?.open::<32>()?)
     };
     assert_eq!(open(0x41, 0x41, 32, 0, false), Some([0x33; 32]));
     assert_eq!(open(0x41, 0x41, 32, 0, true), None);

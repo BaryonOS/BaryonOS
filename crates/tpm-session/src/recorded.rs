@@ -4,15 +4,14 @@
 //! Independent of it are the answers of the TPM with their HMACs, and that the
 //! TPM accepted these commands: it is the judge of the key, the order of the
 //! nonces, the trailing zeros and the policy rule.
-use crate::{cp_hash, ek_name, name, salt, AuthValue, Key};
+use crate::{cp_hash, ek_name, name, salt, AuthValue, Key, Role};
 use nieuw_os_tpm_crb::codec::Trailer;
 
-const NO_AUTH: AuthValue = [0; 32];
 const VALUE: [u8; 64] = [0x5c; 64];
 /// CreatePrimary, StartAuthSession, and the calls of each session.
 const CALLS: [usize; 2] = [3, 1];
 
-fn auth() -> AuthValue {
+fn auth() -> [u8; 32] {
     std::array::from_fn(|i| if i < 29 { 0xa7 } else { 0 })
 }
 
@@ -50,10 +49,13 @@ fn the_tpm_and_this_crate_agree() {
             let caller: [u8; 32] = array(&command[area + 10..]);
             let attributes = command[area + 42];
             let parameters = &command[area + 77..];
-            // The owner has an empty authValue; a policy without
-            // PolicyAuthValue leaves it out of the HMAC only.
-            let mask = if define { NO_AUTH } else { auth() };
-            let hmac = if policy == 1 { NO_AUTH } else { mask };
+            // The owner has an empty authValue.
+            let value = AuthValue::new(&auth());
+            let role = match (define, policy) {
+                (true, _) => Role::Value(&AuthValue::EMPTY),
+                (_, 1) => Role::Policy(&value),
+                _ => Role::Value(&value),
+            };
             let index_name = name(&index);
             let names: &[&[u8]] = match define {
                 true => &[&command[10..14]],
@@ -61,14 +63,14 @@ fn the_tpm_and_this_crate_agree() {
             };
             let hash = cp_hash(code, names, parameters);
             assert_eq!(
-                key.command(&hmac, &hash, &caller, &nonce_tpm, attributes),
+                key.command(role.hmac(), &hash, &caller, &nonce_tpm, attributes),
                 command[area + 45..area + 77]
             );
             if attributes & 0x20 != 0 {
                 let size = usize::from(parameters[1]);
                 let mut sent = parameters[2..2 + size].to_vec();
                 assert_ne!(sent, [&auth()[..], &VALUE][usize::from(!define)]);
-                key.obfuscate(&mask, &caller, &nonce_tpm, &mut sent);
+                key.obfuscate(role.mask(), &caller, &nonce_tpm, &mut sent);
                 assert_eq!(sent, [&auth()[..], &VALUE][usize::from(!define)]);
                 if define {
                     index = parameters[2 + size + 2..].to_vec();
@@ -85,12 +87,12 @@ fn the_tpm_and_this_crate_agree() {
                 attributes: tail[34],
                 hmac: &mac,
             };
-            assert!(key.accepts(&hmac, &trailer, &caller));
+            assert!(key.accepts(role.hmac(), &trailer, &caller));
             nonce_tpm = nonce;
             if attributes & 0x40 != 0 {
                 let mut data = parameters[2..].to_vec();
                 assert_ne!(data, VALUE);
-                key.obfuscate(&mask, &nonce_tpm, &caller, &mut data);
+                key.obfuscate(role.mask(), &nonce_tpm, &caller, &mut data);
                 assert_eq!(data, VALUE);
             }
         }

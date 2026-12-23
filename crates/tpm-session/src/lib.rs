@@ -95,9 +95,52 @@ pub fn cp_hash(code: u32, names: &[&[u8]], parameters: &[u8]) -> [u8; DIGEST] {
     hash.finalize().into()
 }
 
-/// The authValue of the entity that a session authorizes. All zeros is the
-/// empty one, and the one for a session that authorizes nothing.
-pub type AuthValue = [u8; DIGEST];
+/// The authValue of an entity, wiped when it is dropped. All zeros is the empty
+/// one.
+pub struct AuthValue([u8; DIGEST]);
+
+impl AuthValue {
+    pub const EMPTY: Self = Self([0; DIGEST]);
+
+    pub fn new(value: &[u8; DIGEST]) -> Self {
+        Self(*value)
+    }
+}
+impl Drop for AuthValue {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+/// What a session does for a command. It decides where the authValue counts, in
+/// the HMAC and in the mask, because a wrong choice can cost an attempt.
+#[derive(Clone, Copy)]
+pub enum Role<'a> {
+    /// Authorizes nothing: an audit session.
+    Audit,
+    /// Authorizes with this value: an HMAC session, or a policy session after
+    /// `PolicyAuthValue` (Part 1, 19.6.5).
+    Value(&'a AuthValue),
+    /// A policy session without `PolicyAuthValue`: the value of the entity
+    /// counts in the mask only (Part 1, 21.1, note 1).
+    Policy(&'a AuthValue),
+}
+
+impl<'a> Role<'a> {
+    fn hmac(self) -> &'a AuthValue {
+        static EMPTY: AuthValue = AuthValue::EMPTY;
+        match self {
+            Self::Value(auth) => auth,
+            Self::Audit | Self::Policy(_) => &EMPTY,
+        }
+    }
+    fn mask(self) -> &'a AuthValue {
+        match self {
+            Self::Policy(auth) => auth,
+            other => other.hmac(),
+        }
+    }
+}
 
 /// The key of an unbound SHA-256 session that is salted to the EK. A second use
 /// of a `nonce_caller` repeats the mask of [`Self::obfuscate`] and lets an old
@@ -118,7 +161,7 @@ impl Key {
     fn value(&self, auth: &AuthValue) -> Zeroizing<[u8; 2 * DIGEST]> {
         let mut value = Zeroizing::new([0; 2 * DIGEST]);
         value[..DIGEST].copy_from_slice(&*self.0);
-        value[DIGEST..].copy_from_slice(auth);
+        value[DIGEST..].copy_from_slice(&auth.0);
         value
     }
 
@@ -181,12 +224,12 @@ impl Key {
 
 /// A salted session: its key, the last nonce of each side, and the only way to
 /// use them. [`Self::turn`] takes the nonce of a command, [`Turn::sign`] uses it
-/// up, and [`Sent`] gives an answer only after its HMAC was right.
+/// up, and [`Sent::accept`] gives an answer only after its HMAC was right.
 ///
 /// ```compile_fail,E0382
 /// fn twice(turn: tpm_session::Turn<'_>) {
-///     turn.sign(&[0; 32], &[0; 32], 1);
-///     turn.sign(&[0; 32], &[1; 32], 1);
+///     turn.sign(&[0; 32], 1);
+///     turn.sign(&[1; 32], 1);
 /// }
 /// ```
 pub struct SessionKey {
@@ -206,9 +249,9 @@ impl SessionKey {
     }
 
     /// Start a command. `secret` is its first parameter without the size field,
-    /// and is encrypted in place (`decrypt`) with the authValue beside it. The
-    /// nonce never comes back, also not when the command fails or is not sent.
-    pub fn turn(&mut self, secret: Option<(&AuthValue, &mut [u8])>) -> Turn<'_> {
+    /// and is encrypted in place (`decrypt`). The nonce never comes back, also
+    /// not when the command fails or is not sent.
+    pub fn turn<'a>(&'a mut self, role: Role<'a>, secret: Option<&mut [u8]>) -> Turn<'a> {
         // The key is new per session, so a nonce only has to differ within it.
         for byte in self.nonce_caller.iter_mut().rev() {
             *byte = byte.wrapping_add(1);
@@ -216,95 +259,113 @@ impl SessionKey {
                 break;
             }
         }
-        if let Some((auth, secret)) = secret {
+        if let Some(secret) = secret {
             self.key
-                .obfuscate(auth, &self.nonce_caller, &self.nonce_tpm, secret);
+                .obfuscate(role.mask(), &self.nonce_caller, &self.nonce_tpm, secret);
         }
-        Turn(self)
+        Turn {
+            session: self,
+            role,
+        }
     }
 }
 
 /// One command before it has its HMAC.
-pub struct Turn<'a>(&'a mut SessionKey);
+pub struct Turn<'a> {
+    session: &'a mut SessionKey,
+    role: Role<'a>,
+}
 
 impl<'a> Turn<'a> {
     pub fn nonce(&self) -> [u8; DIGEST] {
-        self.0.nonce_caller
+        self.session.nonce_caller
     }
 
     /// The HMAC of the command, over its parameters as they are sent.
-    pub fn sign(
-        self,
-        auth: &AuthValue,
-        cp_hash: &[u8; DIGEST],
-        attributes: u8,
-    ) -> ([u8; DIGEST], Sent<'a>) {
-        let SessionKey {
-            key,
-            nonce_caller,
-            nonce_tpm,
-        } = &*self.0;
-        let hmac = key.command(auth, cp_hash, nonce_caller, nonce_tpm, attributes);
-        let session = self.0;
-        (
-            hmac,
-            Sent {
-                session,
-                attributes,
-            },
-        )
+    pub fn sign(self, cp_hash: &[u8; DIGEST], attributes: u8) -> ([u8; DIGEST], Sent<'a>) {
+        let Self { session, role } = self;
+        let hmac = session.key.command(
+            role.hmac(),
+            cp_hash,
+            &session.nonce_caller,
+            &session.nonce_tpm,
+            attributes,
+        );
+        let sent = Sent {
+            session,
+            role,
+            attributes,
+        };
+        (hmac, sent)
     }
 }
 
 /// One command that waits for its answer.
 pub struct Sent<'a> {
     session: &'a mut SessionKey,
+    role: Role<'a>,
     attributes: u8,
 }
 
-impl Sent<'_> {
-    /// Whether this is the TPM's success answer to this command. Only then do
-    /// its parameters mean anything. `auth` as in [`Turn::sign`].
-    pub fn accept(self, auth: &AuthValue, answer: &Trailer<'_>) -> bool {
-        // The TPM alone sets auditExclusive in an answer (Part 2, 8.4).
-        let same = answer.attributes & !AUDIT_EXCLUSIVE == self.attributes & !AUDIT_EXCLUSIVE;
-        let session = self.session;
-        let good = same && session.key.accepts(auth, answer, &session.nonce_caller);
-        if good {
-            session.nonce_tpm = *answer.nonce_tpm;
-        }
-        good
-    }
+/// The answer is not the TPM's success answer to this command.
+#[derive(Debug)]
+pub struct Unauthentic;
 
-    /// The first parameter of an accepted answer, decrypted (`encrypt`). It has
-    /// to be the only one and to have exactly `N` bytes. `mask` is the authValue
-    /// of the entity; `auth` differs from it only in a policy session without
-    /// `PolicyAuthValue` (Part 1, 21.1, note 1).
-    pub fn open<const N: usize>(
-        self,
-        auth: &AuthValue,
-        mask: &AuthValue,
-        answer: &Trailer<'_>,
-    ) -> Option<Zeroizing<[u8; N]>> {
-        let Sent {
+impl<'a> Sent<'a> {
+    /// Only the TPM's success answer to this command is accepted, and only then
+    /// do its parameters mean anything.
+    pub fn accept<'b>(self, answer: &Trailer<'b>) -> Result<Accepted<'a, 'b>, Unauthentic> {
+        let Self {
             session,
+            role,
             attributes,
         } = self;
-        let sent = Sent {
-            session: &mut *session,
-            attributes,
-        };
-        if attributes & ENCRYPT == 0 || !sent.accept(auth, answer) {
-            return None;
+        // The TPM alone sets auditExclusive in an answer (Part 2, 8.4).
+        if answer.attributes & !AUDIT_EXCLUSIVE != attributes & !AUDIT_EXCLUSIVE
+            || !session
+                .key
+                .accepts(role.hmac(), answer, &session.nonce_caller)
+        {
+            return Err(Unauthentic);
         }
-        let (size, bytes) = answer.parameters.split_first_chunk()?;
-        if usize::from(u16::from_be_bytes(*size)) != N {
+        session.nonce_tpm = *answer.nonce_tpm;
+        Ok(Accepted {
+            session,
+            role,
+            encrypted: attributes & ENCRYPT != 0,
+            parameters: answer.parameters,
+        })
+    }
+}
+
+/// An answer that the TPM gave to this command.
+pub struct Accepted<'a, 'b> {
+    session: &'a SessionKey,
+    role: Role<'a>,
+    encrypted: bool,
+    parameters: &'b [u8],
+}
+
+impl<'b> Accepted<'_, 'b> {
+    /// As they were sent, so the first one can still be encrypted.
+    pub fn parameters(&self) -> &'b [u8] {
+        self.parameters
+    }
+
+    /// The first parameter, decrypted (`encrypt`). It has to be the only one and
+    /// to have exactly `N` bytes.
+    pub fn open<const N: usize>(self) -> Option<Zeroizing<[u8; N]>> {
+        let (size, bytes) = self.parameters.split_first_chunk()?;
+        if !self.encrypted || usize::from(u16::from_be_bytes(*size)) != N {
             return None;
         }
         let mut value = Zeroizing::new(<[u8; N]>::try_from(bytes).ok()?);
-        session
-            .key
-            .obfuscate(mask, &session.nonce_tpm, &session.nonce_caller, &mut *value);
+        let SessionKey {
+            key,
+            nonce_caller,
+            nonce_tpm,
+        } = self.session;
+        key.obfuscate(self.role.mask(), nonce_tpm, nonce_caller, &mut *value);
         Some(value)
     }
 }
@@ -373,7 +434,6 @@ pub fn salt<E>(
 }
 
 /// An audit session authorizes nothing.
-const NO_AUTH: AuthValue = [0; DIGEST];
 
 /// An open session salted to the verified EK.
 pub struct Session<'a, F> {
@@ -387,7 +447,7 @@ where
     F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
 {
     fn read(&mut self, read: AuditedRead, name: &Name) -> Result<Response, Error<E>> {
-        let turn = self.key.turn(None);
+        let turn = self.key.turn(Role::Audit, None);
         let mut sent = None;
         let mut buffer = [0; MAX_COMMAND];
         let command = encode_audited(
@@ -396,7 +456,7 @@ where
             &turn.nonce(),
             |code, handles, parameters| {
                 let hash = cp_hash(code, &[&name[..]; 2][..handles], parameters);
-                let (hmac, waiting) = turn.sign(&NO_AUTH, &hash, AUDIT_SESSION);
+                let (hmac, waiting) = turn.sign(&hash, AUDIT_SESSION);
                 sent = Some(waiting);
                 hmac
             },
@@ -406,7 +466,7 @@ where
         let size = (self.submit)(command.bytes(), &mut response).map_err(Error::Transport)?;
         let response = response.get(..size).ok_or(Codec::Length)?;
         Ok(command.decode(response, |t: &Trailer<'_>| {
-            sent.is_some_and(|sent| sent.accept(&NO_AUTH, t))
+            sent.is_some_and(|sent| sent.accept(t).is_ok())
         })?)
     }
 

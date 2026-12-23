@@ -11,13 +11,10 @@ use nieuw_os_tpm_crb::codec::{
     encode, Auth, NvDefinition, NvIndex, Password, Request, Response, Trailer, MAX_COMMAND,
     MAX_RESPONSE,
 };
-use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Child, Command, ExitCode};
-use std::time::{Duration, Instant};
+use std::process::ExitCode;
 use tpm_session::{cp_hash, create_ek, ek_name, identify, name, salt};
-use tpm_session::{AuthValue, Error, Name, SessionKey, ENTROPY};
+use tpm_session::{AuthValue, Error, Name, Role, SessionKey, ENTROPY};
 
 const PCR: u8 = 13;
 /// AUTHWRITE | AUTHREAD | NO_DA, empty authValue; ordinary.
@@ -26,76 +23,10 @@ const WRITTEN: u32 = 0x0100_B3E0;
 const UNWRITTEN: u32 = 0x0100_B3E1;
 const VALUE: [u8; 64] = [0x5c; 64];
 
-type Io = Result<usize, String>;
+mod common;
+use common::{Io, Tpm};
 
-struct Tpm {
-    socket: UnixStream,
-    control: UnixStream,
-    child: Child,
-}
-impl Drop for Tpm {
-    /// Control-channel CMD_SHUTDOWN: a sandbox may refuse signals, and `wait`
-    /// after a refused kill never returns.
-    fn drop(&mut self) {
-        let mut result = [0; 4];
-        let sent = self.control.write_all(&[0, 0, 0, 3]).is_ok();
-        if sent && self.control.read_exact(&mut result).is_ok() || self.child.kill().is_ok() {
-            let _ = self.child.wait();
-        }
-    }
-}
-fn connect(path: &Path) -> Result<UnixStream, String> {
-    let start = Instant::now();
-    loop {
-        match UnixStream::connect(path) {
-            Ok(socket) => {
-                let wait = Some(Duration::from_secs(10));
-                socket.set_read_timeout(wait).map_err(|e| e.to_string())?;
-                return Ok(socket);
-            }
-            Err(e) if start.elapsed() > Duration::from_secs(5) => {
-                return Err(format!("connect: {e}"))
-            }
-            Err(_) => std::thread::sleep(Duration::from_millis(20)),
-        }
-    }
-}
 impl Tpm {
-    fn start(binary: &str, dir: &Path) -> Result<Self, String> {
-        std::fs::create_dir_all(dir.join("state")).map_err(|e| e.to_string())?;
-        let mut child = Command::new(binary)
-            .current_dir(dir)
-            .args(["socket", "--tpm2", "--tpmstate", "dir=state"])
-            .args(["--server", "type=unixio,path=tpm.sock"])
-            .args(["--ctrl", "type=unixio,path=ctrl.sock,mode=0600"])
-            .args(["--flags", "not-need-init,startup-clear"])
-            .spawn()
-            .map_err(|e| format!("swtpm: {e}"))?;
-        let sockets = connect(&dir.join("ctrl.sock"))
-            .and_then(|control| Ok((control, connect(&dir.join("tpm.sock"))?)));
-        match sockets {
-            Ok((control, socket)) => Ok(Self {
-                socket,
-                control,
-                child,
-            }),
-            Err(e) => {
-                // Some hosts refuse signals to swtpm; waiting for it would then never end.
-                if child.kill().is_ok() {
-                    let _ = child.wait();
-                }
-                Err(e)
-            }
-        }
-    }
-    fn submit(&mut self, command: &[u8], response: &mut [u8; MAX_RESPONSE]) -> Io {
-        self.socket.write_all(command).map_err(|e| e.to_string())?;
-        let mut read = |b: &mut [u8]| self.socket.read_exact(b).map_err(|e| e.to_string());
-        read(&mut response[..10])?;
-        let size = u32::from_be_bytes(response[2..6].try_into().unwrap()) as usize;
-        read(response.get_mut(10..size).ok_or("response size")?)?;
-        Ok(size)
-    }
     fn ok(&mut self, request: Request<'_>) -> Result<Response, String> {
         let mut buffer = [0; MAX_COMMAND];
         let command = encode(request, &mut buffer).map_err(|e| format!("{e:?}"))?;
@@ -161,12 +92,11 @@ fn run(
 /// Index with an authValue that ends in zeros. Its authPolicy is the digest of
 /// a new policy session, so such a session satisfies it without a policy step.
 const SEALED: u32 = 0x0100_B3E2;
-const AUTH: AuthValue = {
+const AUTH: [u8; 32] = {
     let mut auth = [0xa7; 32];
     (auth[29], auth[30], auth[31]) = (0, 0, 0);
     auth
 };
-const NO_AUTH: AuthValue = [0; 32];
 const OWNER: u32 = 0x4000_0001;
 const CONTINUE: u8 = 1;
 const DECRYPT: u8 = 0x20;
@@ -194,8 +124,7 @@ struct Call<'a> {
     code: u32,
     handles: &'a [u32],
     names: &'a [&'a [u8]],
-    hmac_auth: &'a AuthValue,
-    mask_auth: &'a AuthValue,
+    role: Role<'a>,
     attributes: u8,
     /// The first one is sized, and encrypted with `DECRYPT`.
     parameters: Vec<u8>,
@@ -241,12 +170,12 @@ impl Live {
         let mut parameters = call.parameters;
         let secret = (call.attributes & DECRYPT != 0).then(|| {
             let end = 2 + usize::from(u16::from_be_bytes([parameters[0], parameters[1]]));
-            (call.mask_auth, &mut parameters[2..end])
+            &mut parameters[2..end]
         });
-        let turn = self.key.turn(secret);
+        let turn = self.key.turn(call.role, secret);
         let caller = turn.nonce();
         let hash = cp_hash(call.code, call.names, &parameters);
-        let (hmac, sent) = turn.sign(call.hmac_auth, &hash, call.attributes);
+        let (hmac, sent) = turn.sign(&hash, call.attributes);
         let mut command = vec![0x80, 2, 0, 0, 0, 0];
         command.extend(call.code.to_be_bytes());
         command.extend(call.handles.iter().flat_map(|h| h.to_be_bytes()));
@@ -273,12 +202,10 @@ impl Live {
             attributes: tail[34],
             hmac: tail[37..69].try_into().unwrap(),
         };
+        let accepted = sent.accept(&trailer).map_err(|e| format!("{e:?}"))?;
         if call.attributes & ENCRYPT != 0 {
-            let value = sent.open::<64>(call.hmac_auth, call.mask_auth, &trailer);
-            return Ok([&[0, 64], &value.ok_or("answer")?[..]].concat());
-        }
-        if !sent.accept(call.hmac_auth, &trailer) {
-            return Err("answer HMAC".into());
+            let value = accepted.open::<64>().ok_or("answer size")?;
+            return Ok([&[0, 64], &value[..]].concat());
         }
         Ok(parameters.to_vec())
     }
@@ -307,14 +234,13 @@ fn sessions(tpm: &mut Tpm) -> Result<String, String> {
         code: 0x12a,
         handles: &[OWNER],
         names: &[&OWNER.to_be_bytes()],
-        hmac_auth: &NO_AUTH,
-        mask_auth: &NO_AUTH,
+        role: Role::Value(&AuthValue::EMPTY),
         attributes: CONTINUE | DECRYPT,
         parameters,
     };
     let got = session.call(tpm, &mut log, define);
     check("define with an encrypted authValue", got.is_ok(), &got)?;
-    let write = |auth| {
+    let write = |role| {
         let mut parameters = vec![0, 64];
         parameters.extend(VALUE);
         parameters.extend([0, 0]);
@@ -322,37 +248,37 @@ fn sessions(tpm: &mut Tpm) -> Result<String, String> {
             code: 0x137,
             handles: &[SEALED, SEALED],
             names: &empty,
-            hmac_auth: auth,
-            mask_auth: auth,
+            role,
             attributes: CONTINUE | DECRYPT,
             parameters,
         }
     };
+    let auth = AuthValue::new(&AUTH);
     let mut other = AUTH;
     other[28] ^= 1;
-    let got = session.call(tpm, &mut log, write(&other));
+    let other = AuthValue::new(&other);
+    let got = session.call(tpm, &mut log, write(Role::Value(&other)));
     check("write with another authValue", got.is_err(), &got)?;
-    let got = session.call(tpm, &mut log, write(&AUTH));
+    let got = session.call(tpm, &mut log, write(Role::Value(&auth)));
     check("write with encrypted data", got.is_ok(), &got)?;
 
-    let read = |hmac_auth, attributes| Call {
+    let read = |role| Call {
         code: 0x14e,
         handles: &[SEALED, SEALED],
         names: &full,
-        hmac_auth,
-        mask_auth: &AUTH,
-        attributes,
+        role,
+        attributes: ENCRYPT,
         parameters: vec![0, 64, 0, 0],
     };
     let good = |got: &Result<Vec<u8>, String>| got.as_ref().is_ok_and(|p| p[2..] == VALUE);
-    let got = session.call(tpm, &mut log, read(&AUTH, ENCRYPT));
+    let got = session.call(tpm, &mut log, read(Role::Value(&auth)));
     check("read with encrypted data", good(&got), &got)?;
     // A policy without PolicyAuthValue: the HMAC leaves the authValue out, the
     // mask does not.
     let mut session = Live::start(tpm, true, &mut log)?;
-    let got = session.call(tpm, &mut log, read(&AUTH, ENCRYPT));
+    let got = session.call(tpm, &mut log, read(Role::Value(&auth)));
     check("policy HMAC with the authValue", got.is_err(), &got)?;
-    let got = session.call(tpm, &mut log, read(&NO_AUTH, ENCRYPT));
+    let got = session.call(tpm, &mut log, read(Role::Policy(&auth)));
     check("read in a policy session", good(&got), &got)?;
 
     // The TPM holds what was meant, and the authValue has 29 bytes.
