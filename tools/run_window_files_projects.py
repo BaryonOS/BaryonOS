@@ -541,8 +541,9 @@ def disturbed(start, report: dict) -> None:
         files.says("not allowed")
         files.keys("ret")
         files.asks("restore")
-        # Both endpoints were really full; that of the shell held one message.
-        files.reports("PROJECTS:FILLED", 15, 16)
+        # Both endpoints took all that one sender may put there: a place stays free for the
+        # other sender, and that of the shell held one message.
+        files.reports("PROJECTS:FILLED", 14, 15)
         files.reports("PROJECTS:DISTURBED", 1, 2)
         files.reports("RESTART_GENERATION", 2)
         files.says("not allowed")
