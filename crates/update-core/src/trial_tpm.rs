@@ -16,10 +16,10 @@ pub const PCR_PHASE: u32 = 13;
 pub const EVENT_OPEN: &[u8] = b"BARYON-TRIAL-OPEN-V1";
 pub const EVENT_CLOSED: &[u8] = b"BARYON-TRIAL-CLOSED-V1";
 pub const EVENT_SEAL: &[u8] = b"BARYON-TRIAL-SEAL-V1";
-/// Every start of a recovery image. No approval of an account names it, so no
-/// account seal opens there.
+/// Every start of a recovery image. An approval that names `CLOSED` or `OPEN` does
+/// not open there.
 pub const EVENT_RECOVERY: &[u8] = b"BARYON-RECOVERY-V1";
-/// The start of the installer from its medium; no approval names it either.
+/// The start of the installer from its medium, for the same reason.
 pub const EVENT_INSTALL: &[u8] = b"BARYON-INSTALL-V1";
 
 /// `SHA-256(EVENT_*)`, the digest extended into `PCR_PHASE`.

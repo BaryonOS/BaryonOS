@@ -33,6 +33,8 @@ mod xhci;
 use crate::serial;
 #[cfg(feature = "native-window-session")]
 use boot_protocol::disk::{Disk, DISK_OFFSET, DISK_SIZE};
+#[cfg(feature = "native-window-session")]
+use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 use boot_protocol::{BootInfo, MemoryMap, MAP_LIMIT};
 use core::{arch::asm, mem::MaybeUninit, ptr};
 use kernel_core::{Frames, Kind, Owner, Range, PAGE, USER_QUOTA};
@@ -44,6 +46,9 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 /// session reads it before it grants sectors of the volume disk.
 #[cfg(feature = "native-window-session")]
 static mut DISK: Disk = Disk::Rejected;
+/// The token of an installer start, or why there is none; taken once.
+#[cfg(feature = "native-window-session")]
+static mut INSTALL: Install = Install(Err(NO_RECORD));
 static mut QUOTA_FRAMES: [u64; USER_QUOTA] = [0; USER_QUOTA];
 #[repr(align(4096))]
 struct Probe([u8; 4096]);
@@ -91,6 +96,17 @@ fn disk() -> Disk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
+/// Leaves no copy of the token behind in the kernel.
+#[cfg(feature = "native-window-session")]
+fn take_install() -> Install {
+    // SAFETY: Only the start of the installer calls this, on the boot processor
+    // after `run` has written the value; no reference to it is ever made.
+    unsafe {
+        let install = ptr::addr_of!(INSTALL).read();
+        ptr::addr_of_mut!(INSTALL).write_volatile(Install(Err(NO_RECORD)));
+        install
+    }
+}
 extern "C" fn run() -> ! {
     arch::install();
     // SAFETY: INFO and MAP were initialized once before stack transfer and are
@@ -113,6 +129,14 @@ extern "C" fn run() -> ! {
     unsafe {
         let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; DISK_SIZE]).read();
         DISK = Disk::decode(&bytes);
+    }
+    #[cfg(feature = "native-window-session")]
+    // SAFETY: As above, for the record after it. The bytes are cleared because
+    // they can hold the token.
+    unsafe {
+        let record = (info.bootinfo_start + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE];
+        INSTALL = Install::decode(&record.read());
+        record.write_volatile([0; INSTALL_SIZE]);
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);

@@ -208,8 +208,15 @@ pub fn medium(found: &Found) -> Result<Start, Refusal> {
     };
     let (unfinished, floor) = match found.indices.content() {
         Content::None => (false, 0),
-        Content::Unfinished(floor) if pending.is_some() => (true, floor.unwrap_or(0)),
-        Content::Unfinished(_) | Content::Records => return Err(Refusal::TpmRecords),
+        Content::Unfinished(floor) => {
+            let floor = floor.unwrap_or(0);
+            // The registration that `pending` allowed writes no higher floor.
+            if pending.is_none_or(|p| floor > p.minimum) {
+                return Err(Refusal::TpmRecords);
+            }
+            (true, floor)
+        }
+        Content::Records => return Err(Refusal::TpmRecords),
     };
     let minimum = found.release.ok_or(Refusal::Release)?;
     if minimum < found.uefi_floor.max(floor) {
@@ -336,6 +343,12 @@ mod tests {
         // After a cut between the two writes of a medium.
         found.pending = Variable::Is(PENDING);
         assert_eq!(medium(&found), start(false, true));
+        // A floor that the registration of this PENDING cannot have written.
+        found.pending = Variable::Is(Pending {
+            minimum: 3,
+            ..PENDING
+        });
+        assert_eq!(medium(&found), Err(Refusal::TpmRecords));
     }
 
     #[test]
