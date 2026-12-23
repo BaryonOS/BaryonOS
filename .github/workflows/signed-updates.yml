@@ -766,7 +766,7 @@ jobs:
     - name: Pinned QEMU and OVMF
       uses: ./.github/actions/setup-qemu
     - name: Require usable hosted KVM
-      run: "mkdir -p \"$CI_EVIDENCE_DIR\"\nif ! { test -c /dev/kvm && sudo chmod 0666 /dev/kvm && test -r /dev/kvm && test -w /dev/kvm \\\n       && qemu-system-x86_64 -accel help | grep -Fx kvm; }; then\n  echo kvm-unavailable > \"$CI_EVIDENCE_DIR/kvm-status.txt\"\n  echo \"::error::kvm-unavailable: this hosted runner has no usable /dev/kvm\"\n  exit 1\nfi\npython3 -B - <<'PY'\nimport sys\nsys.path.insert(0, \"tools\")\nfrom common import qemu_accel\nassert qemu_accel() == \"kvm\"\nPY\necho kvm > \"$CI_EVIDENCE_DIR/kvm-status.txt\"\n"
+      run: "mkdir -p \"$CI_EVIDENCE_DIR\"\nif ! { test -c /dev/kvm && sudo chmod 0666 /dev/kvm && test -r /dev/kvm && test -w /dev/kvm \\\n       && qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm; }; then\n  echo kvm-unavailable > \"$CI_EVIDENCE_DIR/kvm-status.txt\"\n  echo \"::error::kvm-unavailable: this hosted runner has no usable /dev/kvm\"\n  exit 1\nfi\npython3 -B - <<'PY'\nimport sys\nsys.path.insert(0, \"tools\")\nfrom common import qemu_accel\nassert qemu_accel() == \"kvm\"\nPY\necho kvm > \"$CI_EVIDENCE_DIR/kvm-status.txt\"\n"
     - name: Fetch every locked app dependency before offline builders
       uses: ./.github/actions/fetch-locked-deps
     - name: Build the eight-process native window probe
