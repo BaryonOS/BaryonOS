@@ -1,0 +1,12 @@
+diff --git a/kernel/src/m2/m3/window_session.rs b/kernel/src/m2/m3/window_session.rs
+index 295466861..a1fa9cb6a 100644
+--- a/kernel/src/m2/m3/window_session.rs
++++ b/kernel/src/m2/m3/window_session.rs
+@@ -1721,7 +1721,6 @@ pub(super) fn poll(s: &mut State) {
+         COMP,
+         SOURCE,
+         POLICY,
+-        KEY,
+         VOLUME,
+         #[cfg(feature = "native-auth-signal")]
+         AUTH_SLOT,

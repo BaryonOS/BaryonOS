@@ -1,0 +1,13 @@
+diff --git a/kernel/src/m2/m3.rs b/kernel/src/m2/m3.rs
+index 70596d5e2..53bd92112 100644
+--- a/kernel/src/m2/m3.rs
++++ b/kernel/src/m2/m3.rs
+@@ -2056,7 +2056,7 @@ impl State {
+             ptr::addr_of_mut!(m3_idle_active).write(1);
+             // STI's interrupt shadow closes the check-to-sleep race. CLI runs
+             // before any Rust state access; omit nomem to keep the barrier.
+-            asm!("sti", "hlt", "cli", options(nostack));
++            asm!("hlt", "cli", options(nostack));
+         }
+         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
+         // resumption and observe the actual IRQ0 count once, without inferring

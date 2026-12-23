@@ -1,0 +1,13 @@
+diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
+index ccd2250c6..1006680a4 100644
+--- a/sdk/examples/window-session/src/main.rs
++++ b/sdk/examples/window-session/src/main.rs
+@@ -792,7 +792,7 @@ fn run() -> ! {
+                     match event {
+                         Event::Key(_) if clear != ClearAction::Pass => {
+                             if clear == ClearAction::Clear {
+-                                clipboard.clear(queues).unwrap_or_else(|_| fail(39));
++                                clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
+                             }
+                         }
+                         Event::Key(key) if key.key == PhysicalKey::F6 => {

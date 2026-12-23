@@ -1,0 +1,13 @@
+diff --git a/kernel/src/m2/m3/window_session.rs b/kernel/src/m2/m3/window_session.rs
+index 295466861..bfd3e8d02 100644
+--- a/kernel/src/m2/m3/window_session.rs
++++ b/kernel/src/m2/m3/window_session.rs
+@@ -1773,7 +1773,7 @@ pub(super) fn poll(s: &mut State) {
+         }
+         crate::m2::power::off();
+     }
+-    serial::exit(0x10)
++    serial::exit(0x11)
+ }
+ 
+ /// Test-only observer for actual ring3 source/policy/client IPC. Synthetic

@@ -1,0 +1,13 @@
+diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
+index ccd2250c6..afe728e08 100644
+--- a/sdk/examples/window-session/src/main.rs
++++ b/sdk/examples/window-session/src/main.rs
+@@ -209,7 +209,7 @@ fn present(
+     scene.render(rect, &mut colors, backing).map_err(|_| ())?;
+     let length = (rect.width * rect.height * 4) as usize;
+     let mut bytes = [0u8; 1024];
+-    for (p, b) in colors.iter().zip(bytes[..length].chunks_exact_mut(4)) {
++    for (p, b) in colors.iter().zip(bytes[..length - 4].chunks_exact_mut(4)) {
+         b.copy_from_slice(&p.to_le_bytes());
+     }
+     display

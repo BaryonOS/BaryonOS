@@ -1,0 +1,15 @@
+diff --git a/sdk/examples/window-session/src/scene.rs b/sdk/examples/window-session/src/scene.rs
+index d08c4febf..cca99806c 100644
+--- a/sdk/examples/window-session/src/scene.rs
++++ b/sdk/examples/window-session/src/scene.rs
+@@ -1328,10 +1328,6 @@ impl Scene {
+         } else if self.cancelled_keys[index] {
+             return Ok(true);
+         }
+-        // No workspace shortcut acts below the lock screen or another cover.
+-        if self.shell.blocks_apps() {
+-            return Ok(false);
+-        }
+         let frames = core::array::from_fn(|i| self.paint_bounds(i));
+         let states = self.shell.hidden;
+         let focus = self.focused;

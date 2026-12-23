@@ -1,0 +1,12 @@
+diff --git a/crates/capability-core/src/lib.rs b/crates/capability-core/src/lib.rs
+index ac2bb1242..bb2bd677a 100644
+--- a/crates/capability-core/src/lib.rs
++++ b/crates/capability-core/src/lib.rs
+@@ -1959,7 +1959,6 @@ impl Engine {
+         if self.nodes[node].object.index as usize >= MAX_ENDPOINTS {
+             return Err(Error::Type);
+         }
+-        self.require(node, required)?;
+         if required & RECV != 0
+             && self.endpoints[self.nodes[node].object.index as usize].owner != pid
+         {

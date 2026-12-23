@@ -1,0 +1,13 @@
+diff --git a/sdk/examples/window-session/src/scene.rs b/sdk/examples/window-session/src/scene.rs
+index d08c4febf..119a0124c 100644
+--- a/sdk/examples/window-session/src/scene.rs
++++ b/sdk/examples/window-session/src/scene.rs
+@@ -2472,7 +2472,7 @@ impl Scene {
+                 self.drag = None;
+                 return Ok(None);
+             }
+-            self.position_window(index, x as i32 - dx, y as i32 - dy)?;
++            self.position_window(index, x as i32 - dx, y as i32 - dx)?;
+             return Ok(None);
+         }
+         if down {

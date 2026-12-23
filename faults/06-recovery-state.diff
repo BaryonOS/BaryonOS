@@ -1,0 +1,13 @@
+diff --git a/sdk/examples/calculator/src/app.rs b/sdk/examples/calculator/src/app.rs
+index f5f7fcfa5..91775b348 100644
+--- a/sdk/examples/calculator/src/app.rs
++++ b/sdk/examples/calculator/src/app.rs
+@@ -524,7 +524,7 @@ impl<I: Transport, S: Transport> App<I, S> {
+             // Pointer coordinates from the previous input epoch are stale.
+             self.cursor = Some(CURSOR_DEFAULT);
+         }
+-        self.model.force_full_repaint();
++        self.model = Model::new();
+         self.input = input;
+         self.surface = surface;
+         self.geometry = geometry;

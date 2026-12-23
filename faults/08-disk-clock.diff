@@ -1,0 +1,13 @@
+diff --git a/services/volume/src/table.rs b/services/volume/src/table.rs
+index 639a3413c..8af09afbe 100644
+--- a/services/volume/src/table.rs
++++ b/services/volume/src/table.rs
+@@ -714,7 +714,7 @@ impl Table {
+                 put16(&mut sector, 34, QUOTA as u16);
+                 sector[36] = HISTORY as u8;
+                 sector[37] = COLLECTIONS as u8;
+-                for (domain, clock) in next.clocks[..LEGACY_DOMAINS].iter().enumerate() {
++                for (domain, clock) in self.clocks[..LEGACY_DOMAINS].iter().enumerate() {
+                     put64(&mut sector, CLOCKS + 8 * domain, *clock);
+                 }
+                 // Zero below v4 and v5: only commits of domain 2 or 3 advance

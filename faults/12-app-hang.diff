@@ -1,0 +1,15 @@
+diff --git a/sdk/examples/materiaal/src/main.rs b/sdk/examples/materiaal/src/main.rs
+index a4a70f0b8..4949a5466 100644
+--- a/sdk/examples/materiaal/src/main.rs
++++ b/sdk/examples/materiaal/src/main.rs
+@@ -286,6 +286,10 @@ pub extern "C" fn materiaal_main() -> ! {
+             app.observation(),
+             app.surface_counts().max_batch_ticks,
+         );
++        // Let the editor finish its frame before the next control message.
++        while !paused && app.observation().screen == 2 && !app.evidence().ready {
++            let _ = native::yield_now();
++        }
+         let message = control(&config);
+         let control_empty = message.is_none();
+         if let Some(message) = message {

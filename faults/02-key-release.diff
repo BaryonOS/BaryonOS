@@ -1,0 +1,13 @@
+diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
+index ccd2250c6..5c1fa686b 100644
+--- a/sdk/examples/window-session/src/main.rs
++++ b/sdk/examples/window-session/src/main.rs
+@@ -820,7 +820,7 @@ fn run() -> ! {
+                         Event::Key(key)
+                             if key.key == PhysicalKey::F10 && !key.modifiers.shift() => {}
+                         Event::Key(key) => {
+-                            if scene.focused_visible() {
++                            if scene.focused_visible() && key.action != KeyAction::Release {
+                                 if copy_gesture(key) {
+                                     clipboard.clear(queues).unwrap_or_else(|_| fail(39));
+                                 }
