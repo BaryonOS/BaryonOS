@@ -3,7 +3,8 @@
 #[path = "../../../kernel/src/m2/m3/window_retirement.rs"]
 mod retirement;
 use capability_core::{
-    BlockScope, Engine, Error, Message, BLOCK_READ, PROCESS_FAULTED, RECV, SEND,
+    BlockScope, Engine, Error, Message, BLOCK_READ, OBSERVE, PROCESS_EXITED, PROCESS_FAULTED, RECV,
+    SEND,
 };
 use retirement::{Attempts, Authority, Phase};
 const IMAGE: u32 = 0x5749_4e31;
@@ -325,9 +326,50 @@ fn a_service_is_named_only_by_its_own_ended_process() {
         (1, [service, service, 2, 0, 0, 0]),
         (1, [launch, service, 0, 0, 0, 0]),
         (1, [launch, service, 1, 0, 0, 0]),
-        (1, [launch, service, 3, 0, 0, 0]),
+        (1, [launch, service, 4, 0, 0, 0]),
         (1, [launch, service, 2, 8, 0, 0]),
     ] {
         assert!(ask(&e, caller, args).is_err());
     }
+}
+
+#[test]
+fn an_app_starts_again_only_by_its_own_ended_process() {
+    let mut e = Box::new(Engine::new());
+    for pid in 1..=3 {
+        e.register(pid).unwrap();
+    }
+    let launch = e.create_launch(1, IMAGE).unwrap();
+    let app = e.create_process_with(1, 2, OBSERVE).unwrap();
+    let other = e.create_process_with(1, 3, OBSERVE).unwrap();
+    let foreign = e.create_launch(3, IMAGE).unwrap();
+    let authority = Authority::<0> {
+        init: 1,
+        launch,
+        image: IMAGE,
+        process: app,
+        compositor: 2,
+        apps: [],
+    };
+    let ask = |e: &Engine, caller, args| retirement::authorize(e, caller, &authority, args);
+    // Its living process is never replaced.
+    assert_eq!(ask(&e, 1, [launch, app, 3, 0, 0, 0]), Err(-9));
+    e.process_died(2, PROCESS_EXITED, 0);
+    e.process_died(3, PROCESS_EXITED, 0);
+    assert_eq!(ask(&e, 1, [launch, app, 3, 0, 0, 0]), Ok(Phase::App));
+    for (caller, args) in [
+        (3, [launch, app, 3, 0, 0, 0]),
+        // A right of its own does not make another process init.
+        (3, [foreign, app, 3, 0, 0, 0]),
+        (1, [launch, other, 3, 0, 0, 0]),
+        (1, [app, app, 3, 0, 0, 0]),
+        (1, [launch, app, 3, 8, 0, 0]),
+        (1, [launch, app, 3, 0, 0, 1]),
+        (1, [launch, app, 1 << 32 | 3, 0, 0, 0]),
+    ] {
+        assert!(ask(&e, caller, args).is_err());
+    }
+    // Init gave the used process back, so the same call does not start it twice.
+    e.close(1, app).unwrap();
+    assert!(ask(&e, 1, [launch, app, 3, 0, 0, 0]).is_err());
 }

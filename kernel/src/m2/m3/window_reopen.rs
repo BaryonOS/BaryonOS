@@ -1,0 +1,143 @@
+//! Starting an ended app again (issue #1758, NATIVE-WINDOW-SESSION.md). Init asks with
+//! syscall 0x53, phase 3, and names the app only by the process handle that the kernel
+//! gave it. The image and the rights are those of the fixed table. A living app, another
+//! process or another caller changes nothing. Init limits how often.
+use super::{
+    retirement::{authorize, Authority},
+    *,
+};
+
+/// Eight words on the startup page of the running compositor: the new process, its two
+/// reply endpoints, the epochs for picture and input, the input number, zero, and the place
+/// plus one. The compositor clears the last word when it has read them.
+const STARTED: u64 = 752;
+
+/// What one start needs at most while it runs.
+const ENDPOINTS: usize = 3;
+const NODES: usize = 16;
+
+/// Files and Sheets hold a link with the volume service, and that service knows only the
+/// process of the start. They cannot open a document again yet, so they do not start.
+fn reopens(place: usize) -> bool {
+    matches!(place, 1 | 2 | 4)
+}
+
+/// Caller checked: a live init that has not finished the session.
+pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
+    let r = *runtime();
+    let init = s.processes[INIT].pid;
+    let place = (0..installer::app_count())
+        .find(|&place| r.app_process[place] == a[1])
+        .ok_or(-5)?;
+    let slot = APPS[place];
+    let e = m4::engine();
+    authorize(
+        e,
+        init,
+        &Authority::<0> {
+            init,
+            launch: r.group_launch,
+            image: GROUP_IMAGE,
+            process: r.app_process[place],
+            compositor: r.app_pids[place],
+            apps: [],
+        },
+        a,
+    )?;
+    if !APP_ENDS_SURVIVABLE || !reopens(place) {
+        return Err(-1);
+    }
+    // The screen has to take the new process, so its group must be whole.
+    let whole = GROUP.iter().zip(r.pids).all(|(&role, pid)| {
+        s.processes[role].status != Status::Dead && s.processes[role].pid == pid
+    });
+    if installer::installing() || r.presentation_retired || r.group_end.is_some() || !whole {
+        return Err(-9);
+    }
+    // The old process is not cleaned up yet, or the screen has not read the last start.
+    if r.app_ends[place] == 0
+        || s.processes[slot].status != Status::Dead
+        || word(s, COMP, STARTED + 56) != 0
+    {
+        return Err(-8);
+    }
+    let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
+    let comp = r.pids[0];
+    for from in [r.registry_root, r.compositor_control] {
+        e.check_delegation(init, from, SEND).map_err(|v| v.code())?;
+    }
+    // Other epochs than any process of this app had. A replaced group goes on from here.
+    let surface_epoch = r.surface_epoch.checked_add(1).ok_or(-7)?;
+    let input_epoch = r.input_epoch.checked_add(1).ok_or(-7)?;
+    // Afterwards the whole group can still be replaced, as `manifest` requires.
+    if user::issue_pid(s.next_pid).is_err()
+        || s.free_count() < image.pages + SPAWN_FRAME_MARGIN
+        || e.available_processes() < 1
+        || e.available_process_objects() < 1
+        || e.available_endpoints() < ENDPOINTS + GROUP_ENDPOINTS
+        || e.available_nodes() < NODES + GROUP_NODES
+        || e.available_slots(init) < 2
+        || e.available_slots(comp) < 2
+    {
+        return Err(-7);
+    }
+    // Commit: after these checks a failure is a kernel bug, as in `restart_checked`.
+    close_recorded(e, init, r.app_process[place]);
+    close_recorded(e, init, r.app_control[place]);
+    for reply in r.app_replies[place] {
+        close_recorded(e, comp, reply);
+    }
+    s.spawn_process_from(slot, process_elf(slot));
+    let pid = s.processes[slot].pid;
+    e.register(pid).unwrap();
+    let registry = e
+        .bootstrap_delegate(init, r.registry_root, pid, SEND)
+        .unwrap();
+    let (control, init_control) = channel(e, pid, init);
+    let sends: [u64; 2] = core::array::from_fn(|_| {
+        e.bootstrap_delegate(init, r.compositor_control, pid, SEND)
+            .unwrap()
+    });
+    let replies = [channel(e, pid, comp), channel(e, pid, comp)];
+    let process = observe_app(e, init, pid);
+    let state = runtime();
+    state.surface_epoch = surface_epoch;
+    state.input_epoch = input_epoch;
+    state.app_pids[place] = pid;
+    state.app_ends[place] = 0;
+    state.app_process[place] = process;
+    state.app_control[place] = init_control;
+    state.app_replies[place] = replies.map(|(_, reply)| reply);
+    state.app_graphics[place] = [sends[0], replies[0].0, sends[1], replies[1].0];
+    app_page(s, place, registry, control);
+    app_picture(s, place);
+    app_authority(place);
+    let (control_at, pid_at) = init_words(place);
+    for (at, value) in [
+        (control_at, init_control),
+        (pid_at, pid),
+        (INIT_APP_PROCESS + place as u64 * 8, process),
+    ] {
+        put(s, INIT, at, value);
+    }
+    for (word, value) in [
+        pid,
+        replies[0].1,
+        replies[1].1,
+        surface_epoch,
+        input_epoch,
+        place as u64 + 1,
+        0,
+        place as u64 + 1,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        put(s, COMP, STARTED + word as u64 * 8, value);
+    }
+    require(m4::engine().check_invariants(), b"APP_START_ENGINE");
+    s.audit();
+    print_number(b"WINDOW:APP_START_SLOT:", slot as u64);
+    print_number(b"WINDOW:APP_START_PID:", pid);
+    Ok(process)
+}
