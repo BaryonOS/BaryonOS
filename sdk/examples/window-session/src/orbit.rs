@@ -63,9 +63,10 @@ impl Orbit {
         };
         // Measure once at logical size so hit targets scale with the display.
         let font = Font::new(Size::Small, Weight::Regular, false);
-        let menu = button(INSET, MENU_WIDTH);
+        let menu_width = MENU_WIDTH.max(LABEL_X + font.measure(UI.menu) + PAD);
+        let menu = button(INSET, menu_width);
         let search_width = LABEL_X + font.measure(UI.search) + PAD - 1;
-        let search_x = INSET + MENU_WIDTH + RAIL_GAP;
+        let search_x = INSET + menu_width + RAIL_GAP;
         let search = button(search_x, search_width);
         let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
         let power_x = width / scale - INSET - TARGET;

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "62a2c4255106ac7da373d29a84109cffce7f5273",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-nnzg5r",
+  "task": "Compile the portable libraries for AArch64 on pull requests",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. An advisory job compiles 98 of the 103 libraries for AArch64 and names the five that still contain x86 access to the PCI configuration space. A deliberately added x86 instruction made the check fail. Nothing runs on AArch64, so this is no evidence for the second-architecture milestone M10."
+}
