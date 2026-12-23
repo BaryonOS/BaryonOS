@@ -79,7 +79,9 @@ pub struct ScreenLink;
 impl Screen for ScreenLink {
     fn receive(&mut self) -> Option<(u32, [u8; auth_core::wire::SIZE])> {
         let pid = screen().pid();
-        Some((u32::try_from(pid).ok()?, take(FROM_SCREEN, AUTH_TAG, pid)?))
+        let message: [u8; auth_core::wire::SIZE] = take(FROM_SCREEN, AUTH_TAG, pid)?;
+        count(512, u64::from(message[0]));
+        Some((u32::try_from(pid).ok()?, message))
     }
     fn reply(&mut self, to: u32, message: &[u8; auth_core::wire::SIZE]) -> bool {
         let peer = screen();

@@ -55,7 +55,7 @@ struct Link {
     /// The last printed page of the screen.
     page: u64,
     /// The last printed report of AUTH.
-    report: [u64; 5],
+    report: [u64; 7],
 }
 static mut LINK: Link = Link {
     init: 0,
@@ -65,7 +65,7 @@ static mut LINK: Link = Link {
     to_screen: 0,
     opened: 0,
     page: u64::MAX,
-    report: [0; 5],
+    report: [0; 7],
 };
 fn linked() -> &'static mut Link {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest, restart and syscall paths; no
@@ -105,7 +105,7 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// counts and status codes, nothing of a message.
 pub(super) fn poll(s: &State) {
     if alive(s, AUTH_SLOT) {
-        let now = [40, 480, 488, 496, 504].map(|at| word(s, AUTH_SLOT, at));
+        let now = [40, 480, 488, 496, 504, 512, 520].map(|at| word(s, AUTH_SLOT, at));
         let last = core::mem::replace(&mut linked().report, now);
         for (index, label) in [
             b"WINDOW:SIGN_IN:AUTH_RUNS:".as_slice(),
@@ -113,6 +113,8 @@ pub(super) fn poll(s: &State) {
             b"WINDOW:SIGN_IN:REPLY_STATUS:",
             b"WINDOW:SIGN_IN:STORE_ANSWERS:",
             b"WINDOW:SIGN_IN:STORE_STATUS:",
+            b"WINDOW:SIGN_IN:REQUESTS:",
+            b"WINDOW:SIGN_IN:REQUEST:",
         ]
         .into_iter()
         .enumerate()
