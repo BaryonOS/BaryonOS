@@ -20,6 +20,9 @@ pub const CANCEL: u8 = 5;
 /// First use, the first of two messages: name and password in, the text of the
 /// recovery key out. Nothing is stored yet.
 pub const ENROL: u8 = 6;
+/// The byte after the snapshot in an `UNAVAILABLE` reply to `ENROL`: this start is the
+/// trial of an update. An account can be made after a start that follows its confirmation.
+pub const TRIAL_START: u8 = 1;
 /// U change C3: account list, paged because 8 entries exceed one message.
 pub const LIST: u8 = 7;
 /// First use, the second message: the copy of the recovery key that the person typed.

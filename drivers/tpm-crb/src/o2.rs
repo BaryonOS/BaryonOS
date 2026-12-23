@@ -18,6 +18,7 @@ use crate::codec::{
 };
 use core::ops::Range;
 use core::sync::atomic::{AtomicU64, Ordering};
+use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
 /// The epoch counters, one for each account (condition C5): owner range,
@@ -30,6 +31,8 @@ pub const REFERENCE: usize = 15;
 pub const fn wrapped(public: usize) -> usize {
     public + 2 + MAX_PRIVATE
 }
+const APPROVE_PAK: usize = DIGEST + 4;
+const MARK_PAK: usize = 2 * DIGEST + 2 * 8;
 const UNSEAL_PAK: usize = 5 * DIGEST + 8 + REFERENCE;
 const UNSEAL_ITEM: usize = UNSEAL_PAK + wrapped(PAK_PUBLIC);
 pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC) + 1;
@@ -43,6 +46,48 @@ pub const ANSWER_MAX: usize = 2 * DIGEST + SENSITIVE + DIGEST;
 const SENSITIVE: usize = 2 + DIGEST + 2;
 /// `TPM_PT_NV_COUNTERS_AVAIL` (Part 2, 6.13).
 const COUNTERS_LEFT: u32 = 0x20b;
+
+/// The values of PCR 13 for which [`Op::Approve`] signs, always all of them: an
+/// ordinary start, a trial start, and the rest of that start after the kernel ended
+/// the window of the trial. `services/auth` compares them with `Branch::pcr13`.
+pub const PHASES: [[u8; DIGEST]; 3] = [
+    [
+        0x6c, 0x3b, 0xbe, 0x55, 0xb4, 0xef, 0xb9, 0xb7, 0x5a, 0xd3, 0x47, 0xf6, 0xc2, 0xe1, 0xd1,
+        0x4a, 0x23, 0x23, 0x5d, 0xfd, 0xa8, 0x02, 0x75, 0x99, 0x61, 0x4e, 0x8e, 0xf0, 0xfa, 0xae,
+        0x57, 0xa2,
+    ],
+    [
+        0x50, 0x1c, 0x19, 0x6a, 0xbc, 0x9e, 0x73, 0x2e, 0xc3, 0x47, 0x1e, 0xdd, 0x88, 0x26, 0x39,
+        0xbf, 0x73, 0x68, 0xb1, 0x68, 0xfd, 0x55, 0x80, 0xb6, 0x75, 0x47, 0xf4, 0xdc, 0x1a, 0x36,
+        0x96, 0xc0,
+    ],
+    [
+        0x4d, 0x9a, 0xc8, 0x4b, 0x07, 0x9b, 0xcb, 0x32, 0x9d, 0xe2, 0xef, 0x44, 0x9e, 0x6d, 0x5f,
+        0x43, 0x9f, 0x0e, 0x2a, 0x80, 0x05, 0x22, 0x77, 0xda, 0x16, 0x44, 0x17, 0xd2, 0x5a, 0x5f,
+        0xb5, 0x0b,
+    ],
+];
+/// `approvedPolicy` as the TPM computes it (Part 3, 23.7 and 23.9): PCR 7 and PCR 13,
+/// while the epoch counter is at most its value of now.
+fn approved(running: &Running, pcr13: &[u8; DIGEST]) -> [u8; DIGEST] {
+    const SELECTION: [u8; 10] = [0, 0, 0, 1, 0, 0x0b, 3, 0x80, 0x20, 0];
+    // Offset 0 and `TPM_EO_UNSIGNED_LE`.
+    const AT_MOST: [u8; 4] = [0, 0, 0, 9];
+    let code = |code: u32| code.to_be_bytes();
+    let state = sha256(&[
+        &[0; DIGEST],
+        &code(0x17f),
+        &SELECTION,
+        &sha256(&[&running.pcr7, pcr13]),
+    ]);
+    let operand = sha256(&[&running.counter.to_be_bytes(), &AT_MOST]);
+    sha256(&[&state, &code(0x149), &operand, &running.name])
+}
+fn sha256(parts: &[&[u8]]) -> [u8; DIGEST] {
+    let mut hash = Sha256::new();
+    parts.iter().for_each(|part| hash.update(part));
+    hash.finalize().into()
+}
 
 const PCRS: u32 = 1 << 7 | 1 << 13;
 const CC_NV_INCREMENT: u32 = 0x134;
@@ -77,11 +122,17 @@ pub enum Op {
     /// Sealed-object authValue, authPolicy, `U` → wrapped sealed object, name
     /// of the SRK.
     Seal,
-    /// PAK authValue, digest, wrapped PAK → r, s.
+    /// PAK authValue, blob generation u32, wrapped PAK, epoch number → r, s for each
+    /// of [`PHASES`]. What the PAK signs is computed here, from PCR 7 and the epoch
+    /// counter as they are now, so the caller cannot have another state or a later
+    /// bound approved. Nothing is signed outside an ordinary start.
     Approve,
     /// Sealed-object authValue, approvedPolicy, aHash, r, s, bound u64,
     /// policyRef, wrapped PAK, wrapped sealed object, epoch number → `U`.
     Unseal,
+    /// PAK authValue, account u64, trust-state sequence u64, digest of the trust
+    /// state, wrapped PAK, epoch number → r, s for the mark at the counter of now.
+    Mark,
 }
 impl Op {
     pub fn from_raw(value: u64) -> Option<Self> {
@@ -95,6 +146,7 @@ impl Op {
             Self::Seal,
             Self::Approve,
             Self::Unseal,
+            Self::Mark,
         ]
         .into_iter()
         .find(|op| *op as u64 == value)
@@ -107,14 +159,16 @@ impl Op {
             Self::DefineEpoch => DIGEST + 1,
             Self::EpochAdvance => DIGEST + wrapped(EAO_PUBLIC) + 1,
             Self::Seal => 3 * DIGEST,
-            Self::Approve => 2 * DIGEST + wrapped(PAK_PUBLIC),
+            Self::Approve => APPROVE_PAK + wrapped(PAK_PUBLIC) + 1,
+            Self::Mark => MARK_PAK + wrapped(PAK_PUBLIC) + 1,
             Self::Unseal => REQUEST_MAX,
         }
     }
     pub const fn reply_len(self) -> usize {
         match self {
             Self::DefineEpoch | Self::EpochAdvance => 0,
-            Self::Pcrs | Self::Approve => 2 * DIGEST,
+            Self::Pcrs | Self::Mark => 2 * DIGEST,
+            Self::Approve => PHASES.len() * 2 * DIGEST,
             Self::CreatePak => wrapped(PAK_PUBLIC),
             Self::CreateEao => wrapped(EAO_PUBLIC),
             Self::EpochRead => 8 + NAME,
@@ -129,7 +183,9 @@ impl Op {
             Self::Pcrs | Self::CreatePak | Self::CreateEao => 0..0,
             Self::DefineEpoch | Self::EpochRead => 0..self.request_len(),
             Self::Seal => DIGEST..2 * DIGEST,
-            Self::EpochAdvance | Self::Approve | Self::Unseal => DIGEST..self.request_len(),
+            Self::EpochAdvance | Self::Approve | Self::Unseal | Self::Mark => {
+                DIGEST..self.request_len()
+            }
         }
     }
     /// The program in a session salted to the endorsement key.
@@ -172,9 +228,24 @@ impl Op {
                 Do::Ek,
                 Do::Start,
                 Do::FlushEk,
+                Do::PcrPair,
+                Do::EpochName,
+                Do::EpochValue,
                 Do::Srk,
                 Do::LoadPak,
-                Do::Sign,
+                Do::Sign(0),
+                Do::Sign(1),
+                Do::Sign(2),
+            ],
+            Self::Mark => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
+                Do::Sign(0),
             ],
             Self::Unseal => &[
                 Do::Ek,
@@ -200,7 +271,7 @@ impl Op {
                 Some(CONTINUE)
             }
             Do::CreatePak | Do::CreateEao | Do::Seal => Some(CONTINUE | DECRYPT),
-            Do::Undefine | Do::Define | Do::Secret | Do::Sign => Some(CONTINUE),
+            Do::Undefine | Do::Define | Do::Secret | Do::Sign(_) => Some(CONTINUE),
             Do::Unseal => Some(CONTINUE | ENCRYPT),
             _ => None,
         }
@@ -221,7 +292,18 @@ impl Op {
             ],
             Self::EpochRead => &[Do::EpochName, Do::EpochValue],
             Self::Seal => &[Do::Srk, Do::Seal],
-            Self::Approve => &[Do::Srk, Do::LoadPak, Do::Sign],
+            Self::Approve => &[
+                Do::Pcr(7),
+                Do::Pcr(13),
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
+                Do::Sign(0),
+                Do::Sign(1),
+                Do::Sign(2),
+            ],
+            Self::Mark => &[Do::EpochValue, Do::Srk, Do::LoadPak, Do::Sign(0)],
             Self::Unseal => &[
                 Do::Srk,
                 Do::LoadPak,
@@ -256,7 +338,8 @@ enum Do {
     Increment,
     EpochName,
     EpochValue,
-    Sign,
+    /// Of the digest with this number.
+    Sign(usize),
     State,
     Bound,
     Verify,
@@ -331,6 +414,14 @@ fn number() -> u64 {
     NUMBER.fetch_add(1, Ordering::Relaxed)
 }
 
+/// What the TPM said of the running state in an operation that signs.
+struct Running {
+    pcr7: [u8; DIGEST],
+    pcr13: [u8; DIGEST],
+    name: [u8; NAME],
+    counter: u64,
+}
+
 /// Holds authValues and `U`; dropping it wipes them. Fill [`Self::request_mut`]
 /// in place, then call [`Self::start`]: moving a filled value leaves a copy.
 pub struct Exchange {
@@ -338,6 +429,9 @@ pub struct Exchange {
     input: Zeroizing<[u8; REQUEST_MAX]>,
     reply: Zeroizing<[u8; REPLY_MAX]>,
     signature: EcdsaP256,
+    running: Running,
+    /// What the PAK signs.
+    digests: [[u8; DIGEST]; PHASES.len()],
     at: usize,
     objects: [Option<ObjectHandle>; 3],
     session: Option<PolicySession>,
@@ -374,6 +468,13 @@ impl Exchange {
                 r: [0; DIGEST],
                 s: [0; DIGEST],
             },
+            running: Running {
+                pcr7: [0; DIGEST],
+                pcr13: [0; DIGEST],
+                name: [0; NAME],
+                counter: 0,
+            },
+            digests: [[0; DIGEST]; PHASES.len()],
             at: 0,
             objects: [None; 3],
             session: None,
@@ -495,13 +596,19 @@ impl Exchange {
     pub fn start(&mut self) -> Result<(), Error> {
         if matches!(
             self.op,
-            Op::DefineEpoch | Op::EpochAdvance | Op::EpochRead | Op::Unseal
+            Op::DefineEpoch
+                | Op::EpochAdvance
+                | Op::EpochRead
+                | Op::Approve
+                | Op::Unseal
+                | Op::Mark
         ) {
             self.epoch()?;
         }
         match self.op {
             Op::EpochAdvance => codec::check_eao_public(self.area::<EAO_PUBLIC>(DIGEST)?.0),
-            Op::Approve => codec::check_pak_public(self.area::<PAK_PUBLIC>(2 * DIGEST)?.0),
+            Op::Approve => codec::check_pak_public(self.area::<PAK_PUBLIC>(APPROVE_PAK)?.0),
+            Op::Mark => codec::check_pak_public(self.area::<PAK_PUBLIC>(MARK_PAK)?.0),
             Op::Unseal => {
                 self.signature.r = *self.array(3 * DIGEST);
                 self.signature.s = *self.array(4 * DIGEST);
@@ -598,6 +705,13 @@ impl Exchange {
     pub fn abort(&mut self) {
         self.aborted = true;
         self.wipe();
+    }
+
+    /// The program is over: only flushes are left, or nothing. The result then stands,
+    /// also a refusal that the TPM counted, so a stop that can wait should not
+    /// [`Self::abort`] it away.
+    pub fn ended(&self) -> bool {
+        self.pending().is_none_or(Do::cleans)
     }
 
     /// Nobody waits for the reply any more: wipes request and reply at once,
@@ -754,7 +868,8 @@ impl Exchange {
             },
             Do::LoadPak => {
                 let at = match self.op {
-                    Op::Approve => 2 * DIGEST,
+                    Op::Approve => APPROVE_PAK,
+                    Op::Mark => MARK_PAK,
                     _ => UNSEAL_PAK,
                 };
                 let (public, private) = self.area(at)?;
@@ -803,10 +918,10 @@ impl Exchange {
                 index: self.epoch()?,
                 auth: empty,
             },
-            Do::Sign => Request::Sign {
+            Do::Sign(at) => Request::Sign {
                 key: self.object(KEY)?,
                 auth: Password::new(first)?,
-                digest: self.array(DIGEST),
+                digest: &self.digests[at],
             },
             Do::State => Request::PolicyPcrSet {
                 session: session()?,
@@ -881,8 +996,12 @@ impl Exchange {
         };
         match (step, response) {
             (Do::Pcr(pcr), Response::Pcr { digest, .. }) => {
-                let at = if pcr == 7 { 0 } else { DIGEST };
-                self.reply[at..at + DIGEST].copy_from_slice(&digest);
+                *if pcr == 7 {
+                    &mut self.running.pcr7
+                } else {
+                    &mut self.running.pcr13
+                } = digest;
+                self.ran(step);
             }
             (Do::Srk, Response::Object { handle, name }) => {
                 self.objects[SRK] = Some(handle);
@@ -901,14 +1020,16 @@ impl Exchange {
             (Do::Increment, Response::Empty) => self.session = None,
             // Not recomputed: with a false name the TPM's own policy check fails.
             (Do::EpochName, Response::NvPublicArea(area)) => {
-                self.reply[8..8 + NAME].copy_from_slice(&area.name);
+                self.running.name = area.name;
             }
             (Do::EpochValue, Response::Counter(value)) => {
-                self.reply[..8].copy_from_slice(&value.to_le_bytes());
+                self.running.counter = value;
+                self.ran(step);
             }
-            (Do::Sign, Response::Signature(EcdsaP256 { r, s })) => {
-                self.reply[..DIGEST].copy_from_slice(&r);
-                self.reply[DIGEST..2 * DIGEST].copy_from_slice(&s);
+            (Do::Sign(at), Response::Signature(EcdsaP256 { r, s })) => {
+                let reply = &mut self.reply[2 * DIGEST * at..];
+                reply[..DIGEST].copy_from_slice(&r);
+                reply[DIGEST..2 * DIGEST].copy_from_slice(&s);
             }
             (Do::FlushEk, Response::Empty) => self.objects[EK] = None,
             (Do::Verify, Response::Verified(ticket)) => self.ticket = Some(ticket),
@@ -932,6 +1053,36 @@ impl Exchange {
         Ok(())
     }
 
+    /// Takes over what a step told of the running state: into the reply, or into what
+    /// the PAK signs. Those digests exist before the PAK is loaded.
+    fn ran(&mut self, step: Do) {
+        let running = &self.running;
+        match (self.op, step) {
+            (Op::Pcrs, _) => {
+                self.reply[..DIGEST].copy_from_slice(&running.pcr7);
+                self.reply[DIGEST..2 * DIGEST].copy_from_slice(&running.pcr13);
+            }
+            (Op::EpochRead, _) => {
+                self.reply[..8].copy_from_slice(&running.counter.to_le_bytes());
+                self.reply[8..8 + NAME].copy_from_slice(&running.name);
+            }
+            (Op::Approve, Do::Pcr(13) | Do::PcrPair) if running.pcr13 != PHASES[0] => self.abort(),
+            (Op::Approve, Do::EpochValue) => {
+                let generation = &self.input[DIGEST..APPROVE_PAK];
+                self.digests = PHASES.map(|pcr13| {
+                    let policy = approved(running, &pcr13);
+                    sha256(&[&policy, b"baryon-o2-u", generation])
+                });
+            }
+            (Op::Mark, Do::EpochValue) => {
+                let state = &self.input[DIGEST..MARK_PAK];
+                let counter = running.counter.to_le_bytes();
+                self.digests[0] = sha256(&[b"baryon-o2-mark-v1", state, &counter]);
+            }
+            _ => {}
+        }
+    }
+
     /// An answer for the principal. Here only its form is checked, and what
     /// this exchange itself needs is read from it: the principal alone can tell
     /// whether the TPM made it. A made-up answer can stop the operation, no more.
@@ -950,10 +1101,20 @@ impl Exchange {
                 (Do::Start, Response::Session { handle, .. }) => self.session = Some(handle),
                 (Do::Srk, Response::Object { handle, .. }) => self.objects[SRK] = Some(handle),
                 (Do::Present, Response::NvIndexPresent(false)) => self.at += 2,
+                // The principal sees what it authorizes in the command `Sign`.
+                (Do::PcrPair, Response::PcrPair([pcr7, pcr13])) => {
+                    (self.running.pcr7, self.running.pcr13) = (pcr7, pcr13);
+                    self.ran(step);
+                }
+                (Do::EpochName, Response::NvPublicArea(area)) => self.running.name = area.name,
+                (Do::EpochValue, Response::Counter(value)) => {
+                    self.running.counter = value;
+                    self.ran(step);
+                }
                 _ => {}
             }
         }
-        if self.discarded {
+        if self.discarded || self.aborted {
             return Ok(());
         }
         let to = self.heard_len + bytes.len();

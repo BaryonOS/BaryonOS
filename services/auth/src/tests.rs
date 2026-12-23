@@ -802,6 +802,23 @@ fn copied(s: &mut Service) {
 }
 
 #[test]
+fn a_trial_start_ends_first_use_at_once() {
+    let mut s = empty();
+    assert!(s.trial_start(0).is_none(), "nobody asked");
+    assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
+    assert!(s.draft.is_some());
+    let mut waiting = s.trial_start(0).unwrap();
+    assert!(s.draft.is_none(), "the password is gone");
+    assert!(s.pending.is_none());
+    // The reply waits for a full queue while a lock comes.
+    assert_eq!(reply_of(send(&mut s, 0, lock_msg())).0, GRANTED);
+    s.recheck(0, &mut waiting);
+    let (status, snap, extra) = decode(waiting);
+    assert_eq!((status, snap.failures), (UNAVAILABLE, 0));
+    assert_eq!(extra, [wire::TRIAL_START]);
+}
+
+#[test]
 fn first_use_has_two_exchanges_and_nothing_partial() {
     let mut s = empty();
     // No random device: nothing waits.
