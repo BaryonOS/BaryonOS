@@ -835,6 +835,19 @@ fn an_installer_that_ended_before_the_work_never_leaves_a_page_without_a_way_out
         act(&mut looking, Control::Restart),
         Some(Request::Restart)
     ));
+    // A restart that may have begun leaves nothing to agree to.
+    list(&mut looking, &[blank()]);
+    assert!(!looking.looked() && looking.drives().next().is_none());
+    looking.restart_refused();
+    assert!(texts(&looking).contains(&UI.ins_no_restart.to_string()));
+    let mut found = Installer::new();
+    act(&mut found, Control::ChooseDrive);
+    act(&mut found, Control::Restart);
+    found.restart_refused();
+    list(&mut found, &[blank()]);
+    assert!(found.has(Control::Drive(0)) && !found.has(Control::Restart));
+    hear(&mut found, Message::TooMany(9));
+    assert!(found.too_many() && !found.has(Control::Restart));
     // It also ends with the consent under way: init answers both.
     let mut crossed = working();
     crossed.refused();
