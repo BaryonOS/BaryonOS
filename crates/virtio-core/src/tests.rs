@@ -157,6 +157,21 @@ fn feature_negotiation_is_readonly_modern_without_platform_claim() {
     }
 }
 #[test]
+fn medium_negotiation_takes_a_writable_disk_and_never_its_flush() {
+    let all = u64::from(u32::MAX);
+    assert_eq!(
+        negotiate_medium_features(VERSION_1 | all & !READ_ONLY),
+        Ok(VERSION_1)
+    );
+    assert_eq!(
+        negotiate_medium_features(VERSION_1 | all),
+        Ok(VERSION_1 | READ_ONLY)
+    );
+    for f in [0, READ_ONLY, VERSION_1 | ACCESS_PLATFORM] {
+        assert_eq!(negotiate_medium_features(f), Err(Error::Unsupported));
+    }
+}
+#[test]
 fn descriptor_chain_is_fixed_and_confined_to_distinct_pinned_page_plan() {
     let p = pool();
     let d = descriptor_plan(p, 65536).unwrap();
@@ -382,6 +397,7 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
             count: 1,
         },
         Operation::Flush,
+        Operation::Identity,
     ] {
         let plan = descriptor_plan_for(op, pool(), 65536).unwrap();
         validate_descriptors_for(&plan, op, pool(), 65536).unwrap();
@@ -390,7 +406,9 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
         assert_eq!(&header[8..], &op.sector().to_le_bytes());
         assert_eq!(plan.entries[0].flags, NEXT);
         match op {
-            Operation::Read { .. } => assert_eq!(plan.entries[1].flags, NEXT | WRITE),
+            Operation::Read { .. } | Operation::Identity => {
+                assert_eq!(plan.entries[1].flags, NEXT | WRITE)
+            }
             Operation::Write { .. } => {
                 assert_eq!(&header[..4], &1u32.to_le_bytes());
                 assert_eq!(plan.entries[1].flags, NEXT);
@@ -1048,4 +1066,40 @@ fn whole_sector_requests_stay_inside_the_page_the_device_and_the_latch() {
         count: 8,
     });
     assert!(p.write_latched(10) && p.write_latched(15) && !p.write_latched(20));
+}
+
+#[test]
+fn the_identity_request_reads_twenty_bytes_and_changes_nothing() {
+    let op = Operation::Identity;
+    let pool = DmaPool {
+        descriptors: 0x10_0000,
+        available: 0x10_1000,
+        used: 0x10_2000,
+        request: 0x10_3000,
+        bounce: 0x10_4000,
+    };
+    assert!(!op.is_mutating());
+    let chain = descriptor_plan_for(op, pool, 0x20_0000).unwrap();
+    assert_eq!((chain.count, chain.entries[1].length), (3, 20));
+    assert_eq!(chain.entries[1].flags, NEXT | WRITE);
+    assert_eq!(
+        header_for(op),
+        [8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    let done = |length| validate_used_for(op, 0, 0, 1, 0, length, 0);
+    assert_eq!(done(21), Ok(Completion::Success));
+    assert_eq!(
+        (done(20), done(22)),
+        (Err(Error::Protocol), Err(Error::Protocol))
+    );
+    let mut p = Policy::new();
+    p.reset_completed(true).unwrap();
+    p.register_latch(0, 5).unwrap();
+    let owner = Binding {
+        pid: 1,
+        object_key: 1 << 32,
+    };
+    assert_eq!(p.prepare(owner, op, 100, 0, 1).unwrap().length, 20);
+    p.latch_operation(op);
+    assert!(!p.write_latched(0));
 }
