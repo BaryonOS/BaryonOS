@@ -11,7 +11,7 @@ The publishing branch receives the files under `docs/pages/`. Keep the chapter s
 
 ## Font
 
-The site serves `docs/pages/assets/inter-latin.woff2`, a Latin subset of the repository font `ui/design/fonts/Inter[opsz,wght].ttf` with both variable axes and unchanged outlines. The licence text `OFL-Inter.txt` stays beside it. The `unicode-range` in `site.css` lists the characters it contains; a test fails when a page uses any other character. To add characters, change that range and rebuild the file with fontTools 4.69.1 and Brotli 1.2.1:
+The site serves `docs/pages/assets/inter-latin.woff2`, a Latin subset of the repository font `ui/design/fonts/Inter[opsz,wght].ttf` with both variable axes and unchanged outlines. The licence text `OFL-Inter.txt` stays beside it. The `unicode-range` in `site.css` lists the characters it contains; a test fails when a page uses any other character. To add characters, change that range, rebuild the file and update the digest in the test. Use fontTools 4.69.1 and Brotli 1.2.1:
 
 ```sh
 pyftsubset 'ui/design/fonts/Inter[opsz,wght].ttf' --flavor=woff2 \
@@ -20,7 +20,7 @@ pyftsubset 'ui/design/fonts/Inter[opsz,wght].ttf' --flavor=woff2 \
   --output-file=docs/pages/assets/inter-latin.woff2
 ```
 
-Raise the version in the stylesheet address in `layout.html` after a change to `site.css`.
+Raise the font version (`?v=`) in `site.css` and `layout.html` after a rebuild, and the stylesheet version in `layout.html` after any change to `site.css`.
 
 ## Text
 

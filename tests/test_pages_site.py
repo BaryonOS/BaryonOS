@@ -1,6 +1,7 @@
 """Regression checks for the visitor-site navigation and generated pages."""
 
 import contextlib
+import hashlib
 import html
 import importlib.util
 import io
@@ -333,12 +334,19 @@ class PagesSiteTests(unittest.TestCase):
         css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
         face = re.search(r"@font-face \{(.*?)\}", css, re.S).group(1)
         font = re.search(r"url\('/assets/([^']+)'\)", face).group(1)
-        self.assertEqual((SITE / "assets" / font).read_bytes()[:4], b"wOF2")
+        declared = re.search(r"unicode-range: ([^;]+);", face).group(1)
+        content = (SITE / "assets" / font.split("?")[0]).read_bytes()
+        # The range and the file belong together; README.md describes how to rebuild both.
+        self.assertEqual(
+            hashlib.sha256(declared.encode() + content).hexdigest(),
+            "d46f9c6a73d32e059e8cd5aeef2b37c918f4d9561c68047a192c239ece23ba11",
+        )
         self.assertTrue((SITE / "assets" / "OFL-Inter.txt").is_file())
         covered = set()
-        for start, end in re.findall(r"U\+([0-9A-F]+)(?:-([0-9A-F]+))?", face):
+        for start, end in re.findall(r"U\+([0-9A-F]+)(?:-([0-9A-F]+))?", declared):
             covered.update(range(int(start, 16), int(end or start, 16) + 1))
-        for path, content in self.pages.items():
+        not_found = SITE / "404.html"
+        for path, content in (self.pages | {not_found: self.builder.render_assets()[not_found]}).items():
             with self.subTest(path=path):
                 self.assertIn(f'<link rel="preload" href="/assets/{font}" as="font"', content)
                 missing = {char for char in html.unescape(content) if char != "\n" and ord(char) not in covered}
