@@ -31,8 +31,25 @@ class InstallerStartGateTests(unittest.TestCase):
         last = int(re.search(r"NV_GEN\.handle \+ 1\.\.=(\w+)", (LOADER / "tpm_probe.rs").read_text())[1].replace("_", ""), 0)
         self.assertEqual(last, first + count - 1)
 
+    def test_the_installer_and_the_loader_agree_on_the_place_of_the_token(self):
+        root = LOADER.parents[2]
+        layout, rules = ((root / path).read_text() for path in ("crates/install-plan/src/layout.rs",
+                                                                "crates/update-core/src/registration.rs"))
+        self.assertEqual(re.search(r'const TOKEN_MAGIC: \[u8; 16\] = (.*);', layout)[1],
+                         re.search(r'const REQUEST_MAGIC: \[u8; 16\] = (.*);', rules)[1])
+        self.assertIn("store.read(INBOX_MANIFEST, 1, scratch)", (LOADER / "first_start.rs").read_text())
+
+    def test_only_a_test_build_reads_an_enrolment_file(self):
+        features = (LOADER.parent / "Cargo.toml").read_text()
+        users = re.findall(r'^([\w-]+) = \[.*"enroll-file-test".*\]', features, re.M)
+        self.assertEqual(users, ["product-tpm-fault-test", "product-cut-test"])
+        source = (LOADER / "signed.rs").read_text()
+        for use in ("fn enrollment(", "None => enrollment("):
+            before = source[:source.index(use)].rstrip().splitlines()[-1].strip()
+            self.assertEqual(before, '#[cfg(feature = "enroll-file-test")]')
+
     def test_the_token_is_never_printed(self):
-        source = (LOADER / "installer.rs").read_text()
+        source = "".join((LOADER / name).read_text() for name in ("installer.rs", "first_start.rs"))
         for call in re.findall(r"serial::\w+\((.*)\)", source):
             self.assertRegex(call, r'^(b".*"|reason as u64)$')
 

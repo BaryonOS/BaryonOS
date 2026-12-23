@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """B03 P1 native cases (ADR-B03-PRODUCT-TPM-20261217): the product trial
-loader (`product-boot-test`) classifies the TPM, decides with
+loader (`product-boot-test`, here `enroll-file-test`, which also reads ENROLL) classifies the TPM, decides with
 `update_core::trial::product_step` and boots only the slot at the UEFI floor.
 When no release slot may run, it boots the lowest qualifying signed recovery
 image (ADR-B03-RECOVERY-SLOTS-20261222) or halts. The TEST recovery image is the
@@ -158,7 +158,7 @@ CASES = {
 }
 # Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
 DESKTOP_IMAGE = 6 * 1024 * 1024
-LOADERS = {"test": "signed-boot-test", "product": "product-boot-test", "fault": "product-tpm-fault-test",
+LOADERS = {"test": "signed-boot-test", "strict": "product-boot-test", "product": "enroll-file-test", "fault": "product-tpm-fault-test",
            "cut": "product-cut-test"}
 INSTALLED = (EMPTY_R1, "BOOT:RECOVERY:1:INSTALLED")
 RETIRED = "BOOT:RECOVERY:0:RETIRED"

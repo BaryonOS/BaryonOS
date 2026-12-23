@@ -32,8 +32,8 @@ def pending(token=HASH, minimum=1, marked=0, attributes=3) -> bytes:
     return ik.record(ik.PENDING, struct.pack("<8s32sQQ", b"BOSPND01", token, minimum, marked), attributes)
 
 
-def registered(name: bytes, token=HASH, minimum=1) -> bytes:
-    return struct.pack("<8s32sQ34s6x", b"BOSREG01", token, minimum, name)
+def registered(name: bytes, token=HASH) -> bytes:
+    return ik.registered(token, 1, name)
 
 
 def known(name: bytes, **changes) -> bytes:
@@ -70,7 +70,7 @@ LATER = {
     "tpm-replaced": (("BOOT:FAIL:TPM_IDENTITY", "BOOT:RECOVERY:REQUIRED"), 35),
     "tpm-off": (("BOOT:TPM:ABSENT:ENROLLED", *NORMAL), 33),
 }
-CASES = ["new", "marked", *(f"cut-{n}" for n in range(1, WRITES + 1)), "full-store", "no-pending",
+CASES = ["new", "marked", *(f"cut-{n}" for n in range(1, WRITES + 1)), "full-store", "no-pending", "enroll-file",
          *STOPS, *LATER]
 
 
@@ -86,6 +86,7 @@ class Computer:
         rpb.pack(env, self.state / "store.img", ("a", "b") if name == "two-releases" else ("a",), "A")
         self.variables = self.state / "OVMF_VARS.fd"
         self.template = template
+        self.enrollment = None
         report["starts"] = []
 
     def pose(self, records: bytes, request: bytes) -> None:
@@ -103,14 +104,15 @@ class Computer:
     def facts(self) -> dict | None:
         return self.tpm and tpm_seed.snapshot(*run_tpm.swtpm(), self.tpm)
 
-    def start(self, code: int, *said: str, loader: str = "product", cut: str | None = None) -> str:
+    def start(self, code: int, *said: str, loader: str = "strict", cut: str | None = None) -> str:
         before = (self.state / "store.img").read_bytes()
+        options = dict(rng=True, cut=cut, enrollment=self.enrollment)
         found = {}
         if self.tpm:
             with run_tpm.backend(found, self.tpm) as control:
-                found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, rng=True, cut=cut))
+                found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, **options))
         else:
-            found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, rng=True, cut=cut))
+            found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, **options))
         text = found.pop("stdout")
         markers = [line for line in text.splitlines() if line.startswith("BOOT:")]
         self.report["starts"].append(dict(found, markers=markers))
@@ -154,9 +156,12 @@ def run(name: str, computer: Computer) -> None:
         computer.pose(records(computer.ek), request)
         computer.unchanged(35, f"BOOT:REGISTRATION:STOPPED:{reason}", "BOOT:FAIL:REGISTRATION")
         return
-    if name == "no-pending":
-        # A copy of a new disk, or missing state: it never registers.
+    if name in ("no-pending", "enroll-file"):
+        # A copy of a new disk, or missing state: it never registers. Nor with a valid ENROLL for this very TPM.
         computer.pose(b"", REQUEST)
+        if name == "enroll-file":
+            tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "update-provisioned")
+            computer.enrollment = rpb.enroll(computer.env, computer.state, "own", computer.tpm)
         if "BOOT:REGISTRATION" in computer.unchanged(35, "BOOT:FAIL:TPM_UNENROLLED", "BOOT:RECOVERY:REQUIRED"):
             raise ValueError("a request without PENDING counted")
         return

@@ -185,8 +185,8 @@ def pending(token: bytes = HASH, unfinished: int = 0) -> bytes:
     return struct.pack("<8s32sQQ", b"BOSPND01", token, 2, unfinished)
 
 
-def registered(token: bytes = HASH) -> bytes:
-    return struct.pack("<8s32sQ34s6x", b"BOSREG01", token, 2, b"\0\x0b" + bytes(range(32)))
+def registered(token: bytes = HASH, minimum: int = 2, name: bytes = b"\0\x0b" + bytes(range(32))) -> bytes:
+    return struct.pack("<8s32sQ34s6x", b"BOSREG01", token, minimum, name)
 
 
 def firmware_records(name: str) -> bytes:

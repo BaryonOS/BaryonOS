@@ -731,11 +731,15 @@ fn product(
             Err(reject) => report(slot, reject, &mut printed),
         }
     }
-    // The registration of an installation wins over a signed `ENROLL`.
+    // Only the registration of an installation; a test build also takes a signed
+    // `ENROLL` when there is none.
     let releases = manifests.map(|m| m.map(|m| m.version));
     let enrollment = match first_start::registered(fw, &store, releases, scratch)? {
         Some(record) => Some(Ok(record)),
+        #[cfg(feature = "enroll-file-test")]
         None => enrollment(fw, device, file_address)?,
+        #[cfg(not(feature = "enroll-file-test"))]
+        None => None::<core::result::Result<_, Reject>>,
     };
     let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
@@ -1052,7 +1056,7 @@ fn tpm_write_fault(kind: u8) -> bool {
 
 /// The signed `ENROLL` record in the ESP root. `None` when it cannot be opened:
 /// a deleted record looks like a device that was never enrolled (REL-05 §10.5).
-#[cfg(feature = "product-boot-test")]
+#[cfg(feature = "enroll-file-test")]
 fn enrollment(
     fw: &Firmware,
     device: efi::Handle,
