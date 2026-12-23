@@ -358,6 +358,9 @@ pub struct Controller<'a, T> {
     cursor: Option<(u32, u32)>,
     dragging: bool,
     pressed: Option<Focus>,
+    /// Where the pointer was when the save question opened. A press there may be
+    /// the second click of a double click on what the question replaced.
+    question_at: Option<(u32, u32)>,
     back_after_save: bool,
     app_close: AppClose,
     document_menu: Option<DocumentMenu>,
@@ -434,6 +437,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             cursor: None,
             dragging: false,
             pressed: None,
+            question_at: None,
             back_after_save: false,
             app_close: AppClose::None,
             document_menu: None,
@@ -872,6 +876,11 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn finish_open(&mut self, expected: Option<u64>) -> Result<(), Error> {
         self.pending_accent = None;
         self.history.clear();
+        // The text is another one, also when its details cannot be read below.
+        self.caret = 0;
+        self.caret_trailing = false;
+        self.anchor = 0;
+        self.scroll = 0;
         // Project bytes between the documents belong to no key of this device.
         if !self.document.is_project()
             && self
@@ -898,10 +907,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.screen = Screen::Editor;
         self.tool = DocumentTool::Write;
         self.focus = Focus::Document;
-        self.caret = 0;
-        self.caret_trailing = false;
-        self.anchor = 0;
-        self.scroll = 0;
         self.back_after_save = false;
         self.app_close = AppClose::None;
         if self.contents().is_none() {
@@ -1378,12 +1383,16 @@ impl<'a, T: Transport> Controller<'a, T> {
             .document
             .draft()
             .and_then(|draft| core::str::from_utf8(draft.contents).ok());
-        let (stat, name) = (self.workspace.metadata, self.workspace.history_name);
+        let (stat, draft, name) = (
+            self.workspace.metadata,
+            self.workspace.draft_name,
+            self.workspace.history_name,
+        );
         let deciding = self.screen == Screen::Conflict;
         match self.document.viewed_history() {
             Some(proposed) => self.workspace.comparison.fill(
                 (current.unwrap_or(""), proposed),
-                crate::workspace::compared_names(&stat, &name),
+                crate::workspace::compared_names(&stat, &draft, &name),
                 text::Proportional::new(font, width * scale.factor()),
                 stacked,
                 top,
@@ -1420,6 +1429,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.status = Status::Opened;
         }
         self.document.forget_history();
+        self.workspace.draft_name = None;
         self.workspace.history_name = None;
         self.workspace.choose_again = false;
         self.workspace.comparison = compare::Page::EMPTY;
@@ -2097,10 +2107,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if !self.document.is_dirty() {
             // Keep the SDK's available/read-only/uncertainty checks even for
             // unchanged bytes; an old loaded revision is not a new success.
-            let outcome = self
-                .document
-                .save()
-                .map_err(|e| self.failed(Error::Storage(e)))?;
+            let outcome = self.document.save().map_err(|e| self.save_failed(e))?;
             let revision = match outcome {
                 SaveOutcome::Unchanged { revision } | SaveOutcome::Saved { revision } => revision,
             };
@@ -2173,24 +2180,23 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.back_after_save = false;
         self.app_close = AppClose::None;
         self.document_menu = None;
-        self.workspace.history_name = None;
+        let own = |name: &[u8]| {
+            let mut own = [0; volume_core::NAME];
+            own[..name.len()].copy_from_slice(name);
+            (own, name.len())
+        };
+        // An earlier version that was shown is not the stored one of now.
+        self.forget_comparison();
+        self.workspace.draft_name = self.document.draft().map(|draft| own(draft.name));
         self.workspace.stored_revision = None;
         match self.document.view_stored() {
             Ok(revision) => {
                 self.workspace.stored_revision = Some(revision);
-                self.workspace.history_name = self.document.stored_name().map(|stored| {
-                    let mut name = [0; volume_core::NAME];
-                    name[..stored.len()].copy_from_slice(stored);
-                    (name, stored.len())
-                });
+                self.workspace.history_name = self.document.stored_name().map(own);
             }
-            // Gone, not text or too large to show: the draft can still become
-            // a new file.
-            Err(
-                StorageError::NotFound { .. }
-                | StorageError::InvalidUtf8
-                | StorageError::ContentTooLarge,
-            ) => {}
+            // Gone, damaged, not text or too large to show: the draft can still
+            // become a new file.
+            Err(_) if !self.document.is_closed() => {}
             Err(error) => {
                 self.screen = Screen::Editor;
                 self.focus = Focus::Document;
@@ -2198,6 +2204,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
         }
         self.screen = Screen::Conflict;
+        self.question_at = self.cursor;
         // Enter decides nothing until the person has moved to a choice.
         self.focus = Focus::FormCancel;
         self.compare(0);
@@ -2225,12 +2232,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen != Screen::Conflict || !self.view().can_use_stored() {
             return Err(Error::InvalidInput);
         }
-        let revision = self.workspace.stored_revision;
         self.document
             .use_stored()
             .map_err(|e| self.failed(Error::Storage(e)))?;
         self.decided();
-        self.finish_open(revision)
+        self.finish_open(None)
     }
     /// The draft becomes a new file; the stored version is left alone.
     pub fn keep_both(&mut self) -> Result<(), Error> {
@@ -2290,6 +2296,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Ok(());
         }
         self.dismiss_document_menu();
+        // The other version may change before the person comes back.
+        self.forget_comparison();
         self.back_after_save = false;
         self.app_close = AppClose::Confirm;
         self.screen = Screen::ConfirmClose;
@@ -3663,6 +3671,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             Event::Key(key) => self.key(key),
             Event::Mouse { input, x, y } => {
                 self.cursor = Some((x, y));
+                // The hand moves a little within a double click.
+                self.question_at = self.question_at.filter(|at| {
+                    self.screen == Screen::Conflict && at.0.abs_diff(x).max(at.1.abs_diff(y)) <= 8
+                });
                 let x = x / self.viewport.scale().factor();
                 let y = y / self.viewport.scale().factor();
                 if let Some(menu) = self.document_menu {
@@ -3698,7 +3710,11 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 if input.changed.left() && input.buttons.left() {
                     self.pending_accent = None;
-                    self.pressed = self.hit(x, y);
+                    self.pressed = if self.question_at.is_some() {
+                        None
+                    } else {
+                        self.hit(x, y)
+                    };
                     match self.pressed {
                         // Keep the footer's target equal to the focused row.
                         Some(Focus::DeletedItem(index)) => self.focus_deleted(index),

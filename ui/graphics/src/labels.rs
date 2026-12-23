@@ -227,6 +227,7 @@ catalog! {
     conflict_choose: "Choose", "Kiezen";
     conflict_title: "Which version stays?", "Welke versie blijft?";
     conflict_help: "Use stored drops your unsaved text for good.", "Opgeslagen gebruiken wist je nieuwe tekst voorgoed.";
+    conflict_compact: "Use stored erases your text", "Opgeslagen wist je tekst";
     conflict_both: "Keep both", "Beide bewaren";
     conflict_mine: "Keep mine", "Mijne bewaren";
     conflict_stored: "Use stored", "Opgeslagen gebruiken";

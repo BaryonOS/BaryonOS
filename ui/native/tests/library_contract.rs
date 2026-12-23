@@ -14,7 +14,9 @@ use nieuw_os_materiaal::{
     Scale, Viewport,
 };
 use std::{cell::RefCell, rc::Rc};
-use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey, Ps2Mouse};
+use ui_core::{
+    KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey, Ps2Mouse,
+};
 use volume_core::wire;
 
 fn run(f: fn()) {
@@ -45,6 +47,20 @@ fn key(ui: &mut Controller<'_, Port>, seq: &mut u64, physical: PhysicalKey) {
             modifiers: KeyboardModifiers::default(),
         }),
     );
+}
+fn mouse(x: u32, y: u32, buttons: u8, changed: u8) -> Event {
+    Event::Mouse {
+        x,
+        y,
+        input: MouseEvent {
+            dx: 0,
+            dy: 0,
+            buttons: MouseButtons::checked(buttons).unwrap(),
+            changed: MouseButtons::checked(changed).unwrap(),
+            x_overflow: false,
+            y_overflow: false,
+        },
+    }
 }
 fn saved(ui: &mut Controller<'_, Port>, contents: &str) {
     ui.create().unwrap();
@@ -1336,4 +1352,135 @@ fn a_new_file_never_goes_on_top_of_the_file_that_took_its_place() {
         assert_eq!(host.borrow_mut().bytes(0), b"Another file");
         assert_eq!(host.borrow_mut().bytes(1), b"Mine");
     });
+}
+
+#[test]
+fn the_second_click_of_a_double_click_on_save_decides_nothing() {
+    conflict(|host, ui| {
+        let mut seq = 0;
+        for slot in [1, 2] {
+            key(ui, &mut seq, PhysicalKey::Escape);
+            let b = Layout::for_screen(ui.view().viewport, Screen::Conflict).history_slot(slot);
+            let (x, y) = (b.x + b.width / 2, b.y + b.height / 2);
+            send(ui, &mut seq, mouse(x, y, 0, 0));
+            assert!(try_save(ui).is_err());
+            let before = mutations(&host.borrow());
+            for near in [0, 3] {
+                send(ui, &mut seq, mouse(x + near, y, 1, 1));
+                send(ui, &mut seq, mouse(x + near, y, 0, 1));
+            }
+            assert_eq!(ui.view().screen, Screen::Conflict);
+            assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
+            assert_eq!(mutations(&host.borrow()), before);
+        }
+        // After the pointer went elsewhere, the same place works.
+        let b = Layout::for_screen(ui.view().viewport, Screen::Conflict).history_slot(2);
+        let (x, y) = (b.x + b.width / 2, b.y + b.height / 2);
+        send(ui, &mut seq, mouse(x + 20, y, 0, 0));
+        send(ui, &mut seq, mouse(x, y, 1, 1));
+        send(ui, &mut seq, mouse(x, y, 0, 1));
+        assert_eq!(ui.view().contents, Some("Train at ten"));
+    });
+}
+
+#[test]
+fn choose_asks_again_when_the_text_equals_what_was_opened() {
+    conflict(|_, ui| {
+        let mut seq = 0;
+        key(ui, &mut seq, PhysicalKey::Escape);
+        ui.undo().unwrap();
+        assert!(!ui.view().document_dirty);
+        assert_eq!(
+            choose(ui, SemanticId::Save),
+            Err(Error::Storage(StorageError::Conflict))
+        );
+        assert_eq!(ui.view().screen, Screen::Conflict);
+    });
+}
+
+#[test]
+fn closing_the_app_forgets_the_version_that_was_compared() {
+    conflict(|_, ui| {
+        assert!(ui.view().proposed.is_some());
+        ui.request_app_close().unwrap();
+        choose(ui, SemanticId::KeepEditing).unwrap();
+        assert_eq!(ui.view().proposed, None);
+        assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
+    });
+}
+
+#[test]
+fn the_name_of_the_draft_is_compared_and_not_an_older_one() {
+    run(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        // A new file has no stored name at all.
+        ui.create().unwrap();
+        ui.insert("Mine").unwrap();
+        host.borrow_mut().seed_named(0, b"Other", b"Another file");
+        assert!(try_save(&mut ui).is_err());
+        let shown = compared(&ui);
+        for name in [UI.new_document, "Other"] {
+            assert!(shown.iter().any(|(_, value)| value == name), "{shown:?}");
+        }
+    });
+}
+
+#[test]
+fn a_stored_file_that_cannot_be_read_still_lets_the_text_become_a_new_file() {
+    conflict(|host, ui| {
+        let mut seq = 0;
+        key(ui, &mut seq, PhysicalKey::Escape);
+        // Larger than what the table itself holds.
+        host.borrow_mut().seed_named(0, b"Trip", &[b'x'; 3000]);
+        host.borrow_mut().disk.fail_reads = true;
+        assert!(try_save(ui).is_err());
+        host.borrow_mut().disk.fail_reads = false;
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        assert!(!working(ui).contains(&SemanticId::UseStored));
+        choose(ui, SemanticId::FormConfirm).unwrap();
+        finish_save(ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(0), [b'x'; 3000]);
+        assert_eq!(host.borrow_mut().bytes(1), b"Mine. Train at nine");
+    });
+}
+
+#[test]
+fn using_the_stored_version_resets_the_caret_also_when_its_details_cannot_be_read() {
+    conflict(|host, ui| {
+        host.borrow_mut().deny_domain_stat = true;
+        let _ = choose(ui, SemanticId::UseStored);
+        host.borrow_mut().deny_domain_stat = false;
+        let view = ui.view();
+        assert_eq!((view.screen, view.caret), (Screen::Editor, 0));
+        assert_eq!(view.contents, Some("Train at ten"));
+        ui.insert("Later: ").unwrap();
+        try_save(ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(0), b"Later: Train at ten");
+    });
+}
+
+#[test]
+fn a_small_screen_still_says_what_use_stored_does() {
+    use nieuw_os_graphics::{Font, Size, Weight};
+    for (width, height, scale) in [(800, 600, Scale::Percent200), (400, 300, Scale::Percent100)] {
+        let Ok(viewport) = Viewport::new(width, height, scale, 1) else {
+            continue;
+        };
+        let l = Layout::for_screen(viewport, Screen::Conflict);
+        let room = l.list_previous.x - l.workspace_panel.x - 24;
+        let font = Font::new(Size::Body, Weight::Semibold, false);
+        assert!(viewport.logical_height() < 360);
+        let width = font.measure(UI.conflict_compact);
+        assert!(width <= room, "{width} of {room}");
+    }
 }

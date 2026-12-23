@@ -3065,7 +3065,12 @@ impl Paint<'_> {
         self.elided(
             panel.x + 16,
             panel.y + if compact { 8 } else { 12 },
-            heading,
+            // Without room for the explanation, what cannot be undone comes first.
+            if compact && view.screen == Screen::Conflict {
+                UI.conflict_compact
+            } else {
+                heading
+            },
             if matches!(view.screen, Screen::History | Screen::Conflict) {
                 l.list_previous.x - panel.x - 24
             } else {

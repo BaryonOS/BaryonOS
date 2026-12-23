@@ -40,6 +40,8 @@ pub struct Workspace {
     pub(crate) history_name: Option<([u8; NAME], usize)>,
     /// The version of another writer that the conflict screen shows.
     pub(crate) stored_revision: Option<u64>,
+    /// The name of the draft there, which can differ from every stored one.
+    pub(crate) draft_name: Option<([u8; NAME], usize)>,
     /// The file changed after the comparison: Restore waits until the person
     /// chooses a version. Not derived from the notice, which others replace.
     pub(crate) choose_again: bool,
@@ -85,6 +87,7 @@ impl Workspace {
             comparison_sides: [Label::new(); 3],
             history_name: None,
             stored_revision: None,
+            draft_name: None,
             choose_again: false,
             deleted: [Deleted::EMPTY; PER_DOMAIN],
             deleted_labels: [Label::new(); PER_DOMAIN],
@@ -156,7 +159,7 @@ impl Workspace {
     }
     /// The current name and the one of the selected version.
     pub fn compared_names(&self) -> (&str, Option<&str>) {
-        compared_names(&self.metadata, &self.history_name)
+        compared_names(&self.metadata, &self.draft_name, &self.history_name)
     }
     pub(crate) fn set_deleted_count(&mut self, count: usize) {
         self.deleted_count = count;
@@ -290,14 +293,18 @@ pub(crate) fn copy_name(name: &[u8], out: &mut [u8; NAME]) -> usize {
 }
 pub(crate) fn compared_names<'a>(
     stat: &'a Option<Stat>,
+    draft: &'a Option<([u8; NAME], usize)>,
     name: &'a Option<([u8; NAME], usize)>,
 ) -> (&'a str, Option<&'a str>) {
     let text = |name: &'a [u8], length: usize| {
         core::str::from_utf8(name.get(..length).unwrap_or_default()).unwrap_or("")
     };
     (
-        stat.as_ref()
-            .map_or("", |stat| text(&stat.name, stat.name_length)),
+        match (draft, stat) {
+            (Some((name, length)), _) => text(name, *length),
+            (None, Some(stat)) => text(&stat.name, stat.name_length),
+            _ => "",
+        },
         name.as_ref().map(|(name, length)| text(name, *length)),
     )
 }
