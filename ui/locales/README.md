@@ -14,7 +14,7 @@ presence does not make a language available in Baryon OS.
 | Dutch | `nl.json`, 470 of 470 messages. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
 | Language choice by the user | English and Dutch, in Settings under Time and language; see `docs/implementation/DESKTOP-SHELL.md` |
 | The other 22 official languages of the European Union | 445 or 446 of 470 messages each, without a rendering check; the comparison of file versions still shows English |
-| Checks so far | Those texts, and 446 Dutch ones, have status `ai-verified`; 100 of the 105 critical texts also went through a back-translation and a comparison. The 24 later Dutch texts are `machine-translated`; the critical ones among them show English. No text has been reviewed by a person |
+| Checks so far | Those texts, and 445 Dutch ones, have status `ai-verified`; 100 of the 105 critical texts also went through a back-translation and a comparison. The 25 other Dutch texts are `machine-translated`; the critical ones among them show English. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a
