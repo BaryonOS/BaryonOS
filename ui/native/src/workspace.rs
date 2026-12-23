@@ -181,10 +181,7 @@ impl Workspace {
         match self.comparison.differences {
             _ if !readable => summary.text(UI.compare_unreadable),
             0 => summary.text(UI.compare_none),
-            n => summary
-                .text(UI.compare_count)
-                .text(" ")
-                .number(n as u64),
+            n => summary.text(UI.compare_count).text(" ").number(n as u64),
         };
         let page = &self.comparison;
         self.comparison_sides = [Label::new(); 3];

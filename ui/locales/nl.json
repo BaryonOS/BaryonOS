@@ -514,7 +514,7 @@
    "status": "ai-verified"
   },
   "fs_damaged_compact": {
-   "text": "Gegevens beschadigd. Niets gewijzigd.",
+   "text": "Data beschadigd. Niets gewijzigd.",
    "source": "d6ffd1db",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "Met Bestand gebruiken wis je je niet-opgeslagen tekst voorgoed.",
+   "text": "'Bestand gebruiken' wist je niet-opgeslagen tekst voorgoed.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "Met Bestand gebruiken wis je je tekst",
+   "text": "'Bestand gebruiken' wist je tekst",
    "source": "235e950e",
    "status": "ai-verified"
   },

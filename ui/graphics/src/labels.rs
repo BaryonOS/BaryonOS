@@ -108,7 +108,7 @@ catalog! {
     fs_access_denied_compact: "No permission. Nothing changed.", "Geen toestemming. Niets gewijzigd.";
     fs_foreign_device_compact: "Disk not empty. Nothing changed.", "Schijf niet leeg. Niets gewijzigd.";
     fs_no_disk_compact: "No disk found.", "Geen schijf gevonden.";
-    fs_damaged_compact: "Data damaged. Nothing changed.", "Gegevens beschadigd. Niets gewijzigd.";
+    fs_damaged_compact: "Data damaged. Nothing changed.", "Data beschadigd. Niets gewijzigd.";
     fs_restart_compact: "Restart to use your files.", "Start opnieuw op voor je bestanden.";
     fs_failed_compact: "Failed. Your text stays open.", "Mislukt. Je tekst blijft open.";
     desktop: "Desktop", "Bureaublad";
@@ -501,8 +501,8 @@ catalog! {
     compare_next: "Next lines", "Volgende regels";
     conflict_choose: "Choose", "Kiezen";
     conflict_title: "Which version stays?", "Welke versie blijft?";
-    conflict_help: "Use stored drops your unsaved text for good.", "Met Bestand gebruiken wis je je niet-opgeslagen tekst voorgoed.";
-    conflict_compact: "Use stored erases your text", "Met Bestand gebruiken wis je je tekst";
+    conflict_help: "Use stored drops your unsaved text for good.", "'Bestand gebruiken' wist je niet-opgeslagen tekst voorgoed.";
+    conflict_compact: "Use stored erases your text", "'Bestand gebruiken' wist je tekst";
     conflict_both: "Keep both", "Beide behouden";
     conflict_mine: "Keep mine", "Mijn tekst houden";
     conflict_stored: "Use stored", "Bestand gebruiken";
