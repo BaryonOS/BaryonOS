@@ -171,6 +171,18 @@ A sign-in for an account that disappeared after the list was read is answered as
 TPM gives no time. Damaged records need the recovery key; their own value waits
 for the reason field of AUTH1 (Builder).
 
+**Attempts (to build).** The TPM counts, not the service, and a power cut during an
+unlock costs an attempt too. To show how many attempts are left and how long a
+lockout lasts, the service needs one fixed operation of `0x94` that returns
+`failedTries`, `maxTries` and the seconds per recovered attempt
+(`TPM_PT_LOCKOUT_COUNTER`, `TPM_PT_MAX_AUTH_FAIL`, `TPM_PT_LOCKOUT_INTERVAL`),
+without the enrolment right, and a place for the number and the seconds in AUTH1.
+It reads them once when the screen opens and once after a refusal. Each use can
+make the kernel send `TPM2_Shutdown` again, which writes the memory of the TPM; the
+kernel limits how often (`docs/contracts/TPM2-CRB.md`, "Orderly stop"). The loader
+pins 32 attempts and 600 seconds for each. A person who mistypes once and then
+switches off or restarts loses two attempts, not one (same section).
+
 Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin.

@@ -539,6 +539,12 @@ fn run() -> ! {
     if support::word(176) == 3 {
         resident()
     }
+    clients()
+}
+/// Serves the two clients of one session. Its frame is large, so `resident`
+/// must not run below it.
+#[inline(never)]
+fn clients() -> ! {
     let epoch = support::word(40);
     let source = NetworkSource::from_handle(handle(48));
     let entropy = EntropySource::from_handle(handle(104));

@@ -964,10 +964,12 @@ fn quarantine_wipes_the_buffer_once_when_no_command_can_run() {
     );
     assert!(matches!(s.borrow().trace.last(), Some(Access::Quarantine)));
 
-    // A command still runs: the TPM can still read and write the buffer.
+    // The clock went back: the device was not checked again, although it reports
+    // that the command is done.
     let (mut t, s) = model();
     ready(&mut t);
     let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+    s.borrow_mut().set(Register::Start, 0);
     let writes = s.borrow().buffer_writes();
     assert_eq!(t.poll(id, 2).unwrap_err().fault, Fault::Clock);
     assert_eq!(s.borrow().buffer_writes(), writes);
