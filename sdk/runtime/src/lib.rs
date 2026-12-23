@@ -43,6 +43,30 @@ pub trait Transport {
         let _ = (endpoint, deadline);
         self.yield_now().map(|()| true)
     }
+    /// `wait_receive` for a request that changes nothing. A caller may end this wait
+    /// early, because no result can be lost.
+    fn wait_read(&mut self, endpoint: ReceiveEndpoint, deadline: u64) -> Result<bool, Error> {
+        self.wait_receive(endpoint, deadline)
+    }
+}
+
+/// 30 s for one answer of a storage service. The kernel ends one command to a disk after
+/// 5 s, and a request may need several.
+pub const STORAGE_REPLY_TICKS: u64 = 3000;
+
+/// One turn of a wait for a storage service. `false`: the time is over. Without a clock
+/// (`deadline` is `None`) the caller counts its turns.
+pub fn wait_storage<T: Transport>(
+    transport: &mut T,
+    endpoint: ReceiveEndpoint,
+    deadline: Option<u64>,
+    changes: bool,
+) -> Result<bool, Error> {
+    match deadline {
+        None => transport.yield_now().map(|()| true),
+        Some(at) if changes => transport.wait_receive(endpoint, at),
+        Some(at) => transport.wait_read(endpoint, at),
+    }
 }
 
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]

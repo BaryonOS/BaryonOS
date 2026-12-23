@@ -2712,3 +2712,84 @@ fn a_right_with_an_unknown_result_is_ended() {
         });
     });
 }
+
+/// A service that never answers, and a clock. Each wait ends after `turns` turns.
+struct Silent {
+    turns: usize,
+    waits: Rc<RefCell<Vec<&'static str>>>,
+}
+impl Silent {
+    fn turn(&mut self, wait: &'static str, deadline: u64) -> Result<bool, RuntimeError> {
+        assert_eq!(deadline, 7 + nieuw_os_sdk_runtime::STORAGE_REPLY_TICKS);
+        self.waits.borrow_mut().push(wait);
+        self.turns -= 1;
+        Ok(self.turns > 0)
+    }
+}
+impl Transport for Silent {
+    fn send(&mut self, _: SendEndpoint, _: &Outgoing) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        Err(RuntimeError::Kernel(capability_core::Error::Again.code()))
+    }
+    fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        panic!("a transport with a clock never counts turns")
+    }
+    fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
+        Ok(Some(7 + ticks))
+    }
+    fn wait_receive(&mut self, _: ReceiveEndpoint, at: u64) -> Result<bool, RuntimeError> {
+        self.turn("change", at)
+    }
+    fn wait_read(&mut self, _: ReceiveEndpoint, at: u64) -> Result<bool, RuntimeError> {
+        self.turn("read", at)
+    }
+}
+
+/// The wait for a silent service ends with its time, not with the number of turns. Only a
+/// request that changes nothing uses the wait that the transport may shorten.
+#[test]
+fn a_silent_service_holds_the_app_for_a_time_and_only_a_read_may_end_early() {
+    let lost = Err(Error::Interrupted {
+        delivery: Delivery::Enqueued,
+        transport: None,
+        cleanup: None,
+    });
+    for (change, name) in [(false, "read"), (true, "change")] {
+        let waits = Rc::new(RefCell::new(Vec::new()));
+        let transport = Silent {
+            turns: 3,
+            waits: Rc::clone(&waits),
+        };
+        let endpoint = |slot: u64| Handle::from_raw(1 << 32 | slot).unwrap();
+        let session = VolumeSession::new(
+            transport,
+            EPOCH,
+            2,
+            0,
+            SendEndpoint::from_handle(endpoint(1)),
+            ReceiveEndpoint::from_handle(endpoint(2)),
+            1000,
+        )
+        .unwrap();
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let buffers = Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        };
+        let mut e = DocumentSession::new(session, EditMode::ReadWrite, buffers).unwrap();
+        let result = if change {
+            e.update_collection(1, 0, b"Work").map(|_| ())
+        } else {
+            e.open(0)
+        };
+        assert_eq!(result, lost);
+        assert_eq!(*waits.borrow(), [name; 3]);
+        assert!(e.is_closed());
+    }
+}

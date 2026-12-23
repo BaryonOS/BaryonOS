@@ -16,7 +16,10 @@ use nieuw_os_document_session::{
 use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
 use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
-use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    native, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint, Received,
+    SendEndpoint, Transport, WaitCondition,
+};
 use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
@@ -36,7 +39,58 @@ unsafe impl Sync for DamageTiles {}
 static MATERIAAL_DAMAGE: DamageTiles =
     DamageTiles(UnsafeCell::new([0; nieuw_os_materiaal_app::DAMAGE_TILES]));
 
-type FilesApp = App<'static, NativeTransport, NativeTransport, NativeReplyWait>;
+type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
+
+/// How long a read may still wait for storage once init asks something. It ends before init
+/// gives up on the answer (`app_exit::CONTROL_TICKS`, 200).
+const INIT_WAITS: u64 = 100;
+
+/// The storage connection of Files. Files answers init only between requests, so a silent
+/// service may not hold it. A change keeps its whole time: its result must become known.
+struct StorageWait {
+    wait: NativeReplyWait,
+    control: ReceiveEndpoint,
+}
+impl StorageWait {
+    fn new(config: &Bootstrap, abi: u64) -> Self {
+        Self {
+            wait: NativeReplyWait::new(abi),
+            control: config.control_receive,
+        }
+    }
+}
+impl Transport for StorageWait {
+    fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+        self.wait.send(endpoint, message)
+    }
+    fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        self.wait.receive(endpoint)
+    }
+    fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        self.wait.yield_now()
+    }
+    fn close(&mut self, handle: Handle) -> Result<(), RuntimeError> {
+        self.wait.close(handle)
+    }
+    fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
+        self.wait.reply_deadline(ticks)
+    }
+    fn wait_receive(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
+        self.wait.wait_receive(from, deadline)
+    }
+    fn wait_read(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
+        let both = [
+            WaitCondition::receive(from),
+            WaitCondition::receive(self.control),
+        ];
+        let ready = native::ipc_wait(&both, deadline)?;
+        if ready != 2 {
+            return Ok(ready != 0);
+        }
+        let soon = native::monotonic_ticks()?.saturating_add(INIT_WAITS);
+        self.wait.wait_receive(from, deadline.min(soon))
+    }
+}
 // The app takes more than half of the user stack, so it is not on it.
 struct AppMemory(UnsafeCell<MaybeUninit<FilesApp>>);
 // SAFETY: Same single-thread, acquire-once rule as `CallerBuffers`.
@@ -134,9 +188,9 @@ fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<Native
     .unwrap_or_else(|_| fail(code))
 }
 #[inline(never)]
-fn open_volume(config: &Bootstrap, code: u64) -> VolumeSession<NativeTransport> {
+fn open_volume(config: &Bootstrap, abi: u64, code: u64) -> VolumeSession<StorageWait> {
     VolumeSession::new(
-        NativeTransport,
+        StorageWait::new(config, abi),
         config.document_epoch,
         config.volume_pid,
         0,
@@ -183,8 +237,8 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
 /// between the first new edit and the next save. The volume service decides.
 #[cfg(feature = "test-save-conflict")]
 #[inline(never)]
-fn save_from_elsewhere(config: &Bootstrap, object: u64) {
-    let volume = open_volume(config, 30);
+fn save_from_elsewhere(config: &Bootstrap, abi: u64, object: u64) {
+    let volume = open_volume(config, abi, 30);
     let (mut draft, mut original, mut staging) = ([0; 64], [0; 64], [0; 64]);
     let mut other = nieuw_os_document_session::volume::DocumentSession::new(
         volume,
@@ -207,8 +261,12 @@ fn save_from_elsewhere(config: &Bootstrap, object: u64) {
 const WINDOW_PROBE: bool = cfg!(not(feature = "test-save-conflict"));
 
 #[inline(never)]
-fn open_controller(config: &Bootstrap, viewport: Viewport) -> Controller<'static, NativeTransport> {
-    let volume = open_volume(config, 9);
+fn open_controller(
+    config: &Bootstrap,
+    abi: u64,
+    viewport: Viewport,
+) -> Controller<'static, StorageWait> {
+    let volume = open_volume(config, abi, 9);
     // SAFETY: This is the sole access to this static. The nonreturning entry
     // splits it once into three disjoint borrowed arrays, retained by the sole
     // document owner. No references to kernel/foreign memory or host allocation.
@@ -264,7 +322,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
         input
     };
     let session_preview = support::word(648) == 1;
-    let controller = open_controller(config, viewport);
+    let controller = open_controller(config, abi, viewport);
     // Bounded static storage; larger surfaces safely retain dense painting.
     // SAFETY: This is the sole access to this static, acquired once in the
     // nonreturning entry and retained by the sole `App`.
@@ -285,7 +343,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     let controller = app.controller_mut();
     if let Some(p) = config.projects {
         controller.attach_projects(byuf_client::Client::new(
-            NativeTransport,
+            StorageWait::new(config, abi),
             p.pid,
             p.send,
             p.receive,
@@ -334,9 +392,7 @@ pub extern "C" fn materiaal_main() -> ! {
         fail(4);
     }
     let app = start(&config, abi);
-    // A list failure is a genuine controller error screen, never an empty list
-    // substituted for unavailable storage. Keep the application alive.
-    let _ = app.controller_mut().refresh();
+    let mut listed = false;
     let window_session = support::word(656) == 1;
     let session_preview = support::word(648) == 1;
     let mut paused = false;
@@ -346,7 +402,7 @@ pub extern "C" fn materiaal_main() -> ! {
         tick();
         #[cfg(feature = "test-save-conflict")]
         if !saved_elsewhere && app.evidence().saved_revision == 1 && app.observation().dirty {
-            save_from_elsewhere(&config, app.observation().object);
+            save_from_elsewhere(&config, abi, app.observation().object);
             saved_elsewhere = true;
         }
         if !paused {
@@ -355,6 +411,14 @@ pub extern "C" fn materiaal_main() -> ! {
             } else {
                 app.step()
             };
+        }
+        if !listed && app.evidence().ready {
+            // The window is on the screen before storage is asked for anything. A list
+            // failure is a genuine controller error screen, never an empty list
+            // substituted for unavailable storage. Keep the application alive.
+            listed = true;
+            let _ = app.controller_mut().refresh();
+            continue;
         }
         publish(
             app.evidence(),

@@ -238,7 +238,8 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     /// Only a completed, successful turn ending in PEEK Empty may park.
     /// Unsaved document contents alone are not pending work. The current
     /// render must be fully acknowledged; saving/uncertain/recovery states
-    /// and closed or outstanding transports must keep the adapter runnable.
+    /// and a closed or outstanding input or surface must keep the adapter runnable.
+    /// A closed document connection has nothing left to wait for.
     pub fn can_idle(&self) -> bool {
         let view = self.controller.view();
         let document = self.controller.document();
@@ -249,7 +250,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             && !self.input.is_closed()
             && self.input.outstanding().is_none()
             && !self.surface.is_closed()
-            && !document.is_closed()
             && !document.is_saving()
             && !document.is_uncertain()
             && !document.is_conflicted()
