@@ -1208,9 +1208,9 @@ fn a_save_conflict_shows_both_texts_and_nothing_happens_until_a_choice() {
         ] {
             assert!(shown.contains(&(label.into(), value.into())), "{shown:?}");
         }
-        // The new name of the stored version is part of what is compared.
+        // The draft kept its name, so every choice for this file gives "Trip 2".
         assert!(
-            shown.iter().any(|(_, value)| value == "Trip 2"),
+            !shown.iter().any(|(_, value)| value.starts_with("Trip")),
             "{shown:?}"
         );
         let works = working(ui);
@@ -1368,21 +1368,75 @@ fn the_second_click_of_a_double_click_on_save_decides_nothing() {
             send(ui, &mut seq, mouse(x, y, 0, 0));
             assert!(try_save(ui).is_err());
             let before = mutations(&host.borrow());
-            for near in [0, 3] {
-                send(ui, &mut seq, mouse(x + near, y, 1, 1));
-                send(ui, &mut seq, mouse(x + near, y, 0, 1));
-            }
+            send(ui, &mut seq, mouse(x + 3, y, 1, 1));
+            send(ui, &mut seq, mouse(x + 3, y, 0, 1));
             assert_eq!(ui.view().screen, Screen::Conflict);
             assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
             assert_eq!(mutations(&host.borrow()), before);
         }
-        // After the pointer went elsewhere, the same place works.
+        // The next click at the same place works.
         let b = Layout::for_screen(ui.view().viewport, Screen::Conflict).history_slot(2);
         let (x, y) = (b.x + b.width / 2, b.y + b.height / 2);
-        send(ui, &mut seq, mouse(x + 20, y, 0, 0));
         send(ui, &mut seq, mouse(x, y, 1, 1));
         send(ui, &mut seq, mouse(x, y, 0, 1));
         assert_eq!(ui.view().contents, Some("Train at ten"));
+    });
+}
+
+#[test]
+fn the_names_of_both_sides_fit_before_the_text_in_a_narrow_window() {
+    use nieuw_os_graphics::text::{Font, Size, Weight};
+    for scale in [1, 2] {
+        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+        for name in [
+            UI.conflict_yours,
+            UI.conflict_theirs,
+            UI.compare_current,
+            UI.compare_proposed,
+        ] {
+            // The text starts 76 px after the name.
+            assert!(font.measure(name) <= 74 * scale, "{name}");
+        }
+    }
+}
+
+#[test]
+fn keeping_mine_follows_a_name_that_only_the_other_writer_changed() {
+    conflict(|host, ui| {
+        choose(ui, SemanticId::KeepMine).unwrap();
+        finish_save(ui).unwrap();
+        assert_eq!(ui.view().title, b"Trip 2");
+        assert_eq!(host.borrow_mut().bytes(0), b"Mine. Train at nine");
+    });
+}
+
+#[test]
+fn stored_project_bytes_cannot_replace_the_draft() {
+    conflict(|host, ui| {
+        key(ui, &mut 0, PhysicalKey::Escape);
+        host.borrow_mut().seed_named(0, b"Trip", b"BYUF\r\n\x1a\n");
+        assert!(choose(ui, SemanticId::Save).is_err());
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        assert_eq!(ui.view().proposed, None);
+        assert!(choose(ui, SemanticId::UseStored).is_err());
+        choose(ui, SemanticId::FormConfirm).unwrap();
+        finish_save(ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(1), b"Mine. Train at nine");
+    });
+}
+
+#[test]
+fn every_choice_says_what_it_does() {
+    conflict(|_, ui| {
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        for effect in [
+            UI.conflict_mine_help,
+            UI.conflict_help,
+            UI.conflict_both_help,
+        ] {
+            assert!(nodes[..count].iter().any(|n| n.value == Some(effect)));
+        }
     });
 }
 

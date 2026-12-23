@@ -2047,10 +2047,11 @@ impl<'a> Frame<'a> {
                         );
                     }
                     if self.view.screen == Screen::Conflict {
-                        for (id, label, slot, focus, enabled) in [
+                        for (id, label, effect, slot, focus, enabled) in [
                             (
                                 SemanticId::KeepMine,
                                 UI.conflict_mine,
+                                UI.conflict_mine_help,
                                 1,
                                 Focus::KeepMine,
                                 self.view.can_keep_mine(),
@@ -2058,12 +2059,18 @@ impl<'a> Frame<'a> {
                             (
                                 SemanticId::UseStored,
                                 UI.conflict_stored,
+                                UI.conflict_help,
                                 2,
                                 Focus::UseStored,
                                 self.view.can_use_stored(),
                             ),
                         ] {
-                            out.button(&(id, label, focus), l.history_slot(slot), enabled);
+                            out.push(
+                                &(id, Role::Button, label, Some(focus)),
+                                Some(effect),
+                                l.history_slot(slot),
+                                enabled,
+                            );
                         }
                     } else if let Some(stat) = workspace.metadata() {
                         for i in 1..=stat.history_count.min(volume_core::HISTORY) {
@@ -2280,12 +2287,14 @@ impl<'a> Frame<'a> {
                     );
                 }
                 if self.view.screen == Screen::Conflict {
-                    out.button(
+                    out.push(
                         &(
                             SemanticId::FormConfirm,
+                            Role::Button,
                             UI.conflict_both,
-                            Focus::FormConfirm,
+                            Some(Focus::FormConfirm),
                         ),
+                        Some(UI.conflict_both_help),
                         l.form_confirm,
                         true,
                     );
@@ -3074,7 +3083,7 @@ impl Paint<'_> {
             panel.x + 16,
             panel.y + if compact { 8 } else { 12 },
             // Without room for the explanation, what cannot be undone comes first.
-            if compact && view.screen == Screen::Conflict {
+            if compact && view.can_use_stored() {
                 UI.conflict_compact
             } else {
                 heading

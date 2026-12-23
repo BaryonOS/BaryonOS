@@ -960,6 +960,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Some(&stat.name[..stat.name_length])
     }
 
+    /// Whether the draft has a name of its own: a new one, or one that changed.
+    pub fn renamed(&self) -> bool {
+        self.loaded.is_some_and(|l| {
+            l.created || l.name[..l.name_length] != l.original_name[..l.original_name_length]
+        })
+    }
+
     /// The decision for the draft: it becomes a change of exactly the version
     /// that `view_stored` read, so the next save puts it on top and that
     /// version stays in the history. A name that the draft did not change
@@ -967,9 +974,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn keep_draft(&mut self) -> Result<(), Error> {
         self.editable()?;
         let stat = self.stored.take().ok_or(Error::InvalidRequest)?;
+        let renamed = self.renamed();
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
-        if loaded.name[..loaded.name_length] == loaded.original_name[..loaded.original_name_length]
-        {
+        if !renamed {
             loaded.name = stat.name;
             loaded.name_length = stat.name_length;
         }

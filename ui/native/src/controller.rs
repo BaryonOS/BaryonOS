@@ -2137,9 +2137,22 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.draft_name = self.document.draft().map(|draft| own(draft.name));
         self.workspace.stored_revision = None;
         match self.document.view_stored() {
+            // Project bytes would not open, so they cannot replace the draft.
+            Ok(_)
+                if self
+                    .document
+                    .viewed_history()
+                    .is_some_and(|text| is_project(text.as_bytes())) =>
+            {
+                self.document.forget_history();
+            }
             Ok(revision) => {
                 self.workspace.stored_revision = Some(revision);
                 self.workspace.history_name = self.document.stored_name().map(own);
+                if !self.document.renamed() {
+                    // Keeping the draft keeps the stored name.
+                    self.workspace.draft_name = self.workspace.history_name;
+                }
             }
             // Gone, damaged, not text or too large to show: the draft can still
             // become a new file.
@@ -3539,7 +3552,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 if input.changed.left() && input.buttons.left() {
                     self.pending_accent = None;
-                    self.pressed = if self.question_at.is_some() {
+                    // One press only: a place that stays dead looks broken.
+                    self.pressed = if self.question_at.take().is_some() {
                         None
                     } else {
                         self.hit(x, y)

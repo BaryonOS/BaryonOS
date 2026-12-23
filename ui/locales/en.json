@@ -675,8 +675,16 @@
    "text": "Keep both",
    "critical": true
   },
+  "conflict_both_help": {
+   "text": "Your text becomes a new file.",
+   "critical": true
+  },
   "conflict_mine": {
    "text": "Keep mine",
+   "critical": true
+  },
+  "conflict_mine_help": {
+   "text": "The stored version moves to the history.",
    "critical": true
   },
   "conflict_stored": {
@@ -684,7 +692,7 @@
    "critical": true
   },
   "conflict_yours": {
-   "text": "Yours, not saved",
+   "text": "Yours",
    "critical": true
   },
   "conflict_theirs": {

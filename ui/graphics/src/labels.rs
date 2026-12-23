@@ -488,12 +488,14 @@ catalog! {
     conflict_both: "Keep both", "Keep both";
     conflict_mine: "Keep mine", "Keep mine";
     conflict_stored: "Use stored", "Use stored";
-    conflict_yours: "Yours, not saved", "Yours, not saved";
+    conflict_yours: "Yours", "Yours";
     conflict_theirs: "Stored", "Stored";
     conflict_only_yours: "Only in yours", "Only in yours";
     conflict_only_stored: "Only in stored", "Only in stored";
     conflict_gone: "The stored file is gone or cannot be shown. You can keep your text as a new file.", "The stored file is gone or cannot be shown. You can keep your text as a new file.";
     conflict_copy: " (copy)", " (kopie)";
+    conflict_both_help: "Your text becomes a new file.", "Your text becomes a new file.";
+    conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
 }
 
 #[cfg(feature = "locale-nl")]

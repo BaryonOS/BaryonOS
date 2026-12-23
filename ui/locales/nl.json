@@ -999,7 +999,7 @@
    "status": "machine-translated"
   },
   "conflict_compact": {
-   "text": "Opgeslagen wist je tekst",
+   "text": "Opgeslagen kiezen wist je tekst",
    "source": "235e950e",
    "status": "machine-translated"
   },
@@ -1008,9 +1008,19 @@
    "source": "93672212",
    "status": "machine-translated"
   },
+  "conflict_both_help": {
+   "text": "Je tekst wordt een nieuw bestand.",
+   "source": "67a7e77f",
+   "status": "machine-translated"
+  },
   "conflict_mine": {
-   "text": "Mijne behouden",
+   "text": "Mijn tekst houden",
    "source": "0335c833",
+   "status": "machine-translated"
+  },
+  "conflict_mine_help": {
+   "text": "De opgeslagen versie gaat naar de geschiedenis.",
+   "source": "f2ae6a98",
    "status": "machine-translated"
   },
   "conflict_stored": {
@@ -1019,8 +1029,8 @@
    "status": "machine-translated"
   },
   "conflict_yours": {
-   "text": "Van jou, niet opgeslagen",
-   "source": "a377f1a9",
+   "text": "Van jou",
+   "source": "54b26f7d",
    "status": "machine-translated"
   },
   "conflict_theirs": {
