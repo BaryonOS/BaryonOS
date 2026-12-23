@@ -82,11 +82,11 @@ DEEPEN_STEPS = (64, 256, 1024, 4096)
 GIT_TIMEOUT = 120
 
 TOP_KEYS = {"schema_version", "revision", "policy", "input_sets", "crate_escape", "workflow"}
-POLICY_KEYS = {"mode", "always_full", "inert", "core_only", "events", "budgets"}
+POLICY_KEYS = {"mode", "always_full", "inert", "core_only", "unrelated", "events", "budgets"}
 BUDGET_KEYS = ("pull_request_wait_minutes", "merge_group_wait_minutes")
 MAX_WAIT_MINUTES = 80  # below the 90-minute merge-hold job timeout
 WORKFLOW_KEYS = {"path", "owner", "granularity", "events", "obligation", "trigger", "job"}
-TRIGGER_KEYS = {"types", "branches", "paths", "paths_ignore"}
+TRIGGER_KEYS = {"types", "branches", "paths", "paths_ignore", "unrelated"}
 JOB_KEYS = {"id", "name", "class", "activation", "condition", "needs", "timeout_minutes",
             "max_parallel", "cargo", "input_sets", "inputs", "evidence", "ruleset_required", "variant"}
 VARIANT_KEYS = {"id", "check_name", "matrix", "dynamic", "cargo", "input_sets", "inputs", "evidence"}
@@ -138,11 +138,18 @@ def trigger_globs(value, policy):
     return value
 
 
+def unrelated_globs(spec, policy):
+    """Paths of parts this workflow does not build: its pull_request filter skips them too, and the
+    merge queue does not (ADR-CI-PR-SELECTION-20261223)."""
+    sets = policy.get("unrelated", {})
+    return [pattern for name in spec.get("unrelated", []) for pattern in sets.get(name, [])]
+
+
 def nonnative_overlaps(policy):
     """core_only and always_full patterns of which one names a path the other matches.
 
     Matching each pattern as a literal path catches containment either way; a partial
-    overlap such as `plugins/**` with `**/Cargo.lock` is left to the tracked-path test."""
+    overlap, a directory with `**/Cargo.lock`, is left to the tracked-path test."""
     full, core = policy.get("always_full", []), policy.get("core_only", [])
     if not (_list_of_str(full) and _list_of_str(core)):
         return []
@@ -159,7 +166,8 @@ def first_match(patterns, path):
 
 def pull_request_filter_blocked(catalogue, changed, policy):
     """The workflows whose own pull_request path filter certainly keeps them from starting for
-    this diff (merge_group select plans, ADR-CI-MERGE-GROUP-SELECT-20261126).
+    this diff (merge_group select plans, ADR-CI-MERGE-GROUP-SELECT-20261126). Its `unrelated` sets
+    do not count here: the queue still runs what only a pull request may skip.
 
     Any doubt leaves a workflow out, so merge-hold still awaits and judges it: no pull_request
     trigger, no path filter, a negated pattern, or no or too many changed paths.
@@ -537,6 +545,14 @@ def validate(catalogue):
         add(f"policy.mode must be one of {', '.join(POLICY_MODES)}")
     for key in ("always_full", "inert", "core_only"):
         globs(f"policy.{key}", policy.get(key), required=True)
+    unrelated = policy.get("unrelated", {})
+    if not isinstance(unrelated, dict):
+        add("policy.unrelated must be a table")
+        unrelated = {}
+    for name in sorted(unrelated):
+        globs(f"policy.unrelated.{name}", unrelated[name], required=True)
+        for overlap in nonnative_overlaps({**policy, "core_only": unrelated[name]}):
+            add(f"policy.unrelated.{name} overlaps always_full: {overlap}")
     if isinstance(policy.get("always_full"), list):
         for pattern in REQUIRED_ALWAYS_FULL:
             if pattern not in policy["always_full"]:
@@ -664,6 +680,14 @@ def validate(catalogue):
                         or ("branches" in push and "main" not in (push["branches"] or [])):
                     add(f"{where}: trigger.{event}: {NONNATIVE} only on pull_request, with a push "
                         f"trigger on main filtered by {METADATA}")
+            if "unrelated" in spec:
+                known = policy.get("unrelated") if isinstance(policy.get("unrelated"), dict) else {}
+                if event != "pull_request" or "merge_group" not in wf_events \
+                        or spec.get("paths_ignore") not in (METADATA, NONNATIVE):
+                    add(f"{where}: trigger.{event}: unrelated only on pull_request with {METADATA} or "
+                        f"{NONNATIVE}, in a workflow that also runs on merge_group")
+                if not _list_of_str(spec["unrelated"]) or set(spec["unrelated"]) - set(known):
+                    add(f"{where}: trigger.{event}.unrelated must list sets of policy.unrelated")
             if "paths" in spec and "paths_ignore" in spec:
                 add(f"{where}: trigger.{event} has both paths and paths_ignore")
         jobs = workflow.get("job")
@@ -1339,6 +1363,9 @@ class Planner:
                 # A fallback before classification leaves no hits: then every changed
                 # non-metadata path counts as a possibly hidden input, so the row fails closed.
                 hidden = hits if self.classified else [(None, path) for path in changed]
+                if self.classified:  # a part the workflow does not build is no hidden input
+                    skip = unrelated_globs(execution["workflow"].get("trigger", {}).get(self.event, {}), policy)
+                    hidden = [hit for hit in hidden if not first_match(skip, hit[1])]
                 row["filter_hidden_inputs"] = sorted(
                     {path for _, path in hidden if not first_match(policy.get("inert", []), path)}
                 ) if row["blocked_by_filter"] is True else []
@@ -1395,7 +1422,7 @@ class Planner:
             return None  # unknown: GitHub's filter result is not defined for this diff
         if "paths" in spec:
             return not any(first_match(spec["paths"], path) for path in changed)
-        ignore = trigger_globs(spec["paths_ignore"], policy)
+        ignore = trigger_globs(spec["paths_ignore"], policy) + unrelated_globs(spec, policy)
         return all(first_match(ignore, path) for path in changed)
 
 
@@ -1562,7 +1589,8 @@ def workflow_problems(workflows, catalogue):
                       "paths": spec.get("paths"), "paths_ignore": spec.get("paths-ignore")}
             recorded = dict(entry.get("trigger", {}).get(event, {}))
             if recorded.get("paths_ignore") in (METADATA, NONNATIVE):
-                recorded["paths_ignore"] = trigger_globs(recorded["paths_ignore"], policy)
+                recorded["paths_ignore"] = trigger_globs(recorded["paths_ignore"], policy) \
+                    + unrelated_globs(recorded, policy)
             for key in ("types", "branches", "paths", "paths_ignore"):
                 if _norm(actual[key]) != _norm(recorded.get(key)):
                     add(f"trigger-mismatch: {path}: {event}.{key}: catalogue={recorded.get(key)!r} "
@@ -2012,6 +2040,11 @@ def build_parser():
     jobs.add_argument("--mode", default="", help="select-ci's mode output; only 'select' may narrow")
     jobs.add_argument("--base-ref", default="", help="target branch the plan must describe")
     jobs.add_argument("--repo", default=".")
+    built = sub.add_parser("built", help="fail when this job compiled a part its workflow may skip")
+    built.add_argument("--catalogue", default=CATALOGUE_PATH)
+    built.add_argument("--workflow-ref", required=True, help="github.workflow_ref of the calling run")
+    built.add_argument("--require", action="store_true", help="also fail when no dependency file exists")
+    built.add_argument("roots", nargs="+", help="directories that hold cargo output")
     report = sub.add_parser("coverage", help="report catalogue drift as JSON (exit 0 unless --strict)")
     report.add_argument("--repo", default=".")
     report.add_argument("--catalogue", default=CATALOGUE_PATH)
@@ -2053,6 +2086,15 @@ def main(argv=None):
         for key, value in outputs.items():
             print(f"{key}={value}")
         return 0
+    if args.command == "built":
+        workflow = args.workflow_ref.partition("@")[0].split("/", 2)[-1]
+        with open(args.catalogue, "rb") as handle:
+            found, count = skipped_part_files(tomllib.load(handle), workflow, args.roots)
+        for path in found[:MAX_DETAIL]:
+            print(f"ci-impact: {workflow} compiled {path}, which its pull request filter skips: remove it "
+                  "from policy.unrelated or from this workflow", file=sys.stderr)
+        print(f"ci-impact: skipped parts: {len(found)} compiled; dependency files: {count}")
+        return 1 if found or (args.require and count == 0) else 0
     if args.command == "coverage":
         try:
             report = coverage(args.repo, args.catalogue)
@@ -2151,6 +2193,60 @@ def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref
         if variants:
             outputs[f"matrix-{job_id}"] = canonical({"include": [v["matrix"] for v in variants]})
     return outputs
+
+
+def crate_names(manifest):
+    """The names under which cargo writes the output of one manifest."""
+    with open(manifest, "rb") as handle:
+        data = tomllib.load(handle)
+    names = [data.get("package", {}).get("name"), data.get("lib", {}).get("name")]
+    return {name.replace("-", "_") for name in names + [item.get("name") for item in data.get("bin", [])] if name}
+
+
+def skipped_part_files(catalogue, workflow, roots, repo="."):
+    """(what this job compiled of the parts its pull_request filter skips, number of dependency files).
+
+    Cargo writes one `.d` file per target with every source file it read, so this follows each crate,
+    include and build profile as they are now (ADR-CI-PR-SELECTION-20261223). Test builds name
+    files relative to an unknown workspace: such a file is a skipped one when every tracked file with
+    that ending is, and the crate name in the file name covers endings as common as `src/lib.rs`."""
+    entry = next(entry for entry in catalogue["workflow"] if entry["path"] == workflow)
+    skipped = unrelated_globs(entry.get("trigger", {}).get("pull_request", {}), catalogue["policy"])
+    if not skipped:
+        return [], None
+    repo, inside, outside = os.path.realpath(repo), set(), set()
+    code, listed = git(repo, "ls-files", "-z")
+    if code:
+        raise OSError("git ls-files failed")
+    tracked = {}
+    for path in listed.decode("utf-8", "surrogateescape").split("\0"):
+        tracked.setdefault(os.path.basename(path), []).append(path)
+    for manifest in tracked.get("Cargo.toml", []):
+        part = first_match(skipped, manifest.removesuffix("Cargo.toml") + "src/lib.rs")
+        (inside if part else outside).update(crate_names(os.path.join(repo, manifest)))
+
+    @functools.lru_cache(None)
+    def skipped_file(path):
+        if os.path.isabs(path):
+            path = os.path.relpath(path, repo)
+            return path if first_match(skipped, path) else None
+        ending = "/" + re.sub(r"^(\.\./)+", "", path)
+        same = [name for name in tracked.get(os.path.basename(path), []) if ("/" + name).endswith(ending)]
+        return same[0] if same and all(first_match(skipped, name) for name in same) else None
+
+    found, count = {None}, 0
+    for directory, _, names in (step for root in roots for step in os.walk(root)):
+        for name in names:
+            if not name.endswith(".d"):
+                continue
+            count += 1
+            crate = re.sub(r"-[0-9a-f]{16}$", "", name[:-2]).replace("-", "_")
+            found.update({crate, crate.removeprefix("lib")} & (inside - outside))
+            with open(os.path.join(directory, name), encoding="utf-8", errors="surrogateescape") as handle:
+                words = handle.read().replace("\\ ", "\0").split()
+            for word in words:
+                found.add(skipped_file(os.path.normpath(word.rstrip(":").replace("\0", " "))))
+    return sorted(found - {None}), count
 
 
 def discard_stale_plan(out, plan):
