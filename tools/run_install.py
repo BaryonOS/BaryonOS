@@ -88,7 +88,9 @@ class Disks:
 
 
 class Writes(desktop.net.RelinkFault):
-    """Read the write counters of QEMU at every poll; a write to a guarded disk ends the run."""
+    """Read the write counters of QEMU at every poll; a write to a guarded disk ends the run.
+
+    Not seen: a write after the last poll that is undone before the machine stops."""
 
     def __init__(self, *args, guarded, **options):
         super().__init__(*args, **options)

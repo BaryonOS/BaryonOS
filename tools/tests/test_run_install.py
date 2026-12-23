@@ -46,12 +46,14 @@ class DiskTests(unittest.TestCase):
         for name in ri.FIXTURES:
             with self.subTest(name), tempfile.TemporaryDirectory(dir=self.directory) as inner:
                 outer, self.directory = self.directory, Path(inner)
-                disks = self.run_disks()
-                disks.monitor(b"", None)
-                self.write(name)
-                with self.assertRaisesRegex(ValueError, f"without permission: {name}$"):
-                    disks.check(self.directory)
-                self.directory = outer
+                try:
+                    disks = self.run_disks()
+                    disks.monitor(b"", None)
+                    self.write(name)
+                    with self.assertRaisesRegex(ValueError, f"without permission: {name}$"):
+                        disks.check(self.directory)
+                finally:
+                    self.directory = outer
 
     def test_a_counted_write_fails_with_unchanged_bytes(self):
         disks = self.run_disks(twin=1)
