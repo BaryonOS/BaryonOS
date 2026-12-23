@@ -1,6 +1,7 @@
 //! Local calculator state. Only authenticated INP1 events reach this model in
 //! the native adapter. No input envelope, PID or grant can be forged here.
-use crate::decimal::{self, Evaluation, MAX_INPUT};
+use crate::decimal::{self, MAX_INPUT};
+use crate::exact::{self, Answer};
 use crate::render::{Layout, Rect, Viewport};
 use nieuw_os_graphics::text::labels::UI;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
@@ -101,7 +102,7 @@ pub struct Model {
     length: usize,
     caret: usize,
     anchor: usize,
-    answer: Option<Evaluation>,
+    answer: Option<Answer>,
     result_bytes: [u8; 32],
     result_length: usize,
     result_selected: bool,
@@ -130,7 +131,7 @@ struct PaintState {
     length: usize,
     caret: usize,
     anchor: usize,
-    answer: Option<Evaluation>,
+    answer: Option<Answer>,
     result_selected: bool,
     current: bool,
     notice: Notice,
@@ -154,7 +155,7 @@ struct RecallDraft {
 }
 #[derive(Clone, Debug)]
 struct Recent {
-    entries: [Option<(Formula, Evaluation)>; RECENT_CAPACITY],
+    entries: [Option<(Formula, Answer)>; RECENT_CAPACITY],
     length: usize,
     browsing: Option<usize>,
     draft: Option<RecallDraft>,
@@ -172,7 +173,7 @@ impl Recent {
         self.browsing = None;
         self.draft = None;
     }
-    fn record(&mut self, formula: Formula, answer: Evaluation) {
+    fn record(&mut self, formula: Formula, answer: Answer) {
         self.leave();
         let entry = Some((formula, answer));
         if self.length != 0 && self.entries[self.length - 1] == entry {
@@ -447,7 +448,7 @@ impl Model {
         self.selecting = false;
         self.edited(before);
     }
-    pub const fn answer(&self) -> Option<Evaluation> {
+    pub const fn answer(&self) -> Option<Answer> {
         self.answer
     }
     pub const fn current(&self) -> bool {
@@ -521,7 +522,7 @@ impl Model {
     pub const fn recent_count(&self) -> usize {
         self.recent.length
     }
-    pub(crate) fn calculation(&self, row: usize) -> Option<(&str, Evaluation)> {
+    pub(crate) fn calculation(&self, row: usize) -> Option<(&str, Answer)> {
         let (formula, answer) = self.recent.entries[..self.recent_count()]
             .iter()
             .rev()
@@ -876,7 +877,7 @@ impl Model {
             }
             Command::Evaluate => {
                 self.leave_recall();
-                match decimal::evaluate(self.expression()) {
+                match exact::evaluate(self.expression()) {
                     Ok(answer) => {
                         let formatted = answer.value.format();
                         self.result_bytes.fill(0);
