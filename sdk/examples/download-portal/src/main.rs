@@ -141,6 +141,9 @@ pub extern "C" fn portal_main() -> ! {
         POLLS,
     )
     .unwrap_or_else(|_| fail(7));
+    if support::word(656) == 1 {
+        input = input.with_window_theme();
+    }
     let mut app = App::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
     let (mut frame, mut next_tile) = (0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks, mut presented) = (0, 0, 0, 0, 0, 0);
