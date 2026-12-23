@@ -313,11 +313,16 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
     return result
 
 
-def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, report: dict) -> None:
-    drives, _, _, target = CASES[case]
+def prepare(directory: Path, roms: tuple[Path, Path]) -> None:
+    """The firmware files that every start uses."""
     for source, name in zip((firmware()[0], *roms, rpb.OUT / "desktop-release/OVMF_VARS.fd"),
                             ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom", "OVMF_VARS.fd")):
         shutil.copyfile(source, directory / name)
+
+
+def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, report: dict) -> None:
+    drives, _, _, target = CASES[case]
+    prepare(directory, roms)
     data = {name: make(directory / f"{name}.img") for name, _, _, make in drives}
     before = (directory / f"{target}.img").read_bytes() if target else b""
     state = None
