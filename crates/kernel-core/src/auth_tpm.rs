@@ -285,7 +285,7 @@ mod tests {
             let lengths = match args[0] {
                 PCRS => Some((0, 64)),
                 SEAL => Some((96, 370)),
-                UNSEAL => Some((865, 32)),
+                UNSEAL => Some((866, 32)),
                 _ => None,
             }
             .map(|(request, reply)| Lengths { request, reply });
@@ -300,7 +300,7 @@ mod tests {
             })
         }
         fn submit(&mut self, now: u64) -> i64 {
-            self.call(AUTH, [UNSEAL, 4096, 865, 0, 0, 0], now)
+            self.call(AUTH, [UNSEAL, 4096, 866, 0, 0, 0], now)
         }
         fn collect(&mut self, caller: Caller, now: u64) -> i64 {
             self.call(caller, [UNSEAL, 4096, 32, 0, 1, 0], now)
@@ -356,7 +356,7 @@ mod tests {
         for caller in others {
             let mut m = Machine::new(true);
             // One answer for a good call and for nonsense.
-            for args in [[UNSEAL, 4096, 865, 0, 0, 0], [99, 0, 1, 2, 3, 4]] {
+            for args in [[UNSEAL, 4096, 866, 0, 0, 0], [99, 0, 1, 2, 3, 4]] {
                 assert_eq!(m.call(caller, args, 0), Denied::Access as i64);
             }
             assert!(!m.tpm.queued() && m.copies.is_empty());
@@ -375,13 +375,13 @@ mod tests {
             ([0, 4096, 0, 0, 0, 0], Denied::Invalid),
             ([10, 4096, 0, 0, 0, 0], Denied::Invalid),
             ([u64::MAX, 4096, 0, 0, 0, 0], Denied::Invalid),
-            ([UNSEAL, 4096, 865, 1, 0, 0], Denied::Invalid),
-            ([UNSEAL, 4096, 865, 0, 2, 0], Denied::Invalid),
-            ([UNSEAL, 4096, 865, 0, 0, 1], Denied::Invalid),
-            ([UNSEAL, 4096, 864, 0, 0, 0], Denied::Length),
-            ([UNSEAL, 4096, 866, 0, 0, 0], Denied::Length),
-            ([UNSEAL, 4096, (1 << 32) + 865, 0, 0, 0], Denied::Length),
-            ([UNSEAL, 4096, 865, 0, 1, 0], Denied::Length),
+            ([UNSEAL, 4096, 866, 1, 0, 0], Denied::Invalid),
+            ([UNSEAL, 4096, 866, 0, 2, 0], Denied::Invalid),
+            ([UNSEAL, 4096, 866, 0, 0, 1], Denied::Invalid),
+            ([UNSEAL, 4096, 865, 0, 0, 0], Denied::Length),
+            ([UNSEAL, 4096, 867, 0, 0, 0], Denied::Length),
+            ([UNSEAL, 4096, (1 << 32) + 866, 0, 0, 0], Denied::Length),
+            ([UNSEAL, 4096, 866, 0, 1, 0], Denied::Length),
             ([PCRS, 4096, 1, 0, 0, 0], Denied::Length),
         ] {
             assert_eq!(m.call(AUTH, args, 0), denied as i64, "{args:?}");
@@ -439,7 +439,7 @@ mod tests {
             assert!(m.tpm.stop() && m.tpm.needs_data());
             m.signal.launched(SLOT, NEXT.pid);
             assert_eq!(m.collect(NEXT, 1), Denied::Nothing as i64);
-            let submit = [UNSEAL, 4096, 865, 0, 0, 0];
+            let submit = [UNSEAL, 4096, 866, 0, 0, 0];
             assert_eq!(m.call(NEXT, submit, 1), Denied::Busy as i64);
             m.tpm.finish(Outcome::Reply);
             assert!(!m.tpm.needs_data());

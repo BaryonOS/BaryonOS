@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "6dbbc37b977f9059783ea0cf7d0c86ee763f72a6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/disk-layouts-ci",
+  "task": "Start the signed desktop from one partitioned disk in CI (#1623)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Six disk layouts of the installed system join an existing CI job; the layouts with a refused disk wait for #1734."
+}

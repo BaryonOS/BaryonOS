@@ -678,6 +678,13 @@ class WorkflowContractTests(unittest.TestCase):
             for job_id, job in workflow["jobs"].items():
                 yield path, job_id, job
 
+    def test_only_main_keeps_the_python_download(self):
+        restore = self.actions[".github/actions/setup-python/action.yml"]["runs"]["steps"][0]
+        steps = self.workflows[".github/workflows/emulators.yml"]["jobs"]["build"]["steps"]
+        save = next(step for step in steps if step["name"] == "Keep the Python download")
+        self.assertIn("actions/cache/restore@", restore["uses"])
+        self.assertEqual(save["with"], restore["with"])
+
     def test_python_cold_cache_rejects_bad_download_before_extraction(self):
         steps = self.actions[".github/actions/setup-python/action.yml"]["runs"]["steps"]
         setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-python@"))
@@ -701,6 +708,19 @@ tar() { echo extracted; exit 99; }
             self.assertIn("fetch", cold.stdout)
             self.assertNotIn("extracted", cold.stdout)
             self.assertFalse(cache.exists())
+            # A cached copy with another hash is replaced by a download, never extracted.
+            stored = Path(root) / "python-download/python.tar.gz"
+            stored.write_text("changed")
+            bad = run()
+            self.assertEqual(bad.returncode, 1, bad.stderr)
+            self.assertIn("fetch", bad.stdout)
+            self.assertNotIn("extracted", bad.stdout)
+            stored.write_text("good")
+            pinned = re.search(r"[0-9a-f]{64}", script).group()
+            good = subprocess.run(["bash", "-eo", "pipefail", "-c", script.replace(pinned, hashlib.sha256(b"good").hexdigest())],
+                                  env=env, text=True, capture_output=True)
+            self.assertNotIn("fetch", good.stdout)
+            self.assertIn("extracted", good.stdout)
             (cache / "x64").mkdir(parents=True)
             partial = run()
             self.assertNotEqual(partial.returncode, 0)
@@ -1832,7 +1852,8 @@ python3() {
         self.assertEqual(set(workflow["on"]), {"workflow_dispatch", "schedule", "push"})
         self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
         self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
-        save, = [step for step in job["steps"] if step.get("uses", "").startswith("actions/cache@")]
+        save, = [step for step in job["steps"] if step.get("id") == "cache"]
+        self.assertTrue(save["uses"].startswith("actions/cache@"))
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
         self.assertEqual(action["inputs"]["emulators"]["default"], "")
         restore, = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
