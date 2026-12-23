@@ -22,6 +22,7 @@ pub mod recovery;
 pub mod retirement;
 pub mod scene;
 pub mod surface;
+pub mod unlock;
 // One interaction contract shared with the existing native preview. This is
 // not an authentication provider and confers no kernel authority.
 #[path = "../../../../ui/native/src/session.rs"]
