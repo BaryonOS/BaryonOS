@@ -3146,6 +3146,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         Command::None
     }
+    /// The desktop took a key together with Super: its release opens nothing.
+    pub fn super_was_used(&mut self) {
+        self.super_chord = true;
+    }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
         if let Some(installer) = &mut self.installer {
             let request = installer.key(key, self.service_now);

@@ -67,16 +67,12 @@ impl Recorder {
 }
 
 fn add(tpm: &mut Recorder, taken: &[u32]) -> Result<Set, Error> {
-    add_in(tpm, taken, Branch::Closed)
-}
-fn add_in(tpm: &mut Recorder, taken: &[u32], branch: Branch) -> Result<Set, Error> {
     let mut drbg = Drbg::from_entropy(b"public TEST entropy, never a product seed");
     let rk = RecoveryKey::generate(&mut drbg);
     let account = Account {
         number: 7,
         name: Name::new(NAME).unwrap(),
         taken,
-        branch,
     };
     enrol(
         tpm,
@@ -176,29 +172,71 @@ fn an_unlock_uses_the_index_of_its_record() {
 const OTHER: [[u8; 32]; 2] = [[0; 32], [0x5A; 32]];
 
 #[test]
-fn an_enrolment_approves_only_the_phase_of_its_branch() {
+fn an_enrolment_runs_only_in_an_ordinary_start() {
     let mut tpm = Recorder::default();
-    let (closed, open) = (Branch::Closed, Branch::Open);
-    for (branch, other) in [(closed, open), (open, closed)] {
-        for value in [OTHER[0], OTHER[1], other.pcr13()] {
-            tpm.phases = vec![value];
-            assert_eq!(
-                add_in(&mut tpm, &[], branch).err(),
-                Some(Error::NotApproved)
-            );
-            assert_eq!(tpm.asked, [(Op::Pcrs, 0)], "nothing was made");
-            // The value changes during the enrolment.
-            tpm.phases = vec![branch.pcr13(), value];
-            assert_eq!(
-                add_in(&mut tpm, &[], branch).err(),
-                Some(Error::NotApproved)
-            );
-            tpm.asked.clear();
-        }
-        tpm.phases = vec![branch.pcr13()];
-        let set = add_in(&mut tpm, &[], branch).unwrap();
-        assert!(unlock(&mut tpm, &set.slots(), b"public TEST passphrase").is_ok());
+    let closed = Branch::Closed.pcr13();
+    let trial = [Branch::Open, Branch::Sealed].map(Branch::pcr13);
+    for value in [OTHER, trial].concat() {
+        tpm.phases = vec![value];
+        assert_eq!(add(&mut tpm, &[]).err(), Some(Error::NotApproved));
+        assert_eq!(tpm.asked, [(Op::Pcrs, 0)], "nothing was made");
+        // The value changes during the enrolment.
+        tpm.phases = vec![closed, value];
+        assert_eq!(add(&mut tpm, &[]).err(), Some(Error::NotApproved));
         tpm.asked.clear();
+    }
+}
+
+/// The first start after an update is a trial, which the kernel confirms while it runs:
+/// without an approval of each nobody signs in.
+#[test]
+fn an_enrolment_approves_every_branch_of_the_running_state() {
+    let mut tpm = Recorder::default();
+    let set = add(&mut tpm, &[]).unwrap();
+    let approvals = Approvals::decode(set.slots()[2].unwrap()).unwrap();
+    let approvals = approvals.entries();
+    assert!(approvals.iter().map(|a| a.branch).eq(Branch::ALL));
+    let name = state(&set).epoch_name;
+    for approval in approvals {
+        let same = |a: &Approval| (a.generation, a.bound, a.pcr7);
+        assert_eq!(same(approval), same(&approvals[0]));
+        let pcr13 = approval.branch.pcr13();
+        let policy = policy::approved(&approval.pcr7, &pcr13, &name, approval.bound);
+        assert_eq!(approval.approved_policy, policy);
+        tpm.phases = vec![pcr13];
+        assert!(unlock(&mut tpm, &set.slots(), b"public TEST passphrase").is_ok());
+    }
+    for value in OTHER {
+        tpm.phases = vec![value];
+        let refused = unlock(&mut tpm, &set.slots(), b"public TEST passphrase").err();
+        assert_eq!(refused, Some(Error::NotApproved));
+    }
+}
+
+/// Only the end of a trial gives a second attempt. Any other change of PCR 13 during a
+/// start is an error, also when the set has an approval for the new value.
+#[test]
+fn an_unlock_tries_again_only_after_the_end_of_a_trial() {
+    let mut tpm = Recorder::default();
+    let set = add(&mut tpm, &[]).unwrap();
+    let approvals = Approvals::decode(set.slots()[2].unwrap()).unwrap();
+    for first in Branch::ALL {
+        for then in Branch::ALL {
+            // Without the approval of `first`, so the first attempt ends without an unseal.
+            let mut left = approvals.entries().to_vec();
+            left.retain(|approval| approval.branch != first);
+            let mut record = [0; RECORD_MAX];
+            let length = Approvals::new(&left).unwrap().encode(&mut record);
+            let mut slots = set.slots();
+            slots[2] = Some(&record[..length]);
+            tpm.phases = vec![first.pcr13(), then.pcr13()];
+            tpm.asked.clear();
+            let opened = unlock(&mut tpm, &slots, b"public TEST passphrase").is_ok();
+            let ended = (first, then) == (Branch::Open, Branch::Sealed);
+            assert_eq!(opened, ended, "{first:?} to {then:?}");
+            let unsealed = tpm.asked.iter().any(|(op, _)| *op == Op::Unseal);
+            assert_eq!(unsealed, ended, "{first:?} to {then:?}");
+        }
     }
 }
 
@@ -207,7 +245,6 @@ fn an_enrolment_approves_only_the_phase_of_its_branch() {
 #[test]
 fn an_unlock_takes_only_an_approval_that_names_the_running_phase() {
     let mut tpm = Recorder::default();
-    let (closed, open) = (Branch::Closed, Branch::Open);
     let set = add(&mut tpm, &[]).unwrap();
     let genuine = Approvals::decode(set.slots()[2].unwrap())
         .unwrap()
@@ -228,8 +265,9 @@ fn an_unlock_takes_only_an_approval_that_names_the_running_phase() {
         let error = unlock(&mut tpm, &slots, b"public TEST passphrase").err();
         (error, tpm.asked.iter().any(|(op, _)| *op == Op::Unseal))
     };
-    for (branch, other) in [(closed, open), (open, closed)] {
-        for value in [OTHER[0], OTHER[1], other.pcr13()] {
+    for branch in Branch::ALL {
+        let others = Branch::ALL.into_iter().filter(|other| *other != branch);
+        for value in OTHER.into_iter().chain(others.map(Branch::pcr13)) {
             assert_eq!(open_in(branch, value), (Some(Error::NotApproved), false));
         }
         assert_eq!(open_in(branch, branch.pcr13()), (None, true));

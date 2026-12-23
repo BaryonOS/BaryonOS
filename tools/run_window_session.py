@@ -93,8 +93,8 @@ WORKSPACE_REGIONS = {
     "selected": ((0, 0, 1280, 114), (0, 114, 28, 510), (908, 114, 372, 26),
                  (908, 140, 24, 484), (1252, 140, 28, 484), (0, 624, 1280, 96)),
     # Orbital menu interior, inset by the 8 px corner radius on every side.
-    "window-menu": ((808, 122, 284, 212),),
-    "window-menu-next": ((808, 122, 284, 212),),
+    "window-menu": ((774, 122, 284, 212),),
+    "window-menu-next": ((774, 122, 284, 212),),
     "window-minimized": ((16, 64, 904, 576), (0, 650, 1280, 70)),
     "window-empty": ((0, 44, 1280, 676),),
     "window-restored": ((0, 650, 1280, 70),),
@@ -110,8 +110,8 @@ HIDPI_WORKSPACE_REGIONS = {
     "search": ((444, 192, 1032, 464),),
     "selected": ((0, 0, 1920, 228), (0, 228, 56, 660), (1176, 228, 744, 52),
                  (1176, 280, 48, 608), (1864, 280, 56, 608), (0, 888, 1920, 192)),
-    "window-menu": ((976, 244, 568, 424),),
-    "window-menu-next": ((976, 244, 568, 424),),
+    "window-menu": ((908, 244, 568, 424),),
+    "window-menu-next": ((908, 244, 568, 424),),
     "window-minimized": ((32, 128, 1168, 792), (0, 940, 1920, 140)),
     "window-empty": ((0, 88, 1920, 992),),
     "window-restored": ((0, 940, 1920, 140),),
@@ -1726,7 +1726,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     shell_key("esc")
                     # The trusted title affordance hides the window, not its
                     # process, document owner, surface geometry or revision.
-                    move(body[0] + body[2] - 70 * scale, body[1] - 26 * scale)
+                    move(body[0] + body[2] - 104 * scale, body[1] - 26 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     workspace_wait("window-minimized")
                     shell_key("alt", "f9")
@@ -1892,6 +1892,29 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         "app_input": locked_input,
                     }
                     report["locked_f7_gate"] = True
+                    # Each app draws another size under a later epoch on its own endpoints,
+                    # and exactly its old picture again after the way back. At 200 percent
+                    # the image store has no room for a second size.
+                    for slot, side, app in ((1, "right", "CALCULATOR"), (0, "left", "MATERIAL")) if scale == 1 else ():
+                        if comp(observed_serial()).get("FOCUSED") != slot:
+                            key("f6")
+                        # A key shows the focus ring, as the keys below do.
+                        key("shift")
+                        wait(app.lower() + "-size-before", lambda raw, s: comp(raw).get("FOCUSED") == slot)
+                        before_size = captured[app.lower() + "-size-before"]
+                        shell_key("meta_l", side)
+                        wait(app.lower() + "-half", lambda raw, s: comp(raw).get("FOCUSED") == slot,
+                             image_check=lambda image: crop(image, (650, 400, 200, 100) if slot else (8, 400, 16, 100))
+                             != crop(before_size, (650, 400, 200, 100) if slot else (8, 400, 16, 100)))
+                        # A quarter, and then the size from before.
+                        shell_key("meta_l", "down"); shell_key("meta_l", "down")
+                        wait(app.lower() + "-size-after", lambda raw, s: comp(raw).get("FOCUSED") == slot,
+                             image_check=lambda image: image == before_size)
+                        seen = numbers(observed_serial(), f"WINDOW:{app}:KEYS")[-1]
+                        key("shift")
+                        observe("input after another size", lambda raw: numbers(raw, f"WINDOW:{app}:KEYS")[-1] > seen,
+                                timeout_s=20)
+                    report["window_size_gate"] = scale == 1
                     if leaf_loss:
                         # #589 option B, TEST injection (fault-injection build only):
                         # F11 makes Materiaal's next surface reply expire, so the
