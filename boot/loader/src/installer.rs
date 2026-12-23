@@ -18,8 +18,8 @@ use update_core::{
     INBOX_IMAGE, INBOX_MANIFEST,
 };
 
-const PENDING_NAME: [u16; 16] = super::utf16(b"BaryonOsPending\0");
-const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\0");
+pub(super) const PENDING_NAME: [u16; 16] = super::utf16(b"BaryonOsPending\0");
+pub(super) const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\0");
 
 pub fn start(
     fw: &Firmware,
@@ -122,7 +122,7 @@ fn prepare(fw: &Firmware, found: &Found) -> core::result::Result<[u8; 32], Refus
     Ok(token)
 }
 
-fn read<const N: usize, const LEN: usize, T>(
+pub(super) fn read<const N: usize, const LEN: usize, T>(
     fw: &Firmware,
     mut name: [u16; N],
     decode: fn(&[u8; LEN]) -> Option<T>,
@@ -153,7 +153,7 @@ fn read<const N: usize, const LEN: usize, T>(
 
 /// Replaces the variable in one write; no bytes delete it. The caller reads it
 /// back, so the status is not needed.
-fn write<const N: usize>(fw: &Firmware, mut name: [u16; N], value: &mut [u8]) {
+pub(super) fn write<const N: usize>(fw: &Firmware, mut name: [u16; N], value: &mut [u8]) {
     let mut guid = FLOOR_GUID;
     // SAFETY: Live runtime services before EBS; NV + BS attributes, and the
     // firmware reads exactly the bytes of the live slice.

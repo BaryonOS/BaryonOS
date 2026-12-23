@@ -1,0 +1,140 @@
+//! The one registration of a computer and its TPM, at the first start of a disk
+//! that an installation medium wrote (ADR-B03-PRODUCT-TPM-20261217, amendment of
+//! 23 December 2026). `update_core::registration` names each write from what is
+//! really there, so a start after a cut goes on where the last one stopped. The
+//! disk is only read.
+use super::{
+    super::{serial, tpm_probe, Firmware, Result},
+    cut, fail, floor,
+    installer::{read, write, PENDING_NAME, REGISTERED_NAME},
+    raise_floor, Store, FLOOR_NAME,
+};
+use update_core::{
+    enroll::Enrollment,
+    registration::{
+        begin, first_floor, next, request, Pending, Progress, Registered, Step, Stop, Variable,
+    },
+    sha256,
+    trial::{AnchorRead, Identity, TrialRecord, Write},
+    trial_tpm::{NV_CONFIRM, NV_FLOOR, NV_GEN, NV_TRIAL, PCR_ZERO},
+    INBOX_MANIFEST, SECTOR,
+};
+
+/// The registration of this computer as the record that the TPM must prove, or
+/// `None` when it has none. A `PENDING` is finished first, or the start stops.
+/// `releases`: the versions of the verified releases in both slots.
+pub fn registered(
+    fw: &Firmware,
+    store: &Store,
+    releases: [Option<u64>; 2],
+    scratch: u64,
+) -> Result<Option<Enrollment>> {
+    let known = || read(fw, REGISTERED_NAME, Registered::decode);
+    let pending = read(fw, PENDING_NAME, Pending::decode);
+    let token = store.read(INBOX_MANIFEST, 1, scratch).ok().and_then(|()| {
+        // SAFETY: The read above filled this sector of the caller's own buffer.
+        request(unsafe { &*(scratch as *const [u8; SECTOR]) }).map(|token| sha256(token))
+    });
+    match begin(pending, known(), token, releases) {
+        Ok(None) => {}
+        Ok(Some(pending)) => match register(fw, &pending)? {
+            Ok(()) => serial::write(b"BOOT:REGISTRATION:DONE\n"),
+            Err(reason) => stop(reason),
+        },
+        Err(reason) => stop(reason),
+    }
+    Ok(match known() {
+        Variable::Is(record) => Some(Enrollment {
+            serial: 0,
+            min_floor: record.minimum,
+            ek_name: record.ek_name,
+            ed25519_key_id: [0; 8],
+            mldsa_key_id: [0; 8],
+        }),
+        Variable::Absent => None,
+        Variable::Bad => stop(Stop::Store),
+    })
+}
+
+/// No system and no recovery image starts; `PENDING` stays.
+fn stop(reason: Stop) -> ! {
+    serial::write(b"BOOT:REGISTRATION:STOPPED:");
+    serial::decimal(reason as u64);
+    serial::write(b"\n");
+    fail(b"REGISTRATION")
+}
+
+fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(), Stop>> {
+    // Before the first write: a TPM that has this endorsement key, in the phase
+    // before any image.
+    let Ok(Some(tpm)) = tpm_probe::Tpm::present(fw) else {
+        return Ok(Err(Stop::Tpm));
+    };
+    let Ok(ek_name) = tpm.endorsement() else {
+        return Ok(Err(Stop::Tpm));
+    };
+    let prove = || tpm_probe::prove(fw, tpm.protocol, &ek_name).ok();
+    if prove().is_none_or(|(pcr, _)| pcr != PCR_ZERO) {
+        return Ok(Err(Stop::Tpm));
+    }
+    let mut last = None;
+    loop {
+        let Ok(indices) = tpm.indices() else {
+            return Ok(Err(Stop::Tpm));
+        };
+        let found = Progress {
+            registered: read(fw, REGISTERED_NAME, Registered::decode),
+            uefi_floor: floor(fw, FLOOR_NAME)?,
+            indices,
+        };
+        let step = match next(pending, ek_name, &found) {
+            Ok(step) if last == Some(step) => return Ok(Err(Stop::Write)),
+            Ok(step) => step,
+            Err(reason) => return Ok(Err(reason)),
+        };
+        last = Some(step);
+        let index = |write| tpm_probe::write_index(fw, tpm.protocol, write);
+        // Whether it arrived shows in the next look.
+        let _ = match step {
+            Step::Registered(record) => {
+                write(fw, REGISTERED_NAME, &mut record.encode());
+                Ok(())
+            }
+            Step::UefiFloor(version) => {
+                raise_floor(fw, FLOOR_NAME, version)?;
+                Ok(())
+            }
+            Step::DefineTrial => tpm.define(&NV_TRIAL),
+            Step::DefineConfirm => tpm.define(&NV_CONFIRM),
+            Step::DefineFloor => tpm.define(&NV_FLOOR),
+            Step::DefineGeneration => tpm.define(&NV_GEN),
+            Step::Trial => index(Write::Trial(TrialRecord::provisioned())),
+            Step::Floor(record) => index(Write::Floor(record)),
+            Step::Generation => index(Write::IncrementGen { expect: 0 }),
+            Step::Finish(record) => {
+                let complete = |anchor: AnchorRead| {
+                    anchor
+                        == AnchorRead {
+                            public_ok: true,
+                            trial: Some(TrialRecord::provisioned().encode()),
+                            confirm: None,
+                            floor: Some(first_floor(record.minimum).encode()),
+                            generation: anchor.generation,
+                            identity: Identity::Verified,
+                        }
+                        && anchor.generation.is_some()
+                };
+                if !prove().is_some_and(|(pcr, anchor)| pcr == PCR_ZERO && complete(anchor)) {
+                    return Ok(Err(Stop::Proof));
+                }
+                write(fw, PENDING_NAME, &mut []);
+                if read(fw, PENDING_NAME, Pending::decode) != Variable::Absent {
+                    return Ok(Err(Stop::Write));
+                }
+                cut();
+                return Ok(Ok(()));
+            }
+        };
+        cut();
+    }
+}

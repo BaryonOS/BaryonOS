@@ -44,6 +44,9 @@ use update_core::{
 };
 
 #[cfg(feature = "product-boot-test")]
+#[path = "first_start.rs"]
+mod first_start;
+#[cfg(feature = "product-boot-test")]
 #[path = "installer.rs"]
 mod installer;
 
@@ -719,9 +722,6 @@ fn product(
         return installer::start(fw, &store, disk, scratch, file_address);
     }
     let header = header(&store, scratch);
-    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
-    let enrollment = enrollment(fw, device, file_address)?;
-    let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
     let mut printed = [false; 2];
@@ -731,6 +731,14 @@ fn product(
             Err(reject) => report(slot, reject, &mut printed),
         }
     }
+    // The registration of an installation wins over a signed `ENROLL`.
+    let releases = manifests.map(|m| m.map(|m| m.version));
+    let enrollment = match first_start::registered(fw, &store, releases, scratch)? {
+        Some(record) => Some(Ok(record)),
+        None => enrollment(fw, device, file_address)?,
+    };
+    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
+    let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // A release that failed soon after every automatic restart: prefer the other
     // release or recovery, and come back to it when neither can start.
     let mut exhausted = [None; 2];
@@ -755,7 +763,7 @@ fn product(
     });
     // What a new proven session reads: PCR 13 and the anchors.
     let proven = |pcr: [u8; 32], anchor: Option<Tpm>| match (tcg2, &enrollment) {
-        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, record)
+        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, &record.ek_name)
             .is_ok_and(|(d, a)| d == pcr && anchor.is_none_or(|expected| Tpm::Ready(a) == expected)),
         _ => false,
     };
