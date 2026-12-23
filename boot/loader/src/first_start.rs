@@ -93,7 +93,10 @@ fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(),
             Err(reason) => return Ok(Err(reason)),
         };
         last = Some(step);
-        let index = |write| tpm_probe::write_index(fw, tpm.protocol, write);
+        let index = |write| match super::tpm_write_fault(b'L') {
+            true => Ok(()),
+            false => tpm_probe::write_index(fw, tpm.protocol, write),
+        };
         // Whether it arrived shows in the next look.
         let _ = match step {
             Step::Registered(record) => {

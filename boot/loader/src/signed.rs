@@ -1023,7 +1023,7 @@ static CUT: AtomicI32 = AtomicI32::new(0);
 #[cfg(feature = "product-boot-test")]
 static CUT_KIND: AtomicU8 = AtomicU8::new(0);
 
-/// `\CUT` on the ESP: one decimal digit and the kind.
+/// `\CUT` on the ESP: one character, the count above `0`, and the kind.
 #[cfg(feature = "product-boot-test")]
 fn plan_cut(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<()> {
     if let EspFile::Read(2..) = esp_file(fw, device, utf16(b"\\CUT\0"), buffer)? {

@@ -40,10 +40,18 @@ def known(name: bytes, **changes) -> bytes:
     return ik.record(ik.REGISTERED, registered(name, **changes))
 
 
-def filler() -> bytes:
-    """Variables that leave no room for one more record in the store of 256 KiB (OVMF 4M)."""
-    size = 0x3e000
-    return b"".join(ik.record(f"Filler{n}\0".encode("utf-16-le"), bytes(size // 8)) for n in range(8))
+def filled(variables: bytes) -> bytes:
+    """The same variable store with less room left than one more record needs."""
+    end = 0x48 + struct.unpack_from("<I", variables, 0x48 + 16)[0]
+    room = end - len(variables[:end].rstrip(b"\xff")) - 64
+    for number in range(100):
+        name = f"Filler{number:02}\0".encode("utf-16-le")
+        size = min(room, 0x8000) - rpb.VAR_HEADER - len(name)
+        if size <= 0:
+            return variables
+        filler = ik.record(name, bytes(size & ~3))
+        variables, room = ik.posed(variables, filler), room - len(filler)
+    raise ValueError("the variable store is too large")
 
 
 # Case: (records in the firmware for this EK name, seed of the TPM or None for no TPM, request, reason of the stop).
@@ -70,8 +78,8 @@ LATER = {
     "tpm-replaced": (("BOOT:FAIL:TPM_IDENTITY", "BOOT:RECOVERY:REQUIRED"), 35),
     "tpm-off": (("BOOT:TPM:ABSENT:ENROLLED", *NORMAL), 33),
 }
-CASES = ["new", "marked", *(f"cut-{n}" for n in range(1, WRITES + 1)), "full-store", "no-pending", "enroll-file",
-         *STOPS, *LATER]
+CASES = ["new", "marked", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
+         "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
 class Computer:
@@ -166,7 +174,8 @@ def run(name: str, computer: Computer) -> None:
             raise ValueError("a request without PENDING counted")
         return
     if name == "full-store":
-        computer.pose(pending() + filler(), REQUEST)
+        computer.pose(pending(), REQUEST)
+        computer.variables.write_bytes(filled(computer.variables.read_bytes()))
         before = computer.facts()
         computer.start(35, "BOOT:REGISTRATION:STOPPED:7")
         if computer.facts() != before or computer.firmware()[2]:
@@ -176,9 +185,17 @@ def run(name: str, computer: Computer) -> None:
         # A newer medium after a registration that was cut: the TPM still has all of it.
         tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "update-provisioned")
     computer.pose(pending(marked=int(name == "marked")), REQUEST)
+    if name == "lost":
+        # The TPM does not keep the seventh write.
+        computer.start(35, "BOOT:REGISTRATION:STOPPED:7", loader="cut", cut="6L")
+        if not computer.firmware()[1]:
+            raise ValueError("PENDING went away before the registration was whole")
+        computer.start(33, DONE, *NORMAL)
+        computer.complete()
+        return
     if name.startswith("cut-"):
         cut = int(name[4:])
-        computer.start(37, "BOOT:CUT", loader="cut", cut=f"{cut}P")
+        computer.start(37, "BOOT:CUT", loader="cut", cut=f"{chr(48 + cut)}P")
         waiting = computer.firmware()[1]
         if bool(waiting) != (cut < WRITES):
             raise ValueError("PENDING did not wait for the last write")
