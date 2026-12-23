@@ -273,11 +273,12 @@ fn run() -> ! {
                 if message.cap_count() != 0 {
                     let _ = native::close_received_caps(&message);
                 }
+                // Counted first: whoever sees the answer also sees the count.
+                support::put(480, service.served());
+                support::put(488, service.dropped());
                 if let Some(body) = answer {
                     reply(to, &body);
                 }
-                support::put(480, service.served());
-                support::put(488, service.dropped());
             }
             // The settings go first: the log only uses time without a request.
             Err(error) if error.is_again() && support::word(256) > reported => {

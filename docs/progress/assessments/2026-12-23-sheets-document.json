@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "53321fd28276159bad4bf4beacf41a3b28c2d3e6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sheets-input",
+  "task": "Let Sheets open and save one CSV file through a document right, calculate formulas, change the table by keyboard and mouse, and draw with the shared style and theme",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Sheets opens, saves and closes one granted CSV file through the document session, asks before unsaved cells are lost and reports conflicts, lost rights and uncertain saves. It shows results of formulas, moves references when rows or columns are inserted or deleted, and has undo and redo, accented letters, a view of long text, mouse selection and a menu. It is drawn with the shared font, palettes and tokens and follows the theme and contrast setting. Host tests cover this in English and Dutch. The native smoke run uses a built-in table: Files gives no document right to Sheets yet, so no file was opened, saved or closed natively, and no theme was switched natively. New Dutch texts were not verified by the stricter check; three critical ones appear in English. No person tested the app. No criterion or acceptance requirement changes."
+}

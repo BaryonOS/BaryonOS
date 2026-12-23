@@ -10,7 +10,7 @@ Oracles independent of the kernel's own report:
   makes any firmware reset during resume end QEMU with the wrong exit.
 
 QMP uses private process pipes and one shared deadline (as run_usb_hid.py).
-The scope is QEMU 8.2 q35 + OVMF under TCG; see the kernel module for what the
+The scope is QEMU pc-q35-8.2 + OVMF under TCG; see the kernel module for what the
 profile does not cover.
 """
 from __future__ import annotations
@@ -331,7 +331,7 @@ def run_case(case: str) -> dict:
     expected_wakeups(case)
     destination = BUILD / f"sleep-{case}-report.json"
     report = {"schema_version": 1, "case": case, "passed": False,
-              "scope": "QEMU 8.2 q35/OVMF TCG ACPI S3 by the own kernel: FACS-armed wake, "
+              "scope": "QEMU pc-q35-8.2/OVMF TCG ACPI S3 by the own kernel: FACS-armed wake, "
                        "QMP system_wakeup, own trampoline and post-wake checks; no AML "
                        "_PTS/_WAK, devices, services, SMP, interrupts or physical hardware"}
     save_json(destination, report)

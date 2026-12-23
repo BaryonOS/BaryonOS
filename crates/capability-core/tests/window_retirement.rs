@@ -82,6 +82,22 @@ fn ended_or_partial_record_for_a_live_app_fails_before_mutation() {
 }
 
 #[test]
+fn an_app_that_never_started_is_accepted_only_without_handles() {
+    run(|e, mut authority, _| {
+        e.process_died(4, PROCESS_FAULTED, 6);
+        e.exit(4).unwrap();
+        e.exit(3).unwrap();
+        authority.apps[1].0 = 0;
+        let args = [authority.launch, authority.process, 1, 0, 0, 0];
+        assert_eq!(retirement::authorize(e, 1, &authority, args), Err(-9));
+        assert_eq!(retirement::retire(e, &authority), Err(-9));
+        authority.apps[1].1 = [0; 4];
+        assert!(retirement::authorize(e, 1, &authority, args).is_ok());
+        assert_eq!(retirement::retire(e, &authority), Ok(()));
+    });
+}
+
+#[test]
 fn absent_second_app_fails_before_any_first_app_handle_changes() {
     run(|e, authority, _| {
         e.process_died(4, PROCESS_FAULTED, 6);

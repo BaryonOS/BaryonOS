@@ -61,6 +61,8 @@ struct Life {
     /// Counts the starts, so an old epoch never names a new process.
     epoch: u64,
     attempts: Attempts,
+    /// It ended and nothing starts it again before the next boot.
+    off: bool,
 }
 struct Record {
     all: Attempts,
@@ -75,6 +77,7 @@ static mut RECORD: Record = Record {
         pid: 0,
         epoch: 1,
         attempts: Attempts::NEW,
+        off: false,
     }; SERVICES.len()],
 };
 fn record() -> &'static mut Record {
@@ -107,6 +110,12 @@ fn rights(slot: usize) -> u64 {
 
 pub(super) fn survives(slot: usize) -> bool {
     APP_ENDS_SURVIVABLE && SERVICES.iter().any(|service| service.slot == slot)
+}
+
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn off(slot: usize) -> bool {
+    let index = SERVICES.iter().position(|service| service.slot == slot);
+    index.is_some_and(|index| record().lives[index].off)
 }
 
 pub(super) fn manifest(s: &mut State) {
@@ -222,10 +231,13 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
                 RestartOutcome::SuppressedByPolicy,
             );
             print_number(b"SERVICE:LIMIT:", slot as u64);
+            record().lives[index].off = true;
         }
         return Err(code);
     }
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
+    // `fault` took the engine itself: take it again.
+    let e = m4::engine();
     let room = user::issue_pid(s.next_pid).is_ok()
         && s.free_count() >= image.pages + SPAWN_FRAME_MARGIN
         && e.available_processes() >= 1
@@ -239,6 +251,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
             // Init asks again after -8. After any other code the service stays off.
             if code != -8 && counted {
                 report(s, service.identity, fault, RestartOutcome::Failed);
+                record().lives[index].off = true;
             }
             return Err(code);
         }
@@ -259,12 +272,16 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     s.spawn_process_from(slot, process_elf(slot));
     let pid = s.processes[slot].pid;
     e.register(pid).unwrap();
-    if let Err(code) = (service.start)(s, epoch) {
+    let started = (service.start)(s, epoch);
+    // The start took the engine itself: take it again.
+    let e = m4::engine();
+    if let Err(code) = started {
         e.process_died(pid, PROCESS_KILLED, 0);
         s.processes[slot].status = Status::Dying;
         s.cleanup(slot);
         report(s, service.identity, fault, RestartOutcome::Failed);
         print_number(b"SERVICE:START_FAILED:", slot as u64);
+        record().lives[index].off = code != -8;
         return Err(code);
     }
     close_recorded(e, init, life.process);

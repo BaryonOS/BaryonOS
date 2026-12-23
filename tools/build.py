@@ -103,9 +103,11 @@ WINDOW_KEY_GATES_FEATURE = "test-window-session-key-gates"
 WINDOW_PROJECTS_FEATURES += (WINDOW_KEY_GATES_FEATURE,)
 # TEST leaf: accounts, sign-in and lock over a disposable virtual TPM.
 WINDOW_SIGN_IN_FEATURE = "test-window-session-sign-in"
+# Issue 1623, TEST: an installer start with a probe in the place of the installer.
+WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
 WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
-                       WINDOW_RECOVERY_FEATURE, *WINDOW_PROJECTS_FEATURES)
+                       WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -456,7 +458,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
                   and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE,
-                                         WINDOW_SIGN_IN_FEATURE))
+                                         WINDOW_INSTALLER_FEATURE, WINDOW_SIGN_IN_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted
@@ -524,7 +526,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             window_session=kernel_feature in WINDOW_FEATURES,
             fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
-                                               WINDOW_RELINK_FEATURE),
+                                               WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
             session_preview=kernel_feature in ("native-session-route", "native-system-session-preview"),
             hid_probe=kernel_feature == "native-hid-input-probe",
             # The two network test clients take the slots of these apps.
@@ -534,6 +536,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             assist=kernel_feature == "test-window-session-assist",
             sign_in=kernel_feature == WINDOW_SIGN_IN_FEATURE,
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES and kernel_feature != WINDOW_KEY_GATES_FEATURE,
+            installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
+            installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
         )
         if kernel_feature == "native-window-session-qsim":
@@ -826,8 +830,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         from build_users import inspect_user
         binary = format_apps[format_app]
         app_target = TARGET / f"format-{format_app}"
-        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"),
-                    *(["--test-picture"] if format_app == "image-viewer" else [])],
+        # The product apps start empty; this test slot has no document to open.
+        content = {"image-viewer": ["--test-picture"], "table-editor": ["--sample"]}.get(format_app, [])
+        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"), *content],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
         app_elf.parent.mkdir(parents=True, exist_ok=True)

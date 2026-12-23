@@ -1351,6 +1351,10 @@ impl State {
         #[cfg(not(feature = "test-task-grant-volume-ks"))]
         let order = 0..initial;
         for slot in order {
+            #[cfg(feature = "native-window-session")]
+            if !window_session::installer::starts(slot) {
+                continue;
+            }
             self.spawn_process(slot);
         }
 
@@ -2735,7 +2739,8 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
             || cfg!(feature = "native-net-link") && number == 0x74
-            || cfg!(feature = "native-window-session") && number == 0x53;
+            || cfg!(feature = "native-window-session") && number == 0x53
+            || cfg!(feature = "native-window-session-installer") && number == 0x54;
         #[cfg(feature = "native-system-clock")]
         let supervisor_call = supervisor_call || number == 0x73;
         #[cfg(feature = "native-system-power")]
@@ -2766,6 +2771,12 @@ fn event(source: *const u64) -> *const u64 {
             let (rax, rdx) = window_session::restart(state, current, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
+        }
+        #[cfg(feature = "native-window-session-installer")]
+        if number == 0x54 {
+            let result = window_session::installer::grant(state, current, args);
+            state.processes[current].context[14] = result.err().unwrap_or(0) as u64;
+            state.processes[current].context[12] = 0;
         }
         #[cfg(feature = "native-system-clock")]
         if number == 0x73 {
@@ -2957,7 +2968,8 @@ fn event(source: *const u64) -> *const u64 {
                 && (matches!(number, 0x40 | 0x41)
                     || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
                     // O13 latch: the native-volume broker only, never m6/m6b/m6c.
-                    || cfg!(feature = "native-volume") && number == 0x44))
+                    || cfg!(feature = "native-volume") && number == 0x44
+                    || cfg!(feature = "native-window-session-installer") && number == 0x45))
             && !(cfg!(feature = "native-ai-artifact-load") && matches!(number, 0x40 | 0x41))
         {
             let (rax, rdx) = m4::syscall(state, current, number, args);
@@ -2975,7 +2987,8 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "milestone-m5")]
         if (matches!(number, 0x40 | 0x41)
             || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
-            || cfg!(feature = "native-volume") && number == 0x44)
+            || cfg!(feature = "native-volume") && number == 0x44
+            || cfg!(feature = "native-window-session-installer") && number == 0x45)
         {
             let (rax, rdx) = m5::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
@@ -3384,6 +3397,7 @@ fn block_timeout_diagnostic(
         virtio_core::Operation::Read { .. } => b"BLOCK:TIMEOUT:OP:READ\n".as_slice(),
         virtio_core::Operation::Write { .. } => b"BLOCK:TIMEOUT:OP:WRITE\n",
         virtio_core::Operation::Flush => b"BLOCK:TIMEOUT:OP:FLUSH\n",
+        virtio_core::Operation::Identity => b"BLOCK:TIMEOUT:OP:IDENTITY\n",
     });
     print_number(b"BLOCK:TIMEOUT:SECTOR:", request.sector);
     print_number(b"BLOCK:TIMEOUT:WAITED_TICKS:", waited);

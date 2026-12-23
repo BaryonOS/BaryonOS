@@ -10,7 +10,7 @@ use nieuw_os_settings_volume_example::{
     proto::{self, COMMITTED, FAILED},
 };
 use nieuw_os_window_session::{
-    network::NetworkStatus,
+    network::{NetworkStatus, State},
     quantum::AVAILABLE,
     scene::{Damage, Scene},
     settings::Theme,
@@ -60,11 +60,11 @@ fn answer(shell: &mut Shell, status: u64, value: Option<u64>) -> u64 {
 fn news(shell: &mut Shell) {
     assert!(shell.set_clock(Some(1_800_000_000)));
     assert!(shell.set_network_status(NetworkStatus {
-        available: true,
-        link_up: true,
+        state: State::Connected,
         ipv4: 0x0a00_020f,
         gateway: 0x0a00_0202,
         prefix: 24,
+        ..NetworkStatus::default()
     }));
     assert!(shell.quantum_update(&[AVAILABLE]));
 }

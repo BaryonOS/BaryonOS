@@ -98,6 +98,8 @@ pub fn settled(approvals: &Approvals, counter: u64) -> Result<(), O2Error> {
 /// `S_k+1`, each signed with bound `k+1` for the blob generation that all
 /// current approvals name (J R1 on #1105: an `A_k+1` for an older blob would
 /// survive the increment and open that blob in a restored image, R-O2-1).
+/// `next` has every branch once: with one missing, a start in that phase would
+/// refuse the right secret.
 pub fn approve_next(
     current: &Approvals,
     counter: u64,
@@ -107,7 +109,12 @@ pub fn approve_next(
     let bound = counter.checked_add(1).ok_or(O2Error::Format)?;
     let all = current.entries();
     let generation = all.first().ok_or(O2Error::Format)?.generation;
-    if next.is_empty()
+    let names = |b: &Branch| {
+        let mut same = next.iter().filter(|a| a.pcr7 == next[0].pcr7);
+        same.any(|a| a.branch == *b)
+    };
+    if next.len() != Branch::ALL.len()
+        || !Branch::ALL.iter().all(names)
         || all.iter().any(|a| a.generation != generation)
         || next
             .iter()
