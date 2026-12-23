@@ -292,8 +292,8 @@ fn a_file_that_is_no_table_is_refused_and_never_written() {
     let long = [b'x'; 33];
     let rows = [b'\n'; 257];
     for (content, notice) in [
-        (b"a,b\nc\n".as_slice(), Notice::Damaged),
-        (b"a,\"b\n", Notice::Damaged),
+        (b"a,b\nc\n".as_slice(), Notice::NoTable),
+        (b"a,\"b\n", Notice::NoTable),
         (b"a,\xff\n", Notice::NotText),
         (&long, Notice::TooLarge),
         (&rows, Notice::TooLarge),
@@ -311,6 +311,19 @@ fn a_file_that_is_no_table_is_refused_and_never_written() {
         assert_eq!(host.stored(), content);
         assert!(!host.app_may_read());
     }
+}
+
+#[test]
+fn only_a_file_with_changed_bytes_on_the_disk_is_called_damaged() {
+    let (host, mut sheets) = granted(TABLE, true);
+    for sector in &mut host.borrow_mut().disk.0 {
+        if sector.starts_with(TABLE) {
+            sector[0] ^= 1;
+        }
+    }
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Damaged));
+    assert!(!sheets.is_open());
 }
 
 #[test]
@@ -387,7 +400,7 @@ fn typing_on_in_a_question_loses_no_cell() {
 fn a_new_version_that_does_not_open_leaves_the_cells_and_the_conflict() {
     let long = [b'x'; 33];
     for (new, notice) in [
-        (b"a,b\nc\n".as_slice(), Notice::Damaged),
+        (b"a,b\nc\n".as_slice(), Notice::NoTable),
         (b"a,\xff\n", Notice::NotText),
         (&long, Notice::TooLarge),
     ] {
@@ -756,6 +769,7 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
         Notice::Conflict,
         Notice::Uncertain,
         Notice::NotText,
+        Notice::NoTable,
         Notice::TooLarge,
         Notice::Damaged,
         Notice::Failed(Error::Closed),

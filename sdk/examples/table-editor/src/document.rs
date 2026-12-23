@@ -35,7 +35,10 @@ pub enum Notice {
     /// The last save may or may not be stored.
     Uncertain,
     NotText,
+    /// Healthy text, but rows or quotes that are no CSV table.
+    NoTable,
     TooLarge,
+    /// The volume cannot vouch for the stored bytes.
     Damaged,
     Failed(Error),
 }
@@ -82,11 +85,11 @@ fn read(bytes: &[u8]) -> Result<Editor, Notice> {
         | TableError::RowLimit
         | TableError::ColumnLimit
         | TableError::OutOfMemory => Notice::TooLarge,
-        _ => Notice::Damaged,
+        _ => Notice::NoTable,
     })?;
     // Text keeps every cell as it was typed; a number would be rewritten.
     let kinds = vec![Kind::Text; table.columns()];
-    Editor::new(table, kinds).map_err(|_| Notice::Damaged)
+    Editor::new(table, kinds).map_err(|_| Notice::NoTable)
 }
 
 impl<'a, T: Transport> Document<'a, T> {
