@@ -957,6 +957,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                     && self.buffers.staging[..stat.length]
                         == self.buffers.original[..loaded.original_length] =>
             {
+                self.conflict = false;
                 Ok(())
             }
             _ => {

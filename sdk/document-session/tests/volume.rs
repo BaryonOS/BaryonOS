@@ -1235,7 +1235,13 @@ fn renewed(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
 #[test]
 fn a_lost_save_result_is_settled_only_by_the_stored_bytes() {
     run(|| {
-        for other in [None, Some(b"from Files".as_slice()), Some(&[b'x'; 1025])] {
+        // `first` again is a newer version with the loaded bytes.
+        for other in [
+            None,
+            Some(b"from Files".as_slice()),
+            Some(b"first"),
+            Some(&[b'x'; 1025]),
+        ] {
             library_case(EditMode::ReadWrite, |host, e| {
                 e.replace_contents(b"mine").unwrap();
                 host.borrow_mut().fault = Fault::DropCommit;
@@ -1286,6 +1292,13 @@ fn an_equal_revision_with_other_bytes_is_a_conflict() {
             assert_eq!(e.settle(), Err(Error::Conflict));
             assert_eq!(e.save(), Err(Error::Conflict));
             assert_eq!(e.draft().unwrap().contents, b"mine");
+            // The loaded version is back, so nothing is in the way of a save.
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"first");
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty() && !e.is_conflicted());
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
         });
     });
 }
