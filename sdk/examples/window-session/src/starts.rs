@@ -1,7 +1,7 @@
 //! Starting an app that ended, for init. Only a request of the compositor starts one:
 //! an app that stops by itself never starts by itself.
 use crate::{
-    app_exit::{OPEN_ANSWER, OPEN_REQUEST},
+    app_exit::{OPEN_ANSWER, OPEN_REQUEST, OPEN_WITHDRAW},
     apps::MAX_APPS,
 };
 
@@ -9,7 +9,7 @@ use crate::{
 pub const STARTS: usize = 3;
 pub const WINDOW_TICKS: u64 = 60 * 100;
 /// The kernel may need time to take the old process down. Then the start has failed.
-pub const START_TICKS: u64 = 5 * 100;
+pub const START_TICKS: u64 = 2 * 100;
 
 const STARTED: u8 = 0;
 const FAILED: u8 = 1;
@@ -23,6 +23,11 @@ pub fn request(from_compositor: bool, payload: &[u8], apps: usize) -> Option<usi
         }
         _ => None,
     }
+}
+
+/// Whether the compositor withdraws its requests.
+pub fn withdrawal(from_compositor: bool, payload: &[u8]) -> bool {
+    from_compositor && payload == [OPEN_REQUEST, OPEN_WITHDRAW]
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -49,6 +54,12 @@ impl Starts {
                 state.owed = None;
                 state.asked = Some(now);
             }
+        }
+    }
+    /// The session was locked: what did not start yet does not start.
+    pub fn withdraw(&mut self) {
+        while let Some(slot) = self.due() {
+            self.finish(slot, None);
         }
     }
     /// The next app to start.
@@ -144,6 +155,21 @@ mod tests {
         starts.wait(0, 20 + START_TICKS);
         assert_eq!(starts.due(), None);
         assert_eq!(answers(&mut starts), [[23, 0, 1]]);
+    }
+
+    #[test]
+    fn a_lock_withdraws_what_did_not_start_yet() {
+        assert!(withdrawal(true, &[22, 255]) && !withdrawal(false, &[22, 255]));
+        assert!(!withdrawal(true, &[22, 1]));
+        assert_eq!(request(true, &[22, 255], MAX_APPS), None);
+        let mut starts = Starts::default();
+        starts.ask(0, true, 1);
+        starts.ask(1, true, 1);
+        starts.finish(0, Some(2));
+        starts.withdraw();
+        assert_eq!(starts.due(), None);
+        // The one that did start is told as it is.
+        assert_eq!(answers(&mut starts), [[23, 0, 0], [23, 1, 1]]);
     }
 
     #[test]

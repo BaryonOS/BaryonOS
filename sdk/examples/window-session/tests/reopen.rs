@@ -221,6 +221,8 @@ fn a_lock_wins_and_the_window_waits_behind_it() {
     desk.scene.ask_open(1);
     desk.request().unwrap();
     desk.scene.shell.lock();
+    assert_eq!(desk.request(), Some([22, 255]));
+    assert_eq!(desk.request(), None);
     assert!(desk.reopen(1, EPOCH));
     assert_eq!(desk.scene.shell.page(), Page::Lock);
     // Its first picture counts for the next sign-in, as after a start.
