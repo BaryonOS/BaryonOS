@@ -81,6 +81,8 @@ pub enum Status {
     Invalid = -6,
     Degraded = -7,
     Entropy = -8,
+    /// A later release wrote the stored key state: refused and left alone.
+    Newer = -9,
 }
 impl Status {
     pub const fn code(self) -> i32 {
@@ -96,6 +98,7 @@ impl Status {
             -5 => Self::Auth,
             -7 => Self::Degraded,
             -8 => Self::Entropy,
+            -9 => Self::Newer,
             _ => Self::Invalid,
         }
     }
@@ -200,8 +203,8 @@ pub struct Service {
     domains: [Domain; DOMAINS],
     /// Monotone namespace generation; this is not a trusted cold-boot clock.
     key_generation: u64,
-    /// A persistent snapshot binds this instance to one volume lineage.
-    persistent_volume: Option<[u8; 16]>,
+    /// A persistent snapshot binds this instance to one account on one volume.
+    owner: Option<persistent::Owner>,
     /// Write-ahead mode (B02 item 4): set by the first durable operation;
     /// legacy GENERATE/REVOKE/RESTORE and `restore_persistent` are refused
     /// afterwards.
@@ -253,7 +256,7 @@ impl Service {
                 revoked: 0,
             }; DOMAINS],
             key_generation: 0,
-            persistent_volume: None,
+            owner: None,
             write_ahead: false,
             pending: [0; DOMAINS],
             revoke_pending: [0; DOMAINS],
@@ -578,8 +581,7 @@ impl Service {
             return Err(Status::Auth);
         }
         if self.master != body[..KEY_BYTES]
-            && (self.domains.iter().any(|table| table.created != 0)
-                || self.persistent_volume.is_some())
+            && (self.domains.iter().any(|table| table.created != 0) || self.owner.is_some())
         {
             body.zeroize();
             return Err(Status::Invalid);

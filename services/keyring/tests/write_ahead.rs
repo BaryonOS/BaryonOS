@@ -5,7 +5,9 @@
 //! test fixture, not an entropy claim; no native disk or VM is exercised.
 
 use keyring_core::{
-    persistent::{KeyStateStore, SnapshotInfo, StoreError, WriteAheadError, PERSISTENT_BLOB},
+    persistent::{
+        KeyStateStore, Owner, SnapshotInfo, StoreError, WriteAheadError, PERSISTENT_BLOB,
+    },
     records::{RecordContext, RecordKind},
     wire::{self, Header, GENERATE, REVOKE},
     EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, RECOVERY_BLOB,
@@ -18,6 +20,10 @@ use keyring_core::{
 const BASE_OPS: u32 = 3;
 
 const VOLUME: [u8; 16] = *b"write-ahead-vol1";
+const OWNER: Owner = Owner {
+    volume: VOLUME,
+    account: 7,
+};
 const SECRET: [u8; SECRET_BYTES] = [0x3c; SECRET_BYTES];
 const PLAINTEXT: &[u8] = b"secret-plaintext-marker-0001";
 
@@ -108,7 +114,7 @@ fn ready(seed: u64) -> (Service, Entropy) {
 }
 
 fn generate(s: &mut Service, store: &mut Store, e: &mut Entropy) -> Result<u8, WriteAheadError> {
-    s.generate_durable(0, &VOLUME, &SECRET, store, e)
+    s.generate_durable(0, &OWNER, &SECRET, store, e)
 }
 
 fn revoke(
@@ -117,7 +123,7 @@ fn revoke(
     store: &mut Store,
     e: &mut Entropy,
 ) -> Result<(), WriteAheadError> {
-    s.revoke_durable(0, index, &VOLUME, &SECRET, store, e)
+    s.revoke_durable(0, index, &OWNER, &SECRET, store, e)
 }
 
 fn seal(s: &mut Service, index: u8, e: &mut Entropy) -> Result<Vec<u8>, Status> {
@@ -140,7 +146,7 @@ fn reopen(store: &Store) -> (Service, Entropy, SnapshotInfo) {
     let (mut s, mut e) = ready(0xfeed_0001);
     let info = match store.durable {
         Some(blob) => s
-            .restore_persistent(&VOLUME, &SECRET, &blob, 1, &mut e)
+            .restore_persistent(&OWNER, &SECRET, &blob, 1, &mut e)
             .unwrap(),
         None => s.snapshot_info(),
     };
@@ -162,7 +168,7 @@ fn check_after_crash(store: &Store, handed_out: &[u8], released: &[(u8, Vec<u8>)
     let (mut s, mut e, info) = reopen(store);
     let mut fresh = Store::new();
     let next = s
-        .generate_durable(0, &VOLUME, &SECRET, &mut fresh, &mut e)
+        .generate_durable(0, &OWNER, &SECRET, &mut fresh, &mut e)
         .unwrap();
     assert!(handed_out.iter().all(|&index| next > index), "reissued");
     assert_eq!(u16::from(next), info.created[0], "persisted index reissued");
@@ -449,7 +455,7 @@ fn recovery_export_is_refused_while_write_ahead_state_is_pending() {
 fn persistent_export_is_refused_while_write_ahead_state_is_unsettled() {
     let export = |s: &mut Service, e: &mut Entropy| {
         let mut out = [0x5au8; PERSISTENT_BLOB];
-        let result = s.export_persistent(&VOLUME, &SECRET, e, &mut out);
+        let result = s.export_persistent(&OWNER, &SECRET, e, &mut out);
         if result.is_err() {
             assert_eq!(out, [0x5au8; PERSISTENT_BLOB], "refused export wrote");
         }
@@ -475,7 +481,7 @@ fn persistent_export_is_refused_while_write_ahead_state_is_unsettled() {
     assert_eq!(info, durable);
     let (mut fresh, mut fe) = ready(0x6869);
     let restored = fresh
-        .restore_persistent(&VOLUME, &SECRET, &blob, 1, &mut fe)
+        .restore_persistent(&OWNER, &SECRET, &blob, 1, &mut fe)
         .unwrap();
     assert_eq!(restored, durable);
     assert!(seal(&mut fresh, 1, &mut fe).is_ok());
@@ -711,7 +717,10 @@ fn legacy_api_is_unchanged_until_write_ahead_is_used() {
 #[test]
 fn rejected_write_ahead_call_changes_nothing() {
     let (mut s, mut e, mut store, sealed) = committed_base();
-    let other = *b"other-volume-002";
+    let other = Owner {
+        volume: *b"other-volume-002",
+        ..OWNER
+    };
     assert_eq!(
         s.generate_durable(0, &other, &SECRET, &mut store, &mut e),
         Err(WriteAheadError::Key(Status::Invalid))
@@ -728,7 +737,7 @@ fn rejected_write_ahead_call_changes_nothing() {
     let (mut fresh, mut fe) = ready(0x4444);
     let mut store = Store::new();
     assert_eq!(
-        fresh.revoke_durable(0, 0, &VOLUME, &SECRET, &mut store, &mut fe),
+        fresh.revoke_durable(0, 0, &OWNER, &SECRET, &mut store, &mut fe),
         Err(WriteAheadError::Key(Status::BadHandle))
     );
     assert_eq!(fresh.generate(0, &mut fe), Ok(0));
@@ -752,7 +761,7 @@ fn restore_in_write_ahead_mode_cannot_fake_a_durable_revocation() {
     let restores = s.counters.restores;
     let calls = store.calls;
     assert_eq!(
-        s.restore_persistent(&VOLUME, &SECRET, &foreign, 0, &mut e),
+        s.restore_persistent(&OWNER, &SECRET, &foreign, 0, &mut e),
         Err(Status::Invalid)
     );
     assert_eq!(s.snapshot_info(), before, "refused restore changed state");
@@ -768,7 +777,7 @@ fn restore_in_write_ahead_mode_cannot_fake_a_durable_revocation() {
     // revocation is not confirmed without a commit through this store.
     let (mut fresh, mut fe) = ready(0x7777);
     fresh
-        .restore_persistent(&VOLUME, &SECRET, &foreign, 1, &mut fe)
+        .restore_persistent(&OWNER, &SECRET, &foreign, 1, &mut fe)
         .unwrap();
     let mut fresh_store = Store::new();
     assert_eq!(
@@ -780,7 +789,10 @@ fn restore_in_write_ahead_mode_cannot_fake_a_durable_revocation() {
 
 // ---- B02-T2: durable KEY1 domain dispatch (host only; no native store) ----
 
-const FOREIGN: [u8; 16] = *b"other-volume-003";
+const FOREIGN: Owner = Owner {
+    volume: *b"other-volume-003",
+    ..OWNER
+};
 
 fn key_op(op: u8, index: u8) -> Header {
     Header {
@@ -803,7 +815,7 @@ fn durable(
     store: &mut Store,
 ) -> (Status, Vec<u8>) {
     let mut ctx = wire::Durable {
-        volume: &VOLUME,
+        owner: &OWNER,
         secret: &SECRET,
         store,
     };
@@ -927,8 +939,8 @@ fn durable_dispatch_never_reaches_persistence_or_legacy() {
     let mut store = Store::new();
     let blob = [0u8; PERSISTENT_BLOB];
     let requests = [
-        wire::export_persistent_request(1, &VOLUME, &SECRET).unwrap(),
-        wire::restore_persistent_request(2, &VOLUME, &SECRET, 0, &blob).unwrap(),
+        wire::export_persistent_request(1, &OWNER, &SECRET).unwrap(),
+        wire::restore_persistent_request(2, &OWNER, &SECRET, 0, &blob).unwrap(),
         wire::request(wire::EXPORT_RECOVERY, 0, 3, &[]).unwrap(),
         wire::request(wire::RESTORE, 0, 4, &[0u8; SECRET_BYTES + RECOVERY_BLOB]).unwrap(),
     ];
@@ -1044,7 +1056,7 @@ fn failed_export_before_binding_leaves_instance_unbound() {
     let before = s.snapshot_info();
     let mut out = [0x5au8; PERSISTENT_BLOB];
     assert_eq!(
-        s.export_persistent(&VOLUME, &SECRET, &mut e, &mut out),
+        s.export_persistent(&OWNER, &SECRET, &mut e, &mut out),
         Err(Status::Degraded)
     );
     assert_eq!(out, [0x5au8; PERSISTENT_BLOB], "failed export wrote");
@@ -1061,7 +1073,7 @@ fn freeze(
     store: &mut Store,
     e: &mut Entropy,
 ) -> Result<SnapshotInfo, WriteAheadError> {
-    s.freeze_for_lock(&VOLUME, &SECRET, store, e)
+    s.freeze_for_lock(&OWNER, &SECRET, store, e)
 }
 
 /// O5: the freeze refuses every mutation, keeps key use, and commits a

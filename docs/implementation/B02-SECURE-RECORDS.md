@@ -83,31 +83,44 @@ XChaCha20-Poly1305 with a fresh DRBG nonce. The separate AAD purpose
 prevents interchange with legacy SEAL. Length must match exactly; truncation,
 extra bytes and a changed expected length are rejected.
 
-`Service::export_persistent(volume, secret, source, out)` receives an
+`Service::export_persistent(owner, secret, source, out)` receives an
 externally held random 32-byte secret; it returns `SnapshotInfo`.
 It keeps no copy of this secret. This is not a password KDF.
-`restore_persistent(volume, secret, blob, minimum_generation, source)`
+`restore_persistent(owner, secret, blob, minimum_generation, source)`
 returns the same information after authentication, schema and lineage checks.
 `snapshot_info()` and `key_generation()` contain no key bytes; their
 management/metadata output likewise belongs behind appropriate capabilities.
 
-The persistent blob is exactly 128 bytes:
+The owner is one account on one volume. Each account has its own key state with its
+own random master key, in an object of its own. An instance of the key service belongs
+to the owner of its first state and refuses every other owner. Account 0 is refused.
+The test profiles use one synthetic account. No loader stores the state of a second
+account yet; the sign-in service refuses a second account until one does.
+
+The persistent blob is exactly 136 bytes:
 
 | Component | Format |
 |---|---|
-| Header, 32 bytes | `NOSKEY01`, version u16=2, suite u16=1, volume ID[16], zero[4] |
+| Header, 40 bytes | `NOSKEY01`, version u16=3, suite u16=1, zero[4], volume ID[16], account u64 |
 | Nonce, 24 bytes | Fresh DRBG output |
 | Ciphertext, 56 bytes | master[32], generation u64, per domain created u16 + revoked u16 |
 | Tag, 16 bytes | AEAD tag over ciphertext and the entire header |
 
-Version 2 has four domains. Version 1 had two and 120 bytes; it is refused
-without migration, because only test profiles wrote it
-(ADR-BYUF-PROJECT-SERVICE-20261222).
+Version 3 names the account. Version 2 had 128 bytes and no account; version 1 had
+120 bytes and two domains instead of four. Both are refused without migration,
+because only test profiles wrote them.
+
+A higher version gives the status `Newer` (-9), before the length is checked. Whoever
+reads the stored object asks `persistent::is_newer` first, because a request holds a
+blob of this length only. After that answer nothing is written, repaired or created
+again. The version is not authenticated at that moment, so the answer only stops and
+never gives access. Every other difference in the header stays `Auth`, and another
+length stays `Invalid`.
 
 The wrap key comes from HKDF-SHA-256 with salt
-`baryon-os persistent key-state v1`, the user secret as IKM and info
-`wrap`. No home-made crypto primitive. Only format, suite and
-opaque volume ID are outside the encryption; observed sizes and
+`baryon-os persistent key-state v2`, the user secret as IKM and info
+`wrap`. No home-made crypto primitive. Only format, suite,
+opaque volume ID and account number are outside the encryption; observed sizes and
 access patterns are not hidden metadata.
 
 GENERATE and REVOKE increment the generation on success. Legacy RESTORE
@@ -128,7 +141,7 @@ external secret.
 | `baryon-os key v1` | Everything under a derived key of an earlier build does not open: sealed data, the records above and the wrapped volume keys, so whole volumes |
 | `baryon-os seal v1` | Data from the plain `SEAL` operation of an earlier build does not open |
 | `baryon-os recovery v1` | A recovery blob of an earlier build does not open |
-| `baryon-os persistent key-state v1` | A stored key state of an earlier build does not open |
+| `baryon-os persistent key-state v1` | A stored key state of an earlier build does not open. Version 3 has the label `v2` |
 | `baryon-os keyring seed v1`, `baryon-os random entropy v1`, `baryon-os random domain v1` | None on stored data; they only separate the seeding of the random generators |
 
 The firmware variables `BaryonOsMinVersion` and `BaryonOsPolicyAnchor` got their names
@@ -292,8 +305,8 @@ KEY1 tag, header and error responses. Key index must be 0.
 
 | Opcode | Request body (exact) | Ok response body |
 |---|---|---|
-| 11 | volume ID[16] \| secret[32] = 48 bytes | blob[128] \| snapshotinfo[24] = 152 bytes |
-| 12 | volume ID[16] \| secret[32] \| minimum generation u64 \| blob[128] = 184 bytes | snapshotinfo[24] |
+| 11 | volume ID[16] \| account u64 \| secret[32] = 56 bytes | blob[136] \| snapshotinfo[24] = 160 bytes |
+| 12 | volume ID[16] \| account u64 \| secret[32] \| minimum generation u64 \| blob[136] = 200 bytes | snapshotinfo[24] |
 
 Snapshotinfo is little-endian: generation u64, then per domain created u16 and
 revoked u16. `wire::dispatch_persistent` serves exclusively these two opcodes;
@@ -347,7 +360,7 @@ external secret authenticates the lineage; see ADR-051.
   revision 1, chunk 0, schema 1). After `KEYS_READY` init exports the
   key state (created [2,0], revoked [1,0], generation 3), rejects wrong
   secret, generation floor and GENERATE-on-admin, commits the blob as object 8
-  (`sleutelstatus`, 120 bytes in this run, 128 bytes since version 2) in domain 1, re-imports idempotently and
+  (`sleutelstatus`, 120 bytes in this run, 128 bytes in version 2, 136 since version 3) in domain 1, re-imports idempotently and
   sends `PERSISTED`. Only then does the app store the record as document 1
   (`verzegeld`, 168 bytes) via the ordinary DocumentSession.
 - Cold restart (same image, read-only block right): init reads object 8,
@@ -393,8 +406,8 @@ single instance; it is not full B02 acceptance.
 
 | Opcode | Direction | Request body | Reply |
 |---|---|---|---|
-| `SUPPLY_SECRET = 13` | init → Key Service admin ingress | secret[32], index 0, status 0 | `Ok`, empty |
-| `COMMIT_KEYSTATE = 14` | Key Service → init commit ingress | blob[128]; header `request` = generation ≠ 0 | op `0x8E`, index 0, `request` = generation, length 0; status `Ok` (`COMMITTED`) or `NotReady` (`NOT_COMMITTED`) |
+| `SUPPLY_SECRET = 13` | init → Key Service admin ingress | account u64 \| secret[32], index 0, status 0 | `Ok`, empty |
+| `COMMIT_KEYSTATE = 14` | Key Service → init commit ingress | blob[136]; header `request` = generation ≠ 0 | op `0x8E`, index 0, `request` = generation, length 0; status `Ok` (`COMMITTED`) or `NotReady` (`NOT_COMMITTED`) |
 
 Neither opcode is in `body_bounds`. The host test
 `relay_opcodes_are_refused_by_every_service_dispatch_without_state_change`
@@ -440,13 +453,13 @@ b"NOS-SYSTEM-VOL01"`, a compile-time constant in
 - In relay mode the admin ingress serves only one `SUPPLY_SECRET`; `EXPORT`,
   `RESTORE`, a second supply and every other opcode are answered `Invalid`
   without reaching `dispatch_management`. No admin request can therefore bind
-  `persistent_volume` to another volume before the first durable commit.
-- The first durable `GENERATE`/`REVOKE` binds `persistent_volume` to
-  `RELAY_VOLUME` before sealing; `check_write_ahead` (unchanged
-  `persistent.rs`) refuses any later call with a different volume with
+  the instance to another owner before the first durable commit.
+- The first durable `GENERATE`/`REVOKE` binds the instance to
+  `RELAY_VOLUME` and the supplied account before sealing; `check_write_ahead` (unchanged
+  `persistent.rs`) refuses any later call with a different owner with
   `Invalid` and no store call (`first_bind_fixes_the_relay_volume`).
-- Init independently checks that the blob header carries `NOSKEY01`, version 2,
-  suite 1 and the same volume ID before it begins a transaction, and refuses
+- Init independently checks that the blob header carries `NOSKEY01`, version 3,
+  suite 1, the same volume ID and the same account before it begins a transaction, and refuses
   the commit with `NOT_COMMITTED` otherwise.
 
 ### Native adapter and manifest
@@ -507,7 +520,7 @@ Common to the three passing cases (`tools/run_system.py` `RELAY_EXACT`,
 | `COMMIT_TICKS` | 1500 | Bound for one commit including the volume write. The measured answered commit takes 5 ticks, so the bound leaves a margin of about 300× for a slower host while keeping the timeout case under 20 s of TCG time. |
 | `MAX_COMMIT_TICKS` | 0..1499 (answered; 0 occurs under KVM when every commit finishes within one tick), 1500..2999 (timeout) | An answered commit returns before `COMMIT_TICKS`; a withheld one returns at the first tick check at or after the deadline (measured exactly 1500). The upper bound 2 × `COMMIT_TICKS` rejects a wait that ignored the deadline while tolerating scheduling delay after it. |
 | `SUM` | ≠ 0, equals FNV of the current object 8 version on disk | Init's checksum of the last acknowledged blob; random nonces make the value differ per run. |
-| Disk: object 8 | revision 3, versions [3, 2, 1], 120 bytes in this run and 128 bytes since version 2, `sleutelstatus`, header bound to `NOS-SYSTEM-VOL01`, three distinct nonzero nonces | Three commits; volume `HISTORY = 2` keeps all three. |
+| Disk: object 8 | revision 3, versions [3, 2, 1], 120 bytes in this run 128 bytes in version 2 and 136 since version 3, `sleutelstatus`, header bound to `NOS-SYSTEM-VOL01`, three distinct nonzero nonces | Three commits; volume `HISTORY = 2` keeps all three. |
 | Disk: volume state | generation 5, 5 chunks, domain clocks [2, 3] | Five volume commits: document and sealed record in domain 0, three key-state versions in domain 1. |
 
 Per case:

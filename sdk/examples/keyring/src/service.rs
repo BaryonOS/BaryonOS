@@ -833,12 +833,12 @@ fn main() -> ! {
             };
             let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
             let reply = if let Some(Relay { store, held, .. }) = &mut relay {
-                let Some(secret) = held else {
+                let Some(held) = held else {
                     startup_error(12);
                 };
                 let mut durable = wire::Durable {
-                    volume: &RELAY_VOLUME,
-                    secret: secret.secret(),
+                    owner: &held.owner(&RELAY_VOLUME),
+                    secret: held.secret(),
                     store,
                 };
                 wire::dispatch_domain_durable(

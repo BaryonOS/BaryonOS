@@ -8,7 +8,7 @@
 //! shortcut: public secret and compiled-in floor, until the TPM anchor and the
 //! sealed secret exist (ADR-B02-T3-ANCHOR-20261127, #564).
 use keyring_core::{
-    persistent::{SnapshotInfo, PERSISTENT_BLOB},
+    persistent::{Owner, SnapshotInfo, PERSISTENT_BLOB},
     random::clear_bytes,
     wire as kw, Status as KeyStatus, DOMAINS, SECRET_BYTES,
 };
@@ -18,7 +18,11 @@ use volume_core::{
 };
 
 const SECRET: [u8; SECRET_BYTES] = *b"synthetic-project-recovery-value";
-const VOLUME_ID: [u8; 16] = *b"NOS-PROJECT-VOL1";
+/// The one synthetic account of this profile.
+const OWNER: Owner = Owner {
+    volume: *b"NOS-PROJECT-VOL1",
+    account: 1,
+};
 /// First object of volume domain 1, which only init may use.
 const OBJECT: u64 = 8;
 const NAME: &[u8] = b"project-keys";
@@ -74,8 +78,7 @@ fn load<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Option<()
     if read != PERSISTENT_BLOB {
         return None;
     }
-    let request =
-        kw::restore_persistent_request(1, &VOLUME_ID, &SECRET, EXPECTED.generation, &blob);
+    let request = kw::restore_persistent_request(1, &OWNER, &SECRET, EXPECTED.generation, &blob);
     let (reply, length) = exchange(keys, request)?;
     let info = kw::decode_snapshot_info(reply.get(kw::HEADER..kw::HEADER + length)?)?;
     (info == EXPECTED).then_some(())
@@ -99,7 +102,7 @@ pub fn restore<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Ne
 }
 
 fn save<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Option<()> {
-    let request = kw::export_persistent_request(2, &VOLUME_ID, &SECRET);
+    let request = kw::export_persistent_request(2, &OWNER, &SECRET);
     let (reply, length) = exchange(keys, request)?;
     if length != kw::EXPORT_PERSISTENT_REPLY {
         return None;
@@ -223,13 +226,26 @@ mod tests {
     fn a_wrong_state_is_refused_and_never_replaced() {
         // Wrong bytes, a wrong length, and a genuine state with too few keys.
         let mut early = keys(2);
-        let request = kw::export_persistent_request(2, &VOLUME_ID, &SECRET);
+        let request = kw::export_persistent_request(2, &OWNER, &SECRET);
         let (reply, _) = exchange(&mut early, request).unwrap();
         let early = &reply[kw::HEADER..kw::HEADER + PERSISTENT_BLOB];
         for bytes in [&[7; PERSISTENT_BLOB][..], &[7; 16], early] {
             let mut store = store();
             put(&mut store, 0, bytes);
             assert_eq!(restore(&mut store, &mut keys(0)), Next::Unavailable);
+        }
+        // What a later release wrote stays as it is, whatever its length.
+        let mut newer = [7; PERSISTENT_BLOB + 8];
+        newer[..PERSISTENT_BLOB].copy_from_slice(early);
+        newer[8] += 1;
+        for bytes in [&newer[..PERSISTENT_BLOB], &newer] {
+            let mut store = store();
+            put(&mut store, 0, bytes);
+            let before = store.stat(OBJECT).unwrap();
+            assert!(keyring_core::persistent::is_newer(bytes));
+            assert_eq!(restore(&mut store, &mut keys(0)), Next::Unavailable);
+            assert_eq!(commit(&mut store, &mut keys(3)), Next::Unavailable);
+            assert_eq!(store.stat(OBJECT).unwrap(), before);
         }
         // Rewritten, deleted, and a Key Service that does not answer.
         let mut store = store();
