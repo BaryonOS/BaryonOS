@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "89538cf591ff9d7c4b167329724d8af77cfa62a8",
+  "source_commit": "e700c1de92a010545a541211f98b9a3d77e6ba5d",
   "assessment_basis": "parent_commit",
   "branch": "claude/disk-layout-trials",
   "task": "Native cases for a system on one partitioned disk",
