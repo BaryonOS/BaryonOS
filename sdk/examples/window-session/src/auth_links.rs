@@ -64,6 +64,12 @@ fn give(to: SendEndpoint, tag: u64, bytes: &[u8]) -> Result<bool, Error> {
     }
 }
 
+/// For the kernel's report: how many messages passed, and the status of the last one.
+fn count(at: u64, status: u64) {
+    support::put(at, support::word(at) + 1);
+    support::put(at + 8, status);
+}
+
 /// The screen that the kernel names now.
 fn screen() -> Peer {
     Peer::read(|word| support::word(SCREEN + word - 1000))
@@ -77,6 +83,8 @@ impl Screen for ScreenLink {
     }
     fn reply(&mut self, to: u32, message: &[u8; auth_core::wire::SIZE]) -> bool {
         let peer = screen();
+        let status = i32::from_le_bytes([message[12], message[13], message[14], message[15]]);
+        count(480, u64::from(status.unsigned_abs()));
         // Each screen has its own endpoint, so no later one can read what is sent here.
         match peer.send() {
             Some(send) if peer.pid() == u64::from(to) => {
@@ -91,7 +99,11 @@ pub struct InitLink;
 impl InitLink {
     fn send(message: sign_in::Message) -> bool {
         handle(TO_INIT).is_some_and(|to| {
-            give(SendEndpoint::from_handle(to), sign_in::TAG, &message.encode()) == Ok(true)
+            give(
+                SendEndpoint::from_handle(to),
+                sign_in::TAG,
+                &message.encode(),
+            ) == Ok(true)
         })
     }
 }
@@ -118,7 +130,9 @@ impl Queue for StoreLink {
         give(SendEndpoint::from_handle(to), records::TAG, message).map_err(|_| ())
     }
     fn receive(&mut self) -> Option<[u8; records::SIZE]> {
-        take(FROM_STORE, records::TAG, support::word(STORE_PID))
+        let answer: [u8; records::SIZE] = take(FROM_STORE, records::TAG, support::word(STORE_PID))?;
+        count(496, u64::from(answer[24]));
+        Some(answer)
     }
 }
 

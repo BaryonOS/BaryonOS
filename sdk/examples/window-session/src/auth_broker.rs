@@ -390,9 +390,8 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
     }
     fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
         let mut desk = self.0.borrow_mut();
-        let sent = desk.enrolling
-            && desk.free()
-            && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
+        let sent =
+            desk.enrolling && desk.free() && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
         asked(sent, EnrolFailure::Rejected)
     }
     fn abandon(&mut self) {

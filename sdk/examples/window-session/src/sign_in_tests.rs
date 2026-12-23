@@ -160,7 +160,14 @@ fn other_bytes_are_no_message() {
         assert_eq!(Message::decode(&bytes), Some(message));
         assert_eq!(Message::decode(&bytes[..SIZE - 1]), None);
     }
-    for words in [[0, 0, 0], [1, 0, 3], [1, 7, 0], [2, 1, 0], [3, 2, 3], [4, 0, 0]] {
+    for words in [
+        [0, 0, 0],
+        [1, 0, 3],
+        [1, 7, 0],
+        [2, 1, 0],
+        [3, 2, 3],
+        [4, 0, 0],
+    ] {
         let bytes: Vec<u8> = words.iter().flat_map(|w: &u64| w.to_le_bytes()).collect();
         assert_eq!(Message::decode(&bytes), None);
     }

@@ -116,7 +116,10 @@ fn a_record_of_every_length_comes_back() {
     assert!(places
         .iter()
         .all(|place| (place.presence, place.revision) == (Presence::Absent, 0)));
-    for (revision, length) in [1, DATA, DATA + 1, 2 * DATA, PLACE_MAX].into_iter().enumerate() {
+    for (revision, length) in [1, DATA, DATA + 1, 2 * DATA, PLACE_MAX]
+        .into_iter()
+        .enumerate()
+    {
         let record: Vec<u8> = (0..length).map(|at| (at * 7 + length) as u8).collect();
         store.save(1, revision as u64, &record);
         assert_eq!(saved(&mut store, &link), Ok(()));
@@ -134,10 +137,15 @@ fn a_store_that_cannot_answer_is_never_absent() {
     let mut store = Store::new(link.clone(), 1);
     let mut places = places();
     link.0.borrow_mut().unread = Some(4);
-    assert_eq!(load(&mut store, &link, &mut places), Err(StoreError::Failed));
+    assert_eq!(
+        load(&mut store, &link, &mut places),
+        Err(StoreError::Failed)
+    );
     link.0.borrow_mut().ended = true;
     assert_eq!(store.load(&mut places), Some(Err(StoreError::Failed)));
-    assert!(places.iter().all(|place| place.presence != Presence::Absent));
+    assert!(places
+        .iter()
+        .all(|place| place.presence != Presence::Absent));
     // Without an answer the load waits.
     let mut store = Store::new(Link::default(), 1);
     assert!((0..100).all(|_| store.load(&mut places).is_none()));

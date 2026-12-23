@@ -54,6 +54,8 @@ struct Link {
     opened: u64,
     /// The last printed page of the screen.
     page: u64,
+    /// The last printed report of AUTH.
+    report: [u64; 5],
 }
 static mut LINK: Link = Link {
     init: 0,
@@ -63,6 +65,7 @@ static mut LINK: Link = Link {
     to_screen: 0,
     opened: 0,
     page: u64::MAX,
+    report: [0; 5],
 };
 fn linked() -> &'static mut Link {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest, restart and syscall paths; no
@@ -98,8 +101,27 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
     }
 }
 
-/// The page numbers of `shell::Page`, for the runner.
+/// The page numbers of `shell::Page`, for the runner, and what AUTH says of itself:
+/// counts and status codes, nothing of a message.
 pub(super) fn poll(s: &State) {
+    if alive(s, AUTH_SLOT) {
+        let now = [40, 480, 488, 496, 504].map(|at| word(s, AUTH_SLOT, at));
+        let last = core::mem::replace(&mut linked().report, now);
+        for (index, label) in [
+            b"WINDOW:SIGN_IN:AUTH_RUNS:".as_slice(),
+            b"WINDOW:SIGN_IN:REPLIES:",
+            b"WINDOW:SIGN_IN:REPLY_STATUS:",
+            b"WINDOW:SIGN_IN:STORE_ANSWERS:",
+            b"WINDOW:SIGN_IN:STORE_STATUS:",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if now[index] != last[index] {
+                super::print_number(label, now[index]);
+            }
+        }
+    }
     if alive(s, COMP) && word(s, COMP, 528) == 1 {
         let page = word(s, COMP, 520);
         if page != linked().page {
