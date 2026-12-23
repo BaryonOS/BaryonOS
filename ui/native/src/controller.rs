@@ -516,17 +516,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         let gone = client.is_gone();
         let settled = self.document.replace_projects(client);
         self.workspace.protected = true;
-        let ended = saving && !self.document.is_saving();
-        if ended {
-            self.back_after_save = false;
-            self.app_close = AppClose::None;
-        }
         let asked = self.asking.take().is_some();
-        if let Err(error) = settled {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        if self.screen == Screen::Material && !self.document.is_saving() {
-            return self.refresh();
+        if self.replaced(saving, settled)? {
+            return Ok(());
         }
         if self.document.is_project() && !self.document.is_saving() {
             self.update_edit_status();
@@ -538,11 +530,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
-    /// The storage service was started again. An open text stays, and the disk
-    /// decides whether a save without an answer was stored.
-    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
-        let saving = self.document.is_saving();
-        let settled = self.document.replace_volume(session);
+    /// A service was replaced. True when the list was read again.
+    fn replaced(&mut self, saving: bool, settled: Result<(), StorageError>) -> Result<bool, Error> {
         if saving && !self.document.is_saving() {
             self.back_after_save = false;
             self.app_close = AppClose::None;
@@ -550,8 +539,20 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = settled {
             return Err(self.failed(Error::Storage(error)));
         }
-        if self.screen == Screen::Material && !self.document.is_saving() {
-            return self.refresh();
+        let list = self.screen == Screen::Material && !self.document.is_saving();
+        if list {
+            self.refresh()?;
+        }
+        Ok(list)
+    }
+
+    /// The storage service was started again. An open text stays, and the disk
+    /// decides whether a save without an answer was stored.
+    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        let saving = self.document.is_saving();
+        let settled = self.document.replace_volume(session);
+        if self.replaced(saving, settled)? {
+            return Ok(());
         }
         if !self.document.is_saving() {
             self.update_edit_status();

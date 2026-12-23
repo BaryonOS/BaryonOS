@@ -429,6 +429,20 @@ its process number. The kernel writes the words below (`place` in
 | 1008 | the process number of the project service; 0: nobody |
 | 1016 | the handle to send to it; 0: nobody |
 
+The storage service itself gets four words in the same form, on the page of each app
+that uses it (`Storage` in `peer.rs`). *[Files reads them; the kernel does not write
+them yet.]*
+
+| Word | Meaning |
+|---|---|
+| 960 | the number of the change, as word 1000 |
+| 968 | the process number of the new storage service; 0: nobody |
+| 976 | the handle to send to it |
+| 984 | the handle of a new endpoint for its replies: a client closes both of its endpoints after a failure |
+
+The epoch of the new service is half the number of the change plus 1, so a request
+for an older service is refused.
+
 A receiver reads 1000, 1008, 1016 and 1000 again
 ([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
 counts; otherwise the place is empty until the next look. It looks after it
