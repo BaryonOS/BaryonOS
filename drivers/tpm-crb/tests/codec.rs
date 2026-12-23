@@ -198,6 +198,7 @@ fn start_policy_session_response_decodes_handle_and_nonce() {
 #[test]
 fn swtpm_transcript_policy_session_round_trip() {
     // docs/verification/b03-rel05-probe-20261125/transcript-u1u7.txt, phase A.
+    // The capture holds the earlier record mark NOSTRL01; BOSTRL01 is substituted here.
     let start = Request::StartPolicySession {
         nonce_caller: b"BaryonTrialNonce",
     };
@@ -214,7 +215,7 @@ fn swtpm_transcript_policy_session_round_trip() {
         panic!("swtpm StartAuthSession reply refused");
     };
     assert_eq!((handle.raw(), handle.nonce_len()), (0x0300_0000, 16));
-    let mut data = b"NOSTRL01".to_vec();
+    let mut data = b"BOSTRL01".to_vec();
     data.resize(64, 0);
     let write = || Request::NvWrite {
         index: index(0x0100_B300),
@@ -224,7 +225,7 @@ fn swtpm_transcript_policy_session_round_trip() {
     };
     assert_eq!(
         enc(write()),
-        hex("800200000063000001370100b3000100b3000000000903000000000000000000404e4f5354524c303100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+        hex("800200000063000001370100b3000100b300000000090300000000000000000040424f5354524c303100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
     );
     let w = hex("80020000002300000000000000000010fb4096445e353dfe96427b981a4e9cce000000");
     assert_eq!(decode(write(), &w), Ok(Response::Empty));

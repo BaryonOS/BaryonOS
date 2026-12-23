@@ -198,7 +198,7 @@ comes from the write policies.
 
 ### 6.2 Records (little-endian, fixed width, no optional fields)
 
-`TRIAL` (64 B): magic `NOSTRL01` (8) · state (1: 0 IDLE, 1 PENDING,
+`TRIAL` (64 B): magic `BOSTRL01` (8) · state (1: 0 IDLE, 1 PENDING,
 2 REJECTED) · slot (1) · attempts (1, 0..=3) · reason (1: 0 none, 1 exhausted,
 2 abandoned) · health list id (2) · reserved 0 (2) · generation (8) ·
 candidate version (8) · max rejected version (8, monotonic) · manifest digest
@@ -209,14 +209,14 @@ candidate version (8) · max rejected version (8, monotonic) · manifest digest
 id (2) · verdict (4: `0x50415353` "PASS" only) · generation (8) · version (8) ·
 manifest digest (32).
 
-`FLOOR` (64 B): magic `NOSFLR01` (8) · revision (8, +1 per write, no wrap) ·
+`FLOOR` (64 B): magic `BOSFLR01` (8) · revision (8, +1 per write, no wrap) ·
 floor (8) · last finalized generation (8) · last finalized manifest digest (32).
 The 120-byte `B03ANC01` anchor of
 [B03-POLICY-TRANSITION-PROPOSAL.md](B03-POLICY-TRANSITION-PROPOSAL.md) §3 may
 later replace this record; the write discipline (single loader writer,
 revision, read-back) is chosen to be compatible.
 
-`LREC` (64 B, M1-HAUTH loader record, U26): magic `NOSLRC01` (8) · state
+`LREC` (64 B, M1-HAUTH loader record, U26): magic `BOSLRC01` (8) · state
 (1: 0 BOUND, 1 ACCEPTED) · reserved 0 (3) · accepted serial (4, `u32`) · accepted
 record digest (32 = SHA-256 of the signed `ENROLL` or recovery record,
 section 10.5) · `HAUTH` binding (16 = first 16 bytes of
@@ -635,7 +635,7 @@ Owner decision of 25 November 2026 (#524): bind the TPM cryptographically to
 the device; until that binding is demonstrably reliable, an unverifiable TPM
 halts with authenticated recovery (option B as the fail-closed fallback).
 
-- **Enrollment record** `ENROLL` on the ESP: magic `NOSENR01`, format, EK name
+- **Enrollment record** `ENROLL` on the ESP: magic `BOSENR01`, format, EK name
   (`nameAlg ‖ SHA-256(EK public)`, TCG default EK template, U13a), enrollment
   serial (`u32`, section 6.2), minimum floor at enrollment. It is signed with the update signature
   scheme and verified against the signer table compiled into the loader, so
