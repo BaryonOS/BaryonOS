@@ -46,6 +46,12 @@ mod tests {
     #[test]
     fn erased_needs_every_condition() {
         assert!(erased(DONE));
+        // Each LOCK needs its own scrub, also the one of a later instance.
+        assert!(erased(Erasure {
+            locks: 2,
+            scrubs: 2,
+            ..DONE
+        }));
         for missing in [
             Erasure {
                 locked: false,

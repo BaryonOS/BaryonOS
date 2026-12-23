@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """H05 step 2 (ADR-076) on one frozen source: each power case on a fresh disk,
 then a read-only cold recovery of exactly that image (data survived S5 or the
-refused poweroff)."""
+refused poweroff). The two LOCK red controls run last; each must stop for its own
+reason, before its disk is complete, so no recovery follows."""
 from __future__ import annotations
 
 import sys
@@ -9,7 +10,7 @@ import sys
 from build import build
 from common import BUILD, save_json, source_hash
 from evidence_paths import report_location
-from run_system import FEATURE, POWER_FEATURE, run_system, s3_machine
+from run_system import FEATURE, LOCK_RED, POWER_FEATURE, S3_NOSCRUB, run_system, s3_machine
 
 
 def main() -> int:
@@ -20,9 +21,10 @@ def main() -> int:
     save_json(path, summary)
     try:
         s3_machine()  # refuse an unsupported S3 profile before any native stage runs
-        for case, feature in POWER_FEATURE.items():
+        red = {case: feature for case, (feature, *_) in LOCK_RED.items() if case != S3_NOSCRUB}
+        for case, feature in {**POWER_FEATURE, **red}.items():
             image = None
-            for stage, stage_feature in ((case, feature), ("recover", FEATURE["recover"])):
+            for stage, stage_feature in ((case, feature), ("recover", FEATURE["recover"]))[:1 if case in red else 2]:
                 build(None, stage_feature, stage_feature)
                 result, image = run_system(stage, image)
                 summary["stages"].append({"parent": case, **{key: result[key] for key in
