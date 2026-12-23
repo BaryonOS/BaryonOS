@@ -52,7 +52,7 @@ type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 
 /// The request of init that a read found while it waited, until `control` takes it; 0: none.
 static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
-/// When the read found it.
+/// When the last request of init arrived.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
 
 /// The storage connection of Files. Files answers init only between requests, so a silent
@@ -101,7 +101,6 @@ impl Transport for StorageWait {
                 return Ok(ready != 0);
             }
             let asked = received(self.control, self.init_pid).unwrap_or(0);
-            INIT_ASKED_AT.store(native::monotonic_ticks()?, Relaxed);
             INIT_ASKED.store(asked, Relaxed);
         }
         let end = nieuw_os_materiaal_app::read_wait_end(
@@ -174,6 +173,8 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
             }
             match message.payload() {
                 &[asked] if asked != 0 && message.sender() == init_pid && message.tag() == TAG => {
+                    let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
+                    INIT_ASKED_AT.store(now, Relaxed);
                     Some(asked)
                 }
                 _ => fail(94),
@@ -445,6 +446,7 @@ pub extern "C" fn materiaal_main() -> ! {
             // failure is a genuine controller error screen, never an empty list
             // substituted for unavailable storage. Keep the application alive.
             listed = true;
+            support::put(UNSAVED, u64::from(app.observation().dirty));
             let _ = app.controller_mut().refresh();
             continue;
         }
@@ -515,7 +517,11 @@ pub extern "C" fn materiaal_main() -> ! {
                 // request is not a supervisor shutdown refusal or an exit.
                 let _ = app.request_app_close();
             } else if message == STOP {
-                match app.stop_clean() {
+                // Closing an open project asks its service, which may be silent.
+                INIT_ASKED.store(STOP, Relaxed);
+                let stopped = app.stop_clean();
+                INIT_ASKED.store(0, Relaxed);
+                match stopped {
                     Ok(()) => {
                         send(config.registry_send, 3);
                         native::exit(0);

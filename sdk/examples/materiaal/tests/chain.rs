@@ -3822,6 +3822,27 @@ app_close_scenario!(
 );
 
 #[test]
+fn a_step_ends_at_the_first_unsaved_work() {
+    let h = Host::new();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let buffers = Buffers {
+        draft: &mut d,
+        original: &mut o,
+        staging: &mut s,
+    };
+    let mut a = app(&h, buffers);
+    finish_paint(&mut a);
+    for b in [0x1c, 0x9c, 0x23, 0xa3] {
+        h.borrow_mut().key(b);
+    }
+    a.step().unwrap();
+    assert!(a.observation().dirty);
+    assert_eq!(a.evidence().input_acks, 1);
+    a.step().unwrap();
+    assert_eq!(a.evidence().input_acks, 4);
+}
+
+#[test]
 fn only_a_stop_without_unsaved_work_shortens_a_read() {
     use nieuw_os_materiaal_app::read_wait_end;
     assert_eq!(read_wait_end(3000, true, 500, false), 600);

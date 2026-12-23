@@ -520,8 +520,14 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.input_failed || self.surface_failed {
             return Ok(());
         }
+        let clean = !self.controller.document().is_dirty();
         // A bounded batch between tiles, never an unbounded event-drain loop.
-        for _ in 0..4 {
+        for turn in 0..4 {
+            // The caller learns about new unsaved work before the next event can start
+            // a read, see `read_wait_end`.
+            if turn != 0 && clean && self.controller.document().is_dirty() {
+                break;
+            }
             let offer = match self.input.peek() {
                 Ok(Peek::Empty) => {
                     self.input_responded = true;
