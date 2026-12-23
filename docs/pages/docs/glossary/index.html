@@ -6,13 +6,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Look up terms such as kernel, capability, NAS and QEMU in plain English.">
   <link rel="canonical" href="https://baryonos.org/docs/glossary/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/glossary/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/glossary/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/docs/glossary/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/docs/glossary/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/docs/glossary/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/docs/glossary/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Glossary · Baryon OS Docs">
   <meta property="og:description" content="Look up terms such as kernel, capability, NAS and QEMU in plain English.">
   <meta property="og:url" content="https://baryonos.org/docs/glossary/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -34,7 +44,7 @@
       <nav aria-label="Primary navigation">
         <ul class="nav-list">
           <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="page">Docs</a></li>
+          <li><a href="/docs/" aria-current="true">Docs</a></li>
           <li><a href="/status/">Status</a></li>
           <li><a href="/contribute/">Contribute</a></li>
           <li class="nav-search">
@@ -48,12 +58,13 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li><a href="#languages">English</a></li>
         </ul>
       </nav>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -80,12 +91,12 @@
           <dt>QEMU</dt><dd>The emulator and virtual-machine environment for scoped guest tests.</dd>
           <dt>Native</dt><dd>Running under the Baryon OS kernel, rather than on the development host.</dd>
           <dt>Host prototype</dt><dd>A test or implementation running on the development computer's OS; it does not establish native integration.</dd>
-          <dt>NAS</dt><dd>Network-attached storage. Hosting encrypted data does not automatically grant the administrator a content key.</dd>
+          <dt>NAS</dt><dd>Network-attached storage. By design, hosting encrypted data does not give the administrator a content key; native encrypted NAS storage is not yet accepted.</dd>
           <dt>Security Floor</dt><dd>Core protections that a privacy preference must not disable.</dd>
           <dt>ISA</dt><dd>Instruction-set architecture: the processor instruction model targeted by compiled code.</dd>
           <dt>QPU</dt><dd>Quantum processing unit. Software simulator results are a different evidence category.</dd>
         </dl>
-        <p>For how these terms fit together, start with <a href="/docs/architecture/">architecture</a>, then read <a href="/docs/privacy/">privacy and security</a> and <a href="/docs/progress/">progress and evidence</a>.</p>
+        <p>For how these terms fit together, start with <a href="/docs/architecture/">architecture</a>, then read <a href="/docs/privacy/">privacy and data control</a> and <a href="/docs/progress/">roadmap and evidence</a>.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Glossary.md">Repository glossary <span aria-hidden="true">↗</span></a>
@@ -121,6 +132,15 @@
         <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+      </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/docs/glossary/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/docs/glossary/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/docs/glossary/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/docs/glossary/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/docs/glossary/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
       </div>
     </div>
   </footer>

@@ -1,0 +1,18 @@
+<!-- source: 68975a21 status: ai-verified -->
+<h2>Welche Umgebung ist die Entwicklungsbasis?</h2>
+<p>Das erste Ziel ist x86_64 mit UEFI-Firmware in QEMU. Eine feste virtuelle Konfiguration macht natives Verhalten reproduzierbar, während Kernel, Dienste und Produkt integriert werden. Sie belegt keine Unterstützung für beliebige Laptops, Desktop-PCs, Grafikprozessoren, WLAN-Adapter oder Energiecontroller.</p>
+
+<h2>Warum wird die Installation auf physischer Hardware nicht unterstützt?</h2>
+<p>Zu den Release-Anforderungen gehören weiterhin eine Matrix der unterstützten Hardware, sichere Installation und Wiederherstellung, Nutzbarkeit von Grafik und Audio, Netzwerkhardware, Energiesparmodus und Aufwachen, Temperatur- und Akkuverhalten, DMA/IOMMU-Grenzen und wiederholte kombinierte Arbeitslasten. Diese Funktionen können auf eine Weise ausfallen, die eine virtuelle Maschine nicht abbildet.</p>
+
+<h2>Was würde ein unterstütztes Gerät brauchen?</h2>
+<p>Für eine benannte Referenzkonfiguration müssen die genaue Firmware und die genauen Komponenten erfasst, die normalen Pfade und die Fehlerpfade getestet und die Einschränkungen veröffentlicht werden. Nachweise für ein Gerät bedeuten keine Unterstützung für jeden PC. Installationen auf echten Datenträgern oder Firmware-Operationen erfordern eine gesonderte ausdrückliche Genehmigung und Verfahren, die eine Wiederherstellung ermöglichen.</p>
+
+<h2>Wo liegt die Release-Grenze?</h2>
+<p>Ein Release ist mehr als ein bootfähiges Image. Es erfordert reproduzierbare Artefakte, Lizenzen und Herkunftsnachweise, barrierefreie Wiederherstellung, Regelungen für Patches und Wartung, verantwortungsvolle Meldewege, Nachweise unter anhaltender Arbeitslast und abgeschlossene Produktaufgaben auf dem endgültigen integrierten Quellstand.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Vollständige Release-Anforderungen <span aria-hidden="true">↗</span></a>
+  <a href="/docs/try/">Der Entwicklungs-Build <span aria-hidden="true">→</span></a>
+  <a href="/status/">Aktuelle Einsatzreife <span aria-hidden="true">→</span></a>
+</div>

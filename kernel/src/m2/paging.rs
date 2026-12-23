@@ -250,6 +250,8 @@ pub const LAPIC_WINDOW: u64 = 0x3f1c0000;
 /// replaces while other CPUs may still cache the old translation.
 #[cfg(feature = "native-smp")]
 pub const SHOOTDOWN_WINDOW: u64 = 0x3f1d0000;
+#[cfg(feature = "automatic-reset")]
+pub const SESSION_WINDOW: u64 = 0x3f1e0000;
 /// IF0 fixture MMIO window: one page table, disjoint per-device sub-windows.
 #[cfg(feature = "if0-device-window")]
 pub(super) const DEVICE_WINDOW: u64 = 0x3f200000;
@@ -420,6 +422,15 @@ impl Paging {
         }
         self.map_device_page(frames, va, pa)
     }
+    /// The reserved RAM page of `session`: kernel only, uncached.
+    #[cfg(feature = "automatic-reset")]
+    pub fn map_session(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        pa: u64,
+    ) -> Result<(), kernel_core::Error> {
+        self.map_device_page(frames, SESSION_WINDOW, pa)
+    }
     #[cfg(feature = "tpm-crb-core")]
     pub fn map_tpm_crb(
         &mut self,
@@ -544,7 +555,8 @@ impl Paging {
         feature = "tpm-crb-core",
         feature = "native-smp",
         feature = "if0-device-window",
-        feature = "native-ai-artifact-load"
+        feature = "native-ai-artifact-load",
+        feature = "automatic-reset"
     ))]
     fn map_device_page(
         &mut self,

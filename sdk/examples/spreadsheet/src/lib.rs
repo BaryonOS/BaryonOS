@@ -1,4 +1,4 @@
-//! Numeric spreadsheet consumer of the existing decimal calculator.
+//! Formula engine of the Sheets app on the existing decimal calculator core.
 //! No file, network, macro, native launch or resource authority.
 #![no_std]
 #![forbid(unsafe_code)]
@@ -7,60 +7,68 @@ extern crate alloc;
 mod locale;
 use locale::localized;
 
-use alloc::string::String;
+use alloc::{collections::TryReserveError, string::String, vec::Vec};
 use core::fmt;
-use nieuw_os_calculator::decimal::{self, Evaluation};
+use nieuw_os_calculator::decimal::{self, Evaluation, Kind};
 
-pub const MAX_CELLS: usize = 64;
+pub const MAX_COLUMNS: usize = 16;
+pub const MAX_ROWS: usize = 256;
 pub const MAX_INPUT: usize = decimal::MAX_INPUT;
-pub const MAX_DEPENDENCY_DEPTH: usize = 32;
+/// Cells that the host storage `Sheet` holds.
+pub const MAX_CELLS: usize = 64;
+/// Cell reads by formulas in one `Calculation`, repeated reads included.
+pub const MAX_READS: usize = 1_048_576;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Address {
-    column: u8,
-    row: u8,
-}
+pub struct Address(u16);
 
 impl Address {
-    /// Strict canonical A1..Z64. No ranges, absolute refs, names or lowercase.
+    /// Strict canonical A1..P256. Formulas also accept lower case and `$`.
     pub fn parse(input: &str) -> Result<Self, Error> {
-        let bytes = input.as_bytes();
-        if !(2..=3).contains(&bytes.len())
-            || !bytes[0].is_ascii_uppercase()
-            || !(b'1'..=b'9').contains(&bytes[1])
-            || !bytes[1..].iter().all(u8::is_ascii_digit)
-        {
-            return Err(Error::InvalidAddress);
-        }
-        let row = bytes[1..]
-            .iter()
-            .fold(0, |row, digit| row * 10 + digit - b'0');
-        if row > 64 {
-            return Err(Error::InvalidAddress);
-        }
-        Ok(Self {
-            column: bytes[0] - b'A',
-            row,
-        })
+        input
+            .split_at_checked(1)
+            .filter(|(column, _)| column.bytes().all(|b| b.is_ascii_uppercase()))
+            .and_then(|(column, row)| Self::from_parts(column, row))
+            .ok_or(Error::InvalidAddress)
     }
 
-    pub const fn column(self) -> u8 {
-        self.column
+    fn from_parts(column: &str, row: &str) -> Option<Self> {
+        let [column] = column.as_bytes() else {
+            return None;
+        };
+        if row.starts_with('0') || !row.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let column = column.to_ascii_uppercase().checked_sub(b'A')?;
+        Self::new(usize::from(column), row.parse().ok()?)
     }
-    pub const fn row(self) -> u8 {
-        self.row
+
+    /// The column counts from 0, the row from 1.
+    pub const fn new(column: usize, row: usize) -> Option<Self> {
+        if column < MAX_COLUMNS && row >= 1 && row <= MAX_ROWS {
+            Some(Self(((row - 1) * MAX_COLUMNS + column) as u16))
+        } else {
+            None
+        }
+    }
+    pub const fn column(self) -> usize {
+        self.0 as usize % MAX_COLUMNS
+    }
+    pub const fn row(self) -> usize {
+        self.0 as usize / MAX_COLUMNS + 1
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CellError {
     Cycle,
-    DependencyDepth,
-    MissingReference,
+    UnknownName,
     InvalidReference,
-    InvalidNumber,
-    ExpandedLimit,
-    Arithmetic(decimal::Error),
+    AmbiguousComma,
+    Text,
+    NoNumbers,
+    TooMuchWork,
+    Arithmetic(Kind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,48 +77,51 @@ pub enum Error {
     InputLimit,
     CellLimit,
     OutOfMemory,
-    Cell { address: Address, kind: CellError },
+    Cell {
+        address: Address,
+        kind: CellError,
+        /// Byte offset in the input as typed; none for `Cycle` and `TooMuchWork`.
+        position: Option<u16>,
+    },
+}
+
+impl From<TryReserveError> for Error {
+    fn from(_: TryReserveError) -> Self {
+        Self::OutOfMemory
+    }
 }
 
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}{}", char::from(b'A' + self.column), self.row)
+        let column = char::from(b'A' + self.column() as u8);
+        write!(f, "{column}{}", self.row())
     }
 }
 
 impl fmt::Display for CellError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Cycle => f.write_str(localized(
-                "circular cell reference",
-                "circulaire celverwijzing",
-            )),
-            Self::DependencyDepth => f.write_str(localized(
-                "maximum dependency depth reached",
-                "maximale afhankelijkheidsdiepte bereikt",
-            )),
-            Self::MissingReference => f.write_str(localized(
-                "referenced cell is missing",
-                "verwezen cel ontbreekt",
-            )),
-            Self::InvalidReference => f.write_str(localized(
-                "invalid cell reference",
-                "ongeldige celverwijzing",
-            )),
-            Self::InvalidNumber => f.write_str(localized("invalid number", "ongeldig getal")),
-            Self::ExpandedLimit => f.write_str(localized(
-                "expanded formula is too long",
-                "uitgebreide formule is te lang",
-            )),
-            Self::Arithmetic(error) => write!(
-                f,
-                "{} ({} {} {})",
-                error.label(),
-                localized("position", "positie"),
-                error.position,
-                localized("in the evaluated formula", "in de geëvalueerde formule")
+        f.write_str(match *self {
+            Self::Cycle => localized("circular cell reference", "circulaire celverwijzing"),
+            Self::UnknownName => localized("unknown name", "onbekende naam"),
+            Self::InvalidReference => localized(
+                "cell reference outside A1:P256",
+                "celverwijzing buiten A1:P256",
             ),
-        }
+            Self::AmbiguousComma => localized(
+                "ambiguous comma; put ; between arguments",
+                "dubbelzinnige komma; zet ; tussen argumenten",
+            ),
+            Self::Text => localized(
+                "text where a number is needed",
+                "tekst waar een getal nodig is",
+            ),
+            Self::NoNumbers => localized("no numbers", "geen getallen"),
+            Self::TooMuchWork => localized(
+                "the sheet needs too much calculation",
+                "het werkblad vraagt te veel rekenwerk",
+            ),
+            Self::Arithmetic(kind) => decimal::Error { kind, position: 0 }.label(),
+        })
     }
 }
 
@@ -118,8 +129,8 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidAddress => f.write_str(localized(
-                "invalid cell address (use A1 through Z64)",
-                "ongeldig celadres (gebruik A1 t/m Z64)",
+                "invalid cell address (use A1 through P256)",
+                "ongeldig celadres (gebruik A1 t/m P256)",
             )),
             Self::InputLimit => f.write_str(localized(
                 "cell input is invalid or too long",
@@ -130,20 +141,754 @@ impl fmt::Display for Error {
                 "maximaal 64 gevulde cellen",
             )),
             Self::OutOfMemory => f.write_str(localized("out of memory", "onvoldoende geheugen")),
-            Self::Cell { address, kind } => {
-                write!(f, "{} {address}: {kind}", localized("Cell", "Cel"))
+            Self::Cell {
+                address,
+                kind,
+                position,
+            } => {
+                write!(f, "{} {address}: {kind}", localized("Cell", "Cel"))?;
+                match position {
+                    Some(at) => write!(f, " ({} {at})", localized("position", "positie")),
+                    None => Ok(()),
+                }
             }
         }
     }
 }
 
-struct Cell {
-    address: Address,
-    input: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Value<'a> {
+    Empty,
+    Number(Evaluation),
+    Text(&'a str),
 }
 
+/// What the app says about a cell: `Text` stays text, also `2026` and `=A1`.
+/// `Input` is read by the rules in the README.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cell<'a> {
+    Text(&'a str),
+    Input(&'a str),
+}
+
+const ZERO: Evaluation = Evaluation {
+    value: match decimal::Value::from_raw(0) {
+        Some(zero) => zero,
+        None => unreachable!(),
+    },
+    rounded: false,
+};
+
+/// An error in here is a result, which IFERROR may catch.
+type Operand<'a> = Result<Value<'a>, Error>;
+
+/// Ends an evaluation; IFERROR never sees it.
+enum Stop {
+    /// These cells need a result first. Not an error of the sheet.
+    Wanted(Range),
+    Error(Error),
+}
+
+fn failure(address: Address, kind: CellError, at: usize) -> Error {
+    Error::Cell {
+        address,
+        kind,
+        position: Some(u16::try_from(at).unwrap_or(u16::MAX)),
+    }
+}
+
+/// The cells of a rectangle that are still to be visited, row by row.
+#[derive(Clone, Copy)]
+struct Range {
+    first: Address,
+    last: Address,
+    next: u16,
+}
+
+impl Range {
+    fn new(a: Address, b: Address) -> Self {
+        let corner = |column, row| Address((row * MAX_COLUMNS + column) as u16);
+        let (rows, columns) = ((a.row() - 1, b.row() - 1), (a.column(), b.column()));
+        Self {
+            first: corner(columns.0.min(columns.1), rows.0.min(rows.1)),
+            last: corner(columns.0.max(columns.1), rows.0.max(rows.1)),
+            next: 0,
+        }
+    }
+}
+
+impl Iterator for Range {
+    type Item = Address;
+    fn next(&mut self) -> Option<Address> {
+        let width = self.last.column() - self.first.column() + 1;
+        let next = usize::from(self.next);
+        let at = usize::from(self.first.0) + next / width * MAX_COLUMNS + next % width;
+        if at > usize::from(self.last.0) {
+            return None;
+        }
+        self.next += 1;
+        Some(Address(at as u16))
+    }
+}
+
+/// A formula cell in calculation, and the cells to calculate before it resumes.
+struct Frame {
+    address: Address,
+    wanted: Range,
+}
+
+/// Calculates each formula cell at most once. Reads cells through `input`, which
+/// must keep giving the same answer; after an edit, make a new `Calculation`.
+pub struct Calculation<'a, F: Fn(Address) -> Cell<'a>> {
+    input: F,
+    /// Per cell its place in `results` plus one; 0 is no result.
+    places: Vec<u16>,
+    /// In order of first visit. `Cycle` until the cell is known to be on none.
+    results: Vec<Operand<'a>>,
+    frames: Vec<Frame>,
+    /// Path-based search for strongly connected cells, in places of `results`:
+    /// visited cells whose cycle may still grow, and the first cell of each group.
+    open: Vec<u16>,
+    groups: Vec<u16>,
+    /// The present evaluation read an open cell, so its own cell is on a cycle.
+    cyclic: bool,
+    reads: usize,
+}
+
+impl<'a, F: Fn(Address) -> Cell<'a>> Calculation<'a, F> {
+    pub fn new(input: F) -> Result<Self, Error> {
+        let mut places = Vec::new();
+        places.try_reserve_exact(MAX_COLUMNS * MAX_ROWS)?;
+        places.resize(MAX_COLUMNS * MAX_ROWS, 0);
+        Ok(Self {
+            input,
+            places,
+            results: Vec::new(),
+            frames: Vec::new(),
+            open: Vec::new(),
+            groups: Vec::new(),
+            cyclic: false,
+            reads: 0,
+        })
+    }
+
+    pub fn value(&mut self, at: Address) -> Result<Value<'a>, Error> {
+        if let Some(known) = self.known(at) {
+            return known;
+        }
+        let (finished, reads) = (self.results.len(), self.reads);
+        if let Err(error) = self.visit(at).and_then(|()| self.run()) {
+            // Unfinished cells hold `Cycle`, which must not outlive this call.
+            for place in &mut self.places {
+                if usize::from(*place) > finished {
+                    *place = 0;
+                }
+            }
+            self.results.truncate(finished);
+            self.reads = reads;
+            self.frames.clear();
+            self.open.clear();
+            self.groups.clear();
+            return Err(error);
+        }
+        self.results[self.place(at)]
+    }
+
+    fn place(&self, at: Address) -> usize {
+        usize::from(self.places[usize::from(at.0)]) - 1
+    }
+
+    /// `None` is a formula cell without a result.
+    fn known(&self, at: Address) -> Option<Operand<'a>> {
+        if self.places[usize::from(at.0)] != 0 {
+            return Some(self.results[self.place(at)]);
+        }
+        let input = match (self.input)(at) {
+            Cell::Text("") | Cell::Input("") => return Some(Ok(Value::Empty)),
+            Cell::Text(text) => return Some(Ok(Value::Text(text))),
+            Cell::Input(input) => input,
+        };
+        if let Some(text) = input.strip_prefix('\'') {
+            return Some(Ok(Value::Text(text)));
+        }
+        let trimmed = input.trim();
+        if trimmed.starts_with('=') {
+            return None;
+        }
+        let number = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+        if !number.bytes().any(|b| b.is_ascii_digit())
+            || !number
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','))
+        {
+            return Some(Ok(Value::Text(input)));
+        }
+        let start = input.len() - input.trim_start().len();
+        Some(match decimal::evaluate(trimmed) {
+            Ok(number) => Ok(Value::Number(number)),
+            Err(error) => Err(failure(
+                at,
+                CellError::Arithmetic(error.kind),
+                start + error.position,
+            )),
+        })
+    }
+
+    fn visit(&mut self, address: Address) -> Result<(), Error> {
+        self.frames.try_reserve(1)?;
+        self.results.try_reserve(1)?;
+        self.open.try_reserve(1)?;
+        self.groups.try_reserve(1)?;
+        let place = self.results.len() as u16;
+        self.places[usize::from(address.0)] = place + 1;
+        self.results.push(Err(Error::Cell {
+            address,
+            kind: CellError::Cycle,
+            position: None,
+        }));
+        self.open.push(place);
+        self.groups.push(place);
+        let mut wanted = Range::new(address, address);
+        wanted.next();
+        self.frames.push(Frame { address, wanted });
+        Ok(())
+    }
+
+    fn run(&mut self) -> Result<(), Error> {
+        while let Some(frame) = self.frames.last_mut() {
+            let address = frame.address;
+            let wanted = if self.reads < MAX_READS {
+                frame.wanted.next()
+            } else {
+                None
+            };
+            if let Some(at) = wanted {
+                self.reads += 1;
+                if self.known(at).is_none() {
+                    self.visit(at)?;
+                }
+                continue;
+            }
+            self.cyclic = false;
+            let result = match self.evaluate(address) {
+                Err(Stop::Wanted(wanted)) => {
+                    self.frames.pop();
+                    self.frames.push(Frame { address, wanted });
+                    continue;
+                }
+                Err(Stop::Error(error)) => Err(error),
+                Ok(Ok(Value::Empty)) => Ok(Value::Number(ZERO)),
+                Ok(result) => result,
+            };
+            let place = self.place(address);
+            if !self.cyclic {
+                self.results[place] = result;
+            }
+            if self.groups.last() == Some(&(place as u16)) {
+                self.groups.pop();
+                let first = self.open.partition_point(|at| usize::from(*at) < place);
+                self.open.truncate(first);
+            }
+            self.frames.pop();
+        }
+        Ok(())
+    }
+
+    /// Reads a cell for the formula in `reader`.
+    fn read(&mut self, reader: Address, at: Address) -> Result<Operand<'a>, Stop> {
+        // From here on every read stops, so no formula can catch this error of another.
+        if self.reads == MAX_READS {
+            return Err(Stop::Error(Error::Cell {
+                address: reader,
+                kind: CellError::TooMuchWork,
+                position: None,
+            }));
+        }
+        self.reads += 1;
+        let Some(value) = self.known(at) else {
+            return Err(Stop::Wanted(Range::new(at, at)));
+        };
+        if value.is_err() && self.places[usize::from(at.0)] != 0 {
+            let place = self.place(at) as u16;
+            if self.open.binary_search(&place).is_ok() {
+                self.cyclic = true;
+                while self.groups.last() > Some(&place) {
+                    self.groups.pop();
+                }
+            }
+        }
+        Ok(value)
+    }
+
+    fn evaluate(&mut self, address: Address) -> Result<Operand<'a>, Stop> {
+        let (Cell::Text(text) | Cell::Input(text)) = (self.input)(address);
+        let mut formula = Formula {
+            cells: self,
+            address,
+            text,
+            at: text.find('=').map_or(0, |at| at + 1),
+            depth: 0,
+            functions: 0,
+            semicolon: text.split('"').step_by(2).any(|part| part.contains(';')),
+            skip: true,
+        };
+        let start = formula.at;
+        if formula.byte().is_none() {
+            return Err(formula.stop(CellError::Arithmetic(Kind::Empty), formula.at));
+        }
+        // The spelling first: a formula with a mistake reads no cell.
+        let _ = formula.sum()?;
+        if formula.byte().is_some() {
+            return Err(formula.syntax());
+        }
+        (formula.at, formula.skip) = (start, false);
+        formula.sum()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Function {
+    Sum,
+    Min,
+    Max,
+    Average,
+    If,
+    IfError,
+}
+
+const FUNCTIONS: [(&str, Function); 10] = [
+    ("SUM", Function::Sum),
+    ("SOM", Function::Sum),
+    ("MIN", Function::Min),
+    ("MAX", Function::Max),
+    ("AVERAGE", Function::Average),
+    ("GEMIDDELDE", Function::Average),
+    ("IF", Function::If),
+    ("ALS", Function::If),
+    ("IFERROR", Function::IfError),
+    ("ALS.FOUT", Function::IfError),
+];
+
+/// One evaluation of one formula by recursive descent. Reading goes on after an
+/// error, so that a cycle does not hide behind a value.
+struct Formula<'c, 'a, F: Fn(Address) -> Cell<'a>> {
+    cells: &'c mut Calculation<'a, F>,
+    address: Address,
+    text: &'a str,
+    at: usize,
+    depth: usize,
+    functions: usize,
+    /// The formula holds a `;` outside text, so a comma is only a decimal sign.
+    semicolon: bool,
+    /// Checks the spelling only: reads no cell and calculates nothing.
+    skip: bool,
+}
+
+impl<'a, F: Fn(Address) -> Cell<'a>> Formula<'_, 'a, F> {
+    fn error(&self, kind: CellError, at: usize) -> Error {
+        failure(self.address, kind, at)
+    }
+    fn stop(&self, kind: CellError, at: usize) -> Stop {
+        Stop::Error(self.error(kind, at))
+    }
+    fn syntax(&self) -> Stop {
+        self.stop(CellError::Arithmetic(Kind::Syntax), self.at)
+    }
+
+    /// The next byte after spaces.
+    fn byte(&mut self) -> Option<u8> {
+        self.at = self.text.len() - self.text[self.at..].trim_start().len();
+        self.text.as_bytes().get(self.at).copied()
+    }
+    fn take(&mut self, byte: u8) -> bool {
+        let found = self.byte() == Some(byte);
+        self.at += usize::from(found);
+        found
+    }
+    fn expect(&mut self, byte: u8) -> Result<(), Stop> {
+        if self.take(byte) {
+            Ok(())
+        } else {
+            Err(self.syntax())
+        }
+    }
+    fn separator(&self) -> u8 {
+        if self.semicolon {
+            b';'
+        } else {
+            b','
+        }
+    }
+    fn enter(&mut self) -> Result<(), Stop> {
+        if self.depth == decimal::MAX_DEPTH {
+            return Err(self.stop(CellError::Arithmetic(Kind::Nesting), self.at));
+        }
+        self.depth += 1;
+        Ok(())
+    }
+
+    fn sum(&mut self) -> Result<Operand<'a>, Stop> {
+        let mut left = self.product()?;
+        while let Some(operator @ (b'+' | b'-')) = self.byte() {
+            let at = self.at;
+            self.at += 1;
+            let right = self.product()?;
+            left = self.combine(left, operator, at, right);
+        }
+        Ok(left)
+    }
+
+    fn product(&mut self) -> Result<Operand<'a>, Stop> {
+        let mut left = self.unary()?;
+        while let Some(operator @ (b'*' | b'/')) = self.byte() {
+            let at = self.at;
+            self.at += 1;
+            let right = self.unary()?;
+            left = self.combine(left, operator, at, right);
+        }
+        Ok(left)
+    }
+
+    fn unary(&mut self) -> Result<Operand<'a>, Stop> {
+        match self.byte() {
+            Some(sign @ (b'+' | b'-')) => {
+                self.enter()?;
+                let at = self.at;
+                self.at += 1;
+                let right = self.unary()?;
+                self.depth -= 1;
+                Ok(self.combine(Ok(Value::Empty), sign, at, right))
+            }
+            Some(b'(') => {
+                self.enter()?;
+                self.at += 1;
+                let result = self.sum()?;
+                self.expect(b')')?;
+                self.depth -= 1;
+                Ok(result)
+            }
+            Some(b'"') => {
+                let rest = &self.text[self.at + 1..];
+                let Some(length) = rest.find('"') else {
+                    return Err(self.syntax());
+                };
+                self.at += length + 2;
+                Ok(Ok(Value::Text(&rest[..length])))
+            }
+            Some(b'0'..=b'9' | b'.' | b',') => self.literal(),
+            _ if self.at_name() => self.name(),
+            _ => Err(self.syntax()),
+        }
+    }
+
+    fn number(&self, value: Value<'a>, at: usize) -> Result<Evaluation, Error> {
+        match value {
+            Value::Empty => Ok(ZERO),
+            Value::Number(number) => Ok(number),
+            Value::Text(_) => Err(self.error(CellError::Text, at)),
+        }
+    }
+
+    fn bounded(&self, raw: i128, rounded: bool, at: usize) -> Operand<'a> {
+        match decimal::Value::from_raw(raw) {
+            Some(value) => Ok(Value::Number(Evaluation { value, rounded })),
+            None => Err(self.error(CellError::Arithmetic(Kind::Range), at)),
+        }
+    }
+
+    fn combine(
+        &self,
+        left: Operand<'a>,
+        operator: u8,
+        at: usize,
+        right: Operand<'a>,
+    ) -> Operand<'a> {
+        if self.skip {
+            return Ok(Value::Empty);
+        }
+        let left = self.number(left?, at)?;
+        let right = self.number(right?, at)?;
+        let rounded = left.rounded || right.rounded;
+        let (a, b) = (left.value, right.value);
+        match operator {
+            b'+' => self.bounded(a.raw() + b.raw(), rounded, at),
+            b'-' => self.bounded(a.raw() - b.raw(), rounded, at),
+            _ => {
+                // A formatted value has at most 21 bytes; the core skips the spaces.
+                let mut text = [b' '; 48];
+                for (start, part) in [
+                    (0, a.format().as_str().as_bytes()),
+                    (23, &[operator]),
+                    (25, b.format().as_str().as_bytes()),
+                ] {
+                    text[start..start + part.len()].copy_from_slice(part);
+                }
+                let text = core::str::from_utf8(&text).expect("decimal formatter emits ASCII");
+                match decimal::evaluate(text) {
+                    Ok(mut result) => {
+                        result.rounded |= rounded;
+                        Ok(Value::Number(result))
+                    }
+                    Err(error) => Err(self.error(CellError::Arithmetic(error.kind), at)),
+                }
+            }
+        }
+    }
+
+    fn digits(&mut self) {
+        while let Some(b'0'..=b'9') = self.text.as_bytes().get(self.at) {
+            self.at += 1;
+        }
+    }
+
+    fn literal(&mut self) -> Result<Operand<'a>, Stop> {
+        let bytes = self.text.as_bytes();
+        let start = self.at;
+        self.digits();
+        match bytes.get(self.at) {
+            Some(b',') if self.functions > 0 && !self.semicolon => {
+                if self.at > start && bytes.get(self.at + 1).is_some_and(u8::is_ascii_digit) {
+                    return Err(self.stop(CellError::AmbiguousComma, self.at));
+                }
+            }
+            Some(b'.' | b',') => {
+                self.at += 1;
+                self.digits();
+            }
+            _ => {}
+        }
+        let literal = &self.text[start..self.at];
+        if !literal.bytes().any(|b| b.is_ascii_digit()) {
+            return Err(self.stop(CellError::Arithmetic(Kind::Syntax), start));
+        }
+        if self.skip {
+            return Ok(Ok(Value::Empty));
+        }
+        Ok(match decimal::evaluate(literal) {
+            Ok(number) => Ok(Value::Number(number)),
+            Err(error) => Err(self.error(CellError::Arithmetic(error.kind), start)),
+        })
+    }
+
+    fn at_name(&self) -> bool {
+        self.text[self.at..].starts_with(|c: char| c.is_alphabetic() || c == '$')
+    }
+
+    fn word(&mut self) -> &'a str {
+        let rest = &self.text[self.at..];
+        let length = rest
+            .find(|c: char| !(c.is_alphanumeric() || matches!(c, '$' | '.' | '_')))
+            .unwrap_or(rest.len());
+        self.at += length;
+        &rest[..length]
+    }
+
+    fn name(&mut self) -> Result<Operand<'a>, Stop> {
+        let start = self.at;
+        let name = self.word();
+        if self.byte() == Some(b'(') {
+            return self.function(start, name);
+        }
+        let at = self.reference(start, name)?;
+        if self.skip {
+            return Ok(Ok(Value::Empty));
+        }
+        self.cells.read(self.address, at)
+    }
+
+    fn reference(&self, start: usize, name: &str) -> Result<Address, Stop> {
+        let name = name.strip_prefix('$').unwrap_or(name);
+        let row = name.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+        let column = &name[..name.len() - row.len()];
+        let row = row.strip_prefix('$').unwrap_or(row);
+        if column.is_empty() || row.is_empty() || !row.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(self.stop(CellError::UnknownName, start));
+        }
+        Address::from_parts(column, row)
+            .ok_or_else(|| self.stop(CellError::InvalidReference, start))
+    }
+
+    /// An argument that is exactly one reference or range; otherwise takes nothing.
+    fn range(&mut self) -> Result<Option<Range>, Stop> {
+        self.byte();
+        let start = self.at;
+        if self.at_name() {
+            let name = self.word();
+            if self.byte() != Some(b'(') {
+                let first = self.reference(start, name)?;
+                if self.take(b':') {
+                    self.byte();
+                    if !self.at_name() {
+                        return Err(self.syntax());
+                    }
+                    let start = self.at;
+                    let name = self.word();
+                    return Ok(Some(Range::new(first, self.reference(start, name)?)));
+                }
+                if let Some(b')' | b';' | b',') = self.byte() {
+                    return Ok(Some(Range::new(first, first)));
+                }
+            }
+        }
+        self.at = start;
+        Ok(None)
+    }
+
+    fn function(&mut self, start: usize, name: &str) -> Result<Operand<'a>, Stop> {
+        let Some((_, function)) = FUNCTIONS
+            .iter()
+            .find(|(known, _)| known.eq_ignore_ascii_case(name))
+        else {
+            return Err(self.stop(CellError::UnknownName, start));
+        };
+        self.enter()?;
+        self.functions += 1;
+        self.expect(b'(')?;
+        let result = match function {
+            Function::If => self.choose()?,
+            Function::IfError => {
+                let value = self.sum()?;
+                self.expect(self.separator())?;
+                let replacement = self.branch(value.is_err())?;
+                value.or(replacement)
+            }
+            _ => self.aggregate(*function, start)?,
+        };
+        self.expect(b')')?;
+        self.functions -= 1;
+        self.depth -= 1;
+        Ok(result)
+    }
+
+    fn branch(&mut self, chosen: bool) -> Result<Operand<'a>, Stop> {
+        let skip = self.skip;
+        self.skip |= !chosen;
+        let result = self.sum()?;
+        self.skip = skip;
+        Ok(result)
+    }
+
+    fn choose(&mut self) -> Result<Operand<'a>, Stop> {
+        self.byte();
+        let start = self.at;
+        let left = self.sum()?;
+        self.byte();
+        let at = self.at;
+        let operator = ["<>", "<=", ">=", "=", "<", ">"]
+            .into_iter()
+            .find(|operator| self.text[at..].starts_with(operator));
+        let condition = if let Some(operator) = operator {
+            self.at += operator.len();
+            let right = self.sum()?;
+            left.and_then(|left| self.compare(left, operator, at, right?))
+        } else {
+            left.and_then(|value| self.number(value, start))
+                .map(|number| number.value.raw() != 0)
+        };
+        self.expect(self.separator())?;
+        let first = self.branch(condition == Ok(true))?;
+        self.expect(self.separator())?;
+        let second = self.branch(condition == Ok(false))?;
+        Ok(condition.and_then(|chosen| if chosen { first } else { second }))
+    }
+
+    fn compare(
+        &self,
+        left: Value<'a>,
+        operator: &str,
+        at: usize,
+        right: Value<'a>,
+    ) -> Result<bool, Error> {
+        let equal = match (left, right) {
+            (Value::Text(left), Value::Text(right)) => left == right,
+            (Value::Text(text), Value::Empty) | (Value::Empty, Value::Text(text)) => {
+                text.is_empty()
+            }
+            (Value::Text(_), _) | (_, Value::Text(_)) => false,
+            _ => {
+                let left = self.number(left, at)?.value.raw();
+                let right = self.number(right, at)?.value.raw();
+                return Ok(match operator {
+                    "=" => left == right,
+                    "<>" => left != right,
+                    "<" => left < right,
+                    "<=" => left <= right,
+                    ">" => left > right,
+                    _ => left >= right,
+                });
+            }
+        };
+        match operator {
+            "=" => Ok(equal),
+            "<>" => Ok(!equal),
+            _ => Err(self.error(CellError::Text, at)),
+        }
+    }
+
+    fn aggregate(&mut self, function: Function, start: usize) -> Result<Operand<'a>, Stop> {
+        let (mut total, mut least, mut most, mut count) = (0, i128::MAX, i128::MIN, 0);
+        let mut rounded = false;
+        let mut failed = None;
+        let mut add = |operand: Operand<'a>| match operand {
+            Ok(Value::Number(number)) => {
+                let raw = number.value.raw();
+                total += raw;
+                least = least.min(raw);
+                most = most.max(raw);
+                count += 1;
+                rounded |= number.rounded;
+            }
+            Ok(_) => {}
+            Err(error) => {
+                failed.get_or_insert(error);
+            }
+        };
+        loop {
+            if let Some(mut range) = self.range()? {
+                while !self.skip {
+                    let rest = range;
+                    let Some(at) = range.next() else {
+                        break;
+                    };
+                    match self.cells.read(self.address, at) {
+                        Ok(operand) => add(operand),
+                        Err(Stop::Wanted(_)) => return Err(Stop::Wanted(rest)),
+                        Err(stop) => return Err(stop),
+                    }
+                }
+            } else {
+                let at = self.at;
+                let operand = self.sum()?;
+                add(operand.and_then(|value| Ok(Value::Number(self.number(value, at)?))));
+            }
+            if !self.take(self.separator()) {
+                break;
+            }
+        }
+        Ok(if self.skip {
+            Ok(Value::Empty)
+        } else if let Some(error) = failed {
+            Err(error)
+        } else if count == 0 && function != Function::Sum {
+            Err(self.error(CellError::NoNumbers, start))
+        } else {
+            match function {
+                Function::Min => self.bounded(least, rounded, start),
+                Function::Max => self.bounded(most, rounded, start),
+                Function::Average => {
+                    let total = self.bounded(total, rounded, start);
+                    let count = self.bounded(count * decimal::SCALE, false, start);
+                    self.combine(total, b'/', start, count)
+                }
+                _ => self.bounded(total, rounded, start),
+            }
+        })
+    }
+}
+
+/// Simple cell storage for the host CLI and the tests.
 pub struct Sheet {
-    cells: [Option<Cell>; MAX_CELLS],
+    cells: [Option<(Address, String)>; MAX_CELLS],
 }
 
 impl Default for Sheet {
@@ -158,21 +903,18 @@ impl Sheet {
     fn index(&self, address: Address) -> Option<usize> {
         self.cells
             .iter()
-            .position(|cell| cell.as_ref().is_some_and(|cell| cell.address == address))
+            .position(|cell| cell.as_ref().is_some_and(|cell| cell.0 == address))
     }
 
     pub fn input(&self, address: Address) -> Option<&str> {
         self.index(address)
-            .and_then(|index| self.cells[index].as_ref().map(|cell| cell.input.as_str()))
+            .and_then(|index| self.cells[index].as_ref().map(|cell| cell.1.as_str()))
     }
 
     /// A failed admission/allocation leaves the previous cell intact.
     /// Empty input clears. Malformed bounded source is retained for correction.
     pub fn set(&mut self, address: Address, input: &str) -> Result<(), Error> {
-        if input.len() > MAX_INPUT
-            || !input.is_ascii()
-            || input.bytes().any(|b| b.is_ascii_control())
-        {
+        if input.len() > MAX_INPUT || input.chars().any(char::is_control) {
             return Err(Error::InputLimit);
         }
         let existing = self.index(address);
@@ -186,128 +928,14 @@ impl Sheet {
             .or_else(|| self.cells.iter().position(Option::is_none))
             .ok_or(Error::CellLimit)?;
         let mut source = String::new();
-        source
-            .try_reserve_exact(input.len())
-            .map_err(|_| Error::OutOfMemory)?;
+        source.try_reserve_exact(input.len())?;
         source.push_str(input);
-        self.cells[index] = Some(Cell {
-            address,
-            input: source,
-        });
+        self.cells[index] = Some((address, source));
         Ok(())
     }
 
-    /// Recalculate against the current sheet. Memoization lives only for this
-    /// call, so edits, clears and error repairs cannot retain stale results.
-    pub fn value(&self, address: Address) -> Result<Evaluation, Error> {
-        let index = self.index(address).ok_or(Error::Cell {
-            address,
-            kind: CellError::MissingReference,
-        })?;
-        Recalculation {
-            sheet: self,
-            visiting: [false; MAX_CELLS],
-            cache: [None; MAX_CELLS],
-        }
-        .resolve(index, 0)
-    }
-}
-
-struct Recalculation<'a> {
-    sheet: &'a Sheet,
-    visiting: [bool; MAX_CELLS],
-    cache: [Option<Result<Evaluation, Error>>; MAX_CELLS],
-}
-
-impl Recalculation<'_> {
-    fn resolve(&mut self, index: usize, depth: usize) -> Result<Evaluation, Error> {
-        if let Some(result) = self.cache[index] {
-            return result;
-        }
-        let cell = self.sheet.cells[index]
-            .as_ref()
-            .expect("only occupied indices are resolved");
-        let failure = |kind| Error::Cell {
-            address: cell.address,
-            kind,
-        };
-        if self.visiting[index] {
-            return Err(failure(CellError::Cycle));
-        }
-        if depth >= MAX_DEPENDENCY_DEPTH {
-            return Err(failure(CellError::DependencyDepth));
-        }
-        self.visiting[index] = true;
-        let result = self.evaluate(index, depth);
-        self.visiting[index] = false;
-        self.cache[index] = Some(result);
-        result
-    }
-
-    fn evaluate(&mut self, index: usize, depth: usize) -> Result<Evaluation, Error> {
-        let cell = self.sheet.cells[index].as_ref().expect("occupied cell");
-        let failure = |kind| Error::Cell {
-            address: cell.address,
-            kind,
-        };
-        let input = cell.input.trim();
-        let Some(formula) = input.strip_prefix('=') else {
-            let bytes = input.as_bytes();
-            let number = if matches!(bytes.first(), Some(b'+' | b'-')) {
-                &bytes[1..]
-            } else {
-                bytes
-            };
-            if number.is_empty()
-                || !number
-                    .iter()
-                    .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','))
-            {
-                return Err(failure(CellError::InvalidNumber));
-            }
-            return decimal::evaluate(input).map_err(|error| failure(CellError::Arithmetic(error)));
-        };
-        let mut expression = String::new();
-        expression
-            .try_reserve_exact(MAX_INPUT)
-            .map_err(|_| Error::OutOfMemory)?;
-        let mut at = 0;
-        let mut rounded = false;
-        while at < formula.len() {
-            if formula.as_bytes()[at].is_ascii_alphabetic() {
-                let begin = at;
-                while at < formula.len() && formula.as_bytes()[at].is_ascii_alphabetic() {
-                    at += 1;
-                }
-                while at < formula.len() && formula.as_bytes()[at].is_ascii_digit() {
-                    at += 1;
-                }
-                let address = Address::parse(&formula[begin..at])
-                    .map_err(|_| failure(CellError::InvalidReference))?;
-                let dependency = self.sheet.index(address).ok_or(Error::Cell {
-                    address,
-                    kind: CellError::MissingReference,
-                })?;
-                let value = self.resolve(dependency, depth + 1)?;
-                rounded |= value.rounded;
-                let formatted = value.value.format();
-                if expression.len() + formatted.as_str().len() + 2 > MAX_INPUT {
-                    return Err(failure(CellError::ExpandedLimit));
-                }
-                expression.push('(');
-                expression.push_str(formatted.as_str());
-                expression.push(')');
-            } else {
-                if expression.len() == MAX_INPUT {
-                    return Err(failure(CellError::ExpandedLimit));
-                }
-                expression.push(char::from(formula.as_bytes()[at]));
-                at += 1;
-            }
-        }
-        let mut value = decimal::evaluate(&expression)
-            .map_err(|error| failure(CellError::Arithmetic(error)))?;
-        value.rounded |= rounded;
-        Ok(value)
+    /// Calculates against the current sheet, so no result can become stale.
+    pub fn value(&self, address: Address) -> Result<Value<'_>, Error> {
+        Calculation::new(|at| Cell::Input(self.input(at).unwrap_or("")))?.value(address)
     }
 }

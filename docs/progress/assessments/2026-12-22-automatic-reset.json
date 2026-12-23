@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "f9870992f2a5c684afd53b231a43d6d12cb384b8",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/auto-reset",
+  "task": "Restart after a fatal kernel failure, with a limit and a watchdog",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product restarts by itself after a panic, a kernel exception, a reported failure or a hang, counts the restarts and changes to recovery after three. Shown in QEMU with TEST failures only; physical firmware, service recovery and a lasting incident log are open."
+}

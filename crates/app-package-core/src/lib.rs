@@ -1,7 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-//! Canonical verifier for a single-image Nieuw OS application package.
+//! Canonical verifier for a single-image Baryon OS application package.
 //!
 //! A package contains one signed manifest followed by exact application-image
 //! bytes. Executable validation reuses the kernel's user-ELF policy; physical

@@ -6,13 +6,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A direct view of accepted progress, open product boundaries and release readiness.">
   <link rel="canonical" href="https://baryonos.org/status/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/status/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/status/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/status/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/status/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/status/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/status/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Status · Baryon OS">
   <meta property="og:description" content="A direct view of accepted progress, open product boundaries and release readiness.">
   <meta property="og:url" content="https://baryonos.org/status/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -47,12 +57,13 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li><a href="#languages">English</a></li>
         </ul>
       </nav>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -79,10 +90,10 @@
         <h2>What has been demonstrated?</h2>
         <ul class="status-facts">
           <li><strong>Independent foundation</strong><span>A project loader and Rust kernel, with native process, capability and service work.</span></li>
-          <li><strong>Native QEMU paths</strong><span>Selected storage, networking, UI, SDK and recovery behaviors have source-bound guest evidence.</span></li>
+          <li><strong>Native QEMU paths</strong><span>Selected storage, networking, UI, SDK and recovery behaviours have source-bound guest evidence.</span></li>
           <li><strong>Quantum simulator</strong><span>A native QEMU quantum-circuit software simulator with bounded acceptance; no physical QPU and no speed-up claim.</span></li>
         </ul>
-        <p>These statements describe separate accepted or implemented paths. They do not mean that all components form one complete, supported system image.</p>
+        <p>These statements describe separately accepted paths, all measured in the QEMU virtual machine. They do not mean that all components form one complete, supported system image.</p>
 
         <h2>What is designed but not yet demonstrated?</h2>
         <ul class="status-facts">
@@ -91,7 +102,7 @@
         </ul>
 
         <h2>What remains open before daily use?</h2>
-        <p>Open work includes broader physical hardware support, accessible end-to-end desktop tasks, everyday applications, native app installation, encrypted multi-device storage, local AI acceptance, full release recovery, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
+        <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
 
         <h2>How should a status claim be checked?</h2>
         <p>Use the fixed criteria for formal acceptance, the project-state record for current integration and the verification records for source-bound evidence. A green build, prototype screenshot or host-side test answers a narrower question than a native QEMU run, physical-hardware trial or human evaluation.</p>
@@ -104,9 +115,9 @@
       </article>
       <aside class="standalone-aside" aria-label="Status next steps">
         <h2>Choose your next step</h2>
-        <p>Read the suitability guide before deciding whether to follow, test or contribute.</p>
+        <p>Read the suitability guide before deciding whether to follow the project or give feedback. Building or running Baryon OS requires a written licence from the project owner.</p>
         <a class="button button-primary" href="/docs/fit/">Is it for me? <span aria-hidden="true">→</span></a>
-        <a class="button button-secondary" href="/docs/try/">Try in QEMU <span aria-hidden="true">→</span></a>
+        <a class="button button-secondary" href="/docs/try/">The development build <span aria-hidden="true">→</span></a>
       </aside>
     </div>
   </main>
@@ -121,6 +132,15 @@
         <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+      </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/status/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/status/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/status/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/status/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/status/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
       </div>
     </div>
   </footer>

@@ -1155,9 +1155,10 @@ fn restricted(
 }
 
 /// Product mode of one boot (ADR-B03-PRODUCT-TPM-20261217 item 2). A Verified
-/// TPM identity runs [`step`] unchanged, including its halts, except that a
-/// floor raise or trial start without a qualifying recovery image is held
-/// (`gate`, owner decision 4). Unenrolled,
+/// TPM identity runs [`step`] unchanged, including its halts, with two
+/// exceptions: a floor raise or trial start without a qualifying recovery image
+/// is held (`gate`, owner decision 4), and when no release may run a qualifying
+/// recovery image starts (ADR-AUTOMATIC-RESET-20261222, rule 4). Unenrolled,
 /// mismatched, lost or behind anchors boot the restricted recovery image. An
 /// absent, faulty or dirty-PCR TPM boots only the slot at the UEFI floor,
 /// never one above it, else restricted recovery. Outside the Verified class
@@ -1326,7 +1327,26 @@ fn gate(
         _ => None,
     };
     let Some(v) = raise.or(trial) else {
-        return plan;
+        // No release may run: the recovery image starts, as it does without a
+        // TPM. What `step` planned and reported stays, as before its halt: an
+        // abandoned trial follows from the slots of this start and is not found
+        // again.
+        return if plan.outcome == Outcome::Halt(Halt::NoValidSlot) {
+            let rec = without_release(obs, plan.floor, committed, recovery, minimum);
+            let mut plan = Plan {
+                path: rec.path,
+                floor: rec.floor,
+                outcome: rec.outcome,
+                ..plan
+            };
+            let decided = |m: &&Marker| **m != Marker::FailNoValidSlot;
+            for marker in rec.markers.iter().filter(decided) {
+                plan.markers.push(*marker);
+            }
+            plan
+        } else {
+            plan
+        };
     };
     let mut floor = plan.floor;
     if raise.is_some() {
@@ -1341,20 +1361,36 @@ fn gate(
     };
     let mut plan = step(&held, health_list);
     if plan.outcome == Outcome::Halt(Halt::NoValidSlot) {
-        plan = restricted(
-            None,
-            Some(Phase::Closed),
-            Marker::FailNoValidSlot,
-            Halt::NoValidSlot,
-            Some(floor),
-            recovery,
-            minimum,
-        );
-        if obs.uefi_floor < committed {
-            plan.writes.push(Write::UefiFloor(committed)); // the heal is never held
-        }
+        plan = without_release(obs, floor, committed, recovery, minimum);
     }
     plan.markers.push(Marker::RecoveryNotInstalled(v));
+    plan
+}
+
+/// A verified TPM and no release that may run: the recovery image at or above
+/// `floor`, else the halt, with the heal of the UEFI floor as its only write.
+/// A held raise or trial start is decided again without the held image and
+/// records nothing else. The caller without a hold keeps the writes and markers
+/// of `step` instead.
+fn without_release(
+    obs: &Observation,
+    floor: u64,
+    committed: u64,
+    recovery: &[Option<SlotView>; 2],
+    minimum: u64,
+) -> Plan {
+    let mut plan = restricted(
+        None,
+        Some(Phase::Closed),
+        Marker::FailNoValidSlot,
+        Halt::NoValidSlot,
+        Some(floor),
+        recovery,
+        minimum,
+    );
+    if obs.uefi_floor < committed {
+        plan.writes.push(Write::UefiFloor(committed)); // the heal is never held
+    }
     plan
 }
 

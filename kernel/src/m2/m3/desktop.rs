@@ -504,7 +504,7 @@ pub(super) fn poll(s: &mut State) {
                         f12: app[640 / 8],
                     };
                     let mut sum = 0xcbf29ce484222325u64;
-                    for byte in b"nieuw os werkt" {
+                    for byte in b"baryon os runs" {
                         sum = (sum ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
                     }
                     if observation().gate.observe(

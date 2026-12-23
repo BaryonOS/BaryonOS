@@ -1,0 +1,19 @@
+<!-- source: 89825eda status: ai-verified -->
+<h2>Was soll lokale KI leisten?</h2>
+<p>Die Produktrichtung behandelt KI als optionales Werkzeug für ausdrücklich ausgewählte Arbeit, etwa um Inhalte zu verdeutlichen, zusammenzufassen, zu vergleichen oder zu übersetzen. Die normale Bearbeitung muss auch ohne KI nützlich bleiben. Eine Modellausgabe schafft keine Berechtigung und autorisiert keine Systemaktion.</p>
+
+<h2>Darf die Inferenz die Cloud nutzen?</h2>
+<p>Nein. Die Inferenz der System-KI muss auf dem Gerät des Nutzers laufen, ohne Netzwerkberechtigung für die Inferenz, ohne Ausweichen auf ein NAS und ohne stillschweigende Anfrage an einen Anbieter. Der Modelldownload ist ein getrennter, ausdrücklich autorisierter Vorgang, der weder Dokumentkontext noch Verlauf, Indizes oder Inhaltsschlüssel erhalten darf.</p>
+
+<h2>Was ist das erste Experiment?</h2>
+<p>Das genehmigte erste Experiment besteht darin, ein kleines Modell mit festgelegter Version und einen Kandidaten für eine Rust-Engine unter Vorgaben, die Arbeitsspeicher und Kontext begrenzen und Abbruch und Numerik regeln, zu bewerten. Die ersten nativen Aufgaben sind bewusst eng gefasst. Modellherkunft, die Bindung von Tokenizer und Konfiguration, Antwortqualität, Latenz und Ressourcenverhalten müssen noch gemessen werden.</p>
+
+<h2>Was ist nicht belegt?</h2>
+<p>Ein Parser oder ein Modellexperiment auf dem Host ist kein nützlicher nativer Assistent. Der Fahrplan verlangt weiterhin echte lokale Inferenz, begrenzten ausgewählten Kontext, die Sperrung von Upload-Wegen, ein geordnetes Verhalten bei unzureichenden Ressourcen und ein Betriebssystem, das reaktionsfähig bleibt. Aus diesem Experiment folgt keine allgemeine Aussage über Qualität, Sprachen oder Hardwarebeschleunigung.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/LOCAL-AI-L01-PROPOSAL.md">Erstes Experiment zu lokaler KI <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md#3-ai-exclusively-on-the-device">Datenschutzvorgaben für KI <span aria-hidden="true">↗</span></a>
+  <a href="/autoference/">Autoference in Baryon OS <span aria-hidden="true">→</span></a>
+  <a href="/docs/research/">Forschungsstränge <span aria-hidden="true">→</span></a>
+</div>

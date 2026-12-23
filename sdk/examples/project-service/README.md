@@ -20,13 +20,17 @@ waits for 2 or 3. It uses neither the key nor the volume session
 before the first message. With 2 it also requires exactly three keys in its
 domain. A 3 or a key error sets word 40 to 2 and every request gets `Unavailable`.
 
-Without a shell (its three words are zero) nobody can approve, so a restore is
-always refused.
+The shell has a send handle to the endpoint that receives from Files, and the
+service has one send handle to the shell (word 80, with the PID in word 160). It
+tries to send a question once per round and never waits for the shell. A question
+that still counts is sent again every ten seconds, which also finds a shell that
+has ended. Without a shell (both words are zero) nobody can allow anything, so a
+restore, a recovery and an export are always refused.
 
 When a peer has ended, closed its endpoint or left its queue full for a second,
 its reply is dropped and word 488 counts it. The service goes on for the others.
-An undelivered reply to Files closes its project without saving. An undelivered
-reply to the shell voids its confirmation.
+An undelivered reply to Files closes its project without saving. A question
+that cannot reach the shell because it has ended is withdrawn.
 
 ## Probe
 

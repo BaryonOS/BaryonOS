@@ -1,0 +1,23 @@
+<!-- source: d16f5b63 status: ai-verified -->
+<h2>Comment les éléments s’articulent-ils ?</h2>
+<p>La première cible de développement est x86_64 dans une machine virtuelle QEMU dotée d’un micrologiciel UEFI. Ce parcours simplifié aide à expliquer les couches ; il ne signifie pas que tous les services et applications prévus soient intégrés.</p>
+<ol class="guide-flow">
+  <li><strong>Micrologiciel UEFI</strong><span>OVMF fournit l’interface de démarrage à l’intérieur de la machine virtuelle.</span></li>
+  <li><strong>Chargeur du projet</strong><span>Le chargeur de Baryon OS prépare le noyau et lui transmet les informations de démarrage.</span></li>
+  <li><strong>Noyau</strong><span>Le noyau Rust développé de façon indépendante gère les ressources privilégiées et les frontières entre processus.</span></li>
+  <li><strong>Processus et services</strong><span>Des composants isolés exécutent des tâches délimitées au moyen d’interfaces définies.</span></li>
+  <li><strong>SDK, applications et interface utilisateur</strong><span>Les interfaces destinées aux applications et le bureau se situent au-dessus de ces frontières ; leur intégration est encore en cours.</span></li>
+</ol>
+
+<h2>En quoi le noyau est-il indépendant ?</h2>
+<p>Le système natif ne repose ni sur Linux, ni sur BSD, ni sur XNU, ni sur un autre noyau de système d’exploitation existant. Des outils de développement, un micrologiciel UEFI, des normes publiques et des bibliothèques examinées peuvent toujours être utilisés. Un ordinateur de développement sous Linux ne fait pas du système invité une distribution Linux.</p>
+
+<h2>Comment les autorisations sont-elles censées traverser les couches ?</h2>
+<p>Une <a href="/docs/glossary/">capacité</a> est un droit, vérifié par le noyau, sur une ressource et une opération particulières. La conception prévoit des requêtes délimitées entre processus : sélectionner un document pour une application ne devrait pas donner accès à tous les fichiers. Le <a href="/docs/privacy/">chapitre sur la confidentialité</a> et le <a href="/docs/security/">modèle de sécurité</a> expliquent les limites prévues ; la page <a href="/docs/progress/">Feuille de route et preuves</a> distingue les parcours mis en œuvre de l’acceptation complète d’une version publiée.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/README.md">Vue d’ensemble du projet <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Contrat du noyau et de la sécurité <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">État actuel de l’intégration <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Architecture-Overview.md">Guide de lecture de l’architecture <span aria-hidden="true">↗</span></a>
+</div>

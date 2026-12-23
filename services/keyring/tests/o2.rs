@@ -986,3 +986,130 @@ fn an_abandonment_accepts_reordered_approvals_and_a_single_retained_state() {
     let single = transition::abandon(&single_pending, 9, &pair(1, 11)[1..]).unwrap();
     assert_eq!(single.entries(), &[only, pair(1, 11)[1]]);
 }
+
+// The stored form of a side.
+use keyring_core::o2::side::{pack, unpack, SIDE_MAX};
+
+/// A complete set whose four records have their largest encoding.
+fn largest_set(set_seq: u64, d1_revision: u64) -> Side4 {
+    let rk = RecoveryKey::generate(&mut drbg());
+    let rcv = recovery::seal(42, 1, &rk, &[0xA5; 32], &mut drbg());
+    let mut set = set_bytes(set_seq, d1_revision, &approvals());
+    let state = State::decode(set[0].as_ref().unwrap()).unwrap();
+    let state = State::new(State {
+        set_digests: set_digests(set[1].as_ref().unwrap(), set[2].as_ref().unwrap(), &rcv),
+        ..state
+    });
+    set[0] = Some(encoded(|o| state.unwrap().encode(o)));
+    set[3] = Some(rcv.to_vec());
+    set
+}
+
+fn packed(set: &Side4) -> Vec<u8> {
+    let mut out = [0xEE; SIDE_MAX];
+    let length = pack(&slots(set), &mut out).unwrap();
+    assert!(out[length..].iter().all(|byte| *byte == 0));
+    out[..length].to_vec()
+}
+
+#[test]
+fn a_packed_side_holds_the_four_largest_records_and_round_trips() {
+    let set = largest_set(5, 77);
+    let lengths = [0, 1, 2, 3].map(|slot| set[slot].as_ref().unwrap().len());
+    assert_eq!(lengths, [753, 926, 573, 127]);
+    let bytes = packed(&set);
+    // The maxima in `side.rs` are exactly these, without room to spare.
+    assert_eq!((bytes.len(), SIDE_MAX), (16 + 2379, 16 + 2379));
+    assert_eq!(unpack(&bytes), Ok(slots(&set)));
+    assert_eq!(unpack(&[&bytes[..], &[0; 9]].concat()), Ok(slots(&set)));
+
+    let one = Approvals::new(&[approval(Branch::Open, 4, 9)]).unwrap();
+    let mut partial = set_bytes(5, 77, &one);
+    assert_eq!(unpack(&packed(&partial)), Ok(slots(&partial)));
+    for slot in 0..3 {
+        partial[slot] = None;
+        assert_eq!(unpack(&packed(&partial)), Ok(slots(&partial)));
+    }
+    // Only no bytes at all is an empty side, and only that stands for one.
+    assert_eq!(unpack(&[]), Ok([None; 4]));
+    for zeros in [1, 16, SIDE_MAX] {
+        assert_eq!(unpack(&vec![0; zeros]), Err(O2Error::Format));
+    }
+    assert_eq!(
+        unpack(b"O2SIDE\x01\0\0\0\0\0\0\0\0\0"),
+        Err(O2Error::Format)
+    );
+    assert_eq!(pack(&[None; 4], &mut [0; SIDE_MAX]), Err(O2Error::Format));
+    for slot in 0..4 {
+        let long = vec![1; lengths[slot] + 1];
+        for record in [&[][..], &long] {
+            let mut slots = slots(&set);
+            slots[slot] = Some(record);
+            assert_eq!(pack(&slots, &mut [0; SIDE_MAX]), Err(O2Error::Format));
+        }
+    }
+}
+
+#[test]
+fn a_packed_side_refuses_every_altered_header_field_and_trailing_byte() {
+    let set = largest_set(5, 77);
+    let bytes = packed(&set);
+    let refused = |data: &[u8]| assert_eq!(unpack(data), Err(O2Error::Format));
+    for at in 0..7 {
+        let mut altered = bytes.clone();
+        altered[at] ^= 1;
+        refused(&altered);
+    }
+    // A newer version is told apart, whatever follows it.
+    for version in [2, 0x0101, u16::MAX] {
+        let mut newer = bytes.clone();
+        newer[6..8].copy_from_slice(&version.to_le_bytes());
+        newer[8..].fill(0xFF);
+        assert_eq!(unpack(&newer), Err(O2Error::Newer));
+        newer[0] ^= 1;
+        refused(&newer);
+    }
+    for length in 1..bytes.len() {
+        refused(&bytes[..length]);
+    }
+    for at in 0..3 {
+        let mut trailing = [&bytes[..], &[0; 3]].concat();
+        trailing[bytes.len() + at] = 1;
+        refused(&trailing);
+    }
+    for slot in 0..4 {
+        let field = 8 + 2 * slot;
+        let length = u16::from_le_bytes([bytes[field], bytes[field + 1]]);
+        for wrong in [0, 1, length - 1, length + 1, u16::MAX] {
+            // With zeros behind it, a length can pass every bound of its own.
+            for data in [bytes.clone(), [&bytes[..], &[0; 2000]].concat()] {
+                let mut altered = data;
+                altered[field..field + 2].copy_from_slice(&wrong.to_le_bytes());
+                refused(&altered);
+            }
+        }
+    }
+    // Too long for its slot, although the object has the bytes.
+    let mut small = set_bytes(5, 77, &approvals());
+    small[2] = None;
+    let mut altered = [&packed(&small)[..], &[0; 2000]].concat();
+    altered[12..14].copy_from_slice(&574u16.to_le_bytes());
+    refused(&altered);
+}
+
+/// The volume leaves the target of a cut write as it was or completely new
+/// (`a_cut_at_any_disk_step_leaves_the_old_side_and_a_whole_target` in the
+/// settings service). The old set is current until the new one is stored.
+#[test]
+fn a_cut_write_of_a_packed_side_leaves_the_old_set_selected() {
+    let old = packed(&largest_set(5, 77));
+    let new = packed(&largest_set(6, 77));
+    let select = |a: &[u8], b: &[u8]| {
+        let selection = sets::select(&unpack(a).unwrap(), &unpack(b).unwrap(), 42, 77).unwrap();
+        (selection.side, selection.state.set_seq, selection.pending)
+    };
+    let kept = (Side::A, 5, Pending::None);
+    assert_eq!(select(&old, &[]), kept);
+    assert_eq!(select(&old, &new), (Side::B, 6, Pending::Resume(Side::A)));
+    assert_eq!(select(&[], &new), (Side::B, 6, Pending::None));
+}
