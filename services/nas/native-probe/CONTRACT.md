@@ -86,7 +86,7 @@ The NAS may retry a busy entropy request only before a ticket is issued.
 A hard failure, failed yield or exhausted retry budget refuses the operation.
 
 Shared guest RECV (K/B option b, #592 addenda 2 and 4): the guest owns four
-RECV endpoints (`MAX_OWNED_ENDPOINTS`), so the KEY1 reply and the blob arrive
+RECV endpoints, so the KEY1 reply and the blob arrive
 on one guest RECV (word 528). Its only SEND holders are the Key Service (its
 word 88) and the recovery principal (its word 72), two distinct processes; the
 custody check counts them before the bootstrap. The guest learns both expected
