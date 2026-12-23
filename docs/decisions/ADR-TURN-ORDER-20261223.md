@@ -37,18 +37,20 @@ The choice is in `crates/kernel-core/src/turns.rs`, without hardware access: the
 
 ## Measured
 
-Host times from the key to the complete new picture, median of five, in QEMU with KVM. The host also did other work. The times before this change come from the same recovery image without it.
+Host times from the key to the complete new picture, in QEMU with KVM, while the host also did other work. Two images with the same sources, except for this decision, ran in turn: three starts each, with three measurements of each action. The table gives the median of these nine. The image with this decision has one difference with the current text: idle time in the middle of a tick still shortened that tick (last item under "What follows from the rules").
 
-| Action | File browser in a loop, before | File browser in a loop, now | No load, now |
-|---|---|---|---|
-| Digit in the calculator | 6.7 s | 0.51 s | 0.08 s |
-| Open the history panel | 10.4 s | 1.6 s | 0.57 s |
-| Close the history panel | 10.4 s | 1.5 s | 0.56 s |
-| Ten digits, one every 80 ms | one digit arrives | all arrive, 1.2 s | all arrive, 0.81 s |
+| Action | File browser in a loop, before | File browser in a loop, now | No load, before | No load, now |
+|---|---|---|---|---|
+| Digit in the calculator | 6.7 s | 0.29 s | 0.06 s | 0.07 s |
+| Ten digits, one every 80 ms | 8.9 s | 0.98 s | 0.81 s | 0.81 s |
+| Open the history panel | 10.5 s | 1.4 s | 0.41 s | 0.53 s |
+| Close the history panel | 10.4 s | 1.3 s | 0.46 s | 0.55 s |
 
-The version without the limit on time took 0.34 s, 1.2 s, 1.2 s and 1.0 s with the loop, and 0.07 s, 0.50 s, 0.47 s and 0.81 s without it. So the limit costs up to 0.4 s with an app in a loop.
+Without load, the history panel is about 0.1 s slower than before. All ten digits arrived in every measurement.
 
-It is there for slow computers. The table gives the time of the first start with a blank disk, from power on until the keys are stored. The three images ran at the same time under software emulation and shared two processors of the host; the values are medians of eight rounds.
+The limit on time costs up to 0.4 s with an app in a loop. An earlier comparison, on images in which the services did not sleep yet, gave 0.34 s without that limit and 0.51 s with it for a digit, and 1.2 s and 1.6 s to open the panel.
+
+The limit is there for slow computers. The table gives the time of the first start with a blank disk, from power on until the keys are stored. The three images ran at the same time under software emulation and shared two processors of the host; the values are medians of eight rounds.
 
 | Order | First start |
 |---|---|
