@@ -565,7 +565,7 @@ fn run() -> ! {
             scene.shell_bounds(),
         );
         if scene.shell.advance_time(turn_now.saturating_mul(10)) {
-            damage.mark(scene.shell_damage(was.0, was.1, was.2));
+            scene.mark_shell_damage(was, &mut damage);
         }
         if let Some(status) = network::read(support::word) {
             if scene.shell.set_network_status(status) {
@@ -703,6 +703,17 @@ fn run() -> ! {
                     changed: false,
                     command: ShellCommand::None,
                 };
+                // Before the shell: the installer's page takes every key.
+                #[cfg(feature = "fault-injection")]
+                if matches!(event, Event::Key(key)
+                    if key.key == PhysicalKey::F12 && key.action == KeyAction::Press)
+                {
+                    // SAFETY: Deliberate CPL3 fault only in the explicitly
+                    // selected acceptance executable; no host instruction.
+                    unsafe {
+                        core::arch::asm!("ud2", options(noreturn));
+                    }
+                }
                 let effect = match event {
                     Event::Key(_) if palette_key => nieuw_os_window_session::shell::Effect {
                         consumed: true,
@@ -776,7 +787,8 @@ fn run() -> ! {
                     {
                         damage.mark(key);
                     } else {
-                        damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
+                        let was = (was_blocked, was_hidden, was_panel);
+                        scene.mark_shell_damage(was, &mut damage);
                     }
                 }
                 if effect.consumed {
@@ -832,16 +844,6 @@ fn run() -> ! {
                         Event::Key(key) if key.key == PhysicalKey::F11 => {
                             if key.action == KeyAction::Press {
                                 EXPIRE_MATERIAL.store(true, core::sync::atomic::Ordering::Relaxed);
-                            }
-                        }
-                        #[cfg(feature = "fault-injection")]
-                        Event::Key(key) if key.key == PhysicalKey::F12 => {
-                            if key.action == KeyAction::Press {
-                                // SAFETY: Deliberate CPL3 fault only in the explicitly
-                                // selected acceptance executable; no host instruction.
-                                unsafe {
-                                    core::arch::asm!("ud2", options(noreturn));
-                                }
                             }
                         }
                         // Shift+F10 remains the app context-menu chord.
@@ -1205,9 +1207,10 @@ fn run() -> ! {
                     }
                     continue;
                 }
-                if message.payload() == [STOP_REFUSED] {
+                if let [STOP_REFUSED] | [STOP_REFUSED, 1] = message.payload() {
                     if scene
-                        .stop_timed_out(
+                        .stop_refused(
+                            message.payload().len() == 2,
                             &mut damage,
                             [&mut app_pointer_capture, &mut app_pointer_hover],
                             queues,
@@ -1454,6 +1457,7 @@ fn run() -> ! {
         // previous ready flag before publishing a new page/input counter, then
         // release readiness last, as the two app publishers already do.
         support::put(528, 0);
+        let reported = scene.reported_pointer(last_buttons);
         for (at, v) in [
             (400, 1),
             (408, received),
@@ -1467,9 +1471,9 @@ fn run() -> ! {
             (456, scene.switches),
             (464, surfaces[0].completed_frame().unwrap_or(0)),
             (480, surfaces[1].completed_frame().unwrap_or(0)),
-            (496, u64::from(scene.pointer.0)),
-            (504, u64::from(scene.pointer.1)),
-            (512, last_buttons),
+            (496, reported[0]),
+            (504, reported[1]),
+            (512, reported[2]),
             (520, scene.shell.page() as u64),
             // Inside this sequence, so 528 tells whether this result is on screen.
             (920, quantum_results),

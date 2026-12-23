@@ -11,9 +11,9 @@ that comparison. New cases are listed under
 | Work | Base | Option | Later | Total |
 |---|---:|---:|---:|---:|
 | Reuse | 24 | 2 | 0 | 26 |
-| Refine | 63 | 116 | 15 | 194 |
+| Refine | 64 | 116 | 14 | 194 |
 | Add | 3 | 56 | 20 | 79 |
-| Total | 90 | 174 | 35 | 299 |
+| Total | 91 | 174 | 34 | 299 |
 
 - **Reuse** records an observation in an existing test. Use the same run and
   evidence for both references. **Refine** adds a specific outcome or failure
@@ -279,7 +279,7 @@ any inapplicable condition with its reason in the same evidence.
 | Case | Work | Integration | Profile | Required outcome and check |
 |---|---|---|---|---|
 | 148 | [Refine][profiles-and-users] | FR-S03 | Later | **Family schedules.** Apply a time allowance and allowed hours to a test child profile and app. Exercise offline use, restart, clock changes and expiry with unsaved work. Limit records to the needed counters. |
-| 149 | [Refine][profiles-and-users] | FR-A05 | Later | **Family browsing limits.** Apply a local rule to a chosen child profile. Show accessible denial and an authorised exception path. Keep other profiles unaffected and avoid remote browsing reports. |
+| 149 | [Refine][profiles-and-users] | FR-A05 | Base | **Family browsing limits.** Start a new child profile with unsuitable sites and social media closed. Show accessible denial and let a parent open a site. Give the parent a local view of what the child does, with the content that the project owner approves. Test a missing or damaged rule list and another app as a way around. Keep other profiles unaffected and send no browsing report off the device. |
 | 150 | [Refine][full-test-release] | FR-P05 | Later | **Lost device.** Enrol recovery explicitly. Separate locating, remote lock and key withdrawal. Test offline expiry and revocation. Keep continuous tracking off and explain undelivered requests. |
 | 151 | Add | FR-N04 | Option | **Email aliases.** Create two independent aliases with a chosen mail service. Revoke one, verify delivery to the other and preview outgoing identity to avoid exposing the underlying address. |
 | 152 | [Refine][privacy-browser-research] | FR-N04 | Base | **Mail tracking.** Open a test message with external images and receipt requests. Make no automatic tracking requests. Load a selected resource only within explicit sender-specific and network policy. |
@@ -397,7 +397,7 @@ any inapplicable condition with its reason in the same evidence.
 | 253 | [Refine][full-test-release] | FR-A11 | Option | **Website shortcuts.** Create and remove a labelled web entry through the approved browser. Display its origin, enforce existing site grants and never treat it as an authenticated system package. |
 | 254 | Add | FR-A05 | Option | **Reading view.** Render a long article locally with headings, captions and keyboard navigation. Restore reading position on exit and avoid new third-party fetches. |
 | 255 | Add | FR-A05 | Option | **Shared tab groups.** Preview chosen addresses and recipients, exclude private pages and sensitive URL data and share no session state. Verify concurrent edits, withdrawal and offline conflicts. |
-| 256 | [Refine][profiles-and-users] | FR-K03 | Option | **Local groups.** Grant one local group access to a selected resource. Remove one member during use and verify withdrawal without changing unrelated grants or sharing private home folders. |
+| 256 | [Refine][profiles-and-users] | FR-K03 | Option | **Local groups.** Grant one local group access to a selected resource. Remove one member during use and verify withdrawal without changing unrelated grants or sharing private home folders. Include a family folder beside four private profiles. |
 | 257 | [Refine][capability-matrix] | FR-S03 | Option | **Service accounts.** Connect a chosen service to one profile. Authorise mail independently of contacts and calendars. Disconnect one scope and stop its background jobs without changing local login. |
 
 ### Interaction, printing and notifications
@@ -414,7 +414,7 @@ any inapplicable condition with its reason in the same evidence.
 | 270 | [Refine][rubric-v3-proposal] | FR-O06 | Base | **Multi-page scanning.** Select a scanner and assemble ordered pages into one local document. Interrupt between pages, resume without duplicates and discard temporary scans on cancellation. |
 | 271 | [Refine][capability-matrix] | FR-A13 | Option | **Printer presets.** Save, rename and delete one preset per user and printer. Exclude document names. Revalidate it when device capabilities change before submitting through 101. |
 | 272 | Add | FR-O06 | Option | **Cable music sync.** Preview selected tracks and the identified destination. Interrupt the cable and resume once. Preserve unrelated music and never infer permission to erase the device. |
-| 273 | [Refine][profiles-and-users] | FR-S01 | Base | **Account roles.** Distinguish a single approved action from changing an account role. Require explicit administrative approval, withdraw elevated rights promptly and preserve an independent recovery route. |
+| 273 | [Refine][profiles-and-users] | FR-S01 | Base | **Account roles.** Support administrator, user and child, with several administrators at once. Refuse an administrator the content of every other profile. Access to the files of a child stays refused until it is decided. Refuse the administrator role for a child if that [proposal](PROFILES-AND-USERS.md#child-profile) is approved. Distinguish a single approved action from changing an account role. Require explicit administrative approval, withdraw elevated rights promptly and preserve an independent recovery route. |
 | 276 | [Refine][accessibility-matrix] | FR-S03 | Option | **Alert sounds.** Preview, replace or silence the local alert sound. Keep visual or tactile equivalents and verify profile-specific behaviour after restart. |
 | 277 | [Refine][capability-matrix] | FR-S03 | Option | **Calibration reminder.** Use the recorded calibration date from 097 or 317. Prompt locally only when due, permit dismissal and avoid invented expiry when the date is unknown. |
 | 278 | [Refine][rubric-v3-proposal] | FR-A13 | Base | **Print selection.** Preview range, order and supported paper size. Reject an invalid range before queuing. Verify physical order and quantities using the same job as 101. |
@@ -529,7 +529,8 @@ execution rules, profiles and privacy checks above apply unchanged. No phone or
 tablet profile exists yet, so its cases stay in Later and create no blocker for
 the current release. Case 344 is Base on devices with a touchscreen under
 the [scope amendment of 23 December 2026](../decisions/ADR-RELEASE-SCOPE-20261203.md). References elsewhere to 299 cases mean the
-comparison only.
+comparison only. Case 149 moved from Later to Base through the
+[profile decision of 23 December 2026](PROFILES-AND-USERS.md#profile-kinds).
 
 | Work | Base | Option | Later | Total |
 |---|---:|---:|---:|---:|
@@ -551,6 +552,69 @@ comparison only.
 | 386 | Add | FR-K03 | Later | **Shared camera use.** Let two approved apps use one camera at the same time. Ask per app, name both in the trusted indicator and stop one without interrupting the other. |
 | 387 | [Refine][local-privacy-contract] | FR-K03 | Option | **Contact picker.** Give an app only the contact and fields chosen in a trusted picker. Deny listing, counting and later access. Reuse the field selection from [co02](SUITE-TASKS.md#contacts). |
 | 388 | Add | FR-A02 | Option | **Voice typing.** Dictate into an ordinary text field with a local model while still typing. Show text during speech, support punctuation and corrections, and name unsupported languages. Exclude secret fields and keep no audio. Share results with w29 in [Writer](SUITE-TASKS.md#writer). |
+
+<a id="network-games-and-remote-control"></a>
+### Network, games and remote control
+
+The [scope amendment of 23 December 2026](../decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions)
+adds these cases. Base here means required for the first complete PC version.
+The order, the split of games into three steps and the checks are the
+implementation reading of that decision. The first installable image does not
+wait for these cases. Each step is useful by
+itself and can ship without the next one. The table of additions above counts
+the review of functions and does not include cases 403 to 408.
+
+| Case | Work | Integration | Profile | Required outcome and check |
+|---|---|---|---|---|
+| 403 | Add | FR-O02 | Later | **Network folders.** Open a chosen share on an existing file server from Files. Say before connecting that the server owner can read what is stored there. Interrupt a write, lose the server, change its identity and revoke the grant. Never report an unconfirmed write as saved. |
+| 404 | Add | FR-N01 | Base | **Private connection.** Import or enter one VPN configuration, show which traffic it will carry and connect. Refuse an invalid configuration and a wrong peer key. Drop the tunnel, change network and wake from sleep. Assigned traffic stops until the tunnel returns or the user ends it. Check names and IPv6 for leaks at an independent observation point. |
+| 405 | Add | FR-A07 | Base | **Play from another PC.** Pair one own PC, show its game with sound and send controller, keyboard and pointer input to it. Refuse an unknown or imitated PC. Measure the delay from input to picture against a limit fixed in advance. Lose the connection, the controller and the focus. No input reaches the other PC after that. |
+| 406 | Add | FR-H02 | Base | **Graphics driver.** Run one named graphics device through its own driver process. Show accelerated drawing by a native test app, then reset the device, send invalid commands and end the driver. The desktop returns through the basic display path without loss of unsaved work. |
+| 407 | Add | FR-K02 | Base | **Closed game environment.** Install and run one named title that was made for another system, in an environment without access to personal files, other apps or the local network. Grant one save folder, one controller and one destination, then revoke each. Remove the environment and keep only the saves that the user chose. |
+| 408 | Add | FR-S02 | Base | **Remote control of an own PC.** Turn it on for one own device after full sign-in. Show at all times on the controlled PC that it is in use and by which device. Stop it there with one action. Test an unknown device, a repeated attempt, a locked session, another profile and a lost connection. |
+
+| Step | Needs first | Remains open before implementation |
+|---|---|---|
+| 403 | Installation, sign-in, FR-N04 | A decision on the [privacy contract](../LOCAL-PRIVACY-CONTRACT.md), which allows personal data off the device only as client-side ciphertext; allowed sign-in methods; and whether servers without encryption are refused |
+| 404 | Installation, sign-in, FR-N04, key storage (B01, B02) | Protocol and library; WireGuard is the candidate named in the scope decision |
+| 405 | FR-N04, sound output and controllers (H02, H03), video decoding (FR-A07) | Streaming protocol, and who supplies the program on the other PC |
+| 406 | Driver isolation, DMA protection and one chosen physical device (H03) | Exact device, firmware terms and the [investigation order](../driver-knowledge/GPU.md#proposed-gpu-investigation-order) |
+| 407 | 406, hardware virtualisation in the kernel or another enforced boundary, FR-A11 | Own decision and isolation review for the environment, and the first title (COMP01) |
+| 408 | Accepted FR-S02 sign-in, FR-N04, UC03 window sharing extended to the full screen for this case only | Connection route, second factor and an independent security review |
+
+Security limits:
+
+- **403.** Parse server replies in a separate process that reaches one server
+  and holds no personal documents. Require signed messages, refuse guest access
+  and obsolete protocol versions, and never lower the protection silently. Keep
+  passwords in the key service. A share is an exchange place, not personal
+  storage: no automatic synchronisation or unencrypted backup goes there.
+- **404.** The tunnel grants no app network access that FR-N04 refused. Keys
+  stay in the key service. No provider is selected or suggested in advance. State
+  that the VPN operator can see traffic, and do not claim anonymity or
+  protection against quantum computers without evidence.
+- **405.** Input goes to the other PC only while its window has focus. The
+  secure attention key always stays local. Decode the picture in a process
+  without file access. The other PC receives no files, clipboard or microphone.
+- **406.** The kernel grants the driver only its own device, memory and
+  interrupts. Clear graphics memory between apps. An app never submits
+  commands without validation.
+- **407.** The environment does not replace the kernel of Baryon OS and does
+  not weaken its isolation. Each graphics, sound, input, network and file
+  grant is separate. The user obtains a store client from its own maker and
+  accepts those terms. The project does not bundle, imitate or modify one
+  without consent.
+- **408.** Off by default, and unavailable for guest and child profiles. No open
+  administration port or automatic router change. The lock screen, secrets and
+  administrator approval are neither shown nor operated remotely. Local input
+  has priority. Keep a local record of start, device and end.
+
+Not possible or not promised: titles whose anti-cheat needs its own kernel
+driver, titles whose maker refuses other systems, and copy protection that does
+not work in the environment. Show this before installation. Every reused
+component needs a provenance and licence check. Code under a strong copyleft
+licence must not be linked into proprietary components; use as a separate
+component needs its own licence review.
 
 ### Phone and tablet
 

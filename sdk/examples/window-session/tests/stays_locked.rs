@@ -598,7 +598,8 @@ impl Screen {
             1 => self.scene.retire_leaf(index, &mut self.damage).unwrap(),
             2 => {
                 self.scene
-                    .stop_timed_out(
+                    .stop_refused(
+                        index == 0,
                         &mut self.damage,
                         none,
                         &mut self.queues,
@@ -700,7 +701,7 @@ impl Screen {
 fn nothing_but_the_entry_itself_uncovers_the_screen_or_reaches_an_app() {
     let apps = [0x0011_2233, 0x00ee_dd00].map(|color| vec![color; MAX_PIXELS]);
     let mut entries = 0;
-    for seed in 0..1_000 {
+    for seed in 0..2_000 {
         let run = || {
             let mut random = Random(seed);
             let mut screen = Screen::new(&mut random);
@@ -727,7 +728,7 @@ fn nothing_but_the_entry_itself_uncovers_the_screen_or_reaches_an_app() {
 #[test]
 fn a_new_display_stays_covered_until_init_opens_the_session() {
     let mut entries = 0;
-    for seed in 0..500 {
+    for seed in 0..1_000 {
         let mut random = Random(seed);
         let mut screen = Screen::new(&mut random);
         screen.scene = Scene::with_apps(D.0, D.1, D.2, &[1; APPS]).unwrap();

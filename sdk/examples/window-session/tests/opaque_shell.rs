@@ -147,7 +147,7 @@ fn panel_damage_matches_complete_frame_for_every_transition_with_clock_and_point
             let was_panel = scene.shell.panel(w, h, scale);
             scene.shell.open(page);
             let mut damage = Damage::new(w, h).unwrap();
-            damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
+            scene.mark_shell_damage((was_blocked, was_hidden, was_panel), &mut damage);
             damage.mark(scene.pointer_bounds());
             scene.pointer = if scene.pointer.0 == 1 {
                 (w - 5, h - 5)
@@ -329,7 +329,15 @@ fn account_pages_retain_the_trusted_backdrop_and_the_lock_column() {
             let panel = scene.shell.panel(w, h, scale);
             let screen = reference(&scene, &a);
             assert_screen(&screen, &reference(&scene, &b), "covered account");
-            for control in scene.shell.controls(w, h, scale).iter().flatten() {
+            // Restart and Shut down stand in the corner.
+            let controls = scene.shell.controls(w, h, scale);
+            for control in (controls.iter().flatten()).filter(|c| {
+                ![
+                    nieuw_os_graphics::text::labels::UI.restart,
+                    nieuw_os_graphics::text::labels::UI.shutdown,
+                ]
+                .contains(&c.label)
+            }) {
                 let r = control.bounds;
                 assert_eq!(r.x, x);
                 assert!(r.y + r.height as i32 <= panel.y + panel.height as i32 - 24 * scale as i32);
@@ -385,7 +393,7 @@ fn long_profile_names_do_not_escape_the_row_or_survive_sign_in() {
         scene.shell.mouse(point, false, false, w, h, s);
         assert_eq!(scene.shell.page(), Page::Auth);
         let mut damage = Damage::new(w, h).unwrap();
-        damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
+        scene.mark_shell_damage((true, scene.shell.hidden, panel), &mut damage);
         repaint(&scene, &pixels, &mut damage, &mut users);
         assert_screen(&users, &reference(&scene, &pixels), "profile to sign-in");
     }
@@ -541,7 +549,7 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         while damage.next_tile().is_some() {}
         let panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, UI.dark);
-        damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
+        scene.mark_shell_damage((true, scene.shell.hidden, panel), &mut damage);
         assert_eq!(
             scene.theme_change(delivered, &mut damage),
             Some((Theme::Light, UI.language_tag))
@@ -552,7 +560,7 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         assert!(scene.frost_backdrop(&pixels).is_none());
         assert_eq!(scene.refresh_frost(&mut pixels), Ok(false));
         scene.shell.open(Page::Desktop);
-        damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
+        scene.mark_shell_damage((true, scene.shell.hidden, panel), &mut damage);
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "light desktop");
         let at = |screen: &[u32], x: i32, y: i32| screen[(y * w as i32 + x) as usize];
@@ -658,7 +666,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
         let (was_blocked, was_hidden) = (scene.shell.blocks_apps(), scene.shell.hidden);
         let was_panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, label);
-        damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
+        scene.mark_shell_damage((was_blocked, was_hidden, was_panel), &mut damage);
     }
     assert!(scene.shell.high_contrast());
     assert_eq!(
@@ -728,7 +736,7 @@ fn cancelled_search_close_clears_the_pressed_frame_and_refuses_a_late_release() 
         );
         assert!(effect.changed);
         assert_eq!(scene.shell.pressed_key_bounds(w, h, s), None);
-        damage.mark(scene.shell_damage(true, scene.shell.hidden, previous));
+        scene.mark_shell_damage((true, scene.shell.hidden, previous), &mut damage);
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "type while closing");
         scene.shell.mouse(close, false, false, w, h, s);
@@ -771,7 +779,7 @@ fn keyboard_press_cancel_edit_and_hide_repaint_the_complete_frame() {
             }
             let before = scene.shell_bounds();
             assert!(scene.shell.mouse(at, false, false, w, h, s).changed);
-            damage.mark(scene.shell_damage(true, scene.shell.hidden, before));
+            scene.mark_shell_damage((true, scene.shell.hidden, before), &mut damage);
             repaint(&scene, &pixels, &mut damage, &mut screen);
             assert_screen(&screen, &reference(&scene, &pixels), "release or hide");
         }

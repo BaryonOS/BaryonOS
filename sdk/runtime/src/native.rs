@@ -4,7 +4,7 @@ use core::arch::asm;
 use zeroize::Zeroizing;
 
 use crate::{
-    block::{self, BlockDevice, READ_MAX, SECTOR_SIZE},
+    block::{self, BlockDevice, DRIVE_SIZE, READ_MAX, RUN_MAX, SECTOR_SIZE},
     decode_return,
     entropy::{EntropySource, ENTROPY_MAX},
     network::{NetworkSource, NET_FRAME_MAX},
@@ -216,7 +216,8 @@ pub fn close_received_caps(message: &Received) -> Result<(), Error> {
 }
 
 /// Submit a READ of `length` (1..=128) bytes at `offset` within the scoped
-/// `sector`. Returns the broker ticket; data arrives through `block_wait`.
+/// `sector`, or of 1 to 8 whole sectors from offset 0 (native-volume broker
+/// only). Returns the broker ticket; data arrives through `block_wait`.
 pub fn block_read(
     device: BlockDevice,
     sector: u64,
@@ -226,20 +227,17 @@ pub fn block_read(
     call(0x40, [device.handle().raw(), sector, offset, length, 0, 0])
 }
 
-/// Submit one sector WRITE. The kernel copies all 512 bytes from this live
+/// Submit a WRITE of whole sectors: one, or up to 8 with the native-volume
+/// broker, which refuses other lengths. The kernel copies all bytes from this live
 /// buffer before returning; completion does not imply durability (FLUSH).
-pub fn block_write(
-    device: BlockDevice,
-    sector: u64,
-    data: &[u8; SECTOR_SIZE],
-) -> Result<u64, Error> {
+pub fn block_write(device: BlockDevice, sector: u64, data: &[u8]) -> Result<u64, Error> {
     call(
         0x42,
         [
             device.handle().raw(),
             sector,
             data.as_ptr() as u64,
-            SECTOR_SIZE as u64,
+            data.len() as u64,
             0,
             0,
         ],
@@ -257,8 +255,64 @@ pub fn block_latch(device: BlockDevice) -> Result<u64, Error> {
     call(0x44, [device.handle().raw(), 0, 0, 0, 0, 0])
 }
 
+/// Ask the disk behind this handle who it is (installer start only, needs READ).
+/// `out` is only checked here; `block_described` with the ticket fills it.
+pub fn block_describe(device: BlockDevice, out: &mut [u8; DRIVE_SIZE]) -> Result<u64, Error> {
+    call(
+        0x45,
+        [
+            device.handle().raw(),
+            out.as_mut_ptr() as u64,
+            DRIVE_SIZE as u64,
+            0,
+            0,
+            0,
+        ],
+    )
+}
+/// One poll for the answer: 0 capacity in sectors of 512 bytes, 8 flags (1: the
+/// disk has such sectors, 2: it has an identity), 12 length of the identity,
+/// 16 identity, 80 name.
+pub fn block_described(
+    device: BlockDevice,
+    ticket: u64,
+    out: &mut [u8; DRIVE_SIZE],
+) -> Result<(), Error> {
+    call(
+        0x41,
+        [
+            device.handle().raw(),
+            ticket,
+            out.as_mut_ptr() as u64,
+            DRIVE_SIZE as u64,
+            0,
+            0,
+        ],
+    )
+    .map(|_| ())
+}
+/// Only init, in an installer start: let this installer write the disk that says to
+/// be `identity`. While the kernel asks the disk, the error `is_again`: call again.
+/// -17: the right was given already, so never show a refusal. Every other error
+/// means that no right was given; do not ask again.
+pub fn grant_install(installer: ChildProcess, identity: &[u8]) -> Result<(), Error> {
+    call(
+        0x54,
+        [
+            installer.handle().raw(),
+            identity.as_ptr() as u64,
+            identity.len() as u64,
+            0,
+            0,
+            0,
+        ],
+    )
+    .map(|_| ())
+}
+
 /// Poll one ticket until completion, yielding while the broker reports
-/// EAGAIN, for at most `limit` polls. Copies READ data into `out`. A kernel
+/// EAGAIN, for at most `limit` polls. Copies READ data into `out`; whole
+/// sectors go there directly, so its length is that of the request. A kernel
 /// error is returned unchanged; the caller decides whether it is uncertain.
 pub fn block_wait(
     device: BlockDevice,
@@ -266,22 +320,31 @@ pub fn block_wait(
     out: &mut [u8],
     limit: usize,
 ) -> Result<(), Error> {
-    if out.len() > READ_MAX {
+    let whole = !out.is_empty() && out.len().is_multiple_of(SECTOR_SIZE);
+    if out.len() > if whole { RUN_MAX } else { READ_MAX } {
         return Err(Error::MessageSize);
     }
     for _ in 0..limit {
         let mut bytes = [0; MESSAGE_SIZE];
+        let target: &mut [u8] = if whole { out } else { &mut bytes };
         match call(
             0x41,
             [
                 device.handle().raw(),
                 ticket,
-                bytes.as_mut_ptr() as u64,
-                MESSAGE_SIZE as u64,
+                target.as_mut_ptr() as u64,
+                target.len() as u64,
                 0,
                 0,
             ],
         ) {
+            Ok(returned) if whole => {
+                return if returned == out.len() as u64 {
+                    Ok(())
+                } else {
+                    Err(Error::InvalidMessage)
+                };
+            }
             Ok(returned) => {
                 let data = block::completion(&bytes, returned, ticket, out.len())?;
                 out.copy_from_slice(data);

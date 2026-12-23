@@ -254,14 +254,14 @@ fn err(e: virtio_core::Error) -> i64 {
 }
 fn operation_index(op: Operation) -> usize {
     match op {
-        Operation::Read { .. } => 0,
+        Operation::Read { .. } | Operation::Identity => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 2,
     }
 }
 fn required(op: Operation) -> u64 {
     match op {
-        Operation::Read { .. } => BLOCK_READ,
+        Operation::Read { .. } | Operation::Identity => BLOCK_READ,
         Operation::Write { .. } => BLOCK_WRITE,
         Operation::Flush => BLOCK_FLUSH,
     }
@@ -399,7 +399,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
                 length: a[3],
             }
         } else {
-            Operation::Write { sector }
+            Operation::Write { sector, count: 1 }
         }
     };
     let input = if n == 0x42 {
@@ -417,17 +417,17 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     let capacity = r.device.as_ref().ok_or(-14)?.capacity;
     let timeout = match op {
         Operation::Flush => FLUSH_TIMEOUT,
-        Operation::Read { .. } | Operation::Write { .. } => DATA_TIMEOUT,
+        Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => DATA_TIMEOUT,
     };
     let request = r
         .policy
         .prepare(binding, op, capacity, s.ticks, timeout)
         .map_err(err)?;
-    if let Err(error) = r
-        .device
-        .as_mut()
-        .unwrap()
-        .prepare_operation(op, input.as_ref(), false)
+    if let Err(error) =
+        r.device
+            .as_mut()
+            .unwrap()
+            .prepare_operation(op, input.as_ref().map(|b| &b[..]), false)
     {
         r.policy.reject_prepared(binding, request.ticket).unwrap();
         return Err(err(error));
@@ -526,7 +526,7 @@ fn advance(s: &State) {
             r.policy
                 .complete(request.epoch, request.ticket, Completion::Success)
                 .unwrap();
-            if let Operation::Write { sector } = request.operation {
+            if let Operation::Write { sector, .. } = request.operation {
                 if sector == 0 {
                     r.header_writes += 1;
                 } else {

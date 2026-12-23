@@ -118,7 +118,9 @@ header offsets outside the range of the device).
 ## 4. Loader (`boot/loader`, test feature `signed-boot-test`)
 
 1. Via `LocateHandleBuffer(BLOCK_IO)`, find the first block device whose
-   sector 0 carries the slot magic (≤ 32 handles). No device → `BOOT:FAIL:NO_STORE`:
+   sector 0 carries the slot magic (≤ 32 handles). The product loader first looks on
+   the disk that it was read from, and on other disks only when that disk has no
+   partition with a store type. No device → `BOOT:FAIL:NO_STORE`:
    a `signed-boot-test` loader never falls back to an unsigned
    ESP kernel. Only loaders without the feature (all other profiles)
    use the existing M1 path; for `signed-boot-test` the build places no
