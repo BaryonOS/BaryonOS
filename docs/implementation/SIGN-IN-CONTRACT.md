@@ -55,8 +55,11 @@ request, not as a commit.
    input, a queue or the clipboard, and nothing of an app is drawn.
 5. **No answer is a refusal.** A service that is silent, absent or restarted
    leaves the session locked. There is no default account, no stored password,
-   no bypass after a failure and no second way in. A screen that starts, also as
-   a replacement after a failure, starts locked. It opens the desktop only when
+   no bypass after a failure and no second way in: the guest entry of the
+   disposable VM profile exists only in a build without this service, whatever
+   the account and whether or not the service answers (`guest_allowed`).
+   A screen that starts, also as a replacement after a failure, starts locked.
+   It opens the desktop only when
    init says at launch that the kernel session is bound and not locked (Builder).
 6. **The screen shows limits; it does not decide them.** Failure counts, delays
    and lockout come from the service and the TPM. A screen that is replaced or

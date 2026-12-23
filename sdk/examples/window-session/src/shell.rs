@@ -1532,7 +1532,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.flow.phase() != Phase::Desktop {
                 return false;
             }
-        } else if self.flow.activate_guest().is_err() {
+        } else if !self.broker.guest_allowed() || self.flow.activate_guest().is_err() {
             self.open(Page::Lock);
             return false;
         }
@@ -1597,7 +1597,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn show_failure(&mut self, error: FlowError) {
         self.countdown = false;
         // The service does not know that the screen gave up on its request.
-        if let FlowError::Auth(AuthFailure::TimedOut | AuthFailure::InvalidReply) = error {
+        if matches!(
+            error,
+            FlowError::Auth(AuthFailure::TimedOut | AuthFailure::InvalidReply)
+        ) || self.flow.phase() == Phase::Unavailable
+        {
             self.broker.lock();
         }
         let text = match error {
@@ -2226,11 +2230,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.open(Page::Users);
                 }
             }
-            // The guest has no password, so it is no way past one.
-            2 if self
-                .broker
-                .method_available(AccountId::new(1).unwrap(), AuthMethod::Password) =>
-            {
+            2 | 5 if !self.broker.guest_allowed() => {
                 self.set_settings_notice(UI.method_unavailable);
             }
             2 | 3 => {
@@ -4652,23 +4652,72 @@ mod profile_input_tests {
         }
     }
 
+    /// Only account `id` exists; `up`: the service answers now.
+    struct OneAccount {
+        id: AccountId,
+        up: bool,
+    }
+
+    impl AuthBroker for OneAccount {
+        fn method_available(&self, id: AccountId, method: AuthMethod) -> bool {
+            self.up && id == self.id && method == AuthMethod::Password
+        }
+        fn begin(&mut self, _: AuthRequest, _: &[u8]) -> Result<(), AuthFailure> {
+            Ok(())
+        }
+        fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
+            Ok(())
+        }
+    }
+
     #[test]
     fn the_guest_is_no_way_past_a_password() {
-        let mut shell = entry();
-        shell.lock();
-        shell.open(Page::Users);
-        shell.activate(2);
-        assert_eq!(shell.page(), Page::Users);
-        assert_eq!(shell.notice(), UI.method_unavailable);
-        assert_eq!(
-            shell.flow.selected_account(),
-            entry().flow.selected_account()
-        );
-        // Without a password service the guest route is as it was.
+        for (id, up) in [(1, true), (7, true), (1, false), (7, false)] {
+            let id = AccountId::new(id).unwrap();
+            let broker = OneAccount { id, up: true };
+            let mut shell = Shell::with_services(true, broker, UnavailableEnrolment, &[]);
+            shell.flow.select_account(Account::LocalUser(id)).unwrap();
+            shell.open(Page::Auth);
+            shell.flow.push_password_byte(b'a').unwrap();
+            shell.activate(22);
+            let request = shell.flow.pending_request().unwrap();
+            shell.broker_reply(BrokerReply::granted(request, ticket()));
+            assert!(shell.finish_unlock());
+            shell.lock();
+            shell.broker.up = up;
+            // Back to the account, another user, the guest.
+            for action in [1, 1, 2] {
+                shell.activate(action);
+            }
+            assert_eq!(shell.page(), Page::Users, "{id:?} {up}");
+            assert_eq!(shell.notice(), UI.method_unavailable);
+            // Nor does a later step open the desktop by itself.
+            shell.flow.select_account(Account::VmGuest).unwrap();
+            shell.open(Page::Auth);
+            shell.activate(5);
+            assert_eq!(shell.page(), Page::Auth);
+            shell.flow.begin_guest().unwrap();
+            shell.open(Page::Unlocking);
+            assert!(!shell.finish_unlock());
+            assert_eq!(shell.page(), Page::Lock);
+        }
+        // Without an authentication service the guest route is as it was.
         let mut shell = Shell::new(false);
         shell.open(Page::Users);
         shell.activate(2);
-        assert_eq!(shell.page(), Page::Auth);
+        shell.activate(5);
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
+    }
+
+    #[test]
+    fn a_flow_that_ends_withdraws_its_request() {
+        let mut shell = entry();
+        shell.advance_time(1_000);
+        submit_with_button(&mut shell);
+        shell.advance_time(999);
+        assert!(shell.ended());
+        assert_eq!(shell.broker.locks, 1);
     }
 
     #[test]

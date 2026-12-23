@@ -272,11 +272,20 @@ pub trait AuthBroker {
     /// The person locked, or left a request or an activation that still runs.
     /// Send the lock and return; the screen does not wait for it.
     fn lock(&mut self) {}
+    /// Whether the desktop may open without a sign-in. Fixed for a broker: it
+    /// never depends on an account or on whether the service answers now.
+    fn guest_allowed(&self) -> bool {
+        false
+    }
 }
 
 /// Safe native default until a real authenticated service adapter exists.
 pub struct UnavailableBroker;
 impl AuthBroker for UnavailableBroker {
+    // The disposable VM profile: there is no service, so there are no accounts.
+    fn guest_allowed(&self) -> bool {
+        true
+    }
     fn method_available(&self, _: AccountId, _: AuthMethod) -> bool {
         false
     }
