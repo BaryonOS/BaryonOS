@@ -113,7 +113,7 @@ class Points:
         if match is None or self.outcome:
             return
         name, value = match[1], int(match[2])
-        if name == b"WINDOW:INITMASK" and value == 31:
+        if name == b"WINDOW:INITMASK" and value == 255:
             self.ready = True
             if self.slot is None:
                 self.times.setdefault("T0", now)

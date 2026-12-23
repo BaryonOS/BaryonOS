@@ -49,7 +49,7 @@ STACKS = {b"PROJECTS:STACK": 48 << 10, b"PROJECTS:VOLUME_STACK": 56 << 10}
 LINE = re.compile(rb"WINDOW:((?:PROJECTS:)?[A-Z_:]+):([0-9]{20})")
 LOG = "driver=raw,file.driver=blklogwrites,file.file.filename=volume.img,file.log.filename=writes.log"
 DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
-READY = 31  # two app slots, compositor, input source and input policy
+READY = 255  # five app slots, compositor, input source and input policy
 ENDED = b"WINDOW:PROJECTS:ENDED:"
 WORKERS = min(8, os.cpu_count() or 1)
 
