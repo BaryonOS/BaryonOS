@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "4589ba2872ec52bbc6dc6107f4c57c3f2a5e7bea",
+  "source_commit": "09f9af9ea28f328a7047734fa6a5947edad00b3d",
   "assessment_basis": "parent_commit",
   "branch": "claude/installer-end",
   "task": "End the installer page when the installing service stops before it got a right",
