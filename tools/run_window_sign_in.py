@@ -335,7 +335,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--prepare", action="store_true", help="Only build and sign the images")
     parser.add_argument("--prepared", action="store_true", help="Use the images of an earlier --prepare")
-    parser.add_argument("--case", choices=CASES, default="goal")
+    parser.add_argument("--case", nargs="+", choices=CASES, default=["goal"])
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -356,17 +356,20 @@ def main() -> int:
     if args.prepare:
         return 0
     state = (rpb.OUT / "store.img").read_bytes(), rpb.seed(env, qemu, firmware()[1])
-    report = dict(schema_version=1, case=args.case, source_sha256=frozen, passed=False)
-    try:
-        if json.loads((rpb.OUT / "sign-in-source.json").read_text())["source_sha256"] != frozen:
-            raise ValueError("the images are of another source")
-        play(args.case, report, state, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
-        report["passed"] = source_hash() == frozen
-    except Exception as error:
-        report["error"] = report_error(error)
-    save_json(rpb.OUT / f"sign-in-{args.case}.json", report)
-    print(f"sign-in {args.case}: passed={report['passed']} {report.get('error', '')}", flush=True)
-    return 0 if report["passed"] else 1
+    if json.loads((rpb.OUT / "sign-in-source.json").read_text())["source_sha256"] != frozen:
+        raise ValueError("the images are of another source")
+    passed = True
+    for case in args.case:
+        report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
+        try:
+            play(case, report, state, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+            report["passed"] = source_hash() == frozen
+        except Exception as error:
+            report["error"] = report_error(error)
+        save_json(rpb.OUT / f"sign-in-{case}.json", report)
+        print(f"sign-in {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
+        passed &= report["passed"]
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
