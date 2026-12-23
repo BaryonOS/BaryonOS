@@ -72,7 +72,7 @@ fn expected_apps() -> [&'static str; 6] {
 
 #[test]
 fn slot_metadata_names_only_manifest_addressable_apps() {
-    let labels: Vec<_> = APP_SLOTS.iter().map(|s| s.label).collect();
+    let labels: Vec<_> = APP_SLOTS.iter().map(|s| s.label()).collect();
     assert_eq!(labels, expected_apps());
     for (i, slot) in APP_SLOTS.iter().enumerate() {
         assert!(!slot.id.is_empty() && !slot.row().is_empty());
@@ -549,7 +549,7 @@ fn filtered_app_click_uses_manifest_identity_at_both_scales() {
             let row = rows
                 .iter()
                 .flatten()
-                .find(|row| row.label == APP_SLOTS[index].label)
+                .find(|row| row.label == APP_SLOTS[index].label())
                 .unwrap();
             let point = (
                 row.bounds.x as u32 + 8 * scale,

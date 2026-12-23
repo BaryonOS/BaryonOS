@@ -23,10 +23,10 @@ use core::fmt;
 use crate::{sha256, Manifest};
 
 pub const RECORD_LEN: usize = 64;
-pub const TRIAL_MAGIC: [u8; 8] = *b"NOSTRL01";
+pub const TRIAL_MAGIC: [u8; 8] = *b"BOSTRL01";
 pub const CONFIRM_MAGIC: [u8; 8] = *b"NOSCNF01";
-pub const FLOOR_MAGIC: [u8; 8] = *b"NOSFLR01";
-pub const LREC_MAGIC: [u8; 8] = *b"NOSLRC01";
+pub const FLOOR_MAGIC: [u8; 8] = *b"BOSFLR01";
+pub const LREC_MAGIC: [u8; 8] = *b"BOSLRC01";
 /// `LREC` keeps the first 16 bytes of `SHA-256(HAUTH)` (section 6.2).
 pub const LREC_BINDING_LEN: usize = 16;
 pub const CONFIRM_FORMAT: u8 = 1;
@@ -1443,6 +1443,18 @@ mod tests {
     }
 
     #[test]
+    fn trial_and_floor_records_start_with_their_literal_marks() {
+        let floor = FloorRecord {
+            revision: 0,
+            floor: 1,
+            last_generation: 0,
+            last_digest: [0; 32],
+        };
+        assert_eq!(&TrialRecord::provisioned().encode()[..8], b"BOSTRL01");
+        assert_eq!(&floor.encode()[..8], b"BOSFLR01");
+    }
+
+    #[test]
     fn loader_record_layout_is_frozen_and_strict() {
         let bound = LoaderRecord {
             accepted: None,
@@ -1458,7 +1470,7 @@ mod tests {
         };
         assert_eq!(bound.binding, sha256(&[7; 64])[..16]);
         let b = accepted.encode();
-        assert_eq!(&b[..8], b"NOSLRC01");
+        assert_eq!(&b[..8], b"BOSLRC01");
         assert_eq!(b[8..16], [1, 0, 0, 0, 4, 3, 2, 1]);
         assert_eq!(b[16..48], [0xaa; 32]);
         assert_eq!(b[48..], bound.binding);

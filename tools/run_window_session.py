@@ -40,6 +40,11 @@ AUTH_TPM_CASES = tuple(f"WINDOW:AUTHTPM:{case}:PASS".encode()
                        for case in ("ENROL", "UNLOCK", "WRONG_SECRET", "WRONG_LENGTH", "UNKNOWN_OPERATION",
                                     "BUSY", "BAD_POINTER", "AFTER_LOCK", "FOREIGN_CALLER", "LOCK",
                                     "AUTH_ENDED"))
+# Issue 1675: power cuts after a sign-in; the TPM may count none of them. The last boot
+# enters a wrong secret, the right one and a wrong one, and ends in a power-off: without
+# TPM2_Shutdown after the last wrong secret that stop counts too.
+# maxTries, more than the gate reaches so that the count is exact, and two times that are too long to end during the gate.
+AUTH_TPM_CUTS, AUTH_TPM_POLICY = 4, (8, 1_000_000, 1_000_000)
 # U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
 ASSIST_FEATURE = "test-window-session-assist"
 ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
@@ -592,14 +597,42 @@ def check_auth_shutdown(raw: bytes, status: int) -> None:
         raise ValueError("Missing, repeated or out-of-order AUTH epoch query")
 
 
-def check_auth_tpm(raw: bytes) -> None:
-    """Every case once, over a TPM that the kernel found usable and never gave up."""
+def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
+    """Every case once, over a TPM that the kernel found usable and never gave up.
+
+    A `cut` ends the power while the session is signed in and rests. Otherwise the last use is a
+    wrong secret: the power-off reports that it holds TPM2_Shutdown back and does not use the TPM."""
     lines = raw.split(b"\n")[:-1]
-    for line in (b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *AUTH_TPM_CASES):
+    cases = AUTH_TPM_CASES[:2] if cut else AUTH_TPM_CASES
+    if cut and (b"SYSTEM:LOCK:LOCKED" in lines or AUTH_TPM_CASES[2] in lines):
+        raise ValueError("The power cut came after the signed-in rest")
+    for line in (b"TPMCRB:READY", *cases):
         if lines.count(line) != 1:
             raise ValueError(f"Missing or repeated AUTH_TPM case {line.decode()}")
+    # The LOCK of the test and the one of the power-off, each at its own place.
+    locked, last, stop = b"SYSTEM:LOCK:LOCKED", cases[-1], b"TPMCRB:STOP:WITHHELD"
+    order = [line for line in lines if line in (locked, b"WINDOW:AUTHTPM:LOCK:PASS", last, stop)]
+    if not cut and order != [locked, b"WINDOW:AUTHTPM:LOCK:PASS", last, locked, stop]:
+        raise ValueError("Missing, repeated or out-of-order key erasure or TPM stop")
     if b"TPMCRB:UNAVAILABLE:" in raw:
         raise ValueError("The kernel gave up the TPM")
+    if not auth_tpm_rests(raw, cut):
+        raise ValueError("The kernel did not send TPM2_Shutdown after the last right secret")
+    if not cut and b"TPMCRB:CLEAR" in lines[lines.index(cases[-1]):]:
+        raise ValueError("The kernel sent TPM2_Shutdown after a wrong secret")
+    stops = [line for line in lines if line.startswith((b"TPMCRB:STOP:", b"POWER:S5:WRITE"))]
+    if stops != ([] if cut else [b"TPMCRB:STOP:WITHHELD", b"POWER:S5:WRITE"]):
+        raise ValueError(f"Unexpected end of the TPM session: {stops}")
+    if stops and any(line.startswith(b"TPMCRB:") for line in lines[lines.index(stops[0]) + 1:]):
+        raise ValueError("The TPM was used after its stop")
+
+
+def auth_tpm_rests(raw: bytes, cut: bool) -> bool:
+    """All cases are there, and `TPM2_Shutdown` followed the last right secret."""
+    lines = raw.split(b"\n")[:-1]
+    cases, right = (AUTH_TPM_CASES[:2], 1) if cut else (AUTH_TPM_CASES, 7)
+    return (all(case in lines for case in cases)
+            and b"TPMCRB:CLEAR" in lines[lines.index(cases[right]):])
 
 
 def check_assist_shutdown(raw: bytes, status: int) -> None:
@@ -689,7 +722,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
         xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
         auth_shutdown: bool = False, assist_shutdown: bool = False, foreign_disk: str | None = None,
-        foreign_marked: bool = False, tpm: Path | None = None) -> dict:
+        foreign_marked: bool = False, tpm: Path | None = None, tpm_cut: bool = False) -> dict:
     if tpm is not None and (not smoke or foreign_disk or keylock_shutdown or auth_shutdown or assist_shutdown):
         raise ValueError("The AUTH_TPM cases are a plain smoke leg")
     if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
@@ -1067,8 +1100,16 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                                        "scope": "actual group rebind only; no full-frame, work, disk or cleanup acceptance"}
                 control.command("quit")
             elif tpm is not None:
-                observe("AUTH_TPM cases", lambda raw: all(case + b"\n" in raw for case in AUTH_TPM_CASES))
-                control.command("quit")
+                observe("AUTH_TPM cases and a TPM at rest", lambda raw:
+                        auth_tpm_rests(raw, tpm_cut))
+                if tpm_cut:
+                    control.command("quit")
+                else:
+                    # The desktop refuses to stop while the volume is busy; the regular resource
+                    # line after the volume's report comes seconds after its mount.
+                    observe("a volume at rest", lambda raw:
+                            -1 < raw.find(b"WINDOW:VOLUME:FOREIGN:") < raw.rfind(b"\nRES:"))
+                    control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif keylock_shutdown:
                 raw = observe("window init readiness", lambda raw: 31 in numbers(raw, "WINDOW:INITMASK")
                               and (not auth_shutdown or AUTH_QUERY + b"\n" in raw)
@@ -1562,16 +1603,28 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                              image_check=lambda image: notification_closed_matches(
                                  image, fixture["frames"]["workspace-notice-closed"],
                                  captured["clipboard-numeric"], scale))
-                    key("f6"); key("ctrl", "v")
+                    # The menu covers the desktop and starts the other app: copied
+                    # text must outlast it (#1687).
+                    shell_key("meta_l", "a")
+                    observe("menu", lambda raw: comp(raw).get("SHELL") == 15)
+                    if workspace:
+                        observe("menu Resync acknowledgements", lambda raw:
+                                notification_resync_matches(panel_input, app_input_progress(raw)))
+                        panel_input = app_input_progress(serial(directory / "serial.txt"))
+                    shell_key("down"); shell_key("ret")
+                    observe("calculator from the menu", lambda raw: comp(raw).get("SHELL") == 4
+                            and comp(raw).get("FOCUSED") == 1 and comp(raw).get("SHELL_READY") == 1)
+                    key("ctrl", "v")
                     wait("clipboard-pasted", lambda raw, s: s["CALCULATOR"][-1]["EXPRESSION_BYTES"] == 1 and s["CALCULATOR"][-1]["EXPRESSION_SUM"] == volume_disk.fnv(b"3") and s["CALCULATOR"][-1]["EVALUATIONS"] == 0, "clipboard-pasted")
                     if workspace:
                         expected_input = {role: dict(progress) for role, progress in panel_input.items()}
-                        expected_input["MATERIAL"]["INPUT_ACKS"] += 1  # F6 FocusLost.
+                        expected_input["MATERIAL"]["INPUT_ACKS"] += 1  # FocusLost.
                         expected_input["CALCULATOR"]["KEYS"] += 4
-                        expected_input["CALCULATOR"]["INPUT_ACKS"] += 4  # Ctrl+V edges.
-                        observe("post-panel focus cancellation", lambda raw:
-                                numbers(raw, "WINDOW:MATERIAL:INPUT_ACKS")[-1]
-                                >= expected_input["MATERIAL"]["INPUT_ACKS"])
+                        # Ctrl+V edges, and one more without a key when the menu closes.
+                        expected_input["CALCULATOR"]["INPUT_ACKS"] += 5
+                        observe("post-panel focus cancellation", lambda raw: all(
+                            count["INPUT_ACKS"] >= expected_input[role]["INPUT_ACKS"]
+                            for role, count in app_input_progress(raw).items()))
                         if app_input_progress(serial(directory / "serial.txt")) != expected_input:
                             raise ValueError("Notification panel forwarded unexpected input to an app")
                     key("shift", "equal"); key("4"); key("ctrl", "a"); key("ctrl", "c")
@@ -1912,7 +1965,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 if process.returncode != 0:
                     raise ValueError("Smoke QEMU quit failed")
                 if tpm is not None:
-                    check_auth_tpm(raw)
+                    check_auth_tpm(raw, cut=tpm_cut)
                     report["auth_tpm_cases"] = [case.decode() for case in AUTH_TPM_CASES]
             else:
                 if process.returncode != 33 or not raw.endswith(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"):
@@ -2022,11 +2075,22 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
 
 
 def run_auth_tpm(**options) -> dict:
-    from run_tpm import backend  # only this path needs swtpm
-    record: dict = {}
-    with backend(record) as control:
-        report = run(smoke=True, tpm=control, **options)
-    report["tpm"] = record["backend"]
+    import tpm_seed  # only this path needs swtpm
+    from run_tpm import backend, fresh_state, swtpm
+    directory, record, counts = fresh_state(), {}, []
+    with tpm_seed.server(*swtpm(), directory) as tpm:
+        tpm_seed.set_test_policy(tpm, AUTH_TPM_POLICY)
+    for boot in range(AUTH_TPM_CUTS + 1):
+        with backend(record, directory) as control:
+            report = run(smoke=True, tpm=control, tpm_cut=boot < AUTH_TPM_CUTS, **options)
+        counts.append(tpm_seed.snapshot(*swtpm(), directory)["lockout_counter"])
+        if not report["passed"]:
+            break
+    report["tpm"], report["tpm_failed_attempts"] = record["backend"], counts
+    if report["passed"] and counts != [0] * AUTH_TPM_CUTS + [3]:
+        report.update(passed=False, error=f"Two wrong secrets and a stop in the last boot, but the TPM counted {counts}")
+    # `run` wrote both before the counter was read.
+    publish_json(BUILD / "run" / Path(report["run_directory"]).name / "result.json", report)
     publish_json(BUILD / "window-session-report.json", report)
     print("\n".join(report.get("auth_tpm_cases", [])), flush=True)
     return report
@@ -2045,7 +2109,7 @@ if __name__ == "__main__":
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
     parser.add_argument("--auth-tpm", action="store_true",
-                        help="TEST enrolment, unlock and refusals over syscall 0x94 with a disposable swtpm; no shutdown claim")
+                        help="TEST enrolment, unlock and refusals over syscall 0x94 with a disposable swtpm, after power cuts of a signed-in session that the TPM may not count")
     parser.add_argument("--assist-shutdown", action="store_true",
                         help="With --smoke-only, require the kernel-judged 0xD5 ASSIST cases and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",

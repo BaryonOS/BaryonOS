@@ -317,7 +317,7 @@ Each step needs these native cases in a disposable virtual machine:
 | A dependency is gone | A dependent service waits in its limited state and keeps running. It is not replaced for the fault of another. |
 | No free processor time | Kernel detection and init run before applications while a recovery is active. |
 | No free memory or handles | The reservation in rule 3 is used. It is refilled before the next replacement is allowed. |
-| The input source or the input policy ends | The kernel ends the compositor with the same cause. Init then replaces the three processes as one group, within the limit for the display. The incident log names the process that ended first. An end before the group is ready ends the session, as for the compositor. A loop is only recorded, but a policy that loops while the source waits for an answer makes the source end after its limit, and then the group is replaced. Before sign-in is added, a session that was locked must stay locked in the new group. |
+| The input source or the input policy ends | The kernel ends the compositor with the same cause. Init then replaces the three processes as one group, within the limit for the display. The incident log names the process that ended first. A new group that ends before it is ready is one more failure of the display: init replaces it again within the same limit on attempts and the same time to report ready. Past a limit, and at the first start of the session, init ends the session. A loop is only recorded, but a policy that loops while the source waits for an answer makes the source end after its limit, and then the group is replaced. A new display covers the session until init opens it. With an account the person then signs in again, so a fault does not open a locked session. Still open, and required before sign-in is added: a session that was locked must stay locked in the new group. Today init does not know that the user locked a session without sign-in, so after a replacement that session is open again. |
 | Graphics load or a graphics fault | The compositor group already has its own path. Software drawing is the fallback. |
 | Storage saturated or stuck | A lane reset has a deadline. Without an acknowledgement storage stays off and the system is limited. |
 | Kernel failure | Restart. A failed kernel does not write to user storage and does not repair itself. |
@@ -376,6 +376,13 @@ To keep protection from causing an outage:
 
 AI may read the incident record, explain it and propose a step, under the user's
 permission. It cannot act on it.
+
+Two further ideas were assessed on 23 December 2026:
+
+| Idea | Decision | Reason |
+|---|---|---|
+| Move a suspect process to a decoy with false files and a false network | Rejected | The signs that would start it already allow the kernel to stop the process, and then nothing is left to observe. A decoy keeps suspect code running, adds copies of services to the trust base, and after a false alarm it shows the user false files. An app cannot name an object without a right to it, so a lure adds no signal either. Assess it again only when a measured gap in detection remains after orderly shutdown and the incident record work |
+| A throwaway environment for one app | Later, as a way to start an app and not as a new layer | An app already has its own process and memory and only the rights of its manifest. What is missing is forgetting: "open once" gives one chosen object for reading, no network, and no right that is remembered afterwards. Saving makes a new object through the normal question |
 
 ### Signals and reactions
 

@@ -208,6 +208,9 @@ pub fn execute_allowed(inventory_now: &[DiskEntry], confirmation: Confirmation) 
 /// the binding is lost or cannot be verified.
 pub trait ReadOnlyTarget {
     /// Current identity and whole-device capacity in 512-byte sectors.
+    /// A device whose logical sectors are not 512 bytes must return `None`:
+    /// every address here counts 512-byte sectors, so on 4,096-byte sectors
+    /// the firmware would not find the table that a `Complete` run wrote.
     fn binding(&self) -> Option<(DiskIdentity, u64)>;
 
     /// Read whole sectors, at most `CHUNK`, from `first` on. The exact byte count,

@@ -15,7 +15,10 @@ use boot_protocol::trial::{
 use boot_protocol::BootInfo;
 use codec::{Auth, NvIndex, Password, PolicySession, Request, Response};
 use core::ptr;
-use nieuw_os_tpm_crb::transport::{Fault, Poll, Ticket};
+use nieuw_os_tpm_crb::{
+    orderly,
+    transport::{Fault, Poll, Ticket},
+};
 
 /// 100 Hz ticks: the desktop stays healthy this long before it is confirmed.
 const HOLD: u64 = 1_000;
@@ -44,6 +47,8 @@ pub enum Stage {
     /// A refused step left the session loaded.
     Flush,
     Seal,
+    /// Only before the reset of an unhealthy trial: the power goes next.
+    Clear,
     Read,
     /// The result is known; the locality is on its way back.
     Release,
@@ -223,7 +228,14 @@ pub(super) fn advance(
             },
             Stage::Read,
         ),
-        (Stage::Seal | Stage::Read | Stage::Release, response) => {
+        // Sealed or not, the reset follows, and also when this command fails.
+        (Stage::Seal, _) if !healthy && !r.orderly.withheld() => {
+            (Request::Shutdown(codec::Startup::Clear), Stage::Clear)
+        }
+        (Stage::Seal | Stage::Clear | Stage::Read | Stage::Release, response) => {
+            if matches!((stage, &response), (Stage::Clear, Some(_))) {
+                serial::write(b"TPMCRB:CLEAR\n");
+            }
             let confirmed = matches!(
                 (stage, response),
                 (Stage::Read, Some(Response::Data { len: 64, bytes })) if bytes[..64] == record
@@ -245,7 +257,11 @@ fn empty() -> Password<'static> {
 fn submit(r: &mut Runtime, request: Request, next: Stage, now: u64, deadline: u64) -> Step {
     let mut bytes = [0u8; codec::MAX_COMMAND];
     let command = codec::encode(request, &mut bytes).unwrap_or_else(|_| fail(b"ENCODE"));
-    match r.transport.execute(&command, now, deadline, 10) {
+    let limit = match next {
+        Stage::Clear => now.saturating_add(orderly::COMMAND),
+        _ => deadline,
+    };
+    match r.transport.execute(&command, now, limit, 10) {
         Ok(ticket) => Step::Trial(ticket, next),
         Err(error) => end(false, fault(error)),
     }

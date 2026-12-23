@@ -1,9 +1,9 @@
 # Settings core
 
 This allocator-free `no_std` crate forbids unsafe code. It provides typed,
-versioned appearance/accessibility settings and A/B storage through a media
-trait. It has no UI, native service, account/language settings, permission or
-security-policy fields. It does not grant access to files, users or devices.
+versioned appearance, accessibility and language settings and A/B storage
+through a media trait. It has no UI, native service, account settings,
+permission or security-policy fields. It does not grant access to files, users or devices.
 
 ## Typed values and acknowledgement
 
@@ -66,8 +66,8 @@ Each slot has the following fixed little-endian encoding:
 
 | Bytes | Meaning |
 |---|---|
-| 0–7 | Magic `NOSSET01` |
-| 8–11 | Schema version 1–5 (`u32`) |
+| 0–7 | Magic `BOSSET01` |
+| 8–11 | Schema version 1–6 (`u32`) |
 | 12 | Previous-value-present flag, bit 0 only |
 | 13–15 | Zero reserved bytes |
 | 16–23 | Nonzero generation (`u64`) |
@@ -82,12 +82,13 @@ in byte 4. Schema 3 adds pointer size (0 Standard, 1 Large, 2 ExtraLarge)
 in byte 5 and keep-visible in bit 0 of byte 6. Schema 4 adds right primary
 in bit 1 of byte 6. Schema 5 adds two idle timers as list positions: screen
 blanking in bits 2–4 (never, 1, 5, 15 or 60 minutes) and automatic lock in
-bits 5–7 (5, 15, 60 or 1 minutes). Byte 7 and all bits undefined by the
+bits 5–7 (5, 15, 60 or 1 minutes). Schema 6 adds the language in byte 7: 0 when
+nobody chose one, else its position in `LANGUAGES` plus one. All bits undefined by the
 selected schema must be zero. Absent fields decode to their defaults.
 Invalid values and zero generations are rejected even with a matching checksum.
 
 Each write uses the oldest schema that holds both the current and previous
-values: 5 for a changed timer, else 4 for right as primary, else 3. Restoring
+values: 6 for a chosen language, else 5 for a changed timer, else 4 for right as primary, else 3. Restoring
 a default does not guarantee a safe downgrade. Older readers reject recovery
 while either slot contains a checksum-valid record of a newer schema.
 

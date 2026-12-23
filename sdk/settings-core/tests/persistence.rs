@@ -1,7 +1,7 @@
 use nieuw_os_settings_core::{
-    Contrast, Error, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore, Theme,
-    Timers, BLANK_MINUTES, LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT,
-    SCHEMA_VERSION, SLOT_LEN,
+    Contrast, Error, Language, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore,
+    Theme, Timers, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT,
+    MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
 
@@ -173,7 +173,7 @@ fn explicit_initialization_requires_entirely_blank_storage() {
 fn canonical_slots_use_write_flush_readback_and_preserve_the_active_copy() {
     let (mut media, mut store) = initialized();
     let slot = media.slots[0];
-    assert_eq!(&slot[..8], b"NOSSET01");
+    assert_eq!(&slot[..8], b"BOSSET01");
     assert_eq!(&slot[8..12], &3u32.to_le_bytes());
     assert_eq!(&slot[12..16], &[0; 4]);
     assert_eq!(&slot[16..24], &1u64.to_le_bytes());
@@ -732,6 +732,45 @@ fn timers_round_trip_independently_and_use_schema_5_only_when_needed() {
 }
 
 #[test]
+fn a_language_round_trips_and_uses_schema_6_only_when_needed() {
+    let plain = large_pointer();
+    assert_eq!(plain.language().code(), None);
+    let dutch = plain.with_language(Language::from_code("nl").unwrap());
+    assert_eq!(dutch.language().code(), Some("nl"));
+    assert_eq!(dutch.with_language(Language::default()), plain);
+
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, plain), Ok(2));
+    assert_eq!(&media.slots[1][8..12], &3u32.to_le_bytes());
+    assert_eq!(store.set(&mut media, dutch), Ok(3));
+    assert_eq!(&media.slots[0][8..12], &6u32.to_le_bytes());
+    let mut reloaded = SettingsStore::new();
+    assert_eq!(reloaded.recover(&mut media), Ok(3));
+    assert_eq!(reloaded.get(), Ok(dutch));
+    // The previous value still needs schema 6; the next change does not.
+    assert_eq!(reloaded.revert(&mut media), Ok(4));
+    assert_eq!(&media.slots[1][8..12], &6u32.to_le_bytes());
+    assert_eq!(reloaded.set(&mut media, changed()), Ok(5));
+    assert_eq!(&media.slots[0][8..12], &3u32.to_le_bytes());
+
+    // The stored number of a language never changes.
+    let numbers = ["bg", "en", "nl", "sv"].map(|code| Language::from_code(code).unwrap().number());
+    assert_eq!(numbers, [1, 6, 18, 24]);
+    for (index, code) in LANGUAGES.into_iter().enumerate() {
+        let language = Language::from_number(index as u8 + 1).unwrap();
+        assert_eq!(
+            (language.code(), Language::from_code(code)),
+            (Some(code), Some(language))
+        );
+    }
+    assert_eq!(Language::from_number(0), Some(Language::default()));
+    assert_eq!(
+        (Language::from_number(25), Language::from_code("xx")),
+        (None, None)
+    );
+}
+
+#[test]
 fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
     // (schema, byte offset in the slot, value): out-of-range values in the
     // current schema, and any pointer byte in a schema that predates it.
@@ -739,11 +778,13 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
         (SCHEMA_VERSION, 29, 3u8),
         (SCHEMA_VERSION, 30, 5 << 2),
         (SCHEMA_VERSION, 30, 4 << 5),
-        (SCHEMA_VERSION, 31, 1),
+        (SCHEMA_VERSION, 31, 25),
         (SCHEMA_VERSION, 37, 3),
         (SCHEMA_VERSION, 38, 5 << 2),
         (SCHEMA_VERSION, 38, 4 << 5),
-        (SCHEMA_VERSION, 39, 1),
+        (SCHEMA_VERSION, 39, 25),
+        (5, 31, 1),
+        (5, 39, 1),
         (4, 30, 4),
         (4, 38, 4),
         (3, 29, 3),

@@ -171,9 +171,9 @@ pub enum Binding {
 
 /// The domain and binding of a message on `ingress` from the kernel-stamped
 /// `sender` (I1); `None` when nobody may send there under that number.
-/// `clients` holds the one client of each domain's ingress. Document apps
-/// have an ingress of their own and always work on domain 0; 0 in `apps` is
-/// an app that this image does not have.
+/// `clients` holds the client of each domain's ingress. Document apps send on
+/// `APP_INGRESS` and always work on domain 0; 0 in `apps` is an app that this
+/// image does not have.
 pub fn identify(
     ingress: usize,
     sender: u64,
@@ -183,16 +183,17 @@ pub fn identify(
     if sender == 0 {
         return None;
     }
-    if ingress == APP_INGRESS {
-        let app = apps.iter().position(|app| *app == sender)?;
-        return Some((0, Binding::Object(app)));
+    // Before the clients, so that the number of an app never gives `Full`.
+    if let Some(app) = apps.iter().position(|app| *app == sender) {
+        return (ingress == APP_INGRESS).then_some((0, Binding::Object(app)));
     }
     (clients.get(ingress) == Some(&sender)).then_some((ingress, Binding::Full))
 }
 
-/// The ingress of the document apps, after those of the domains. Nobody else
-/// sends there, so an app that keeps it full holds up only document apps.
-pub const APP_INGRESS: usize = DOMAINS;
+/// The ingress that the document apps share with init. The kernel keeps a
+/// place in the queue for each sender (ADR-QUEUE-SHARE-20261223), so an app
+/// that sends without pause cannot keep init out.
+pub const APP_INGRESS: usize = 1;
 
 /// The right of one document app on one object of domain 0 (3.4). It lives
 /// only in memory, so it never outlives this service instance.
@@ -360,6 +361,9 @@ pub struct Service {
     bindings: [Option<CreateOnly>; CREATE_ONLY_BINDINGS],
     /// The live grant of each document app.
     grants: [Option<Grant>; DOCUMENT_APPS],
+    /// The document apps and Files that ended, as init reported. Nothing starts
+    /// them again yet; the step that will (5.3) clears the mark.
+    ended: [bool; DOCUMENT_APPS + 1],
     next_binding: u32,
     pub counters: Counters,
 }
@@ -414,6 +418,7 @@ impl Service {
             next_upload_token: [1; DOMAINS],
             bindings: [None; CREATE_ONLY_BINDINGS],
             grants: [None; DOCUMENT_APPS],
+            ended: [false; DOCUMENT_APPS + 1],
             next_binding: 1,
             counters: Counters::default(),
         }
@@ -730,8 +735,9 @@ impl Service {
         write: bool,
     ) -> Result<(), Status> {
         // Domain 0 holds the person's documents. Settings and protected
-        // projects are never opened through a grant.
-        if app >= DOCUMENT_APPS || object >= PER_DOMAIN {
+        // projects are never opened through a grant. A request that an ended app
+        // left in the queue must not count.
+        if app >= DOCUMENT_APPS || object >= PER_DOMAIN || self.ended[app] {
             return Err(Status::Access);
         }
         if self.uncertain {
@@ -829,6 +835,8 @@ impl Service {
                 }
                 Ok(())
             }
+            // What Files left in its queue; a BEGIN would keep the apps out.
+            Binding::Full if domain == 0 && self.ended[wire::FILES] => Err(Status::Access),
             // Only Files opens a document in an app; Files and init (the
             // client of domain 1) end that right.
             Binding::Full
@@ -964,6 +972,17 @@ impl Service {
         detached
     }
 
+    /// From the trusted adapter, or for Files from init (END_GRANT): the one
+    /// client of `domain` has ended (5.3). Its unfinished save did not happen, also one without an
+    /// upload token. Rights of document apps and restore bindings have ends of
+    /// their own. Idempotent; `true` when a save was discarded.
+    pub fn end_client(&mut self, domain: usize) -> bool {
+        let staged = self.sessions.get_mut(domain);
+        let ended = staged.and_then(|s| s.take_if(|s| s.binding() == 0));
+        self.counters.aborted_sessions += u64::from(ended.is_some());
+        ended.is_some()
+    }
+
     fn handle_inner(
         &mut self,
         domain: usize,
@@ -1027,7 +1046,14 @@ impl Service {
                         .map_err(|status| (status, 0))
                 }
                 wire::END_GRANT => {
-                    self.end_grant(request.aux as usize);
+                    let place = request.aux as usize;
+                    // From Files and an app it ends a right, not a process.
+                    self.ended[place] |= domain == 1;
+                    if place == wire::FILES {
+                        self.end_client(0);
+                    } else {
+                        self.end_grant(place);
+                    }
                     Ok(reply(&request, self.epoch, 0, 0, 0, &[]))
                 }
                 wire::COLLECTION_STAT => Ok(self.collection_stat(domain, &request)),

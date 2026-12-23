@@ -139,9 +139,10 @@ can copy it):
 | `GRANTED` to `ACTIVATE` | a reply to the same request that says that the session is open, after init has bound it (section 5); `BrokerReply` has no such outcome today, the UI workstream adds it |
 | `DENIED` | `Denied` |
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
-| `LOCKED` to `ACTIVATE` | `ServiceFailure`: a step of the unlock failed and the session stayed locked |
+| `LOCKED` to `VERIFY` or `ACTIVATE` | `ServiceFailure`: a lock or a failed step ended the attempt, and the session stayed locked |
 | `UNAVAILABLE` | `Unavailable`; AUTH1 has no reason field yet, so the two hardware values wait for one (Builder) |
-| `INVALID`, `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
+| `BUSY` to `VERIFY` | nothing yet: a withdrawn check still runs, and the adapter asks again within its 30 seconds |
+| `INVALID`, other `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
 | a reply with another request number, size or sender | dropped; the 30 seconds then end in `TimedOut` |
 
 A ticket that ran out is answered with `DENIED` and counts as a failed attempt
@@ -170,6 +171,18 @@ A sign-in for an account that disappeared after the list was read is answered as
 `Denied`. A lockout of the TPM is `TemporarilyLocked`, or `Unavailable` when the
 TPM gives no time. Damaged records need the recovery key; their own value waits
 for the reason field of AUTH1 (Builder).
+
+**Attempts (to build).** The TPM counts, not the service, and a power cut during an
+unlock costs an attempt too. To show how many attempts are left and how long a
+lockout lasts, the service needs one fixed operation of `0x94` that returns
+`failedTries`, `maxTries` and the seconds per recovered attempt
+(`TPM_PT_LOCKOUT_COUNTER`, `TPM_PT_MAX_AUTH_FAIL`, `TPM_PT_LOCKOUT_INTERVAL`),
+without the enrolment right, and a place for the number and the seconds in AUTH1.
+It reads them once when the screen opens and once after a refusal. Each use can
+make the kernel send `TPM2_Shutdown` again, which writes the memory of the TPM; the
+kernel limits how often (`docs/contracts/TPM2-CRB.md`, "Orderly stop"). The loader
+pins 32 attempts and 600 seconds for each. A person who mistypes once and then
+switches off or restarts loses two attempts, not one (same section).
 
 Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
@@ -253,6 +266,9 @@ Key Service instance holds a secret.
    latch; the kernel refuses an older epoch), passes the
    first gate, supplies the secret of the account to the fresh Key Service
    instance, which signals the second latch; the second gate opens the keys.
+   Init sends the sealed key state with the epoch of the attempt for which it was
+   read. The service drops a state of another epoch than the kept one: it belongs
+   to an attempt that a lock ended, and the own state still comes.
 5. Service: reports the account and the kept epoch to init. Init binds the
    kernel session only when that is still the current epoch, so a report that
    was under way during a lock binds nothing. The screen never names an account
@@ -262,16 +278,33 @@ Key Service instance holds a secret.
 **Lock.** The person, the idle time or init asks. Apps lose input at the
 request, not at the end, and the lock never waits for the service: init calls
 `0x92`, the kernel ends the Key Service instance, scrubs it and advances its
-lock epoch. The kernel answers -8 while a request of the Key Service for random
+lock epoch, in the same system call and at every lock that succeeds, also when the
+session was locked already. The kernel answers -8 while a request of the Key Service for random
 bytes is under way; init then calls again on its next turns, and apps stay without
 input meanwhile. It discards an unread message of the Key Service and does not wait for its reader.
 The adapter sends AUTH1 `LOCK`. The service asks init for the same lock; init
 calls `0x92` again, which succeeds without an instance, because a failure there
-would leave the service at `Unavailable` for the rest of the boot.
-During a pending `VERIFY` or
-`ACTIVATE` the service answers `LOCK` and `CANCEL` with `BUSY` today; until the
-service accepts `LOCK` while it waits (Builder), the adapter sends `LOCK` when the
-pending reply has arrived or its 30 seconds are over, and drops that reply.
+would leave the service at `Unavailable` for the rest of the boot. The service
+accepts `LOCK` and `CANCEL` also during a pending `VERIFY` or `ACTIVATE`: the
+first ends in `Locked` at once, the second asks init for the lock. A late outcome
+of the withdrawn request opens nothing, but a wrong guess still counts. The TPM
+does one check at a time: until that outcome is in, `VERIFY` gets `BUSY`. A right
+guess that was withdrawn changes no counter, and the next `VERIFY` waits as long as
+after a wrong one. The count of failures in every reply still differs, as after a
+guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
+while another lock runs.
+A lock that init starts itself ends the attempt in the service as well, and a
+`VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
+such a lock can be late. The service reads the lock epoch from the kernel then: when
+its sign-in began in that epoch, the lock came first, and it ignores the notice.
+All messages from init to the service go through one queue in order, because the
+notices of a lock and of an open session carry no epoch. When that queue is full,
+they wait, and none overtakes another. Init acts on a lock that succeeded in the
+same turn, before it reads another message: a request to start that it reads in
+between gets no answer, and the sign-in would hang until the person cancels.
+Every unlock that fails takes the same way, also before the Key Service got the
+secret, because only the lock ends that instance: `ACTIVATE` is answered when that
+lock is complete.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
 fresh Key Service instance, and a later lock ends that instance too. Until this is

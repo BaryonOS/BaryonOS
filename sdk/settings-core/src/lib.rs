@@ -7,7 +7,7 @@
 use sha2::{Digest, Sha256};
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -16,11 +16,13 @@ const SCHEMA_V2: u32 = 2;
 const SCHEMA_V3: u32 = 3;
 /// Schema 4 adds only the right-primary bit to those flags.
 const SCHEMA_V4: u32 = 4;
+/// Schema 5 adds the two timers to those flags.
+const SCHEMA_V5: u32 = 5;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
 const BODY_LEN: usize = SLOT_LEN - 32;
-const MAGIC: &[u8; 8] = b"NOSSET01";
+const MAGIC: &[u8; 8] = b"BOSSET01";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Theme {
@@ -51,6 +53,43 @@ pub enum PointerSize {
 pub const LOCK_MINUTES: [u8; 4] = [5, 15, 60, 1];
 /// Selectable idle minutes before the screen goes black; 0 (the default) is never.
 pub const BLANK_MINUTES: [u8; 5] = [0, 1, 5, 15, 60];
+
+/// Languages that can be chosen, as ISO 639-1 codes. The position is stored, so
+/// a new one goes at the end.
+pub const LANGUAGES: [&str; 24] = [
+    "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "ga", "hr", "hu", "it", "lt", "lv",
+    "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv",
+];
+
+/// A choice from `LANGUAGES`. The default is that nobody chose one yet.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Language(u8);
+
+impl Language {
+    pub const NONE: Self = Self(0);
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let index = LANGUAGES.iter().position(|known| *known == code)?;
+        Some(Self(index as u8 + 1))
+    }
+
+    pub fn code(self) -> Option<&'static str> {
+        LANGUAGES.get(usize::from(self.0).wrapping_sub(1)).copied()
+    }
+
+    /// 0 for no choice, else the position plus one.
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+
+    /// Strict inverse of `number`; an unknown language is refused.
+    pub const fn from_number(number: u8) -> Option<Self> {
+        if number as usize > LANGUAGES.len() {
+            return None;
+        }
+        Some(Self(number))
+    }
+}
 
 /// Two independent idle timers, stored as positions in the lists above.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -110,6 +149,7 @@ pub struct Settings {
     keep_pointer_visible: bool,
     right_primary: bool,
     timers: Timers,
+    language: Language,
 }
 
 impl Settings {
@@ -133,6 +173,7 @@ impl Settings {
             keep_pointer_visible: false,
             right_primary: false,
             timers: Timers::DEFAULT,
+            language: Language::NONE,
         })
     }
 
@@ -167,6 +208,14 @@ impl Settings {
 
     pub const fn with_timers(self, timers: Timers) -> Self {
         Self { timers, ..self }
+    }
+
+    pub const fn with_language(self, language: Language) -> Self {
+        Self { language, ..self }
+    }
+
+    pub const fn language(self) -> Language {
+        self.language
     }
 
     pub const fn timers(self) -> Timers {
@@ -398,6 +447,7 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
     bytes[6] = u8::from(settings.keep_pointer_visible)
         | u8::from(settings.right_primary) << 1
         | settings.timers.bits() << 2;
+    bytes[7] = settings.language.0;
     bytes
 }
 
@@ -422,14 +472,19 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
         _ => return None,
     };
     let allowed_flags = match version {
-        SCHEMA_VERSION => 0xff,
+        SCHEMA_V5.. => 0xff,
         SCHEMA_V4 => 0b11,
         SCHEMA_V3 => 0b01,
         _ => 0,
     };
-    if bytes[1] > 1 || bytes[6] & !allowed_flags != 0 || bytes[7] != 0 {
+    if bytes[1] > 1 || bytes[6] & !allowed_flags != 0 {
         return None;
     }
+    let language = match (version, bytes[7]) {
+        (_, 0) => Language::default(),
+        (SCHEMA_VERSION, number) => Language::from_number(number)?,
+        _ => return None,
+    };
     let timers = Timers::from_bits(bytes[6] >> 2)?;
     Settings::new(
         theme,
@@ -443,6 +498,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
             .with_pointer(pointer_size, bytes[6] & 1 != 0)
             .with_right_primary(bytes[6] & 2 != 0)
             .with_timers(timers)
+            .with_language(language)
     })
 }
 
@@ -452,8 +508,10 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     // Older readers reject either slot with an unknown schema, even the inactive one.
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
-    let version = if needs(|settings| settings.timers != Timers::default()) {
+    let version = if needs(|settings| settings.language != Language::default()) {
         SCHEMA_VERSION
+    } else if needs(|settings| settings.timers != Timers::default()) {
+        SCHEMA_V5
     } else if needs(Settings::right_primary) {
         SCHEMA_V4
     } else {

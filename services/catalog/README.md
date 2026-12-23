@@ -11,7 +11,7 @@ CAS-checked RENAME and an atomic LIST of the caller's own domain form
 IPC v4 (224 bytes). LIST returns only metadata, never content or global
 activity; the catalog revision counts only the domain's own object revisions.
 
-Journal v2 (`NOSM6C02`) contains 32 append-only records of 512 bytes. A RENAME
+Journal v2 (`BOSM6C02`) contains 32 append-only records of 512 bytes. A RENAME
 preserves the existing content exactly, increments the revision and writes one record.
 Recovery checks predecessor, revision and content preservation. PUT/DELETE/RENAME
 may only be confirmed after both WRITE and FLUSH completion. The service contract

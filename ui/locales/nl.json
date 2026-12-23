@@ -328,6 +328,21 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_no_disk": {
+   "text": "Geen schijf gevonden. Bestanden kan geen documenten openen of opslaan.",
+   "source": "0ad1d53b",
+   "status": "machine-translated"
+  },
+  "fs_damaged": {
+   "text": "Opgeslagen gegevens zijn beschadigd. Er is niets gewijzigd.",
+   "source": "0b215d1c",
+   "status": "machine-translated"
+  },
+  "fs_restart": {
+   "text": "De schijf kon na de slaapstand niet worden gecontroleerd. Start de computer opnieuw op om je bestanden te gebruiken.",
+   "source": "b5796334",
+   "status": "machine-translated"
+  },
   "fs_full": {
    "text": "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open.",
    "source": "e8385f5b",
@@ -492,6 +507,21 @@
    "text": "Schijf niet leeg. Niets gewijzigd.",
    "source": "949a4e3d",
    "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Geen schijf gevonden.",
+   "source": "fed6b870",
+   "status": "machine-translated"
+  },
+  "fs_damaged_compact": {
+   "text": "Gegevens beschadigd. Niets gewijzigd.",
+   "source": "d6ffd1db",
+   "status": "machine-translated"
+  },
+  "fs_restart_compact": {
+   "text": "Start opnieuw op voor je bestanden.",
+   "source": "bd21d455",
+   "status": "machine-translated"
   },
   "fs_failed_compact": {
    "text": "Mislukt. Je tekst blijft open.",
@@ -1648,10 +1678,10 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
-  "single_language": {
-   "text": "Taal en invoer staan vast in deze versie.",
-   "source": "effa35a8",
-   "status": "ai-verified"
+  "change_language_later": {
+   "text": "Wijzig de taal later in Instellingen.",
+   "source": "81c701c5",
+   "status": "machine-translated"
   },
   "name_prompt": {
    "text": "Hoe heet dit profiel?",
@@ -2281,11 +2311,6 @@
   "storage_scope": {
    "text": "Open je documenten in Bestanden.",
    "source": "51a3c778",
-   "status": "ai-verified"
-  },
-  "input_scope": {
-   "text": "Nederlands · Toetsenbord en muis",
-   "source": "27da79e9",
    "status": "ai-verified"
   },
   "temporary": {

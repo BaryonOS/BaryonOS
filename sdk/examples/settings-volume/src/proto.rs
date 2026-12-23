@@ -10,13 +10,14 @@
 //! anyone else gets no reply and changes no state; the drop is only counted.
 
 use nieuw_os_settings_core::{
-    Contrast, Error, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore, Theme, Timers,
+    Contrast, Error, Language, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore,
+    Theme, Timers,
 };
 
 use crate::encode;
 
 pub const SIZE: usize = 96;
-pub const TAG: u64 = 0x4e4f_5353_4554_0001;
+pub const TAG: u64 = 0x424f_5353_4554_0001;
 pub const MAGIC: &[u8; 4] = b"SET1";
 pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;
@@ -34,7 +35,7 @@ pub const REJECTED: u64 = 3;
 /// SET was not confirmed durable; `value` is what is still reported.
 pub const FAILED: u64 = 4;
 
-const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32 | 0xff << 40 | 0xff << 48;
+const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32 | 0xff << 40 | 0xffff << 48;
 
 /// Reduced motion is on by default everywhere (ADR-OWNER-BUILDER-20261216 item 2);
 /// the shell's built-in fallback must match (pinned in window-session tests).
@@ -71,6 +72,7 @@ pub fn decode(value: u64) -> Option<Settings> {
         _ => return None,
     };
     let timers = Timers::from_bits((value >> 50 & 0x3f) as u8)?;
+    let language = Language::from_number((value >> 56) as u8)?;
     Settings::new(theme, (value >> 16 & 0xffff) as u16, motion)
         .ok()
         .map(|settings| {
@@ -79,6 +81,7 @@ pub fn decode(value: u64) -> Option<Settings> {
                 .with_pointer(pointer_size, value >> 48 & 1 != 0)
                 .with_right_primary(value >> 49 & 1 != 0)
                 .with_timers(timers)
+                .with_language(language)
         })
 }
 

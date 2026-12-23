@@ -133,7 +133,10 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1),
             "source-fault": ("5 1 2000 1", 0, 1), "source-exit": ("5 0 2000 1", 0, 1),
             "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1),
-            "source-and-policy": ("5 1 2000 1;6 1 2000 1", 0, 1)}
+            # The policy of the new group fails at its first turn, so before that group is ready.
+            "source-and-policy": ("5 1 2000 1;6 9 2000 1", 0, 2),
+            # Every new group fails before it is ready. Past three init ends the session.
+            "display-limit": ("5 1 2000 9", 0, 3)}
 # The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
 REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
            "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3,
@@ -578,6 +581,23 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
         raise ValueError(f"unknown TPM option {tpm_option!r}")
 
 
+def first_ends(serial: bytes) -> list[int]:
+    """The slots that ended, without the followers in a display group.
+
+    After the first end of a group its input source or input policy can still run once,
+    find its peer gone and exit, before the kernel replaces the group. A fault always counts.
+    """
+    ends, group_ended = [], False
+    for label, value in re.findall(rb"^WINDOW:(RESTART_GENERATION|FAULT_SLOT|EXIT_SLOT):(\d+)\r?$", serial, re.MULTILINE):
+        slot = int(value)
+        if label == b"RESTART_GENERATION":
+            group_ended = False
+        elif not (group_ended and label == b"EXIT_SLOT" and slot in (5, 6)):
+            ends.append(slot)
+            group_ended = group_ended or slot in (4, 5, 6)
+    return ends
+
+
 def recovery_order(case: str, serial: bytes) -> None:
     """Each end of the service: the record goes to zero, then a new process gets a new lease."""
     plan, services, displays = RECOVERY[case]
@@ -595,9 +615,9 @@ def recovery_order(case: str, serial: bytes) -> None:
     done = (numbers(b"WINDOW:RECOVERIES")[-1:], numbers(b"WINDOW:REBIND_ACKS")[-1:])
     if displays and done != ([displays], [REBOUND[case]]):
         raise ValueError(f"finished display replacements and apps on the last one: {done}")
-    # Only what the plan ends may end by itself; the kernel ends the rest of the group.
-    ended = sorted(numbers(b"WINDOW:FAULT_SLOT") + numbers(b"WINDOW:EXIT_SLOT"))
-    planned = sorted(int(part.split()[0]) for part in plan.split(";") if part.split()[1] in "01")
+    # Only what the plan ends may end first; the kernel ends the rest of the group.
+    ended = sorted(first_ends(serial))
+    planned = sorted(int(part.split()[0]) for part in plan.split(";") if int(part.split()[1]) & 7 < 2)
     if displays and ended != planned:
         raise ValueError(f"processes that ended {ended}, expected {planned}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
@@ -624,11 +644,11 @@ def recovery_log(case: str, image: bytes, serial: bytes) -> list[dict]:
     # After a device error the service ends by itself, so that it gets the device back.
     fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
-    # The log names the process whose end took the group down: the first of the three.
-    ended = re.findall(rb"^WINDOW:(?:FAULT|EXIT)_SLOT:0*([456])\r?$", serial, re.MULTILINE)
-    display = {b"5": "Input", b"6": "Policy"}.get(ended[0] if ended else b"", "Compositor")
+    # The log names the process whose end took each group down: the first of its three.
+    names = [{5: "Input", 6: "Policy"}.get(slot, "Compositor") for slot in first_ends(serial) if slot in (4, 5, 6)]
     # A loop is not stored: its limit is not measured yet (window_silence.rs).
-    wanted = [network] * bool(RECOVERY[case][1]) + [(display, fault, "Restarted", 1, 1)] * RECOVERY[case][2]
+    wanted = [network] * bool(RECOVERY[case][1]) + [
+        (name, fault, "Restarted", attempt, 1) for attempt, name in enumerate(names, 1)]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
     if sorted(seen) != sorted(wanted):
         raise ValueError(f"incidents {seen}, expected {wanted}")
@@ -664,6 +684,14 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
                      feature: str = FEATURES[0], tpm_option: str = "none",
                      display_memory: int = 4) -> tuple[bool, str | None]:
     """Product-image verdict before the settle. The runner adds the liveness rule."""
+    if case == "display-limit":
+        replaced = [int(value) for value in re.findall(rb"^WINDOW:RESTART_GENERATION:(\d+)\r?$", serial, re.MULTILINE)]
+        failures = [found.decode() for found in FAILURE.findall(serial)]
+        ends = first_ends(serial)
+        codes = [int(value) for value in re.findall(rb"^WINDOW:EXIT_CODE:(\d+)\r?$", serial, re.MULTILINE)][-1:]
+        # Code 11: the kernel refused a further replacement.
+        passed = (replaced, ends, codes, failures) == ([2, 3, 4], [5, 5, 5, 5, 0], [11], ["WINDOW:FAIL:INIT_EXIT"])
+        return passed, None if passed else f"replacements {replaced}, ends {ends}, last code {codes} and failures {failures}"
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
@@ -994,12 +1022,12 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
-    if case in RECOVERY and passed:
+    if case in RECOVERY and case != "display-limit" and passed:
         try:
             report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes(), serial)
         except (ValueError, KeyError, IndexError) as problem:
             passed, error = False, report_error(problem, build=BUILD)
-    if passed and not (boot["alive"] and boot["settle_completed"]):
+    if passed and case != "display-limit" and not (boot["alive"] and boot["settle_completed"]):
         passed = False
         error = ("The run ended before the lease settled" if boot["alive"]
                  else f"QEMU exited by itself ({boot['returncode']})")
@@ -1021,6 +1049,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
 PRODUCT_SCOPES = {
     **dict.fromkeys(RECOVERY, "TEST image: the product net profile with faults at a chosen tick; the kernel replaces "
                               "the ended service, or leaves it off after the last attempt, while the session goes on."),
+    "display-limit": "TEST image: the product net profile in which every new display group fails at its first turn; "
+                     "init ends the session when the kernel refuses a further replacement.",
     "service-hang": "TEST image: the product net profile with a loop in the network service and in one app; the "
                     "kernel prints one record for the service and none for the app, and replaces nothing.",
     "default": "boot smoke: window session plus resident DHCP service on QEMU user networking "

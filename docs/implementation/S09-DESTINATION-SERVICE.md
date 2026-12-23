@@ -660,7 +660,7 @@ reads nor judges them (section 7).
 | 16 .. `next_free` | sealed entry extents, ascending and contiguous (CREATE allocates at the committed `next_free` and SEAL advances it past the extent, so a discarded write leaves no gap) |
 | `next_free` .. end of scope | free; may hold stale bytes of discarded writes |
 
-**Catalog copy (2048 bytes).** Header 64 bytes: magic `NOSDST\0\x01` (0..8),
+**Catalog copy (2048 bytes).** Header 64 bytes: magic `BOSDST\0\x01` (0..8),
 version u16 = 1 (8..10), sealed-entry count u8 ≤ 16 (10), 5 × 0 (11..16),
 destination ID 16 bytes (16..32), sequence u64 ≠ 0 (32..40), next entry ID u64
 (40..48), `next_free` sector u64 (48..56), formatted sector count u64 (56..64).

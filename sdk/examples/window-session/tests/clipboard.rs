@@ -7,6 +7,8 @@ use nieuw_os_input_core::{wire, CancelReason, Event};
 use nieuw_os_window_session::{
     clipboard::{clear_gesture, copy_gesture, Broker, ClearAction, ClearChord},
     input::Queue,
+    scene::{Damage, Scene},
+    shell::Page,
 };
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
@@ -496,4 +498,81 @@ fn last_active_app_has_its_own_one_use_offer_and_revocation_watermark() {
     let oversized: [Queue; 9] =
         core::array::from_fn(|i| Queue::new(100 + i as u64, i as u64 + 1, EPOCH).unwrap());
     assert!(broker.revoke(&oversized).is_err());
+}
+
+#[test]
+fn copied_text_outlasts_every_cover_but_a_sign_in_page() {
+    for page in [
+        Page::Search,
+        Page::Launcher,
+        Page::Settings,
+        Page::Session,
+        Page::Lock,
+        Page::Users,
+        Page::Auth,
+        Page::Unlocking,
+    ] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut queues = queues();
+        let mut broker = Broker::new();
+        copy(&mut broker, &mut queues, "2+3");
+        // An offer from before the cover pastes nothing after it.
+        let old = offer(&mut queues[1], 1, key(PhysicalKey::V), Operation::Paste, 1);
+        for page in [page, Page::Desktop] {
+            scene.shell.open(page);
+            scene
+                .revoke_cover_input(
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut queues,
+                    &mut broker,
+                )
+                .unwrap();
+        }
+        let (queue, sender) = (&queues[1], PIDS[1]);
+        assert_ne!(status(&mut broker, queue, 1, 1, sender, old), Status::Ok);
+        ack(&mut queues[1], 1, old);
+        // The app reads first that it lost the focus.
+        let mut id = 4;
+        while queues[1].has_pending() {
+            let seen = input(&mut queues[1], 1, wire::Operation::Peek, id, 0);
+            let sequence = u64::from_le_bytes(seen[48..56].try_into().unwrap());
+            input(&mut queues[1], 1, wire::Operation::Ack, id + 1, sequence);
+            id += 2;
+        }
+        let header = offer(&mut queues[1], 1, key(PhysicalKey::V), Operation::Paste, id);
+        let pending = broker.accept(1, 1, sender, &queues[1], Request { header, text: "" });
+        let reply = broker.reply(&pending, 1, &queues[1]);
+        let signs_in = matches!(
+            page,
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking
+        );
+        assert_eq!(reply.text, if signs_in { "" } else { "2+3" }, "{page:?}");
+    }
+}
+
+/// Search already covers the apps, so the lock is no new cover for them.
+#[test]
+fn a_lock_from_another_cover_clears_copied_text() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut queues = queues();
+    let mut broker = Broker::new();
+    copy(&mut broker, &mut queues, "2+3");
+    for (page, cleared) in [(Page::Search, false), (Page::Lock, true)] {
+        scene.shell.open(page);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap();
+        assert_eq!(
+            broker.notice() == nieuw_os_window_session::clipboard::Notice::Cleared,
+            cleared
+        );
+    }
 }
