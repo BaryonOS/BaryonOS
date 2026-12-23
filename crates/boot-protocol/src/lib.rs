@@ -5,6 +5,7 @@
 //! layout is selected only by the explicit opt-in loader/kernel feature.
 
 pub mod acpi;
+pub mod disk;
 pub mod display_modes;
 pub mod firmware;
 pub mod floor;

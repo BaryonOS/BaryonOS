@@ -34,6 +34,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_ACTION = ".github/actions/preserve-evidence/action.yml"
+PAGES_PUBLISH = ".github/workflows/pages-publish.yml"
 TRUSTED_BASE_ACTION = ".github/actions/trusted-base/action.yml"
 CACHE_ACTION_VERSION = "v6.1.0"
 CACHE_ACTION_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
@@ -60,6 +61,8 @@ HOST_PYTHON_COMMANDS = (
     "python3 -B -m unittest discover -s tests -p 'test_ci_evidence*.py'",
     "coverage run --parallel-mode -m unittest discover -s tests -p 'test_ci_workflows.py'",
     "python3 -B -m unittest discover -s tests -p 'test_security_alerts_summary.py'",
+    "python3 -B docs/pages-source/build_docs.py --check",
+    "python3 -B -m unittest discover -s tests -p 'test_pages_site.py'",
     "python3 -B -m unittest discover -s tests -p 'test_tokenguard*.py'",
     "python3 -B tools/package_token_guard.py",
     "coverage run --parallel-mode -m unittest discover -s tests -p 'test_document_session_*.py'",
@@ -1018,18 +1021,18 @@ tar() { echo extracted; exit 99; }
                 workspace, env, reports, _, combination = self.window_evidence_fixture("native-scale2")
                 callers = dict(self.window_evidence_callers(workspace, env, combination))
                 inputs = callers["window-native-proof"]
-                serial = reports["native"].with_name("serial.txt")
+                serial_log = reports["native"].with_name("serial.txt")
                 if cause == "missing":
-                    serial.unlink()
+                    serial_log.unlink()
                 elif cause == "per-file":
-                    serial.write_bytes(b"x" * (4 * 1024 * 1024 + 1))
+                    serial_log.write_bytes(b"x" * (4 * 1024 * 1024 + 1))
                 else:
                     report = reports["native"]
                     report.write_bytes(report.read_bytes().ljust(4 * 1024 * 1024, b" "))
                 result, _, receipt, outputs = self.collect_window_fixture(workspace, env, inputs, cause)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(outputs["required-files"], "false")
-                self.assertIn(serial.relative_to(workspace).as_posix(), receipt["unretained_required_paths"])
+                self.assertIn(serial_log.relative_to(workspace).as_posix(), receipt["unretained_required_paths"])
 
     def test_window_failed_run_and_first_library_run_remain_diagnostic_evidence(self):
         """A later failed case does not discard earlier proof or invent a job pass."""
@@ -1092,8 +1095,7 @@ tar() { echo extracted; exit 99; }
         with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
             import run_window_session_net as net_runner
         projects |= {f"{prefix}net-recovery/{name}" for name in
-                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY
-                       if case not in ("source-and-policy", "display-app-hang")))}
+                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY))}
         self.assertEqual(set(inputs["required-paths"].split()),
                          {prefix + "evidence/source.json", missing} | projects)
         for path in projects:
@@ -1557,10 +1559,69 @@ python3() {
                     self.assertEqual(
                         permissions, {"contents": "read", "code-quality": "write"}
                     )
+                elif (path, job_id) == (PAGES_PUBLISH, "deploy"):
+                    self.assertEqual(permissions, {"pages": "write", "id-token": "write"})
                 else:
                     self.assertLessEqual(
                         set(permissions.values()), {"read", "none"}
                     )
+
+    def test_the_site_is_published_by_hand_from_main_by_one_job_that_runs_no_repository_code(self):
+        """ADR-CI-PAGES-PUBLISH-20261222: rights only in deploy, and only the checked package goes out."""
+        workflow = self.workflows[PAGES_PUBLISH]
+        self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
+        package, deploy, verify = (workflow["jobs"][name] for name in ("package", "deploy", "verify"))
+        self.assertEqual(set(workflow["jobs"]), {"package", "deploy", "verify"})
+        self.assertEqual(deploy["if"], "github.ref == 'refs/heads/main'")
+        self.assertEqual(deploy["needs"], "package")
+        self.assertEqual(deploy["environment"]["name"], "github-pages")
+        self.assertEqual([step.get("uses", "").partition("@")[0] for step in deploy["steps"]], ["actions/deploy-pages"])
+        self.assertEqual(verify["needs"], ["package", "deploy"])
+        names = [step["name"] for step in package["steps"]]
+        self.assertEqual(names[-1], "Pack the site")
+        choose, check, take = (step["run"] for step in package["steps"][1:4])
+        self.assertIn('git merge-base --is-ancestor "$commit" refs/remotes/origin/main', choose)
+        # The requested commit reaches the shell only as a variable, never as text of the script.
+        self.assertNotIn("${{", choose + take + check)
+        # The scanner of the starting commit runs last, so what is packed is what was scanned.
+        self.assertLess(take.index('--detach "$GITHUB_SHA"'), take.index("tools/privacy_artifact_scan.py"))
+        self.assertIn("docs/pages-source/build_docs.py --check", check)
+        self.assertIn("test_pages_site.py", check)
+
+    def test_the_site_package_takes_only_a_commit_of_main(self):
+        """Execute the choice in a real repository: a foreign, short or injected commit is refused."""
+        script = next(step["run"] for step in self.workflows[PAGES_PUBLISH]["jobs"]["package"]["steps"]
+                      if step.get("id") == "choose")
+        with tempfile.TemporaryDirectory() as directory:
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                                       "commit.gpgsign=false", *args], cwd=directory, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init", "-q")
+            commits = []
+            for name in ("old", "main", "branch"):
+                git("commit", "-q", "--allow-empty", "-m", name)
+                commits.append(git("rev-parse", "HEAD"))
+            old, main, branch = commits
+            git("update-ref", "refs/remotes/origin/main", main)
+            output = Path(directory, "output")
+            for ref, sha, requested, chosen in (
+                ("refs/heads/main", main, "", main), ("refs/heads/main", main, old, old),
+                ("refs/heads/site", branch, "", branch), ("refs/heads/site", branch, old, old),
+                ("refs/heads/main", main, branch, None), ("refs/heads/site", branch, branch, None),
+                ("refs/heads/main", main, main[:12], None), ("refs/heads/main", main, "main", None),
+                ("refs/heads/main", main, main + "\nx=1", None), ("refs/heads/main", main, "$(touch x)", None),
+            ):
+                with self.subTest(ref=ref, requested=requested):
+                    output.write_text("")
+                    done = subprocess.run(["bash", "-c", script], cwd=directory, capture_output=True, text=True, env={
+                        "PATH": os.environ["PATH"], "GITHUB_REF": ref, "GITHUB_SHA": sha, "REQUESTED": requested,
+                        "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": os.devnull})
+                    self.assertEqual(done.returncode == 0, chosen is not None, done.stderr)
+                    self.assertEqual(output.read_text(), f"commit={chosen}\n" if chosen else "")
 
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
@@ -1765,6 +1826,45 @@ python3() {
             setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
             self.assertEqual(setup["with"], {"run-in-memory": "true"})
             self.assertIn("NOS_BUILD_DIR", job["env"])
+
+    def test_every_workspace_crate_has_a_hosted_test(self):
+        """Name a new crate in "Root Rust host tests" of ci.yml, or in a component suite of the catalogue."""
+        members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
+        tests = [line for workflow in self.workflows.values() for job in workflow["jobs"].values()
+                 for step in job.get("steps", ()) for line in step.get("run", "").splitlines()
+                 if re.search(r"cargo .*\b(test|llvm-cov)\b", line)]
+        named = set(re.findall(r"-p ([\w-]+)", "\n".join(tests)))
+        catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
+        suites = {manifest for workflow in catalogue["workflow"] for job in workflow.get("job", ())
+                  for variant in job.get("variant", ()) for manifest in variant["matrix"].get("manifest", "").split()}
+        for member in members:
+            if member in ("boot/loader", "kernel"):  # Freestanding: the native gates build and start these.
+                continue
+            name = tomllib.loads((ROOT / member / "Cargo.toml").read_text(encoding="utf-8"))["package"]["name"]
+            with self.subTest(member):
+                self.assertTrue(name in named or f"{member}/Cargo.toml" in suites, "no hosted step tests this crate")
+
+    def test_commit_identity_check_reads_every_page(self):
+        steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+        step, = [step for step in steps if step.get("name") == "Commit identities use the noreply or a bot form"]
+        good, bad = "1+someone@users.noreply.github.com", "someone@example.invalid"
+        for last, listed, status in ((good, 253, 0), (bad, 253, 1), (good, 250, 1)):
+            with self.subTest(last=last, listed=listed), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                commits = [{"sha": f"{n:040x}", "commit": {key: {"email": last if n == 252 else good}
+                                                           for key in ("author", "committer")}} for n in range(253)]
+                for page in range(3):
+                    (work / f"page-{page}.json").write_text(json.dumps(
+                        {"total_commits": 253, "commits": commits[:listed][page * 100:page * 100 + 100]}), encoding="utf-8")
+                gh = work / "gh"
+                gh.write_text('#!/bin/bash\n[ "$2" = --paginate ] && pages=(page-*.json) || pages=(page-0.json)\n'
+                              'exec jq -r "${@: -1}" "${pages[@]}"\n', encoding="utf-8")
+                gh.chmod(0o755)
+                result = subprocess.run(["bash", "-c", step["run"]], cwd=work, capture_output=True, text=True,
+                                        env={"PATH": f"{work}:{os.environ['PATH']}", "REPO": "o/r", "BASE_BRANCH": "main",
+                                             "HEAD_SHA": "0" * 40})
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertNotIn(bad, result.stdout + result.stderr)
 
     def test_checked_profile_is_local_to_rust_coverage(self):
         ci = self.workflows[".github/workflows/ci.yml"]
@@ -2256,7 +2356,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         for job in workflow.get("job", []))]
         # #494: exact, so adding or removing a gated workflow is a deliberate edit; no other
         # workflow runs on the queue commit.
-        self.assertEqual(len(gated), 26)
+        self.assertEqual(len(gated), 27)
         self.assertEqual({path for path, workflow in self.workflows.items()
                           if isinstance(workflow.get("on"), dict) and "merge_group" in workflow["on"]},
                          set(gated))
@@ -2330,9 +2430,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertGreater(filtered, 0)
         self.assertEqual(nonnative, NONNATIVE_WORKFLOWS)
 
-        # Every native workflow keeps a metadata-only filter, except the two documented
-        # allowlists (#494 C1; their coverage of the native input set is pinned in
-        # tools/tests/test_ci_impact.py). Only the volume gate also runs on main.
+        # Every native workflow keeps a metadata-only filter, except the three documented
+        # allowlists (#494 C1, #1262; their coverage of the native input set is pinned in
+        # tools/tests/test_ci_impact.py). Only storage-resilience does not run on main.
         catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
         allowlists, backstopped = set(), set()
         for entry in catalogue["workflow"]:
@@ -2348,8 +2448,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
                     self.assertIn(trigger["paths-ignore"], (METADATA_PATHS_IGNORE, NONNATIVE_PATHS_IGNORE))
-        self.assertEqual(allowlists, {"storage-resilience", "volume-acceptance"})
-        self.assertEqual(backstopped, {"volume-acceptance"})
+        self.assertEqual(allowlists, {"reproducibility", "storage-resilience", "volume-acceptance"})
+        self.assertEqual(backstopped, {"reproducibility", "volume-acceptance"})
 
         def ignored(changed, patterns):
             return any(github_path_filter_matches(p, changed) for p in patterns)
@@ -2507,7 +2607,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         })
         # No inline copy elsewhere: every T derivation goes through this action.
         for path, job_id, step in self.steps():
-            if path != TRUSTED_BASE_ACTION:
+            # The publishing workflow asks whether a commit is on main; it derives no base.
+            if path not in (TRUSTED_BASE_ACTION, PAGES_PUBLISH):
                 with self.subTest(path=path, job=job_id, step=step.get("name")):
                     self.assertNotIn("merge-base --is-ancestor", step.get("run", ""))
 
@@ -2805,7 +2906,18 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertTrue(product["run"].rstrip().endswith(
                     'cmp "$RUNNER_TEMP/product-0.zip" "$RUNNER_TEMP/product-1.zip"'))
         compare = workflow["jobs"]["compare"]
-        self.assertEqual(compare["if"], "${{ !cancelled() }}")
+        # #1262: merge-hold waits for both builds and the verdict. A failed build skips compare, and
+        # merge-hold fails on both, because each is an expected gate.
+        gates = ["build-ubuntu-24-04", "build-ubuntu-26-04", "compare"]
+        self.assertEqual(as_needs(compare), gates[:2])
+        self.assertEqual(compare["if"], below_gate_condition(gates[:2]))
+        for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
+            with self.subTest(catalogue=name):
+                catalogue = tomllib.loads((ROOT / ".github" / name).read_text(encoding="utf-8"))
+                entry, = [entry for entry in catalogue["workflow"]
+                          if entry["path"] == ".github/workflows/reproducibility.yml"]
+                self.assertEqual([job["id"] for job in entry["job"]
+                                  if job["class"] == "rwa" and job["input_sets"] == ["native"]], gates)
         run = next(step["run"] for step in compare["steps"] if step.get("name") == "Compare builds across runners")
         for host in ("24-04", "26-04"):
             label = "ubuntu-" + host.replace("-", ".")
@@ -5056,7 +5168,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     and any(job["class"] == "rwa" for job in entry["job"])
                     and {"paths", "paths_ignore"} & set(entry.get("trigger", {}).get("pull_request", {}))}
         self.assertEqual(self.gated, leavable)
-        self.assertEqual(len(self.gated), 20)
+        self.assertEqual(len(self.gated), 21)
         for path in (".github/workflows/ci.yml", ".github/workflows/merge-hold.yml", ".github/workflows/codeql.yml",
                      ".github/workflows/component-leaves.yml", ".github/workflows/app-management-quality.yml",
                      ".github/workflows/net-tls-quality.yml"):
@@ -5079,7 +5191,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
         # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
-        self.assertEqual(len(below_any), 40)
+        # reproducibility (#1262) adds its two builds and compare below the gate.
+        self.assertEqual(len(below_any), 43)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -5345,7 +5458,7 @@ class MergeGroupGateTests(unittest.TestCase):
                                           ("kernel", "kernel/src/lib.rs"), ("selector", "tools/ci_impact.py"))}
         self.assertEqual(left_out["docs"], self.gated)
         self.assertEqual(left_out["licence"], self.gated - self.STARTED_BY_LICENSE)
-        self.assertEqual(len(left_out["licence"]), 17)
+        self.assertEqual(len(left_out["licence"]), 18)
         self.assertNotIn(".github/workflows/native-foundation.yml", left_out["kernel"])
         self.assertEqual(left_out["selector"], set())  # always_full
         plain = tomllib.loads(self.catalogue_text)
@@ -5366,7 +5479,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     gated = self.plan(tomllib.loads(self.catalogue_text), event, [changed])
                     ungated = self.plan(plain, event, [changed])
                     gate_rows = [row for row in gated["excluded"] if row["job"] == GATE_JOB]
-                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 20))
+                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 21))
                     gated["excluded"] = [row for row in gated["excluded"] if row not in gate_rows]
                     for plan in (gated, ungated):
                         plan.pop("plan_id")

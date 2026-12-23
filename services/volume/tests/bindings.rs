@@ -1750,6 +1750,61 @@ fn a_grant_is_ended_by_files_by_init_and_by_its_own_app_only() {
     }
 }
 
+/// What init sends when document app or Files `place` has ended.
+fn ended(place: usize) -> (Header, Vec<u8>) {
+    plain(wire::END_GRANT, PER_DOMAIN as u64, 0, place as u64)
+}
+
+#[test]
+fn an_ended_app_gets_no_right_again() {
+    let (mut s, mut d) = opened();
+    let (stat, grant) = (plain(wire::STAT, 0, 0, 0), give(0, 0, 2, 1));
+    // Files and the app itself end a right, and Files can give it again.
+    for binding in [Binding::Full, APP] {
+        let end = plain(wire::END_GRANT, 0, 0, 0);
+        assert_eq!(call_in(&mut s, &mut d, 0, binding, &end), Status::Ok);
+        let given = call_in(&mut s, &mut d, 0, Binding::Full, &grant);
+        assert_eq!(given, Status::Ok);
+    }
+    let init = call_in(&mut s, &mut d, 1, Binding::Full, &ended(0));
+    assert_eq!(init, Status::Ok);
+    refused(&mut s, &mut d, Binding::Full, &grant, Status::Access);
+    // What the app left in the queue does not count.
+    refused(&mut s, &mut d, APP, &stat, Status::Access);
+    refused(&mut s, &mut d, APP, &save(70, 2, 3), Status::Access);
+    let other = call_in(&mut s, &mut d, 0, Binding::Full, &give(1, 0, 2, 1));
+    assert_eq!(other, Status::Ok);
+}
+
+#[test]
+fn a_save_that_files_left_does_not_keep_the_apps_out() {
+    for tokened in [false, true] {
+        let (mut s, mut d) = opened();
+        stage_full(&mut s, &mut d, tokened);
+        let save = save(71, 2, 3);
+        refused(&mut s, &mut d, APP, &save, Status::Busy);
+        // Only init can say it.
+        for (domain, binding) in [(0, Binding::Full), (0, APP), (2, Binding::Full)] {
+            let mut request = ended(wire::FILES);
+            request.0.object = (domain * PER_DOMAIN) as u64;
+            let status = call_in(&mut s, &mut d, domain, binding, &request);
+            assert_eq!(status, Status::Invalid);
+        }
+        assert!(s.staged(0).is_some());
+        for _ in 0..2 {
+            let init = call_in(&mut s, &mut d, 1, Binding::Full, &ended(wire::FILES));
+            assert_eq!(init, Status::Ok);
+            assert!(s.staged(0).is_none());
+            // Files left this in its own queue, which is read after that of init.
+            for late in [begin(72, 1, 1, 3), give(1, 1, 1, 1)] {
+                refused(&mut s, &mut d, Binding::Full, &late, Status::Access);
+            }
+        }
+        // The right stays, and the app can save.
+        assert_eq!(call(&mut s, &mut d, APP, &save.0, &save.1), Status::Ok);
+    }
+}
+
 #[test]
 fn malformed_grant_requests_are_invalid() {
     let (mut s, mut d) = opened();
@@ -1786,9 +1841,9 @@ fn a_sender_gets_only_the_binding_of_its_own_ingress() {
         for sender in 0..30 {
             let expected = match (ingress, sender) {
                 (0, 11) | (1, 12) | (2, 13) | (3, 14) => Some((ingress, Binding::Full)),
-                // Not init's ingress: an app could keep init's requests out.
-                (service::APP_INGRESS, 21) => Some((0, Binding::Object(0))),
-                (service::APP_INGRESS, 22) => Some((0, Binding::Object(1))),
+                // On init's ingress, but only the kernel-stamped sender counts.
+                (1, 21) => Some((0, Binding::Object(0))),
+                (1, 22) => Some((0, Binding::Object(1))),
                 _ => None,
             };
             assert_eq!(who(ingress, sender), expected, "{ingress} {sender}");
@@ -1796,8 +1851,12 @@ fn a_sender_gets_only_the_binding_of_its_own_ingress() {
     }
     // An image without document apps names none, not even sender 0.
     for sender in [0, 21, 22] {
-        let found = service::identify(service::APP_INGRESS, sender, &clients, &[0, 0]);
-        assert_eq!(found, None);
+        assert_eq!(service::identify(1, sender, &clients, &[0, 0]), None);
+    }
+    // The number of an app never gives the rights of a client.
+    for ingress in 0..4 {
+        let found = service::identify(ingress, 21, &[21; 4], &apps);
+        assert_eq!(found, (ingress == 1).then_some((0, Binding::Object(0))));
     }
 }
 

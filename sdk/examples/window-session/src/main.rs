@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, STOP_REFUSED},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -404,8 +404,7 @@ fn run() -> ! {
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
     scene.initialize_backing(backing);
-    #[cfg(feature = "session-preview")]
-    scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
+    scene.shell.hold();
     scene.shell.set_clock(wall_clock());
     if let Some(link) = boot.settings {
         scene
@@ -939,7 +938,7 @@ fn run() -> ! {
                 if was_blocked != scene.shell.blocks_apps() {
                     // Entering or leaving a trusted cover: close every Veld
                     // overlay, release a swallowed overlay press and revoke
-                    // all app input and clipboard state (main's strict path).
+                    // all app input (main's strict path); a lock clears copied text.
                     scene
                         .revoke_cover_input(
                             &mut damage,
@@ -1085,13 +1084,13 @@ fn run() -> ! {
             }
         }
         // Only a confirmed, shown setting can reach app presentation.
-        if let Some(theme) = scene.theme_change(appearance, &mut damage) {
+        if let Some(shown) = scene.theme_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
-                    .push_theme(theme, appearance)
+                    .push_theme(shown.0, shown.1, appearance.map(|old| old.0))
                     .unwrap_or_else(|_| fail(43));
             }
-            appearance = Some(theme);
+            appearance = Some(shown);
         }
         repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
@@ -1165,6 +1164,14 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if message.payload() == SESSION_OPEN {
+                    if scene.release() {
+                        #[cfg(feature = "session-preview")]
+                        scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
+                        damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    }
+                    continue;
+                }
                 if message.payload() == [STOP_REFUSED] {
                     if scene
                         .stop_timed_out(

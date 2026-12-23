@@ -68,6 +68,8 @@ pub struct Host {
     pub drop_commit: bool,
     pub deny_domain_stat: bool,
     pub deny_list: bool,
+    /// There is no usable volume: every request gets this answer.
+    pub refuse_all: Option<Status>,
     pub write_between_list_pages: Option<u64>,
     pub wrong_reply: bool,
     /// A stand-in for the project service, on its own two handles.
@@ -109,6 +111,7 @@ impl Host {
             drop_commit: false,
             deny_domain_stat: false,
             deny_list: false,
+            refuse_all: None,
             write_between_list_pages: None,
             wrong_reply: false,
             projects: Default::default(),
@@ -135,7 +138,9 @@ impl Host {
                 self.seed(object, b"Another writer");
             }
         }
-        let reply = if (self.deny_domain_stat && header.operation == wire::DOMAIN_STAT)
+        let reply = if let Some(status) = self.refuse_all {
+            upload::wrap(wire::error_reply(&header, EPOCH, status, 0), 0)
+        } else if (self.deny_domain_stat && header.operation == wire::DOMAIN_STAT)
             || (self.deny_list && header.operation == wire::LIST)
         {
             upload::wrap(wire::error_reply(&header, EPOCH, Status::Access, 0), 0)

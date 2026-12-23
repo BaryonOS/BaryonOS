@@ -313,6 +313,37 @@ fn restart(ui: &mut Ui, host: &Rc<RefCell<Host>>) {
 }
 
 #[test]
+fn a_text_without_a_service_says_so_until_a_new_one_starts() {
+    for (saving, asking) in [(false, false), (true, false), (false, true)] {
+        shown(move |ui, host| {
+            host.borrow_mut().projects.delay = 5;
+            act(ui, SemanticId::Object(24));
+            if asking {
+                ui.begin_organize().unwrap();
+            } else {
+                ui.insert("more ").unwrap();
+            }
+            if saving {
+                ui.save().unwrap();
+            }
+            host.borrow_mut().projects.ended = true;
+            ui.replace_projects(common::projects::nobody(Port(host.clone())))
+                .unwrap();
+            let gone = Error::Storage(StorageError::ProjectsUnavailable);
+            assert_eq!(ui.view().status, Status::Failed(gone));
+            assert!(!ui.view().saving);
+            restart(ui, host);
+            let status = if asking {
+                Status::Opened
+            } else {
+                Status::Dirty
+            };
+            assert_eq!(ui.view().status, status);
+        });
+    }
+}
+
+#[test]
 fn an_unsaved_text_is_saved_through_a_new_service() {
     // The old service ends before, during and after the text was sent to it.
     for steps in 0..3 {

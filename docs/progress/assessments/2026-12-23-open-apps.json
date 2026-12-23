@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "1e7492f78660317f33abb4381618f9b87d18c9a0",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/open-apps",
+  "task": "Let apps that open a document start and close correctly",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The document apps share the endpoint of init in the volume service, so an image can hold them together with the key state. An app or Files that stops loses its unfinished save and gets no right again, and init ignores a late answer to an earlier request. Files gives no right yet, so a person cannot open a document in another app."
+}

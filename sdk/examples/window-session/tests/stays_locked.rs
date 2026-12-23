@@ -741,7 +741,8 @@ fn search_that_opens_by_itself_takes_the_input_of_the_apps() {
         }
         screen.input(None);
         assert_eq!(screen.scene.shell.page(), Page::Search);
-        assert_eq!(screen.clipboard.notice(), Notice::Cleared);
+        // Copied text is for the app that Search starts next; a lock clears it.
+        assert_ne!(screen.clipboard.notice(), Notice::Cleared);
         for (n, taken) in screen.queues.iter_mut().enumerate() {
             let mut cancelled = queue(n);
             cancelled.cancel(CancelReason::FocusLost).unwrap();

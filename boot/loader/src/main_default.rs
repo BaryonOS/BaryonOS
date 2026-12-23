@@ -11,6 +11,8 @@ compile_error!("product-boot-test cannot be combined with any tpm-hauth-*-test f
 #[cfg(all(feature = "product-boot-test", feature = "policy-ingress-test"))]
 compile_error!("product-boot-test cannot be combined with policy-ingress-test");
 
+#[cfg(feature = "product-boot-test")]
+mod disk;
 #[cfg(feature = "framebuffer")]
 mod graphics;
 mod memory;
@@ -250,7 +252,8 @@ impl Firmware {
             unsafe { (self.services().handle_protocol)(handle, &mut guid, &mut result) },
             b"PROTOCOL",
         )?;
-        if !aligned(result.cast::<T>()) {
+        // The null check is written out so that the code scan can follow it.
+        if result.is_null() || !aligned(result.cast::<T>()) {
             return Err(b"PROTOCOL_POINTER");
         }
         Ok(result.cast())
@@ -577,7 +580,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
-    let (file_length, trial, image_id) = signed::load(&fw, device, file_address, &session)?;
+    let (file_length, trial, image_id, disk) = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
         let (root, kernel) = fw.open_kernel(device)?;
@@ -647,6 +650,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 352, clear of every other one (checked there).
         unsafe {
             ((info_address + TRIAL_OFFSET) as *mut [u8; TRIAL_SIZE]).write(trial.to_bytes());
+        }
+    }
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(disk) = disk {
+        use boot_protocol::disk::{DISK_OFFSET, DISK_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 56-byte
+        // extension at offset 480, clear of every other one (checked there).
+        unsafe {
+            ((info_address + DISK_OFFSET) as *mut [u8; DISK_SIZE]).write(disk.to_bytes());
         }
     }
 

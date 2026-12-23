@@ -39,10 +39,11 @@ use nieuw_os_document_session::{
     volume::{Buffers, Error as StorageError},
     EditMode,
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{Font, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
-    controller::{Error, InputEnvelope, Status},
+    controller::{Controller, Error, Focus, InputEnvelope, Screen, Status},
     design,
     render::{
         compact_status_label, status_label, Frame, Layout, Role, SemanticId, SemanticNode,
@@ -50,14 +51,13 @@ use nieuw_os_materiaal::{
     },
     Scale, Viewport,
 };
+use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
     service::Service,
     wire, Disk, Status as VolumeStatus, CHUNK, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
-
-const GENERIC: &str = nieuw_os_graphics::text::labels::UI.fs_failed;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Fault {
@@ -387,14 +387,6 @@ fn editing_after_foreign_disk_refusal_keeps_the_reason_and_draft() {
 
 fn edit_after_refusal() {
     let host = Host::new();
-    let before = {
-        let mut h = host.borrow_mut();
-        let Host { disk, service, .. } = &mut *h;
-        disk.write(0, &[0; SECTOR]).unwrap();
-        service.refuse_format();
-        service.mount(disk).unwrap();
-        sectors(disk)
-    };
     let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
     let mut ui = controller(
         &host,
@@ -408,6 +400,11 @@ fn edit_after_refusal() {
     ui.create().unwrap();
     ui.insert("a").unwrap();
     assert_eq!(ui.view().status, Status::Dirty);
+    let before = {
+        let mut h = host.borrow_mut();
+        h.service.refuse(VolumeStatus::Foreign);
+        sectors(&mut h.disk)
+    };
     let refused = Error::Storage(StorageError::Service(VolumeStatus::Foreign));
     assert_eq!(ui.save(), Err(refused));
     ui.insert("b").unwrap();
@@ -417,7 +414,292 @@ fn edit_after_refusal() {
     ui.undo().unwrap();
     assert_eq!(ui.view().contents, Some(""));
     assert_eq!(ui.view().status, Status::Failed(refused));
+    // The list says so too: it is never an empty one.
+    assert_eq!(ui.refresh(), Err(refused));
+    assert!(!ui.view().list_loaded);
     assert_eq!(sectors(&mut host.borrow_mut().disk), before);
+}
+
+#[test]
+fn an_unusable_disk_is_named_and_offers_nothing_that_writes() {
+    run_scenario(|| {
+        for reason in [
+            VolumeStatus::Foreign,
+            VolumeStatus::NoDevice,
+            VolumeStatus::Io,
+            VolumeStatus::Corrupt,
+            VolumeStatus::RemountRefused,
+            VolumeStatus::Quarantined,
+        ] {
+            unusable_disk(reason);
+        }
+    });
+}
+
+fn unusable_disk(reason: VolumeStatus) {
+    let host = Host::new();
+    host.borrow_mut().refuse_all = Some(reason);
+    let before = sectors(&mut host.borrow_mut().disk);
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let refused = Error::Storage(StorageError::Service(reason));
+    assert_eq!(ui.refresh(), Err(refused));
+    assert_eq!(ui.view().focus, Focus::Refresh);
+    let check = |ui: &Controller<'_, Port>, step: &str| {
+        let view = ui.view();
+        assert_eq!(view.status, Status::Failed(refused), "{step}");
+        assert_eq!(view.screen, Screen::Material, "{step}");
+        // Never "No documents yet" or New.
+        assert!(!view.list_loaded && !view.editable, "{step}");
+    };
+    check(&ui, "start");
+    let mut sequence = 0;
+    let mut press = |ui: &mut Controller<'_, Port>, key| {
+        sequence += 1;
+        let _ = ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence,
+            generation: 1,
+            event: Event::Key(KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            }),
+        });
+    };
+    // Every control in turn, by keyboard, more than once round.
+    for step in 0..16 {
+        press(&mut ui, PhysicalKey::Tab);
+        let focus = ui.view().focus;
+        assert_ne!(focus, Focus::New);
+        press(&mut ui, PhysicalKey::Enter);
+        check(&ui, &format!("{step} {focus:?}"));
+    }
+    let _ = ui.set_search_query("a");
+    check(&ui, "search");
+    assert!(ui.create().is_err());
+    check(&ui, "create");
+    host.borrow_mut().refuse_all = None;
+    if matches!(reason, VolumeStatus::Foreign | VolumeStatus::Io) {
+        assert_eq!(ui.refresh(), Ok(()), "{reason:?}");
+        assert!(ui.view().list_loaded && ui.view().editable);
+        assert_eq!(ui.view().status, Status::Ready);
+    } else {
+        // The session ended with that answer.
+        assert!(ui.refresh().is_err());
+        check(&ui, "refresh");
+    }
+    let mut h = host.borrow_mut();
+    assert!(h.requests.iter().all(|r| matches!(
+        r.operation,
+        wire::LIST | wire::SEARCH | wire::COLLECTION_STAT | wire::STAT | wire::DOMAIN_STAT
+    )));
+    assert_eq!(sectors(&mut h.disk), before);
+}
+
+/// Runs `check` in a window with one stored document.
+fn with_window(mode: EditMode, check: fn(&Rc<RefCell<Host>>, &mut Controller<'_, Port>)) {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"Original");
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let buffers = Buffers {
+        draft: &mut d,
+        original: &mut o,
+        staging: &mut s,
+    };
+    check(&host, &mut controller(&host, mode, buffers));
+}
+fn activate(ui: &mut Controller<'_, Port>, id: SemanticId) -> Result<(), Error> {
+    ui.activate_semantic(id, ui.view().generation)
+}
+fn refuse(host: &Rc<RefCell<Host>>, reason: VolumeStatus) -> Status {
+    host.borrow_mut().refuse_all = Some(reason);
+    Status::Failed(Error::Storage(StorageError::Service(reason)))
+}
+fn tab(ui: &mut Controller<'_, Port>, epoch: u64, sequence: u64) -> Focus {
+    key(ui, epoch, sequence, PhysicalKey::Tab)
+}
+fn key(ui: &mut Controller<'_, Port>, epoch: u64, sequence: u64, key: PhysicalKey) -> Focus {
+    ui.deliver(InputEnvelope {
+        epoch,
+        sequence,
+        generation: 1,
+        event: Event::Key(KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        }),
+    })
+    .unwrap();
+    ui.view().focus
+}
+
+#[test]
+fn the_reason_of_an_unusable_disk_is_always_the_last_one() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            // A document that was open does not come back over the reason.
+            ui.open(0).unwrap();
+            ui.request_back().unwrap();
+            let read = refuse(host, VolumeStatus::Io);
+            assert!(ui.refresh().is_err());
+            // A new connection of the input keeps it.
+            ui.rebind_input(99).unwrap();
+            tab(ui, 99, 1);
+            assert_eq!(ui.view().status, read);
+            let gone = refuse(host, VolumeStatus::NoDevice);
+            assert!(ui.refresh().is_err());
+            let _ = ui.set_search_query("a");
+            assert_eq!(ui.view().status, gone);
+        })
+    });
+}
+
+#[test]
+fn rows_of_a_refused_list_cannot_be_reached() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            ui.refresh().unwrap();
+            assert!((1..12).any(|n| matches!(tab(ui, INPUT_EPOCH, n), Focus::Object(_))));
+            refuse(host, VolumeStatus::Io);
+            assert!(ui.refresh().is_err());
+            assert!((12..30).all(|n| !matches!(tab(ui, INPUT_EPOCH, n), Focus::Object(_))));
+            // Also when the disk answers again: nobody saw which row this is.
+            host.borrow_mut().refuse_all = None;
+            assert!(ui.view().objects.is_empty());
+            assert!(activate(ui, SemanticId::Object(0)).is_err());
+            assert!((30..40).any(|n| tab(ui, INPUT_EPOCH, n) == Focus::Search));
+            key(ui, INPUT_EPOCH, 40, PhysicalKey::Enter);
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert!(ui.document().draft().is_none());
+        })
+    });
+}
+
+#[test]
+fn a_window_that_may_only_read_also_forgets_the_reason() {
+    run_scenario(|| {
+        with_window(EditMode::ReadOnly, |host, ui| {
+            let foreign = refuse(host, VolumeStatus::Foreign);
+            assert!(ui.refresh().is_err());
+            assert_eq!(ui.view().status, foreign);
+            host.borrow_mut().refuse_all = None;
+            ui.refresh().unwrap();
+            assert_eq!(ui.view().status, Status::ReadOnly);
+            assert!(!ui.view().editable);
+            // As long as it holds, it is not forgotten.
+            let foreign = refuse(host, VolumeStatus::Foreign);
+            assert!(ui.refresh().is_err());
+            ui.rebind_input(99).unwrap();
+            tab(ui, 99, 1);
+            assert_eq!(ui.view().status, foreign);
+            let gone = refuse(host, VolumeStatus::NoDevice);
+            for _ in 0..2 {
+                assert!(ui.refresh().is_err());
+                assert_eq!(ui.view().status, gone);
+            }
+        })
+    });
+}
+
+#[test]
+fn an_error_of_one_file_ends_with_a_good_list() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            ui.refresh().unwrap();
+            let read = refuse(host, VolumeStatus::Io);
+            assert!(ui.open(0).is_err());
+            assert_eq!(ui.view().status, read);
+            host.borrow_mut().refuse_all = None;
+            ui.refresh().unwrap();
+            assert_eq!(ui.view().status, Status::Ready);
+        })
+    });
+}
+
+#[test]
+fn a_service_that_never_answers_offers_nothing_that_writes() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            let root = host.borrow().request_root;
+            host.borrow_mut().engine.revoke(2, root).unwrap();
+            for _ in 0..2 {
+                assert!(ui.refresh().is_err());
+                let view = ui.view();
+                assert!(!view.editable && !view.list_loaded);
+                assert_ne!(view.focus, Focus::New);
+                assert_eq!(
+                    view.status,
+                    Status::Failed(Error::Storage(StorageError::Closed))
+                );
+            }
+        })
+    });
+}
+
+#[test]
+fn nobody_is_told_to_restart_while_text_is_not_saved() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            ui.open(0).unwrap();
+            ui.insert("New ").unwrap();
+            refuse(host, VolumeStatus::Quarantined);
+            assert!(ui.save().and_then(|()| ui.advance_save()).is_err());
+            assert_eq!(ui.view().contents, Some("New Original"));
+            let told = status_label(ui.view().status);
+            assert_ne!(
+                told,
+                failed(StorageError::Service(VolumeStatus::Quarantined))
+            );
+            assert_eq!(told, failed(StorageError::Closed));
+            // Once the text is given up, a restart is the way on.
+            assert!(ui.save().is_err());
+            assert_eq!(status_label(ui.view().status), told);
+            ui.request_back().unwrap();
+            let _ = activate(ui, SemanticId::Discard);
+            for _ in 0..2 {
+                let _ = ui.refresh();
+                assert_eq!(ui.view().screen, Screen::Material);
+                assert!(!ui.view().editable && ui.view().focus != Focus::New);
+                assert_eq!(
+                    status_label(ui.view().status),
+                    failed(StorageError::Service(VolumeStatus::Quarantined))
+                );
+            }
+        })
+    });
+}
+
+#[test]
+fn a_service_that_stops_later_offers_nothing_that_writes() {
+    run_scenario(|| with_window(EditMode::ReadWrite, stops));
+    run_scenario(|| with_window(EditMode::ReadWrite, stops_after_open));
+}
+fn stops_after_open(host: &Rc<RefCell<Host>>, ui: &mut Controller<'_, Port>) {
+    ui.open(0).unwrap();
+    ui.request_back().unwrap();
+    stops(host, ui);
+}
+fn stops(host: &Rc<RefCell<Host>>, ui: &mut Controller<'_, Port>) {
+    ui.refresh().unwrap();
+    let root = host.borrow().request_root;
+    host.borrow_mut().engine.revoke(2, root).unwrap();
+    for _ in 0..2 {
+        assert!(ui.refresh().is_err());
+        assert!(!ui.view().editable && ui.view().focus != Focus::New);
+        assert_eq!(
+            ui.view().status,
+            Status::Failed(Error::Storage(StorageError::Closed))
+        );
+    }
 }
 
 fn failed(error: StorageError) -> &'static str {
@@ -428,22 +710,22 @@ fn failed(error: StorageError) -> &'static str {
 fn sr07_full_and_quota_have_distinct_copy() {
     let full = failed(StorageError::Service(VolumeStatus::Full));
     let quota = failed(StorageError::Service(VolumeStatus::Quota));
-    assert_ne!(full, GENERIC, "Full shows generic copy");
-    assert_ne!(quota, GENERIC, "Quota shows generic copy");
+    assert_ne!(full, UI.fs_failed, "Full shows generic copy");
+    assert_ne!(quota, UI.fs_failed, "Quota shows generic copy");
     assert_ne!(full, quota, "Full and Quota are indistinguishable");
 }
 
 #[test]
 fn sr07_known_io_error_has_specific_copy() {
     let io = failed(StorageError::Service(VolumeStatus::Io));
-    assert_ne!(io, GENERIC, "known I/O shows generic copy");
+    assert_ne!(io, UI.fs_failed, "known I/O shows generic copy");
     assert_ne!(io, failed(StorageError::Service(VolumeStatus::Full)));
 }
 
 #[test]
 fn sr07_deny_has_specific_copy() {
     let deny = failed(StorageError::Service(VolumeStatus::Access));
-    assert_ne!(deny, GENERIC, "deny shows generic copy");
+    assert_ne!(deny, UI.fs_failed, "deny shows generic copy");
     assert_ne!(deny, failed(StorageError::Service(VolumeStatus::Io)));
     assert_ne!(
         deny,

@@ -156,12 +156,19 @@ fn lock_before_exit() {
         return;
     }
     let power = handle(160);
-    app_exit::lock_for_shutdown(
+    let locked = app_exit::lock_for_shutdown(
         || native::lock_keyring(power),
         native::monotonic_ticks,
         native::yield_now,
-    )
-    .unwrap_or_else(|_| fail(20));
+    );
+    // TEST only: the LOCK case of the sign-in cases already ended the Key
+    // Service, and this kernel refuses a second LOCK of that instance.
+    #[cfg(feature = "auth-tpm-test")]
+    let locked = match locked {
+        Err(nieuw_os_sdk_runtime::Error::Kernel(-14)) => Ok(()),
+        locked => locked,
+    };
+    locked.unwrap_or_else(|_| fail(20));
 }
 
 /// Startup words 608 to 624 and 664: the link to the volume service. 704 and
@@ -222,6 +229,9 @@ fn run() -> ! {
     let mut recovering = false;
     let mut recovery: Option<Recovery> = None;
     let mut bonds = Bonds::default();
+    // Every new display is locked until it hears that the session is open. Without sign-in
+    // it always is.
+    let mut opened = false;
     let mut stopping = false;
     let mut refusal_pending = false;
     let mut restart = false;
@@ -231,6 +241,9 @@ fn run() -> ! {
     let mut gone = 0u8;
     let mut reported = 0u8;
     let mut start = tick();
+    // How long there is no display group that works. A second replacement gets no new time.
+    let mut waiting = start;
+    let mut again = false;
     let mut restarts = 0u64;
     // The network service, or none in a build without one (window_services.rs).
     let mut network = Handle::from_raw(support::word(672))
@@ -251,6 +264,7 @@ fn run() -> ! {
         if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
             support::put(704, 0);
         }
+        opened = opened || send_once(boot.comp, &app_exit::SESSION_OPEN);
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -392,10 +406,16 @@ fn run() -> ! {
         #[cfg(feature = "test-document-close")]
         if documents.ended() != 0 && support::word(728) == 0 {
             // For the kernel's report: the ended rights, how closing went and
-            // how long both together took.
+            // how long both exchanges took. In between the kernel reads how many
+            // saves were dropped, because closing drops them too.
+            let ending = tick() - before;
             support::put(720, u64::from(documents.ended()));
+            while support::word(744) == 0 {
+                let _ = native::yield_now();
+            }
+            let before = tick();
             let closed = documents.close();
-            support::put(736, tick() - before);
+            support::put(736, ending + tick() - before);
             support::put(728, if closed { 1 } else { 2 });
         }
         // The start waits for the display group only. An app that is not ready yet
@@ -408,8 +428,9 @@ fn run() -> ! {
             running = true;
             support::put(440, 1);
         }
-        if running && !recovering && !stopping {
+        if !stopping && recovery.as_ref().map_or(running, Recovery::awaiting_ready) {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
+                ProcessStatus::Running if recovering => {}
                 ProcessStatus::Running => {
                     // A full queue must not lose the notice. Retry only the
                     // notification, once per pass, for this compositor.
@@ -435,6 +456,9 @@ fn run() -> ! {
                     // app control: an in-flight RPC must return to its owner.
                     native::retire_service_group_presentation(boot.launch, boot.process)
                         .unwrap_or_else(|_| fail(17));
+                    // A new group that ends before it is ready is one more failure of the
+                    // display. The kernel counts them.
+                    again = recovering;
                     recovering = true;
                     recovery = Some(
                         Recovery::begin_with_apps(boot.group(), boot.app_count)
@@ -501,8 +525,11 @@ fn run() -> ! {
                 .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
-            // The new group gets its own time to report ready.
+            opened = false;
             start = tick();
+            if !again {
+                waiting = start;
+            }
             // Reconcile all ends, including exits after the kernel snapshot.
             reported = 0;
             mask = u16::from(boot.app_mask());
@@ -514,18 +541,20 @@ fn run() -> ! {
             } else if state.complete(settled(&[Bond::Paused, Bond::Asked], start)) {
                 recovering = false;
                 recovery = None;
-                support::put(432, u64::from(bonds.mask(&[Bond::Bound])));
-                support::put(480, restarts);
             }
         }
-        // A display group that ends before it took over would hold the screen
-        // until the deadline.
+        if restarts != 0 && !recovering {
+            // An app that answers later than the limit counts from then on.
+            support::put(432, u64::from(bonds.mask(&[Bond::Bound])));
+            support::put(480, restarts);
+        }
         if recovery.as_ref().map_or(!running, Recovery::awaiting_ready) {
-            if !matches!(native::status(boot.process), Ok(ProcessStatus::Running)) {
+            // At the first start there is no session to bring back.
+            if !running && !matches!(native::status(boot.process), Ok(ProcessStatus::Running)) {
                 fail(22);
             }
             // A group that does not report ready is a failure of the step itself.
-            if tick().saturating_sub(start) > READY_TICKS {
+            if tick().saturating_sub(waiting) > READY_TICKS {
                 fail(15);
             }
         }

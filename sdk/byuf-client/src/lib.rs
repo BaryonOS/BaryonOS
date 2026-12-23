@@ -59,6 +59,11 @@ pub struct Client<T> {
 }
 
 impl<T: Transport> Client<T> {
+    /// Whether the service ended or was never there.
+    pub fn is_gone(&self) -> bool {
+        self.gone
+    }
+
     /// `service` is the process that init names. `budget` bounds the polls for
     /// one request; it must cover the save of the largest project.
     pub fn new(

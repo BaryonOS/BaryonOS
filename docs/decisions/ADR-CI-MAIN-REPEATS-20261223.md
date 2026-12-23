@@ -29,7 +29,7 @@ night finds those too, and at a quieter moment.
 2. **Any doubt runs everything.** That covers a commit that did not pass the queue, a workflow the
    queue's selection left out, an incomplete listing, an API error and a restarted run.
 3. **Always started by a landing.** The required checks, which also fill the caches; the extended
-   security scan; reproducibility and the Windows package, which the queue does not run; and the
+   security scan; the Windows package, which the queue does not run; and the
    three workflows with a `select` job (`app-management-quality`, `component-leaves`,
    `net-tls-quality`), which can test less in the queue. `ci.yml` keeps one waiting run on `main`,
    so a newer landing can still replace it before it starts: 40 of its last 100 runs ended so.

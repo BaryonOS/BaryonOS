@@ -33,7 +33,8 @@ CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace":
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
       "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126,
       "NV_Extend": 0x136, "DictionaryAttackParameters": 0x13A, "CreatePrimary": 0x131,
-      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182}
+      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182,
+      "Shutdown": 0x145}
 # TPM_PT_PERMANENT and TPM_PT_LOCKOUT_COUNTER, as the loader reads them.
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
@@ -88,10 +89,14 @@ def password(secret=b""):
     return struct.pack(">I", len(area)) + area
 
 
+# One reply of the emulator, normally far below a second. A stalled hosted runner once passed the earlier 5 or 10 s.
+REPLY_SECONDS = 30
+
+
 class Tpm:
     def __init__(self, path):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(10)
+        self.sock.settimeout(REPLY_SECONDS)
         try:
             self.sock.connect(str(path))
         except OSError:
@@ -112,7 +117,10 @@ class Tpm:
         body = handles + (auth or b"") + params
         for _ in range(RETRIES):
             self.sock.sendall(struct.pack(">HII", 0x8002 if auth else 0x8001, 10 + len(body), CC[cc]) + body)
-            head = self.read(10)
+            try:
+                head = self.read(10)
+            except TimeoutError:
+                raise TimeoutError(f"swtpm gave no reply to {cc} in {REPLY_SECONDS} s") from None
             size, rc = struct.unpack(">I", head[2:6])[0], struct.unpack(">I", head[6:10])[0]
             if not 10 <= size <= 4096:
                 raise RuntimeError("Invalid swtpm response size")
@@ -385,10 +393,13 @@ START_SECONDS = 5
 def shutdown(control: Path):
     """Stop a swtpm through its control channel; CMD_SHUTDOWN stores the NV state."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stop:
-        stop.settimeout(5)
-        stop.connect(str(control))
-        stop.sendall(struct.pack(">I", 3))
-        stop.recv(4)
+        stop.settimeout(REPLY_SECONDS)
+        try:
+            stop.connect(str(control))
+            stop.sendall(struct.pack(">I", 3))
+            stop.recv(4)
+        except TimeoutError:
+            raise TimeoutError(f"swtpm did not accept its shutdown in {REPLY_SECONDS} s") from None
 
 
 @contextmanager
@@ -427,6 +438,8 @@ def server(binary, env, directory: Path):
             except OSError:
                 pass  # the caller's error is the one to report; the emulator is stopped below
             raise
+        # The stop of this tool is no power cut of the guest. Only a newer swtpm sends it itself.
+        tpm.ok("Shutdown", params=bytes(2))
         tpm.sock.close()
         shutdown(control)
         stopped = True
@@ -434,7 +447,7 @@ def server(binary, env, directory: Path):
         if stopped:
             try:
                 # Measured on hosted runners: an accepted shutdown ends the emulator within 0.1 s.
-                status = process.wait(timeout=30)
+                status = process.wait(timeout=REPLY_SECONDS)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)

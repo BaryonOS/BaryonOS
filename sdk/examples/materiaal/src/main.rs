@@ -213,6 +213,9 @@ fn save_from_elsewhere(config: &Bootstrap, object: u64) {
     let _ = other.save().unwrap_or_else(|_| fail(34));
 }
 
+/// The conflict fixture never runs in a window session; without the probe it fits its code limit.
+const WINDOW_PROBE: bool = cfg!(not(feature = "test-save-conflict"));
+
 #[inline(never)]
 fn open_controller(config: &Bootstrap, viewport: Viewport) -> Controller<'static, NativeTransport> {
     let volume = open_volume(config, 9);
@@ -244,7 +247,7 @@ fn open_controller(config: &Bootstrap, viewport: Viewport) -> Controller<'static
 #[inline(never)]
 fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     let (mut surface, geometry) = open_surface(config, abi, 5);
-    if support::word(664) == 1 {
+    if WINDOW_PROBE && support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
             config.input_send,
@@ -397,7 +400,7 @@ pub extern "C" fn materiaal_main() -> ! {
                     fail(18);
                 }
                 let (mut surface, geometry) = open_surface(&next, abi, 19);
-                if support::word(664) == 1 {
+                if WINDOW_PROBE && support::word(664) == 1 {
                     let stale = window_probe::stale(&[
                         config.input_send.handle(),
                         config.input_receive.handle(),

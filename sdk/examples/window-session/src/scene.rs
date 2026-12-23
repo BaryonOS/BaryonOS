@@ -51,28 +51,32 @@ pub struct Window {
     pub offset: usize,
 }
 fn app_name(index: usize) -> &'static str {
-    window_slot(index).map_or("", |slot| slot.label)
+    window_slot(index).map_or("", |slot| slot.label())
 }
-const WORK_NAMES: [&str; WINDOWS] = [
-    UI.files,
-    UI.calculator,
-    UI.photos,
-    UI.sheets,
-    UI.diagnostics,
-    UI.downloads,
-    "",
-    "",
-];
-const WORK_TYPES: [&str; WINDOWS] = [
-    UI.documents,
-    UI.tools,
-    UI.photos,
-    UI.sheets,
-    UI.system,
-    UI.files,
-    "",
-    "",
-];
+fn work_names() -> [&'static str; WINDOWS] {
+    [
+        UI.files,
+        UI.calculator,
+        UI.photos,
+        UI.sheets,
+        UI.diagnostics,
+        UI.downloads,
+        "",
+        "",
+    ]
+}
+fn work_types() -> [&'static str; WINDOWS] {
+    [
+        UI.documents,
+        UI.tools,
+        UI.photos,
+        UI.sheets,
+        UI.system,
+        UI.files,
+        "",
+        "",
+    ]
+}
 const WORK_ALIASES: [&[&str]; WINDOWS] = [
     &[
         "bestanden",
@@ -105,8 +109,6 @@ const WORK_ALIASES: [&[&str]; WINDOWS] = [
     &[],
     &[],
 ];
-const MOVE_HINT: &str = UI.move_hint;
-const MOVE_HINT_SHORT: &str = UI.move_hint_short;
 /// Veld text on the trusted header (Orbitaal panel); contrast is covered by tests.
 pub const HEADER_TEXT: u32 = theme::ORBITAAL_DARK.muted;
 /// Keys that always reach the trusted shell or the outer native routes.
@@ -170,7 +172,7 @@ impl ProgramPalette {
     fn matches(&self, index: usize) -> bool {
         let query = &self.query[..self.length];
         query.is_empty()
-            || [app_name(index), WORK_NAMES[index], WORK_TYPES[index]]
+            || [app_name(index), work_names()[index], work_types()[index]]
                 .iter()
                 .chain(WORK_ALIASES[index].iter())
                 .any(|label| {
@@ -1767,7 +1769,7 @@ impl Scene {
         let previous = (!changed).then_some(damage.legacy_theme);
         let theme = self.theme_change(previous, damage)?;
         damage.legacy_theme = theme;
-        changed.then_some(theme == settings::Theme::Contrast)
+        changed.then_some(theme.0 == settings::Theme::Contrast)
     }
 
     /// The system appearance to deliver to every app: the confirmed shown value
@@ -1777,16 +1779,16 @@ impl Scene {
     /// the surround changes colour too.
     pub fn theme_change(
         &self,
-        delivered: Option<settings::Theme>,
+        delivered: Option<(settings::Theme, &'static str)>,
         damage: &mut Damage,
-    ) -> Option<settings::Theme> {
+    ) -> Option<(settings::Theme, &'static str)> {
         self.shell.confirmed_high_contrast()?;
-        let theme = self.shell.settings().theme();
-        if delivered == Some(theme) {
+        let shown = (self.shell.settings().theme(), UI.language_tag);
+        if delivered == Some(shown) {
             return None;
         }
         damage.mark(Rect::new(0, 0, self.width, self.height));
-        Some(theme)
+        Some(shown)
     }
     pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {
         if let Some(key) = self
@@ -1848,6 +1850,15 @@ impl Scene {
             self.shell.open(crate::shell::Page::Search);
         }
         true
+    }
+    /// As `Shell::release`, with the same way to Search as `finish_unlock`.
+    pub fn release(&mut self) -> bool {
+        let released = self.shell.release();
+        let desktop = self.shell.page() == crate::shell::Page::Desktop;
+        if released && desktop && self.shell.closed[self.focused] {
+            self.shell.open(crate::shell::Page::Search);
+        }
+        released
     }
 
     pub fn is_retired(&self, index: usize) -> bool {
@@ -2146,7 +2157,8 @@ impl Scene {
     }
 
     /// Call this in every turn before the input. Whatever covered the desktop, or locked
-    /// it from another page, since the last call: no app keeps input or copied text.
+    /// it from another page, since the last call: no app keeps input, and a lock clears
+    /// copied text.
     pub fn revoke_new_cover(
         &mut self,
         damage: &mut Damage,
@@ -2154,7 +2166,7 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
-        let now = (self.shell.blocks_apps(), self.shell.entry_page());
+        let now = (self.shell.blocks_apps(), self.shell.signs_in());
         let before = core::mem::replace(&mut self.cover, now);
         if now.0 && !before.0 || now.1 && !before.1 {
             self.revoke_cover_input(damage, owners, queues, clipboard)?;
@@ -2182,7 +2194,13 @@ impl Scene {
                 .cancel(nieuw_os_input_core::CancelReason::FocusLost)
                 .map_err(|_| Invalid)?;
         }
-        clipboard.clear(queues).map_err(|_| Invalid)
+        // Copied text is for the next app, also when Search or the menu starts it.
+        if self.shell.signs_in() {
+            clipboard.clear(queues)
+        } else {
+            clipboard.revoke(queues)
+        }
+        .map_err(|_| Invalid)
     }
 
     /// Init can report a failed stop after the user has locked the desktop.
@@ -2842,7 +2860,7 @@ impl Scene {
             c.text(
                 frame.x + ((chrome::INSET + 18 + 10) * s) as i32,
                 frame.y + ((TITLE_HEIGHT * s - font.height()) / 2) as i32,
-                WORK_NAMES[index],
+                work_names()[index],
                 font,
                 ink,
             );
@@ -2945,10 +2963,10 @@ impl Scene {
             let font = Font::new(Size::Small, Weight::Regular, s == 2);
             let bounds = self.clipboard_notice_bounds();
             let label = if self.keyboard_move_is_active() {
-                if font.measure(MOVE_HINT).saturating_add(8 * s) <= bounds.width {
-                    MOVE_HINT
+                if font.measure(UI.move_hint).saturating_add(8 * s) <= bounds.width {
+                    UI.move_hint
                 } else {
-                    MOVE_HINT_SHORT
+                    UI.move_hint_short
                 }
             } else if self.notification_is_present() {
                 self.clipboard_notice.label()
@@ -3327,7 +3345,7 @@ impl Scene {
                 p.text,
             );
         }
-        for (index, name) in WORK_NAMES.iter().take(self.active_count).enumerate() {
+        for (index, name) in work_names().iter().take(self.active_count).enumerate() {
             let Some(row) = self.palette_row(index) else {
                 continue;
             };
@@ -3362,7 +3380,7 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
-    legacy_theme: settings::Theme,
+    legacy_theme: (settings::Theme, &'static str),
     width: u32,
     height: u32,
     cursor: usize,
@@ -3381,7 +3399,7 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
-            legacy_theme: settings::Theme::Dark,
+            legacy_theme: (settings::Theme::Dark, ""),
             width,
             height,
             cursor: 0,

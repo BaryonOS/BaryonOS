@@ -43,10 +43,19 @@ pub struct Fake {
 }
 
 pub fn client<T: Transport>(transport: T) -> Client<T> {
+    client_of(transport, SERVICE)
+}
+
+/// As Files makes it while there is no service.
+pub fn nobody<T: Transport>(transport: T) -> Client<T> {
+    client_of(transport, 0)
+}
+
+fn client_of<T: Transport>(transport: T, service: u64) -> Client<T> {
     let handle = |raw| Handle::from_raw(raw).unwrap();
     Client::new(
         transport,
-        SERVICE,
+        service,
         SendEndpoint::from_handle(handle(SEND_HANDLE)),
         ReceiveEndpoint::from_handle(handle(RECEIVE_HANDLE)),
         20,
