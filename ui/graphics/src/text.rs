@@ -576,7 +576,7 @@ mod tests {
             let factor = font.factor();
             for ch in "Ag:.".chars() {
                 let glyph =
-                    atlas::GLYPHS[usize::from(atlas::FONTS[font.index()].first) + index(ch)];
+                    atlas::GLYPHS[usize::from(atlas::FONTS[font.built_in()].first) + index(ch)];
                 let expected = coverage(glyph);
                 let (w, h) = (240, 240);
                 let mut pixels = std::vec![0; (w * h) as usize];
@@ -604,7 +604,7 @@ mod tests {
     #[test]
     fn a_clock_row_weighs_three_glyph_rows() {
         let glyph =
-            atlas::GLYPHS[usize::from(atlas::FONTS[Font::clock(64).index()].first) + index('4')];
+            atlas::GLYPHS[usize::from(atlas::FONTS[Font::clock(64).built_in()].first) + index('4')];
         let (width, expected) = (usize::from(glyph.width), coverage(glyph));
         let at = |row: isize, column: isize| {
             let inside = (0..isize::from(glyph.height)).contains(&row)
@@ -617,7 +617,7 @@ mod tests {
         };
         let mut out = [0; 98];
         for row in 0..usize::from(glyph.height) + 2 {
-            clock_row(glyph, row, &mut out);
+            clock_row(&atlas::DATA[glyph.offset as usize..], glyph, row, &mut out);
             for (column, &value) in out.iter().enumerate().take(width + 2) {
                 // Source row and column 0 are the transparent sample in front of the glyph.
                 let (r, c) = (row as isize - 1, column as isize - 1);
