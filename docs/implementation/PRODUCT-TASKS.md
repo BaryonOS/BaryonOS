@@ -616,6 +616,49 @@ component needs a provenance and licence check. Code under a strong copyleft
 licence must not be linked into proprietary components; use as a separate
 component needs its own licence review.
 
+<a id="received-files-and-withdrawn-apps"></a>
+### Received files and withdrawn apps
+
+These cases cover harmful files. Isolation is the protection. A list recognises
+only what is already known. Base for 409 and 410 is the coordinator's reading of
+the wish of the project owner for a complete and secure PC, not a separate owner
+decision. Installation and sign-in come first. The first installable image does
+not wait for any of these cases. The table of additions above does not include
+cases 409 to 413.
+
+| Case | Work | Integration | Profile | Required outcome and check |
+|---|---|---|---|---|
+| 409 | Add | FR-A04 | Base | **Open apart.** Open one received image or PDF in a new reader process that can read only that file and returns only pictures or text. From a manipulated file, try the network, another file, the clipboard, keys and storage. Exceed the memory and time limits. The reader ends, nothing else changes and no process remains. |
+| 410 | Add | FR-A11 | Base | **Withdrawn apps.** Receive a signed list of withdrawn apps and publishers. Refuse installation and start, state the reason and keep the documents of the user. Reject a wrong signature, an older list and an entry for a component of the signed system. Withdraw an app while it runs with unsaved work. |
+| 411 | Add | FR-B03 | Option | **Recognition list updates.** Fetch the same signed list as every other device, without an identifier or a question about a file. Compare the requests of two devices with different files. Reject a wrong signature, an older version and an oversized list. Show the age of an expired list. |
+| 412 | Add | FR-A05 | Option | **Compare on arrival.** Compare a received file with the list on the device. Test a listed file, the same file with one byte changed, an encrypted archive and an unlisted file. Never call a file safe, never delete it and send nothing. |
+| 413 | Add | FR-A05 | Later | **Pattern rules.** Run reviewed rules in a process without network access or other files. Measure misses and false alarms on a fixed test set before use. Reject a rule without a recorded licence. A rule that is too slow or fails ends only its own process. |
+
+| Case | Needs first | Remains open before implementation |
+|---|---|---|
+| 409 | Installation, sign-in, process isolation (FR-K02) and a bounded reader for each file type (FR-A03, FR-A04) | Memory and time limits per file type, and how Files starts and ends the reader |
+| 410 | Installation, sign-in, FR-A11 and signature checks (B03) | Who signs the list, and what happens to an app that is running |
+| 411 | FR-N04 and signature checks (B03) | Signing authority and rhythm, which is a new trust boundary for the project owner to decide; and the source of the entries with its licence |
+| 412 | 411 and a download route that saves to Files (FR-A05) | Behaviour for child profiles and for archives that a reader unpacks |
+| 413 | 412 and a separate trial with harmless test files | Rule engine, its memory use and the licence of each rule |
+
+Security limits:
+
+- **409.** Start one reader per file and discard it afterwards. A fault in the
+  kernel can still break the isolation. A file that the user opens with full
+  rights leaves this protection. Show that difference before the choice.
+- **410 and 411.** Sign each list with its own key, separate from system
+  updates. A list can only warn or refuse. It never runs code, deletes a file,
+  grants a right or blocks a component of the signed system. The server still
+  sees a network address and a time. A request for changes since an earlier list
+  also shows the age of that list. State this in the explanation.
+- **412.** Separate the process that fetches a list from the process that sees
+  files. The comparing process has no network access and cannot change a file.
+  Without a match, show only the date of the list in the details. A match warns
+  and leaves the file in place, so a false alarm costs no data.
+- **Test files.** Use harmless files whose fingerprints are in a test list.
+  Never store harmful files in this repository.
+
 ### Phone and tablet
 
 | Case | Work | Integration | Profile | Required outcome and check |
