@@ -540,7 +540,7 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
             )))
         );
         match UI.language_tag {
-            "nl" => assert_eq!(status.label, "Opslag onzeker. Je tekst blijft open."),
+            "nl" => assert_eq!(status.label, "Opslaan onzeker. Je tekst blijft open."),
             "en" => assert_eq!(status.label, "Save uncertain. Text stays open."),
             tag => panic!("Missing uncertain status for {tag}"),
         }
@@ -551,7 +551,7 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
         );
         assert_eq!(
             DUTCH.fs_storage_uncertain,
-            "Opslag onzeker. Je tekst blijft open."
+            "Opslaan onzeker. Je tekst blijft open."
         );
         assert!(nodes[..count]
             .iter()
@@ -946,7 +946,7 @@ fn readonly_and_unsupported_utf8_do_not_corrupt_bytes_impl() {
             assert!(!ui.view().can_save);
             assert!(ui.view().can_inspect);
             ui.begin_history().unwrap();
-            assert_eq!(ui.view().workspace.preview(), Some("Earlier"));
+            assert_eq!(ui.view().proposed, Some("Earlier"));
             assert!(ui.restore_selected_history().is_err());
             assert_eq!(ui.document().draft().unwrap().contents, &[0xff, b'a']);
         } else {
@@ -2057,14 +2057,14 @@ fn files_versions_rejects_stale_then_opens_the_selected_revision_impl() {
         .unwrap();
     assert_eq!(ui.view().screen, Screen::History);
     assert_eq!(ui.view().focus, Focus::HistoryVersion(1));
-    assert_eq!(ui.view().workspace.preview(), Some("Earlier"));
+    assert_eq!(ui.view().proposed, Some("Earlier"));
     assert_eq!(ui.view().contents, Some("Current"));
     assert!(ui.restore_selected_history().is_err());
     assert!(host
         .borrow()
         .requests
         .iter()
-        .all(|r| matches!(r.operation, wire::STAT | wire::READ)));
+        .all(|r| matches!(r.operation, wire::STAT | wire::READ | wire::VERSION_STAT)));
     ui.deliver(envelope(12, 1, key(PhysicalKey::Escape)))
         .unwrap();
     assert_eq!(ui.view().screen, Screen::Editor);
@@ -2092,7 +2092,7 @@ fn files_versions_rejects_stale_then_opens_the_selected_revision_impl() {
     }
     assert_eq!(ui.view().screen, Screen::History);
     assert_eq!(ui.view().contents, Some("Other"));
-    assert_eq!(ui.view().workspace.preview(), None);
+    assert_eq!(ui.view().proposed, None);
     assert_eq!(ui.view().status, Status::PreviewUnavailable);
     assert_eq!(ui.view().focus, Focus::FormCancel);
 }
@@ -2188,13 +2188,13 @@ fn files_versions_paints_and_hits_the_advertised_button_impl() {
             }
         }
         assert_eq!(ui.view().screen, Screen::History);
-        assert_eq!(ui.view().workspace.preview(), Some("First"));
+        assert_eq!(ui.view().proposed, Some("First"));
         assert_eq!(ui.view().contents, Some("Updated"));
         assert!(host
             .borrow()
             .requests
             .iter()
-            .all(|r| matches!(r.operation, wire::STAT | wire::READ)));
+            .all(|r| matches!(r.operation, wire::STAT | wire::READ | wire::VERSION_STAT)));
     }
 }
 scenario!(

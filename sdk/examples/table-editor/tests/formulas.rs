@@ -184,7 +184,7 @@ fn cut(text: &str) -> (String, Side, bool) {
     (drawn(text) + "…", Side::Left, false)
 }
 fn error() -> (String, Side, bool) {
-    (drawn(UI.sheets_error()), Side::Left, true)
+    (drawn(UI.sheets_error), Side::Left, true)
 }
 
 #[test]
@@ -320,7 +320,7 @@ fn an_error_shows_a_word_and_the_line_says_why_and_where() {
 #[test]
 fn every_word_and_reason_fits() {
     for labels in [&ENGLISH, &DUTCH] {
-        let word = labels.sheets_error();
+        let word = labels.sheets_error;
         assert!(word.is_ascii() && word.len() <= CELL, "{word}");
         for refusal in [
             Refusal::NotANumber,
@@ -335,7 +335,7 @@ fn every_word_and_reason_fits() {
             Refusal::Table(Error::CellOutOfBounds),
         ] {
             let reason = render::reason(refusal, labels);
-            let text = format!("{}: {reason}", labels.sheets_refused());
+            let text = format!("{}: {reason}", labels.sheets_refused);
             assert!(text.is_ascii() && text.len() <= LINE, "{text}");
         }
     }
@@ -660,7 +660,7 @@ fn refused(editor: &mut Editor, at: (usize, usize), action: Do, why: Refusal) {
     assert_eq!((editor.cursor(), editor.edits()), (at, edits));
     assert!(editor.table().export_kept().unwrap() == before);
     let reason = render::reason(why, &UI);
-    assert_eq!(line(editor), format!("{}: {reason}", UI.sheets_refused()));
+    assert_eq!(line(editor), format!("{}: {reason}", UI.sheets_refused));
 }
 
 #[test]
@@ -952,5 +952,5 @@ fn moving_the_cursor_does_not_calculate_again() {
     // The limit does stop a calculation.
     keys(&mut editor, &[Digit7, Enter]);
     limited(&editor);
-    assert!(line(&editor).contains(UI.sheets_out_of_memory()));
+    assert!(line(&editor).contains(UI.sheets_out_of_memory));
 }

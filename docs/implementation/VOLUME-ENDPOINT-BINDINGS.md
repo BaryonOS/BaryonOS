@@ -342,10 +342,12 @@ that another client has, stops the service before it mounts.
 
 The service takes one message of each ingress per turn. An app that keeps its
 queue full therefore delays the other clients by one request per turn, and
-never keeps the requests of Files or init out of their own queues. The apps do
-share one queue, so one app can keep the requests of the other out. The service
-tries once to deliver a reply to an app, so an app that does not read its
-replies cannot hold up Files.
+never keeps the requests of Files or init out of their own queues. The apps
+share one queue, in which the kernel keeps a place for each of them
+([ADR-QUEUE-SHARE-20261223](../decisions/ADR-QUEUE-SHARE-20261223.md)), so one
+app can delay the requests of the other but not keep them out. The service tries
+once to deliver a reply to an app, so an app that does not read its replies
+cannot hold up Files.
 
 `kernel/src/m2/m3/window_documents.rs` fills these words in every image with
 document apps (`native-window-session-apps` and the profiles on top of it):
@@ -360,14 +362,23 @@ document apps (`native-window-session-apps` and the profiles on top of it):
 | Document app | 720, 728, 736, 744, 752 | request, answer, number of the service, epoch, its number as a document app |
 | Files | 720 | one bit for each document app of this image |
 
-Every ingress of the service refuses a message that carries a capability, in the
-kernel. An answer reaches an app on an endpoint of its own, to which only the
-service can send. With these four ingresses the service owns as many endpoints
-as one process may, so an image cannot hold document apps and the key state of
-protected projects; the build refuses it.
+An answer reaches an app on an endpoint of its own, to which only the service
+can send. An app cannot pass its link on: the kernel refuses to transfer these
+handles. A message that carries another capability does reach the service, which
+closes what it received and answers `Invalid`. An ingress at which the kernel
+itself refuses such a message exists, but the project owner has allowed it for
+the four private audio endpoints only (H03-T3b, 27 November 2026,
+docs/DECISIONS.md); using it here needs a new decision.
 
-Init ends the right of an app when it sees that the app has ended, and closes
-the volume before the power goes off. Both wait at most two seconds for an
+With these four ingresses the service owns as many endpoints as one process may,
+so an image cannot hold document apps and the key state of protected projects;
+the build refuses it.
+
+Init ends the right of an app when it sees that the app has ended, also of an
+app that never reported ready or does not answer, and closes the volume before
+the power goes off. While the display group is replaced init asks the service
+nothing, because that step waits for no other service
+(`SERVICE-STATE-CONTRACT.md`); the right ends directly after it. Both wait at most two seconds for an
 answer, and a failure stops nothing: the number of the ended app is never used
 again, and a confirmed save is on the disk already. The epoch is the same number
 at every start of the machine, which is enough while the service starts once
@@ -415,8 +426,9 @@ mistaken for a new one.
 - A create-only `Busy` reveals that a session is staged on the domain (I6).
 - A document app learns from `Quota` how full domain 0 is, and from `Busy` that
   another client is saving (4.4).
-- Two document apps share one queue and the one staged upload of domain 0. One
-  of them can keep the other from saving until Files saves or its right ends.
+- Two document apps share the one staged upload of domain 0. One of them can
+  keep the other from saving until Files saves or its right ends. By sending
+  without pause it can only slow the other down (5.2).
 
 ## 7. Negative tests (host, R4)
 
@@ -478,8 +490,8 @@ service, and the end of a right whose answer was lost
 of Files and of two document apps, on the links of 5.2. An app opens and saves
 the document it got and is refused everything else, also after the right ended
 and after Files opened another document in it. While it fills its queue without
-a pause, Files saves, init ends the right of the other app, which ended during a
-save, and init closes the volume, each within a bound. The runner then compares
+a pause, Files saves, init ends the right of the other app, which never reported
+ready and ended during a save, and init closes the volume, each within a bound. The runner then compares
 the disk with the saved versions. A restart of an app or of the volume service
 is not tested, because no image can do either yet (5.3).
 

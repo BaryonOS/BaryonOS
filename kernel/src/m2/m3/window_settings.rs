@@ -64,7 +64,7 @@ pub(super) fn least_privilege(e: &Engine, pid: u64, handles: &[u64]) {
 pub(super) fn manifest(s: &State) {
     let [volume, settings] = [VOLUME, SLOT].map(|slot| s.processes[slot].pid);
     let e = m4::engine();
-    let (ingress, request) = plain_channel(e, volume, settings);
+    let (ingress, request) = channel(e, volume, settings);
     let (receive, reply) = channel(e, settings, volume);
     // Volume words 144/152/184: the third ingress, its reply and its only client.
     for (at, value) in [(144, ingress), (152, reply), (184, settings)] {
@@ -98,8 +98,9 @@ pub(super) fn report(s: &State, incident: &Incident) {
 }
 
 /// A fresh compositor gets a fresh link; the service re-reads words 72, 80
-/// and 184 when word 192 (the group generation) changes.
-pub(super) fn link(s: &State, comp: u64, generation: u64) {
+/// and 184 when word 192 (the group generation) changes. `answers` is the
+/// compositor's endpoint for service messages.
+pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
     // Ended: the fresh compositor page keeps 672..696 zero (local-only).
     if !alive(s) {
         return;
@@ -107,7 +108,8 @@ pub(super) fn link(s: &State, comp: u64, generation: u64) {
     let settings = s.processes[SLOT].pid;
     let e = m4::engine();
     let (from, request) = channel(e, settings, comp);
-    let (answer, to) = channel(e, comp, settings);
+    let answer = e.derive(comp, answers, RECV).unwrap();
+    let to = e.bootstrap_delegate(comp, answers, settings, SEND).unwrap();
     for (at, value) in [
         (672, request),
         (680, answer),

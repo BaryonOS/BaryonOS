@@ -19,8 +19,8 @@ pub const WINDOW_BYTES: u32 = 8192;
 pub const WINDOW_CALLS: u32 = 64;
 pub const RESEED_BYTES: u32 = 4096;
 pub const RESEED_CALLS: u32 = 64;
-const SALT: &[u8] = b"nieuw-os random entropy v1";
-const LABEL: &[u8] = b"nieuw-os random domain v1";
+const SALT: &[u8] = b"baryon-os random entropy v1";
+const LABEL: &[u8] = b"baryon-os random domain v1";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counters {

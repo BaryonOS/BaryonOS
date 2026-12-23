@@ -1963,6 +1963,9 @@ impl State {
                         self.fault = true;
                         self.processes[slot].status = Status::Dying;
                         self.cleanup(slot);
+                        if let Some(next) = self.progress_observers() {
+                            return next;
+                        }
                         continue 'selection;
                     }
                     #[cfg(feature = "native-smp-m3")]
@@ -2677,6 +2680,8 @@ fn event(source: *const u64) -> *const u64 {
             smp::eoi();
         }
     } else if vector == 128 {
+        #[cfg(feature = "native-window-session-net")]
+        window_session::silence::called(current, state.processes[current].cpu_ticks);
         state.had_syscall_df_entry |= context[19] & (1 << 10) != 0;
         let number = context[14];
         let args = [

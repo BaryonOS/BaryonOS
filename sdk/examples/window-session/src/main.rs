@@ -3,7 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 #[path = "../../system/src/support.rs"]
 mod support;
-use core::cell::UnsafeCell;
+use core::{cell::UnsafeCell, mem::MaybeUninit};
 use nieuw_os_display_client::{wire::Rectangle as NativeRect, DisplayClient, NativeTransport};
 use nieuw_os_graphics::{cursor, Rect};
 use nieuw_os_input_client::{
@@ -41,6 +41,36 @@ struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // entry. There is no shared mapping or callback that can reenter this code.
 unsafe impl Sync for Backing {}
 static BACKING: Backing = Backing(UnsafeCell::new([0; MAX_PIXELS]));
+/// State that lives as long as the process. It is not on the stack: with it
+/// there, drawing Settings during a search went past the 64 KiB of the stack.
+struct Kept<T, const N: usize>(UnsafeCell<MaybeUninit<[T; N]>>);
+// SAFETY: As for `Backing`: one thread, and `run` fills each one once.
+unsafe impl<T, const N: usize> Sync for Kept<T, N> {}
+impl<T, const N: usize> Kept<T, N> {
+    const fn new() -> Self {
+        Self(UnsafeCell::new(MaybeUninit::uninit()))
+    }
+    /// Not inlined and one by one, so that these values are not in the frame of
+    /// `run`, and never all of them in one frame.
+    ///
+    /// # Safety
+    /// Call this once for each static.
+    #[inline(never)]
+    #[allow(clippy::mut_from_ref)] // The caller promises the only call.
+    unsafe fn fill(&'static self, mut make: impl FnMut(usize) -> T) -> &'static mut [T; N] {
+        // SAFETY: The caller promises that no other reference exists. Every
+        // element is in bounds and written before the array counts as filled.
+        unsafe {
+            let slots = &mut *self.0.get();
+            for i in 0..N {
+                slots.as_mut_ptr().cast::<T>().add(i).write(make(i));
+            }
+            slots.assume_init_mut()
+        }
+    }
+}
+static SCENE: Kept<Scene, 1> = Kept::new();
+static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
@@ -358,13 +388,18 @@ fn run() -> ! {
     let mut display = DisplayClient::new(NativeTransport, boot.display);
     let geometry = display.geometry().unwrap_or_else(|_| fail(8));
     let epochs = boot.apps.map(|a| a.surface_epoch);
-    let mut scene = Scene::with_apps(
-        geometry.width,
-        geometry.height,
-        boot.scale,
-        &epochs[..boot.app_count],
-    )
-    .unwrap_or_else(|_| fail(9));
+    // SAFETY: The only call for this static.
+    let [scene] = unsafe {
+        SCENE.fill(|_| {
+            Scene::with_apps(
+                geometry.width,
+                geometry.height,
+                boot.scale,
+                &epochs[..boot.app_count],
+            )
+            .unwrap_or_else(|_| fail(9))
+        })
+    };
     // SAFETY: Sole access for this process lifetime; no other reference to the
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
@@ -377,13 +412,21 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
+    if let Some(link) = boot.projects {
+        scene.shell.connect_projects(link.pid);
+    }
+    // Both services write to the same endpoint; the sender tells them apart.
+    let services = (boot.settings.map(|link| link.reply)).or(boot.projects.map(|link| link.reply));
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
-    let mut surface_slots: [Receiver; MAX_APPS] = core::array::from_fn(|i| {
-        let index = if i < boot.app_count { i } else { 0 };
-        Receiver::new(boot.apps[index].pid, scene.windows[index].geometry, 200)
-            .unwrap_or_else(|_| fail(10))
-    });
+    // SAFETY: The only call for this static.
+    let surface_slots = unsafe {
+        SURFACES.fill(|i| {
+            let index = if i < boot.app_count { i } else { 0 };
+            Receiver::new(boot.apps[index].pid, scene.windows[index].geometry, 200)
+                .unwrap_or_else(|_| fail(10))
+        })
+    };
     let surfaces = &mut surface_slots[..boot.app_count];
     let mut queue_slots: [Queue; MAX_APPS] = core::array::from_fn(|i| {
         let app = boot.apps[if i < boot.app_count { i } else { 0 }];
@@ -429,7 +472,7 @@ fn run() -> ! {
     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
     // Complete the initial trusted frame before declaring compositor readiness.
     while let Some(rect) = damage.next_tile() {
-        present(&scene, backing, &mut display, rect).unwrap_or_else(|_| fail(13));
+        present(scene, backing, &mut display, rect).unwrap_or_else(|_| fail(13));
         if (rect.y as u32).is_multiple_of(64) {
             let _ = native::yield_now();
         }
@@ -477,11 +520,25 @@ fn run() -> ! {
             }
         };
     }
+    macro_rules! project_question {
+        ($message:expr) => {
+            scene
+                .project_question(
+                    $message,
+                    &mut damage,
+                    [&mut app_pointer_capture, &mut app_pointer_hover],
+                    queues,
+                    &mut clipboard,
+                )
+                .unwrap_or_else(|_| fail(23))
+        };
+    }
     loop {
         // Share the turn clock for the shell and polling. Input ACK and SUR1
         // expiry need fresh samples as IPC can yield to another process.
         let turn_now = tick();
         lock_if_idle!(turn_now);
+        scene.shell.set_time(turn_now);
         if let Some(status) = network::read(support::word) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
@@ -933,7 +990,7 @@ fn run() -> ! {
                     queues[previous]
                         .cancel(CancelReason::FocusLost)
                         .unwrap_or_else(|_| fail(23));
-                    mark_focus(&scene, &mut damage);
+                    mark_focus(scene, &mut damage);
                 }
                 if queue_generations
                     != core::array::from_fn::<_, MAX_APPS, _>(|i| {
@@ -947,32 +1004,51 @@ fn run() -> ! {
         if scene.shell.repeat_backspace(turn_now) {
             damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
         }
+        let mut changed = false;
         if let Some(link) = boot.settings {
-            let mut changed = scene.shell.settings_tick(turn_now);
+            changed |= scene.shell.settings_tick(turn_now);
             if let Some(frame) = scene.shell.take_settings_request() {
                 let message = Outgoing::new(proto::TAG, &frame).unwrap_or_else(|_| fail(42));
                 if native::send(link.send, &message).is_err() {
                     changed |= scene.shell.settings_send_failed();
                 }
             }
-            for _ in 0..4 {
-                let Ok(reply) = native::receive(link.reply) else {
-                    break;
-                };
-                if reply.cap_count() != 0 {
-                    let _ = native::close_received_caps(&reply);
-                }
-                changed |= scene.shell.settings_reply(
-                    reply.sender(),
-                    reply.cap_count(),
-                    reply.tag(),
-                    reply.payload(),
-                );
+        }
+        for _ in 0..4 {
+            let Some(Ok(reply)) = services.map(native::receive) else {
+                break;
+            };
+            if reply.cap_count() != 0 {
+                let _ = native::close_received_caps(&reply);
             }
-            if changed {
-                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+            let message = (
+                reply.sender(),
+                reply.cap_count(),
+                reply.tag(),
+                reply.payload(),
+            );
+            if boot.projects.is_some_and(|link| link.pid == message.0) {
+                project_question!(Some(message));
+            } else {
+                changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
             }
+        }
+        if changed {
+            damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+        }
+        if boot.settings.is_some() {
             support::put(settings::REPORT, scene.shell.settings_report());
+        }
+        project_question!(None);
+        if let (Some(link), Some(questions)) = (boot.projects, scene.shell.questions()) {
+            // One attempt for each: this never waits for the service.
+            while let Some(message) = questions.outgoing() {
+                match native::send(link.send, &message) {
+                    Ok(()) => questions.sent(),
+                    Err(e) if e.is_again() => break,
+                    Err(_) => questions.lost(),
+                }
+            }
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(theme) = scene.theme_change(appearance, &mut damage) {
@@ -983,10 +1059,13 @@ fn run() -> ! {
             }
             appearance = Some(theme);
         }
-        repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
+        repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
         let now = tick();
+        if !damage.has_pending() {
+            scene.question_painted(now);
+        }
         lock_if_idle!(now);
         for index in 0..scene.active_count() {
             if let Some(to) = boot.apps[index]
@@ -1019,7 +1098,7 @@ fn run() -> ! {
                     index,
                     &mut rejected,
                     [&mut app_pointer_capture, &mut app_pointer_hover],
-                    &mut scene,
+                    scene,
                     &mut damage,
                 );
             }
@@ -1108,7 +1187,7 @@ fn run() -> ! {
                                 index,
                                 &mut rejected,
                                 [&mut app_pointer_capture, &mut app_pointer_hover],
-                                &mut scene,
+                                scene,
                                 &mut damage,
                             );
                         }
@@ -1167,7 +1246,7 @@ fn run() -> ! {
                         index,
                         &mut rejected,
                         [&mut app_pointer_capture, &mut app_pointer_hover],
-                        &mut scene,
+                        scene,
                         &mut damage,
                     );
                 }
@@ -1194,7 +1273,7 @@ fn run() -> ! {
                                     if scene.switcher_is_open() {
                                         damage.mark(scene.switcher_preview(index).map_err(|_| ())?);
                                     }
-                                    present(&scene, backing, &mut display, damaged)
+                                    present(scene, backing, &mut display, damaged)
                                 })
                                 .unwrap_or_else(|_| fail(30))
                             else {
@@ -1265,7 +1344,7 @@ fn run() -> ! {
                     index,
                     &mut rejected,
                     [&mut app_pointer_capture, &mut app_pointer_hover],
-                    &mut scene,
+                    scene,
                     &mut damage,
                 );
             }

@@ -120,7 +120,7 @@ impl Shown {
                 Ok(())
             }
             Ok(Value::Empty) => Ok(()),
-            Err(_) => text.write_str(UI.sheets_error()),
+            Err(_) => text.write_str(UI.sheets_error),
         };
         Self {
             at,
@@ -218,16 +218,16 @@ fn results(editor: &Editor, first: (usize, usize), visible: (usize, usize)) -> O
 /// The words of a refusal on the line above the grid.
 pub fn reason(refusal: Refusal, l: &Labels) -> &'static str {
     match refusal {
-        Refusal::HeaderInUse => l.sheets_header_in_use(),
-        Refusal::NotANumber => l.sheets_not_a_number(),
-        Refusal::NumberTooLarge => l.sheets_number_too_large(),
-        Refusal::Table(Error::RowLimit) => l.sheets_row_limit(),
-        Refusal::Table(Error::ColumnLimit) => l.sheets_column_limit(),
-        Refusal::Table(Error::FieldLimit) => l.sheets_cell_too_long(),
-        Refusal::Table(Error::TextLimit) => l.sheets_text_limit(),
-        Refusal::LastColumn => l.sheets_last_column(),
-        Refusal::Table(Error::OutOfMemory) => l.sheets_out_of_memory(),
-        Refusal::Table(_) => l.sheets_not_allowed(),
+        Refusal::HeaderInUse => l.sheets_header_in_use,
+        Refusal::NotANumber => l.sheets_not_a_number,
+        Refusal::NumberTooLarge => l.sheets_number_too_large,
+        Refusal::Table(Error::RowLimit) => l.sheets_row_limit,
+        Refusal::Table(Error::ColumnLimit) => l.sheets_column_limit,
+        Refusal::Table(Error::FieldLimit) => l.sheets_cell_too_long,
+        Refusal::Table(Error::TextLimit) => l.sheets_text_limit,
+        Refusal::LastColumn => l.sheets_last_column,
+        Refusal::Table(Error::OutOfMemory) => l.sheets_out_of_memory,
+        Refusal::Table(_) => l.sheets_not_allowed,
     }
 }
 
@@ -347,7 +347,7 @@ impl<'a> Frame<'a> {
         let place = column_label(column, &mut label);
         let _ = match (editor.refusal(), editor.draft()) {
             (Some(refusal), _) => {
-                write!(status, "{}: {}", UI.sheets_refused(), reason(refusal, &UI))
+                write!(status, "{}: {}", UI.sheets_refused, reason(refusal, &UI))
             }
             (None, Some(draft)) => {
                 // The editor keeps the caret on a character boundary, so split_at
@@ -358,7 +358,7 @@ impl<'a> Frame<'a> {
                 caret = before.chars().count();
                 write!(status, "{before}_{after}")
             }
-            (None, None) if editor.is_unrecorded() => status.write_str(UI.sheets_no_undo()),
+            (None, None) if editor.is_unrecorded() => status.write_str(UI.sheets_no_undo),
             (None, None) if table.rows() == 0 => write!(status, "EMPTY TABLE - INSERT ADDS A ROW"),
             (None, None) => {
                 let _ = write!(status, "{place}{}  ", row + 1);
@@ -366,7 +366,7 @@ impl<'a> Frame<'a> {
                 let cell = result(&results, (row, column));
                 let _ = match cell.and_then(|cell| cell.error) {
                     _ if results.is_none() => {
-                        write!(status, "{}  ", UI.sheets_out_of_memory())
+                        write!(status, "{}  ", UI.sheets_out_of_memory)
                     }
                     Some(CalculationError::Cell { address, kind, .. })
                         if (address.row(), address.column()) == (row + 1, column) =>
@@ -378,7 +378,7 @@ impl<'a> Frame<'a> {
                     }
                     Some(error) => write!(status, "{error}  "),
                     None if cell.is_some_and(|cell| cell.too_wide) => {
-                        write!(status, "{}  ", UI.sheets_too_wide())
+                        write!(status, "{}  ", UI.sheets_too_wide)
                     }
                     None => Ok(()),
                 };

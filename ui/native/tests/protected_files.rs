@@ -326,15 +326,52 @@ fn waiting_for_the_service_paints_nothing_and_cannot_be_cancelled() {
 }
 
 #[test]
-fn content_search_says_it_is_not_available() {
-    shown(|ui, _| {
-        ui.set_search_query("secret").unwrap();
+fn search_finds_names_and_text() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.add(25, "Pears.byuf", b"damaged");
+        ui.refresh().unwrap();
+        // The message of an earlier failure does not hide a skipped file.
+        let generation = ui.view().generation;
+        let opened = ui.activate_semantic(SemanticId::Object(25), generation);
+        assert!(opened.is_err());
+        assert_eq!(ui.view().status, DAMAGED);
+        for (query, found, status) in [
+            ("ecre", &["Orchard.byuf"][..], Status::DamagedNotSearched),
+            ("orch", &["Orchard.byuf"], Status::DamagedNotSearched),
+            ("plain", &[], Status::DamagedNotSearched),
+            ("byuf", &["Orchard.byuf", "Pears.byuf"], Status::Ready),
+            ("", &["Orchard.byuf", "Pears.byuf"], Status::Ready),
+        ] {
+            ui.set_search_query(query).unwrap();
+            assert_eq!(
+                (names(ui), ui.view().status),
+                (found.iter().map(|n| n.to_string()).collect(), status),
+                "{query}"
+            );
+        }
+        // Without the service there is no list, and it says so.
+        host.borrow_mut().projects.ended = true;
+        assert!(ui.set_search_query("secret").is_err());
         assert!(names(ui).is_empty());
-        assert_eq!(ui.view().status, Status::ProtectedNamesOnly);
+        let gone = Error::Storage(StorageError::ProjectsUnavailable);
+        assert_eq!(ui.view().status, Status::Failed(gone));
+    });
+}
+
+#[test]
+fn typing_a_search_keeps_the_message_of_an_unknown_result() {
+    shown(|ui, host| {
+        act(ui, SemanticId::Object(24));
+        act(ui, SemanticId::DocumentMenu);
+        host.borrow_mut().projects.refuse = Some(Refusal::Uncertain);
+        let generation = ui.view().generation;
+        let unknown = Error::Storage(StorageError::Uncertain);
+        let deleted = ui.activate_semantic(SemanticId::DeleteDocument, generation);
+        assert_eq!(deleted.err(), Some(unknown));
+        host.borrow_mut().projects.refuse = None;
+        ui.request_back().unwrap();
         ui.set_search_query("orch").unwrap();
-        assert_eq!(names(ui), ["Orchard.byuf"]);
-        ui.set_search_query("").unwrap();
-        assert_eq!(ui.view().status, Status::Ready);
+        assert_eq!(ui.view().status, Status::Failed(unknown));
     });
 }
 
@@ -394,9 +431,9 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
         let from = host.borrow().requests.len();
         ui.begin_history().unwrap();
         assert_eq!(ui.view().screen, Screen::History);
-        assert_eq!(ui.view().workspace.preview(), Some("two secret"));
+        assert_eq!(ui.view().proposed, Some("two secret"));
         ui.select_history(2).unwrap();
-        assert_eq!(ui.view().workspace.preview(), Some("secret"));
+        assert_eq!(ui.view().proposed, Some("secret"));
 
         // Waiting paints nothing and changes nothing.
         act(ui, SemanticId::RestoreHistory);
@@ -406,11 +443,14 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
         assert_eq!(ui.view().generation, generation);
         assert_eq!(text(host, 24), "two three secret");
         // No is no, and so is a question that the system took back.
-        for no in [outcome::REFUSED, outcome::WITHDRAWN] {
+        for (no, says) in [
+            (outcome::REFUSED, StorageError::NotAllowed),
+            (outcome::WITHDRAWN, StorageError::NotAllowed),
+            (outcome::LATER, StorageError::AskLater),
+        ] {
             answer(no);
             assert!(ui.advance_question().is_err());
-            let refused = Error::Storage(StorageError::NotAllowed);
-            assert_eq!(ui.view().status, Status::Failed(refused));
+            assert_eq!(ui.view().status, Status::Failed(Error::Storage(says)));
             assert_eq!(ui.view().screen, Screen::History);
             assert_eq!(text(host, 24), "two three secret");
             ui.restore_selected_history().unwrap();
@@ -446,6 +486,48 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
 }
 
 #[test]
+fn a_yes_for_a_file_that_changed_meanwhile_restores_nothing() {
+    shown(|ui, host| {
+        act(ui, SemanticId::Object(24));
+        ui.insert("two ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        ui.begin_history().unwrap();
+        assert_eq!(ui.view().proposed, Some("secret"));
+        ui.restore_selected_history().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
+        // Another writer saves while the system asks, and then the user agrees.
+        {
+            let mut host = host.borrow_mut();
+            let stored = host.projects.stored.get_mut(&24).unwrap();
+            stored.older.insert(0, (2, b"two secret".to_vec()));
+            stored.text = b"newer".to_vec();
+            stored.revision = 3;
+        }
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "newer");
+        assert_eq!(ui.view().status, Status::ComparedAgain);
+        assert_eq!(ui.view().contents, Some("newer"));
+        assert_eq!(ui.view().proposed, Some("secret"));
+        // That yes counts for nothing now, and no notice makes a new question possible.
+        ui.clipboard_feedback(Status::ClipboardSelection).unwrap();
+        assert!(ui.restore_selected_history().is_err());
+        let asked = host.borrow().projects.question;
+        assert_ne!(asked.map(|q| q.1), Some(outcome::WAITING));
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "newer");
+        // Only a new choice leads to a new question.
+        ui.select_history(2).unwrap();
+        ui.restore_selected_history().unwrap();
+        assert_eq!(text(host, 24), "newer");
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "secret");
+    });
+}
+
+#[test]
 fn a_damaged_older_version_leaves_the_open_file_alone() {
     shown(|ui, host| {
         host.borrow_mut()
@@ -459,7 +541,7 @@ fn a_damaged_older_version_leaves_the_open_file_alone() {
         assert_eq!(ui.view().status, Status::PreviewUnavailable);
         assert!(ui.restore_selected_history().is_err());
         ui.select_history(2).unwrap();
-        assert_eq!(ui.view().workspace.preview(), Some("good"));
+        assert_eq!(ui.view().proposed, Some("good"));
         ui.restore_selected_history().unwrap();
         assert_eq!(ui.view().status, Status::Asking);
         // Leaving the screen gives the question up, and its message goes too.

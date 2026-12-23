@@ -8,7 +8,8 @@ product gets. It makes every check itself and stops at the first that fails. One
   cannot give, renew or end a right, close the volume, or send a capability;
 * its access is gone after Files ends the right, and after Files opens another document in it;
 * while it fills its queue without a pause, Files saves, init ends the right of the second
-  app, which ended in the middle of a save, and init closes the volume, all within a bound;
+  app, which never reported ready to init and ended in the middle of a save, and init closes
+  the volume, all within a bound;
 * the disk holds exactly the saved versions.
 
 Not covered: a restart of an app or of the volume service, which no image can do yet."""
@@ -36,7 +37,7 @@ END = {"FILES": 5, "FIRST": 4, "SECOND": 2, "FILES_FAILED": 0, "FIRST_FAILED": 0
        "RIGHTS_ENDED": 1 << 2, "CLOSE": 1}
 # 100 Hz ticks. Init waits at most 200 for one answer; it asks two questions.
 INIT_BOUND, SAVE_BOUND = 400, 1000
-# The queue of an endpoint holds 16 messages, so it was full all the time.
+# The queue of an endpoint holds 16 messages, so the app found no place again and again.
 FLOOD = 100
 
 

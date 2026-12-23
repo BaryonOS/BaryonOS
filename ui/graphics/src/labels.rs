@@ -8,16 +8,6 @@ macro_rules! catalog {
     }
 }
 
-// Keep the public catalogue constructible with its existing fields.
-impl Labels {
-    pub fn power(&self) -> &'static str {
-        match self.language_tag {
-            "nl" => "Aan/uit",
-            _ => "Power",
-        }
-    }
-}
-
 catalog! {
     calc_empty: "Enter a calculation.", "Voer een berekening in.";
     calc_syntax: "Check the calculation.", "Controleer de berekening.";
@@ -35,7 +25,7 @@ catalog! {
     previous_result: "Previous result", "Vorig resultaat";
     delete: "Del", "Wis";
     copy_hint: "Ctrl+C to copy the result", "Resultaat: Ctrl+C om te kopiëren";
-    select_hint: "Select result · Ctrl+R", "Klik resultaat of Ctrl+R: selecteren";
+    select_hint: "Select result · Ctrl+R", "Resultaat selecteren · Ctrl+R";
     rounded: "Rounded to 9 decimal places.", "Afgerond op 9 decimalen.";
     next: "Down for next or current input", "Omlaag: volgende of huidige invoer";
     previous: "Up for previous calculation", "Omhoog: eerdere berekening";
@@ -46,7 +36,7 @@ catalog! {
     clipboard_empty: "Clipboard is empty.", "Het klembord is leeg.";
     clipboard_selection: "Select text first.", "Selecteer eerst tekst.";
     clipboard_too_long: "Selection too large for the clipboard.", "Selectie te groot voor het klembord.";
-    clipboard_unavailable: "Copy or paste failed. Try again.", "Probeer opnieuw te kopiëren of plakken.";
+    clipboard_unavailable: "Copy or paste failed. Try again.", "Klembordactie mislukt. Probeer opnieuw.";
     language_tag: "en", "nl";
     esc_back: "Back · Esc", "Esc terug";
     search_compact: "Name/content", "Naam/inhoud";
@@ -55,25 +45,22 @@ catalog! {
     fs_unsaved_changes: "Unsaved changes.", "Wijzigingen nog niet opgeslagen.";
     fs_saving: "Saving…", "Opslaan…";
     fs_saved_device: "Saved to this device.", "Op dit apparaat opgeslagen.";
-    fs_renamed_pending_save: "Renamed. Save to keep the change.", "Naam gewijzigd. Bewaar om de wijziging vast te leggen.";
-    fs_restored_revision: "Earlier content saved as a new revision.", "Eerdere inhoud als nieuwe revisie bewaard.";
-    fs_restore_refresh_failed: "Restore saved, but reload failed. Do not edit this old view.", "Herstel bewaard; opnieuw lezen mislukt. Bewerk deze oude weergave niet.";
-    fs_needs_save: "Save your changes first, or keep editing.", "Bewaar eerst je wijzigingen of ga verder met bewerken.";
+    fs_renamed_pending_save: "Renamed. Save to keep the change.", "Naam gewijzigd. Sla op om de wijziging vast te leggen.";
+    fs_restored_revision: "Earlier content saved as a new revision.", "Eerdere inhoud als nieuwe revisie opgeslagen.";
+    fs_restore_refresh_failed: "Restore saved, but reload failed. Do not edit this old view.", "Herstel opgeslagen, maar opnieuw laden mislukt. Bewerk deze oude weergave niet.";
+    fs_needs_save: "Save your changes first, or keep editing.", "Sla eerst je wijzigingen op of ga verder met bewerken.";
     fs_preview_unavailable: "No full text preview. Nothing was restored.", "Geen volledige tekstpreview beschikbaar; er is niets hersteld.";
     fs_search_names_only: "Content search failed. Only names were checked.", "Inhoud kon niet worden doorzocht; alleen namen zijn gecontroleerd.";
     fs_cancelled: "Save cancelled. Your text stays open.", "Opslaan geannuleerd. Je tekst blijft open.";
-    fs_input_lost: "Input lost. Your text stays open.", "Invoer onderbroken. Je tekst blijft open.";
+    fs_input_lost: "Input lost. Your text stays open.", "Invoer verloren. Je tekst blijft open.";
     fs_clipboard_too_long: "This selection does not fit the clipboard yet.", "Deze selectie past nog niet op het klembord.";
     fs_clipboard_unavailable: "Copy or paste interrupted. Try again.", "Kopiëren of plakken onderbroken. Probeer opnieuw.";
-    fs_protected_project: "Files cannot open or restore this project yet.", "Bestanden kan dit project nog niet openen of terugzetten.";
+    fs_protected_project: "Files cannot open or restore this project yet.", "De app Bestanden kan dit project nog niet openen of terugzetten.";
     fs_protected: "Protected files", "Beveiligde bestanden";
     fs_protected_title: "Protected", "Beveiligd";
-    fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
-    fs_answer_question: "Answer the question on the screen.", "Beantwoord de vraag op het scherm.";
-    fs_not_allowed: "Not allowed. Nothing changed.", "Niet toegestaan. Er is niets gewijzigd.";
     fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
-    fs_protected_read_only: "This device cannot save protected files yet. Text stays open.", "Dit apparaat kan nog geen beveiligde bestanden bewaren. Tekst blijft open.";
-    fs_protected_full: "No room for a protected file. Empty its Recently deleted.", "Geen plaats voor een beveiligd bestand. Leeg Recent verwijderd.";
+    fs_protected_read_only: "This device cannot save protected files yet. Text stays open.", "Dit apparaat kan nog geen beveiligde bestanden opslaan. Tekst blijft open.";
+    fs_protected_full: "No room for a protected file. Empty its Recently deleted.", "Geen plaats voor een beveiligd bestand. Leeg Recent verwijderd bij Beveiligde bestanden.";
     fs_protected_damaged: "This protected file is damaged. It was not opened.", "Dit beveiligde bestand is beschadigd. Het is niet geopend.";
     fs_name_too_long: "This name is too long.", "Deze naam is te lang.";
     fs_invalid_utf8: "This file is not valid UTF-8 text.", "Dit bestand is geen geldige UTF-8-tekst.";
@@ -81,30 +68,29 @@ catalog! {
     fs_readonly_change_denied: "Read-only. Changes are not allowed.", "Alleen lezen: wijzigen is niet toegestaan.";
     fs_content_too_large: "Text does not fit in available space.", "Tekst past niet in de beschikbare ruimte.";
     fs_conflict: "There is a new version. Your text stays open.", "Er is een nieuwe versie. Je tekst blijft open.";
-    fs_storage_uncertain: "Save uncertain. Text stays open.", "Opslag onzeker. Je tekst blijft open.";
+    fs_storage_uncertain: "Save uncertain. Text stays open.", "Opslaan onzeker. Je tekst blijft open.";
     fs_storage_closed: "Storage connection lost. Text stays open.", "Opslagverbinding verbroken. Tekst blijft open.";
     fs_busy: "Saving. Text stays open.", "Opslaan loopt al. Je tekst blijft open.";
     fs_access_denied: "No permission for this document. Nothing changed.", "Geen toestemming voor dit document. Er is niets gewijzigd.";
     fs_foreign_device: "This disk already holds other data. Nothing changed.", "Deze schijf bevat al andere gegevens. Er is niets gewijzigd.";
     fs_full: "Storage full. Not saved. Your text stays open.", "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open.";
-    fs_quota: "Your quota is full. Nothing saved. Your text stays open.", "Je opslagruimte is opgebruikt. Niet opgeslagen. Je tekst blijft open.";
+    fs_quota: "Your quota is full. Nothing saved. Your text stays open.", "Je opslagruimte is opgebruikt. Niets opgeslagen. Je tekst blijft open.";
     fs_io_failed: "Read or save failed. Nothing confirmed.", "Lezen of opslaan mislukt. Er is niets bevestigd.";
     fs_failed: "Action failed. Your text stays open.", "Handeling mislukt. Je tekst blijft open.";
     fs_restored_compact: "Restored as a new revision.", "Hersteld als nieuwe revisie.";
     fs_restore_refresh_failed_compact: "Restored. Reopen before editing.", "Hersteld; heropen voor je bewerkt.";
-    fs_renamed_pending_save_compact: "Renamed. Save to keep it.", "Naam gewijzigd; nog bewaren.";
-    fs_needs_save_compact: "Save first, or keep editing.", "Bewaar eerst, of bewerk verder.";
+    fs_renamed_pending_save_compact: "Renamed. Save to keep it.", "Naam gewijzigd; nog opslaan.";
+    fs_needs_save_compact: "Save first, or keep editing.", "Sla eerst op, of bewerk verder.";
     fs_assignment_failed_compact: "Not moved. Reopen and organize.", "Niet verplaatst; heropen en orden.";
     fs_preview_unavailable_compact: "No preview. Nothing restored.", "Geen preview; niets hersteld.";
     fs_search_names_only_compact: "Content search failed. Retry.", "Inhoud zoeken mislukt; herhaal.";
     fs_cancelled_compact: "Save stopped. Text stays open.", "Opslaan gestopt. Tekst blijft open.";
-    fs_input_lost_compact: "Input lost. Text open.", "Invoer onderbroken; tekst open.";
+    fs_input_lost_compact: "Input lost. Text open.", "Invoer verloren; tekst open.";
     fs_clipboard_too_long_compact: "Selection too large for clipboard.", "Selectie te groot voor klembord.";
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
-    fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
-    fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligd: niet beschikbaar.";
-    fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd bewaren kan nog niet.";
+    fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligde bestanden onbereikbaar.";
+    fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd opslaan kan nog niet.";
     fs_protected_full_compact: "Full. Empty Recently deleted.", "Vol. Leeg Recent verwijderd.";
     fs_protected_damaged_compact: "Damaged. File not opened.", "Beschadigd. Niet geopend.";
     fs_invalid_utf8_compact: "Not valid UTF-8 text.", "Geen geldige UTF-8-tekst.";
@@ -113,8 +99,8 @@ catalog! {
     fs_content_too_large_compact: "Text does not fit in space.", "Tekst past niet in de ruimte.";
     fs_conflict_compact: "New version. Your text stays open.", "Nieuwe versie. Je tekst blijft open.";
     fs_storage_closed_compact: "Storage disconnected. Text open.", "Opslag verbroken. Tekst blijft open.";
-    fs_full_compact: "Storage full. Text not saved.", "Opslag vol. Tekst niet bewaard.";
-    fs_quota_compact: "Quota reached. Text not saved.", "Je ruimte is op. Tekst niet bewaard.";
+    fs_full_compact: "Storage full. Text not saved.", "Opslag vol. Tekst niet opgeslagen.";
+    fs_quota_compact: "Quota reached. Text not saved.", "Je ruimte is op. Niet opgeslagen.";
     fs_io_failed_compact: "I/O error. Nothing confirmed.", "Lees- of opslagfout. Niets bevestigd.";
     fs_access_denied_compact: "No permission. Nothing changed.", "Geen toestemming. Niets gewijzigd.";
     fs_foreign_device_compact: "Disk not empty. Nothing changed.", "Schijf niet leeg. Niets gewijzigd.";
@@ -139,8 +125,6 @@ catalog! {
     editor_cancel_save: "Cancel save", "Opslaan annuleren";
     editor_rename: "Rename", "Hernoemen";
     editor_organize: "Organize", "Ordenen";
-    editor_export: "Export", "Exporteren";
-    editor_export_hint: "Export unprotected copy · Ctrl+G", "Onbeveiligde kopie exporteren · Ctrl+G";
     editor_history: "History", "Geschiedenis";
     editor_rename_hint: "Rename · F2", "Naam wijzigen · F2";
     editor_history_hint: "Version history · Alt+H", "Versiegeschiedenis · Alt+H";
@@ -157,9 +141,9 @@ catalog! {
     editor_revision: "Revision", "Revisie";
     editor_discard: "Discard changes", "Wijzigingen verwerpen";
     editor_unsaved: "Unsaved changes", "Onopgeslagen wijzigingen";
-    editor_close_app: "Close app", "Programma sluiten";
-    editor_save_or_discard: "Save or discard your changes.", "Bewaar of verwerp je wijzigingen.";
-    editor_save_or_return: "Save your changes or go back.", "Bewaar je wijzigingen of ga terug.";
+    editor_close_app: "Close app", "App sluiten";
+    editor_save_or_discard: "Save or discard your changes.", "Sla je wijzigingen op of verwerp ze.";
+    editor_save_or_return: "Save your changes or go back.", "Sla je wijzigingen op of ga terug.";
     fs_unreadable_name: "Unreadable name", "Naam niet leesbaar";
     fs_item: "Document · On this device", "Document · Op dit apparaat";
     fs_view_versions: "View versions", "Versies bekijken";
@@ -178,32 +162,29 @@ catalog! {
     fs_delete: "Delete", "Verwijderen";
     fs_moved_to_deleted: "Moved to Recently deleted.", "Verplaatst naar Recent verwijderd.";
     fs_undeleted: "Restored.", "Teruggezet.";
-    fs_purge_refresh_failed: "Erased. Refresh failed.", "Gewist. Vernieuwen mislukt.";
+    fs_purge_refresh_failed: "Deleted. Refresh failed.", "Verwijderd. Vernieuwen mislukt.";
     fs_purged: "Permanently deleted.", "Definitief verwijderd.";
-    fs_deleted_help: "Enter restores. Shift+Delete asks to erase.", "Enter zet terug. Shift+Delete vraagt om bevestiging.";
+    fs_deleted_help: "Enter restores. Shift+Delete asks to erase.", "Enter zet terug. Shift+Delete wist na bevestiging.";
     fs_purge_title: "Delete permanently?", "Definitief verwijderen?";
-    fs_purge_warning: "This erases the file and all versions.", "Het bestand en alle versies gaan verloren.";
+    fs_purge_warning: "Removes all versions. Traces can stay on disk.", "Verwijdert alle versies. Sporen kunnen op de schijf blijven.";
     fs_refresh: "Refresh", "Vernieuwen";
     fs_previous: "Previous files", "Vorige bestanden";
     fs_next: "Next files", "Volgende bestanden";
     editor_previous: "Previous version", "Vorige versie";
     editor_earlier: "Earlier version", "Eerdere versie";
-    editor_content: "Earlier content", "Eerdere inhoud";
     editor_all: "All documents", "Alle documenten";
     editor_return: "Back without changes", "Terug zonder wijzigen";
     editor_restore: "Restore as new version", "Herstel als nieuwe versie";
     editor_apply_name: "Apply name", "Naam toepassen";
     editor_apply: "Apply", "Toepassen";
     editor_rename_title: "Name your document", "Een naam voor je document";
-    editor_rename_help: "The name is saved with the text.", "De naam wordt samen met je tekst bewaard.";
+    editor_rename_help: "The name is saved with the text.", "De naam wordt samen met je tekst opgeslagen.";
     editor_versions: "Version history", "Versiegeschiedenis";
-    editor_restore_help: "Restoring saves the earlier text as a new revision.", "Herstellen bewaart eerdere inhoud als een nieuwe revisie.";
+    editor_restore_help: "Restores text and name. Keeps two earlier versions.", "Restores text and name. Keeps two earlier versions.";
     editor_no_preview: "Full preview unavailable. Nothing was restored.", "Geen volledige tekstpreview beschikbaar. Er is niets hersteld.";
-    editor_lines: "Lines", "Regels";
     editor_of: "of", "van";
-    editor_truncated: "Partial preview", "Verkorte preview";
-    search_files: "Search by name or content", "Zoek op naam en inhoud";
-    search_hint: "Search by name or content · Ctrl+F", "Zoek op naam en inhoud · Ctrl+F";
+    search_files: "Search by name or content", "Zoek op naam of inhoud";
+    search_hint: "Search by name or content · Ctrl+F", "Zoek op naam of inhoud · Ctrl+F";
     device: "This device", "Dit apparaat";
     ready: "Your files on this device.", "Je bestanden op dit apparaat.";
     empty: "No documents yet", "Nog geen documenten";
@@ -216,9 +197,9 @@ catalog! {
     project_name: "Project name", "Projectnaam";
     new_project: "New project", "Nieuw project";
     no_project: "No project", "Zonder project";
-    save_project: "Save in project", "Bewaar in project";
+    save_project: "Save in project", "Opslaan in project";
     saved_project: "Document saved in the project.", "Document opgeslagen in het project.";
-    assignment_failed: "Project saved. Document unchanged. Reopen it before trying again.", "Project bewaard. Document ongewijzigd. Open het opnieuw en probeer het nog eens.";
+    assignment_failed: "Project saved. Document unchanged. Reopen it before trying again.", "Project opgeslagen. Document ongewijzigd. Open het opnieuw en probeer het nog eens.";
     pick_project: "Choose a project or name a new one.", "Kies een project of geef een nieuw project een naam.";
     organize: "Organize files", "Bestanden ordenen";
     browse: "View all files, unassigned documents or a project.", "Bekijk alle bestanden, losse documenten of een project.";
@@ -238,7 +219,7 @@ catalog! {
     empty_short: "Empty", "Nog leeg";
     open_app: "Open app", "Open app";
     document_ready: "Document ready", "Document gereed";
-    no_app_found: "No app found", "Geen programma gevonden";
+    no_app_found: "No app found", "Geen app gevonden";
     short_weekdays: "Mon Tue Wed Thu Fri Sat Sun", "ma di wo do vr za zo";
     short_months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", "jan feb mrt apr mei jun jul aug sep okt nov dec";
     minimized: "Minimized", "Geminimaliseerd";
@@ -255,14 +236,14 @@ catalog! {
     no_notifications: "No notifications", "Geen meldingen";
     notice_hint: "Tab to select · Delete to dismiss · Esc to close", "Tab kiezen · Delete verwijderen · Esc terug";
     minimize_window: "Minimize", "Minimaliseren";
-    arrange_windows: "Arrange windows", "Ordenen";
-    show_windows: "Show all windows", "Alles tonen";
-    focus_window: "Focus this window", "Dit werk";
+    arrange_windows: "Arrange windows", "Vensters schikken";
+    show_windows: "Show all windows", "Alle vensters tonen";
+    focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
     resume_work: "OPEN WINDOWS", "OPEN VENSTERS";
     find_window: "Search open windows", "Zoek in open vensters";
-    no_matching_window: "No matching windows", "Geen open werk met deze naam";
+    no_matching_window: "No matching windows", "Geen passende vensters";
     enter_key: "Enter", "Enter";
     choose_window: "Arrow keys to select · Enter to open", "Pijltjes kiezen · Enter activeren";
     internet_unverified: "Internet access has not been verified.", "Internettoegang is niet vastgesteld.";
@@ -302,12 +283,12 @@ catalog! {
     retry_suffix: " s.", " s opnieuw.";
     device_storage: "Storage: on this device", "Opslag: op dit apparaat";
     language_input: "Language: English · keyboard and mouse", "Taal: Nederlands · toetsenbord en muis";
-    setup_language: "Language and input", "Taal en bediening";
+    setup_language: "Language and input", "Taal en invoer";
     profile_name: "Profile name", "Profielnaam";
     setup_storage: "Storage", "Opslag";
     summary: "Summary", "Samenvatting";
     create_here: "Create a local profile on this device.", "Maak een lokaal profiel op dit apparaat.";
-    single_language: "Language and input are fixed in this build.", "Taal en bediening staan vast in deze versie.";
+    single_language: "Language and input are fixed in this build.", "Taal en invoer staan vast in deze versie.";
     name_prompt: "Choose a name for this profile.", "Hoe heet dit profiel?";
     choose_password: "Choose a password and confirm it.", "Kies een wachtwoord en bevestig het.";
     no_vendor: "No vendor account needed.", "Een account bij de leverancier is niet nodig.";
@@ -345,7 +326,7 @@ catalog! {
     tools: "Tools", "Gereedschap";
     downloads: "Downloads", "Downloads";
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
-    move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter · Esc";
+    move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
     quantum_run: "Run local quantum simulation", "Lokale quantumsimulatie starten";
     quantum_running: "Quantum simulation started", "Quantumsimulatie gestart";
     quantum_busy: "Quantum simulation already running", "Quantumsimulatie loopt al";
@@ -427,14 +408,14 @@ catalog! {
     storage_not_ready: "Storage not ready. Esc to return.", "Opslag niet gereed. Esc om terug te gaan.";
     app_stop_timeout: "App did not close. Esc to return.", "App bleef open. Esc om terug te gaan.";
     close: "Close", "Sluiten";
-    choose_category: "Choose a category or change the search.", "Kies een gevonden categorie of pas je zoekopdracht aan.";
+    choose_category: "Choose a category or change the search.", "Kies een categorie of pas je zoekopdracht aan.";
     session_controls: "Controls for this session.", "Bediening van de huidige sessie.";
     display_scope: "Light and high contrast apply to the desktop and supported apps.", "Licht en hoog contrast gelden voor het bureaublad en ondersteunde apps.";
     apps_scope: "Apps included in this boot image.", "Apps in de huidige opstartimage.";
     profile_scope: "Only the account service can open profiles.", "Een profiel wordt alleen via de accountdienst geopend.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     input_scope: "English · Keyboard and mouse", "Nederlands · Toetsenbord en muis";
-    temporary: "These choices are lost after restart.", "Deze keuzes worden niet na een herstart bewaard.";
+    temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
@@ -444,20 +425,6 @@ catalog! {
     language: "Language · English", "Taal · Nederlands";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
-}
-
-// Keep additional controls source compatible with public Labels literals.
-macro_rules! keyboard_labels {
-    ($($key:ident: $en:literal, $nl:literal;)*) => {
-        impl Labels {
-            $(pub fn $key(&self) -> &'static str {
-                match self.language_tag { "nl" => $nl, _ => $en }
-            })*
-        }
-    }
-}
-
-keyboard_labels! {
     search_actions: "Search & actions", "Zoeken en acties";
     on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
     system_keyboard: "System keyboard", "Systeemtoetsenbord";
@@ -470,14 +437,54 @@ keyboard_labels! {
     keyboard_letters: "Letters", "Letters";
     keyboard_numbers: "Numbers", "Cijfers";
     keyboard_symbols: "Symbols", "Symbolen";
-}
-
-// Files has the other words of Sheets: `fs_*` and `editor_*`.
-keyboard_labels! {
+    power: "Power", "Aan/uit";
+    fs_answer_question: "Answer the question on the screen.", "Beantwoord de vraag op het scherm.";
+    fs_not_allowed: "Not allowed. Nothing changed.", "Niet toegestaan. Er is niets gewijzigd.";
+    editor_export: "Export", "Exporteren";
+    editor_export_hint: "Export unprotected copy · Ctrl+G", "Onbeveiligde kopie exporteren · Ctrl+G";
+    fs_damaged_not_searched: "A damaged file was not searched.", "Een beschadigd bestand is niet doorzocht.";
+    fs_ask_later: "Asked too often. Try again in a few minutes.", "Te vaak gevraagd. Probeer het over een paar minuten opnieuw.";
+    fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
+    fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer het later.";
+    ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
+    ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
+    ask_export: "Export without protection?", "Exporteren zonder beveiliging?";
+    ask_detail: "Files asks for your permission, for this one action.", "De app Bestanden vraagt je toestemming, voor deze ene handeling.";
+    ask_unverified: "Protected file · name not verified", "Beveiligd bestand · naam niet bevestigd";
+    ask_restore_effect: "The current version stays available as an older one.", "De huidige versie blijft beschikbaar als oudere versie.";
+    ask_recover_effect: "The newest version cannot be read.", "De nieuwste versie is niet te lezen.";
+    ask_export_effect: "Anyone who gets the copy can read it.", "Iedereen die de kopie krijgt, kan die lezen.";
+    ask_export_original: "The protected file does not change.", "Het beveiligde bestand verandert niet.";
+    ask_allow_restore: "Restore this version", "Deze versie terugzetten";
+    ask_allow_recover: "Recover this version", "Deze versie herstellen";
+    ask_allow_export: "Export without protection", "Exporteren zonder beveiliging";
+    fs_compared_again: "The file changed. Check the differences and choose a version again.", "The file changed. Check the differences and choose a version again.";
+    fs_version_gone: "That version is no longer kept. Choose a version.", "That version is no longer kept. Choose a version.";
+    fs_compared_again_compact: "File changed. Choose again.", "File changed. Choose again.";
+    fs_version_gone_compact: "Version no longer kept.", "Version no longer kept.";
+    compare: "Comparison", "Vergelijking";
+    compare_current: "Current", "Huidig";
+    compare_proposed: "Proposed", "Voorstel";
+    compare_line: "Line", "Regel";
+    compare_same: "Unchanged", "Ongewijzigd";
+    compare_changed: "Changed", "Gewijzigd";
+    compare_spacing: "Only spaces or line ends differ", "Alleen spaties of regeleinden verschillen";
+    compare_unknown: "Not known for this version", "Niet bekend voor deze versie";
+    compare_name: "Name", "Naam";
+    compare_only_current: "Only in current", "Alleen in huidig";
+    compare_only_proposed: "Only in proposed", "Alleen in voorstel";
+    compare_none: "No differences in the text", "Geen verschillen in de tekst";
+    compare_one: "difference", "verschil";
+    compare_more: "differences", "verschillen";
+    compare_unreadable: "The current file is not readable as text", "Het huidige bestand is niet leesbaar als tekst";
+    compare_whole: "Whole text", "Hele tekst";
+    compare_empty: "(empty line)", "(lege regel)";
+    compare_previous: "Previous lines", "Vorige regels";
+    compare_next: "Next lines", "Volgende regels";
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
-    sheets_keep: "Keep my text open", "Mijn tekst open houden";
+    sheets_keep: "Keep my text open", "Keep my text open";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "REFUSED", "GEWEIGERD";
     sheets_header_in_use: "DELETE DATA ROWS FIRST", "WIS EERST DE GEGEVENSRIJEN";
@@ -490,13 +497,13 @@ keyboard_labels! {
     sheets_last_column: "LAST COLUMN STAYS", "DE LAATSTE KOLOM BLIJFT";
     sheets_too_wide: "NUMBER TOO WIDE FOR THE CELL", "GETAL TE BREED VOOR DE CEL";
     sheets_out_of_memory: "OUT OF MEMORY", "ONVOLDOENDE GEHEUGEN";
-    sheets_no_undo: "CHANGE CANNOT BE UNDONE", "WIJZIGING KAN NIET ONGEDAAN WORDEN GEMAAKT";
+    sheets_no_undo: "CHANGE CANNOT BE UNDONE", "CHANGE CANNOT BE UNDONE";
     sheets_not_allowed: "NOT ALLOWED", "NIET TOEGESTAAN";
     sheets_insert_row: "Insert row", "Rij invoegen";
     sheets_insert_column: "Insert column", "Kolom invoegen";
     sheets_delete_row: "Delete row", "Rij verwijderen";
     sheets_delete_column: "Delete column", "Kolom verwijderen";
-    sheets_read_new: "Discard and read new version", "Verwerpen en opnieuw lezen";
+    sheets_read_new: "Discard and read new version", "Discard and read new version";
 }
 
 #[cfg(feature = "locale-nl")]

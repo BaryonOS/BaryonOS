@@ -2,7 +2,7 @@
 //! replace the actual syscall, process identities or native frame acceptance.
 use nieuw_os_window_session::{
     boot::READY,
-    recovery::{ready_bit, Group, Recovery},
+    recovery::{ready_bit, Bond, Bonds, Group, Recovery},
 };
 
 fn old() -> Group {
@@ -298,4 +298,165 @@ fn each_manifest_app_must_pause_and_rebind_with_current_service_identities() {
         assert!(ready_mask(invalid).is_none());
         assert!(Recovery::begin_with_apps(old(), invalid).is_err());
     }
+}
+
+#[test]
+fn an_answer_counts_only_for_the_message_it_belongs_to() {
+    let mut bonds = Bonds::default();
+    // Nothing is due before an app has answered its start.
+    assert_eq!((bonds.due(1, true), bonds.due(1, false)), (None, None));
+    assert!(!bonds.answer(1, 7, false));
+    assert!(bonds.answer(1, 1, false));
+    for op in [1, 7, 8] {
+        assert!(!bonds.answer(1, op, false));
+    }
+    bonds.fault();
+    // A pause answer before the request brings nothing.
+    assert!(!bonds.answer(1, 7, true));
+    assert_eq!(bonds.due(1, false), Some(7));
+    bonds.sent(1);
+    assert_eq!(bonds.due(1, true), None);
+    assert!(!bonds.answer(1, 8, true));
+    assert!(bonds.answer(1, 7, true));
+    // The rebind waits for the new group.
+    assert_eq!((bonds.due(1, false), bonds.due(1, true)), (None, Some(8)));
+    bonds.sent(1);
+    assert!(bonds.answer(1, 8, false));
+    assert_eq!(bonds.mask(&[Bond::Bound]), 2);
+}
+
+/// One app and init with their two queues, over every order of steps and three
+/// display faults. An app reads its boot record at its start and at a rebind, and it
+/// rebinds and answers in one step: the shortcut at `Bonds` is outside this model.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct World {
+    bond: usize,
+    inbox: Vec<u8>,
+    outbox: Vec<u8>,
+    group: u8,
+    dead: bool,
+    recovering: bool,
+    // The group the app holds, once it has read its boot record.
+    held: Option<u8>,
+    open: bool,
+    paused: bool,
+    ended: bool,
+}
+
+#[test]
+fn a_living_app_always_comes_back_to_the_display() {
+    use std::collections::HashSet;
+    let start = World {
+        bond: 0,
+        inbox: vec![2],
+        outbox: vec![],
+        group: 1,
+        dead: false,
+        recovering: false,
+        held: None,
+        open: false,
+        paused: false,
+        ended: false,
+    };
+    let states = [
+        Bond::Asked,
+        Bond::Bound,
+        Bond::Stale,
+        Bond::Pausing,
+        Bond::Paused,
+    ];
+    let is = |bonds: &Bonds, bond| bonds.mask(&[bond]) & 1 != 0;
+    let mut seen = HashSet::new();
+    let mut todo = vec![(start, Bonds::default())];
+    let (mut settled, mut ended) = (0, 0);
+    while let Some((mut world, bonds)) = todo.pop() {
+        world.bond = states.iter().position(|b| is(&bonds, *b)).unwrap();
+        if !seen.insert(world.clone()) {
+            continue;
+        }
+        let before = todo.len();
+        // The app reads its boot record, then its messages.
+        if !world.ended && world.held.is_none() {
+            let mut next = world.clone();
+            next.held = Some(world.group);
+            next.outbox.push(1);
+            todo.push((next, bonds));
+        } else if !world.ended && !world.inbox.is_empty() {
+            let mut next = world.clone();
+            let lost = world.dead || next.held != Some(world.group);
+            match next.inbox.remove(0) {
+                // An app that finds its group gone at the start ends: no work is lost.
+                2 => (next.open, next.ended) = (!lost, lost),
+                7 => {
+                    assert!(world.open && !world.paused, "a second pause request");
+                    next.paused = true;
+                    next.outbox.push(7);
+                }
+                8 => {
+                    assert!(world.paused, "a rebind request without a pause");
+                    assert_ne!(
+                        world.held,
+                        Some(world.group),
+                        "a second rebind to one group"
+                    );
+                    // The known limit: a rebind request read between a fault and the installation.
+                    next.ended = world.dead;
+                    next.held = Some(world.group);
+                    next.paused = false;
+                    next.outbox.push(8);
+                }
+                _ => unreachable!(),
+            }
+            todo.push((next, bonds));
+        }
+        // Init.
+        if !world.outbox.is_empty() {
+            let (mut next, mut bonds) = (world.clone(), bonds);
+            let op = next.outbox.remove(0);
+            assert!(bonds.answer(0, op, world.recovering));
+            todo.push((next, bonds));
+        }
+        if let Some(op) = bonds.due(0, !world.dead && !world.recovering) {
+            let (mut next, mut bonds) = (world.clone(), bonds);
+            assert!(op == 7 || !world.dead, "a rebind to a group that is gone");
+            next.inbox.push(op);
+            bonds.sent(0);
+            todo.push((next, bonds));
+        }
+        if world.dead && !world.recovering {
+            let (mut next, mut bonds) = (world.clone(), bonds);
+            next.recovering = true;
+            bonds.fault();
+            todo.push((next, bonds));
+        }
+        // In time or late, but after every answer that was sent before.
+        if world.recovering && world.outbox.is_empty() {
+            let mut next = world.clone();
+            (next.group, next.dead, next.recovering) = (world.group + 1, false, false);
+            todo.push((next, bonds));
+        }
+        if todo.len() == before {
+            // Nothing is left to do: the app is back, or it ended.
+            assert!(
+                world.ended
+                    || world.open
+                        && !world.paused
+                        && world.held == Some(world.group)
+                        && is(&bonds, Bond::Bound),
+                "a living app without a display"
+            );
+            settled += usize::from(!world.ended);
+            ended += usize::from(world.ended);
+        }
+        if !world.dead && world.group < 4 {
+            let mut next = world;
+            next.dead = true;
+            todo.push((next, bonds));
+        }
+    }
+    assert!(
+        settled > 0 && ended > 0 && seen.len() > 200,
+        "{} states",
+        seen.len()
+    );
 }

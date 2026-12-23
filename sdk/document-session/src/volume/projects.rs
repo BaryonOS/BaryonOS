@@ -108,6 +108,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         }
         Ok(())
     }
+    /// Whether the stored text of a project contains `query` in any case.
+    pub fn search_project(&mut self, object: u64, query: &[u8]) -> Result<bool, Error> {
+        self.available()?;
+        self.idle()?;
+        self.client()?.search(object, query).map_err(refused)
+    }
     #[inline(never)]
     pub(super) fn list_projects(
         &mut self,
@@ -271,6 +277,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         match self.client()?.asked(number).map_err(refused)? {
             outcome::WAITING => Ok(false),
             outcome::ALLOWED => Ok(true),
+            outcome::LATER => Err(Error::AskLater),
             _ => Err(Error::NotAllowed),
         }
     }
@@ -316,6 +323,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        self.forget_history();
         self.leave_project();
         let entry = self
             .client()?

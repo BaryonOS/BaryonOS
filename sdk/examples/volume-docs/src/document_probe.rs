@@ -5,9 +5,10 @@
 //! (tools/run_window_documents.py). It runs in the place of Files and of both
 //! document apps, on the links that the product gets from window_documents.rs.
 //! The first app is hostile: it tries everything outside its right, and then
-//! fills the queue of the apps without reading an answer. The second app ends
-//! during a save. Files must keep working, and init must end that right and
-//! close the volume. The kernel only shows each process how far the others are.
+//! fills the queue of the apps without reading an answer. The second app never
+//! reports ready to init, and ends during a save. Files must keep working, and
+//! init must end that right and close the volume. The kernel only shows each
+//! process how far the others are.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("document-probe is only for the Baryon OS x86_64-unknown-none target");
@@ -69,6 +70,12 @@ fn wait(at: u64, least: u64) {
 fn done(role: u64, step: u64) {
     support::put(PROGRESS, step);
     wait(OTHERS + 8 * role, step);
+}
+
+fn ready() {
+    let ready = Outgoing::new(CONTROL, &[1]).unwrap_or_else(|_| fail(line!()));
+    let init = SendEndpoint::from_handle(handle(88));
+    check!(native::send(init, &ready).is_ok());
 }
 
 struct Documents {
@@ -185,6 +192,7 @@ fn first() {
     }
     check!(d.ask(wire::END_GRANT, 0, 0, 1, 0) == Status::Access);
     check!(d.ask(wire::SHUTDOWN, 0, 0, 0, 0) == Status::Access);
+    // Nor can it pass its link on.
     let mut carrier = Outgoing::new(wire::TAG, &[0; wire::SIZE]).unwrap_or_else(|_| fail(line!()));
     let own = Capability {
         handle: send.handle(),
@@ -238,12 +246,16 @@ fn second() {
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
-    let ready = Outgoing::new(CONTROL, &[1]).unwrap_or_else(|_| fail(line!()));
-    let init = SendEndpoint::from_handle(handle(88));
-    check!(native::send(init, &ready).is_ok());
     match (support::word(728), support::word(752)) {
-        (0, _) => files(),
-        (_, 0) => first(),
+        (0, _) => {
+            ready();
+            files()
+        }
+        (_, 0) => {
+            ready();
+            first()
+        }
+        // Init starts the desktop without this app, and still ends its right.
         _ => second(),
     }
     loop {

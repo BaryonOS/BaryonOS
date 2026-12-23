@@ -35,11 +35,11 @@ pub fn words(notice: Notice, l: &Labels) -> &'static str {
         Notice::Unsaved => l.editor_unsaved,
         Notice::Saving => l.fs_saving,
         Notice::Saved => l.fs_saved_device,
-        Notice::Reopen => l.sheets_reopen(),
+        Notice::Reopen => l.sheets_reopen,
         Notice::Conflict => l.fs_conflict_compact,
         Notice::Uncertain => l.fs_storage_uncertain,
         Notice::NotText => l.fs_invalid_utf8_compact,
-        Notice::NoTable => l.sheets_no_table(),
+        Notice::NoTable => l.sheets_no_table,
         Notice::TooLarge => l.fs_content_too_large_compact,
         Notice::Damaged => l.fs_protected_damaged_compact,
         Notice::Failed(Error::Closed) => l.fs_storage_closed_compact,
@@ -65,16 +65,16 @@ fn symbol(notice: Notice) -> Symbol {
 pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, &'static str) {
     match action {
         Action::Save => (Some(Symbol::Check), l.editor_save),
-        Action::Keep if ask == Some(Ask::Conflict) => (Some(Symbol::Back), l.sheets_keep()),
+        Action::Keep if ask == Some(Ask::Conflict) => (Some(Symbol::Back), l.sheets_keep),
         Action::Keep => (Some(Symbol::Back), l.editor_cancel),
         Action::Discard => (None, l.editor_discard),
-        Action::ReadNew => (None, l.sheets_read_new()),
+        Action::ReadNew => (None, l.sheets_read_new),
         // As in Files.
         Action::Menu => (None, "···"),
-        Action::InsertRow => (None, l.sheets_insert_row()),
-        Action::InsertColumn => (None, l.sheets_insert_column()),
-        Action::DeleteRow => (None, l.sheets_delete_row()),
-        Action::DeleteColumn => (None, l.sheets_delete_column()),
+        Action::InsertRow => (None, l.sheets_insert_row),
+        Action::InsertColumn => (None, l.sheets_insert_column),
+        Action::DeleteRow => (None, l.sheets_delete_row),
+        Action::DeleteColumn => (None, l.sheets_delete_column),
         Action::Undo => (None, l.undo),
         Action::Redo => (None, l.redo),
     }
@@ -314,7 +314,7 @@ impl<'a> View<'a> {
         );
         let status = match self.notice {
             Some(notice) => words(notice, &UI),
-            None if self.cells.is_none() && self.ask.is_none() => UI.sheets_empty(),
+            None if self.cells.is_none() && self.ask.is_none() => UI.sheets_empty,
             None => return,
         };
         line(

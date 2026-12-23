@@ -1264,7 +1264,7 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
             let text = words(notice, labels);
             assert!(small.measure(text) <= SIZE.0 - 48 - 8, "{text}");
         }
-        assert!(small.measure(labels.sheets_empty()) <= SIZE.0 - 48 - 8);
+        assert!(small.measure(labels.sheets_empty) <= SIZE.0 - 48 - 8);
         for ask in [Ask::Close, Ask::Conflict] {
             for action in [Action::Save, Action::Keep, Action::Discard, Action::ReadNew] {
                 let (symbol, text) = choice(action, Some(ask), labels);
@@ -1615,7 +1615,7 @@ fn a_lack_of_memory_is_said_and_keeps_the_text() {
         }
         refused[1] += 1;
         // The line above the grid, and one cell with the formula as text.
-        let said = format!("{}  Item", UI.sheets_out_of_memory());
+        let said = format!("{}  Item", UI.sheets_out_of_memory);
         let said = grid(&opened(said.as_bytes()).1);
         assert_eq!(drawn[320 * 12..320 * 24], said[320 * 12..320 * 24]);
         let ink = (0..12 * 72)
@@ -1689,9 +1689,9 @@ fn a_refused_save_keeps_the_cells_and_the_old_file_and_closing_asks_again() {
             assert_eq!(host.borrow().sent(wire::BEGIN), 1);
             let notice = Notice::Failed(Error::Service(status));
             assert_eq!(sheets.notice(), Some(notice));
-            for (labels, words_for_it) in [(&ENGLISH, "not saved"), (&DUTCH, "niet bewaard")] {
+            for (labels, words_for_it) in [(&ENGLISH, "not saved"), (&DUTCH, "niet opgeslagen")] {
                 let text = words(notice, labels);
-                assert!(text.contains(words_for_it), "{text}");
+                assert!(text.to_lowercase().contains(words_for_it), "{text}");
             }
             // Only the title changed on the screen.
             let refused = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));

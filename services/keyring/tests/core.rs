@@ -561,3 +561,47 @@ fn wire_headers_are_canonical_and_bounded() {
     assert_eq!(Status::from_code(-5), Status::Auth);
     assert_eq!(Status::from_code(99), Status::Invalid);
 }
+
+/// Opens a recovery blob and a sealed value without keyring-core, so that a changed
+/// label in the service is noticed: the round trips above only show that it agrees
+/// with itself.
+#[test]
+fn recovery_blob_and_sealed_value_open_with_the_documented_labels() {
+    let open = |key: &[u8; 32], aad: &[u8], sealed: &[u8]| {
+        let (nonce, rest) = sealed.split_at(24);
+        let (body, tag) = rest.split_at(rest.len() - 16);
+        let mut plain = body.to_vec();
+        XChaCha20Poly1305::new(key.into())
+            .decrypt_inout_detached(
+                nonce.try_into().unwrap(),
+                aad,
+                InOutBuf::from(&mut plain[..]),
+                tag.try_into().unwrap(),
+            )
+            .expect("the documented labels open it");
+        plain
+    };
+    let (mut service, mut source) = ready();
+    let index = service.generate(2, &mut source).unwrap();
+    let mut sealed = [0u8; MAX_SEALED];
+    let len = service
+        .seal(2, index, b"labels", &mut source, &mut sealed)
+        .unwrap();
+    let (mut secret, mut blob) = ([0u8; SECRET_BYTES], [0u8; RECOVERY_BLOB]);
+    service
+        .export_recovery(&mut source, &mut secret, &mut blob)
+        .unwrap();
+
+    let mut key = [0u8; 32];
+    Hkdf::<Sha256>::new(Some(b"baryon-os recovery v1"), &secret)
+        .expand(b"wrap", &mut key)
+        .unwrap();
+    let plain = open(&key, b"baryon-os recovery v1", &blob);
+    let info = [&b"baryon-os key v1"[..], &[2, index]].concat();
+    Hkdf::<Sha256>::from_prk(&plain[..32])
+        .unwrap()
+        .expand(&info, &mut key)
+        .unwrap();
+    let aad = [&b"baryon-os seal v1"[..], &[2, index]].concat();
+    assert_eq!(open(&key, &aad, &sealed[..len]), b"labels");
+}

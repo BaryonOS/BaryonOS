@@ -38,6 +38,9 @@ mod assist;
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_silence.rs"]
+pub(super) mod silence;
 
 const INIT: usize = 0;
 const KEY: usize = 1;
@@ -182,10 +185,14 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // Includes a temporary endpoint root during construction. No budget depends on
 // reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
 // channels (two endpoints) and at most eight nodes; the settings link adds two
-// channels (window_settings.rs).
+// channels (window_settings.rs), and the project link three handles on
+// endpoints that exist by then (window_projects.rs).
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
-const GROUP_NODES: usize =
-    48 + 8 * EXTRA_APPS + 6 * SETTINGS_LINK + cfg!(feature = "test-window-session-assist") as usize;
+const GROUP_NODES: usize = 48
+    + 8 * EXTRA_APPS
+    + 6 * SETTINGS_LINK
+    + cfg!(feature = "test-window-session-assist") as usize
+    + 3 * cfg!(feature = "test-window-session-projects") as usize;
 const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
@@ -208,6 +215,10 @@ struct Runtime {
     compositor_process: u64,
     compositor_control: u64,
     presentation_retired: bool,
+    /// How the input source or the input policy ended, until poll ends the compositor.
+    group_end: Option<(usize, u8, u64)>,
+    /// The member whose end the next replacement of the group records.
+    group_cause: usize,
     // Actual kernel-issued identities. Startup pages are writable user data
     // and cannot choose what the kernel closes or whom it terminates.
     pids: [u64; 3],
@@ -276,6 +287,8 @@ static mut RUNTIME: Runtime = Runtime {
     compositor_process: 0,
     compositor_control: 0,
     presentation_retired: false,
+    group_end: None,
+    group_cause: COMP,
     pids: [0; 3],
     app_pids: [0; APP_COUNT],
     app_graphics: [[0; 4]; APP_COUNT],
@@ -403,16 +416,9 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     }
 }
 fn channel(e: &mut Engine, owner: u64, sender: u64) -> (u64, u64) {
-    let root = e.create_endpoint(owner);
-    ends(e, root, owner, sender)
-}
-/// The same, but the kernel refuses every message that carries a capability.
-fn plain_channel(e: &mut Engine, owner: u64, sender: u64) -> (u64, u64) {
-    let root = e.create_capless_endpoint(owner);
-    ends(e, root, owner, sender)
-}
-fn ends(e: &mut Engine, root: Result<u64, Error>, owner: u64, sender: u64) -> (u64, u64) {
-    let root = root.expect("preflighted window endpoint");
+    let root = e
+        .create_endpoint(owner)
+        .expect("preflighted window endpoint");
     let rx = e.derive(owner, root, RECV).unwrap();
     let tx = e.bootstrap_delegate(owner, root, sender, SEND).unwrap();
     e.close(owner, root).unwrap();
@@ -482,7 +488,7 @@ pub(super) fn manifest(s: &mut State) {
         observe
     });
     let (doc_reply, volume_reply) = channel(e, app, volume);
-    let (doc_ingress, app_document) = plain_channel(e, volume, app);
+    let (doc_ingress, app_document) = channel(e, volume, app);
     let root = e.create_endpoint(volume).unwrap();
     let other_doc = e.derive(volume, root, RECV).unwrap();
     e.close(volume, root).unwrap();
@@ -894,7 +900,14 @@ fn construct_group(s: &State) {
         put(s, COMP, 144, APP_COUNT as u64);
     }
     #[cfg(feature = "native-window-session-settings")]
-    settings::link(s, comp, r.generation);
+    {
+        // One endpoint for the messages of all services; the sender tells them apart.
+        let answers = e.create_endpoint(comp).unwrap();
+        settings::link(s, comp, answers, r.generation);
+        #[cfg(feature = "test-window-session-projects")]
+        projects::link(s, comp, answers, r.generation);
+        e.close(comp, answers).unwrap();
+    }
     #[cfg(feature = "test-window-session-assist")]
     assist::link(s, e, comp);
     for (at, value) in [
@@ -990,7 +1003,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
             status != Status::Dead
         }
     }) || [SOURCE, POLICY].iter().enumerate().any(|(i, slot)| {
-        s.processes[*slot].status == Status::Dead || s.processes[*slot].pid != r.pids[i + 1]
+        // Their own end may be the reason for the replacement.
+        s.processes[*slot].status != Status::Dead && s.processes[*slot].pid != r.pids[i + 1]
     }) {
         return Err(-9);
     }
@@ -1000,7 +1014,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         print_number(b"WINDOW:PRESENTATION_RETIRED:", r.generation);
         return Ok(0);
     }
-    // Init issues this phase only after both real pause acknowledgements.
+    // Init issues this phase after the pause answers, or without those that do not
+    // come in time: every living app loses its old handles here either way.
     // Requiring the prior retirement prevents a blocked old RPC from keeping
     // its caller from ever reaching the control handler.
     if !r.presentation_retired {
@@ -1049,6 +1064,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     let fault = services::fault(s, a[1]);
     let outcome = services::record_group(s.ticks);
     for role in [SOURCE, POLICY] {
+        if s.processes[role].status == Status::Dead {
+            continue;
+        }
         let pid = s.processes[role].pid;
         m4::engine().process_died(pid, PROCESS_KILLED, 0);
         s.processes[role].status = Status::Dying;
@@ -1065,6 +1083,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     }
     #[cfg(feature = "native-window-session-settings")]
     settings::unlink(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::unlink(s);
     close_recorded(e, init, r.compositor_control);
     close_recorded(e, init, r.compositor_process);
     for role in GROUP {
@@ -1077,6 +1097,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     runtime().input_epoch = input_epoch;
     runtime().compositor_process = process;
     runtime().presentation_retired = false;
+    // An end that was not handled yet belongs to the group that is gone.
+    runtime().group_end = None;
+    let cause = core::mem::replace(&mut runtime().group_cause, COMP);
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -1097,7 +1120,12 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     super::tpm_fixture::manifest(s);
     require(m4::engine().check_invariants(), b"RESTART_ENGINE");
     s.audit();
-    services::report(s, ServiceIdentity::Compositor, fault, outcome);
+    let ended = match cause {
+        SOURCE => ServiceIdentity::Input,
+        POLICY => ServiceIdentity::Policy,
+        _ => ServiceIdentity::Compositor,
+    };
+    services::report(s, ended, fault, outcome);
     print_number(b"WINDOW:RESTART_GENERATION:", generation);
     print_number(b"WINDOW:COMPOSITOR_PID:", s.processes[COMP].pid);
     Ok(process)
@@ -1185,6 +1213,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             record_app_end(s, slot, if s.last_event.code == 0 { 1 } else { 2 });
         }
         COMP => {} // Only init may decide whether/when to replace this group.
+        SOURCE | POLICY if APP_ENDS_SURVIVABLE => {
+            runtime().group_end = Some((slot, PROCESS_EXITED, s.last_event.code));
+        }
         // Owner rule: a settings end degrades to local defaults, never a stop.
         #[cfg(feature = "native-window-session-settings")]
         settings::SLOT => record_app_end(s, slot, 0),
@@ -1202,15 +1233,34 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, context[15]);
     require(survivable_fault(slot), b"CRITICAL_SERVICE_FAULT");
     record_app_end(s, slot, 2);
+    record_group_end(slot, context[15]);
 }
 /// The product profile survives an app's own exit, fault or invalid return;
 /// probe and session-route builds keep app ends fatal so their tests stay
-/// strict. A service of the fixed table is replaced (window_services.rs);
+/// strict. A service of the fixed table is replaced (window_services.rs), and
+/// the input source and input policy are replaced with the compositor;
 /// every other service fault stays critical.
 const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-window-session-probe",
     feature = "native-session-route"
 ));
+fn record_group_end(slot: usize, vector: u64) {
+    if matches!(slot, SOURCE | POLICY) {
+        runtime().group_end = Some((slot, PROCESS_FAULTED, vector));
+    }
+}
+/// The display group lives and ends together. Init only holds the compositor, so the
+/// end of the input source or the input policy becomes the end of the compositor.
+#[cfg(not(feature = "native-hid-input-probe"))]
+fn end_group(s: &mut State) {
+    if let Some((slot, state, code)) = runtime().group_end.take() {
+        if m4::engine().process_died(s.processes[COMP].pid, state, code) {
+            runtime().group_cause = slot;
+            s.processes[COMP].status = Status::Dying;
+            s.cleanup(COMP);
+        }
+    }
+}
 fn survivable_fault(slot: usize) -> bool {
     #[cfg(feature = "test-window-session-projects")]
     if slot == projects::SLOT {
@@ -1224,7 +1274,9 @@ fn survivable_fault(slot: usize) -> bool {
     if matches!(slot, qsim::SERVICE | qsim::CALLER) {
         return APP_ENDS_SURVIVABLE;
     }
-    slot == COMP || services::survives(slot) || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
+    slot == COMP
+        || services::survives(slot)
+        || APP_ENDS_SURVIVABLE && (APPS.contains(&slot) || matches!(slot, SOURCE | POLICY))
 }
 #[inline(always)]
 fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
@@ -1243,6 +1295,7 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
     require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
     record_app_end(s, slot, 2);
+    record_group_end(slot, 13);
 }
 
 /// Diagnostic observations are app-reported counters, never authority, a
@@ -1445,10 +1498,13 @@ pub(super) fn poll(s: &mut State) {
     // Before the brokers, which take a finished request off the pending list.
     #[cfg(feature = "test-window-session-net-recovery")]
     faults::poll(s);
+    end_group(s);
     keyring::broker_tick(s);
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "native-window-session-net")]
+    silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(feature = "native-window-session-apps")]
@@ -1457,6 +1513,8 @@ pub(super) fn poll(s: &mut State) {
     projects::poll(s);
     #[cfg(feature = "test-window-session-projects-end")]
     projects::fault(s);
+    #[cfg(feature = "test-window-session-projects-files-shell")]
+    projects::disturb(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
@@ -1489,6 +1547,7 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, INIT, 440) == 1
                 && word(s, INIT, 424) == 0
                 && word(s, COMP, 472) == 1
+                && word(s, net::NET, net::STARTED) == 1
                 && word(s, VOLUME, 192) == 1;
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }

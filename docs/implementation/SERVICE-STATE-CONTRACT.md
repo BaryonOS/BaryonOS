@@ -126,8 +126,8 @@ A recovery step is a replacement, the retirement of an old presentation, the sta
 of a session, an ordered shutdown or a restart. A step that waits for a party that
 does not answer turns one fault into two. One rule therefore holds for every step:
 
-**A recovery step depends only on the kernel, on the processes that it replaces,
-and on time. Every other party is optional.**
+**A recovery step depends only on the kernel, on init, on the processes that it
+replaces, and on time. Every other party is optional.**
 
 - **Fixed limits.** Every wait for another process has a limit that is fixed before
   the wait starts. When the limit passes, the step goes on without that party and
@@ -136,10 +136,11 @@ and on time. Every other party is optional.**
 - **No answer is a refusal.** Where the step asked for a permission or a decision,
   "does not answer" means refused. A silent policy service may delay or deny a
   request; it never lets one through.
-- **A limit does not escalate.** A limit that passes never ends the session and
-  never restarts the machine. Only a failure of the step itself may do that, and
-  such a failure counts as an attempt under rule 7.
-- **A full queue is silence.** A send that finds the queue of another process full
+- **A limit does not escalate.** A limit that passes for an optional party never
+  ends the session and never restarts the machine. Only a failure of the step
+  itself may do that, and such a failure counts as an attempt under rule 7. A
+  silent init and a replacement that does not report ready are such failures.
+- **A full queue is silence.** A send that finds no place in the queue of another process
   counts as "does not answer" for that process. It is no failure of the sender.
 - **One budget.** A step has one time budget, and the waits inside it stay within
   the recovery time that the project owner set for its component: 2 seconds for
@@ -168,6 +169,13 @@ First native runs with one looping process (KVM, one start per case, no baseline
 showed steps that do not meet this rule yet; for example, the display came back
 about eleven times as slowly while one unrelated service looped. The cases are
 recorded with the kernel owner.
+
+Known limit: the message that gives an app its new display names no generation, so
+two display faults in a short time can still reach an app. It ends, with its unsaved
+work, when the second fault falls in its rebind. It stays without a display until the
+next replacement when init reads its answer only after the next group is installed,
+and some apps end themselves after 60 seconds without one. The repair is that an app
+reports the loss of its display itself.
 
 ### How old authority ends
 
@@ -296,7 +304,7 @@ Each step needs these native cases in a disposable virtual machine:
 | Keyring faults while unlocked | No key usable until a new sign-in; no older generation accepted |
 | Service faults at every start | Limit reached, limited state, no loop |
 | Preflight lacks one resource | Nothing changed |
-| Each case above, with one other live process looping from before the fault | Same outcome within the same limit; the session goes on ([waiting during recovery](#waiting-during-recovery)) |
+| Each case above, with one optional process looping from before the fault: not init, and not a process that the case itself needs | Same outcome within the same limit; the session goes on. A replacement of the looping process is a second, separately counted fault ([waiting during recovery](#waiting-during-recovery)) |
 
 ## When recovery itself fails
 
@@ -309,6 +317,7 @@ Each step needs these native cases in a disposable virtual machine:
 | A dependency is gone | A dependent service waits in its limited state and keeps running. It is not replaced for the fault of another. |
 | No free processor time | Kernel detection and init run before applications while a recovery is active. |
 | No free memory or handles | The reservation in rule 3 is used. It is refilled before the next replacement is allowed. |
+| The input source or the input policy ends | The kernel ends the compositor with the same cause. Init then replaces the three processes as one group, within the limit for the display. The incident log names the process that ended first. An end before the group is ready ends the session, as for the compositor. A loop is only recorded, but a policy that loops while the source waits for an answer makes the source end after its limit, and then the group is replaced. Before sign-in is added, a session that was locked must stay locked in the new group. |
 | Graphics load or a graphics fault | The compositor group already has its own path. Software drawing is the fallback. |
 | Storage saturated or stuck | A lane reset has a deadline. Without an acknowledgement storage stays off and the system is limited. |
 | Kernel failure | Restart. A failed kernel does not write to user storage and does not repair itself. |
@@ -376,7 +385,7 @@ becoming an outage.
 
 | Signal | Today | First reaction | When it repeats | Against a false alarm |
 |---|---|---|---|---|
-| A service exits or causes a processor exception | Only the display service is replaced; the end of six other processes ends the session | Replace the service | Attempt limit, then limited state or restart | None needed: the end is a fact. An ordered end, such as a lock, is not a fault |
+| A service exits or causes a processor exception | The network service and the display group (compositor, input source, input policy) are replaced; the end of init, the volume service or the key service ends the session | Replace the service | Attempt limit, then limited state or restart | None needed: the end is a fact. An ordered end, such as a lock, is not a fault |
 | A service uses processor time without a system call | Not seen | Record; later replace, see [Hang detection](#hang-detection) | As above | Counts processor time of the process, not clock time |
 | A service misses probes or a request deadline | Not seen, except while the display service is replaced or a device request runs | Record; later replace, see Hang detection | As above | Both limits are measured under load first; a service that waits for a device is not at fault |
 | An application does not answer | Not seen | The shell says so and offers Wait and Close | The same choice again | Never ended automatically; unsaved work may still return |
@@ -385,7 +394,7 @@ becoming an outage.
 | Key state or an encrypted object fails authentication | Refused | Keep it unread, lock what depends on it | Limited; new sign-in or recovery | A wrong password is an ordinary refusal and not this signal |
 | An image or policy fails its signature or version floor | The loader refuses it | Start another verified image | Recovery | Has no tolerance: a failed signature is never accepted |
 | A capability or stale epoch is refused | The caller gets an error; nothing is counted | Record the class, once per process and period | Record. Slow or stop one process only after its rule is measured | A stale epoch is normal just after a replacement and is not counted then |
-| A quota or queue is full | The caller gets an error | Record; the caller waits | Slow that process | High load alone never stops a process |
+| A quota or queue is full | The caller gets an error | Record; the caller waits, but [not in a recovery step](#waiting-during-recovery) | Slow that process | High load alone never stops a process |
 | The kernel stops scheduling | The watchdog resets the machine, on one chipset family | Restart | Restart limit, then another image, then stop | The first start has a longer time |
 | Many signals from one component at once | Not combined | One incident with a count | As the strongest signal alone | Repetition does not make a weak signal strong |
 

@@ -146,7 +146,8 @@ machine, or 2 hours on four that do not share processor cores.
 
 **Virtual machine.** Disposable images only. For reset cases the debug-exit device
 and the `-no-reboot` option are left out, otherwise a reset ends the machine. The
-machine is pinned to its own cores and the FR-R02 rule for foreign load applies: a
+machine is pinned to its own cores and the FR-R02 rule for foreign load applies, with
+the other threads of the same physical cores counted as well: a
 series above it is repeated as a whole, and single runs are never filtered.
 
 **Evaluation.** Percentiles are nearest-rank, as in `tools/run_fr_r02_cold.py`. A
@@ -162,10 +163,10 @@ result for every other service is that the session stops. Then the kernel reset,
 then network, volume and keyring as each gets its recovery path. After each series
 the owner decision on binding limits can be taken for that component and class.
 
-**Division, proposed.** Kernel work supplies the injection feature and the markers
-T0 to T3. CI supplies the runner, by extending the FR-R02 runner, and the local
-schedule. The recovery research supplies the budget file, the evaluation and the
-report. The implementer does not judge its own result.
+**Division.** Kernel work supplies the image, the injection feature and the markers
+T0 to T3. The recovery research supplies the plan, the measuring program and the
+report. CI chooses the moment, starts the series and keeps the raw logs. Someone
+other than the author of the measuring program judges the result.
 
 ### Criteria per step
 
@@ -174,7 +175,7 @@ Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEME
 | Step | Criterion | Test form |
 |---|---|---|
 | A: reset | Every injected kernel and critical-service failure restarts without human action; proposed limit 30 s | Virtual machine without the debug-exit device; later the reference hardware |
-| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in the 24-hour run | Virtual-machine hang injection and soak; hardware for the real timer |
+| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in an endurance run | Virtual-machine hang injection and soak; hardware for the real timer |
 | A: restart limit | The configured maximum is never exceeded, also across resets; then the limited state or recovery route starts | Host test of the state machine; virtual-machine crash loop |
 | A: state contract | Each restartable service lists lost, kept and unknown state; no unknown write is acknowledged or replayed | Contract review; negative tests per service |
 | A: incident record | After a reset the previous failure is readable, bounded and free of user content | Virtual-machine reset with record check; host tests for damaged records |
@@ -188,12 +189,12 @@ failure during a replacement; recovery under processor, graphics, memory and sto
 load; full memory and handle tables; false alarms of the protection rules; a changed
 image or state; and an attempt by the desktop to erase recovery copies.
 
-Endurance runs last 24, 72 and 168 hours on a frozen image. The 24-hour run is the
-one that FR-R02 requires. The longer runs use the same workload with injected faults
-at a fixed rate and compare memory, handles, message latency and recovery time at the
-start and the end. They run locally under KVM or on the reference hardware, outside
-the merge queue, and are not a pull request check. A run that was interrupted starts
-again.
+The endurance test is ten intensive runs in a row without an error on a frozen image,
+each of at most 4 hours ([ADR-ENDURANCE-SERIES-20261222](decisions/ADR-ENDURANCE-SERIES-20261222.md)).
+Every second run injects faults at a fixed rate and compares message latency and
+recovery time at the start and the end. Every run compares memory, handles and free
+storage after each round of work. The series runs outside the merge queue and is not
+a pull request check. After an error it starts again at the first run.
 
 Inject exit, fault, hang and repeated failure per service, in disposable virtual machines only. Also check that old handles fail after recovery and that the restart limit holds. Process termination alone does not represent real driver defects.
 

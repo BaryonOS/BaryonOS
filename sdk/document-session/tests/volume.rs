@@ -2167,6 +2167,50 @@ fn collection_table_io_failure_is_unknown_without_retry() {
 }
 
 #[test]
+fn a_restorable_version_tells_its_name_and_leaves_no_text_behind() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"earlier");
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let mut e = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        e.open(0).unwrap();
+        e.rename_draft(b"Reis").unwrap();
+        e.save().unwrap();
+        let writes = host.borrow().disk.writes;
+        let mut name = [0; NAME];
+        assert_eq!(e.history_name(2, 1, &mut name), Some(8));
+        assert_eq!(&name[..8], b"Document");
+        assert_eq!(e.history_name(2, 0, &mut name), None);
+        assert_eq!(e.history_name(2, (1 << 32) + 1, &mut name), None);
+        // No such version, and a file that changed: not known, nothing broken.
+        assert_eq!(e.history_name(2, 2, &mut name), None);
+        assert_eq!(e.history_name(1, 1, &mut name), None);
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        assert_eq!(e.viewed_history(), Some("earlier"));
+        // A failed read of another version drops the one that was shown.
+        assert!(e.read_history_prefix(2, 2, &mut []).is_err());
+        assert_eq!(e.viewed_history(), None);
+        assert_eq!(host.borrow().disk.writes, writes);
+        // Opening the same revision again ends the view as well.
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        e.open(0).unwrap();
+        assert_eq!(e.viewed_history(), None);
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        e.forget_history();
+        drop(e);
+        assert_eq!(s, [0; 64]);
+    });
+}
+
+#[test]
 fn verified_history_prefix_uses_existing_staging_and_labels_truncation() {
     run(|| {
         let host = Host::new();
@@ -2247,7 +2291,19 @@ fn history_prefix_never_cuts_a_utf8_character_and_readonly_can_preview() {
                     truncated: true
                 })
             );
-            assert_eq!(e.restore_history(3, 1), Err(Error::ReadOnly));
+            // The whole text stays available to compare, until it is forgotten,
+            // a next read fails or another revision is loaded.
+            assert_eq!(e.viewed_history(), Some("abc€"));
+            assert!(e.read_history_prefix(3, 9, &mut []).is_err());
+            assert_eq!(e.viewed_history(), None);
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            e.forget_history();
+            assert_eq!(e.viewed_history(), None);
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            host.borrow_mut().seed(0, b"newer");
+            e.open(0).unwrap();
+            assert_eq!(e.viewed_history(), None);
+            assert_eq!(e.restore_history(4, 1), Err(Error::ReadOnly));
         })
     });
 }

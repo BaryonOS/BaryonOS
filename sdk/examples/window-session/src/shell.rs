@@ -7,6 +7,7 @@ use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
+use crate::question::{Kind as Ask, News, Question, Questions};
 use crate::session::{
     Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
     Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
@@ -171,6 +172,8 @@ pub enum Page {
     Summary,
     // App launcher (S2): Super+A or the dock button.
     Launcher,
+    // New pages go last: native runs read these numbers.
+    Question,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -296,6 +299,8 @@ impl<const N: usize> Drop for TextBuf<N> {
     }
 }
 const CAPABILITY_LINES: [&str; 4] = [UI.app_files, UI.selected_file, UI.read_action, UI.once];
+const REFUSE: u8 = 40;
+const ALLOW: u8 = 41;
 const STORAGE_LINE: &str = UI.device_storage;
 const LANGUAGE_LINE: &str = UI.language;
 const INPUT_LINE: &str = UI.input;
@@ -397,6 +402,10 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
+    /// Present only when the boot manifest names a project service.
+    questions: Option<Questions>,
+    /// The name in the question on the screen, as drawn.
+    asking: TextBuf<64>,
     /// The user's last requested value, until a stored record equals it.
     wanted: Option<Choice>,
     /// A refused input must not be acknowledged by an earlier restoration.
@@ -466,6 +475,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service: None,
             service_out: None,
             service_now: 0,
+            questions: None,
+            asking: TextBuf::new(),
             wanted: None,
             declined: false,
             unsaved: false,
@@ -587,7 +598,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Advances the request deadline clock; true if the view changed.
     pub fn settings_tick(&mut self, now: u64) -> bool {
-        self.service_now = self.service_now.max(now);
+        self.set_time(now);
         let outcome = self
             .service
             .as_mut()
@@ -606,6 +617,90 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .and_then(|client| client.get(self.service_now));
         }
         changed
+    }
+    pub fn connect_projects(&mut self, pid: u64) {
+        self.questions = Some(Questions::new(pid));
+    }
+    pub fn questions(&mut self) -> Option<&mut Questions> {
+        self.questions.as_mut()
+    }
+    /// One message of the project service. `active`: its client is the active
+    /// window. True when the page changed.
+    pub fn project_message(
+        &mut self,
+        sender: u64,
+        cap_count: usize,
+        tag: u64,
+        payload: &[u8],
+        active: bool,
+    ) -> bool {
+        let possible = active && matches!(self.page, Page::Desktop | Page::Question);
+        let Some(questions) = &mut self.questions else {
+            return false;
+        };
+        match questions.receive(sender, cap_count, tag, payload, possible, self.service_now) {
+            News::None => return false,
+            News::Gone => self.open(Page::Desktop),
+            News::Show => {
+                let q = questions.shown().unwrap();
+                let name = &mut self.asking;
+                name.clear();
+                if q.name().is_empty() {
+                    name.set(UI.ask_unverified);
+                } else {
+                    let _ = name.write_char('“');
+                    // It is the client's text: nothing in it may steer the line
+                    // or look like the end of the quotation.
+                    for c in q.name().chars() {
+                        let steers = c.is_control()
+                            || matches!(c, '\u{a0}' | '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}'
+                                | '\u{201c}'..='\u{201f}' | '\u{2028}'..='\u{202e}'
+                                | '\u{2060}'..='\u{2069}' | '\u{feff}');
+                        let _ = name.write_char(if steers { '?' } else { c });
+                    }
+                    let _ = name.write_char('”');
+                }
+                self.open(Page::Question);
+            }
+        }
+        true
+    }
+    /// Close the question that nobody can answer now: its client is no longer
+    /// the active window, or the service has ended. True when the page changed.
+    pub fn check_question(&mut self, active: bool) -> bool {
+        if let Some(questions) = &mut self.questions {
+            questions.listen(self.service_now);
+        }
+        let close = self.page == Page::Question && !(active && self.question().is_some());
+        if close {
+            self.open(Page::Desktop);
+        }
+        close
+    }
+    fn answer_question(&mut self, allow: bool) {
+        let now = self.service_now;
+        if self
+            .questions
+            .as_mut()
+            .is_some_and(|q| q.choose(allow, now))
+        {
+            self.open(Page::Desktop);
+        }
+    }
+    /// A question that is not on the screen takes no input at all: a press or
+    /// a move of the focus would count later.
+    fn unseen(&self) -> bool {
+        self.page == Page::Question && self.question().is_some_and(|q| !q.visible())
+    }
+    fn asked(&self) -> Option<Ask> {
+        self.question().map(|q| q.kind)
+    }
+    fn question(&self) -> Option<&Question> {
+        self.questions.as_ref()?.shown()
+    }
+    /// The time of this turn, for a user's answer and for service requests.
+    pub fn set_time(&mut self, now: u64) {
+        self.service_now = self.service_now.max(now);
     }
     /// The service endpoint refused the request.
     pub fn settings_send_failed(&mut self) -> bool {
@@ -956,6 +1051,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn lines(&self) -> [&str; 4] {
         match self.page {
             Page::Capability => CAPABILITY_LINES,
+            Page::Question => {
+                let version = match self.question() {
+                    // The volume keeps two older versions.
+                    Some(q) if q.back == 1 => UI.editor_previous,
+                    _ => UI.editor_earlier,
+                };
+                let [about, effect] = match self.asked() {
+                    Some(Ask::Recover) => [version, UI.ask_recover_effect],
+                    Some(Ask::Export) => [UI.ask_export_original, UI.ask_export_effect],
+                    _ => [version, UI.ask_restore_effect],
+                };
+                [self.asking.as_str(), about, effect, ""]
+            }
             Page::Language => [LANGUAGE_LINE, INPUT_LINE, "", ""],
             Page::Storage => [STORAGE_LINE, "", "", ""],
             Page::Summary => [self.summary.as_str(), UI.language_input, STORAGE_LINE, ""],
@@ -1009,10 +1117,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Users => UI.select_user,
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
-            Page::Search => UI.search_actions(),
+            Page::Search => UI.search_actions,
             Page::Settings => self.settings.heading(self.query()),
             Page::Session => UI.session,
             Page::Capability => UI.files_access,
+            Page::Question => match self.asked() {
+                Some(Ask::Recover) => UI.ask_recover,
+                Some(Ask::Export) => UI.ask_export,
+                _ => UI.ask_restore,
+            },
             Page::Welcome => UI.welcome,
             Page::Language => UI.setup_language,
             Page::ProfileName => UI.profile_name,
@@ -1055,6 +1168,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             ),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
+            Page::Question => UI.ask_detail,
             Page::Launcher if self.quantum_retired => UI.quantum_failed,
             Page::Launcher => self
                 .quantum
@@ -1193,6 +1307,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if page != self.page {
             self.activators |= self.held_keys;
+        }
+        // Without an answer of the user the question is only withdrawn.
+        if page != Page::Question {
+            if let Some(questions) = &mut self.questions {
+                questions.withdraw();
+            }
         }
         if page != Page::Settings {
             self.settings.undo = None;
@@ -1506,6 +1626,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Summary => 416,
             Page::Session => 400,
             Page::Capability => 432,
+            Page::Question => 360,
             Page::Search => 158 + 5 * 44 + 32,
             // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
             Page::Launcher => {
@@ -1719,6 +1840,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(0, 296, UI.editor_cancel, Icon::Close, 0);
                 add(1, 352, UI.broker_missing, Icon::Shield, 10);
             }
+            Page::Question => {
+                add(0, 232, UI.editor_cancel, Icon::Close, REFUSE);
+                let allow = match self.asked() {
+                    Some(Ask::Recover) => UI.ask_allow_recover,
+                    Some(Ask::Export) => UI.ask_allow_export,
+                    _ => UI.ask_allow_restore,
+                };
+                add(1, 288, allow, Icon::Check, ALLOW);
+            }
             Page::Launcher => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
@@ -1921,6 +2051,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
+            REFUSE | ALLOW => self.answer_question(action == ALLOW),
             64..=92 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if let Some(line) = self.quantum.as_mut() {
@@ -2155,6 +2286,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
+        if self.unseen() {
+            return Effect::take(true, Command::None);
+        }
         if key.key == PhysicalKey::Escape {
             match self.page {
                 Page::Users | Page::Auth => {
@@ -2168,6 +2302,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 | Page::Session
                 | Page::Capability
                 | Page::Launcher => self.open(Page::Desktop),
+                Page::Question => self.answer_question(false),
                 // Escape cancels onboarding like its Annuleren row.
                 page if onboarding(page) => self.open(Page::Users),
                 _ => {}
@@ -2355,6 +2490,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else if !held && self.pressed.is_none() {
                 return Effect::take(false, Command::None);
             }
+        }
+        if self.unseen() {
+            self.cancel_pointer();
+            return Effect::take(down || !held, Command::None);
         }
         let controls = self.controls(width, height, scale);
         let hit = controls

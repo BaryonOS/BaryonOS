@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "6847db99af8eec38e9cc72f418923b4075d2c2a4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/display-group-ends",
+  "task": "Recovery (#530): the end of the input source or the input policy replaces the display group and no longer ends the session.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When the input source or the input policy ends, the kernel ends the compositor with the same cause and init replaces the three processes together. Applications and their unsaved work survive. Six native cases with injected faults show it in one virtual machine; no hosted workflow runs them yet and no case types a key after the replacement. No criterion is complete because of it."
+}
