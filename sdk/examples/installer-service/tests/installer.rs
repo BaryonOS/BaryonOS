@@ -1,10 +1,10 @@
 //! The installer against disks in memory of the real size.
+use baryon_os_installer_service::{Host, Installer, Target};
 use install_plan::{
     scan, wire::Message, wire::Name, Classification, DiskIdentity, Failure, Ids, Left, Medium,
     Part, ReadOnlyTarget, Stage, Stopped, WritableTarget, FIRMWARE_SECTORS, MIN_TARGET_SECTORS,
     SECTOR,
 };
-use nieuw_os_installer_service::{Host, Installer, Target};
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},

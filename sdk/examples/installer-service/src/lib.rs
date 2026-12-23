@@ -8,6 +8,9 @@ use install_plan::{
     Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget,
 };
 
+/// The messages between the screen, the installer and init carry this tag.
+pub const TAG: u64 = 0x494e_5354_414c_0001;
+
 /// A long stage tells the screen this often, in ticks of 10 ms, that it still works.
 pub const REPORT_TICKS: u64 = 25;
 
