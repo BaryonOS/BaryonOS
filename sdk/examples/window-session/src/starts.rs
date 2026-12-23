@@ -38,6 +38,13 @@ pub struct Starts {
     /// Whose turn it is: an app that has to wait holds up no other.
     turn: usize,
 }
+/// The answer `bytes` is out: a process that started gets its go now.
+pub fn go(bytes: &[u8], send: impl FnOnce(usize) -> bool) {
+    if let &[OPEN_ANSWER, slot, STARTED] = bytes {
+        // Its queue is new and empty, so a refusal means that it has ended already.
+        let _ = send(usize::from(slot));
+    }
+}
 impl Starts {
     /// `may`: the app has ended, the compositor knows it, and the session goes on.
     pub fn ask(&mut self, slot: usize, may: bool, now: u64) {
@@ -137,6 +144,30 @@ mod tests {
         starts.send(|_| false);
         assert_eq!(answers(&mut starts), [[23, 1, 0]]);
         assert!(answers(&mut starts).is_empty());
+    }
+
+    #[test]
+    fn only_a_started_process_gets_its_go_and_only_with_the_answer() {
+        let mut starts = Starts::default();
+        starts.ask(0, false, 1);
+        starts.ask(1, true, 1);
+        starts.finish(1, Some(2));
+        let mut gone = Vec::new();
+        let mut pass = |full: bool| {
+            starts.send(|bytes| {
+                !full && {
+                    go(bytes, |slot| {
+                        gone.push(slot);
+                        true
+                    });
+                    true
+                }
+            })
+        };
+        pass(true);
+        pass(false);
+        pass(false);
+        assert_eq!(gone, [1]);
     }
 
     #[test]

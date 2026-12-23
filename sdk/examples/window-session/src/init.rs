@@ -501,7 +501,14 @@ fn run() -> ! {
                     // notification, once per pass, for this compositor.
                     refusal.send(|bytes| send_once(boot.comp, bytes));
                     sizes.send(|bytes| send_once(boot.comp, bytes));
-                    starts.send(|bytes| send_once(boot.comp, bytes));
+                    // The new process draws only after the compositor knows it: both write
+                    // to the same queue, so the answer comes first.
+                    starts.send(|bytes| {
+                        send_once(boot.comp, bytes) && {
+                            starts::go(bytes, |slot| send_once(boot.apps[slot], &[2]));
+                            true
+                        }
+                    });
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
                             send_once(boot.comp, bytes)
@@ -513,6 +520,11 @@ fn run() -> ! {
                     // sees a replacement. A normal stop never enters recovery.
                     refusal.clear();
                     sizes.clear();
+                    // The answer is void, but a started process still waits for its go.
+                    starts.send(|bytes| {
+                        starts::go(bytes, |slot| send_once(boot.apps[slot], &[2]));
+                        true
+                    });
                     if jobs.retire_compositor() {
                         support::put(584, 1);
                         local = None;
@@ -657,7 +669,6 @@ fn run() -> ! {
                     if let Some(documents) = &mut documents {
                         documents.started(bit);
                     }
-                    let _ = send_once(boot.apps[slot], &[2]);
                 }
             }
         }
