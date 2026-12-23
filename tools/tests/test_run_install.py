@@ -114,9 +114,12 @@ class InstallCasesTests(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         cls.addClassCleanup(scratch.cleanup)
         cls.run_dir = Path(scratch.name)
-        cls.store = b"synthetic store".ljust(install_disk.STORE_SECTORS * 512, b"\x5a")
+        # The store of a medium: every slot has other bytes, so a copy of the wrong one shows.
+        slot = (install_disk.STORE_SECTORS - 2) // 6 * 512
+        cls.store = b"H" * 512 + b"".join(bytes([at]) * slot for at in b"ABIRST") + b"H" * 512
+        on_disk = install_disk.installed_store(cls.store, b"\7" * 32)
         good = cls.run_dir / "target.img"
-        install_disk.write(good, cls.store, install_disk.esp.product_image(b"kernel", b"loader"), ri.SIZE)
+        install_disk.write(good, on_disk, install_disk.esp.product_image(b"kernel", b"loader"), ri.SIZE)
         total, middle = ri.SIZE // 512, ri.FIRST + install_disk.FIRMWARE
         with good.open("rb") as disk, (cls.run_dir / "target.log").open("xb") as log:
             steps = [(ri.FIRST, 1024), (middle, install_disk.STORE), None, (2, 32), (total - 33, 32), None,
@@ -137,9 +140,66 @@ class InstallCasesTests(unittest.TestCase):
         log = self.run_dir / "target.log"
         result = ri.judge("empty", self.run_dir / "target.img", log, "", self.store)
         self.assertEqual((result["content_writes"], result["table_writes"]), (2, 5))
-        for case in ("installed", "flush-fails", "last-write-fails"):
+        for case in ("used", "never-started", "flush-fails", "last-write-fails"):
             with self.subTest(case=case), self.assertRaises(ValueError):
                 ri.judge(case, self.run_dir / "target.img", log, "", self.store)
+
+    def test_the_store_of_the_disk_is_not_that_of_the_medium(self):
+        installed = install_disk.installed_store(self.store, b"\7" * 32)
+        a, inbox = (install_disk.REGIONS[name][0] * 512 for name in ("A", "inbox"))
+        self.assertEqual((installed[a], installed[a - 1], installed[-1]), (ord("I"), ord("H"), ord("H")))
+        self.assertEqual(set(installed[a:inbox - (inbox - a) // 2]), {ord("I")})
+        self.assertFalse(any(installed[inbox + 48:-512]))
+        disk = Path(self.enterContext(tempfile.TemporaryDirectory())) / "target.img"
+        image = install_disk.esp.product_image(b"kernel", b"loader")
+        for store in (self.store, install_disk.installed_store(self.store, bytes(32)), installed[:inbox] + self.store[inbox:]):
+            install_disk.write(disk, store, image, ri.SIZE)
+            with self.assertRaises(ValueError):
+                ri.installed(disk, self.store)
+            disk.unlink()
+
+    def test_the_first_start_clears_the_token_and_nothing_else(self):
+        data = (self.run_dir / "target.img").read_bytes()
+        self.assertEqual(data[ri.TOKEN * 512:][:48], install_disk.TOKEN_MAGIC + b"\7" * 32)
+
+        def after(change):
+            """`layouts.run` with starts that leave the disk as `change` makes it; what it compares with."""
+            seen = []
+            with tempfile.TemporaryDirectory() as directory, \
+                    unittest.mock.patch.object(ri.layouts, "prepare"), \
+                    unittest.mock.patch.object(ri.layouts, "verdict", lambda *_: []), \
+                    unittest.mock.patch.object(ri.layouts, "boot", lambda path, *_: change(path / "disk.img") or dict(loader=[])), \
+                    unittest.mock.patch.object(ri.layouts, "stored", lambda raw, _, before, *__: seen.append(raw == before)), \
+                    unittest.mock.patch.dict(ri.layouts.CASES, probe=(
+                        [("disk", 5, 0, lambda path: path.write_bytes(data) and (0, 0))], "", [], "disk")):
+                ri.layouts.run("probe", Path(directory), (), "", 0, {}, cleared=ri.TOKEN)
+            return seen
+
+        def zeroed(count):
+            def change(path):
+                with path.open("r+b") as file:
+                    file.seek(ri.TOKEN * 512)
+                    file.write(bytes(count))
+            return change
+        self.assertEqual(after(zeroed(512)), [True, True])
+        self.assertEqual(after(zeroed(0)), [False, False])
+        self.assertEqual(after(zeroed(40)), [False, False])
+
+    def test_the_firmware_holds_the_hash_of_the_token(self):
+        def records(floor=(), pending=(), registered=()):
+            found = [[(ri.rpb.VAR_ADDED, 3, data) for data in one] for one in (floor, pending, registered)]
+            return unittest.mock.patch.object(ri.medium, "records", lambda _: found)
+        right = ri.medium.pending(ri.hashlib.sha256(b"\7" * 32).digest())
+        with records(pending=[right]):
+            ri.firmware_after("empty", self.run_dir)
+            with self.assertRaises(ValueError):
+                ri.firmware_after("no-tpm", self.run_dir)
+        with records():
+            ri.firmware_after("no-tpm", self.run_dir)
+        for wrong in (dict(), dict(pending=[ri.medium.pending()]), dict(pending=[right, right]),
+                      dict(pending=[right], floor=[b"1"]), dict(pending=[right], registered=[b"1"])):
+            with self.subTest(wrong), records(**wrong), self.assertRaises(ValueError):
+                ri.firmware_after("empty", self.run_dir)
 
     def test_a_cut_disk_is_not_installed(self):
         for case in ("cut-content", "cut-table", "cut-second-table", "foreign-byte"):
@@ -147,7 +207,7 @@ class InstallCasesTests(unittest.TestCase):
                 disk = self.make(case)
                 self.assertNotEqual(ri.digest(disk), ri.digest(self.run_dir / "target.img"))
                 with self.assertRaises(ValueError):
-                    install_disk.check(disk, self.store)
+                    ri.installed(disk, self.store)
 
     def test_a_refused_disk_keeps_every_byte(self):
         disk = self.make("too-small")
@@ -168,7 +228,8 @@ class MarkTests(unittest.TestCase):
 
     def test_each_outcome_has_its_own_end(self):
         for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, "INSTALLER:STOPPED:NOT_BLANK"],
-                            "flush-fails": [*self.RIGHT, "INSTALLER:STOPPED:DISK"], "installed": self.START}.items():
+                            "flush-fails": [*self.RIGHT, "INSTALLER:STOPPED:DISK"], "used": self.START,
+                            "no-tpm": [ri.NO_TPM, *self.START]}.items():
             self.assertEqual(ri.said(case, ["M2:PASS", *lines]), lines)
 
     def test_a_wrong_report_fails(self):
@@ -177,7 +238,8 @@ class MarkTests(unittest.TestCase):
                             ("empty", [*self.RIGHT, "INSTALLER:WRITE_RIGHT", "INSTALLER:DONE"]),
                             ("empty", [*done, "INSTALLER:STEP:2"]), ("empty", [*done, "INSTALLER:DONE"]),
                             ("flush-fails", done), ("foreign-byte", done), ("too-small", done),
-                            ("installed", [*self.START, "INSTALLER:WRITE_RIGHT"]), ("empty", ["INSTALLER:START"])):
+                            ("used", [*self.START, "INSTALLER:WRITE_RIGHT"]), ("empty", ["INSTALLER:START"]), ("empty", [ri.NO_TPM, *done]), ("no-tpm", self.START),
+                            ("no-tpm", [ri.NO_TPM, *self.RIGHT]), ("no-tpm", ["INSTALLER:NO_TOKEN:2", *self.START])):
             with self.subTest(case, lines=lines), self.assertRaises(ValueError):
                 ri.said(case, lines)
 

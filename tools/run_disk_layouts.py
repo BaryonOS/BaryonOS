@@ -28,6 +28,7 @@ import run_materiaal_cold as cold
 import run_materiaal_preview as preview
 import run_product_boot as rpb
 import run_signed_desktop as desktop
+import run_tpm
 import volume_disk
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
@@ -281,9 +282,9 @@ class Machine:
 
 
 @contextlib.contextmanager
-def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options=""):
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", tpm=None):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
-    `options` belong to the last drive."""
+    `options` belong to the last drive. `tpm` is the state directory of a TPM that stays in the machine."""
     log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
                "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
@@ -301,7 +302,10 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                     "-device", f"virtio-blk-pci,drive={name},id={name}blk,{place},disable-legacy=on,num-queues=1,"
                     "queue-size=8" + ("" if order is None else f",bootindex={order}")]
     command[-1] += options
-    with (directory / f"stderr-{number}.txt").open("xb") as stderr:
+    chip = run_tpm.backend({}, tpm) if tpm else contextlib.nullcontext()
+    with chip as control, (directory / f"stderr-{number}.txt").open("xb") as stderr:
+        if tpm:
+            command += desktop.net.tpm_args(control, directory)
         process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
         try:
@@ -319,21 +323,36 @@ def written(machine: Machine, drives) -> list[str]:
     return [name for name, *_ in drives if any(counters[name][key] for key in COUNTERS)]
 
 
+def not_recovery(loader: list[str]) -> None:
+    """Recovery mode can also show a desktop, but it is not the installed release."""
+    if any(line.startswith("BOOT:MODE:RECOVERY") for line in loader):
+        reasons = ", ".join(line.removeprefix("BOOT:FAIL:") for line in loader if line.startswith("BOOT:FAIL:"))
+        raise ValueError(f"the installed release did not start, recovery mode did: {reasons}")
+
+
+def halted(machine: Machine) -> bool:
+    """False; a loader that gave up ends the run with its reason instead of a timeout."""
+    lines = desktop.split(machine.lines())[0]
+    if rpb.REQUIRED in lines:
+        raise ValueError(f"the loader stopped: {', '.join(line for line in lines if line.startswith('BOOT:FAIL'))}")
+    return False
+
+
 def quit_now(machine: Machine) -> None:
     machine.control.command("quit")
     machine.process.wait(timeout=20)
 
 
-def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
+def boot(directory: Path, number: int, case: str, qemu: str, timeout: int, tpm: Path | None = None) -> dict:
     """One start and power-off. Every wait has the same deadline."""
     drives, reason, _, target = CASES[case]
     before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
     result = dict(acks=[], status=None)
-    with started(directory, number, drives, qemu, timeout) as machine:
+    with started(directory, number, drives, qemu, timeout, tpm=tpm) as machine:
         if reason == "NO_STORE":
             machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
         else:
-            machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
+            machine.until(lambda: halted(machine) or cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
         if reason != "NO_STORE":
             result["acks"] = machine.save(number, bool(target))
@@ -352,21 +371,29 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
     return result
 
 
-def prepare(directory: Path, roms: tuple[Path, Path]) -> None:
-    """The firmware files that every start uses."""
-    for source, name in zip((firmware()[0], *roms, rpb.OUT / "desktop-release/OVMF_VARS.fd"),
+def prepare(directory: Path, roms: tuple[Path, Path], variables: Path | None = None) -> None:
+    """The firmware files that every start uses. Without `variables` they hold the version floor of an earlier start,
+    which a new computer does not have."""
+    for source, name in zip((firmware()[0], *roms, variables or rpb.OUT / "desktop-release/OVMF_VARS.fd"),
                             ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom", "OVMF_VARS.fd")):
         shutil.copyfile(source, directory / name)
 
 
-def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, report: dict) -> None:
+def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, report: dict,
+        variables: Path | None = None, tpm: Path | None = None, cleared: int | None = None) -> None:
+    """`cleared` is a sector outside the volume that the first start must fill with zeros."""
     drives, _, _, target = CASES[case]
-    prepare(directory, roms)
+    prepare(directory, roms, variables)
     data = {name: make(directory / f"{name}.img") for name, _, _, make in drives}
     before = (directory / f"{target}.img").read_bytes() if target else b""
+    if cleared is not None:
+        before = before[:cleared * SECTOR] + bytes(SECTOR) + before[(cleared + 1) * SECTOR:]
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
-        result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout, tpm)
+        if variables:  # The lines of the loader differ per computer, but the release itself must start.
+            not_recovery(result["loader"])
+            result["loader_seen"], result["loader"] = result["loader"], desktop.CASES["release"][1]
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
         if target:

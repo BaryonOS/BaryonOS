@@ -8,6 +8,8 @@ interrupted disk is either complete or has no partition table, when
 2. nothing outside the table follows it, and
 3. a flush ends the run.
 
+A disk that already has a table needs one step before these: both copies are cleared and flushed.
+
 Not checked here: the bytes, which `install_disk.check` reads after the run.
 """
 from __future__ import annotations
@@ -81,10 +83,12 @@ def cut(log: Path, disk: Path, total: int, table_writes: int) -> None:
     raise ValueError("the run ended before the cut")
 
 
-def check(log: Path, total: int, fail: int | str | None = None) -> dict:
-    """`total` is the size of the disk in sectors, `fail` what the disk refused, as for `drive`."""
+def check(log: Path, total: int, fail: int | str | None = None, replaces: bool = False) -> dict:
+    """`total` is the size of the disk in sectors, `fail` what the disk refused, as for `drive`. `replaces`: the
+    disk was complete, so its old table may not stand beside new content."""
     content = table = flushes = 0
     pending = False  # a write that no flush followed
+    headers = {1, total - 1} if replaces else set()  # of the old table, not yet cleared
     with log.open("rb") as file:
         for first, length, flags, data in entries(file):
             if flags & FLUSH:
@@ -98,6 +102,8 @@ def check(log: Path, total: int, fail: int | str | None = None) -> dict:
             if first < 2 + TABLE < end or first < total - 1 - TABLE < end:
                 raise ValueError(f"one write at sector {first} covers the partition table and more")
             if not _in_table(first, total):
+                if headers or replaces and not content and pending:
+                    raise ValueError("the old partition table is not cleared and flushed before the content")
                 if table:
                     raise ValueError(f"sector {first} is written after the partition table")
                 content += 1
@@ -105,6 +111,8 @@ def check(log: Path, total: int, fail: int | str | None = None) -> dict:
                 if pending and not table:
                     raise ValueError("the partition table is written before the rest is flushed")
                 table += 1
+            else:
+                headers -= set(range(first, end))
             pending = True
     if fail is not None:
         # The log also holds a flush that failed for the writer, so only the table can tell.

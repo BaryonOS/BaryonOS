@@ -90,6 +90,20 @@ class VerdictTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "text differs"):
                 layouts.stored(before, (first, 9999), before, None, b"other")
 
+    def test_a_loader_that_stops_gives_its_reason_and_one_that_goes_on_does_not(self):
+        machine = unittest.mock.Mock()
+        machine.lines.return_value = b"BOOT:FAIL:UEFI_FLOOR_MISSING\r\nBOOT:RECOVERY:REQUIRED\r\n"
+        with self.assertRaisesRegex(ValueError, "UEFI_FLOOR_MISSING"):
+            layouts.halted(machine)
+        machine.lines.return_value = b"BOOT:FAIL:NO_VALID_SLOT\r\nBOOT:SIGNED:OK\n"
+        self.assertFalse(layouts.halted(machine))
+
+    def test_recovery_mode_is_not_an_installed_release(self):
+        with self.assertRaisesRegex(ValueError, "recovery mode did: TPM_UNENROLLED, UEFI_FLOOR_MISSING"):
+            layouts.not_recovery(["BOOT:FAIL:TPM_UNENROLLED", "BOOT:FAIL:UEFI_FLOOR_MISSING",
+                                  "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:SIGNED:OK"])
+        layouts.not_recovery(["BOOT:FLOOR:1", "BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1", "BOOT:SIGNED:OK"])
+
 
 if __name__ == "__main__":
     unittest.main()

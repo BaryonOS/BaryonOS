@@ -44,6 +44,23 @@ class InstallOrderTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "after the partition table"):
                     order.check(path, TOTAL)
 
+    def test_an_old_table_is_cleared_before_a_new_copy(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "target.log"
+        rest = (FILES, b"\1"), (SYNC, b""), (BACKUP, b"\1"), (HEADER, b"\1"), (SYNC, b"")
+        clear = (HEADER, b"\0"), (BACKUP, b"\0"), (SYNC, b"")
+        for steps, safe in ((clear, True), (clear[:2], False), (clear[::2], False), (clear[1:], False), ((), False)):
+            log = struct.pack("<QQQI", order.MAGIC, 1, len(steps + rest), 512).ljust(512, b"\0")
+            for (first, length, flags), fill in steps + rest:
+                log += struct.pack("<4Q", first, length, flags, 0).ljust(512, b"\0") + fill * 512 * length
+            path.write_bytes(log)
+            with self.subTest(steps=steps):
+                order.check(path, TOTAL)
+                if safe:
+                    order.check(path, TOTAL, replaces=True)
+                else:
+                    with self.assertRaisesRegex(ValueError, "old partition table"):
+                        order.check(path, TOTAL, replaces=True)
+
     def test_every_unsafe_order_is_refused(self):
         for reason, *entries in (
                 ("before the rest is flushed", FILES, SYNC, STORE, HEADER, SYNC),

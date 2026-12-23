@@ -65,7 +65,7 @@ class InstallDiskTests(unittest.TestCase):
         return result
 
     def test_the_written_layout_is_accepted(self):
-        self.assertEqual(self.check(), dict(firmware=(2048, 131072), store=(133120, 198656), data=(331776, 190464)))
+        self.assertEqual(self.check(), dict(firmware=(2048, 131072), store=(133120, 198656), data=(331776, 190464), token=False))
 
     def test_an_installation_medium_is_no_installed_disk(self):
         path = self.path.with_name("medium")

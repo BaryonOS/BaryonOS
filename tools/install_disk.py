@@ -18,7 +18,7 @@ import zlib
 
 import hw_inventory_image as esp
 import volume_disk
-from update_disk import INBOX_MANIFEST, SECTOR, STORE_SECTORS
+from update_disk import INBOX_MANIFEST, REGIONS, SECTOR, STORE_SECTORS
 
 # Issue #1623. The type of the data volume is the permission to format it.
 STORE_TYPE = uuid.UUID("631a289b-50fb-4104-9a79-1d4ccc867fd9")
@@ -73,6 +73,33 @@ def _table(file, at: int, other: int, entries_at: int, total: int) -> tuple[byte
     return disk, entries, first, last
 
 
+def store_of(path: Path) -> bytes:
+    """The update store of an installed disk or of a medium."""
+    with path.open("rb") as file:
+        return _read(file, esp.PART_START + FIRMWARE, STORE_SECTORS)
+
+
+def installed_store(medium: bytes, token: bytes) -> bytes:
+    """What the store of a medium becomes on the disk: the release of its inbox in slot A and the
+    token of this installation at the start of the inbox. The installer itself is not copied."""
+    slot = (STORE_SECTORS - 2) // 6 * SECTOR
+    inbox, a = REGIONS["inbox"][0] * SECTOR, REGIONS["A"][0] * SECTOR
+    store = bytearray(len(medium))
+    store[:SECTOR], store[-SECTOR:] = medium[:SECTOR], medium[-SECTOR:]
+    store[a:a + slot] = medium[inbox:inbox + slot]
+    store[inbox:inbox + 48] = TOKEN_MAGIC + token
+    return bytes(store)
+
+
+def token_of(store: bytes) -> bytes:
+    """The token on an installed disk that did not start yet."""
+    at = REGIONS["inbox"][0] * SECTOR
+    token = store[at + 16:at + 48]
+    if store[at:at + 16] != TOKEN_MAGIC or not any(token):
+        raise ValueError("no token on the disk")
+    return token
+
+
 def check(path: Path, store: bytes) -> dict:
     """The disk has exactly the installed layout, the expected store and an unused data volume.
     `token` says whether it still holds the token of its installation."""
@@ -111,7 +138,7 @@ def check(path: Path, store: bytes) -> dict:
         at = INBOX_MANIFEST * SECTOR
         sector = bytes(found[at:at + SECTOR])
         token = sector.startswith(TOKEN_MAGIC) and any(sector[16:48]) and not any(sector[48:])
-        if token:
+        if token and found != store:
             found[at:at + SECTOR] = bytes(SECTOR)
         if found != store:
             raise ValueError("the store is not the one of the medium")
