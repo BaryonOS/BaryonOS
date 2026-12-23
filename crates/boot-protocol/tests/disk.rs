@@ -231,3 +231,50 @@ fn only_a_function_on_the_first_root_bus_has_a_slot() {
         None
     );
 }
+
+#[test]
+fn an_installer_record_names_its_own_medium_and_never_a_volume() {
+    const MEDIUM: u8 = 9 << 3;
+    let firmware = range(34, 2048);
+    let store = range(4096, MIN_STORE_SECTORS);
+    let sectors = 4096 + MIN_STORE_SECTORS + BACKUP_SECTORS;
+    let disk = Disk::installer(store, firmware, sectors, MEDIUM);
+    assert_eq!(
+        disk,
+        Disk::Installer {
+            store,
+            firmware,
+            sectors,
+            slot: MEDIUM
+        }
+    );
+    let good = disk.to_bytes();
+    assert_eq!((Disk::decode(&good), good[12]), (disk, 3));
+    // No device gives this start a volume, also not the medium itself.
+    for device in [None, Some((MEDIUM, sectors)), Some((KERNEL_SLOT, sectors))] {
+        assert_eq!(disk.volume_start(device, 1), None);
+    }
+    // The place of the target, each range past its limit, and a shared sector.
+    for bad in [
+        Disk::installer(store, firmware, sectors, KERNEL_SLOT),
+        Disk::installer(store, firmware, sectors - 1, MEDIUM),
+        Disk::installer(store, range(33, 2048), sectors, MEDIUM),
+        Disk::installer(store, range(34, 0), sectors, MEDIUM),
+        Disk::installer(store, range(34, 4063), sectors, MEDIUM),
+        Disk::installer(
+            range(4096, MIN_STORE_SECTORS - 1),
+            firmware,
+            sectors,
+            MEDIUM,
+        ),
+    ] {
+        assert_eq!(bad, Rejected);
+    }
+    // No other state byte turns the record into a volume of the kernel's disk.
+    for state in (0..=u8::MAX).filter(|state| *state != 3) {
+        let mut bytes = good;
+        bytes[12] = state;
+        let other = Disk::decode(&bytes);
+        assert_eq!(other.volume_start(Some((KERNEL_SLOT, sectors)), 1), None);
+    }
+}

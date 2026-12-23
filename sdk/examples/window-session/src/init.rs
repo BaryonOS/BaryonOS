@@ -57,6 +57,9 @@ impl Boot {
         }
     }
 }
+#[cfg(feature = "installer-test")]
+#[path = "installer_test.rs"]
+mod installer_test;
 fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
@@ -220,6 +223,8 @@ fn run() -> ! {
     let mut boot = read();
     #[cfg(feature = "project-keys")]
     let mut projects = projects::Projects::start();
+    #[cfg(feature = "installer-test")]
+    let mut install = installer_test::Test::default();
     #[cfg(feature = "document-apps")]
     let mut documents = documents();
     // With protected projects a windowless client holds the place of Files.
@@ -258,6 +263,8 @@ fn run() -> ! {
         None
     };
     loop {
+        #[cfg(feature = "installer-test")]
+        install.step(tick().wrapping_sub(start));
         // TEST only: the kernel sets this word while AUTH has a key in the
         // TPM. A busy broker refuses; the next pass asks again.
         #[cfg(feature = "auth-tpm-test")]

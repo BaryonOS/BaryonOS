@@ -12,6 +12,8 @@ use core::{
 };
 use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors, QUEUE_SIZE};
 pub use virtio_core::{Bar, Completion, DmaPool, Error, Regions};
+/// VIRTIO_BLK_F_BLK_SIZE
+const BLOCK_SIZE: u64 = 1 << 6;
 const RAM_END: u64 = 256 * 1024 * 1024;
 /// Closed set of fixed PCI functions this driver may touch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -20,17 +22,25 @@ pub enum Function {
     Primary,
     /// QEMU 00:06.0, the test-only second (archive) disk of the volume fixture.
     Archive,
+    /// The disk that the system started from, by the slot in the loader's record.
+    Boot(u8),
 }
 impl Function {
     const fn bdf(self) -> u32 {
         match self {
             Function::Primary => 5 << 11,
             Function::Archive => 6 << 11,
+            Function::Boot(slot) => (slot as u32) << 8,
         }
     }
     /// PCI device << 3 | function on bus 0, as the loader records a disk.
     pub const fn slot(self) -> u8 {
         (self.bdf() >> 8) as u8
+    }
+    /// Whether this function may ever get `operation`, whatever the device offers:
+    /// the medium of an installer is only read.
+    pub const fn admits(self, operation: virtio_core::Operation) -> bool {
+        !matches!(self, Function::Boot(_)) || !operation.is_mutating()
     }
 }
 #[derive(Clone, Copy)]
@@ -300,6 +310,8 @@ pub struct Negotiated {
     pub queue_max: u16,
     /// queue_notify_off of queue 0.
     pub notify_offset: u16,
+    /// Logical block size, 512 when the device does not name one.
+    pub block_size: u32,
     /// Capacity in 512-byte sectors.
     pub capacity: u64,
 }
@@ -322,6 +334,7 @@ pub struct Device {
     function: Function,
     common: u64,
     notify: u64,
+    config: u64,
     pub pool: DmaPool,
     pub capacity: u64,
     available: u16,
@@ -380,6 +393,7 @@ impl Device {
             function: info.function,
             common,
             notify: 0,
+            config: device,
             pool,
             capacity: 0,
             available: 0,
@@ -398,6 +412,7 @@ impl Device {
                 queue_max: 0,
                 notify_offset: 0,
                 capacity: 0,
+                block_size: 512,
             },
         };
         // SAFETY: All addresses come from validated supervisor UC BAR mappings.
@@ -414,10 +429,16 @@ impl Device {
             let high = read32(common + 4);
             let mut offered = u64::from(low) | (u64::from(high) << 32);
             result.negotiated.offered = offered;
+            // A driver may read this field before it accepts the features.
+            if offered & BLOCK_SIZE != 0 && info.regions.device.length >= 24 {
+                result.negotiated.block_size = read32(device + 20);
+            }
             if no_flush {
                 offered &= !(1 << 9);
             }
-            let features = if writable {
+            let features = if let Function::Boot(_) = info.function {
+                virtio_core::negotiate_medium_features(offered)?
+            } else if writable {
                 virtio_core::negotiate_writable_features(offered)?
             } else {
                 virtio_core::negotiate_features(offered)?
@@ -567,6 +588,9 @@ impl Device {
         if self.pending || self.prepared {
             return Err(Error::Busy);
         }
+        if !self.function.admits(operation) {
+            return Err(Error::Unsupported);
+        }
         if operation
             .sector()
             .checked_add(operation.sectors())
@@ -687,7 +711,7 @@ impl Device {
                 status,
             )?;
             if outcome == Completion::Success && !self.operation.is_mutating() {
-                let length = self.operation.sectors() as usize * 512;
+                let length = self.operation.transfer() as usize;
                 let data = data.get_mut(..length).ok_or(Error::Range)?;
                 for (i, byte) in data.iter_mut().enumerate() {
                     *byte = read8(self.pool.bounce + i as u64);
@@ -719,6 +743,13 @@ impl Device {
     /// The transport state recorded by `initialize_profile`; no device access.
     pub fn negotiated(&self) -> Negotiated {
         self.negotiated
+    }
+    /// The device still works and still has the capacity it had at
+    /// initialisation. A device that is gone reads as all ones.
+    pub fn unchanged(&self) -> bool {
+        // SAFETY: Validated own status and capacity registers, reads only.
+        let (status, capacity) = unsafe { (read8(self.common + 20), read64(self.config)) };
+        self.ready && status == 15 && capacity == self.capacity
     }
     pub fn kick(&mut self) {
         if self.pending && self.ready {
@@ -861,6 +892,7 @@ mod tests {
         features: (1 << 32) | (1 << 9),
         queue_max: 256,
         notify_offset: 0,
+        block_size: 512,
         capacity: 4096,
     };
 
@@ -868,6 +900,10 @@ mod tests {
     fn negotiated_state_compare_refuses_any_difference() {
         assert_eq!(negotiated_matches(SAVED, SAVED), Ok(()));
         let changes = [
+            Negotiated {
+                block_size: 4096,
+                ..SAVED
+            },
             Negotiated {
                 capacity: 4097,
                 ..SAVED
@@ -894,6 +930,7 @@ mod tests {
             },
         ];
         let expected = [
+            Error::Protocol,
             Error::Range,
             Error::Range,
             Error::Protocol,
@@ -962,13 +999,33 @@ mod tests {
     #[test]
     fn only_two_fixed_functions_are_reachable() {
         // Exhaustive match: adding a variant fails to compile here.
-        for f in [Function::Primary, Function::Archive] {
+        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
             match f {
                 Function::Primary => assert_eq!(f.bdf(), 5 << 11),
                 Function::Archive => assert_eq!(f.bdf(), 6 << 11),
+                Function::Boot(slot) => assert_eq!(f.bdf(), u32::from(slot) << 8),
             }
             assert_eq!(f.bdf() & !(0x1f << 11), 0, "bus 0, function 0 only");
             assert_eq!(u32::from(f.slot()) << 8, f.bdf());
+        }
+    }
+    #[test]
+    fn the_medium_is_only_read() {
+        use virtio_core::Operation;
+        let read = Operation::Read {
+            sector: 0,
+            offset: 0,
+            length: 512,
+        };
+        let write = Operation::Write {
+            sector: 0,
+            count: 1,
+        };
+        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
+            let medium = matches!(f, Function::Boot(_));
+            assert!(f.admits(read) && f.admits(Operation::Identity));
+            assert_eq!(f.admits(write), !medium);
+            assert_eq!(f.admits(Operation::Flush), !medium);
         }
     }
 }
