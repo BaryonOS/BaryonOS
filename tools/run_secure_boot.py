@@ -19,6 +19,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from common import BUILD, ROOT, environment, qemu_machine, save_json, sha256, source_hash
 from evidence_paths import (build_reference, capture_source, qemu_report_command,
@@ -328,12 +329,18 @@ def main(argv=None) -> int:
         images, loader, frozen = prepare()
         cases = ORDER if args.case == "all" else (args.case,)
         reports, crashed = [], []
-        for case in cases:
+
+        def attempt(case: str) -> None:
             try:
                 reports.append(run_case(case, images, loader, frozen))
             except Exception as error:  # one broken case must not discard the other cases' reports
                 crashed.append(dict(schema_version=1, case=case, expected=CASES[case][3], passed=False,
                                     problems=[f"case did not complete: {report_error(error)}"]))
+
+        # Every case has its own directory, firmware variables and store; a refused loader only waits for its deadline.
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(attempt, cases))
+        reports.sort(key=lambda report: ORDER.index(report["case"]))
         require_refusal_proof(reports)
         # A staging failure must not discard any completed local verdict.
         for report in reports:
