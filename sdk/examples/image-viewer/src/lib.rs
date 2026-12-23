@@ -39,50 +39,19 @@ pub enum Failure {
     Decoder(nieuw_os_image_codec::Error),
 }
 
-fn localized(english: &'static str, dutch: &'static str) -> &'static str {
-    match UI.language_tag.as_bytes() {
-        b"nl" => dutch,
-        _ => english,
-    }
-}
-
 impl Failure {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Denied => localized(
-                "Access to this image was denied.",
-                "Geen toegang tot deze afbeelding.",
-            ),
-            Self::Revoked => localized(
-                "Access to this image was revoked.",
-                "Toegang tot de afbeelding is ingetrokken.",
-            ),
-            Self::Stale => localized(
-                "The selected version has changed. Reopen the image.",
-                "De gekozen versie is gewijzigd. Open opnieuw.",
-            ),
-            Self::Io => localized(
-                "Could not read the image.",
-                "De afbeelding kon niet worden gelezen.",
-            ),
-            Self::TooLarge => localized(
-                "The image exceeds the memory limit.",
-                "De afbeelding past niet binnen het afgesproken geheugenbudget.",
-            ),
-            Self::Corrupt => localized("The image is damaged.", "De afbeelding is beschadigd."),
-            Self::Unsupported => localized(
-                "This image format is not supported.",
-                "Dit afbeeldingsformaat wordt niet ondersteund.",
-            ),
-            Self::OutOfMemory => localized(
-                "Not enough memory to open the image.",
-                "Onvoldoende geheugen om de afbeelding te openen.",
-            ),
-            Self::Cancelled => localized("Opening cancelled.", "Openen geannuleerd."),
-            Self::Decoder(_) => localized(
-                "Could not process the image.",
-                "De afbeelding kon niet worden verwerkt.",
-            ),
+            Self::Denied => UI.photos_denied,
+            Self::Revoked => UI.photos_revoked,
+            Self::Stale => UI.photos_changed,
+            Self::Io => UI.photos_read_failed,
+            Self::TooLarge => UI.photos_too_large,
+            Self::Corrupt => UI.photos_damaged,
+            Self::Unsupported => UI.photos_unsupported,
+            Self::OutOfMemory => UI.photos_memory,
+            Self::Cancelled => UI.photos_cancelled,
+            Self::Decoder(_) => UI.photos_failed,
         }
     }
 }
@@ -481,11 +450,11 @@ impl<'a> Viewer<'a> {
         Semantics {
             state: self.state,
             status: match self.state {
-                State::Empty => localized("No image open.", "Geen afbeelding geopend."),
-                State::Loading => localized("Opening image.", "Afbeelding openen."),
-                State::Ready => localized("Image opened.", "Afbeelding geopend."),
+                State::Empty => UI.photos_empty,
+                State::Loading => UI.photos_opening,
+                State::Ready => UI.photos_opened,
                 State::Failed(failure) => failure.label(),
-                State::Closed => localized("Image viewer closed.", "Afbeeldingsviewer gesloten."),
+                State::Closed => UI.photos_closed,
             },
             image_size: self.image_size(),
             zoom: self.zoom,

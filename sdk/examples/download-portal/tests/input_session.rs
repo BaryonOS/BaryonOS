@@ -314,11 +314,7 @@ fn accepted_keys_can_type_fetch_and_request_an_explicit_save() {
     // Merely requesting a save never acknowledges successful storage.
     assert_eq!(
         app.semantics().status,
-        if cfg!(feature = "locale-nl") {
-            "Bezig met opslaan..."
-        } else {
-            "Saving..."
-        }
+        nieuw_os_graphics::text::labels::UI.downloads_saving
     );
 }
 

@@ -621,7 +621,15 @@ pub fn set_language(tag: Option<&str>) -> bool {
 
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    LANGUAGES[(LANGUAGE.load(Ordering::Relaxed) + 1) % LANGUAGES.len()].language_tag
+    following(&UI).language_tag
+}
+
+/// The words of the language after this one.
+pub fn following(labels: &Labels) -> &'static Labels {
+    let at = LANGUAGES
+        .iter()
+        .position(|l| l.language_tag == labels.language_tag);
+    LANGUAGES[(at.unwrap_or(OWN) + 1) % LANGUAGES.len()]
 }
 
 impl core::ops::Deref for Current {
