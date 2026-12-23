@@ -10,7 +10,7 @@
 //!
 //! One task at a time uses the TPM and the disk. While it runs, [`Desk::turn`] goes on
 //! between its steps: the screen gets `BUSY`, and a lock counts.
-use auth_core::protector::{self, Account, Fault, Op, Tpm};
+use auth_core::protector::{self, Account, Error, Fault, Op, Tpm};
 use auth_core::wire::{self, Method, SIZE, TICKET};
 use auth_core::{Name, Secret, Service, Step, Store, Verification};
 use keyring_core::o2::records::{Branch, State};
@@ -382,12 +382,18 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let unsealed = self.check(tpm, account, method, secret);
                 secret.wipe();
                 let mut ticket = [0; TICKET];
-                if let Some(drbg) = self.drbg.as_mut().filter(|_| unsealed.is_some()) {
+                if let Some(drbg) = self.drbg.as_mut().filter(|_| unsealed.is_ok()) {
                     drbg.fill(&mut ticket);
                 }
                 let now = self.desk.now();
                 let service = &mut self.desk.service;
-                service.verified(verification, now, unsealed.as_ref(), ticket)
+                match unsealed {
+                    Ok(unsealed) => service.verified(verification, now, Some(&unsealed), ticket),
+                    Err(Error::WrongSecret) => service.verified(verification, now, None, ticket),
+                    // The TPM locks out by itself, another start has no approval, or the
+                    // TPM or a record failed: the secret was not found wrong.
+                    Err(_) => service.unchecked(now),
+                }
             }
             Some(Step::Draw) => {
                 let key = self
@@ -466,28 +472,33 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     }
 
     /// `U` when the secret opens the records just read, of `account`. The work is the same for an
-    /// account that does not exist: `Service` refuses that one.
+    /// account that does not exist: `Service` refuses that one. `WrongSecret` for every
+    /// guess that was found wrong; only that one counts.
     fn check(
         &mut self,
         tpm: &mut impl Tpm,
         account: u64,
         method: Method,
         secret: &Secret,
-    ) -> Option<protector::Secret> {
-        let (slots, state) = current(&self.places).ok()?;
+    ) -> Result<protector::Secret, Error> {
+        let (slots, state) = current(&self.places)?;
         let unsealed = match method {
             Method::Password => {
                 let desk = &mut self.desk;
-                protector::unlock(&mut Watched { tpm, desk }, &slots, secret.as_bytes()).ok()?
+                protector::unlock(&mut Watched { tpm, desk }, &slots, secret.as_bytes())?
             }
             Method::Recovery => {
-                let key = RecoveryKey::decode(secret.as_bytes()).ok()?;
-                protector::recover(&slots, &key).ok()?
+                // Another key and a damaged record look the same.
+                let key = RecoveryKey::decode(secret.as_bytes()).map_err(|_| Error::WrongSecret)?;
+                protector::recover(&slots, &key).map_err(|_| Error::WrongSecret)?
             }
             // No account has one.
-            Method::LocalPin => return None,
+            Method::LocalPin => return Err(Error::WrongSecret),
         };
-        (state.account == account).then_some(unsealed)
+        if state.account != account {
+            return Err(Error::WrongSecret);
+        }
+        Ok(unsealed)
     }
 
     /// The new account, once its records are stored and read back. `None`: it was not

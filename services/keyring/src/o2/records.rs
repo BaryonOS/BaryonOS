@@ -159,7 +159,8 @@ pub enum Branch {
 impl Branch {
     /// `P_CLOSED` or `P_OPEN` of `update_core::trial_tpm`, what the loader leaves
     /// in PCR 13 after an ordinary start and a trial start. An approval holds for
-    /// one of these two and for no other value.
+    /// one of these two and for no other value, so whoever signs one takes the value
+    /// from here.
     pub const fn pcr13(self) -> [u8; DIGEST_BYTES] {
         match self {
             Self::Closed => [

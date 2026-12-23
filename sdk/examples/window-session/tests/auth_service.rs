@@ -279,6 +279,8 @@ trait Chip: Tpm {
 struct Model {
     made: u8,
     highest: u64,
+    /// Not an ordinary start: PCR 13 has another value.
+    phase: Option<[u8; 32]>,
     /// Value and write policy.
     counters: [Option<(u64, [u8; 32])>; 8],
 }
@@ -311,7 +313,9 @@ impl Tpm for Model {
         let auth = request.get(..32).unwrap_or_default();
         let number = usize::from(request.last().copied().unwrap_or(0));
         match op {
-            Op::Pcrs => reply[32..].copy_from_slice(&Branch::Closed.pcr13()),
+            Op::Pcrs => {
+                reply[32..].copy_from_slice(&self.phase.unwrap_or(Branch::Closed.pcr13()));
+            }
             Op::CreatePak => self.wrap(reply, PAK_PUBLIC, &[auth]),
             Op::CreateEao => self.wrap(reply, EAO_PUBLIC, &[auth]),
             Op::DefineEpoch => self.counters[number] = Some((0, auth.try_into().unwrap())),
@@ -666,7 +670,29 @@ fn an_account_signs_in_after_a_restart_and_with_its_recovery_key() {
     computer.tpm = Model::default();
     let (account, _) = computer.list().unwrap()[0];
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 1));
+}
+
+/// The TPM did not compare the password, so nobody guessed wrong.
+#[test]
+fn another_start_refuses_the_password_without_counting_it() {
+    let mut computer = new(Model::default());
+    assert_eq!(computer.list(), Ok(vec![]));
+    let key = computer.enrol().extra;
+    assert_eq!(computer.confirm(&key).status, wire::GRANTED);
+    let (account, _) = computer.list().unwrap()[0];
+    for phase in [Branch::Open.pcr13(), [0; 32], [0x5A; 32]] {
+        computer.tpm.phase = Some(phase);
+        for secret in [PASSWORD, &b"wrong"[..]] {
+            computer.world.borrow_mut().now += 100 * HZ;
+            let answer = computer.verify(account, Method::Password, secret);
+            assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+        }
+    }
+    computer.tpm.phase = None;
+    computer.world.borrow_mut().now += 100 * HZ;
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::GRANTED);
 }
 
 #[test]
@@ -1477,5 +1503,5 @@ fn no_order_of_events_opens_without_the_right_secret_or_loses_the_account() {
         accounts += usize::from(whole);
     }
     // The walk reaches what it is about.
-    assert!(accounts > 50 && sessions > 50, "{accounts} {sessions}");
+    assert!(accounts > 50 && sessions > 50);
 }

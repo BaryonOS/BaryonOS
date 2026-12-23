@@ -392,8 +392,8 @@ impl Service {
         Some(self.reply(op, id, GRANTED, now, &ticket))
     }
 
-    /// Instead of [`Service::verified`], for a check that ended before the secret was
-    /// compared: no guess to count, but the next one waits as long. `None` when the
+    /// Instead of [`Service::verified`], for a check that did not find the secret
+    /// wrong or right: no guess to count, but the next one waits as long. `None` when the
     /// request was withdrawn, or else `LOCKED`: another attempt can succeed.
     pub fn unchecked(&mut self, now: u64) -> Option<[u8; SIZE]> {
         self.checking = None;
