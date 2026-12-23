@@ -38,6 +38,13 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Source files the builds of this job read
+      if: ${{ always() }}
+      shell: bash
+      run: |
+        find target build "$RUNNER_TEMP" /tmp -name '*.d' -type f -print0 2>/dev/null | xargs -0 -r cat 2>/dev/null \
+          | tr ' ' '\n' | sed 's/:$//' | grep -E '\.[A-Za-z0-9]+$' | xargs -r realpath -qe --relative-base="$GITHUB_WORKSPACE" 2>/dev/null \
+          | grep -vE '^/|^target/|^build/' | sort -u | sed 's/^/REACH /' || true
     # Masking hides the literal runner home only in log lines printed after this step; it does not
     # rewrite earlier lines, encoded or escaped variants, or artifact contents (the scan below does that).
     - name: Mask the runner home in later log lines
