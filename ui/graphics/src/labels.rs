@@ -486,24 +486,25 @@ catalog! {
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
     sheets_keep: "Keep my text open", "Keep my text open";
     sheets_error: "#ERROR", "#FOUT";
-    sheets_refused: "REFUSED", "GEWEIGERD";
-    sheets_header_in_use: "DELETE DATA ROWS FIRST", "WIS EERST DE GEGEVENSRIJEN";
-    sheets_not_a_number: "NOT A NUMBER", "GEEN GETAL";
-    sheets_number_too_large: "NUMBER TOO LARGE", "GETAL TE GROOT";
-    sheets_row_limit: "ROW LIMIT REACHED", "MAXIMUM AANTAL RIJEN BEREIKT";
-    sheets_column_limit: "COLUMN LIMIT REACHED", "MAXIMUM AANTAL KOLOMMEN BEREIKT";
-    sheets_cell_too_long: "CELL TEXT TOO LONG", "TEKST IN DE CEL TE LANG";
-    sheets_text_limit: "TABLE TEXT LIMIT REACHED", "TABEL HEEFT TE VEEL TEKST";
-    sheets_last_column: "LAST COLUMN STAYS", "DE LAATSTE KOLOM BLIJFT";
-    sheets_too_wide: "NUMBER TOO WIDE FOR THE CELL", "GETAL TE BREED VOOR DE CEL";
-    sheets_out_of_memory: "OUT OF MEMORY", "ONVOLDOENDE GEHEUGEN";
-    sheets_no_undo: "CHANGE CANNOT BE UNDONE", "CHANGE CANNOT BE UNDONE";
-    sheets_not_allowed: "NOT ALLOWED", "NIET TOEGESTAAN";
+    sheets_refused: "Refused", "Geweigerd";
+    sheets_header_in_use: "delete the data rows first", "verwijder eerst de rijen";
+    sheets_not_a_number: "not a number", "geen getal";
+    sheets_number_too_large: "number too large", "getal te groot";
+    sheets_row_limit: "row limit reached", "te veel rijen";
+    sheets_column_limit: "column limit reached", "te veel kolommen";
+    sheets_cell_too_long: "cell text too long", "tekst in de cel te lang";
+    sheets_text_limit: "table text limit reached", "tabel heeft te veel tekst";
+    sheets_last_column: "the last column stays", "de laatste kolom blijft";
+    sheets_too_wide: "number too wide for the cell", "getal te breed voor de cel";
+    sheets_out_of_memory: "out of memory", "onvoldoende geheugen";
+    sheets_no_undo: "This change cannot be undone.", "This change cannot be undone.";
+    sheets_not_allowed: "not allowed", "niet toegestaan";
     sheets_insert_row: "Insert row", "Rij invoegen";
     sheets_insert_column: "Insert column", "Kolom invoegen";
     sheets_delete_row: "Delete row", "Rij verwijderen";
     sheets_delete_column: "Delete column", "Kolom verwijderen";
     sheets_read_new: "Discard and read new version", "Discard and read new version";
+    sheets_add_row: "Empty table. Insert adds a row.", "Lege tabel. Insert voegt een rij toe.";
 }
 
 #[cfg(feature = "locale-nl")]

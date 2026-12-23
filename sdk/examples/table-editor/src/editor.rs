@@ -9,7 +9,7 @@ use crate::{
 use alloc::{string::String, vec::Vec};
 use core::{cell::RefCell, fmt::Write};
 use nieuw_os_spreadsheet::{
-    move_references, Address, Cell, Error as FormulaError, Shift, MAX_INPUT,
+    move_references, typed_number, Address, Cell, Error as FormulaError, Shift, MAX_INPUT,
 };
 use ui_core::{accented, us_accent, us_character, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -227,11 +227,22 @@ impl Editor {
     pub fn input(&self, at: Address) -> Cell<'_> {
         let (row, column) = (at.row() - 1, at.column());
         let text = self.table.cell(row, column).unwrap_or("");
-        if row > 0 && (self.document || self.kind(column) == Some(Kind::Number)) {
+        if self.is_input(row, column) {
             Cell::Input(text)
         } else {
             Cell::Text(text)
         }
+    }
+
+    /// Whether a cell can have a number or a formula.
+    fn is_input(&self, row: usize, column: usize) -> bool {
+        row > 0 && (self.document || self.kind(column) == Some(Kind::Number))
+    }
+
+    /// Whether the text of a cell is a number, also where cells do not calculate.
+    pub fn is_number(&self, row: usize, column: usize) -> bool {
+        let text = self.table.cell(row, column).unwrap_or("");
+        self.is_input(row, column) && matches!(typed_number(text), Some(Ok(_)))
     }
 
     /// Whether a cell shows a result instead of its own text.

@@ -3,6 +3,7 @@
 //! read or last sent. Every refusal keeps the cells.
 use crate::{
     editor::{Editor, Refusal, NATIVE_LIMITS},
+    render::Look,
     Error as TableError, Table,
 };
 use nieuw_os_catalog_client::Transport;
@@ -89,6 +90,7 @@ pub struct Document<'a, T> {
     focus: Action,
     /// Close when the running save is stored.
     closing: bool,
+    look: Look,
     changes: u64,
 }
 
@@ -124,11 +126,12 @@ impl<'a, T: Transport> Document<'a, T> {
             ask: None,
             focus: Action::Keep,
             closing: false,
+            look: Look::DARK,
             changes: 0,
         }
     }
 
-    /// The built-in table of the test profile, drawn without a title of ours.
+    /// The built-in table of the test profile.
     pub fn sample(buffers: Buffers<'a>) -> Option<Self> {
         Some(Self {
             cells: Editor::sample().ok()?,
@@ -138,6 +141,20 @@ impl<'a, T: Transport> Document<'a, T> {
         })
     }
 
+    pub fn look(&self) -> Look {
+        self.look
+    }
+    /// The theme of the system. Only the colours change: the draft, the selection
+    /// and an open question stay.
+    pub fn system_theme(&mut self, high_contrast: bool, light: bool) {
+        let look = match (high_contrast, light) {
+            (true, _) => Look::CONTRAST,
+            (false, true) => Look::LIGHT,
+            (false, false) => Look::DARK,
+        };
+        self.changes += u64::from(look != self.look);
+        self.look = look;
+    }
     pub fn cells(&self) -> &Editor {
         &self.cells
     }

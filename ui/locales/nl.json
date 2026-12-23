@@ -2384,68 +2384,68 @@
    "status": "machine-translated"
   },
   "sheets_refused": {
-   "text": "GEWEIGERD",
-   "source": "f4814fa4",
+   "text": "Geweigerd",
+   "source": "66b87354",
    "status": "machine-translated"
   },
   "sheets_header_in_use": {
-   "text": "WIS EERST DE GEGEVENSRIJEN",
-   "source": "d1d21dcf",
+   "text": "verwijder eerst de rijen",
+   "source": "719a8e5c",
    "status": "machine-translated"
   },
   "sheets_not_a_number": {
-   "text": "GEEN GETAL",
-   "source": "e98f1368",
+   "text": "geen getal",
+   "source": "1eb0cafb",
    "status": "machine-translated"
   },
   "sheets_number_too_large": {
-   "text": "GETAL TE GROOT",
-   "source": "40c45053",
+   "text": "getal te groot",
+   "source": "c867032f",
    "status": "machine-translated"
   },
   "sheets_row_limit": {
-   "text": "MAXIMUM AANTAL RIJEN BEREIKT",
-   "source": "b1e7f8f6",
+   "text": "te veel rijen",
+   "source": "13a74732",
    "status": "machine-translated"
   },
   "sheets_column_limit": {
-   "text": "MAXIMUM AANTAL KOLOMMEN BEREIKT",
-   "source": "16008c70",
+   "text": "te veel kolommen",
+   "source": "87b0fe12",
    "status": "machine-translated"
   },
   "sheets_cell_too_long": {
-   "text": "TEKST IN DE CEL TE LANG",
-   "source": "e4c2fcdc",
+   "text": "tekst in de cel te lang",
+   "source": "2077d47c",
    "status": "machine-translated"
   },
   "sheets_text_limit": {
-   "text": "TABEL HEEFT TE VEEL TEKST",
-   "source": "de820189",
+   "text": "tabel heeft te veel tekst",
+   "source": "7519be56",
    "status": "machine-translated"
   },
   "sheets_last_column": {
-   "text": "DE LAATSTE KOLOM BLIJFT",
-   "source": "b5b0e71e",
+   "text": "de laatste kolom blijft",
+   "source": "3675bfc8",
    "status": "machine-translated"
   },
   "sheets_too_wide": {
-   "text": "GETAL TE BREED VOOR DE CEL",
-   "source": "840f2e10",
+   "text": "getal te breed voor de cel",
+   "source": "51a10660",
    "status": "machine-translated"
   },
   "sheets_out_of_memory": {
-   "text": "ONVOLDOENDE GEHEUGEN",
-   "source": "7caf3f57",
+   "text": "onvoldoende geheugen",
+   "source": "01f16625",
    "status": "machine-translated"
   },
   "sheets_no_undo": {
-   "text": "WIJZIGING KAN NIET ONGEDAAN WORDEN GEMAAKT",
-   "source": "c29972b3",
+   "text": "Deze wijziging kan niet ongedaan worden gemaakt.",
+   "source": "5e4f2af2",
    "status": "machine-translated"
   },
   "sheets_not_allowed": {
-   "text": "NIET TOEGESTAAN",
-   "source": "33fcf5dd",
+   "text": "niet toegestaan",
+   "source": "a26075ed",
    "status": "machine-translated"
   },
   "sheets_insert_row": {
@@ -2471,6 +2471,11 @@
   "sheets_read_new": {
    "text": "Verwerpen en opnieuw lezen",
    "source": "d9210bb3",
+   "status": "machine-translated"
+  },
+  "sheets_add_row": {
+   "text": "Lege tabel. Insert voegt een rij toe.",
+   "source": "8003ed7b",
    "status": "machine-translated"
   }
  }

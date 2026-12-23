@@ -80,7 +80,8 @@ cargo +1.100.0 build --offline --locked --release --lib --manifest-path sdk/exam
 Host tests cover real CLI processes, import/edit/export/reopen,
 Unicode/quotes/multiline/empty/BOM, exact budget limits, error transactions,
 literal formulas and deterministic malformed mutations.
-`tests/formulas.rs` reads the results of formulas back from the pixels.
+`tests/formulas.rs` compares the pixels of a cell with the expected result, drawn
+directly by `ui/graphics` (`tests/pixels/mod.rs`).
 `tests/document.rs` opens, edits, saves and reads the largest files again with
 the allocator and the arena size of the native app, and makes every allocation
 of a small file fail once.
@@ -98,8 +99,8 @@ columns: row 0 is the literal header, `Kind::Number` cells accept only
 stored as typed.
 Column kinds are app state only; the CSV file does not store them yet.
 Refusals (not a number, number too large, row/column/cell/text limit,
-last column) change nothing and are shown as `REFUSED: ...`
-(`GEWEIGERD: ...` in Dutch).
+last column) change nothing and are shown with a warning sign and `Refused: ...`
+(`Geweigerd: ...` in Dutch).
 `editor::NATIVE_LIMITS` (256 rows, 16 columns, 256-byte cells, 64 KiB text)
 bounds the table inside the app's private 1 MiB arena. A file holds at most
 64 KiB with its separators, so a table that is full of text can be too large
@@ -112,11 +113,10 @@ In a draft, Left, Right, Home and End move the caret. Backspace and Delete
 remove the preceding and following Unicode scalar respectively. Right Alt with
 `'` or `"` and then a vowel gives an accented letter, with the code of the text
 editor of Files (`ui_core::us_accent` and `ui_core::accented`); the limit of a
-cell counts bytes. The 5×7 font has printable ASCII and the accented letters of
-Latin-1, and displays other characters as question marks without changing
-the underlying text. Enter commits the draft and Escape cancels it.
+cell counts bytes. Every character of the shared font (Inter) is shown as typed;
+any other character gets the replacement sign without changing the underlying text. Enter commits the draft and Escape cancels it.
 The line above the grid shows the whole text of the cell as far as it fits, with
-three dots at a side that is cut off. To read a longer text, open the cell and move
+`…` at a side that is cut off. To read a longer text, open the cell and move
 through it with Left, Right, Home and End; a read-only file allows that too, but no
 change.
 Outside a draft, Delete clears a cell. Insert adds a row
@@ -153,7 +153,7 @@ is still being typed is no change yet, so then these keys do nothing.
   again. An insert or a delete is done again with `Editor::apply`.
 - A change that does not fit alone, or for whose history no memory is left, still
   happens. It empties the history, and the line above the grid says
-  `CHANGE CANNOT BE UNDONE` (`WIJZIGING KAN NIET ONGEDAAN WORDEN GEMAAKT`).
+  `This change cannot be undone.`
 - If memory runs out during an undo, it is refused and changes nothing.
 - An undo after a save makes the file unsaved again. A file whose changes were
   all undone still counts as unsaved; saving it then sends nothing.
@@ -173,13 +173,12 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
   for the cell loses decimals and gets `~`; if its whole part does not fit, the
   cell is filled with `#`, and the line above the grid says why when that cell
   is selected.
-- A cell that does not show all of its text, typed or a result, ends with a mark
-  of three dots in the last place. No character that can be typed looks like it.
+- A cell that does not show all of its text, typed or a result, ends with `…`.
 - An error shows `#ERROR` (`#FOUT` in Dutch). For the selected cell the line
   above the grid gives the reason, after the address of the cell where the
   error arises if that is another cell, and then as much of the formula as fits.
 - If memory runs out, every cell shows its own text and the line says
-  `OUT OF MEMORY` (`ONVOLDOENDE GEHEUGEN`), until the table or the view changes.
+  `out of memory` (`onvoldoende geheugen`), until the table or the view changes.
 - Results are calculated for the cells in view and kept until the table or the
   view changes.
 - **References move along** when a row or column is inserted or deleted, by the
@@ -192,9 +191,12 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
   more than 64 KiB of text, or for which memory runs out, is refused and changes
   nothing. `Editor::apply` is the only place that inserts and deletes.
 
-`render::Frame` draws the table with the project's 5x7 font (read back from
-`ui_core::Canvas`); `document_view::View` puts the title of an open file
-around it and fills the SUR1 tiles. `src/app.rs` (feature `native`,
+`render::Frame` draws the table with the font, palettes and tokens of `ui/graphics`;
+`document_view::View` puts the title of the file around it and fills the SUR1 tiles.
+A row is 24 pixels high and a column has room for ten digits, both twice as large at
+scale 2, so three columns fit in a window of 320 pixels. The first row, the names of the
+rows and the selected cell always stay in view. Clicks and drawing use the same places
+(`Frame::cells`). Numbers are on the right. `src/app.rs` (feature `native`,
 `build.py`, `linker.ld`) runs it in the window-session calculator slot via
 `NOS_FORMAT_APP=table-editor python3 -B tools/build.py --kernel-feature
 native-window-session-probe`, with the slot's six endpoint grants unchanged.

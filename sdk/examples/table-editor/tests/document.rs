@@ -4,7 +4,7 @@ use capability_core::Message;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::{Buffers, Error, VolumeSession};
 use nieuw_os_graphics::text::{
-    labels::{DUTCH, ENGLISH, UI},
+    labels::{DUTCH, ENGLISH},
     Font, Size, Weight,
 };
 use nieuw_os_heap_allocator::UserAllocator;
@@ -15,7 +15,7 @@ use nieuw_os_table_editor::{
     document::{Action, Ask, Document, Notice, Target},
     document_view::{choice, words, View},
     editor::{Editor, Refusal, NATIVE_LIMITS},
-    render::{self, Frame},
+    render::Frame,
     Error as TableError,
 };
 use std::{
@@ -32,6 +32,9 @@ use volume_core::{
     table::{self, Table},
     upload, wire, Disk, Status, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
+#[path = "pixels/mod.rs"]
+mod pixels;
+use pixels::Picture;
 
 const EPOCH: u64 = 17;
 const SERVICE: u64 = 2;
@@ -1052,26 +1055,21 @@ fn body(view: &View) -> Vec<u32> {
 }
 
 #[test]
-fn the_sample_is_drawn_unchanged_and_a_file_never_has_its_title() {
+fn the_cells_are_drawn_below_the_title_also_for_the_sample() {
     let sample = Sheets::sample(buffers()).unwrap();
-    let editor = Editor::sample().unwrap();
-    let frame = Frame::new(&editor, SIZE.0, SIZE.1, 1);
-    let view = View::new(&sample, SIZE.0, SIZE.1, 1);
-    let drawn = body(&view);
-    let expected = |x: u32, y: u32| frame.pixel(x, y);
-    for y in 0..SIZE.1 {
-        for x in 0..SIZE.0 {
-            assert_eq!(drawn[(y * SIZE.0 + x) as usize], expected(x, y));
-        }
-    }
     let (_host, sheets) = opened(TABLE);
-    let drawn = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
-    let cells = Frame::new(sheets.cells(), SIZE.0, SIZE.1 - 40, 1);
-    for y in 52..SIZE.1 {
-        for x in 0..SIZE.0 {
-            assert_eq!(drawn[(y * SIZE.0 + x) as usize], cells.pixel(x, y - 40));
-        }
+    for sheets in [&sample, &sheets] {
+        let drawn = body(&View::new(sheets, SIZE.0, SIZE.1, 1));
+        let grid = (SIZE.0, SIZE.1 - 52);
+        let frame = Frame::new(sheets.cells(), grid.0, grid.1, 1);
+        assert!(drawn[(52 * SIZE.0) as usize..] == Picture::of(&frame, grid).pixels);
     }
+    // Only the sample says that it is one.
+    let title = |sheets: &Sheets| {
+        let drawn = body(&View::new(sheets, SIZE.0, SIZE.1, 1));
+        drawn[..(52 * SIZE.0) as usize].to_vec()
+    };
+    assert!(title(&sample) != title(&sheets));
 }
 
 #[test]
@@ -1107,6 +1105,13 @@ fn place(sheets: &Sheets, size: (u32, u32), scale: u32, target: Target) -> Optio
     let last = all.rev().find(hits)?;
     Some(((first.0 + last.0) / 2, (first.1 + last.1) / 2))
 }
+/// The middle of a cell: below the title, the line and the names of the columns.
+fn cell(row: u32, column: u32) -> (u32, u32) {
+    let width = pixels::column(1);
+    let top = 52 + pixels::LINE + pixels::ROW * (row + 1);
+    let left = pixels::gutter(1) + width * column;
+    (left + width / 2, top + pixels::ROW / 2)
+}
 fn click(sheets: &mut Sheets, at: (u32, u32), right: bool) {
     let target = View::new(sheets, SIZE.0, SIZE.1, 1).hit(at.0, at.1);
     sheets.click(target, right);
@@ -1116,13 +1121,11 @@ fn click(sheets: &mut Sheets, at: (u32, u32), right: bool) {
 fn a_click_selects_a_cell_and_keeps_what_was_typed() {
     use PhysicalKey::*;
     let (_host, mut sheets) = opened(b"a,b\nc,d\n");
-    // Below the title are the letters of the columns; a row is 12 high.
-    let cell = |row: u32, column: u32| (24 + 72 * column + 30, 52 + 24 + 12 * row + 6);
     click(&mut sheets, cell(1, 1), false);
     assert_eq!(sheets.cells().cursor(), (1, 1));
     keys(&mut sheets, &[X]);
     // In the cell itself nothing happens, and neither beside the table.
-    for at in [cell(1, 1), cell(1, 2), cell(2, 0), (5, 90)] {
+    for at in [cell(1, 1), cell(1, 2), cell(2, 0), (5, 130)] {
         click(&mut sheets, at, false);
         assert_eq!(sheets.cells().draft(), Some("x"));
     }
@@ -1149,7 +1152,7 @@ fn the_menu_changes_the_table_by_mouse_and_by_keyboard() {
         (table.rows(), table.columns())
     };
     let (_host, mut sheets) = opened(b"a,b\nc,d\n");
-    let cell = (24 + 30, 52 + 24 + 12 + 6);
+    let cell = cell(1, 0);
     let steps = [
         (Action::InsertRow, (3, 2)),
         (Action::Undo, (2, 2)),
@@ -1583,12 +1586,7 @@ fn a_lack_of_memory_is_said_and_keeps_the_text() {
     use PhysicalKey::*;
     const OLD: &[u8] = b"Item,Sum\n2,=A2*3\n4,=A3*3\n";
     const NEW: &[u8] = b"Item,Sum\n2,=A2*5\n4,=A3*3\n";
-    let grid = |sheets: &Sheets| {
-        let frame = Frame::new(sheets.cells(), 320, 484, 1);
-        (0..320 * 484)
-            .map(|at| frame.pixel(at % 320, at / 320))
-            .collect::<Vec<_>>()
-    };
+    let grid = |sheets: &Sheets| Picture::of(&Frame::new(sheets.cells(), 320, 484, 1), (320, 484));
     // Each part gets one more allocation until it has enough of them.
     let mut refused = [0; 4];
     for allowed in 0.. {
@@ -1614,14 +1612,16 @@ fn a_lack_of_memory_is_said_and_keeps_the_text() {
             break;
         }
         refused[1] += 1;
-        // The line above the grid, and one cell with the formula as text.
-        let said = format!("{}  Item", UI.sheets_out_of_memory);
-        let said = grid(&opened(said.as_bytes()).1);
-        assert_eq!(drawn[320 * 12..320 * 24], said[320 * 12..320 * 24]);
-        let ink = (0..12 * 72)
-            .filter(|at| drawn[(36 + at / 72) * 320 + 96 + at % 72] == render::TEXT)
-            .count();
-        assert!(ink > 40, "{ink}");
+        // The line above the grid says why, and the cells show their formulas.
+        let line = |picture: &Picture| picture.part(0, 0, 320, pixels::LINE);
+        assert!(line(&drawn) != line(&reference));
+        let frame = Frame::new(sheets.cells(), 320, 484, 1);
+        let formula = pixels::Text {
+            text: "=A2*3".into(),
+            cut: false,
+            side: pixels::Side::Left,
+        };
+        assert_eq!(pixels::place(&frame, (320, 484), 1, 1, 1), formula);
         // A change of the table calculates again.
         keys(&mut sheets, &[Down, Right, F2, Backspace, Digit4, Enter]);
         keys(&mut sheets, &[F2, Backspace, Digit3, Enter, Home, Up]);

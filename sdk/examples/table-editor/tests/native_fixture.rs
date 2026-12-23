@@ -50,7 +50,7 @@ const TEXT: &str = "a café with a naïve menu and a very long list of meals";
 /// Clicks in the body: another cell, the cell with the text, the right button on a
 /// cell of the first data row, and a choice of its menu. Must match CLICKS in
 /// tools/run_table_editor.py.
-const CLICKS: [(u32, u32); 4] = [(198, 66), (126, 42), (54, 54), (80, 298)];
+const CLICKS: [(u32, u32); 4] = [(266, 172), (173, 124), (80, 148), (80, 306)];
 
 /// The sample build has no volume, so nothing is sent.
 struct NoVolume;
@@ -276,7 +276,7 @@ fn smoke_script_oracles() {
         press(&mut plain, key, false);
     }
     enter(&mut plain, "=12");
-    let grid = (BODY.0 * 24 * 3) as usize;
+    let grid = (BODY.0 * (52 + 36) * 3) as usize;
     assert_eq!(deepest[grid..], body(&plain)[grid..]);
     assert_ne!(deepest[grid..], edited[grid..]);
     if let Some(directory) = std::env::var_os("OS_TABLE_FIXTURE_DIRECTORY") {

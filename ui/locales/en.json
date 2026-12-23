@@ -1571,45 +1571,45 @@
    "context": "Shown in a table cell whose formula has an error"
   },
   "sheets_refused": {
-   "text": "REFUSED",
+   "text": "Refused",
    "context": "Followed by a colon and the reason"
   },
   "sheets_header_in_use": {
-   "text": "DELETE DATA ROWS FIRST"
+   "text": "delete the data rows first"
   },
   "sheets_not_a_number": {
-   "text": "NOT A NUMBER"
+   "text": "not a number"
   },
   "sheets_number_too_large": {
-   "text": "NUMBER TOO LARGE"
+   "text": "number too large"
   },
   "sheets_row_limit": {
-   "text": "ROW LIMIT REACHED"
+   "text": "row limit reached"
   },
   "sheets_column_limit": {
-   "text": "COLUMN LIMIT REACHED"
+   "text": "column limit reached"
   },
   "sheets_cell_too_long": {
-   "text": "CELL TEXT TOO LONG"
+   "text": "cell text too long"
   },
   "sheets_text_limit": {
-   "text": "TABLE TEXT LIMIT REACHED"
+   "text": "table text limit reached"
   },
   "sheets_last_column": {
-   "text": "LAST COLUMN STAYS"
+   "text": "the last column stays"
   },
   "sheets_too_wide": {
-   "text": "NUMBER TOO WIDE FOR THE CELL"
+   "text": "number too wide for the cell"
   },
   "sheets_out_of_memory": {
-   "text": "OUT OF MEMORY"
+   "text": "out of memory"
   },
   "sheets_no_undo": {
-   "text": "CHANGE CANNOT BE UNDONE",
+   "text": "This change cannot be undone.",
    "critical": true
   },
   "sheets_not_allowed": {
-   "text": "NOT ALLOWED"
+   "text": "not allowed"
   },
   "sheets_insert_row": {
    "text": "Insert row"
@@ -1627,6 +1627,9 @@
    "text": "Discard and read new version",
    "context": "Button that loses the changes of the user",
    "critical": true
+  },
+  "sheets_add_row": {
+   "text": "Empty table. Insert adds a row."
   }
  }
 }

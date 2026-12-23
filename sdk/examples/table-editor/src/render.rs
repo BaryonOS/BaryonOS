@@ -1,104 +1,139 @@
-//! Pixel view of an [`Editor`] with the project's 5x7 diagnostic font. Pure and
-//! deterministic, so the native shell and the host oracle draw the same bytes.
-//! Pixels are `0x00RRGGBB`, the little-endian BGRX order of a SUR1 tile.
-use crate::editor::{Editor, Kind, Refusal};
+//! The table of an [`Editor`] in the shared font and colours of `ui/graphics`. Pure
+//! and deterministic, so the native shell and the host oracle draw the same bytes.
+use crate::editor::{Editor, Refusal};
 use crate::Error;
 use alloc::vec::Vec;
 use core::fmt::Write;
-use nieuw_os_graphics::text::labels::{Labels, UI};
+use nieuw_os_graphics::{
+    icon::orbital::Symbol,
+    text::{
+        labels::{Labels, UI},
+        Font, Size, Weight,
+    },
+    theme::{rgb, Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT},
+    tokens::{self, component::field},
+    Canvas, Rect,
+};
 use nieuw_os_spreadsheet::{
     decimal::{self, Evaluation},
     Address, Calculation, Error as CalculationError, Value,
 };
 
-pub const BACKGROUND: u32 = 0x0020_2020;
-pub const TITLE_BACKGROUND: u32 = 0x0030_3848;
-pub const TITLE_TEXT: u32 = 0x00c0_c8d8;
-pub const TEXT: u32 = 0x00e8_e8e8;
-pub const REFUSED: u32 = 0x00ff_8080;
-pub const GRID: u32 = 0x0048_4848;
-pub const HEADER: u32 = 0x0030_3030;
-pub const HEADER_ROW: u32 = 0x0028_2828;
-pub const CURSOR: u32 = 0x0028_5a8c;
+/// The colours of one theme: the shared palette and the tokens that it lacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub palette: Palette,
+    pub raised: u32,
+    pub line_strong: u32,
+    pub disabled: u32,
+    pub danger: u32,
+    pub primary: u32,
+    pub primary_text: u32,
+    /// With its alpha.
+    pub secondary: u32,
+}
+macro_rules! look {
+    ($palette:expr, $theme:ident) => {
+        Look {
+            palette: $palette,
+            raised: rgb(tokens::$theme::COLOR_SURFACE_RAISED),
+            line_strong: rgb(tokens::$theme::COLOR_LINE_STRONG),
+            disabled: rgb(tokens::$theme::COLOR_TEXT_DISABLED),
+            danger: rgb(tokens::$theme::COLOR_DANGER),
+            primary: rgb(tokens::$theme::COLOR_BUTTON_PRIMARY_BG_START),
+            primary_text: rgb(tokens::$theme::COLOR_BUTTON_PRIMARY_TEXT),
+            secondary: tokens::$theme::COLOR_BUTTON_SECONDARY_BG,
+        }
+    };
+}
+impl Look {
+    pub const DARK: Self = look!(ORBITAAL_DARK, dark);
+    pub const LIGHT: Self = look!(ORBITAAL_LIGHT, light);
+    pub const CONTRAST: Self = look!(ORBITAAL_CONTRAST, contrast);
+}
 
-const LINE: u32 = 12;
-const GRID_TOP: u32 = 2 * LINE;
-const CELL: u32 = 72;
-const PAD: u32 = 3;
-const ADVANCE: u32 = 6;
-/// Glyphs in a cell.
-const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
+/// Between the edge of a cell and its text.
+const PAD: u32 = tokens::SPACE_1;
+/// The widest number that always fits in a cell.
+const WIDEST: &str = "0000000000";
+/// The place where a text is cut off.
+const MARK: &str = "…";
+const CARET: u32 = 2;
 
-/// The place where a cell or the line above the grid cuts off its text. [`glyph`] never
-/// gives this byte, so no typed character looks like it.
-const CUT: u8 = 0x7f;
-/// Three dots, two rows high.
-const CUT_PICTURE: [u8; 7] = [0, 0, 0, 0, 0, 21, 21];
-
-/// Display-only text; longer content is cut off.
+/// Display-only text; a character that does not fit ends it.
 #[derive(Clone, Copy)]
-struct Line<const N: usize = 64> {
+struct Line<const N: usize> {
     bytes: [u8; N],
-    length: usize,
+    length: u8,
 }
 impl<const N: usize> Line<N> {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
             bytes: [0; N],
             length: 0,
         }
     }
-    fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..self.length]
-    }
-}
-impl<const N: usize> Line<N> {
-    /// Keep `room` places: the first `fixed`, and of the rest the part with the
-    /// place `caret`. A mark covers each side that is cut off, never the caret.
-    fn pan(&mut self, fixed: usize, caret: usize, room: usize) {
-        if self.length <= room || room <= fixed {
-            self.length = self.length.min(room);
-            return;
-        }
-        let (rest, places) = (self.length - fixed, room - fixed);
-        let skip = (caret + 2).saturating_sub(places).min(rest - places);
-        let from = fixed + skip;
-        self.bytes.copy_within(from..from + places, fixed);
-        self.length = room;
-        if skip > 0 {
-            self.bytes[fixed] = CUT;
-        }
-        if skip + places < rest {
-            self.bytes[room - 1] = CUT;
-        }
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..self.length.into()]).unwrap_or("")
     }
 }
 impl<const N: usize> Write for Line<N> {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
-        for (byte, ch) in self.bytes[self.length..].iter_mut().zip(text.chars()) {
-            *byte = glyph(ch);
-            self.length += 1;
+        for ch in text.chars() {
+            let (start, size) = (usize::from(self.length), ch.len_utf8());
+            let room = self.bytes.get_mut(start..start + size);
+            ch.encode_utf8(room.ok_or(core::fmt::Error)?);
+            self.length += size as u8;
         }
         Ok(())
     }
 }
 
-/// `text` in a cell, with the mark if it does not fit.
-fn clip(text: &str) -> Line<FITS> {
-    let mut line = Line::new();
-    let _ = line.write_str(text);
-    if text.chars().nth(FITS).is_some() {
-        line.bytes[FITS - 1] = CUT;
+/// The part of `text` that fits in `room`, and whether [`MARK`] follows it.
+fn fit(text: &str, font: Font, room: u32) -> (&str, bool) {
+    let mark = font.measure(MARK);
+    let (mut width, mut end) = (0u32, 0);
+    for (at, ch) in text.char_indices() {
+        if width.div_ceil(64) + mark <= room {
+            end = at;
+        }
+        width += font.advance(ch);
+        if width.div_ceil(64) > room {
+            return (&text[..end], true);
+        }
     }
-    line
+    (text, false)
+}
+
+/// The part of `text` in `room` with the caret and the character after it. A side
+/// that is cut off has [`MARK`], for which this leaves room.
+fn window(text: &str, caret: usize, font: Font, room: u32) -> (usize, usize) {
+    let ends = |from: usize| {
+        let rest = text[from..].char_indices();
+        rest.map(move |(at, ch)| from + at + ch.len_utf8())
+    };
+    let fits = |start: usize, end: usize| {
+        let cuts = u32::from(start > 0) + u32::from(end < text.len());
+        font.measure(&text[start..end]) + cuts * font.measure(MARK) <= room
+    };
+    if fits(0, text.len()) {
+        return (0, text.len());
+    }
+    let next = ends(caret).next().unwrap_or(caret);
+    let mut starts = text[..caret].char_indices().map(|(at, _)| at);
+    let start = starts.find(|at| fits(*at, next)).unwrap_or(caret);
+    let end = ends(next).rfind(|end| fits(start, *end));
+    (start, end.unwrap_or(next))
 }
 
 /// What a formula cell shows instead of the formula.
 #[derive(Clone, Copy)]
 struct Shown {
     /// Row and column in the table.
-    at: (usize, usize),
-    text: Line<FITS>,
+    at: (u16, u16),
+    /// Room for every number, and for more text than fits in a cell of most widths.
+    text: Line<48>,
+    cut: bool,
     number: bool,
     /// Not one digit is shown: the whole part of the number is too wide.
     too_wide: bool,
@@ -106,25 +141,31 @@ struct Shown {
 }
 
 impl Shown {
-    fn new(at: (usize, usize), result: Result<Value<'_>, CalculationError>) -> Self {
-        let mut text = Line::new();
-        let mut too_wide = false;
-        // Writing to a line never fails.
-        let _ = match result {
-            Ok(Value::Number(number)) => {
-                too_wide = !write_number(&mut text, number);
-                Ok(())
-            }
+    fn new(
+        at: (usize, usize),
+        result: Result<Value<'_>, CalculationError>,
+        font: Font,
+        room: u32,
+    ) -> Self {
+        let mut line = Line::new();
+        let (mut cut, mut too_wide) = (false, false);
+        match result {
+            Ok(Value::Number(number)) => too_wide = !write_number(&mut line, number, font, room),
             Ok(Value::Text(result)) => {
-                text = clip(result);
-                Ok(())
+                let text;
+                (text, cut) = fit(result, font, room);
+                // shortcut: 48 bytes, so very narrow letters can be cut off earlier.
+                cut |= line.write_str(text).is_err();
             }
-            Ok(Value::Empty) => Ok(()),
-            Err(_) => text.write_str(UI.sheets_error),
-        };
+            Ok(Value::Empty) => {}
+            Err(_) => {
+                let _ = line.write_str(UI.sheets_error);
+            }
+        }
         Self {
-            at,
-            text,
+            at: (at.0 as u16, at.1 as u16),
+            text: line,
+            cut,
             number: matches!(result, Ok(Value::Number(_))),
             too_wide,
             error: result.err(),
@@ -135,7 +176,12 @@ impl Shown {
 /// A number that is too wide loses decimals, never digits before the comma, and
 /// gets the `~` that the calculator puts before a rounded number. False if even
 /// that does not fit: the cell is then full of `#`.
-fn write_number(line: &mut Line<FITS>, number: Evaluation) -> bool {
+fn write_number<const N: usize>(
+    line: &mut Line<N>,
+    number: Evaluation,
+    font: Font,
+    room: u32,
+) -> bool {
     let raw = number.value.raw();
     let mut unit = 1;
     while unit <= decimal::SCALE {
@@ -146,13 +192,18 @@ fn write_number(line: &mut Line<FITS>, number: Evaluation) -> bool {
             ""
         };
         if let Some(value) = decimal::Value::from_raw(nearest).map(decimal::Value::format) {
-            if mark.len() + value.as_str().len() <= FITS {
-                return write!(line, "{mark}{}", value.as_str()).is_ok();
+            *line = Line::new();
+            let written = write!(line, "{mark}{}", value.as_str());
+            if written.is_ok() && font.measure(line.as_str()) <= room {
+                return true;
             }
         }
         unit *= 10;
     }
-    let _ = line.write_str("################");
+    *line = Line::new();
+    for _ in 0..room / font.measure("#") {
+        let _ = line.write_str("#");
+    }
     false
 }
 
@@ -161,7 +212,7 @@ fn write_number(line: &mut Line<FITS>, number: Evaluation) -> bool {
 /// comes with a new editor, so results with the same key are never stale.
 #[derive(Default)]
 pub(crate) struct Results {
-    key: Option<(u64, [usize; 4])>,
+    key: Option<(u64, [usize; 4], u32)>,
     /// In reading order; none if memory ran out.
     cells: Option<Vec<Shown>>,
 }
@@ -171,41 +222,54 @@ fn calculate(
     editor: &Editor,
     first: (usize, usize),
     visible: (usize, usize),
+    font: Font,
+    room: u32,
 ) -> Result<Vec<Shown>, CalculationError> {
     let mut cells = Vec::new();
-    let mut calculation = None;
-    for row in (0..visible.0).map(|slot| shown(slot, first.0, visible.0)) {
-        for column in (0..visible.1).map(|slot| shown(slot, first.1, visible.1)) {
-            // Cells outside A1:P256 do not calculate.
-            let Some(at) = Address::new(column, row + 1).filter(|at| editor.has_formula(*at))
-            else {
-                continue;
-            };
-            if calculation.is_none() {
-                calculation = Some(Calculation::new(|at| editor.input(at))?);
-            }
-            let Some(calculation) = calculation.as_mut() else {
-                continue;
-            };
-            let result = calculation.value(at);
-            if result == Err(CalculationError::OutOfMemory) {
-                return Err(CalculationError::OutOfMemory);
-            }
-            cells.try_reserve(1)?;
-            cells.push(Shown::new((row, column), result));
+    let formulas = || {
+        let rows = (0..visible.0).map(|slot| shown(slot, first.0, visible.0));
+        let columns =
+            move |row| (0..visible.1).map(move |slot| (row, shown(slot, first.1, visible.1)));
+        // Cells outside A1:P256 do not calculate.
+        rows.flat_map(columns).filter_map(|(row, column)| {
+            let at = Address::new(column, row + 1).filter(|at| editor.has_formula(*at))?;
+            Some(((row, column), at))
+        })
+    };
+    let count = formulas().count();
+    if count == 0 {
+        return Ok(cells);
+    }
+    let mut calculation = Calculation::new(|at| editor.input(at))?;
+    cells.try_reserve_exact(count)?;
+    for (place, at) in formulas() {
+        let result = calculation.value(at);
+        if result == Err(CalculationError::OutOfMemory) {
+            return Err(CalculationError::OutOfMemory);
         }
+        cells.push(Shown::new(place, result, font, room));
     }
     Ok(cells)
 }
 
 /// A copy, so that a frame does not keep the results of the editor borrowed.
-fn results(editor: &Editor, first: (usize, usize), visible: (usize, usize)) -> Option<Vec<Shown>> {
+fn results(
+    editor: &Editor,
+    first: (usize, usize),
+    visible: (usize, usize),
+    font: Font,
+    room: u32,
+) -> Option<Vec<Shown>> {
     let mut results = editor.results.borrow_mut();
-    let key = Some((editor.edits(), [first.0, first.1, visible.0, visible.1]));
+    let key = Some((
+        editor.edits(),
+        [first.0, first.1, visible.0, visible.1],
+        room,
+    ));
     if results.key != key {
         // The old results free their memory first.
         *results = Results::default();
-        results.cells = calculate(editor, first, visible).ok();
+        results.cells = calculate(editor, first, visible, font, room).ok();
         results.key = key;
     }
     let cells = results.cells.as_ref()?;
@@ -231,14 +295,6 @@ pub fn reason(refusal: Refusal, l: &Labels) -> &'static str {
     }
 }
 
-/// Latin-1, of which `?` replaces every character that the font does not have.
-fn glyph(ch: char) -> u8 {
-    match u8::try_from(ch) {
-        Ok(byte) if ui_core::picture(ch).is_some() => byte,
-        _ => b'?',
-    }
-}
-
 // The table limit is 256 columns, so labels end at IV.
 fn column_label(column: usize, bytes: &mut [u8; 2]) -> &str {
     bytes[1] = b'A' + (column % 26) as u8;
@@ -251,42 +307,12 @@ fn column_label(column: usize, bytes: &mut [u8; 2]) -> &str {
     core::str::from_utf8(&bytes[start..]).unwrap_or("?")
 }
 
-/// Whether `text` drawn at the origin covers (`x`, `y`) relative to it.
-fn ink(text: &[u8], x: i64, y: i64) -> bool {
-    if x < 0 || !(0..7).contains(&y) || x % ADVANCE as i64 > 4 {
-        return false;
-    }
-    let Some(byte) = text.get((x / ADVANCE as i64) as usize) else {
-        return false;
-    };
-    let rows = match *byte {
-        CUT => CUT_PICTURE,
-        byte => ui_core::picture(byte.into())
-            .unwrap_or_else(|| ui_core::picture('?').unwrap_or_default()),
-    };
-    rows[y as usize] >> (4 - x % ADVANCE as i64) & 1 == 1
-}
-
-/// One rendered state: all per-frame text is formatted once, then sampled per pixel.
-pub struct Frame<'a> {
-    editor: &'a Editor,
-    /// None if memory ran out: every cell then shows its own text.
-    results: Option<Vec<Shown>>,
-    scale: u32,
-    gutter: u32,
-    rows_visible: usize,
-    columns_visible: usize,
-    first_row: usize,
-    first_column: usize,
-    title: Line,
-    /// Room for the 256 bytes of a cell, its address and a reason.
-    status: Line<384>,
-}
-
 /// The result in a cell, if it is a formula cell in view.
 fn result(results: &Option<Vec<Shown>>, at: (usize, usize)) -> Option<&Shown> {
     let cells = results.as_ref()?;
-    let index = cells.binary_search_by_key(&at, |cell| cell.at).ok()?;
+    let index = cells
+        .binary_search_by_key(&at, |cell| (cell.at.0.into(), cell.at.1.into()))
+        .ok()?;
     cells.get(index)
 }
 
@@ -314,231 +340,381 @@ fn first(clicked: usize, cursor: usize, count: usize, visible: usize) -> usize {
     clicked.min(high).max((cursor + 1).saturating_sub(visible))
 }
 
+/// The line above the grid: an address or a warning, a reason, and the text of the
+/// cell or the draft with its caret.
+struct Status<'a> {
+    address: Line<8>,
+    warning: bool,
+    reason: Line<128>,
+    text: &'a str,
+    caret: Option<usize>,
+}
+
+impl<'a> Status<'a> {
+    fn new(editor: &'a Editor, results: &Option<Vec<Shown>>) -> Self {
+        let (row, column) = editor.cursor();
+        let mut status = Self {
+            address: Line::new(),
+            warning: false,
+            reason: Line::new(),
+            text: "",
+            caret: None,
+        };
+        let reason_line = &mut status.reason;
+        // The longest reason is shorter than its line.
+        let _ = match (editor.refusal(), editor.draft()) {
+            (Some(refusal), _) => {
+                status.warning = true;
+                let reason = reason(refusal, &UI);
+                write!(reason_line, "{}: {reason}", UI.sheets_refused)
+            }
+            (None, Some(draft)) => {
+                status.text = draft;
+                status.caret = Some(editor.draft_caret());
+                Ok(())
+            }
+            (None, None) if editor.is_unrecorded() => {
+                status.warning = true;
+                reason_line.write_str(UI.sheets_no_undo)
+            }
+            (None, None) if editor.table().rows() == 0 => reason_line.write_str(UI.sheets_add_row),
+            (None, None) => {
+                status.text = editor.table().cell(row, column).unwrap_or("");
+                // The reason comes first: the formula can be longer than the line.
+                let cell = result(results, (row, column));
+                match cell.and_then(|cell| cell.error) {
+                    _ if results.is_none() => reason_line.write_str(UI.sheets_out_of_memory),
+                    Some(CalculationError::Cell { address, kind, .. })
+                        if (address.row(), address.column()) == (row + 1, column) =>
+                    {
+                        write!(reason_line, "{kind}")
+                    }
+                    Some(CalculationError::Cell { address, kind, .. }) => {
+                        write!(reason_line, "{address}: {kind}")
+                    }
+                    Some(error) => write!(reason_line, "{error}"),
+                    None if cell.is_some_and(|cell| cell.too_wide) => {
+                        reason_line.write_str(UI.sheets_too_wide)
+                    }
+                    None => Ok(()),
+                }
+            }
+        };
+        if !status.warning && editor.table().rows() > 0 {
+            let mut label = [0; 2];
+            let label = column_label(column, &mut label);
+            let _ = write!(status.address, "{label}{}", row + 1);
+        }
+        status
+    }
+}
+
+/// One rendered state. Every length and place is in physical pixels, from the top
+/// left of the line above the grid.
+pub struct Frame<'a> {
+    editor: &'a Editor,
+    /// None if memory ran out: every cell then shows its own text.
+    results: Option<Vec<Shown>>,
+    status: Status<'a>,
+    font: Font,
+    scale: u32,
+    width: u32,
+    /// Height of the line above the grid, of a row, and widths of the row names and
+    /// of a column.
+    line: u32,
+    row: u32,
+    gutter: u32,
+    column: u32,
+    rows_visible: usize,
+    columns_visible: usize,
+    first_row: usize,
+    first_column: usize,
+}
+
 impl<'a> Frame<'a> {
-    /// `width`/`height`/`scale` are the physical surface size and UI scale (1 or 2).
+    /// `width`/`height`/`scale` are the physical size and UI scale (1 or 2).
     pub fn new(editor: &'a Editor, width: u32, height: u32, scale: u32) -> Self {
         let scale = scale.max(1);
-        let (width, height) = (width / scale, height / scale);
-        let rows_visible = (height.saturating_sub(GRID_TOP) / LINE)
-            .saturating_sub(1)
-            .max(1) as usize;
-        let digits = editor.table().rows().max(1).ilog10() + 1;
-        let gutter = 2 * PAD + digits.max(3) * ADVANCE;
-        let columns_visible = (width.saturating_sub(gutter) / CELL).max(1) as usize;
-        let (row, column) = editor.cursor();
+        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let pad = PAD * scale;
+        let line = field::HEIGHT * scale;
+        let row = (font.height() + tokens::SPACE_1 * scale).max(tokens::SPACE_TARGET_MIN * scale);
+        let room = font.measure(WIDEST);
+        let column = room + 2 * pad;
         let table = editor.table();
-        let first_row = first(editor.view().0, row, table.rows(), rows_visible);
-        let first_column = first(editor.view().1, column, table.columns(), columns_visible);
+        let digits = (table.rows().max(1).ilog10() + 1).max(3) as usize;
+        let gutter = font.measure(&WIDEST[..digits]) + 2 * pad;
+        // The names of the columns take one row.
+        let rows_visible = (height.saturating_sub(line) / row).saturating_sub(1).max(1) as usize;
+        let columns_visible = (width.saturating_sub(gutter) / column).max(1) as usize;
+        let cursor = editor.cursor();
+        let first_row = first(editor.view().0, cursor.0, table.rows(), rows_visible);
+        let first_column = first(editor.view().1, cursor.1, table.columns(), columns_visible);
         let results = results(
             editor,
             (first_row, first_column),
             (rows_visible, columns_visible),
+            font,
+            room,
         );
-        let mut title = Line::new();
-        let _ = write!(
-            title,
-            "SAMPLE TABLE - NOT SAVED ({}X{})",
-            table.rows(),
-            table.columns()
-        );
-        let mut status = Line::new();
-        let (mut fixed, mut caret) = (0, 0);
-        let mut label = [0; 2];
-        let place = column_label(column, &mut label);
-        let _ = match (editor.refusal(), editor.draft()) {
-            (Some(refusal), _) => {
-                write!(status, "{}: {}", UI.sheets_refused, reason(refusal, &UI))
-            }
-            (None, Some(draft)) => {
-                // The editor keeps the caret on a character boundary, so split_at
-                // cannot panic.
-                let (before, after) = draft.split_at(editor.draft_caret());
-                let _ = write!(status, "{place}{} > ", row + 1);
-                fixed = status.length;
-                caret = before.chars().count();
-                write!(status, "{before}_{after}")
-            }
-            (None, None) if editor.is_unrecorded() => status.write_str(UI.sheets_no_undo),
-            (None, None) if table.rows() == 0 => write!(status, "EMPTY TABLE - INSERT ADDS A ROW"),
-            (None, None) => {
-                let _ = write!(status, "{place}{}  ", row + 1);
-                // The reason comes first: the formula can be longer than the line.
-                let cell = result(&results, (row, column));
-                let _ = match cell.and_then(|cell| cell.error) {
-                    _ if results.is_none() => {
-                        write!(status, "{}  ", UI.sheets_out_of_memory)
-                    }
-                    Some(CalculationError::Cell { address, kind, .. })
-                        if (address.row(), address.column()) == (row + 1, column) =>
-                    {
-                        write!(status, "{kind}  ")
-                    }
-                    Some(CalculationError::Cell { address, kind, .. }) => {
-                        write!(status, "{address}: {kind}  ")
-                    }
-                    Some(error) => write!(status, "{error}  "),
-                    None if cell.is_some_and(|cell| cell.too_wide) => {
-                        write!(status, "{}  ", UI.sheets_too_wide)
-                    }
-                    None => Ok(()),
-                };
-                status.write_str(table.cell(row, column).unwrap_or(""))
-            }
-        };
-        status.pan(fixed, caret, (width.saturating_sub(4) / ADVANCE) as usize);
         Self {
+            status: Status::new(editor, &results),
             editor,
             results,
+            font,
             scale,
+            width,
+            line,
+            row,
             gutter,
+            column,
             rows_visible,
             columns_visible,
             first_row,
             first_column,
-            title,
-            status,
         }
     }
 
-    /// The cell at physical pixel (`x`, `y`) of the surface.
+    /// The cells in view with their places. Drawing and clicks both use these.
+    pub fn cells(&self) -> impl Iterator<Item = ((usize, usize), Rect)> + '_ {
+        let table = self.editor.table();
+        let rows = (0..self.rows_visible).map(|slot| {
+            let top = self.line + (slot as u32 + 1) * self.row;
+            (shown(slot, self.first_row, self.rows_visible), top)
+        });
+        rows.filter(|(row, _)| *row < table.rows())
+            .flat_map(move |(row, top)| {
+                self.columns()
+                    .map(move |(column, left)| ((row, column), self.rect(left, top)))
+            })
+    }
+    fn columns(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
+        (0..self.columns_visible)
+            .map(|slot| {
+                let left = self.gutter + slot as u32 * self.column;
+                (shown(slot, self.first_column, self.columns_visible), left)
+            })
+            .filter(|(column, _)| *column < self.editor.table().columns())
+    }
+    fn rect(&self, left: u32, top: u32) -> Rect {
+        Rect::new(left as i32, top as i32, self.column, self.row)
+    }
+    /// The cell at physical pixel (`x`, `y`).
     pub fn cell(&self, x: u32, y: u32) -> Option<(usize, usize)> {
-        let (x, y) = (x / self.scale, y / self.scale);
-        let band = (y.checked_sub(GRID_TOP + LINE)? / LINE) as usize;
-        let slot = (x.checked_sub(self.gutter)? / CELL) as usize;
-        if band >= self.rows_visible || slot >= self.columns_visible {
-            return None;
-        }
-        let row = shown(band, self.first_row, self.rows_visible);
-        let column = shown(slot, self.first_column, self.columns_visible);
-        self.editor.table().cell(row, column)?;
-        Some((row, column))
+        let hit = |(_, rect): &(_, Rect)| rect.contains(x as i32, y as i32);
+        self.cells().find(hit).map(|(at, _)| at)
     }
-
     /// First row and column of the scrolled part, for [`Editor::select`].
     pub fn view(&self) -> (usize, usize) {
         (self.first_row, self.first_column)
     }
 
-    /// Colour of physical pixel (`x`, `y`) of the surface.
-    pub fn pixel(&self, x: u32, y: u32) -> u32 {
-        let (x, y) = (x / self.scale, y / self.scale);
-        let text = |line: &[u8], left: u32, top: u32| {
-            ink(line, x as i64 - left as i64, y as i64 - top as i64)
-        };
-        if y < LINE {
-            return if text(self.title.as_bytes(), 4, 3) {
-                TITLE_TEXT
-            } else {
-                TITLE_BACKGROUND
-            };
+    /// `text` with the mark if it is cut off; the width that it takes.
+    fn write(
+        &self,
+        canvas: &mut Canvas<'_>,
+        (x, y): (i32, i32),
+        (text, cut): (&str, bool),
+        color: u32,
+    ) -> u32 {
+        canvas.text(x, y, text, self.font, color);
+        let width = self.font.measure(text);
+        if cut {
+            canvas.text(x + width as i32, y, MARK, self.font, color);
         }
-        if y < GRID_TOP {
-            let colour = if self.editor.refusal().is_some() {
-                REFUSED
-            } else {
-                TEXT
-            };
-            return if text(self.status.as_bytes(), 4, LINE + 3) {
-                colour
-            } else {
-                BACKGROUND
-            };
+        width + u32::from(cut) * self.font.measure(MARK)
+    }
+
+    /// Draw the part in `canvas`, with the line above the grid at `top`.
+    pub fn draw(&self, canvas: &mut Canvas<'_>, top: u32, look: &Look) {
+        let palette = &look.palette;
+        let bounds = canvas.bounds();
+        let across = |y: u32, height| Rect::new(0, (top + y) as i32, self.width, height);
+        if bounds.intersects(across(0, self.line)) {
+            self.status(canvas, top, look);
         }
         let table = self.editor.table();
-        let band = ((y - GRID_TOP) / LINE) as usize;
-        let (top, inner_y) = (GRID_TOP + band as u32 * LINE, (y - GRID_TOP) % LINE);
-        if band > self.rows_visible {
-            return BACKGROUND;
-        }
-        let row = (band > 0).then(|| shown(band - 1, self.first_row, self.rows_visible));
-        if x < self.gutter {
-            let Some(row) = row.filter(|row| *row < table.rows()) else {
-                return HEADER;
-            };
-            let mut number: Line = Line::new();
-            let _ = write!(number, "{}", row + 1);
-            return if inner_y == 0 || x == self.gutter - 1 {
-                GRID
-            } else if text(number.as_bytes(), PAD, top + PAD) {
-                TEXT
+        let cursor = self.editor.cursor();
+        let inset = ((self.row - self.font.height()) / 2) as i32;
+        let pad = (PAD * self.scale) as i32;
+        // The names of the columns.
+        let names = across(self.line, self.row);
+        canvas.fill_rect(names, palette.background);
+        let hairline = |r: Rect| {
+            let bottom = r.y + (r.height - self.scale) as i32;
+            Rect::new(r.x, bottom, r.width, self.scale)
+        };
+        canvas.fill_rect(hairline(names), palette.border);
+        let name_color = |selected| {
+            if selected {
+                palette.text
             } else {
-                HEADER
-            };
-        }
-        let slot = ((x - self.gutter) / CELL) as usize;
-        let column = shown(slot, self.first_column, self.columns_visible);
-        let (left, inner_x) = (self.gutter + slot as u32 * CELL, (x - self.gutter) % CELL);
-        if slot >= self.columns_visible || column >= table.columns() {
-            return if row.is_none() { HEADER } else { BACKGROUND };
-        }
-        let Some(row) = row else {
-            let mut label = [0; 2];
-            return if inner_x == 0 {
-                GRID
-            } else if text(
-                column_label(column, &mut label).as_bytes(),
-                left + PAD,
-                top + PAD,
-            ) {
-                TEXT
-            } else {
-                HEADER
-            };
-        };
-        if row >= table.rows() {
-            return BACKGROUND;
-        }
-        if inner_x == 0 || inner_y == 0 {
-            return GRID;
-        }
-        let background = if (row, column) == self.editor.cursor() {
-            CURSOR
-        } else if row == 0 {
-            HEADER_ROW
-        } else {
-            BACKGROUND
-        };
-        let content = table.cell(row, column).unwrap_or("");
-        let clipped;
-        let result = result(&self.results, (row, column));
-        let shown = if let Some(result) = result {
-            result.text.as_bytes()
-        } else if content.len() <= FITS && content.bytes().all(|b| b < 0x7f) {
-            content.as_bytes()
-        } else {
-            clipped = clip(content);
-            clipped.as_bytes()
-        };
-        // Numbers below the header row are right-aligned, text is left-aligned.
-        let number = result.map_or(
-            row > 0 && self.editor.kind(column) == Some(Kind::Number),
-            |result| result.number,
-        );
-        let start = if number {
-            left + CELL - PAD + 1 - shown.len() as u32 * ADVANCE
-        } else {
-            left + PAD
-        };
-        if text(shown, start, top + PAD) {
-            if result.is_some_and(|result| result.error.is_some()) {
-                REFUSED
-            } else {
-                TEXT
+                palette.muted
             }
-        } else {
-            background
+        };
+        for (column, left) in self.columns() {
+            let mut label = [0; 2];
+            let label = column_label(column, &mut label);
+            let x = left + (self.column - self.font.measure(label)) / 2;
+            let color = name_color(column == cursor.1);
+            canvas.text(x as i32, names.y + inset, label, self.font, color);
+        }
+        for (at, place) in self.cells() {
+            let place = Rect::new(place.x, place.y + top as i32, place.width, place.height);
+            if !bounds.intersects(across((place.y as u32) - top, place.height)) {
+                continue;
+            }
+            if place.x == self.gutter as i32 {
+                // The name of the row.
+                let name = Rect::new(0, place.y, self.gutter, place.height);
+                canvas.fill_rect(name, palette.background);
+                canvas.fill_rect(hairline(name), palette.border);
+                let mut number = Line::<8>::new();
+                let _ = write!(number, "{}", at.0 + 1);
+                let x = self.gutter as i32 - pad - self.font.measure(number.as_str()) as i32;
+                let color = name_color(at.0 == cursor.0);
+                canvas.text(x, place.y + inset, number.as_str(), self.font, color);
+            }
+            if !bounds.intersects(place) {
+                continue;
+            }
+            let selected = at == cursor;
+            if selected || at.0 == 0 {
+                let fill = if selected {
+                    palette.accent_soft
+                } else {
+                    palette.background
+                };
+                canvas.fill_rect(place, fill);
+            }
+            canvas.fill_rect(hairline(place), palette.border);
+            if selected {
+                canvas.stroke_rounded_rect(place, 0, 2 * self.scale, palette.accent);
+            }
+            let room = place.width - 2 * PAD * self.scale;
+            let result = result(&self.results, at);
+            let text = match result {
+                Some(result) => (result.text.as_str(), result.cut),
+                None => fit(table.cell(at.0, at.1).unwrap_or(""), self.font, room),
+            };
+            // Numbers below the header row are right-aligned, text is left-aligned.
+            let number =
+                result.map_or_else(|| self.editor.is_number(at.0, at.1), |result| result.number);
+            let mut x = place.x + pad;
+            if number {
+                let mark = u32::from(text.1) * self.font.measure(MARK);
+                x += (room - self.font.measure(text.0) - mark) as i32;
+            }
+            let color = if result.is_some_and(|result| result.error.is_some()) {
+                look.danger
+            } else {
+                palette.text
+            };
+            self.write(canvas, (x, place.y + inset), text, color);
+        }
+        // Between the names of the rows and the cells.
+        let height = self.row * (1 + table.rows().min(self.rows_visible) as u32);
+        let x = (self.gutter - self.scale) as i32;
+        let side = Rect::new(x, names.y, self.scale, height);
+        canvas.fill_rect(side, palette.border);
+    }
+
+    fn status(&self, canvas: &mut Canvas<'_>, top: u32, look: &Look) {
+        let Status {
+            address,
+            warning,
+            reason,
+            text,
+            caret,
+        } = &self.status;
+        let (palette, scale) = (&look.palette, self.scale);
+        let y = (top + (self.line - self.font.height()) / 2) as i32;
+        let end = self.width.saturating_sub(field::INSET * scale);
+        let mut x = field::INSET * scale;
+        if *warning {
+            let size = field::ICON * scale;
+            let y = top + (self.line - size) / 2;
+            let icon = Rect::new(x as i32, y as i32, size, size);
+            canvas.symbol(icon, Symbol::Warning, look.danger);
+            x += size + field::GAP * scale;
+        } else if !address.as_str().is_empty() {
+            let address = (address.as_str(), false);
+            x += self.write(canvas, (x as i32, y), address, palette.muted);
+            x += field::INSET * scale;
+        }
+        if !reason.as_str().is_empty() {
+            let reason = fit(reason.as_str(), self.font, end.saturating_sub(x));
+            x += self.write(canvas, (x as i32, y), reason, look.danger) + field::INSET * scale;
+        }
+        let room = end.saturating_sub(x);
+        let Some(caret) = *caret else {
+            // Not even room for the mark after a long reason.
+            if room >= self.font.measure(MARK) {
+                let text = fit(text, self.font, room);
+                self.write(canvas, (x as i32, y), text, palette.text);
+            }
+            return;
+        };
+        // An open cell looks like the text fields of the other apps.
+        let gap = tokens::SPACE_1 * scale;
+        let outline = Rect::new(
+            (x - 2 * gap) as i32,
+            (top + gap) as i32,
+            room + 4 * gap,
+            self.line - 2 * gap,
+        );
+        let radius = tokens::RADIUS_KEYCAP * scale;
+        canvas.stroke_rounded_rect(outline, radius, 2 * scale, palette.accent);
+        let (from, to) = window(text, caret, self.font, room - (CARET * scale).min(room));
+        if from > 0 {
+            x += self.write(canvas, (x as i32, y), ("", true), palette.text);
+        }
+        let shown = (&text[from..to], to < text.len());
+        self.write(canvas, (x as i32, y), shown, palette.text);
+        x += self.font.measure(&text[from..caret]);
+        let caret = Rect::new(x as i32, y, CARET * scale, self.font.height());
+        canvas.fill_rect(caret, palette.accent);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_is_cut_at_the_last_character_that_fits() {
+        for large in [false, true] {
+            let font = Font::new(Size::Small, Weight::Regular, large);
+            for text in ["", "é", "Zoë and more words", "iiiiiiiiiiii", "WWWWWWWW"] {
+                for room in font.measure(MARK)..font.measure(text) + 2 {
+                    let (shown, cut) = fit(text, font, room);
+                    assert_eq!(cut, font.measure(text) > room, "{text} {room}");
+                    assert_eq!(cut, shown.len() < text.len());
+                    let mark = u32::from(cut) * font.measure(MARK);
+                    assert!(font.measure(shown) + mark <= room, "{text} {room}");
+                    if let Some(next) = text[shown.len()..].chars().next() {
+                        let longer = &text[..shown.len() + next.len_utf8()];
+                        assert!(font.measure(longer) + mark > room, "{text} {room}");
+                    }
+                }
+            }
         }
     }
 
-    /// Fill a row-major `width` x `height` tile whose top-left is (`x`, `y`).
-    pub fn tile(&self, x: u32, y: u32, width: u32, height: u32, out: &mut [u32]) {
-        let stride = width as usize;
-        let count = stride.saturating_mul(height as usize);
-        for (index, pixel) in out.iter_mut().take(count).enumerate() {
-            *pixel = self.pixel(
-                x.saturating_add((index % stride) as u32),
-                y.saturating_add((index / stride) as u32),
-            );
+    #[test]
+    fn the_caret_and_the_next_character_are_always_in_the_window() {
+        let font = Font::new(Size::Small, Weight::Regular, false);
+        let text = "a café with a naïve menu and a very long list of meals";
+        for room in 60..font.measure(text) + 2 {
+            for (caret, _) in text.char_indices().chain([(text.len(), ' ')]) {
+                let (start, end) = window(text, caret, font, room);
+                let next = text[caret..].chars().next().map_or(0, char::len_utf8);
+                assert!(start <= caret && caret + next <= end, "{room} {caret}");
+                let cuts = u32::from(start > 0) + u32::from(end < text.len());
+                let width = font.measure(&text[start..end]) + cuts * font.measure(MARK);
+                assert!(width <= room, "{room} {caret}");
+                assert_eq!(cuts == 0, font.measure(text) <= room);
+            }
         }
     }
 }

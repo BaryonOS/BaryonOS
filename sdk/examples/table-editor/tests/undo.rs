@@ -8,6 +8,9 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use PhysicalKey::*;
+#[path = "pixels/mod.rs"]
+mod pixels;
+use pixels::Picture;
 
 thread_local! {
     /// How many allocations this thread may still make; no limit if none.
@@ -95,10 +98,7 @@ fn state(editor: &Editor) -> State {
 
 /// The body of the native app, with the results.
 fn body(editor: &Editor) -> Vec<u32> {
-    let frame = Frame::new(editor, 320, 484, 1);
-    (0..320 * 484)
-        .map(|at| frame.pixel(at % 320, at / 320))
-        .collect()
+    Picture::of(&Frame::new(editor, 320, 484, 1), (320, 484)).pixels
 }
 
 #[test]
@@ -237,8 +237,8 @@ fn a_change_that_does_not_fit_happens_and_says_so() {
     assert!(!editor.is_unrecorded());
     // Only the line above the grid was different.
     let plain = body(&editor);
-    let (line, grid) = (12 * 320..24 * 320, 24 * 320);
-    assert!(told[line.clone()] != plain[line] && told[grid..] == plain[grid..]);
+    let grid = (pixels::LINE * 320) as usize;
+    assert!(told[..grid] != plain[..grid] && told[grid..] == plain[grid..]);
     // From here on there is a history again.
     let before = state(&editor);
     editor.set(2, 0, "9").unwrap();

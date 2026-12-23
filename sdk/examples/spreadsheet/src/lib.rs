@@ -117,19 +117,15 @@ impl fmt::Display for CellError {
                 "reference to a cell that is gone",
                 "verwijzing naar een cel die weg is",
             ),
-            Self::AmbiguousComma => localized(
-                "ambiguous comma; put ; between arguments",
-                "dubbelzinnige komma; scheid met ;",
-            ),
+            Self::AmbiguousComma => {
+                localized("ambiguous comma; use ;", "onduidelijke komma; gebruik ;")
+            }
             Self::Text => localized(
                 "text where a number is needed",
                 "tekst waar een getal nodig is",
             ),
             Self::NoNumbers => localized("no numbers", "geen getallen"),
-            Self::TooMuchWork => localized(
-                "the sheet needs too much calculation",
-                "het werkblad vraagt te veel rekenwerk",
-            ),
+            Self::TooMuchWork => localized("too much calculation", "te veel rekenwerk"),
             Self::Arithmetic(kind) => {
                 Notice::Arithmetic(decimal::Error { kind, position: 0 }).label()
             }
@@ -388,6 +384,16 @@ impl Iterator for Range {
     }
 }
 
+/// The number that is typed in a cell, or why it is wrong. `None` is any other text.
+pub fn typed_number(input: &str) -> Option<Result<Evaluation, decimal::Error>> {
+    let trimmed = input.trim();
+    let number = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    let mark = |b| matches!(b, b'.' | b',');
+    let digit = |b: u8| b.is_ascii_digit();
+    let typed = number.bytes().any(digit) && number.bytes().all(|b| digit(b) || mark(b));
+    typed.then(|| decimal::evaluate(trimmed))
+}
+
 /// A formula cell in calculation, and the cells to calculate before it resumes.
 struct Frame {
     address: Address,
@@ -472,16 +478,11 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Calculation<'a, F> {
         if trimmed.starts_with('=') {
             return None;
         }
-        let number = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-        if !number.bytes().any(|b| b.is_ascii_digit())
-            || !number
-                .bytes()
-                .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','))
-        {
+        let Some(number) = typed_number(input) else {
             return Some(Ok(Value::Text(input)));
-        }
+        };
         let start = input.len() - input.trim_start().len();
-        Some(match decimal::evaluate(trimmed) {
+        Some(match number {
             Ok(number) => Ok(Value::Number(number)),
             Err(error) => Err(failure(
                 at,

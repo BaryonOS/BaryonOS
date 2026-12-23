@@ -1,12 +1,16 @@
 //! FR-A14 first step (A-FMT-1): typed keyboard editing, row/column operations,
 //! explicit refusals, bounded size and the shared pixel view. Host-only; the
 //! native evidence is tools/run_table_editor.py --smoke.
+use nieuw_os_graphics::Rect;
 use nieuw_os_table_editor::editor::{
     format_number, parse_number, Editor, Kind, Refusal, Value, NATIVE_LIMITS,
 };
-use nieuw_os_table_editor::render::{self, Frame};
+use nieuw_os_table_editor::render::Frame;
 use nieuw_os_table_editor::{Error, Limits, Table};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+#[path = "pixels/mod.rs"]
+mod pixels;
+use pixels::*;
 
 fn press(editor: &mut Editor, key: PhysicalKey, modifiers: KeyboardModifiers) {
     editor.key(KeyboardEvent {
@@ -375,43 +379,26 @@ fn large_table_fills_to_the_native_row_limit_then_refuses_clearly() {
     assert_eq!(reopened.cell(row, 0), Some("7"));
     assert_eq!(reopened.cell(NATIVE_LIMITS.rows - 1, 0), Some("Ink"));
     // The view scrolls so the cursor row stays visible at the bottom.
-    let frame = Frame::new(&editor, 320, 484, 1);
-    // 37 data bands below the letter band; the cursor sits in the last one.
-    let bottom = 24 + 12 * 37 + 6;
-    assert!((24..320).any(|x| frame.pixel(x, bottom) == render::CURSOR));
+    assert_selected(&editor, (320, 484), 1);
 }
 
 #[test]
-fn view_marks_the_sample_cursor_and_refusals_deterministically() {
+fn view_marks_the_cursor_and_refusals_deterministically() {
     let mut editor = Editor::sample().unwrap();
-    let draw = |editor: &Editor, scale| {
-        let frame = Frame::new(editor, 320 * scale, 484 * scale, scale);
-        let mut pixels = vec![0u32; (320 * 484 * scale * scale) as usize];
-        frame.tile(0, 0, 320 * scale, 484 * scale, &mut pixels);
-        pixels
-    };
-    let first = draw(&editor, 1);
-    assert_eq!(first, draw(&editor, 1));
-    assert_eq!(first[0], render::TITLE_BACKGROUND);
-    assert!(
-        first[..320 * 12].contains(&render::TITLE_TEXT),
-        "sample label drawn"
-    );
-    // Cursor starts on A1, the header cell under the column-letter band.
-    let a1 = (24 + 12 + 1) * 320 + 24 + 1;
-    assert_eq!(first[a1 as usize], render::CURSOR);
-    // Scale 2 doubles each logical pixel.
-    let doubled = draw(&editor, 2);
-    assert_eq!(doubled[(2 * (37 * 640) + 2 * 25) as usize], render::CURSOR);
-    keys(&mut editor, &[Down, Right, X, Enter]);
-    let refused = draw(&editor, 1);
-    assert!(refused[320 * 12..320 * 24].contains(&render::REFUSED));
-    assert!(!first[320 * 12..320 * 24].contains(&render::REFUSED));
-    // A partial tile writes only its own pixels.
-    let frame = Frame::new(&editor, 320, 484, 1);
-    let mut tile = [7u32; 256];
-    frame.tile(312, 480, 8, 4, &mut tile);
-    assert!(tile[32..].iter().all(|pixel| *pixel == 7));
+    for scale in [1, 2] {
+        assert_selected(&editor, (320 * scale, 484 * scale), scale);
+    }
+    let draw = |editor: &Editor| Picture::of(&Frame::new(editor, 320, 484, 1), (320, 484));
+    let line = |picture: &Picture| picture.part(0, 0, 320, LINE);
+    assert_eq!(draw(&editor), draw(&editor));
+    keys(&mut editor, &[Down, Right, X]);
+    let typed = draw(&editor);
+    keys(&mut editor, &[Enter]);
+    // Only the line above the grid says that the text is refused.
+    let refused = draw(&editor);
+    assert!(line(&typed) != line(&refused));
+    let grid = (320 * LINE) as usize;
+    assert!(typed.pixels[grid..] == refused.pixels[grid..]);
 }
 
 #[test]
@@ -466,56 +453,74 @@ fn header_row_and_first_column_stay_in_view_while_the_rest_scrolls() {
     };
     let (home, last_row, last_column, last_cell) = (at(1, 1), at(59, 1), at(1, 9), at(59, 9));
     let row_before = at(58, 1);
-    // Three columns and nine rows fit: gutter 24, cells of 72 by 12, grid at 24.
-    let (width, height) = (24 + 3 * 72, 24 + 10 * 12);
     for scale in [1, 2] {
-        let frame = |editor| Frame::new(editor, width * scale, height * scale, scale);
-        let (home, rows, columns, corner) = (
-            frame(&home),
-            frame(&last_row),
-            frame(&last_column),
-            frame(&last_cell),
-        );
+        let (width, height) = size(9, 3, scale);
+        let draw = |editor| {
+            let frame = Frame::new(editor, width, height, scale);
+            Picture::of(&frame, (width, height))
+        };
+        let (home, rows) = (draw(&home), draw(&last_row));
+        let (columns, corner) = (draw(&last_column), draw(&last_cell));
+        // Below the header row, and to the right of the first column.
+        let below = (LINE + 2 * ROW) * scale;
+        let right = gutter(scale) + column(scale);
         let mut scrolled = [false; 2];
-        for y in 24 * scale..height * scale {
-            for x in 0..width * scale {
-                let (header, first) = (y < 48 * scale, x < 96 * scale);
-                if header {
-                    assert_eq!(rows.pixel(x, y), home.pixel(x, y), "{x},{y} {scale}x");
-                    assert_eq!(corner.pixel(x, y), columns.pixel(x, y));
+        for y in LINE * scale..height {
+            for x in 0..width {
+                if y < below {
+                    assert_eq!(rows.at(x, y), home.at(x, y), "{x},{y} {scale}x");
+                    assert_eq!(corner.at(x, y), columns.at(x, y));
                 } else {
-                    scrolled[0] |= rows.pixel(x, y) != home.pixel(x, y);
+                    scrolled[0] |= rows.at(x, y) != home.at(x, y);
                 }
-                if first {
-                    assert_eq!(columns.pixel(x, y), home.pixel(x, y), "{x},{y} {scale}x");
-                    assert_eq!(corner.pixel(x, y), rows.pixel(x, y));
+                if x < right {
+                    assert_eq!(columns.at(x, y), home.at(x, y), "{x},{y} {scale}x");
+                    assert_eq!(corner.at(x, y), rows.at(x, y));
                 } else {
-                    scrolled[1] |= columns.pixel(x, y) != home.pixel(x, y);
+                    scrolled[1] |= columns.at(x, y) != home.at(x, y);
                 }
             }
         }
         assert_eq!(scrolled, [true; 2]);
-        // The cursor is in the last visible cell, not under the pinned ones.
-        let (x, y) = ((width - 2) * scale, (height - 2) * scale);
-        assert_eq!(corner.pixel(x, y), render::CURSOR);
         // Between the pinned row and the cursor the rows follow each other.
-        let before = frame(&row_before);
-        for y in 48 * scale..120 * scale {
-            for x in 0..width * scale {
-                assert_eq!(rows.pixel(x, y), before.pixel(x, y + 12 * scale));
+        let before = draw(&row_before);
+        for y in below..below + 6 * ROW * scale {
+            for x in 0..width {
+                assert_eq!(rows.at(x, y), before.at(x, y + ROW * scale));
             }
         }
-        // Two rows and two columns: one pinned, one with the cursor.
-        let two = Frame::new(&last_cell, (24 + 2 * 72) * scale, 60 * scale, scale);
-        assert_eq!(two.pixel(166 * scale, 58 * scale), render::CURSOR);
-        for y in 36 * scale..48 * scale {
-            for x in 0..96 * scale {
-                assert_eq!(two.pixel(x, y), home.pixel(x, y));
+        // The cursor is in the last visible cell, not under the pinned ones; also
+        // with one row and column beside those, and with a single cell.
+        for (rows, columns) in [(9, 3), (2, 2), (1, 1)] {
+            assert_selected(&last_cell, size(rows, columns, scale), scale);
+        }
+    }
+}
+
+#[test]
+fn the_selected_cell_is_always_complete() {
+    let row = "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p\n";
+    let table = Table::import(row.repeat(256).as_bytes(), NATIVE_LIMITS).unwrap();
+    let mut editor = Editor::document(table).unwrap();
+    // The smallest window, one that is a pixel too small for a row and a column, and
+    // both scales. The title is not part of a frame.
+    let narrow = (size(5, 3, 1).0 - 1, size(5, 3, 1).1 - 1);
+    let windows = [(320, 182, 1), (narrow.0, narrow.1, 1), (640, 416, 2)];
+    let ends = [(Down, 255), (Right, 15), (Up, 255), (Left, 15)];
+    for (key, count) in ends {
+        for _ in 0..count {
+            keys(&mut editor, &[key]);
+            for (width, height, scale) in windows {
+                let frame = Frame::new(&editor, width, height, scale);
+                let selected = frame.cells().find(|(at, _)| *at == editor.cursor());
+                let (_, place) = selected.unwrap();
+                assert!(place.x as u32 + place.width <= width);
+                assert!(place.y as u32 + place.height <= height);
             }
         }
-        // A window with one cell keeps showing the cursor.
-        let small = Frame::new(&last_cell, (24 + 72) * scale, 48 * scale, scale);
-        assert_eq!(small.pixel(88 * scale, 46 * scale), render::CURSOR);
+        for (width, height, scale) in windows {
+            assert_selected(&editor, (width, height), scale);
+        }
     }
 }
 
@@ -527,11 +532,19 @@ fn last_row_number_is_legible_at_both_scales() {
         keys(&mut editor, &[Down]);
     }
     for scale in [1, 2] {
-        let frame = Frame::new(&editor, 320 * scale, 48 * scale, scale);
-        // Rightmost ink of the fourth digit of "4096", then padding and a divider.
-        assert!((39..46).any(|y| frame.pixel(25 * scale, y * scale) == render::TEXT));
-        assert_eq!(frame.pixel(29 * scale, 40 * scale), render::GRID);
-        assert_eq!(frame.pixel(31 * scale, 40 * scale), render::CURSOR);
+        let font = font(scale);
+        let gutter = font.measure("0000") + 8 * scale;
+        let window = (gutter + column(scale), (LINE + 2 * ROW) * scale);
+        let picture = Picture::of(&Frame::new(&editor, window.0, window.1, scale), window);
+        let height = ROW * scale;
+        let name = Picture::new(gutter, height, LOOK.palette.background, |canvas| {
+            let x = gutter - 4 * scale - font.measure("4096");
+            let y = (height - font.height()) / 2;
+            canvas.text(x as i32, y as i32, "4096", font, LOOK.palette.text);
+        });
+        // Without the lines below and to the right.
+        let part = |all: &Picture, top| all.part(0, top, gutter - scale, height - scale);
+        assert_eq!(part(&picture, (LINE + ROW) * scale), part(&name, 0));
     }
 }
 
@@ -639,25 +652,12 @@ fn direct_set_invalidates_the_frame_only_on_a_stored_change() {
 }
 
 #[test]
-fn oversized_tiles_fill_only_the_available_output_without_wrapping() {
-    let editor = Editor::sample().unwrap();
-    let frame = Frame::new(&editor, 320, 240, 1);
-    let mut tile = [7; 8];
-    frame.tile(0, 0, 65536, 65536, &mut tile);
-    assert_eq!(tile, [render::TITLE_BACKGROUND; 8]);
-    frame.tile(u32::MAX, u32::MAX, 2, 2, &mut tile);
-    assert_eq!(tile[..4], [render::BACKGROUND; 4]);
-    assert_eq!(tile[4..], [render::TITLE_BACKGROUND; 4]);
-    frame.tile(0, 0, 0, u32::MAX, &mut tile);
-    assert_eq!(tile[..4], [render::BACKGROUND; 4]);
-}
-
-#[test]
 fn a_clicked_cell_is_the_cell_under_the_pointer_and_stays_there() {
     let csv: String = (0..60).map(|row| format!("{row},b,c,d,e,f\n")).collect();
     for scale in [1, 2] {
-        // Four columns and nine rows; the last column is cut off by the window.
-        let (width, height) = ((24 + 4 * 72 + 20) * scale, (24 + 10 * 12) * scale);
+        // Four columns and nine rows, and a part of the next ones that stays empty.
+        let (width, height) = size(9, 4, scale);
+        let (width, height) = (width + 20 * scale, height + 5 * scale);
         let table = Table::import(csv.as_bytes(), Limits::default()).unwrap();
         let mut editor = Editor::new(table, vec![Kind::Text; 6]).unwrap();
         for _ in 0..40 {
@@ -665,40 +665,41 @@ fn a_clicked_cell_is_the_cell_under_the_pointer_and_stays_there() {
         }
         keys(&mut editor, &[End]);
         let shown = |editor: &Editor| {
+            assert_selected(editor, (width, height), scale);
             let frame = Frame::new(editor, width, height, scale);
-            let mut cells = Vec::new();
-            for y in 0..height {
-                for x in 0..width {
-                    if let Some(cell) = frame.cell(x, y) {
-                        cells.push((x, y, cell, frame.pixel(x, y) == render::CURSOR));
-                    }
-                }
-            }
-            (cells, frame.view())
+            (frame.cells().collect::<Vec<_>>(), frame.view())
         };
         let (before, view) = shown(&editor);
-        assert_eq!(before.len() as u32, 4 * 72 * 9 * 12 * scale * scale);
+        assert_eq!(before.len(), 4 * 9);
+        // Every pixel belongs to the cell that is drawn there, or to none.
+        let frame = Frame::new(&editor, width, height, scale);
+        for y in 0..height {
+            for x in 0..width {
+                let drawn = |(_, place): &&(_, Rect)| place.contains(x as i32, y as i32);
+                let drawn = before.iter().find(drawn).map(|(at, _)| *at);
+                assert_eq!(frame.cell(x, y), drawn, "{x},{y}");
+                let beside = x < gutter(scale) || y < (LINE + ROW) * scale;
+                assert!(!beside || drawn.is_none());
+            }
+        }
         for row in [35, 40, 33, 0, 36] {
             for column in [0, 3, 5] {
                 editor.select((row, column), view);
-                let (cells, _) = shown(&editor);
-                for (old, new) in before.iter().zip(&cells) {
-                    assert_eq!(old.2, new.2, "the view moved");
-                    assert!(!new.3 || new.2 == (row, column));
-                }
-                assert!(cells.iter().any(|cell| cell.3), "no cursor");
+                assert_eq!(shown(&editor).0, before, "the view moved");
             }
         }
         // The keyboard still brings the cursor into view, at both ends.
         for key in [Up, Down] {
             for _ in 0..45 {
                 keys(&mut editor, &[key]);
-                assert!(shown(&editor).0.iter().any(|cell| cell.3));
+                shown(&editor);
             }
         }
         // With one place for a cell, that place is the cursor.
-        let one = Frame::new(&editor, (24 + 72) * scale, 48 * scale, scale);
-        assert_eq!(one.cell(30 * scale, 40 * scale), Some(editor.cursor()));
+        let one = size(1, 1, scale);
+        let frame = Frame::new(&editor, one.0, one.1, scale);
+        let at = frame.cell(one.0 - 1, one.1 - 1);
+        assert_eq!(at, Some(editor.cursor()));
     }
 }
 
@@ -729,49 +730,47 @@ fn a_click_keeps_the_draft_or_stays_with_the_reason() {
 }
 
 #[test]
-fn narrow_draft_tracks_the_caret_at_both_scales() {
+fn a_long_draft_keeps_the_caret_in_view_at_both_scales() {
     let mut editor = Editor::sample().unwrap();
-    editor
-        .set(0, 0, "                                ")
-        .unwrap();
+    editor.set(0, 0, &" ".repeat(128)).unwrap();
     keys(&mut editor, &[F2]);
     for scale in [1, 2] {
+        let font = font(scale);
+        let start = 12 * scale + font.measure("A1") + 12 * scale;
+        let end = (320 - 12) * scale;
+        // The caret is as high as the text; a space and the mark are not.
         let caret = |editor: &Editor| {
-            let frame = Frame::new(editor, 120 * scale, 240 * scale, scale);
-            // After the five-character A1 prefix, only the caret and the dots of a
-            // mark have ink. A dot is one pixel wide.
-            let ink = |x: u32| frame.pixel(x * scale, 21 * scale) == render::TEXT;
-            (34..120).find(|x| ink(*x) && ink(x + 1))
+            let frame = Frame::new(editor, 320 * scale, 484 * scale, scale);
+            let picture = Picture::of(&frame, (320 * scale, 484 * scale));
+            let top = (LINE * scale - font.height()) / 2;
+            let full = |x: &u32| {
+                (top..top + font.height()).all(|y| picture.at(*x, y) == LOOK.palette.accent)
+            };
+            let found: Vec<u32> = (start..end).filter(full).collect();
+            assert_eq!(found.len() as u32, 2 * scale, "{found:?}");
+            found[0]
         };
-        assert_eq!(caret(&editor), Some(112));
+        let last = caret(&editor);
+        assert!(last > end - 10 * scale && last + 2 * scale <= end);
         keys(&mut editor, &[Home]);
-        assert_eq!(caret(&editor), Some(34));
+        assert_eq!(caret(&editor), start);
         keys(&mut editor, &[Right]);
-        assert_eq!(caret(&editor), Some(40));
+        assert_eq!(caret(&editor), start + font.measure(" "));
         keys(&mut editor, &[End]);
     }
-    assert_eq!(editor.draft_caret(), 32);
+    assert_eq!(editor.draft_caret(), 128);
 }
 
 #[test]
-fn committed_cell_displays_one_glyph_per_scalar_at_both_scales() {
+fn a_character_that_the_font_does_not_have_gets_the_replacement_sign() {
     let mut actual = Editor::sample().unwrap();
     let mut fallback = Editor::sample().unwrap();
     actual.set(0, 0, "Aß界🦀Z").unwrap();
-    fallback.set(0, 0, "A???Z").unwrap();
+    fallback.set(0, 0, "Aß\u{fffd}\u{fffd}Z").unwrap();
     for scale in [1, 2] {
-        let a = Frame::new(&actual, 320 * scale, 484 * scale, scale);
-        let b = Frame::new(&fallback, 320 * scale, 484 * scale, scale);
-        for y in 12 * scale..24 * scale {
-            for x in 0..320 * scale {
-                assert_eq!(a.pixel(x, y), b.pixel(x, y), "status {scale}x ({x}, {y})");
-            }
-        }
-        for y in 36 * scale..48 * scale {
-            for x in 24 * scale..120 * scale {
-                assert_eq!(a.pixel(x, y), b.pixel(x, y), "{scale}x ({x}, {y})");
-            }
-        }
+        let window = (320 * scale, 484 * scale);
+        let draw = |editor| Picture::of(&Frame::new(editor, window.0, window.1, scale), window);
+        assert!(draw(&actual) == draw(&fallback));
     }
     assert_eq!(actual.table().cell(0, 0), Some("Aß界🦀Z"));
 }
@@ -862,21 +861,23 @@ fn the_cell_limit_counts_bytes_and_caps_lock_counts() {
 }
 
 #[test]
-fn an_accented_letter_is_drawn_and_another_character_replaced() {
-    let line = |text: &str| {
+fn letters_are_drawn_as_typed() {
+    let cell = |text: &str| {
         let mut editor = Editor::sample().unwrap();
         editor.set(1, 0, text).unwrap();
-        let frame = Frame::new(&editor, 320, 484, 1);
-        // The cell A2, without the lines around it.
-        (0..11 * 71)
-            .map(|at| frame.pixel(25 + at % 71, 49 + at / 71))
-            .collect::<Vec<_>>()
+        place(&Frame::new(&editor, 320, 484, 1), (320, 484), 1, 1, 0)
     };
-    assert_eq!(line("é"), line("É"));
-    for other in ["e", "?", "è", "ë"] {
-        assert!(line("é") != line(other), "{other}");
+    let shown = |text: &str| Text {
+        text: text.into(),
+        cut: false,
+        side: Side::Left,
+    };
+    let letters = ["é", "É", "e", "E", "è", "ë", "ï", "ß", "€"];
+    for text in letters {
+        for other in letters {
+            assert_eq!(cell(text) == shown(other), text == other, "{text} {other}");
+        }
     }
-    assert!(line("€ß") == line("??"));
 }
 
 #[test]
@@ -931,7 +932,7 @@ fn unsupported_edit_chords_preserve_the_draft_and_any_notice() {
 
 #[test]
 fn column_headers_match_status_addresses_through_iv() {
-    // At 96 logical pixels only the selected column fits in the viewport.
+    // Only the selected column fits in the window.
     let csv = ",".repeat(255) + "x\n";
     let table = Table::import(csv.as_bytes(), Limits::default()).unwrap();
     let mut editor = Editor::new(table, vec![Kind::Text; 256]).unwrap();
@@ -942,29 +943,24 @@ fn column_headers_match_status_addresses_through_iv() {
             assert_eq!(editor.cursor().1, previous + 1);
         }
         for scale in [1, 2] {
-            let frame = Frame::new(&editor, 96 * scale, 120 * scale, scale);
-            for (x, y, expected) in [(27, 27, label.to_owned()), (4, 15, format!("{label}1"))] {
-                let mut bytes = [0; 18 * 7 * 4];
-                let geometry =
-                    ui_core::Geometry::new(18, 7, 18, bytes.len(), ui_core::PixelFormat::Rgb)
-                        .unwrap();
-                ui_core::Canvas::new(&mut bytes, geometry).unwrap().text(
-                    0,
-                    0,
-                    expected.as_bytes(),
-                    ui_core::Color::new(255, 0, 0),
-                    1,
-                );
-                for i in 0..expected.len() as u32 * 6 {
-                    for j in 0..7 {
-                        assert_eq!(
-                            frame.pixel((x + i) * scale, (y + j) * scale) == render::TEXT,
-                            bytes[((j * 18 + i) * 4) as usize] != 0,
-                            "{expected} {scale}x"
-                        );
-                    }
-                }
-            }
+            let (window, font) = (size(1, 1, scale), font(scale));
+            let picture = Picture::of(&Frame::new(&editor, window.0, window.1, scale), window);
+            let (width, height) = (self::column(scale), ROW * scale);
+            let name = Picture::new(width, height, LOOK.palette.background, |canvas| {
+                let x = (width - font.measure(label)) / 2;
+                let y = (height - font.height()) / 2;
+                canvas.text(x as i32, y as i32, label, font, LOOK.palette.text);
+            });
+            let shown = picture.part(gutter(scale), LINE * scale, width, height - scale);
+            assert_eq!(shown, name.part(0, 0, width, height - scale));
+            let address = format!("{label}1");
+            let width = 12 * scale + font.measure(&address);
+            let line = Picture::new(width, LINE * scale, LOOK.palette.surface, |canvas| {
+                let y = (LINE * scale - font.height()) / 2;
+                let color = LOOK.palette.muted;
+                canvas.text(12 * scale as i32, y as i32, &address, font, color);
+            });
+            assert_eq!(picture.part(0, 0, width, LINE * scale), line);
         }
     }
     assert!(matches!(

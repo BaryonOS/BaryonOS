@@ -56,7 +56,7 @@ TEXT = "a café with a naïve menu and a very long list of meals"
 ACCENTS = {"é": [["alt_r", "apostrophe"], ["e"]], "ï": [["alt_r", "shift", "apostrophe"], ["i"]]}
 # Must match CLICKS there, in the body: another cell, the cell with the text, the right button on a cell
 # of the first data row, and a choice of its menu.
-CLICKS = [[198, 66], [126, 42], [54, 54], [80, 298]]
+CLICKS = [[266, 172], [173, 124], [80, 148], [80, 306]]
 CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0"), "/": ("slash",), ",": ("comma",),
           "+": ("shift", "equal"), "\"": ("shift", "apostrophe"), "'": ("apostrophe",), "<": ("shift", "comma"),
           ">": ("shift", "dot"), ";": ("semicolon",), "*": ("shift", "8"), "#": ("shift", "3"),

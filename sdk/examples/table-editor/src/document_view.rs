@@ -1,9 +1,8 @@
-//! The title of the open file and its questions, in Orbital tokens, around the
-//! unchanged [`Frame`]. The first line of that frame names the built-in sample,
-//! so it is drawn only for the sample.
+//! The title of the open file, its questions and its menu around the [`Frame`] with
+//! the cells, in the colours of the system theme.
 use crate::{
     document::{Action, Ask, Document, Notice, Target},
-    render::Frame,
+    render::{Frame, Look},
 };
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Error;
@@ -17,14 +16,11 @@ use nieuw_os_graphics::{
     tokens::{
         self,
         component::{button, window},
-        dark as color,
     },
     Canvas, Rect,
 };
 use volume_core::Status;
 
-/// The hidden first line of `Frame`.
-const SAMPLE_LINE: u32 = 12;
 const PANEL_WIDTH: u32 = 400;
 const TITLE_SYMBOL: u32 = 24;
 
@@ -82,6 +78,7 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
 
 pub struct View<'a> {
     cells: Option<Frame<'a>>,
+    look: Look,
     sample: bool,
     name: &'a str,
     notice: Option<Notice>,
@@ -105,25 +102,19 @@ impl<'a> View<'a> {
     ) -> Self {
         let scale = scale.max(1);
         let sample = document.is_sample();
-        let hidden = if sample {
-            0
-        } else {
-            (window::BAR_HEIGHT - SAMPLE_LINE) * scale
-        };
+        let bar = window::BAR_HEIGHT * scale;
         // No half-hidden cells behind a question, as in Files.
         let shown = sample || document.is_open();
         let shown = shown && matches!(document.ask(), None | Some(Ask::Menu));
         Self {
-            cells: shown.then(|| {
-                Frame::new(
-                    document.cells(),
-                    width,
-                    height.saturating_sub(hidden),
-                    scale,
-                )
-            }),
+            cells: shown
+                .then(|| Frame::new(document.cells(), width, height.saturating_sub(bar), scale)),
+            look: document.look(),
             sample,
-            name: document.name().unwrap_or(UI.sheets),
+            // Only the test profile has the sample, so its name is not translated.
+            name: document
+                .name()
+                .unwrap_or(if sample { "Sample table" } else { UI.sheets }),
             notice: document.notice(),
             ask: document.ask(),
             actions: document.actions(),
@@ -149,16 +140,7 @@ impl<'a> View<'a> {
         )
     }
 
-    /// Height of the title, and of the line of `Frame` that it hides.
-    fn title(&self) -> (u32, u32) {
-        if self.sample {
-            (0, 0)
-        } else {
-            (window::BAR_HEIGHT * self.scale, SAMPLE_LINE * self.scale)
-        }
-    }
-
-    /// The panel of the menu, at the bottom: the line above the grid stays in view.
+    /// The panel of the menu, at the bottom.
     fn menu(&self) -> (u32, u32, u32, u32) {
         let rows = self.actions.len().div_ceil(2) as u32;
         let height =
@@ -239,32 +221,20 @@ impl<'a> View<'a> {
             return Some(Target::Action(self.actions[at]));
         }
         let cells = self.cells.as_ref()?;
-        let (bar, line) = self.title();
-        let at = cells.cell(x, y.checked_sub(bar)? + line)?;
+        let at = cells.cell(x, y.checked_sub(window::BAR_HEIGHT * self.scale)?)?;
         Some(Target::Cell(at, cells.view()))
     }
 
     /// Fill a row-major `width` x `height` tile whose top-left is (`x`, `y`).
     pub fn tile(&self, x: u32, y: u32, width: u32, height: u32, out: &mut [u32]) {
-        if self.sample && self.ask.is_none() {
-            if let Some(cells) = &self.cells {
-                cells.tile(x, y, width, height, out);
-            }
-            return;
-        }
         let rect = Rect::new(x as i32, y as i32, width, height);
         let Ok(mut canvas) = Canvas::new(rect, out) else {
             return;
         };
-        canvas.clear(rgb(color::COLOR_SURFACE));
-        let (bar, line) = self.title();
+        canvas.clear(self.look.palette.surface);
+        let bar = window::BAR_HEIGHT * self.scale;
         if let Some(cells) = &self.cells {
-            for at in y.max(bar)..y + height {
-                for x in x..x + width {
-                    let below = at - bar + line;
-                    canvas.pixel(x as i32, at as i32, cells.pixel(x, below));
-                }
-            }
+            cells.draw(&mut canvas, bar, &self.look);
         }
         if y < bar {
             self.bar(&mut canvas);
@@ -283,11 +253,11 @@ impl<'a> View<'a> {
     fn bar(&self, canvas: &mut Canvas<'_>) {
         canvas.fill_rect(
             self.physical(0, 0, self.width + 1, window::BAR_HEIGHT),
-            rgb(color::COLOR_SURFACE_PANEL),
+            self.look.palette.background,
         );
         canvas.fill_rect(
             self.physical(0, window::BAR_HEIGHT - 1, self.width + 1, 1),
-            rgb(color::COLOR_LINE),
+            self.look.palette.border,
         );
         let symbol_x = window::BAR_INSET_START;
         let x = symbol_x + TITLE_SYMBOL + window::BAR_GAP;
@@ -300,35 +270,42 @@ impl<'a> View<'a> {
                 TITLE_SYMBOL,
             ),
             symbol,
-            rgb(color::COLOR_TEXT),
-        );
-        let at = |y| (y * self.scale) as i32;
-        let mut line = |y, text, font, color| {
-            canvas.text(at(x), at(y), text, font, rgb(color));
-        };
-        line(
-            tokens::SPACE_2,
-            self.name,
-            self.font(Size::Body, Weight::Semibold),
-            color::COLOR_TEXT,
+            self.look.palette.text,
         );
         let status = match self.notice {
-            Some(notice) => words(notice, &UI),
-            None if self.cells.is_none() && self.ask.is_none() => UI.sheets_empty,
-            None => return,
+            Some(notice) => Some(words(notice, &UI)),
+            None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
+            None => self.sample.then_some(UI.unsaved),
+        };
+        let at = |y| (y * self.scale) as i32;
+        let mut line = |y, text, font, color| {
+            canvas.text(at(x), at(y), text, font, color);
+        };
+        // A name without a line below it is in the middle.
+        let y = match status {
+            Some(_) => tokens::SPACE_2,
+            None => (window::BAR_HEIGHT - tokens::TYPE_BODY_DENSE_LINE) / 2,
         };
         line(
-            tokens::SPACE_2 + tokens::TYPE_BODY_DENSE_LINE,
-            status,
-            self.font(Size::Small, Weight::Regular),
-            color::COLOR_TEXT_MUTED,
+            y,
+            self.name,
+            self.font(Size::Body, Weight::Semibold),
+            self.look.palette.text,
         );
+        if let Some(status) = status {
+            line(
+                y + tokens::TYPE_BODY_DENSE_LINE,
+                status,
+                self.font(Size::Small, Weight::Regular),
+                self.look.palette.muted,
+            );
+        }
     }
 
     fn raised(&self, canvas: &mut Canvas<'_>, panel: Rect) {
         let radius = tokens::RADIUS_WINDOW * self.scale;
-        canvas.rounded_rect(panel, radius, rgb(color::COLOR_SURFACE_RAISED));
-        canvas.stroke_rounded_rect(panel, radius, self.scale, rgb(color::COLOR_LINE_STRONG));
+        canvas.rounded_rect(panel, radius, self.look.raised);
+        canvas.stroke_rounded_rect(panel, radius, self.scale, self.look.line_strong);
     }
 
     fn question(&self, canvas: &mut Canvas<'_>, ask: Ask) {
@@ -359,7 +336,7 @@ impl<'a> View<'a> {
                 (y * self.scale) as i32,
                 text,
                 font,
-                rgb(color::COLOR_TEXT),
+                self.look.palette.text,
             );
             y += tokens::TYPE_BODY_LINE;
         };
@@ -379,23 +356,24 @@ impl<'a> View<'a> {
         // The button in the title covers the end of a long name.
         canvas.fill_rect(
             rect,
-            rgb(if self.ask.is_some() {
-                color::COLOR_SURFACE_RAISED
+            if self.ask.is_some() {
+                self.look.raised
             } else {
-                color::COLOR_SURFACE_PANEL
-            }),
+                self.look.palette.background
+            },
         );
         let ink = if action == Action::Save {
-            canvas.rounded_rect(rect, radius, rgb(color::COLOR_BUTTON_PRIMARY_BG_START));
-            color::COLOR_BUTTON_PRIMARY_TEXT
+            canvas.rounded_rect(rect, radius, self.look.primary);
+            self.look.primary_text
         } else {
-            let fill = color::COLOR_BUTTON_SECONDARY_BG;
+            let fill = self.look.secondary;
             canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
-            canvas.stroke_rounded_rect(rect, radius, scale, rgb(color::COLOR_LINE_STRONG));
+            // Without an outline as well: the colours of the text can be alike.
             if self.unavailable.contains(&Some(action)) {
-                color::COLOR_TEXT_DISABLED
+                self.look.disabled
             } else {
-                color::COLOR_TEXT
+                canvas.stroke_rounded_rect(rect, radius, scale, self.look.line_strong);
+                self.look.palette.text
             }
         };
         if self.ask.is_some() && action == self.focus {
@@ -403,7 +381,7 @@ impl<'a> View<'a> {
                 grown(rect, 4 * scale),
                 radius + 4 * scale,
                 2 * scale,
-                rgb(color::COLOR_FOCUS),
+                self.look.palette.accent,
             );
         }
         // Two choices of the menu stand beside each other.
@@ -416,12 +394,12 @@ impl<'a> View<'a> {
         if let Some(symbol) = symbol {
             let size = button::ICON * scale;
             let y = rect.y + ((rect.height - size) / 2) as i32;
-            canvas.symbol(Rect::new(x, y, size, size), symbol, rgb(ink));
+            canvas.symbol(Rect::new(x, y, size, size), symbol, ink);
             x += ((button::ICON + button::GAP) * scale) as i32;
         }
         let font = self.font(size, Weight::Semibold);
         let y = rect.y + (rect.height.saturating_sub(font.height()) / 2) as i32;
-        canvas.text(x, y, label, font, rgb(ink));
+        canvas.text(x, y, label, font, ink);
     }
 }
 
