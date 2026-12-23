@@ -134,6 +134,9 @@ pub extern "C" fn calculator_main() -> ! {
         .and_then(idle::Mode::from_abi)
         .unwrap_or_else(|| fail(1));
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    support::open_language_file(|file| {
+        nieuw_os_graphics::text::labels::open_languages(file).is_ok()
+    });
     send(config.registry, 1);
     let mut go = false;
     for _ in 0..POLLS {

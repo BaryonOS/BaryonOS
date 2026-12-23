@@ -549,6 +549,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
                                                **({"test_features": ["test-write-fault"]} if write_fault else {})}
+            # Whole pages, because the kernel maps them as they are (window_language.rs).
+            language_file = TARGET / "languages.bin"
+            run_logged([sys.executable, "-B", str(ROOT / "tools/language_resource.py"), str(language_file)],
+                       "build-language-file")
+            size = language_file.stat().st_size
+            os.truncate(language_file, size + -size % 4096)
+            extra_env["NOS_LANGUAGE_FILE"] = str(language_file.resolve())
         if kernel_feature == WINDOW_DOCUMENTS_FEATURE:
             target = TARGET / "document-probe"
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py"), "--document-probe"],

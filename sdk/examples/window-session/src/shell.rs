@@ -334,7 +334,7 @@ fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
 
-const NOTICE: usize = 192;
+pub const NOTICE: usize = 192;
 // A warning that was cut off would not be recognised, and the user could not shut down.
 const _: () = {
     let mut at = 0;
@@ -7134,34 +7134,5 @@ mod profile_input_tests {
             720,
             1,
         );
-    }
-
-    #[test]
-    fn sign_in_texts_fit_the_notice_line_in_every_language() {
-        let small = Font::new(Size::Small, Weight::Regular, false);
-        for l in labels::LANGUAGES {
-            for text in [
-                l.sign_in_paused,
-                l.sign_in_ready,
-                l.sign_in_failed,
-                l.sign_in_no_chip,
-                l.sign_in_chip_removed,
-                l.password_length,
-                l.storage_unconfirmed,
-                l.recovery_making,
-                l.recovery_no_u,
-                l.accounts_unread,
-                &std::format!("{}8{}", l.recovery_wrong_prefix, l.recovery_wrong_suffix),
-            ] {
-                assert!(
-                    text.len() <= NOTICE && small.measure(text) <= 544 - 56,
-                    "{text}"
-                );
-            }
-            let body = Font::new(Size::Body, Weight::Regular, false);
-            for text in [l.recovery_key_why, l.recovery_key_once, l.recovery_copy_why] {
-                assert!(body.measure(text) <= 568 - 56, "{text}");
-            }
-        }
     }
 }
