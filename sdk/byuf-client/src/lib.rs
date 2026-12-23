@@ -6,7 +6,10 @@
 //! calling program is affected.
 pub mod wire;
 
-use nieuw_os_sdk_runtime::{Outgoing, ReceiveEndpoint, SendEndpoint, Transport, MAX_PAYLOAD};
+use nieuw_os_sdk_runtime::{
+    wait_storage, Outgoing, ReceiveEndpoint, SendEndpoint, Transport, MAX_PAYLOAD,
+    STORAGE_REPLY_TICKS,
+};
 use wire::{ask, op, part, Header, Listed, Status, DATA, HEADER, TAG};
 
 /// Longest object name in the volume.
@@ -378,11 +381,19 @@ impl<T: Transport> Client<T> {
     }
     fn exchange(&mut self, mut h: Header, data: &[u8], out: &mut [u8]) -> Result<(Header, usize)> {
         self.post(&mut h, data)?;
+        let Ok(deadline) = self.transport.reply_deadline(STORAGE_REPLY_TICKS) else {
+            return Err(self.lost(h.op));
+        };
+        // The answer to CLOSE is not used.
+        let changes = !matches!(h.op, op::LIST | op::READ | op::SEARCH | op::CLOSE);
         for _ in 0..self.budget {
             if let Some(reply) = self.answer(&h, out) {
                 return reply;
             }
-            if self.transport.yield_now().is_err() {
+            if !matches!(
+                wait_storage(&mut self.transport, self.receive, deadline, changes),
+                Ok(true)
+            ) {
                 break;
             }
         }
