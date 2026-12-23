@@ -34,7 +34,7 @@ from soak_check import soak_check
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
 VOLUME_SLOT = 5  # the PCI device that the kernel uses for its volume
-KERNEL_LINES = ("DISK:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "POWER:S5")
+KERNEL_LINES = ("DISK:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "POWER:S5:WRITE")
 
 
 def retable(path: Path, change) -> None:
@@ -142,50 +142,50 @@ def volume(path: Path) -> tuple[int, int]:
 
 
 # Each drive: name, PCI device on bus 0, place in the boot order, maker. Then the reason that the
-# loader gives, the mark that the kernel gives, and the drive that a save may change.
+# loader gives, the lines before the desktop, and the drive that a save may change.
 DISK = ("disk", VOLUME_SLOT, 1, installed())
 SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
-MISMATCH = "DISK:REJECTED:MISMATCH"
+CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
 
 
 def refused(change, reason: str):
-    return [("disk", VOLUME_SLOT, 0, installed(change))], reason, "DISK:REJECTED", None
+    return [("disk", VOLUME_SLOT, 0, installed(change))], reason, [REJECTED], None
 
 
 CASES = {
-    "one": ([DISK], "", "DISK:CAPTURED", "disk"),
-    "other-first": ([("other", 3, 0, empty), DISK], "", "DISK:CAPTURED", "disk"),
-    "other-last": ([DISK, ("other", 9, None, empty)], "", "DISK:CAPTURED", "disk"),
-    "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", MISMATCH, None),
-    "swapped-first": ([("disk", 3, 1, installed()), ("other", VOLUME_SLOT, 0, empty)], "", MISMATCH, None),
-    "copy-first": ([("other", 3, 0, without_firmware), DISK], "BOOT_DISK", "DISK:REJECTED", None),
-    "copy-boots": ([("other", 3, 0, installed()), DISK], "", MISMATCH, None),
-    "copy-last": ([DISK, ("other", 9, None, installed())], "", "DISK:CAPTURED", "disk"),
+    "one": ([DISK], "", [CAPTURED], "disk"),
+    "other-first": ([("other", 3, 0, empty), DISK], "", [CAPTURED], "disk"),
+    "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
+    "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
+    "swapped-first": ([("disk", 3, 1, installed()), ("other", VOLUME_SLOT, 0, empty)], "", [MISMATCH], None),
+    "copy-first": ([("other", 3, 0, without_firmware), DISK], "BOOT_DISK", [REJECTED], None),
+    "copy-boots": ([("other", 3, 0, installed()), DISK], "", [MISMATCH], None),
+    "copy-last": ([DISK, ("other", 9, None, installed())], "", [CAPTURED], "disk"),
     "no-data": refused(retype(2), "DATA_COUNT"),
     "two-data": refused(two_data, "DATA_COUNT"),
     "store-type": refused(retype(1), "STORE_TYPE"),
     # The loader finds no store, so it starts no kernel.
-    "data-over-store": ([("disk", VOLUME_SLOT, 0, installed(data_over_store))], "NO_STORE", "BOOT:FAIL:NO_STORE", None),
+    "data-over-store": ([("disk", VOLUME_SLOT, 0, installed(data_over_store))], "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
     "other-over-data": refused(other_over_data, "DATA_COUNT"),
-    "bridge": ([("disk", "bridge", 0, installed())], "SLOT", "DISK:REJECTED", None),
+    "bridge": ([("disk", "bridge", 0, installed())], "SLOT", [REJECTED], None),
+    # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
-                         "PARTITIONED", "DISK:REJECTED", None),
-    "no-volume": (SPLIT, "", None, None),
-    "separate": ([("volume", VOLUME_SLOT, None, volume), *SPLIT], "", None, "volume"),
+                         "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
+    "no-volume": (SPLIT, "", [], None),
+    "separate": ([("volume", VOLUME_SLOT, None, volume), *SPLIT], "", [], "volume"),
 }
 
 
 def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     """What is wrong with one boot. `boot` holds the lines, the acknowledged saves, the drives whose bytes
     changed and the drives that QEMU counted a write for."""
-    drives, reason, mark, target = CASES[case]
+    drives, reason, marks, target = CASES[case]
     stopped = reason == "NO_STORE"
     ends = [] if stopped or not any(slot == VOLUME_SLOT for _, slot, *_ in drives) else \
         ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
-    kernel = ([mark] if mark else []) + ends
     writes = [target] if target else []
     expected = dict(
-        refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and not stopped else [], kernel=kernel,
+        refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and not stopped else [], kernel=marks + ends,
         acks=[dict(count=1, object=0, length=len(text))] if target else [], changed=writes, written=writes,
         status="shutdown" if ends else None)
     if not reason:
