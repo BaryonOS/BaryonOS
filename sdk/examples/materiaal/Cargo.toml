@@ -12,6 +12,8 @@ resolver = "2"
 native = []
 session-preview = ["nieuw-os-materiaal/session-preview"]
 verify-native-elf = []
+# Probe build only: a second writer changes the open file (`--case conflict`).
+test-save-conflict = []
 
 [dependencies]
 byuf-client = { path = "../../byuf-client" }

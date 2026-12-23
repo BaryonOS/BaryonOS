@@ -675,6 +675,28 @@ impl EpochCounter for Device {
     }
 }
 
+/// A TPM, or a device in front of it, that reports increments it did not make.
+struct Stuck(u64);
+impl EpochCounter for Stuck {
+    fn read(&mut self) -> Result<u64, O2Error> {
+        Ok(self.0)
+    }
+    fn advance(&mut self) -> Result<(), O2Error> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_counter_that_did_not_move_is_not_raised() {
+    let raise = |counter| {
+        let approvals = Approvals::new(&pair(2, 10)).unwrap();
+        transition::raise_counter(&mut Stuck(counter), &approvals, &booted(2))
+    };
+    assert_eq!(raise(8), Err(O2Error::Busy));
+    assert_eq!(raise(9), Err(O2Error::Busy));
+    assert_eq!(raise(10), Ok(10));
+}
+
 #[test]
 fn selection_ignores_incomplete_sets_and_refuses_ambiguity() {
     let one = set_bytes(5, 77, &approvals());
