@@ -282,11 +282,13 @@ fn foreign_session(tpm: &mut Tpm) -> [u8; 4] {
     let answer = direct(tpm, 0, &command);
     answer[10..14].try_into().expect("session")
 }
-/// The TPM itself has to refuse the command: by its HMAC, or (`Unseal`) because
-/// only a policy opens the object.
+/// The TPM itself has to refuse the command: 0x9A2 (`TPM_RC_BAD_AUTH`) by its HMAC, or
+/// 0x12F (`TPM_RC_AUTH_UNAVAILABLE`), because only a policy opens a sealed object.
 fn good_refusal(label: &str, got: &Result<Vec<u8>, String>) -> Result<(), String> {
-    let refused = got.as_ref().is_err_and(|e| e.starts_with("Some("));
-    refused.then_some(()).ok_or(format!("{label}: {got:02x?}"))
+    let code = if label == "Unseal" { "12f" } else { "9a2" };
+    (*got == Err(format!("Some({code})")))
+        .then_some(())
+        .ok_or(format!("{label}: {got:02x?}"))
 }
 fn check(name: &str, good: bool, got: &dyn std::fmt::Debug) -> Result<(), String> {
     println!("CHECK {name}: {got:02x?}");
@@ -572,16 +574,20 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
         &(before, after, &told),
     )?;
 
-    // An index that is there, reported as absent, and the other way round.
+    // An index that is there, reported as absent.
     let got = define.run(tpm, ON, &mut |tpm, at, command| {
         let mut answer = direct(tpm, at, command);
         if code(command) == 0x17a && command[command.len() - 12..][..4] == [0, 0, 0, 1] {
-            answer[26..30].copy_from_slice(&(EPOCH_INDEX + 1).to_be_bytes());
+            answer[23..27].copy_from_slice(&(EPOCH_INDEX + 1).to_be_bytes());
         }
         answer
     });
     let kept = count(&read.run(tpm, ON, &mut direct)?) == after;
-    check("a hidden index stays", got.is_err() && kept, &got)?;
+    check(
+        "a hidden index stays",
+        got == Err("Unauthentic".into()) && kept,
+        &got,
+    )?;
 
     // A stop at every question.
     // How many questions each has, in the order of `operations`.

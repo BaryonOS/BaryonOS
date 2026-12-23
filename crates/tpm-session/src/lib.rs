@@ -435,8 +435,6 @@ pub fn salt<E>(
     Ok((Zeroizing::new(salt), (x, y)))
 }
 
-/// An audit session authorizes nothing.
-
 /// An open session salted to the verified EK.
 pub struct Session<'a, F> {
     submit: &'a mut F,
