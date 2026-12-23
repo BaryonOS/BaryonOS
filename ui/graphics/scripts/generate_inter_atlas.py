@@ -4,7 +4,8 @@
 Run: python3 -I ui/graphics/scripts/generate_inter_atlas.py
 Reads only the vendored ui/design/fonts/Inter[opsz,wght].ttf (SHA-256 checked
 against ui/design/fonts/FONTS.md) and writes src/atlas_inter.rs,
-assets/inter-atlas.rle and assets/inter-atlas-provenance.json. It never touches
+assets/inter-atlas.rle, assets/inter-atlas-provenance.json and the letter sets
+assets/letters-*.bnls, whose layout src/letters.rs describes. It never touches
 atlas.rs or the Open Sans assets. Same RLE encoding, 96x96 glyph bound and table
 layout as generate_font.py; native code never parses a font file.
 
@@ -16,6 +17,7 @@ import ctypes
 import ctypes.util
 import hashlib
 import json
+import struct
 from PIL import Image, ImageDraw, ImageFont, features, __version__ as PILLOW_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +29,14 @@ LICENSE_SHA256 = '5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c
 EXTRA = [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x203A, 0x2191, 0x2193, 0xFFFD]
 # Sorted for the binary search in text.rs; U+FFFD is the largest and the fallback.
 CHARS = sorted([chr(n) for n in range(32, 127)] + [chr(n) for n in range(160, 256)] + [chr(n) for n in EXTRA])
+# The names of the languages, readable in every set: a person chooses a language before its set is in use.
+NAMES = 'Български Ελληνικά Čeština Latviešu Lietuvių Română Slovenčina Slovenščina'
+# Letters beyond Latin-1 that the official languages of the European Union use, and their low quotes.
+LATIN = 'ĀāĂăĄąĆćĊċČčĎďĐđĒēĖėĘęĚěĠġĢģĦħĪīĮįĶķĹĺĻļĽľŁłŃńŅņŇňŐőŒœŔŕŘřŚśŠšŤťŪūŮůŰűŲųŸŹźŻżŽžȘșȚț‚„ẞ'
+GREEK = 'ΆΈΉΊΌΎΏΐ' + ''.join(chr(n) for n in range(0x391, 0x3CF) if n != 0x3A2) + '‚„'
+CYRILLIC = 'Ѝѝ№' + ''.join(chr(n) for n in range(0x410, 0x450)) + '‚„'
+SETS = {'latin': LATIN, 'greek': GREEK, 'cyrillic': CYRILLIC}
+SET_VERSION = 1
 FEATURES = ['cv05', 'cv08', 'ss01']
 DIGITS = '0123456789'  # not str.isdigit(): that also matches superscripts in Latin-1
 BLANK = {' ', ' ', '­'}
@@ -84,10 +94,9 @@ def harfbuzz_version():
     return lib.hb_version_string().decode()
 
 
-def main():
-    check_sources()
-    assert len(CHARS) == 204 and CHARS[-1] == '�' and CHARS == sorted(set(CHARS))
-    data = bytearray(); rows = []; glyphs = []; fonts = []; records = []; unwidened = []
+def rasterise(chars):
+    assert chars[-1] == '�' and chars == sorted(set(chars))
+    data = bytearray(); glyphs = []; fonts = []; records = []; unwidened = []
     for weight, px, line, extra in SPECS:
         f, axes = font_at(px, weight)
         ascent, descent = f.getmetrics()
@@ -101,7 +110,7 @@ def main():
         for ch in '46':
             assert raster(f, ch, feats(ch))[4].tobytes() != raster(f, ch, ['tnum'])[4].tobytes(), (px, ch)
         first = len(glyphs)
-        for ch in CHARS:
+        for ch in chars:
             fe = feats(ch)
             left, top, w, h, mask = raster(f, ch, fe)
             assert (w == 0 or h == 0) == (ch in BLANK), (px, ch)
@@ -119,24 +128,46 @@ def main():
             if ch in DIGITS:
                 digits.add(advance)
             assert advance < 65536
-            begin = len(data); row = len(rows)
+            begin = len(data)
             for y in range(h):
-                rows.append(len(data) - begin)
                 x = 0
                 while x < w:
                     alpha = min(15, (mask.getpixel((x, y)) + 8) // 17); run = 1
                     while x + run < w and run < 16 and min(15, (mask.getpixel((x + run, y)) + 8) // 17) == alpha:
                         run += 1
                     data.append(((run - 1) << 4) | alpha); x += run
-            rows.append(len(data) - begin)
             assert len(data) - begin < 65536
-            glyphs.append((begin, row, left, baseline + top, w, h, advance))
+            glyphs.append((begin, left, baseline + top, w, h, advance))
         assert len(digits) == 1, ('tabular digits differ', px, weight)
         fonts.append((first, px, line))
         records.append({'weight': weight, 'px': px, 'axes': {'opsz': axes[0], 'wght': axes[1]},
                         'line_height': line, 'ascent': ascent, 'descent': descent,
                         'baseline_from_line_top': baseline, 'space_extra_px': extra,
                         'space_advance_64': {'unwidened': unwidened[-1], 'stored': unwidened[-1] + extra * 64}})
+    return data, glyphs, fonts, records, unwidened
+
+def letter_set(name, chars):
+    data, glyphs, fonts, _, _ = rasterise(chars)
+    body = b''.join([struct.pack('<%dI' % len(chars), *map(ord, chars)),
+                     *(struct.pack('<HH', px, line) for _, px, line in fonts),
+                     *(struct.pack('<IhhBBH', *glyph) for glyph in glyphs), data])
+    head = struct.pack('<4sHHIII12s', b'BNLS', 1, len(fonts), SET_VERSION, len(chars), 36 + len(body), name.encode())
+    check = 0x811C9DC5
+    for byte in head + bytes(4) + body:
+        check = (check ^ byte) * 0x01000193 & 0xFFFFFFFF
+    return head + struct.pack('<I', check) + body
+
+def main():
+    check_sources()
+    assert len(CHARS) == 204
+    data, glyphs, fonts, records, unwidened = rasterise(CHARS)
+    sets = {}
+    for name, extra in SETS.items():
+        chars = sorted({*CHARS, *extra, *NAMES})
+        blob = letter_set(name, chars)
+        (ROOT / f'assets/letters-{name}.bnls').write_bytes(blob)
+        sets[name] = {'version': SET_VERSION, 'characters': len(chars), 'bytes': len(blob),
+                      'sha256': hashlib.sha256(blob).hexdigest()}
     (ROOT / 'assets/inter-atlas.rle').write_bytes(data)
     rs = ['// Generated by scripts/generate_inter_atlas.py from the hash-checked',
           '// ui/design/fonts/Inter[opsz,wght].ttf (Inter 4.001, OFL-1.1). Do not edit.',
@@ -149,10 +180,7 @@ def main():
     rs += ['];', f'pub static FONTS: [FontRecord; {len(fonts)}] = [']
     rs += [f'FontRecord{{first:{a},size:{b},height:{c}}},' for a, b, c in fonts]
     rs += ['];', f'pub static GLYPHS: [Glyph; {len(glyphs)}] = [']
-    rs += ['Glyph{offset:%s,rows:%s,left:%s,top:%s,width:%s,height:%s,advance:%s},' % g for g in glyphs]
-    rs += ['];', f'pub static ROWS: [u16; {len(rows)}] = [']
-    for i in range(0, len(rows), 24):
-        rs.append(','.join(str(v) for v in rows[i:i + 24]) + ',')
+    rs += ['Glyph{offset:%s,left:%s,top:%s,width:%s,height:%s,advance:%s},' % g for g in glyphs]
     rs += ['];', 'pub static DATA: &[u8] = include_bytes!("../assets/inter-atlas.rle");',
            '/// Space advances (26.6) before the word-space correction, per FONTS record.',
            '#[cfg(test)]',
@@ -167,16 +195,17 @@ def main():
         'cargo_feature': 'inter-atlas', 'features': FEATURES, 'digit_features': ['tnum'], 'digits': DIGITS,
         'fallback': 'U+FFFD slot; Inter 4.001 maps no U+FFFD, so it holds the font\'s visible .notdef ("NO GLYPH") glyph',
         'line_height_rule':'FontRecord.height = type-1.0 role line height; glyph top includes floor((height - (ascent + descent)) / 2)',
-        'records': records, 'characters': len(CHARS), 'glyphs': len(glyphs), 'row_offsets': len(rows),
+        'records': records, 'characters': len(CHARS), 'glyphs': len(glyphs),
         'data_bytes': len(data), 'data_sha256': hashlib.sha256(data).hexdigest(),
-        'glyph_table_bytes': len(glyphs) * 16, 'row_table_bytes': len(rows) * 2, 'glyph_bound_px': 96,
+        'glyph_table_bytes': len(glyphs) * 12, 'glyph_bound_px': 96,
+        'letter_sets': sets,
         'encoding': ENCODING, 'native_parser': 'None; fixed checked metadata and bounded row decoder',
         'build_tools': {'pillow': PILLOW_VERSION, 'freetype2': features.version('freetype2'),
                         'raqm': features.version('raqm'), 'harfbuzz': harfbuzz_version()},
         'build_time_only': 'Pillow/FreeType/raqm/HarfBuzz; not native dependencies',
     }
     (ROOT / 'assets/inter-atlas-provenance.json').write_text(json.dumps(meta, indent=2) + '\n')
-    print(json.dumps({k: meta[k] for k in ['characters', 'glyphs', 'row_offsets', 'data_bytes', 'data_sha256']}))
+    print(json.dumps({k: meta[k] for k in ['characters', 'glyphs', 'data_bytes', 'data_sha256']}))
 
 
 if __name__ == '__main__':

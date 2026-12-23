@@ -179,12 +179,30 @@
   ],
   "characters": 204,
   "glyphs": 1836,
-  "row_offsets": 37491,
   "data_bytes": 228940,
   "data_sha256": "18de7e6fe5e2d82eb260683b50fb0525eef3af2ac9bbdb5f407643b6a011424e",
-  "glyph_table_bytes": 29376,
-  "row_table_bytes": 74982,
+  "glyph_table_bytes": 22032,
   "glyph_bound_px": 96,
+  "letter_sets": {
+    "latin": {
+      "version": 1,
+      "characters": 306,
+      "bytes": 388134,
+      "sha256": "9d4e2fac917bbf77b517729e338f5bf3c75d6c08781066a0ba7237276a8e752b"
+    },
+    "greek": {
+      "version": 1,
+      "characters": 289,
+      "bytes": 361954,
+      "sha256": "c7a082ee914f5ea3b5da4155b75cc46a88afbc8222a2a0595c8a664854a87d2c"
+    },
+    "cyrillic": {
+      "version": 1,
+      "characters": 285,
+      "bytes": 359508,
+      "sha256": "63710c0671264188f6b384a20e6c66c6da3072beb99452f0714c075de253d95f"
+    }
+  },
   "encoding": "Rows of (run length minus1) in high nibble and 4bit coverage in low nibble; 16 levels",
   "native_parser": "None; fixed checked metadata and bounded row decoder",
   "build_tools": {

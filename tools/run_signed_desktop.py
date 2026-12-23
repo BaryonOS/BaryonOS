@@ -30,6 +30,7 @@ from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
+import incident_log
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -152,8 +153,9 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
 
 def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
          report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True, enrollment: bytes | None = None,
-         control: Path | None = None, failure: str | None = None) -> tuple[bytes, bytes]:
-    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them."""
+         control: Path | None = None, failure: str | None = None, disks=None) -> tuple[bytes, bytes]:
+    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
+    `disks` adds the test disks of run_install.py."""
     directory.mkdir()
     shutil.copytree(rpb.OUT / "esp-desktop", directory / "esp")
     if enrollment is not None:
@@ -188,6 +190,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         command.remove("-no-reboot")
     if failure == "display":
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+    if disks is not None:
+        command += disks.create(directory)
     tpm = "none" if control is None else "swtpm-crb"
     def check(serial: bytes) -> tuple[bool, str | None]:
         return failure_verdict(failure, serial, tpm) if failure else verdict(serial, lines, trial, tpm, runs)
@@ -197,7 +201,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                               # The loader names the lost release slots with BOOT:FAIL before it starts recovery;
                               # a loader that halts ends QEMU itself.
                               lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]),
-                              hook=DisplayFaults if failure == "display" else None)
+                              hook=disks.watch if disks else DisplayFaults if failure == "display" else None)
     report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
                   duration_s=result["duration_s"])
     passed, error = check(result["serial"])
@@ -218,11 +222,30 @@ def run_case(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> N
         raise ValueError("the version floor changed")
 
 
+def failure_log(name: str, image: bytes) -> list[dict]:
+    """Every failed session is in the log on the disk, which stays through the restarts."""
+    entries = incident_log.read(image)
+    seen = [(entry["service"], entry["fault"], entry["code"], entry["outcome"], entry["attempt"], entry["count"])
+            for entry in entries]
+    if name == "display":
+        wanted = [("Compositor", entries[0]["fault"] if entries else None, "", "Restarted", 3, 3),
+                  (None, "KernelPanic", "INIT_EXIT", "Restarted", 1, 1)]
+    else:
+        wanted = [(None, "KernelPanic", code, "Restarted", number, 1) for number, code in
+                  enumerate(("KERNEL_PANIC", "KERNEL_EXCEPTION", "TEST_FAILURE"), 1)]
+        # The fifth start also runs for a while without a recovery slot, before it stops.
+        wanted.append((None, "Timeout", "", "Restarted", 4, 1))
+    if seen != wanted:
+        raise ValueError(f"incidents {seen}, expected {wanted}")
+    return entries
+
+
 def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, **tpm) -> None:
     lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
     after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name, **tpm)
     if after[0] != state[0] or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
+    report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 
 
 def run_failure_tpm(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:

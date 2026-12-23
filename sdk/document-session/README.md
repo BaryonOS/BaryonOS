@@ -20,6 +20,7 @@ without an additional endpoint, wire operation, storage format or authority:
 | `set_metadata(expected_revision, tags, kind, collection)` | Changes metadata of the loaded document; `0` means no collection. A valid ACK updates the loaded revision and preserves name and contents. |
 | `read_history(expected_revision, selector, out)` | Reads history `1..=2` bound to the current object revision. Verifies all parts and the checksum before changing `out`; also preserves a dirty draft. |
 | `read_history_prefix(expected_revision, selector, out)` | Verifies the **entire** historical text in the existing staging buffer, then copies a UTF-8-safe prefix. `HistoryPrefix { copied, total, truncated }` makes the presentation limit explicit. No additional document buffer. |
+| `viewed_history()` / `forget_history()` | The whole text verified by the last `read_history_prefix`, borrowed from staging for a comparison with the draft; `None` once the loaded document or revision is another one. `forget_history` erases it. |
 | `restore_history(expected_revision, selector)` | Restores as a **new** revision, retains the replaced version in history and loads exactly the confirmed new revision. |
 | `rename_draft(name)` + explicit `save()` | Changes the local title; only saving publishes the new name together with the contents. |
 

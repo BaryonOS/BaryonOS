@@ -177,24 +177,27 @@ The table covers the resident system services of `native-window-session-net`
 
 | Service | After its own fault | Recovery class |
 |---|---|---|
-| Compositor | Replaced together with input source and policy; applications and unsaved work survive | Session preserved |
+| Compositor, input source, input policy | The three are replaced together; applications and unsaved work survive | Session preserved |
 | Settings | Ends; the compositor keeps local defaults; not restarted | One function interrupted |
-| Init, keyring, volume, input source, policy, network | Session stops | None: manual power cycle |
-| Kernel and linked drivers | System stops | None: manual power cycle |
+| Network | Replaced, at most three times in a series; then the desktop stays offline | One function interrupted |
+| Init, keyring, volume | The session ends and the machine restarts | Session lost |
+| Kernel and linked drivers | The machine restarts | Session lost |
 
-One of eight services recovers after its own fault, one may be lost and six stop
-the system. Three further facts limit recovery:
+Four of eight services recover after their own fault, one may be lost and three end
+the session. These facts limit recovery:
 
-- A fatal failure ends in `cli; hlt` (`serial::exit`). `power::reset` is used
-  only for a requested restart. No runtime watchdog was found.
-- Compositor recovery has a deadline of 6000 ticks (60 s), but no restart limit
-  or delay, and it detects an exit or fault, not a hang.
-- `crates/system-journal` defines bounded crash records; the desktop session does
-  not fill them and nothing persists them.
+- A fatal failure and a kernel that hangs restart the machine. After three restarts
+  of one image the loader prefers another one, and after seven in a row the machine
+  stays stopped ([ADR-AUTOMATIC-RESET-20261222](../decisions/ADR-AUTOMATIC-RESET-20261222.md)).
+- The compositor group and the services share the limits of one table
+  ([ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md)). It acts
+  on an exit or a fault, not on a hang.
+- Failures are kept in one log on the volume, without a screen to read it
+  ([ADR-INCIDENT-LOG-20261222](../decisions/ADR-INCIDENT-LOG-20261222.md)).
 
 A trial update that stops the kernel does not stay selected: `trial::step` plans
 the attempt record before handover and allows three attempts. Each such attempt
-needs a manual power cycle until a reset path exists (U12 in
+ends in a restart (U12 in
 [B03-REL05-TRIAL-BOOT-TPM](B03-REL05-TRIAL-BOOT-TPM.md)).
 
 FR-O04 in [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md) requires service restart

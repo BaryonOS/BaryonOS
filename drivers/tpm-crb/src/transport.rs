@@ -118,6 +118,8 @@ pub struct Transport<I: Io> {
     expect: Option<(Expectation, codec::Tail)>,
     effect: Effect,
     response: [u8; MAX_RESPONSE],
+    /// The leading bytes of the device buffer that can differ from zero.
+    used: usize,
 }
 impl<I: Io> Transport<I> {
     pub fn new(io: I) -> Self {
@@ -134,6 +136,7 @@ impl<I: Io> Transport<I> {
             expect: None,
             effect: Effect::NotStarted,
             response: [0; MAX_RESPONSE],
+            used: 0,
         }
     }
     pub const fn phase(&self) -> Phase {
@@ -166,12 +169,35 @@ impl<I: Io> Transport<I> {
     }
     fn quarantine(&mut self, fault: Fault) -> Failure {
         let result = self.failure(fault);
-        // The copy may hold Unseal output; the device buffer is left to the broker.
+        // The copy may hold Unseal output, and so may the device buffer.
         self.response.fill(0);
         self.phase = Phase::Quarantined;
         if !self.notified {
             self.notified = true;
             if let Some(io) = &mut self.io {
+                // Not after a failed access or before the device was checked
+                // again (clock), for another locality or for a
+                // device that changed; and never while a command can still run.
+                let ours = !matches!(
+                    fault,
+                    Fault::Io
+                        | Fault::Clock
+                        | Fault::Locality
+                        | Fault::Unsupported
+                        | Fault::Buffer
+                        | Fault::Quarantined
+                );
+                if self.used > 0
+                    && ours
+                    && [Register::Start, Register::Cancel, Register::ControlStatus]
+                        .into_iter()
+                        .all(|register| io.read32(register) == Ok(0))
+                {
+                    let zeros = [0; IO_CHUNK];
+                    let _ = (0..BUFFER_SIZE).step_by(IO_CHUNK).try_for_each(|at| {
+                        io.write_buffer(at, &zeros[..IO_CHUNK.min(BUFFER_SIZE - at)])
+                    });
+                }
                 io.quarantine();
             }
         }
@@ -239,14 +265,13 @@ impl<I: Io> Transport<I> {
             .write_buffer(offset, bytes);
         result.map_err(|_| self.quarantine(Fault::Io))
     }
+    /// The TPM writes no more than the response size that it announces.
     fn wipe(&mut self) -> Result<(), Failure> {
         let zeros = [0; IO_CHUNK];
-        let mut at = 0;
-        while at < BUFFER_SIZE {
-            let n = IO_CHUNK.min(BUFFER_SIZE - at);
-            self.write_buffer(at, &zeros[..n])?;
-            at += n;
+        for at in (0..self.used).step_by(IO_CHUNK) {
+            self.write_buffer(at, &zeros[..IO_CHUNK.min(self.used - at)])?;
         }
+        self.used = 0;
         Ok(())
     }
     fn profile(&mut self) -> Result<(), Failure> {
@@ -369,6 +394,8 @@ impl<I: Io> Transport<I> {
             return Ok(false);
         }
         self.phase = Phase::Ready;
+        // An earlier owner can have left anything.
+        self.used = BUFFER_SIZE;
         Ok(true)
     }
     pub fn execute(
@@ -402,6 +429,7 @@ impl<I: Io> Transport<I> {
             return Err(self.quarantine(Fault::State));
         }
         self.wipe()?;
+        self.used = command.bytes().len();
         for (i, chunk) in command.bytes().chunks(IO_CHUNK).enumerate() {
             self.write_buffer(i * IO_CHUNK, chunk)?;
         }
@@ -455,6 +483,8 @@ impl<I: Io> Transport<I> {
         if self.read(Register::Cancel)? != 0 {
             return Err(self.quarantine(Fault::Protocol));
         }
+        // The dropped answer has an unknown length.
+        self.used = BUFFER_SIZE;
         self.wipe()?;
         self.expect = None;
         self.response.fill(0);
@@ -568,6 +598,7 @@ impl<I: Io> Transport<I> {
         header.copy_from_slice(&self.response[..10]);
         let length = codec::response_size(&header, BUFFER_SIZE)
             .map_err(|_| self.quarantine(Fault::Protocol))?;
+        self.used = self.used.max(length);
         self.read_response(length)?;
         if self.response[..10] != header {
             return Err(self.quarantine(Fault::Protocol));

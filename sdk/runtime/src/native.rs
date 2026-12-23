@@ -44,6 +44,30 @@ pub fn auth_lock_epoch() -> Result<u64, Error> {
     }
 }
 
+/// AUTH_TPM: hands one fixed TPM operation of the AUTH process to the kernel.
+pub fn auth_tpm_submit(op: u64, request: &[u8]) -> Result<(), Error> {
+    let args = [op, request.as_ptr() as u64, request.len() as u64, 0, 0, 0];
+    match raw_call(0x94, args) {
+        (0, 0) => Ok(()),
+        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        _ => Err(Error::InvalidReturn),
+    }
+}
+
+/// The reply to [`auth_tpm_submit`], or the response code of a TPM that
+/// refused. The kernel error -8 means: not finished, collect again.
+pub fn auth_tpm_collect(op: u64, reply: &mut [u8]) -> Result<Result<(), u32>, Error> {
+    let args = [op, reply.as_mut_ptr() as u64, reply.len() as u64, 0, 1, 0];
+    match raw_call(0x94, args) {
+        (0, 0) => Ok(Ok(())),
+        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) => u32::try_from(code)
+            .map(Err)
+            .map_err(|_| Error::InvalidReturn),
+        _ => Err(Error::InvalidReturn),
+    }
+}
+
 pub fn check_abi() -> Result<(), Error> {
     validate_abi(abi_info()?)
 }
@@ -303,8 +327,8 @@ pub fn status(child: ChildProcess) -> Result<ProcessStatus, Error> {
 
 /// ABI 1.11: replay one fixed UI service-group manifest after its compositor
 /// has died. Only the manifest supervisor owns the matching Launch/Process
-/// grants. Retire old presentation leaves first, then obtain both apps' pause
-/// acknowledgements before requesting this allocation/installation phase;
+/// grants. Retire old presentation leaves first, then give each app a limited time
+/// for its pause answer before requesting this allocation/installation phase;
 /// fresh bindings are read from private startup metadata after success. The
 /// kernel consumes the old Process handle; callers must not close it again.
 pub fn restart_service_group(image: LaunchImage, old: ChildProcess) -> Result<ChildProcess, Error> {
@@ -331,7 +355,7 @@ pub fn restart_service(image: LaunchImage, old: ChildProcess) -> Result<ChildPro
 /// presentation leaves after the exact current compositor has died. No process
 /// is started and no PID, epoch, storage/control grant or Process cap changes.
 /// This wakes blocked old RPCs before init requests/awaits app pause. The old
-/// Process handle remains owned for restart_service_group after real pause ACKs.
+/// Process handle remains owned for restart_service_group.
 pub fn retire_service_group_presentation(
     image: LaunchImage,
     old: ChildProcess,

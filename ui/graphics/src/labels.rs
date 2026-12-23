@@ -172,7 +172,6 @@ catalog! {
     fs_next: "Next files", "Volgende bestanden";
     editor_previous: "Previous version", "Vorige versie";
     editor_earlier: "Earlier version", "Eerdere versie";
-    editor_content: "Earlier content", "Eerdere inhoud";
     editor_all: "All documents", "Alle documenten";
     editor_return: "Back without changes", "Terug zonder wijzigen";
     editor_restore: "Restore as new version", "Herstel als nieuwe versie";
@@ -181,11 +180,9 @@ catalog! {
     editor_rename_title: "Name your document", "Een naam voor je document";
     editor_rename_help: "The name is saved with the text.", "De naam wordt samen met je tekst opgeslagen.";
     editor_versions: "Version history", "Versiegeschiedenis";
-    editor_restore_help: "Restoring saves the earlier text as a new revision.", "Herstellen slaat eerdere inhoud op als een nieuwe revisie.";
+    editor_restore_help: "Restores text and name. Keeps two earlier versions.", "Restores text and name. Keeps two earlier versions.";
     editor_no_preview: "Full preview unavailable. Nothing was restored.", "Geen volledige tekstpreview beschikbaar. Er is niets hersteld.";
-    editor_lines: "Lines", "Regels";
     editor_of: "of", "van";
-    editor_truncated: "Partial preview", "Verkorte preview";
     search_files: "Search by name or content", "Zoek op naam of inhoud";
     search_hint: "Search by name or content · Ctrl+F", "Zoek op naam of inhoud · Ctrl+F";
     device: "This device", "Dit apparaat";
@@ -461,6 +458,44 @@ catalog! {
     ask_allow_restore: "Restore this version", "Deze versie terugzetten";
     ask_allow_recover: "Recover this version", "Deze versie herstellen";
     ask_allow_export: "Export without protection", "Exporteren zonder beveiliging";
+    fs_compared_again: "The file changed. Check the differences and choose a version again.", "The file changed. Check the differences and choose a version again.";
+    fs_version_gone: "That version is no longer kept. Choose a version.", "That version is no longer kept. Choose a version.";
+    fs_compared_again_compact: "File changed. Choose again.", "File changed. Choose again.";
+    fs_version_gone_compact: "Version no longer kept.", "Version no longer kept.";
+    compare: "Comparison", "Vergelijking";
+    compare_current: "Current", "Huidig";
+    compare_proposed: "Proposed", "Voorstel";
+    compare_line: "Line", "Regel";
+    compare_same: "Unchanged", "Ongewijzigd";
+    compare_changed: "Changed", "Gewijzigd";
+    compare_spacing: "Only spaces or line ends differ", "Alleen spaties of regeleinden verschillen";
+    compare_unknown: "Not known for this version", "Niet bekend voor deze versie";
+    compare_name: "Name", "Naam";
+    compare_only_current: "Only in current", "Alleen in huidig";
+    compare_only_proposed: "Only in proposed", "Alleen in voorstel";
+    compare_none: "No differences in the text", "Geen verschillen in de tekst";
+    compare_one: "difference", "verschil";
+    compare_more: "differences", "verschillen";
+    compare_unreadable: "The current file is not readable as text", "Het huidige bestand is niet leesbaar als tekst";
+    compare_whole: "Whole text", "Hele tekst";
+    compare_empty: "(empty line)", "(lege regel)";
+    compare_previous: "Previous lines", "Vorige regels";
+    compare_next: "Next lines", "Volgende regels";
+    conflict_choose: "Choose", "Choose";
+    conflict_title: "Which version stays?", "Which version stays?";
+    conflict_help: "Use stored drops your unsaved text for good.", "Use stored drops your unsaved text for good.";
+    conflict_compact: "Use stored erases your text", "Use stored erases your text";
+    conflict_both: "Keep both", "Keep both";
+    conflict_mine: "Keep mine", "Keep mine";
+    conflict_stored: "Use stored", "Use stored";
+    conflict_yours: "Yours", "Yours";
+    conflict_theirs: "Stored", "Stored";
+    conflict_only_yours: "Only in yours", "Only in yours";
+    conflict_only_stored: "Only in stored", "Only in stored";
+    conflict_gone: "The stored file is gone or cannot be shown. You can keep your text as a new file.", "The stored file is gone or cannot be shown. You can keep your text as a new file.";
+    conflict_copy: " (copy)", " (kopie)";
+    conflict_both_help: "Your text becomes a new file.", "Your text becomes a new file.";
+    conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
 }
 
 #[cfg(feature = "locale-nl")]

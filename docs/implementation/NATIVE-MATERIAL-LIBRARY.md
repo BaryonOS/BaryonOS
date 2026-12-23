@@ -43,6 +43,111 @@ IME and a native screen reader remain separately unproven.
   be shown as successful only after a confirmed service operation.
 - Alt+H opens history. Restore reads an existing version and creates
   a new revision; it does not replace evidence of the previous revision.
+  The chosen version is first compared with the current text; see
+  [Comparison before restore](#comparison-before-restore).
+
+## Comparison before restore
+
+Added on 22 December 2026 for Horizon 1.2. The history screen shows the current
+text and the chosen earlier version beside each other, so that a restore is
+decided on what it changes. `ui/native/src/compare.rs` compares the two texts
+line by line and lays the result out in pages of at most twelve visual lines.
+
+- The differences come first, each under a caption that names the line and the
+  kind of difference: changed, only spaces or line ends, only in the current
+  text, or only in the proposed text. The whole text follows in reading order.
+  Both texts are covered completely; the earlier preview stopped after 2048
+  bytes.
+- A restore brings back the name with the text, so a different name is the
+  first difference (`DocumentSession::history_name`). The volume names only the
+  versions that follow the current one without a gap in the revisions. For a
+  version behind a gap, which a restore can leave, the screen says that the name
+  is not known.
+- Below an inner width of 496 logical pixels, or when fewer than three lines
+  fit, the two columns are stacked, with "Current" and "Proposed" where a side
+  begins and at the top of a page that continues it. Both layouts show the same
+  lines and captions in the same order.
+- PgUp and PgDn page through the comparison. Two buttons beside the title do
+  the same for a pointer; they are in the Tab order and in the semantic tree.
+  Each caption, each side of a line, the revision on each side and the place in
+  the comparison is a semantic node, so a difference is never carried by colour
+  or position alone. The button of the chosen version carries its revision.
+- Restore is available only while a version is shown, and it restores that
+  version. The storage layer records which version it read last
+  (`DocumentSession::viewed_history`); without one, the app refuses a restore.
+- A file that changed after the comparison is not restored. The app loads the
+  file as it is now, selects the same earlier version by its revision,
+  compares again and says so. Restore stays off until the person chooses a
+  version again, so a double click restores nothing unseen. When that version
+  is no longer kept, the app says so and proposes no other version.
+- Selecting another version or leaving the screen erases the earlier text from
+  the staging buffer.
+
+Limits: the comparison works on whole lines. It finds the place where the texts
+meet again within 32 lines on each side, and further away up to 64 times in one
+comparison; after that a longer added or removed block shows as changed lines.
+The smallest window, 320 by 240 logical pixels, shows one line per page. Paging
+is not announced to a screen reader. For a protected file the screen does not
+show the name of the earlier version, and the system asks before that version
+comes back. The volume keeps two earlier versions; a window lower than 360
+logical pixels states this only in the semantic tree.
+
+Native evidence: `tools/run_materiaal_probe.py --case versions` continues the
+disk of a passing `normal` run with real keys. It saves a changed text and then
+the first text again, opens history, restores the earlier version, opens
+history once more and restores again. The harness checks the screen, the
+unsaved state and the text after every step from the serial snapshots, and then
+reads the disk image. A restore is a new revision; it takes the restored
+version out of the history and puts the replaced one in. After two restores the
+image therefore holds the first text as revision 5, the changed text as
+revision 4 and the first text of revision 1. The hosted workflow runs the
+`normal` case only; the `versions` case is a local run until the workflow
+includes it. It does not show the comparison to a person, and it is no
+accessibility or hardware evidence.
+
+## Choice after a save conflict
+
+Added on 23 December 2026 for Horizon 1.2. When the stored file changed after it
+was opened, the volume service refuses the save. The app then asks which version
+stays, with both texts beside each other: the unsaved draft and what is stored
+now. The pages, captions, narrow layout and semantic nodes are those of the
+comparison before a restore.
+
+| Choice | Result |
+|---|---|
+| Keep both | The draft becomes a new file with "(copy)" in its name; the stored file stays as it is. |
+| Keep mine | The draft is saved over the version that is shown. The stored version moves to the history. |
+| Use stored | The draft is dropped for good; the stored text opens. The screen says so before the choice. |
+| Back | Nothing changes. The draft stays open and unsaved. |
+
+- Back has the first focus, so Enter by accident decides nothing. The first
+  click after the question opened is ignored where the pointer already was,
+  because it can be the second half of a double click. Use stored drops the
+  draft, so there the pointer has to move first, however often it is clicked.
+- Each choice carries its result as a description in the semantic tree.
+- Every choice applies to the version that was shown. When the file changed
+  again in the meantime, the service refuses once more and the app asks again
+  with the new text.
+- After Back, the button in the place of Save says Choose and opens the question
+  again. It does not say Save, because the service refuses a save (UX-SR06).
+- When the stored file is gone, is no text or is too large to show, only Keep
+  both and Back are available.
+- A save on the way to closing the app does not close it: the question comes
+  first, and the app stays open after the answer.
+
+Limits: a protected file keeps the earlier message and has no choice yet. In
+the present system only Files writes these documents, so a person meets the
+question when a second writer, such as synchronisation, exists.
+
+Native evidence: `tools/run_materiaal_probe.py --case conflict` on a build made
+with `NOS_TEST_SAVE_CONFLICT=1`. In that build a second session inside the
+probe app saves another text over the open file; it stands in for a second
+writer, and the release app does not contain it. The harness types with real
+keys, sees the question and chooses Keep mine. It then takes the change back and
+saves as usual. The disk image holds the last save as revision 4, the kept draft
+as revision 3 and the text of the second session as revision 2. The case passed
+in the virtual machine on 23 December 2026. The other choices are covered by
+host tests only. The case is a local run; the hosted job runs `normal` only.
 
 <a id="dienstgrens"></a>
 
@@ -146,3 +251,20 @@ places every section below 2 GiB. On the same source the RX code goes from
 Two clean builds are identical. The deepest call path, by adding up the frames
 in the binary, goes from 61,544 to 60,464 bytes of the 64 KiB stack; indirect
 calls are not part of that count.
+
+The comparison of 22 December 2026 adds more code than the 3,791 bytes that
+were free. The budget stays 176 KiB. Two changes to existing code return most of
+it: the semantic tree passes the fields of a node to one shared function
+instead of a closure that stored them twice at each call, and the layout is
+borrowed where it was copied. The app now measures
+179,369 bytes, which leaves 855, after labels, semantic nodes, the Tab order
+and the line break were each reduced to one shared piece of code. A change to
+this app that needs more has to save code first. The deepest path over direct
+calls, counted as above, is 63,144 bytes of the 65,528 that the stack has.
+
+The choice after a save conflict did not fit in what was left: the app was
+5,391 bytes too large. Shared checks in the volume session, one table for the
+status texts and one builder for the semantic nodes brought it to
+175,426 bytes, which leaves 4,798. The app itself moved from the stack to static
+memory, so the deepest path went from 64,304 to 54,496 bytes. The build with the
+second writer for the native case measures 177,042 bytes.

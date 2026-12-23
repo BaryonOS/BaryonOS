@@ -97,6 +97,7 @@ from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha25
 from evidence_paths import build_reference, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
+import incident_log
 import volume_disk
 import network_slirp_oracle as slirp
 from product_serial import normalise_serial
@@ -123,9 +124,20 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
          "settings-full": FEATURES, "settings-write-fail": ("test-window-session-net-settings-fault",)}
 # ADR-SERVICE-RECOVERY-20261222: faults of window_faults.rs ("SLOT KIND TICK COUNT"), and how often the
 # kernel replaces the network service (slot 8) and the display group (slot 4). Past three the service stays off.
+# A loop is only printed (window_silence.rs), not stored, and not for the app in slot 3.
 RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
             "service-device": ("8 3 2000 1", 1, 0),
-            "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1)}
+            "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
+            "service-hang": ("8 2 2000 1;3 2 2000 1", 0, 0),
+            "display-app-hang": ("7 2 900 1;4 1 2000 1", 0, 1),
+            "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1),
+            "source-fault": ("5 1 2000 1", 0, 1), "source-exit": ("5 0 2000 1", 0, 1),
+            "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1),
+            "source-and-policy": ("5 1 2000 1;6 1 2000 1", 0, 1)}
+# The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
+REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
+           "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3,
+           "source-and-policy": 3}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
@@ -234,7 +246,7 @@ SERVING_FAULT = 2
 
 
 # The last chunk of the system domain, which no record in settings-write-fail uses.
-_FREE = (volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
+_FREE = (volume_disk.FIRST + volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
 LEFTOVER = slice(_FREE, _FREE + volume_disk.CHUNK)
 
 
@@ -568,21 +580,61 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
 
 def recovery_order(case: str, serial: bytes) -> None:
     """Each end of the service: the record goes to zero, then a new process gets a new lease."""
-    _, services, displays = RECOVERY[case]
-    limit = case == "service-limit"
+    plan, services, displays = RECOVERY[case]
+    limit, hang = case == "service-limit", case == "service-hang"
     def numbers(label: bytes) -> list[int]:
         return [int(value) for value in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.MULTILINE)]
     seen = {name: numbers(name.encode()) for name in
-            ("SERVICE:RESTART_SLOT", "SERVICE:RESTART_EPOCH", "SERVICE:LIMIT", "WINDOW:RESTART_GENERATION")}
+            ("SERVICE:RESTART_SLOT", "SERVICE:RESTART_EPOCH", "SERVICE:LIMIT", "SERVICE:SILENT",
+             "WINDOW:RESTART_GENERATION")}
     wanted = {"SERVICE:RESTART_SLOT": [8] * services, "SERVICE:RESTART_EPOCH": [*range(2, 2 + services)],
-              "SERVICE:LIMIT": [8] * limit, "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
+              "SERVICE:LIMIT": [8] * limit, "SERVICE:SILENT": [8] * hang,
+              "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
     if seen != wanted:
         raise ValueError(f"replacements {seen}, expected {wanted}")
+    done = (numbers(b"WINDOW:RECOVERIES")[-1:], numbers(b"WINDOW:REBIND_ACKS")[-1:])
+    if displays and done != ([displays], [REBOUND[case]]):
+        raise ValueError(f"finished display replacements and apps on the last one: {done}")
+    # Only what the plan ends may end by itself; the kernel ends the rest of the group.
+    ended = sorted(numbers(b"WINDOW:FAULT_SLOT") + numbers(b"WINDOW:EXIT_SLOT"))
+    planned = sorted(int(part.split()[0]) for part in plan.split(";") if part.split()[1] in "01")
+    if displays and ended != planned:
+        raise ValueError(f"processes that ended {ended}, expected {planned}")
+    stored = numbers(b"WINDOW:INCIDENTS:STORED")
+    count = services + limit + displays
+    if stored[-1:] != [count] * bool(count) or any(numbers(b"WINDOW:INCIDENTS:LOST")):
+        raise ValueError(f"incidents stored {stored}")
+    if hang:
+        # Both loops ran and the app passed the limit too: it is left out, not unseen.
+        loops = re.findall(rb"^RECOVERY:SILENT:(\d+):(\d+)\r?$", serial, re.MULTILINE)
+        if (sorted(numbers(b"RECOVERY:T0")) != [3, 8]
+                or max((int(ticks) for slot, ticks in loops if int(slot) == 3), default=0) < 100):
+            raise ValueError(f"loops started in {numbers(b'RECOVERY:T0')}, longest {loops}")
     found = records(serial)
-    if EXPECTED not in found or NO_NIC not in found[found.index(EXPECTED):]:
+    if EXPECTED not in found or services and NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
         raise ValueError(f"last record {found[-1]}")
+
+
+def recovery_log(case: str, image: bytes, serial: bytes) -> list[dict]:
+    """The stopped disk holds one entry per service and kind of fault, with the time of the run."""
+    entries = incident_log.read(image)
+    limit = case == "service-limit"
+    # After a device error the service ends by itself, so that it gets the device back.
+    fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
+    network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+    # The log names the process whose end took the group down: the first of the three.
+    ended = re.findall(rb"^WINDOW:(?:FAULT|EXIT)_SLOT:0*([456])\r?$", serial, re.MULTILINE)
+    display = {b"5": "Input", b"6": "Policy"}.get(ended[0] if ended else b"", "Compositor")
+    # A loop is not stored: its limit is not measured yet (window_silence.rs).
+    wanted = [network] * bool(RECOVERY[case][1]) + [(display, fault, "Restarted", 1, 1)] * RECOVERY[case][2]
+    seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
+    if sorted(seen) != sorted(wanted):
+        raise ValueError(f"incidents {seen}, expected {wanted}")
+    if not all(time.time() - 900 < entry["first"] <= entry["last"] <= time.time() + 5 for entry in entries):
+        raise ValueError(f"incident times {entries}")
+    return entries
 
 
 def guest_dhcp(path: Path) -> list[tuple[int, str | None, bool]]:
@@ -899,7 +951,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                           BURST: {"max_attempts": BURST_LIMIT, "offline": True},
                           "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
                           "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
-                          **{name: {"faults": plan, "services": services, "displays": displays}
+                          **{name: {"faults": plan, "services": services, "displays": displays,
+                                    "silent": [8] * (name == "service-hang")}
                              for name, (plan, services, displays) in RECOVERY.items()},
                           **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
                              for name in PRODUCT_SETTINGS},
@@ -941,6 +994,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
+    if case in RECOVERY and passed:
+        try:
+            report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes(), serial)
+        except (ValueError, KeyError, IndexError) as problem:
+            passed, error = False, report_error(problem, build=BUILD)
     if passed and not (boot["alive"] and boot["settle_completed"]):
         passed = False
         error = ("The run ended before the lease settled" if boot["alive"]
@@ -963,6 +1021,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
 PRODUCT_SCOPES = {
     **dict.fromkeys(RECOVERY, "TEST image: the product net profile with faults at a chosen tick; the kernel replaces "
                               "the ended service, or leaves it off after the last attempt, while the session goes on."),
+    "service-hang": "TEST image: the product net profile with a loop in the network service and in one app; the "
+                    "kernel prints one record for the service and none for the app, and replaces nothing.",
     "default": "boot smoke: window session plus resident DHCP service on QEMU user networking "
                "(libslirp) in a private loopback-only namespace; runner-stopped, no app network path, "
                "no internet, no hardware",

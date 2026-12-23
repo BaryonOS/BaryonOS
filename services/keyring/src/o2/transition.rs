@@ -42,6 +42,8 @@ impl Booted {
 /// unseal reads the counter again and finishes the raise. A bound more than
 /// two above the counter was signed outside the rules (open item
 /// O2-STAGED); it is refused with `Format` and the counter does not move.
+/// `Busy`: the counter is below the bound although every increment reported
+/// success.
 /// The caller must not continue as if raised (J N1 on #1105): no cleanup set
 /// write, and the error is reported, because `A_k` stays live.
 pub fn raise_counter(
@@ -63,7 +65,11 @@ pub fn raise_counter(
     for _ in start..target {
         tpm.advance()?;
     }
-    tpm.read()
+    let counter = tpm.read()?;
+    if counter < target {
+        return Err(O2Error::Busy);
+    }
+    Ok(counter)
 }
 
 /// The cleanup set write, after the raise and after any resume or abort of

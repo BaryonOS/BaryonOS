@@ -29,6 +29,9 @@ pub enum ServiceIdentity {
     Input,
     Compositor,
     Update,
+    Policy,
+    Settings,
+    Authentication,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

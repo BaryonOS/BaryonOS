@@ -89,7 +89,10 @@ ASSETS = "ui/graphics/assets"
 # (name, licence, licence text the distributed package must carry: tools/package_windows_qemu.py)
 FONT_ASSETS = {"open-sans-atlas.rle": ("Open Sans 1.10 coverage atlas", "Apache-2.0",
                                        "ui/graphics/licenses/Apache-2.0.txt"),
-               "inter-atlas.rle": ("Inter 4.001 coverage atlas", "OFL-1.1", "ui/graphics/licenses/OFL-Inter.txt")}
+               "inter-atlas.rle": ("Inter 4.001 coverage atlas", "OFL-1.1", "ui/graphics/licenses/OFL-Inter.txt"),
+               **{f"letters-{name}.bnls": (f"Inter 4.001 letter set, {name}", "OFL-1.1",
+                                           "ui/graphics/licenses/OFL-Inter.txt")
+                  for name in ("latin", "greek", "cyrillic")}}
 FIRST_PARTY_ASSETS = {"orbital-icons.a8", "orbital-mark.rgba", "orbital-particles.a8", "orbital-shadow.a8"}
 # Crates whose glyph data carries a licence other than the crate's code licence.
 FONT_DATA_CRATES = {"noto-sans-mono-bitmap": ("OFL-1.1", "ui/native/licenses/NotoSansMono-OFL.txt")}
