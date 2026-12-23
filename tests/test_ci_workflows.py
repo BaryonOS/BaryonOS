@@ -1567,11 +1567,12 @@ python3() {
         self.assertEqual(verify["needs"], ["package", "deploy"])
         names = [step["name"] for step in package["steps"]]
         self.assertEqual(names[-1], "Pack the site")
-        choose, take, check = (step["run"] for step in package["steps"][1:4])
+        choose, check, take = (step["run"] for step in package["steps"][1:4])
         self.assertIn('git merge-base --is-ancestor "$commit" refs/remotes/origin/main', choose)
         # The requested commit reaches the shell only as a variable, never as text of the script.
         self.assertNotIn("${{", choose + take + check)
-        self.assertIn("tools/privacy_artifact_scan.py", take)
+        # The scanner of the starting commit runs last, so what is packed is what was scanned.
+        self.assertLess(take.index('--detach "$GITHUB_SHA"'), take.index("tools/privacy_artifact_scan.py"))
         self.assertIn("docs/pages-source/build_docs.py --check", check)
         self.assertIn("test_pages_site.py", check)
 

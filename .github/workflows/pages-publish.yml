@@ -58,6 +58,17 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "Site of commit $commit" >> "$GITHUB_STEP_SUMMARY"
 
+      # Before the site is taken, so that no repository code runs between the scan and the packing.
+      - name: Run the site checks of that commit
+        shell: bash
+        env:
+          COMMIT: ${{ steps.choose.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$COMMIT"
+          python3 -B docs/pages-source/build_docs.py --check
+          python3 -B -m unittest discover -s tests -p 'test_pages_site.py'
+
       - name: Take the site from that commit and look for private data
         shell: bash
         env:
@@ -71,17 +82,8 @@ jobs:
             exit 1
           fi
           # The scanner of the branch this run starts from, also for an earlier commit.
+          git checkout --quiet --force --detach "$GITHUB_SHA"
           python3 -B tools/privacy_artifact_scan.py --runner-home "$HOME" -- "$RUNNER_TEMP/site"
-
-      - name: Run the site checks of that commit
-        shell: bash
-        env:
-          COMMIT: ${{ steps.choose.outputs.commit }}
-        run: |
-          set -euo pipefail
-          git checkout --quiet --detach "$COMMIT"
-          python3 -B docs/pages-source/build_docs.py --check
-          python3 -B -m unittest discover -s tests -p 'test_pages_site.py'
 
       - name: Pack the site
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
