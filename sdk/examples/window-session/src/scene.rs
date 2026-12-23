@@ -2041,8 +2041,10 @@ impl Scene {
             self.dimmed = true;
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
-        if self.shell.page() == crate::shell::Page::Lock
-            || self.shell.ended()
+        if matches!(
+            self.shell.page(),
+            crate::shell::Page::Lock | crate::shell::Page::Installer
+        ) || self.shell.ended()
             || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
@@ -2150,6 +2152,9 @@ impl Scene {
         if let Some(questions) = self.shell.questions() {
             questions.painted(now, visible);
         }
+        if let Some(installer) = self.shell.installer() {
+            installer.painted(now, visible);
+        }
     }
 
     /// The press that wakes a black screen must not act on content the user
@@ -2253,7 +2258,8 @@ impl Scene {
             self.shell.asks = true;
             return Ok(false);
         }
-        if !self.session_stop_visible() || declined && !self.shell.entry_page() {
+        let installer = self.shell.page() == crate::shell::Page::Installer;
+        if !installer && (!self.session_stop_visible() || declined && !self.shell.entry_page()) {
             return Ok(false);
         }
         let was_blocked = self.shell.blocks_apps();
@@ -2295,6 +2301,11 @@ impl Scene {
     /// decision must be reachable even when requested from another window.
     pub fn prepare_session_stop(&mut self, storage_ready: u64) -> Result<bool, Invalid> {
         use crate::shell::Page;
+        // No volume service runs and no app has anything to lose. The page offers
+        // a restart only when the work is over or its service is silent.
+        if self.shell.page() == Page::Installer {
+            return Ok(true);
+        }
         if !self.session_stop_visible() || !self.shell.storage_allows_stop(storage_ready) {
             return Ok(false);
         }
