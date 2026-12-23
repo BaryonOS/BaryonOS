@@ -48,9 +48,12 @@ quiet make -j"$(nproc)"
 quiet make install
 unset PKG_CONFIG_PATH LDFLAGS
 cd "$work/qemu"
+# Without hardware support QEMU 11 is 20 to 24 percent slower than the package of 8.2 in the default
+# build and about 5 percent with these three flags (ADR-CI-EMULATORS-20261223).
 quiet ./configure --prefix="$out" --target-list=x86_64-softmmu --disable-docs --disable-werror \
   --enable-kvm --enable-slirp --enable-tpm --enable-seccomp --enable-linux-io-uring --enable-linux-aio \
-  --enable-png --enable-gnutls --enable-tools --disable-gtk --disable-sdl --disable-opengl
+  --enable-png --enable-gnutls --enable-tools --disable-gtk --disable-sdl --disable-opengl \
+  --enable-lto --extra-cflags=-fzero-call-used-regs=skip --extra-cflags=-ftrivial-auto-var-init=uninitialized
 quiet make -j"$(nproc)"
 quiet make install
 cp "$pins" "$out/pins.env"

@@ -34,12 +34,30 @@ storage, signed desktop, product boot, native update, Secure Boot, smoke and win
 first round one job failed, on a check of ours: QEMU 11 lists its accelerator as `kvm (secure)`. With
 that check repaired, all twelve passed in the second.
 
+**Speed.** The scale-2 window gate ran with both emulators in turn on the same machine, without
+hardware support. Each row is one machine, or three for the default build; the machines differ.
+
+| Build of QEMU 11.2 | Slower than the package of 8.2 |
+|---|---|
+| default options | 20 to 24 percent ([51349101315](https://github.com/BaryonOS/BaryonOS/actions/runs/51349101315)) |
+| without the two hardening options below | 14 percent ([51361125145](https://github.com/BaryonOS/BaryonOS/actions/runs/51361125145)) |
+| link-time optimisation | 10 percent (same run) |
+| both, **chosen** | 5 percent (same run) |
+
+The two options clear registers at the end of a function and give variables a first value. They
+protect a host against a hostile guest. Here the guest is our own test system and the host a machine
+that is thrown away after the job.
+
 ## Limits
 
 - The build packages of the machine are not pinned; the version and hash of each binary are in the
   environment record of the job. Two builds are not compared byte for byte.
 - The gates that were not in those rounds keep the Ubuntu packages until they have passed too.
+- The build is for Ubuntu 24.04 and the action refuses another system. `b04-secure-boot-test` runs on
+  26.04 with QEMU 10.2.1 and needs its own build before it can change over.
 - The machine type stays `pc-q35-8.2`. QEMU 11.2 calls that type deprecated, so it changes separately.
+- The chosen build has run only the scale-2 window gate; the twelve jobs above used the default build.
+  Each gate is tried again with the chosen build when it changes over.
 - A result with one emulator is no evidence for the other. A real difference is a finding to solve.
 
 **Rollback:** leaving out the input `emulators` brings the packages back, for each gate on its own.
