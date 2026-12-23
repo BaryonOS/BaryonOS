@@ -77,11 +77,12 @@ impl Orderly {
         self.refusals = 0;
     }
 
-    /// The TPM refused a command of AUTH with this code. None: no usable
-    /// answer, so the TPM may have counted an attempt.
-    pub fn failed(&mut self, code: Option<u32>) {
+    /// The TPM refused a command of `op` with this code. None: no usable
+    /// answer, so the TPM may have counted an attempt; only `Unseal` uses a key
+    /// that counts them. An unknown operation is treated as `Unseal`.
+    pub fn failed(&mut self, op: Option<Op>, code: Option<u32>) {
         self.withheld |= match code {
-            None | Some(CANCELED) => true,
+            None | Some(CANCELED) => op.is_none_or(|op| op == Op::Unseal),
             Some(code) => refusal(code) == Refusal::AuthFail,
         };
     }
@@ -120,12 +121,13 @@ impl Orderly {
         });
     }
 
-    /// Before the power goes. The limit runs from the first call.
-    pub fn stop(&mut self, now: u64) -> Stop {
+    /// Before the power goes. The limit runs from the first call. `ready`: no
+    /// command runs, no record is being written and the locality is free.
+    pub fn stop(&mut self, now: u64, ready: bool) -> Stop {
         let limit = *self.stop.get_or_insert(now.saturating_add(STOP));
-        if self.withheld {
+        if self.withheld && ready {
             Stop::Withheld
-        } else if self.due.is_none() {
+        } else if self.due.is_none() && !self.withheld {
             Stop::Orderly
         } else if now >= limit {
             Stop::Late
@@ -178,7 +180,7 @@ mod tests {
             orderly.refused(now);
         }
         assert!(!orderly.due(now + RETRY));
-        assert_eq!(orderly.stop(now), Stop::Wait);
+        assert_eq!(orderly.stop(now, true), Stop::Wait);
         assert!(orderly.due(now), "a stop tries again");
     }
 
@@ -186,16 +188,16 @@ mod tests {
     fn a_stop_does_not_rest_and_does_not_wait_for_ever() {
         let mut orderly = Orderly::new();
         orderly.used(50);
-        assert_eq!(orderly.stop(50), Stop::Wait);
+        assert_eq!(orderly.stop(50, true), Stop::Wait);
         assert!(orderly.due(50));
-        assert_eq!(orderly.stop(50 + STOP - 1), Stop::Wait);
-        assert_eq!(orderly.stop(50 + STOP), Stop::Late);
+        assert_eq!(orderly.stop(50 + STOP - 1, true), Stop::Wait);
+        assert_eq!(orderly.stop(50 + STOP, true), Stop::Late);
         orderly.accepted();
-        assert_eq!(orderly.stop(50 + STOP), Stop::Orderly);
+        assert_eq!(orderly.stop(50 + STOP, true), Stop::Orderly);
 
         let mut orderly = Orderly::new();
         orderly.accepted();
-        assert_eq!(orderly.stop(9), Stop::Orderly, "nothing to wait for");
+        assert_eq!(orderly.stop(9, true), Stop::Orderly, "nothing to wait for");
     }
 
     const WRONG: Option<u32> = Some(0x98e);
@@ -210,17 +212,45 @@ mod tests {
     fn a_wrong_secret_holds_the_command_back() {
         for code in [WRONG, Some(0x08e), Some(CANCELED), None] {
             let mut orderly = Orderly::new();
-            orderly.failed(code);
+            orderly.failed(Some(Op::Unseal), code);
             assert!(orderly.withheld());
             assert!(!rests(&mut orderly), "{code:x?}");
-            assert_eq!(orderly.stop(1_000), Stop::Withheld, "{code:x?}");
+            assert_eq!(orderly.stop(1_000, true), Stop::Withheld, "{code:x?}");
             assert!(!orderly.due(1_000 + STOP), "not at the stop either");
+        }
+        // Only `Unseal` can have an attempt that nobody reported.
+        for op in (1..=9).filter_map(Op::from_raw) {
+            for code in [Some(CANCELED), None] {
+                let mut orderly = Orderly::new();
+                orderly.failed(Some(op), code);
+                assert_eq!(orderly.withheld(), op == Op::Unseal, "{op:?} {code:x?}");
+            }
+            let mut orderly = Orderly::new();
+            orderly.failed(Some(op), WRONG);
+            assert!(orderly.withheld(), "{op:?}");
         }
         // TPM_RC_LOCKOUT, _RETRY, _BAD_AUTH (no attempt) and _POLICY_FAIL.
         for code in [0x921, 0x922, 0x9a2, 0x99d] {
             let mut orderly = Orderly::new();
-            orderly.failed(Some(code));
+            orderly.failed(Some(Op::Unseal), Some(code));
             assert!(rests(&mut orderly), "{code:x}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_secret_does_not_cut_a_running_command() {
+        for used in [false, true] {
+            let mut orderly = Orderly::new();
+            if used {
+                orderly.used(0);
+            } else {
+                orderly.accepted();
+            }
+            orderly.failed(Some(Op::Unseal), WRONG);
+            assert_eq!(orderly.stop(5, false), Stop::Wait);
+            assert_eq!(orderly.stop(5 + STOP - 1, false), Stop::Wait);
+            assert_eq!(orderly.stop(5 + STOP - 1, true), Stop::Withheld);
+            assert_eq!(orderly.stop(5 + STOP, false), Stop::Late);
         }
     }
 
@@ -228,22 +258,22 @@ mod tests {
     fn only_a_later_unseal_releases_the_command() {
         for code in [WRONG, None] {
             let mut orderly = Orderly::new();
-            orderly.failed(code);
+            orderly.failed(Some(Op::Unseal), code);
             for op in (1..=9).filter_map(Op::from_raw) {
                 if op != Op::Unseal {
                     orderly.succeeded(op);
                     assert!(!rests(&mut orderly), "{op:?}");
                 }
             }
-            orderly.failed(Some(0x922));
+            orderly.failed(Some(Op::Unseal), Some(0x922));
             assert!(!rests(&mut orderly), "another refusal proves nothing");
             orderly.succeeded(Op::Unseal);
             assert!(rests(&mut orderly));
-            assert_eq!(orderly.stop(1_000), Stop::Wait);
+            assert_eq!(orderly.stop(1_000, true), Stop::Wait);
             orderly.accepted();
-            assert_eq!(orderly.stop(1_000), Stop::Orderly);
-            orderly.failed(code);
-            assert_eq!(orderly.stop(1_000), Stop::Withheld);
+            assert_eq!(orderly.stop(1_000, true), Stop::Orderly);
+            orderly.failed(Some(Op::Unseal), code);
+            assert_eq!(orderly.stop(1_000, true), Stop::Withheld);
         }
     }
 
@@ -263,7 +293,7 @@ mod tests {
             orderly.used(0);
             assert!(!orderly.due(SPARING - 1));
             assert!(orderly.due(SPARING));
-            assert_eq!(orderly.stop(1), Stop::Wait);
+            assert_eq!(orderly.stop(1, true), Stop::Wait);
             assert!(orderly.due(1), "a stop does not rest");
         }
     }

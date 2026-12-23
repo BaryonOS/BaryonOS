@@ -521,7 +521,7 @@ fn clear(r: &mut Runtime, ticket: Ticket, stage: Clear, now: u64, deadline: u64)
 pub fn stopped(now: u64) -> bool {
     use orderly::Stop;
     let r = runtime();
-    let reason: &[u8] = match (r.step, r.orderly.stop(now)) {
+    let reason: &[u8] = match (r.step, r.orderly.stop(now, matches!(r.step, Step::Ready))) {
         (Step::Absent, _) => b"TPMCRB:STOP:ABSENT\n",
         (Step::Unavailable, _) => b"TPMCRB:STOP:UNAVAILABLE\n",
         (_, Stop::Orderly) => b"TPMCRB:STOP:ORDERLY\n",
