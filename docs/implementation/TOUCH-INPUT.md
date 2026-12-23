@@ -109,7 +109,7 @@ Proposed INP1 numbers, not accepted by the service today:
 Consequence of the edge rule: controls of an app in the outer band do not react to
 touch. The pointer still reaches them.
 
-Open question for the connection: a queue holds 16 events and overflow cancels
+Open question for the connection: a queue holds 64 events and overflow cancels
 everything. Two fingers that move in turn cannot be combined, so a slow app may lose
 a pinch. Measure this when touch is connected.
 
