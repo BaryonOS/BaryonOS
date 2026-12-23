@@ -82,6 +82,15 @@ impl Record {
     pub fn exhausted(&self) -> bool {
         self.restarts > MAX_RESTARTS || self.total >= MAX_TOTAL
     }
+    /// The restarts of this image and of all images that still count after
+    /// `seconds` of the session: a stable session ends the series.
+    pub fn counts(&self, seconds: u32) -> (u8, u8) {
+        if seconds >= STABLE_SECONDS {
+            (0, 0)
+        } else {
+            (self.restarts, self.total)
+        }
+    }
     pub fn encode(&self) -> [u8; RECORD_SIZE] {
         let mut b = [0; RECORD_SIZE];
         b[..8].copy_from_slice(&MAGIC);
@@ -170,11 +179,7 @@ pub fn start(previous: Option<&Previous>, image: u64) -> Record {
     {
         if last.state != State::Ordered {
             // A failure after a stable session can still be the first of a loop.
-            let (same, total) = if *seconds >= STABLE_SECONDS {
-                (0, 0)
-            } else {
-                (last.restarts, last.total)
-            };
+            let (same, total) = last.counts(*seconds);
             record.total = total.saturating_add(1);
             if last.image == image {
                 record.restarts = same.saturating_add(1);
