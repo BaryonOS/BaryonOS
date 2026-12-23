@@ -37,6 +37,8 @@ pub enum Error {
     Memory,
     /// The range is outside the text, or cuts a character or a line ending in two.
     Range,
+    /// This is not the last change of this document.
+    Order,
     /// Saving would replace all of this. Nothing was written.
     Lossy {
         /// Places whose bytes were unreadable.
@@ -254,6 +256,9 @@ pub struct Change {
     at: Range<usize>,
     text: String,
     ending: Ending,
+    /// The states that this change goes back to and starts from.
+    before: u64,
+    after: u64,
 }
 
 #[derive(Debug)]
@@ -264,6 +269,9 @@ pub struct Document {
     unreadable: usize,
     /// The bytes of a file with unreadable places; other files follow from the text.
     bytes: Vec<u8>,
+    /// The number of this state of the text, and the highest one given so far.
+    state: u64,
+    states: u64,
 }
 
 impl Document {
@@ -290,6 +298,8 @@ impl Document {
             ending,
             unreadable,
             bytes,
+            state: 0,
+            states: 0,
         };
         document.ending = document.ending().0;
         Ok(document)
@@ -351,15 +361,21 @@ impl Document {
         self.replace(at, &new)
     }
 
-    /// Take back the last change that was not yet taken back. The result takes back the undo.
+    /// Take back the last change that was not yet taken back; another one is refused.
+    /// The result takes back the undo.
     /// A change that could not be taken back is returned.
     pub fn undo(&mut self, change: Change) -> Result<Change, (Change, Error)> {
+        if change.after != self.state {
+            return Err((change, Error::Order));
+        }
         if self.text.get(change.at.clone()).is_none() {
-            return Err((change, Error::Range));
+            return Err((change, Error::Range)); // a change of another document
         }
         match self.replace(change.at.clone(), &change.text) {
-            Ok(undone) => {
+            Ok(mut undone) => {
                 self.ending = change.ending;
+                self.state = change.before;
+                undone.after = change.before;
                 Ok(undone)
             }
             Err(error) => Err((change, error)),
@@ -382,10 +398,15 @@ impl Document {
             .map_err(|_| Error::Memory)?;
         self.text.replace_range(at.clone(), with);
         let at = at.start..at.start + with.len();
+        let before = self.state;
+        self.states += 1;
+        self.state = self.states;
         Ok(Change {
             at,
             text,
             ending: self.ending,
+            before,
+            after: self.state,
         })
     }
 

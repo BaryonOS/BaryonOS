@@ -246,10 +246,7 @@ fn a_damaged_file_follows_its_text_and_not_its_history() {
     // A change that changes nothing.
     document.edit(0..1, "a").unwrap();
     assert_eq!(save(&document), bytes);
-    // Taken back in the wrong order: the later text is still there.
-    let first = document.edit(0..1, "A").unwrap();
     document.edit(6..6, "new").unwrap();
-    document.undo(first).unwrap();
     assert_eq!(document.text(), "a\u{fffd}bcnew");
     assert_eq!(document.save(UTF8, Losses::Refuse), Err(lossy(1, 0, None)));
     // Without the unreadable place there is nothing to lose.
@@ -295,9 +292,22 @@ fn an_emptied_file_keeps_its_ending() {
 }
 
 #[test]
-fn a_change_outside_the_text_is_refused() {
-    let mut document = open(b"abc");
-    let change = document.edit(3..3, "def").unwrap();
-    document.edit(0..5, "").unwrap();
-    assert_eq!(document.undo(change).unwrap_err().1, Error::Range);
+fn only_the_last_change_can_be_taken_back() {
+    let mut document = open(b"x");
+    let first = document.edit(0..1, "A").unwrap();
+    let second = document.edit(0..1, "B").unwrap();
+    let (first, error) = document.undo(first).unwrap_err();
+    assert_eq!((error, document.text()), (Error::Order, "B"));
+    let again = document.undo(second).unwrap();
+    document.undo(first).unwrap();
+    assert_eq!(document.text(), "x");
+    // The way forward ends when something else is typed.
+    document.edit(1..1, "y").unwrap();
+    assert_eq!(document.undo(again).unwrap_err().1, Error::Order);
+    assert_eq!(document.text(), "xy");
+    // A change of another document.
+    let (mut long, mut short) = (open(b"abcdef"), open(b""));
+    let change = long.edit(5..6, "g").unwrap();
+    short.edit(0..0, "é").unwrap();
+    assert_eq!(short.undo(change).unwrap_err().1, Error::Range);
 }

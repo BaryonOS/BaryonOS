@@ -11,8 +11,8 @@ asks first.
   when they are mixed, and whether the file starts with a byte order mark.
 - `Document::edit` changes one part. New line breaks take the most used ending
   of the file. Where CR and LF would come together and read as one break, one of
-  them becomes CR LF. `undo` puts the same bytes back; take changes back
-  in reverse order.
+  them becomes CR LF. `undo` puts the same bytes back. It takes back the
+  last change only and refuses another one.
 - `Document::save` gives the bytes to write. It stops when bytes were unreadable
   or characters do not exist in the encoding. It counts them and names the first
   character. `Losses::Accept` writes replacements instead.
