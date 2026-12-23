@@ -30,10 +30,11 @@ use nieuw_os_window_session::{
     input::{PrimaryButton, Queue},
     install::{self, Message, Request as Wish},
     network, quantum, retirement,
-    scene::{AckDecision, Damage, Scene, MAX_PIXELS},
+    scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
     settings,
     shell::Command as ShellCommand,
     surface::TrackedReceiver as Receiver,
+    window_size,
 };
 use ui_core::{KeyAction, PhysicalKey};
 
@@ -70,7 +71,8 @@ impl<T, const N: usize> Kept<T, N> {
         }
     }
 }
-static SCENE: Kept<Scene, 1> = Kept::new();
+// With its `Result`, so that no second copy of the scene passes over the stack.
+static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
 static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
@@ -398,9 +400,9 @@ fn run() -> ! {
                 boot.scale,
                 &epochs[..boot.app_count],
             )
-            .unwrap_or_else(|_| fail(9))
         })
     };
+    let Ok(scene) = scene else { fail(9) };
     // SAFETY: Sole access for this process lifetime; no other reference to the
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
@@ -580,7 +582,8 @@ fn run() -> ! {
         if scene.finish_unlock(
             damage.has_pending(),
             core::array::from_fn::<_, MAX_APPS, _>(|i| {
-                surfaces.get(i).and_then(Receiver::completed_frame)
+                let completed = surfaces.get(i).and_then(Receiver::completed_frame);
+                scene.shown_frame(i, completed)
             }),
         ) {
             damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
@@ -1055,12 +1058,11 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
-            let from_init = message.0 == boot.init_pid;
             if let Some(installer) = (scene.shell.installer())
-                .filter(|_| from_init || boot.installer.is_some_and(|link| link.pid == message.0))
+                .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
-                    installer.receive(from_init, message.2, message.3);
+                    installer.receive(false, message.2, message.3);
                 }
             } else if boot.projects.is_some_and(|link| link.pid == message.0) {
                 project_question!(Some(message));
@@ -1195,6 +1197,13 @@ fn run() -> ! {
                 }
                 native::exit(0);
             }
+            // Init answers a consent on its own channel, not on that of the installer.
+            if message.sender() == boot.init_pid && message.tag() == install::TAG {
+                if let Some(installer) = scene.shell.installer() {
+                    installer.receive(true, message.tag(), message.payload());
+                    continue;
+                }
+            }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
                 if message.payload() == SESSION_OPEN {
@@ -1231,6 +1240,10 @@ fn run() -> ! {
                     // Repaint the failure notice without counting a completion.
                     rejected += 1;
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
+                if let &[window_size::REFUSED, slot] = message.payload() {
+                    scene.refuse_size(usize::from(slot));
                     continue;
                 }
                 if let &[11, slot, kind @ (0 | 1)] = message.payload() {
@@ -1288,6 +1301,15 @@ fn run() -> ! {
                 rejected += 1;
                 continue;
             };
+            if message.tag() == sur::TAG {
+                let epoch = sur::Header::decode_versioned(message.payload()).map(|(h, _)| h.epoch);
+                if let Some(geometry) = epoch.ok().and_then(|e| scene.bind_size(index, e)) {
+                    // Another window size: what belongs to the old epoch ends here.
+                    surfaces[index] = Receiver::new(boot.apps[index].pid, geometry, 200)
+                        .unwrap_or_else(|_| fail(10));
+                    queues[index].renew();
+                }
+            }
             if message.tag() == clip::TAG {
                 let request = match clip::Request::decode(message.payload()) {
                     Ok(request) => request,
@@ -1345,6 +1367,10 @@ fn run() -> ! {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
+                                    if scene.size_is_bound(index) {
+                                        // Not on screen before the whole frame is there.
+                                        return Ok(());
+                                    }
                                     if scene.switcher_is_open() {
                                         damage.mark(scene.switcher_preview(index).map_err(|_| ())?);
                                     }
@@ -1357,6 +1383,9 @@ fn run() -> ! {
                                 commits += 1;
                                 continue;
                             };
+                            if surfaces[index].completed_frame().is_some() {
+                                scene.finish_size(index, &mut damage);
+                            }
                             if result.status().is_ok() {
                                 commits += 1;
                             } else {
@@ -1437,6 +1466,15 @@ fn run() -> ! {
                         .unwrap_or_else(|_| fail(18)),
                 );
             }
+        }
+        scene.compact(backing);
+        if let Some(request) = scene.take_size_request(|i| {
+            surfaces
+                .get(i)
+                .is_some_and(|s| s.completed_frame().is_some_and(|n| n != 0))
+        }) {
+            let request = Outgoing::new(CONTROL, &request).unwrap_or_else(|_| fail(18));
+            send(boot.registry, &request);
         }
         // ADR-CURSOR-APP-ROLE-20261217 item 7: the pointer recipient's own role,
         // otherwise the compositor's; damage only on change. Over an app that takes

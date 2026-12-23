@@ -147,6 +147,7 @@ impl Scene {
             || self.switcher_is_open()
             || self.window_menu_is_open()
             || self.keyboard_move_is_active()
+            || self.keyboard_size_is_active()
             || self.notifications_are_open()
             // `install::render::View::semantics` has its nodes; no broker reads them yet.
             || self.shell.page() == Page::Installer

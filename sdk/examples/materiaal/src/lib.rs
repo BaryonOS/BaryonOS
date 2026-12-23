@@ -14,7 +14,7 @@ use nieuw_os_materiaal::{
 };
 use nieuw_os_surface_protocol::{
     client::{BatchTile, Session as Surface},
-    Geometry, Rectangle, BATCH_MAX_TILES,
+    Geometry, Rectangle, BATCH_MAX_TILES, RESIZE_EPOCH,
 };
 use ui_core::semantics::Actions;
 
@@ -747,8 +747,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         // in order, exactly as one per-tile reply each would.
         for hash in &digests[..sent] {
             increment(&mut self.evidence.tiles)?;
-            if let Some(cache) = self.damage.as_deref_mut() {
-                cache[self.next_tile as usize] = *hash;
+            let cache = self.damage.as_deref_mut();
+            if let Some(kept) = cache.and_then(|c| c.get_mut(self.next_tile as usize)) {
+                *kept = *hash;
             }
             if self.blitted.0 == self.blitted.1 {
                 self.blitted.0 = self.next_tile;
@@ -763,7 +764,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.next_tile == self.geometry.tiles() {
             // The cache now describes the complete frame the surface shows;
             // the receiver clears its changed-since-base state at this point.
-            self.damage_valid = self.damage.is_some();
+            // A window can be larger than the cache; then every tile is drawn.
+            let cache = self.damage.as_ref();
+            self.damage_valid = cache.is_some_and(|c| c.len() as u64 >= self.geometry.tiles());
             self.stale = (0, 0);
             self.blitted = (0, 0);
             if !self.controller.presented(self.frame, self.geometry.epoch) {
@@ -872,6 +875,18 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let surface = self.surface.retire().map_err(Error::Cleanup);
         input.and(surface)
     }
+    /// Ends the presentation for another window size: the endpoints stay open for
+    /// `rebind_presentation` with a later epoch. `false` when one was closed.
+    pub fn release_presentation(&mut self) -> bool {
+        if self.input_failed || self.surface_failed || !self.input.release() {
+            return false;
+        }
+        self.surface.release();
+        self.input_failed = true;
+        self.surface_failed = true;
+        self.evidence.ready = false;
+        true
+    }
     /// The fallible part of a rebind. The caller closes both sessions on failure.
     fn prepare_rebind(
         &mut self,
@@ -896,9 +911,16 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             geometry.epoch,
         )
         .map_err(|_| Error::Binding)?;
+        let resized = self.input.binding().epoch.checked_add(RESIZE_EPOCH) == Some(binding.epoch);
         self.controller
             .resize(viewport)
-            .and_then(|()| self.controller.rebind_input(binding.epoch))
+            .and_then(|()| {
+                if resized {
+                    self.controller.resize_input(binding.epoch)
+                } else {
+                    self.controller.rebind_input(binding.epoch)
+                }
+            })
             .map_err(Error::Controller)?;
         // Every rebind is a new session: repeat both opt-ins.
         if self.retained_enabled {
@@ -926,13 +948,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         // A replacement compositor has no backing pixels from the old epoch.
         // Repaint it densely even if document and geometry are unchanged.
         self.damage_valid = false;
-        if self
-            .damage
-            .as_ref()
-            .is_some_and(|cache| (cache.len() as u64) < geometry.tiles())
-        {
-            self.damage = None;
-        }
         self.input_failed = false;
         self.surface_failed = false;
         self.input_responded = false;

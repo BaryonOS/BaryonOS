@@ -136,9 +136,12 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert_eq!(scene.shell.page(), Page::Settings);
     assert_eq!(scene.shell.heading(), UI.time_language);
     assert_ne!(scene.shell.heading(), page);
-    let labels = |shell: &Shell| shell.controls(D.0, D.1, D.2).map(|c| c.map(|c| c.label));
-    assert!(labels(&scene.shell).contains(&Some(UI.language)));
-    assert!(!labels(&scene.shell).contains(&Some(old)));
+    let shows = |shell: &Shell, label: &str| {
+        let controls = shell.controls(D.0, D.1, D.2);
+        controls.iter().flatten().any(|c| c.label == label)
+    };
+    assert!(shows(&scene.shell, UI.language));
+    assert!(!shows(&scene.shell, old));
     let shown = scene.theme_change(shown, &mut damage);
     assert_eq!(shown, Some((Theme::Light, other)));
     assert!(damage.has_pending());

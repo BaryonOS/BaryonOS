@@ -27,6 +27,7 @@ const _: () = assert!(
         && !enrols(Op::EpochRead as u64)
         && !enrols(Op::Approve as u64)
         && !enrols(Op::Unseal as u64)
+        && !enrols(Op::Mark as u64)
 );
 /// Only the TEST profile launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(feature = "test-window-session-auth-tpm");
@@ -274,9 +275,10 @@ pub(super) fn advance(
         }
     }
     let stop = service.core.stop() || service.unanswered;
-    // The trial confirmation goes first.
+    // The trial confirmation goes first, but not before the flushes of a program that is
+    // over: AUTH would repeat an attempt that the TPM already counted.
     #[cfg(feature = "native-window-session-net")]
-    let stop = stop || super::trial::decided();
+    let stop = stop || (super::trial::decided() && !exchange.ended());
     // Only between two commands: the answer to a command that is under way
     // still names what the exchange must flush.
     if stop {

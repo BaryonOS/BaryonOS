@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "6ea3648e894449edf7764ed7501aa1032817ae62",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/newest-firmware",
+  "task": "Newest UEFI firmware and SeaBIOS for the gates on Ubuntu 24.04 (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The gates use edk2-stable202611 and SeaBIOS 1.17.0; the source fingerprint also covers the translations."
+}
