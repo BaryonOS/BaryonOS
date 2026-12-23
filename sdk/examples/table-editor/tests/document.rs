@@ -1768,6 +1768,8 @@ fn a_change_of_the_system_theme_changes_only_the_colours() {
     }
 }
 
+type End = dyn Fn(&mut Sheets);
+
 #[test]
 fn an_accent_that_waits_ends_with_a_click_a_question_a_save_and_a_lost_window() {
     use PhysicalKey::*;
@@ -1779,7 +1781,7 @@ fn an_accent_that_waits_ends_with_a_click_a_question_a_save_and_a_lost_window() 
         left_control: true,
         ..KeyboardModifiers::default()
     };
-    let ends: [(&str, &dyn Fn(&mut Sheets)); 5] = [
+    let ends: [(&str, &End); 5] = [
         ("nothing", &|_| {}),
         ("click", &|sheets| sheets.click(None, false)),
         ("window", &|sheets| sheets.cancel_input()),
