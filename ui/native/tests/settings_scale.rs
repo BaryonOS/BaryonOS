@@ -84,7 +84,10 @@ fn drawn_label<'a>(
         SemanticId::NewDocument => Some(if wide { UI.new_document } else { UI.new }),
         SemanticId::CollectionFilter => Some(UI.projects),
         SemanticId::DocumentMenu => Some("···"),
-        SemanticId::RecentlyDeleted => Some(if layout.recently_deleted.width >= 168 {
+        SemanticId::RecentlyDeleted => Some(if Font::new(Size::Body, Weight::Semibold, true)
+            .measure(UI.fs_recent)
+            <= (layout.recently_deleted.width - 16) * 2
+        {
             UI.fs_recent
         } else {
             UI.fs_recent_short

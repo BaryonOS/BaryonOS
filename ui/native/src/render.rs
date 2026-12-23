@@ -1002,13 +1002,16 @@ impl<'a> Frame<'a> {
                     true,
                     ButtonStyle::Secondary,
                 );
+                let recent = if paint.measure(UI.fs_recent, Size::Body, Weight::Semibold)
+                    <= layout.recently_deleted.width.saturating_sub(16)
+                {
+                    UI.fs_recent
+                } else {
+                    UI.fs_recent_short
+                };
                 paint.button(
                     layout.recently_deleted,
-                    if layout.recently_deleted.width >= 168 {
-                        UI.fs_recent
-                    } else {
-                        UI.fs_recent_short
-                    },
+                    recent,
                     self.view.focus == Focus::RecentlyDeleted,
                     true,
                     ButtonStyle::Secondary,

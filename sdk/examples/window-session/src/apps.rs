@@ -74,7 +74,7 @@ pub const APP_SLOTS: [AppSlot; 6] = [
     },
     AppSlot {
         id: "downloads",
-        name: |_| "Downloads",
+        name: |l| l.downloads,
         icon: Icon::Apps,
         launch: Launch::Window(5),
     },
