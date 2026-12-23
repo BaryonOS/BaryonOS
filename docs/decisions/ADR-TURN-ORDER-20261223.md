@@ -31,7 +31,7 @@ Work on the desktop is a chain of short steps. A key goes from the input source 
   3. So for each time that another process counts as computing, except the first, V does so as well. Each time stands for one tick of used time, and what remains in a sum stays below one and a half ticks.
 - A tick that comes late, after a kernel call, costs more. When a call runs past the tick by 10% of a tick, a model that visits every state gives V 0.90 of an equal share with 2 processes and 0.87 with 3. At 25% it gives 0.75, 0.69 and 0.66 with 2, 3 and 4 processes. Searches with up to 16 processes found 0.87 and 0.66. The argument above gives a lower bound of 0.81 and 0.60 for any number of processes. The model does not contain the limit on time of rule 3. That limit only lets a computing process go earlier, so it does not lower these figures.
 - The sum of a process stays with its slot. A new process in that slot takes it over, so starting processes again and again gains nothing.
-- The time between a tick and the next process belongs to no process. A stop of the computer below, or ticks that come in a row, therefore change no sum.
+- The time between a tick and the next process belongs to no process. A stop of the computer below, or ticks that come in a row, therefore change no sum. Idle time in the middle of a tick does not shorten that tick, so the time that leaves a sum stays the whole tick.
 
 The choice is in `crates/kernel-core/src/turns.rs`, without hardware access: the kernel passes the time in. Only ratios of measured times matter, so the speed of the counter does not.
 

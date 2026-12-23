@@ -22,7 +22,7 @@ pub struct Turns {
     running: Option<usize>,
     /// When the running process was last charged for its time.
     charged: u64,
-    /// When the first process ran since the last tick, or later after idle time.
+    /// When the first process ran since the last tick.
     start: u64,
     /// The time between that moment and the tick, the last time.
     whole: u64,
@@ -72,7 +72,7 @@ impl Turns {
     /// the time between two ticks, one that computes goes before one that had a turn since
     /// the last tick.
     pub fn next(&mut self, now: u64, slots: usize, ready: impl Fn(usize) -> bool) -> Option<usize> {
-        if self.running.is_none() {
+        if self.running.is_none() && self.turns == self.ticked {
             self.start = now;
         }
         self.charge(now);
@@ -203,6 +203,21 @@ mod tests {
             turns.next(2 * TICK + tick * TICK / 2, 2, |slot| slot == 1);
             turns.tick(2 * TICK + (tick + 1) * TICK / 2);
             assert_eq!(turns.used[0], TICK as i64 / 2 - 100);
+        }
+    }
+
+    /// A device can end idle time in the middle of a tick. The time that leaves a sum is still
+    /// the whole tick, so no sum grows.
+    #[test]
+    fn idle_time_does_not_shorten_a_tick() {
+        let mut turns = Turns::NEW;
+        for tick in 0..1_000 {
+            let now = tick * TICK;
+            turns.next(now, 2, |slot| slot == 0);
+            turns.next(now + TICK * 40 / 100, 2, |_| false);
+            turns.next(now + TICK * 95 / 100, 2, |slot| slot == 1);
+            turns.tick(now + TICK);
+            assert!(turns.used[0].unsigned_abs() <= TICK / 2, "{:?}", turns.used);
         }
     }
 
