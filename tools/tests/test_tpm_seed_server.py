@@ -12,7 +12,8 @@ from unittest import TestCase, main, mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import tpm_seed
 
-# Binds both sockets, listens after LISTEN_AFTER seconds, and ends on the shutdown command.
+# Binds both sockets, listens after LISTEN_AFTER seconds, answers one TPM command with success
+# unless the client closes first, and ends on the shutdown command.
 STAND_IN = """#!/usr/bin/env python3
 import os, socket, struct, time
 command, control = socket.socket(socket.AF_UNIX), socket.socket(socket.AF_UNIX)
@@ -22,6 +23,9 @@ time.sleep(float(os.environ["LISTEN_AFTER"]))
 command.listen()
 control.listen()
 client, _ = command.accept()
+if sent := client.recv(64):
+    assert sent == struct.pack(">HIIH", 0x8001, 12, 0x145, 0), sent
+    client.sendall(struct.pack(">HII", 0x8001, 10, 0))
 peer, _ = control.accept()
 assert struct.unpack(">I", peer.recv(4)) == (3,)
 time.sleep(float(os.environ.get("SILENT", 0)))
