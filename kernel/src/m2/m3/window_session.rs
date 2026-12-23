@@ -74,10 +74,12 @@ const EXTRA_APPS: usize = if cfg!(all(
 /// The AUTH executable has no app, input, display or storage grant.
 #[cfg(feature = "native-auth-signal")]
 pub(super) const AUTH_SLOT: usize = BASE + EXTRA_APPS;
-// Not with the product apps: AUTH has no accepted slot after them yet.
+// AUTH follows the product apps, so it never has the slot of an app.
 #[cfg(feature = "native-auth-signal")]
 const _: () = assert!(
-    AUTH_SLOT == kernel_core::auth_signal::auth_slot(cfg!(feature = "native-window-session-net"))
+    AUTH_SLOT
+        == kernel_core::auth_signal::auth_slot(cfg!(feature = "native-window-session-net"))
+            + EXTRA_APPS
 );
 #[cfg(all(
     feature = "native-auth-signal",
