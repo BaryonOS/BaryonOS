@@ -3413,6 +3413,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if self.page != Page::Lock {
+            // The bright bodies of the wallpaper may lie behind these texts
+            // (#1635): a shade with soft edges keeps every one readable.
+            let (p, s) = (self.panel(width, height, scale), scale as i32);
+            let (right, bottom) = (p.x + p.width as i32, p.y + p.height as i32);
+            for y in p.y.max(clip.y)..bottom.min(clip.y + clip.height as i32) {
+                let edge = (y - p.y).min(bottom - y);
+                for x in p.x.max(clip.x)..right.min(clip.x + clip.width as i32) {
+                    let edge = edge.min(x - p.x).min((right - x) / 4);
+                    c.blend_pixel(x, y, wash, (edge * 8 / s).min(160) as u8);
+                }
+            }
             return Palette {
                 text: bright,
                 muted: tone,
@@ -4994,6 +5005,47 @@ mod profile_input_tests {
                 let (x, y) = ((at % 1280) as i32, (at / 1280) as i32);
                 let eye = shell.controls(1280, 720, 1)[1].unwrap().bounds;
                 assert!(field.contains(x, y) || revealed && eye.contains(x, y));
+            }
+        }
+    }
+
+    /// `tests/screen_matrix.rs` has no account service, so it never sees the form.
+    #[test]
+    fn every_text_of_the_form_is_whole_and_readable() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+            for theme in [
+                settings::Theme::Dark,
+                settings::Theme::Light,
+                settings::Theme::Contrast,
+            ] {
+                let mut shell = entry();
+                shell.settings.set_theme(theme);
+                assert!(shell.sign_in_form());
+                for notice in [
+                    "",
+                    UI.wrong_password,
+                    UI.sign_in_chip_removed,
+                    UI.caps_lock_on,
+                ] {
+                    shell.notice.set(notice);
+                    let all = Rect::new(0, 0, w, h);
+                    let mut pixels = std::vec![0; (w * h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(all, &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    assert!(texts.iter().any(|t| t.text == UI.password));
+                    for t in texts {
+                        assert!(
+                            t.lost == 0 && t.contrast >= 450,
+                            "{w}x{h}@{s} {theme:?} {:?}: lost {} contrast {}",
+                            t.text,
+                            t.lost,
+                            t.contrast
+                        );
+                    }
+                }
             }
         }
     }
