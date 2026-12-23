@@ -6,7 +6,7 @@ use it yet, so Baryon OS cannot use an NVMe disk with this change alone.
 
 The operations, results and errors are those of `virtio-core`, so that both disk
 drivers have the same contract. There are no other dependencies, no allocation and
-no `unsafe` outside `Mapped` in `src/access.rs`.
+no `unsafe` outside `Mapped` in `src/mapped.rs`.
 
 ## Use
 
@@ -77,8 +77,8 @@ The checks have limits:
 - A controller can write to all memory that bus mastering reaches. Only an IOMMU
   prevents that.
 - A controller that reports success for data that it did not store is not detected.
-- `Mapped::barrier` relies on the memory order of x86_64. Other processors need
-  their own barrier.
+- `Mapped` exists only on x86_64, because its barrier relies on the memory order of that
+  processor. Another processor needs a stronger barrier first.
 
 ## Tests
 

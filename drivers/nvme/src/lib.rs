@@ -12,9 +12,13 @@
 //! The controller itself can write to any memory that its bus-master right reaches.
 //! These checks do not replace an IOMMU.
 mod access;
+#[cfg(target_arch = "x86_64")]
+mod mapped;
 mod wire;
 
-pub use access::{Access, Mapped, Page, DMA_PAGES, PAGE_BYTES};
+pub use access::{Access, Page, DMA_PAGES, PAGE_BYTES};
+#[cfg(target_arch = "x86_64")]
+pub use mapped::Mapped;
 pub use virtio_core::{Completion, Error, Operation, IDENTITY_BYTES, MAX_SECTORS};
 
 use wire::{controller, namespace, Capabilities, Command};
