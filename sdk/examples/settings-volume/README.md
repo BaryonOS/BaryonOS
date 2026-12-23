@@ -73,7 +73,7 @@ motion/high contrast and S2 = Light/200 %/reduced motion/standard contrast.
 ## Runner and oracle
 
 `tools/run_settings.py` performs six cold QEMU boots on one image chain.
-`tests/test_settings_oracle.py` checks the NOSSET01 decoder, the recovery
+`tests/test_settings_oracle.py` checks the BOSSET01 decoder, the recovery
 selection and the damage helpers on synthetic images without QEMU. The damage
 helpers edit settings bytes and then repair the volume's FNV sums in both table
 copies, so settings-core's SHA-256 and version checks are what is exercised.
@@ -128,7 +128,7 @@ Native evidence so far is the compositor's connect GET
 (`WINDOW:SETTINGS:SERVED`) and a local start-up exit injection; no native SET
 on the system domain and no native group restart with the service have run yet.
 
-Messages are 96 bytes (INP1 layout), tag `0x4e4f535345540001`: magic `SET1`,
+Messages are 96 bytes (INP1 layout), tag `0x424f535345540001`: magic `SET1`,
 version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
 value at 32..40, remaining bytes zero. `value` is the full `Settings` report-word
 encoding (theme bits 0–7, reduced motion 8–15, text scale 16–31, contrast bit 32,

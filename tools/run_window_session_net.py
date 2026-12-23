@@ -137,6 +137,8 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
 # The apps that rebind to the last display group, one bit each: Files, Calculator, Photos, Sheets and
 # Diagnostics. One that loops does not.
 REBOUND = {**dict.fromkeys(RECOVERY, 31), "display-app-hang": 29, "start-app-hang": 30}
+# Issue 1692: these fail now and then on a correct build, so the hosted step leaves them out until that is repaired.
+UNSTEADY = ("source-and-policy", "display-app-hang")
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")

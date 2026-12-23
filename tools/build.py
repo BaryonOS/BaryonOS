@@ -81,6 +81,8 @@ MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "
 # FR-N01 Friday candidate: the window session plus the resident DHCP network service.
 # C4 TEST profiles add two IPC-only network clients (slots 9 and 10).
 WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
+# TEST: the product with a fixture in the place of Files and of two document apps.
+WINDOW_DOCUMENTS_FEATURE = "test-window-session-documents"
 # #1198 part D TEST: the product net profile with the fault-injection compositor (F12 = ud2).
 WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 # #1198 TEST: the product net profile whose settings service fails its first COMMIT
@@ -96,7 +98,7 @@ WINDOW_RECOVERY_MARKER = b"RECOVERY:T0:"
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
                             "test-window-session-projects-files", "test-window-session-projects-files-end",
                             "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
-WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", *WINDOW_NET_CLIENT_FEATURES,
+WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
@@ -523,6 +525,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES,
+            document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -540,6 +543,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
                                                **({"test_features": ["test-write-fault"]} if write_fault else {})}
+        if kernel_feature == WINDOW_DOCUMENTS_FEATURE:
+            target = TARGET / "document-probe"
+            run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py"), "--document-probe"],
+                       "build-document-probe", extra_env={"CARGO_TARGET_DIR": str(target)})
+            probe = private_elf(target, "document-probe")
+            extra_env["NOS_DOCUMENT_PROBE_ELF"] = str(probe.resolve())
+            qsim_report["document_probe"] = {"sha256": sha256(probe), "elf": inspect_user(probe)}
         if kernel_feature in WINDOW_PROJECTS_FEATURES:
             for name, binary in build_project_users().items():
                 extra_env[f"NOS_{name.upper().replace('-', '_')}_ELF"] = str(binary.resolve())

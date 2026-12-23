@@ -334,7 +334,7 @@ use boot_protocol::{BootInfo, ADDRESS_LIMIT, PAGE_SIZE};
 use core::{arch::asm, ptr};
 
 static mut BSS_SENTINEL: [u64; 8] = [0; 8];
-static mut DATA_SENTINEL: u64 = 0x4e4f_534b_4552_4e31;
+static mut DATA_SENTINEL: u64 = 0x424f_534b_4552_4e31;
 
 /// # Safety
 /// Only the loader calls this, with a page-aligned pointer to an initialized `BootInfo`.
@@ -414,7 +414,7 @@ pub unsafe extern "sysv64" fn _start(info_pointer: *const BootInfo) -> ! {
         }
     }
     // SAFETY: Static in own loaded .data; volatile read verifies file-backed initialization.
-    if unsafe { ptr::addr_of!(DATA_SENTINEL).read_volatile() } != 0x4e4f_534b_4552_4e31 {
+    if unsafe { ptr::addr_of!(DATA_SENTINEL).read_volatile() } != 0x424f_534b_4552_4e31 {
         serial::fail(b"DATA_INVALID");
     }
     serial::write(b"BOOTINFO:OK\n");

@@ -1,7 +1,7 @@
 use nieuw_os_display_client::DisplaySource;
 use nieuw_os_sdk_runtime::{Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 
-pub const MAGIC: u64 = u64::from_le_bytes(*b"NOSCOMP1");
+pub const MAGIC: u64 = u64::from_le_bytes(*b"BOSCOMP1");
 pub const READY_TAG: u64 = u64::from_le_bytes(*b"IPDREAD1");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;

@@ -8,6 +8,12 @@ use capability_core::{
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 use system_journal::ServiceIdentity;
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+))]
+#[path = "window_documents.rs"]
+mod documents;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
@@ -378,6 +384,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         MATERIAL => projects::PROBE_ELF,
         #[cfg(feature = "test-window-session-projects")]
         projects::SLOT => projects::ELF,
+        #[cfg(feature = "test-window-session-documents")]
+        n if documents::probe::ROLES.contains(&n) => documents::probe::ELF,
         #[cfg(any(
             not(feature = "test-window-session-projects"),
             feature = "test-window-session-projects-files"
@@ -713,6 +721,11 @@ pub(super) fn manifest(s: &mut State) {
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
     settings::manifest(s);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    documents::manifest(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s, registry_root);
     // The product gate asserts the loader's selected mode, so a fallback to
@@ -1513,6 +1526,11 @@ pub(super) fn poll(s: &mut State) {
     silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    documents::poll(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::poll(s);
     #[cfg(feature = "test-window-session-projects-end")]
@@ -1538,8 +1556,7 @@ pub(super) fn poll(s: &mut State) {
         if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
             && word(s, COMP, 472) == 1
         {
-            let (submitted, completed, idle) = m5::broker_summary();
-            put(s, COMP, 936, u64::from(idle && submitted == completed));
+            put(s, COMP, 936, m5::storage_state());
         }
         // REL-05 section 9.1, HEALTH-LIST-2: every service has reported ready and
         // none is being recovered, the first frame is drawn, the volume serves.
@@ -1659,10 +1676,24 @@ pub(super) fn poll(s: &mut State) {
     let entropy_idle =
         cfg!(feature = "native-window-session-keylock") || keyring::broker_summary().2;
     let (submitted, completed, block_idle) = m5::broker_summary();
-    require(
-        entropy_idle && block_idle && submitted == completed,
-        b"BROKERS_NOT_IDLE",
-    );
+    if APP_ENDS_SURVIVABLE {
+        // A failed disk does not keep the machine on: the compositor told the user (word
+        // 936), unless it failed after that. Every runner takes this record for a failure.
+        let storage = m5::storage_state();
+        if storage == 0 {
+            // A service wrote when the last app ended. The driver limits every request.
+            return;
+        }
+        require(entropy_idle, b"BROKERS_NOT_IDLE");
+        if storage != 1 || submitted != completed {
+            serial::write(b"WINDOW:FAIL:DISK_REQUEST\n");
+        }
+    } else {
+        require(
+            entropy_idle && block_idle && submitted == completed,
+            b"BROKERS_NOT_IDLE",
+        );
+    }
     // #1209: the probe must have run. 2 = not foreign; 1 = foreign, and then
     // the final counts show the unmarked volume was never flushed or written.
     // A mount that failed at startup (word 192 = 9) reports no outcome, and

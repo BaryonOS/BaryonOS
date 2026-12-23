@@ -194,6 +194,9 @@ native-hid-input-probe = ["native-window-session"]
 # (statics, no probe exit) and expose raw boot reports through 0x85.
 session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
 native-window-session-hidpi = ["native-window-session"]
+# Document apps (TEST only): one fixture in the place of Files and of two document
+# apps; init closes the volume while the first app still sends.
+test-window-session-documents = ["native-window-session-net", "native-window-session-keylock"]
 # Two local job actors wait for an explicit request through init.
 native-window-session-qsim = ["native-window-session-net", "native-window-session-keylock"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]

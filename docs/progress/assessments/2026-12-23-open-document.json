@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "f5fcb233f6615e8496bb721f4b8b75b7b2ebb879",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/open-document",
+  "task": "Let Files give one app a right on one document",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The volume service, the kernel wiring and init support a right on one document that only Files can give and that ends with the app. A native test covers another document, an ended right, an app that ends during a save and an app that keeps sending while init closes the volume. Files gives no right yet, so a person cannot open a document in another app."
+}
