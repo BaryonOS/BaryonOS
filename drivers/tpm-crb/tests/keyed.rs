@@ -17,16 +17,25 @@ const OPS: [Op; 9] = [
 ];
 const RETRY: u32 = 0x922;
 
-/// The answers to `CreatePrimary` of the endorsement key and to `StartAuthSession`
-/// for an HMAC session and for a policy session.
-fn recorded() -> [Vec<u8>; 3] {
+/// These ask again right after the start of the session; the others first send
+/// commands that need no authorization.
+const ASK_AGAIN: [Op; 5] = [
+    Op::Pcrs,
+    Op::CreatePak,
+    Op::CreateEao,
+    Op::EpochRead,
+    Op::Seal,
+];
+
+/// The answers to `CreatePrimary` of the endorsement key and `StartAuthSession`.
+fn recorded() -> [Vec<u8>; 2] {
     let text = include_str!("../../../crates/tpm-session/tests/sessions.txt");
     let line = |at: usize| {
         let digits = text.lines().nth(at).unwrap().as_bytes();
         let byte = |pair: &[u8]| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16);
         digits.chunks(2).map(|pair| byte(pair).unwrap()).collect()
     };
-    [line(1), line(3), line(13)]
+    [line(1), line(3)]
 }
 fn sent(exchange: &Exchange) -> Vec<u8> {
     let mut out = [0; MAX_COMMAND];
@@ -50,18 +59,17 @@ fn first(op: Op) -> Exchange {
 fn second(op: Op) -> Exchange {
     let mut exchange = first(op);
     exchange.answer(&[0x33; 3 * DIGEST]).unwrap();
-    let start = &recorded()[1 + usize::from(op == Op::Unseal)];
-    exchange.accept(Answer::Raw(start)).unwrap();
+    exchange.accept(Answer::Raw(&recorded()[1])).unwrap();
     assert_eq!(code(&sent(&exchange)), 0x165);
     exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
-    if op == Op::DefineEpoch {
-        // `GetCapability`: the index of an interrupted enrolment is there.
-        let mut present = vec![0x80, 1, 0, 0, 0, 23, 0, 0, 0, 0, 0];
-        present.extend([0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0xb3, 0x20]);
-        exchange.accept(Answer::Raw(&present)).unwrap();
-    }
     assert!(exchange.waiting());
     exchange
+}
+/// Every operation at its first question, and those that ask again at their second.
+fn waiting() -> impl Iterator<Item = (Op, fn(Op) -> Exchange)> {
+    let at_first = OPS.map(|op| (op, first as fn(Op) -> Exchange));
+    let at_second = ASK_AGAIN.map(|op| (op, second as fn(Op) -> Exchange));
+    at_first.into_iter().chain(at_second)
 }
 fn code(command: &[u8]) -> u32 {
     u32::from_be_bytes(command[6..10].try_into().unwrap())
@@ -80,19 +88,18 @@ fn flushes(exchange: &mut Exchange) -> usize {
 
 #[test]
 fn no_authorized_command_goes_out_without_an_answer() {
-    for op in OPS {
-        for exchange in [first(op), second(op)] {
-            let mut out = [0; MAX_COMMAND];
-            let command = exchange.command(&mut out).unwrap();
-            assert_eq!(command.err(), Some(Error::Input), "{op:?}");
-            assert_eq!(exchange.outcome(), Err(None));
-        }
+    for (op, at) in waiting() {
+        let exchange = at(op);
+        let mut out = [0; MAX_COMMAND];
+        let command = exchange.command(&mut out).unwrap();
+        assert_eq!(command.err(), Some(Error::Input), "{op:?}");
+        assert_eq!(exchange.outcome(), Err(None));
     }
 }
 
 #[test]
 fn a_question_shows_what_the_tpm_said_and_the_answer_fills_the_command() {
-    let [key, start, _] = recorded();
+    let [key, start] = recorded();
     let mut exchange = first(Op::Pcrs);
     let (heard, question) = asked(&exchange);
     assert!(heard == key && code(&question) == 0x176);
@@ -117,17 +124,17 @@ fn a_question_shows_what_the_tpm_said_and_the_answer_fills_the_command() {
 
 #[test]
 fn a_wrong_length_or_an_answer_without_a_question_ends_the_exchange() {
-    for op in OPS {
-        // One handle is loaded at each question: the key, and then the session.
-        for at in [first, second] {
-            let right = at(op).answer_len();
-            for size in [0, right - 1, right + 1, 4 * right] {
-                let mut exchange = at(op);
-                assert_eq!(exchange.answer(&vec![1; size]), Err(Error::Input));
-                assert_eq!(flushes(&mut exchange), 1, "{op:?} {size}");
-                assert_eq!(exchange.outcome(), Err(None));
-            }
+    // One handle is loaded at each question: the key, and then the session.
+    for (op, at) in waiting() {
+        let right = at(op).answer_len();
+        for size in [0, right - 1, right + 1, 4 * right] {
+            let mut exchange = at(op);
+            assert_eq!(exchange.answer(&vec![1; size]), Err(Error::Input));
+            assert_eq!(flushes(&mut exchange), 1, "{op:?} {size}");
+            assert_eq!(exchange.outcome(), Err(None));
         }
+    }
+    for op in OPS {
         let mut exchange = Exchange::keyed(op);
         assert_eq!(exchange.answer_len(), 0);
         assert_eq!(exchange.answer(&[]), Err(Error::Input));
@@ -143,25 +150,23 @@ fn a_wrong_length_or_an_answer_without_a_question_ends_the_exchange() {
 
 #[test]
 fn a_stop_or_a_lock_at_a_question_leaves_only_the_flushes() {
-    for op in OPS {
-        for at in [first, second] {
-            let mut exchange = at(op);
-            exchange.abort();
-            assert_eq!(flushes(&mut exchange), 1, "{op:?}");
-            let mut exchange = at(op);
-            exchange.discard();
-            exchange.abort();
-            assert_eq!(flushes(&mut exchange), 1, "{op:?}");
-            assert_eq!(exchange.outcome(), Err(None));
-        }
+    for (op, at) in waiting() {
+        let mut exchange = at(op);
+        exchange.abort();
+        assert_eq!(flushes(&mut exchange), 1, "{op:?}");
+        let mut exchange = at(op);
+        exchange.discard();
+        exchange.abort();
+        assert_eq!(flushes(&mut exchange), 1, "{op:?}");
+        assert_eq!(exchange.outcome(), Err(None));
     }
 }
 
 /// `TPM_RC_RETRY` says that the TPM did not start the command, so its nonce was not used.
 #[test]
 fn a_retry_sends_the_same_bytes_without_another_question() {
-    for at in [first, second] {
-        let mut exchange = at(Op::Unseal);
+    for (op, at) in waiting() {
+        let mut exchange = at(op);
         let answer = vec![0x44; exchange.answer_len()];
         exchange.answer(&answer).unwrap();
         let command = sent(&exchange);
@@ -173,7 +178,7 @@ fn a_retry_sends_the_same_bytes_without_another_question() {
 
 #[test]
 fn an_answer_that_is_no_answer_of_the_tpm_ends_the_exchange() {
-    for (at, recorded) in recorded()[..2].iter().enumerate() {
+    for (at, recorded) in recorded().iter().enumerate() {
         for size in 0..recorded.len() {
             let mut exchange = Exchange::keyed(Op::Pcrs);
             if at == 1 {
