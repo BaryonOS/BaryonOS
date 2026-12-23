@@ -293,6 +293,8 @@ impl Service {
         self.draft = None;
         if self.enrolling.is_some() {
             self.stop_enrolment();
+        }
+        if self.state == State::Locking {
             self.pending = None;
         }
         if matches!(self.state, State::Verifying | State::Authenticated) {
@@ -467,7 +469,7 @@ impl Service {
 
     /// The outcome of [`Step::Draw`]: the recovery key, which waits here for the typed
     /// copy, or `None` when none could be made. The reply holds its text: the caller
-    /// wipes the message, and does not send it later than [`Service::offers`] allows.
+    /// wipes the message, and asks [`Service::recheck`] before a later attempt to send it.
     pub fn offered(&mut self, now: u64, key: Option<RecoveryKey>) -> Option<[u8; SIZE]> {
         let (op, id) = self.pending.take_if(|(op, _)| *op == ENROL)?;
         let Some((draft, key)) = self.draft.as_mut().zip(key) else {
@@ -487,6 +489,29 @@ impl Service {
     /// Nothing may be stored after that; a write that was sent still completes.
     pub fn stopped(&self) -> bool {
         self.enrolling.is_some() && self.state != State::Locked
+    }
+
+    /// Whether nobody waits for the check or the enrolment that runs.
+    pub fn withdrawn(&self) -> bool {
+        self.stopped() || (self.checking.is_some() && self.state != State::Verifying)
+    }
+
+    /// Whether a reply that waited for a full queue still holds. A lock, a deadline or
+    /// another screen can have ended what it grants. If not, it becomes `LOCKED`.
+    pub fn recheck(&self, now: u64, reply: &mut [u8; SIZE]) {
+        let Some((op, id, GRANTED, ..)) = decode_reply(reply) else {
+            return;
+        };
+        let holds = match op {
+            ENROL => self.offers(),
+            VERIFY => self.state == State::Authenticated,
+            ACTIVATE => self.state == State::Unlocked,
+            _ => true,
+        };
+        if !holds {
+            reply.zeroize();
+            *reply = self.reply(op, id, LOCKED, now, &[]);
+        }
     }
 
     fn stop_enrolment(&mut self) {

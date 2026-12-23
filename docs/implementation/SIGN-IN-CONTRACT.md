@@ -239,7 +239,9 @@ read would look free, and an enrolment would replace it.
    as needed. After a match the service reads the disk again, makes the records,
    unlocks once with the password and once with the recovery key, erases the password,
    stores the records, reads them back and answers with the account. When the answer of
-   the disk is lost, it reads and never writes again.
+   the disk is lost, it reads and never writes again. Until that answer comes an empty
+   disk proves nothing, so the list stays `UNAVAILABLE` and first use stays closed: a
+   second enrolment would replace the counter that the first record needs.
 4. Until the records are stored the account does not exist. Leaving the page, a
    lock, a restart of the screen or of the service, or 10 minutes without a
    match erases the name, the password and the recovery key.
@@ -354,7 +356,17 @@ this chain, the service opens a session after `ACTIVATE` without a key: it tells
 account and the kept epoch, and no reply says that keys live. Such a sign-in decides who
 gets the desktop. **It encrypts no file**, and no text in the product may say so.
 The service sees that a lock is complete by the epoch of the kernel, so init must
-raise that at every lock, also without a Key Service.
+raise that at every lock, also without a Key Service. After 30 seconds without a new
+epoch `LOCK` gets `UNAVAILABLE`, and only a restart of the service helps. `ACTIVATE` gets
+`GRANTED` only after init said that it bound the session. A refusal, 30 seconds without an
+answer or another screen end the attempt through a lock, because init can still bind it.
+
+**What a changed disk can do.** The records are not signed. Whoever can write the disk of
+a computer that is switched off can replace all of them, and then sign in with a password
+or a key of their own. A foreign recovery record beside the untouched records of the
+password is refused, because the recovery key must also open the epoch secret of that set.
+Until files are encrypted with keys that depend on the sign-in, a sign-in protects a
+running computer and not its disk.
 
 **Sign-in with the recovery key.** The service opens the recovery record with the key,
 without the TPM. One attempt at a time, the count of failures and the growing delay are

@@ -338,6 +338,19 @@ pub fn enrol(
     Ok((set, u))
 }
 
+/// `U` with the recovery key, without the TPM. The epoch secret must open with it too:
+/// a recovery record that someone else made for a `U` of their own is refused as long
+/// as the password still opens this set.
+pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
+    let [Some(state), Some(seal), Some(_), Some(record)] = *slots else {
+        return Err(O2Error::NoSet.into());
+    };
+    let (state, seal) = (State::decode(state)?, Seal::decode(seal)?);
+    let u = recovery::open(record, state.account, key)?;
+    epoch::open(&seal.sealed_e, &state.enrol_salt, &u, state.account)?;
+    Ok(u)
+}
+
 /// Unlock with the set that `sets::select` chose. A wrong secret costs one of
 /// the TPM's attempts; a state without an approval costs none. The number of
 /// attempts is whatever the TPM has: nothing here sets or checks it.

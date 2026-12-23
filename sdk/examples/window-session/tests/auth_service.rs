@@ -48,8 +48,24 @@ enum Write {
     Lost(bool),
     /// No answer ever comes, and reading fails too. The record is stored.
     Silent,
-    /// No answer ever comes. Reading finds nothing, because the record comes later.
+    /// No answer yet. Reading finds nothing, because the record comes later.
     Later,
+    /// The answer is a failure, but the record is stored.
+    Untrue,
+    /// Other bytes than those that were sent are stored.
+    Altered,
+}
+
+/// How init takes a request that it read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum InitMood {
+    Normal,
+    /// It binds no session, and says so.
+    Refuses,
+    /// It does nothing and says nothing.
+    Deaf,
+    /// As before, but a lock works.
+    OpensNothing,
 }
 
 /// The revision and the bytes of both places.
@@ -64,7 +80,10 @@ struct World {
     /// Turns in which the queue to the screen, or to init, is full.
     screen_full: u64,
     init_full: u64,
+    /// The sessions that init bound, and its answer.
     opened: Vec<(u64, u64)>,
+    bound: Option<(u64, bool)>,
+    init: InitMood,
     lock_asked: bool,
     disk: Stored,
     damaged: [bool; 2],
@@ -76,6 +95,8 @@ struct World {
     write: Write,
     answer: Option<Result<(), StoreError>>,
     writes: usize,
+    /// The save that the disk still has to carry out.
+    outstanding: Option<(usize, u64, Vec<u8>)>,
     entropy: Option<u64>,
     branch: Option<Branch>,
     /// Operations of the TPM since the start, and what happens at one of them.
@@ -101,6 +122,16 @@ impl World {
     fn send(&mut self, message: Option<[u8; SIZE]>) {
         self.to_service.push_back((self.screen, message.unwrap()));
     }
+    /// The late save is carried out now.
+    fn land(&mut self) {
+        let (place, revision, record) = self.outstanding.take().expect("a late save");
+        let current = self.disk[place].as_ref().map_or(0, |(at, _)| *at) == revision;
+        if current {
+            self.disk[place] = Some((revision + 1, record));
+            self.writes += 1;
+        }
+        self.answer = Some(current.then_some(()).ok_or(StoreError::Failed));
+    }
 }
 
 struct Front(Shared);
@@ -108,8 +139,12 @@ impl Screen for Front {
     fn receive(&mut self) -> Option<(u32, [u8; SIZE])> {
         self.0.borrow_mut().to_service.pop_front()
     }
-    fn reply(&mut self, message: &[u8; SIZE]) -> bool {
+    fn reply(&mut self, screen: u32, message: &[u8; SIZE]) -> bool {
         let mut world = self.0.borrow_mut();
+        if screen != world.screen {
+            // That process is gone, and its messages with it.
+            return true;
+        }
         if world.now < world.screen_full {
             return false;
         }
@@ -151,14 +186,22 @@ impl Records for Disk {
         let stored = world.disk[place].as_ref().map_or(0, |(at, _)| *at);
         let write = world.write;
         let current = revision == stored;
-        if current && matches!(write, Write::Normal | Write::Lost(true) | Write::Silent) {
-            world.disk[place] = Some((revision + 1, record.to_vec()));
+        let fails = matches!(write, Write::Refused | Write::Lost(false) | Write::Later);
+        if current && !fails {
+            let mut record = record.to_vec();
+            *record.last_mut().unwrap() ^= u8::from(write == Write::Altered);
+            world.disk[place] = Some((revision + 1, record));
             world.writes += 1;
+        }
+        if write == Write::Later {
+            world.outstanding = Some((place, revision, record.to_vec()));
         }
         world.step();
         world.answer = match write {
-            Write::Normal if current => Some(Ok(())),
-            Write::Normal | Write::Refused => Some(Err(StoreError::Failed)),
+            Write::Normal | Write::Altered if current => Some(Ok(())),
+            Write::Normal | Write::Altered | Write::Refused | Write::Untrue => {
+                Some(Err(StoreError::Failed))
+            }
             Write::Lost(_) => Some(Err(StoreError::Unknown)),
             Write::Silent | Write::Later => None,
         };
@@ -177,15 +220,24 @@ impl Session for Init {
         if world.now < world.init_full {
             return false;
         }
-        world.opened.push((account, epoch));
+        let binds = world.init == InitMood::Normal && epoch == world.epoch;
+        if binds {
+            world.opened.push((account, epoch));
+        }
+        if binds || world.init == InitMood::Refuses {
+            world.bound = Some((epoch, binds));
+        }
         true
+    }
+    fn opened(&mut self) -> Option<(u64, bool)> {
+        self.0.borrow_mut().bound.take()
     }
     fn lock(&mut self) -> bool {
         let mut world = self.0.borrow_mut();
         if world.now < world.init_full {
             return false;
         }
-        world.lock_asked = true;
+        world.lock_asked = world.init != InitMood::Deaf;
         true
     }
 }
@@ -377,6 +429,8 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         screen_full: 0,
         init_full: 0,
         opened: Vec::new(),
+        bound: None,
+        init: InitMood::Normal,
         lock_asked: false,
         disk: [None, None],
         damaged: [false; 2],
@@ -386,6 +440,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         write: Write::Normal,
         answer: None,
         writes: 0,
+        outstanding: None,
         entropy: Some(0),
         branch: Some(Branch::Closed),
         operations: 0,
@@ -410,6 +465,7 @@ impl<T: Chip> Computer<T> {
             world.to_screen.clear();
             (world.answer, world.event, world.cut) = (None, None, None);
             (world.epoch, world.lock_asked) = (1, false);
+            (world.bound, world.outstanding) = (None, None);
         }
         self.service = start(&self.world);
     }
@@ -917,6 +973,8 @@ fn an_account_exists_only_when_its_record_was_read_back() {
         (Write::Refused, false),
         (Write::Lost(false), false),
         (Write::Lost(true), true),
+        // Only reading tells what happened.
+        (Write::Untrue, true),
     ] {
         let mut computer = new(Model::default());
         computer.list().unwrap();
@@ -940,13 +998,221 @@ fn an_account_exists_only_when_its_record_was_read_back() {
     while computer.list().is_err() {}
     assert!(computer.is_whole());
     assert_eq!(computer.world.borrow().writes, 1);
-    // Nothing is there yet, but the write can still come: no second first use.
+    // Other bytes than those of the account.
     let mut computer = new(Model::default());
     computer.list().unwrap();
     let key = computer.enrol().extra;
-    computer.world.borrow_mut().write = Write::Later;
+    computer.world.borrow_mut().write = Write::Altered;
     assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
     assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+}
+
+/// A second first use would replace the counter that the first record needs.
+#[test]
+fn a_save_without_an_answer_allows_no_second_first_use() {
+    for lands in [true, false] {
+        let mut computer = new(Model::default());
+        computer.list().unwrap();
+        let key = computer.enrol().extra;
+        computer.world.borrow_mut().write = Write::Later;
+        assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+        // However often the empty disk is read.
+        for _ in 0..4 {
+            assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+            assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+        }
+        {
+            let mut world = computer.world.borrow_mut();
+            world.write = Write::Normal;
+            if lands {
+                world.land();
+            } else {
+                world.answer = Some(Err(StoreError::Failed));
+            }
+        }
+        while computer.list().is_err() {}
+        assert_eq!(computer.is_whole(), lands);
+    }
+}
+
+#[test]
+fn a_lock_during_a_silent_disk_is_answered_at_once() {
+    for event in [lock(), cancel()] {
+        // During a check, and during first use.
+        for first_use in [false, true] {
+            let mut computer = new(Model::default());
+            let id = computer.next_id();
+            let message = if first_use {
+                computer.list().unwrap();
+                let key = computer.enrol().extra;
+                wire::confirm(id, &key)
+            } else {
+                let (account, _) = computer.first_use();
+                wire::verify(id, account, Method::Password, PASSWORD)
+            };
+            {
+                let mut world = computer.world.borrow_mut();
+                world.silent = true;
+                world.send(message);
+                world.send(event);
+            }
+            let before = computer.world.borrow().now;
+            computer.turns(5);
+            assert!(computer.world.borrow().now < before + 20, "it waited");
+            let answers = computer.answers();
+            assert_eq!((answers[0].id, answers[0].status), (LOCK_ID, wire::GRANTED));
+            assert_eq!(answers.len(), 1);
+            computer.world.borrow_mut().silent = false;
+            assert_eq!(computer.is_whole(), !first_use);
+        }
+    }
+}
+
+#[test]
+fn only_a_session_that_init_bound_is_open() {
+    for mood in [InitMood::Refuses, InitMood::OpensNothing] {
+        let mut computer = new(Model::default());
+        let (account, _) = computer.first_use();
+        let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+        computer.world.borrow_mut().init = mood;
+        // The attempt ends through a lock, because init can still bind it.
+        assert_eq!(computer.activate(&ticket).status, wire::LOCKED, "{mood:?}");
+        assert_eq!(computer.world.borrow().epoch, 2);
+        computer.world.borrow_mut().init = InitMood::Normal;
+        computer.sign_in(account, Method::Password, PASSWORD);
+    }
+
+    // The answer to an earlier sign-in confirms nothing.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.sign_in(account, Method::Password, PASSWORD);
+    computer.lock();
+    let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+    let id = computer.next_id();
+    {
+        let mut world = computer.world.borrow_mut();
+        world.init = InitMood::OpensNothing;
+        world.send(wire::request(wire::ACTIVATE, id, &ticket));
+    }
+    computer.turns(3);
+    computer.world.borrow_mut().bound = Some((1, true));
+    computer.turns(10);
+    assert!(computer.answers().is_empty());
+}
+
+#[test]
+fn a_lock_that_init_loses_is_never_reported_as_done() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.sign_in(account, Method::Password, PASSWORD);
+    computer.world.borrow_mut().init = InitMood::Deaf;
+    let answer = computer.ask(lock());
+    let unavailable = State::Unavailable as u8;
+    assert_eq!(
+        (answer.status, answer.seen.state),
+        (wire::UNAVAILABLE, unavailable)
+    );
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::UNAVAILABLE);
+}
+
+#[test]
+fn a_reply_that_waited_grants_only_what_still_holds() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+    let id = computer.next_id();
+    {
+        let mut world = computer.world.borrow_mut();
+        world.screen_full = world.now + 100;
+        world.send(wire::request(wire::ACTIVATE, id, &ticket));
+    }
+    computer.turns(20);
+    computer.world.borrow_mut().lock_asked = true;
+    computer.turns(100);
+    let answers = computer.answers();
+    assert_eq!((answers.len(), answers[0].status), (1, wire::LOCKED));
+
+    // A ticket that expired in the queue, without a message in the meantime.
+    {
+        let mut world = computer.world.borrow_mut();
+        world.screen_full = world.now + 200 * HZ;
+        world.send(wire::verify(id, account, Method::Password, PASSWORD));
+    }
+    computer.turns(20);
+    computer.world.borrow_mut().now += 200 * HZ;
+    computer.turns(2);
+    let answers = computer.answers();
+    assert_eq!((answers.len(), answers[0].status), (1, wire::LOCKED));
+    assert!(answers[0].extra.is_empty());
+}
+
+#[test]
+fn a_new_screen_never_takes_over_an_unlock() {
+    // Init took the request, or not yet.
+    for init_full in [0, 50] {
+        let mut computer = new(Model::default());
+        let (account, _) = computer.first_use();
+        let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+        let id = computer.next_id();
+        {
+            let mut world = computer.world.borrow_mut();
+            world.init_full = world.now + init_full;
+            world.send(wire::request(wire::ACTIVATE, id, &ticket));
+        }
+        computer.turns(1);
+        assert!(computer.answers().is_empty());
+        computer.world.borrow_mut().screen += 1;
+        computer.turns(100);
+        assert!(computer.answers().is_empty());
+        // Whatever init bound, a lock ended it.
+        assert_eq!(computer.world.borrow().epoch, 2);
+        computer.sign_in(account, Method::Password, PASSWORD);
+    }
+}
+
+#[test]
+fn a_waiting_reply_dies_with_its_screen() {
+    let mut computer = new(Model::default());
+    computer.first_use();
+    let id = computer.next_id();
+    {
+        let mut world = computer.world.borrow_mut();
+        world.screen_full = world.now + 50;
+        world.send(wire::request(wire::LIST, id, &[0; 8]));
+    }
+    computer.turns(10);
+    computer.world.borrow_mut().screen += 1;
+    computer.turns(100);
+    assert!(computer.answers().is_empty());
+}
+
+/// Whoever writes the disk can make a recovery record for a key and a `U` of their own.
+#[test]
+fn a_foreign_recovery_record_beside_the_password_opens_nothing() {
+    use keyring_core::o2::{records, recovery, rk::RecoveryKey, side};
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let record = computer.world.borrow().disk[0].clone().unwrap().1;
+    let mut slots = side::unpack(&record).unwrap();
+    let mut drbg = keyring_core::Drbg::from_entropy(&[9; 32]);
+    let key = RecoveryKey::from_bytes([1; 16]);
+    let foreign = recovery::seal(account, 5, &key, &[0x55; 32], &mut drbg);
+    let mut state = records::State::decode(slots[0].unwrap()).unwrap();
+    state.set_digests = records::set_digests(slots[1].unwrap(), slots[2].unwrap(), &foreign);
+    let mut bytes = [0; records::RECORD_MAX];
+    let length = state.encode(&mut bytes);
+    (slots[0], slots[3]) = (Some(&bytes[..length]), Some(&foreign[..]));
+    let mut forged = [0; side::SIDE_MAX];
+    let length = side::pack(&slots, &mut forged).unwrap();
+    computer.world.borrow_mut().disk[0] = Some((1, forged[..length].to_vec()));
+    computer.restart();
+    assert_eq!(computer.list().unwrap().len(), 1);
+    let mut text = key.encode().to_vec();
+    text.retain(|symbol| *symbol != b'-');
+    let answer = computer.verify(account, Method::Recovery, &text);
+    assert_eq!(answer.status, wire::DENIED);
+    computer.sign_in(account, Method::Password, PASSWORD);
 }
 
 #[test]
