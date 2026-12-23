@@ -701,7 +701,7 @@ fn run() -> ! {
                     clear_chord = ClearChord::default();
                     for queue in queues.iter_mut() {
                         queue
-                            .cancel(CancelReason::Resync)
+                            .leave(CancelReason::Resync)
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
@@ -976,7 +976,7 @@ fn run() -> ! {
                     clear_chord = ClearChord::default();
                     for queue in queues.iter_mut() {
                         queue
-                            .cancel(CancelReason::Resync)
+                            .leave(CancelReason::Resync)
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
@@ -986,7 +986,7 @@ fn run() -> ! {
                             app_pointer_hover = None;
                         }
                         queues[index]
-                            .cancel(CancelReason::FocusLost)
+                            .leave(CancelReason::FocusLost)
                             .unwrap_or_else(|_| fail(23));
                     }
                 }
@@ -998,7 +998,7 @@ fn run() -> ! {
                         app_pointer_hover = None;
                     }
                     queues[previous]
-                        .cancel(CancelReason::FocusLost)
+                        .leave(CancelReason::FocusLost)
                         .unwrap_or_else(|_| fail(23));
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
@@ -1026,7 +1026,7 @@ fn run() -> ! {
                         app_pointer_hover = None;
                     }
                     queues[previous]
-                        .cancel(CancelReason::FocusLost)
+                        .leave(CancelReason::FocusLost)
                         .unwrap_or_else(|_| fail(23));
                     mark_focus(scene, &mut damage);
                 }

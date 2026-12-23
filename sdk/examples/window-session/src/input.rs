@@ -93,6 +93,7 @@ impl Queue {
         if self.offered != Some(item.sequence)
             || header.sequence != item.sequence
             || header.generation != item.generation
+            || item.generation != self.generation
         {
             return false;
         }
@@ -155,6 +156,35 @@ impl Queue {
     }
     pub fn cancel(&mut self, reason: CancelReason) -> Result<(), Error> {
         self.reset(reason, None)
+    }
+    /// The person goes to another window: what was typed before that still belongs to this
+    /// app, so the end of the input comes behind it. The new generation takes
+    /// the clipboard right from the keys that still wait.
+    pub fn leave(&mut self, reason: CancelReason) -> Result<(), Error> {
+        if self.retired {
+            return Ok(());
+        }
+        let generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(Error::CounterExhausted)?;
+        // One end is enough: the switcher opens and then another window comes in front.
+        let last = (self.head + self.length + CAPACITY - 1) % CAPACITY;
+        match self.items[last].as_mut().filter(|_| self.length != 0) {
+            Some(item)
+                if matches!(item.event, Event::Cancel(_))
+                    && self.offered != Some(item.sequence) =>
+            {
+                // The app still has to say that it lost input.
+                if item.event != Event::Cancel(CancelReason::QueueFull) {
+                    item.event = Event::Cancel(reason);
+                }
+            }
+            _ => self.push(Event::Cancel(reason))?,
+        }
+        // A full queue was dropped by the push and has its new generation already.
+        self.generation = self.generation.max(generation);
+        Ok(())
     }
     /// Cancellation discards input, not presentation state. Unacknowledged
     /// system appearances, then `arriving`, collapse to the last two distinct
@@ -437,6 +467,64 @@ mod tests {
             .handle(42, &req(Operation::Ack, 2, word(&reply, 48)))
             .unwrap();
         assert_eq!(word(&stale_ack, 24), Error::StaleAck as u64);
+    }
+
+    #[test]
+    fn typed_keys_reach_their_app_after_the_person_left_it() {
+        let key = |key| {
+            Event::Key(ui_core::KeyboardEvent {
+                key,
+                action: ui_core::KeyAction::Press,
+                modifiers: Default::default(),
+            })
+        };
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        let typed = [ui_core::PhysicalKey::N, ui_core::PhysicalKey::Space].map(key);
+        for event in typed {
+            q.push(event).unwrap();
+        }
+        let first = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
+        // The switcher opens and then another window comes in front.
+        let before = q.generation();
+        q.leave(CancelReason::Resync).unwrap();
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert!(q.generation() > before);
+        q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
+            .unwrap();
+        let mut last = None;
+        let mut events = 0;
+        for request in (3..).step_by(2) {
+            let offer = q.handle(42, &req(Operation::Peek, request, 0)).unwrap();
+            if !q.has_pending() {
+                break;
+            }
+            last = Some(q.items[q.head].unwrap().event);
+            if events == 0 {
+                assert_eq!(last, Some(typed[1]));
+            }
+            events += 1;
+            q.handle(42, &req(Operation::Ack, request + 1, word(&offer, 48)))
+                .unwrap();
+        }
+        assert_eq!(last, Some(Event::Cancel(CancelReason::FocusLost)));
+        assert_eq!(events, 2);
+
+        // An app that takes nothing: everything goes and it is told, as with any overflow.
+        for _ in 0..CAPACITY {
+            q.push(typed[0]).unwrap();
+        }
+        let before = q.generation();
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert_eq!((q.length, q.generation()), (1, before + 1));
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert_eq!((q.length, q.generation()), (1, before + 2));
+        assert_eq!(
+            q.items[q.head].unwrap().event,
+            Event::Cancel(CancelReason::QueueFull)
+        );
+        q.retire();
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert!(!q.has_pending());
     }
 
     #[test]
