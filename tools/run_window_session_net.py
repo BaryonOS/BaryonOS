@@ -134,7 +134,9 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "source-fault": ("5 1 2000 1", 0, 1), "source-exit": ("5 0 2000 1", 0, 1),
             "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1),
             # The policy of the new group fails at its first turn, so before that group is ready.
-            "source-and-policy": ("5 1 2000 1;6 9 2000 1", 0, 2)}
+            "source-and-policy": ("5 1 2000 1;6 9 2000 1", 0, 2),
+            # Every new group fails before it is ready. Past three init ends the session.
+            "display-limit": ("5 1 2000 9", 0, 3)}
 # The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
 REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
            "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3,
@@ -666,6 +668,11 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
                      feature: str = FEATURES[0], tpm_option: str = "none",
                      display_memory: int = 4) -> tuple[bool, str | None]:
     """Product-image verdict before the settle. The runner adds the liveness rule."""
+    if case == "display-limit":
+        replaced = [int(value) for value in re.findall(rb"^WINDOW:RESTART_GENERATION:(\d+)\r?$", serial, re.MULTILINE)]
+        ends = [found.decode() for found in FAILURE.findall(serial)]
+        passed = (replaced, ends) == ([2, 3, 4], ["WINDOW:FAIL:INIT_EXIT"])
+        return passed, None if passed else f"replacements {replaced} and end {ends}"
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
@@ -996,12 +1003,12 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
-    if case in RECOVERY and passed:
+    if case in RECOVERY and case != "display-limit" and passed:
         try:
             report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes(), serial)
         except (ValueError, KeyError, IndexError) as problem:
             passed, error = False, report_error(problem, build=BUILD)
-    if passed and not (boot["alive"] and boot["settle_completed"]):
+    if passed and case != "display-limit" and not (boot["alive"] and boot["settle_completed"]):
         passed = False
         error = ("The run ended before the lease settled" if boot["alive"]
                  else f"QEMU exited by itself ({boot['returncode']})")

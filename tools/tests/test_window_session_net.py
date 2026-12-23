@@ -339,6 +339,14 @@ class ProductCases(unittest.TestCase):
             self.assertFalse(check(case, early + RELEASED, trace)[0])
         self.assertFalse(check("product-link", serial + RELEASED, trace)[0])
 
+    def test_the_display_limit_needs_three_replacements_and_the_end_of_init(self):
+        replaced = [b"WINDOW:RESTART_GENERATION:%020d\n" % generation for generation in (2, 3, 4)]
+        end = b"WINDOW:FAIL:INIT_EXIT\n"
+        self.assertEqual(runner.evaluate_product("display-limit", b"".join(replaced) + end), (True, None))
+        for transcript in (b"".join(replaced), b"".join(replaced[:2]) + end, end,
+                           b"".join(replaced) + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"):
+            self.assertFalse(runner.evaluate_product("display-limit", transcript)[0], transcript)
+
     def test_product_link_needs_withdrawal_and_release(self):
         for transcript in (CYCLE.replace(WITHDRAWN, b""), CYCLE.replace(RELEASED, b""),
                            CYCLE + record(LEASES=3, WITHDRAWALS=2),
