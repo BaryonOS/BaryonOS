@@ -64,7 +64,7 @@ fn a_salt_goes_only_to_the_enrolled_key() {
     let mut bad = ek();
     bad[121] ^= 1;
     let result = salt::<()>(&SECRET, &bad, &ek_name(&bad));
-    assert_eq!(result, Err(Error::Entropy));
+    assert_eq!(result, Err(Error::Curve));
     for secret in [[0; 32], [0xff; 32]] {
         let result = salt::<()>(&secret, &ek(), &ek_name(&ek()));
         assert_eq!(result, Err(Error::Entropy));
