@@ -164,20 +164,17 @@ def make_loader(case: str, loader: Path, work: Path, env) -> dict:
         if signer is None:
             shutil.copy2(loader, out)
         else:
-            old = os.umask(0o077)
-            try:
-                if signer == "snakeoil":
-                    subprocess.run(["openssl", "pkey", "-in", str(SNAKEOIL_KEY), "-passin", "env:NOS_SB_PASS",
-                                    "-out", str(key)], env=dict(env, NOS_SB_PASS=SNAKEOIL_PASSPHRASE),
-                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True)
-                else:
-                    cert = work / "ephemeral-cert.pem"
-                    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                                    "-subj", "/CN=BaryonOS ephemeral non-enrolled TEST key/",
-                                    "-keyout", str(key), "-out", str(cert)],
-                                   env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True)
-            finally:
-                os.umask(old)
+            # The mode of each child process: cases run side by side and os.umask() would change them all.
+            if signer == "snakeoil":
+                subprocess.run(["openssl", "pkey", "-in", str(SNAKEOIL_KEY), "-passin", "env:NOS_SB_PASS",
+                                "-out", str(key)], env=dict(env, NOS_SB_PASS=SNAKEOIL_PASSPHRASE),
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True, umask=0o077)
+            else:
+                cert = work / "ephemeral-cert.pem"
+                subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                                "-subj", "/CN=BaryonOS ephemeral non-enrolled TEST key/",
+                                "-keyout", str(key), "-out", str(cert)],
+                               env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True, umask=0o077)
             sign(env, loader, out, key, cert)
         if tampered:
             out.write_bytes(tamper(out.read_bytes()))
