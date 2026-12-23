@@ -149,6 +149,7 @@ fn open_volume(config: &Bootstrap, code: u64) -> VolumeSession<NativeTransport> 
     )
     .unwrap_or_else(|_| fail(code))
 }
+#[inline(never)]
 fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.

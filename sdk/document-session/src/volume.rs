@@ -214,6 +214,7 @@ impl<T: Transport> VolumeSession<T> {
     }
 
     /// The exchange itself. An unknown result closes the session.
+    #[inline(never)]
     fn attempt(
         &mut self,
         h: &wire::Header,
@@ -658,6 +659,7 @@ impl Deleted {
 
 /// A read or CAS against another object than the loaded one: `Stale` means
 /// that object changed, so report Conflict without marking the editor.
+#[inline(never)]
 fn stale_is_conflict(error: Error) -> Error {
     if error == Error::Service(Status::Stale) {
         Error::Conflict

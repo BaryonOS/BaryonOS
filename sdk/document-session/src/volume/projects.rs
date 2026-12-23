@@ -98,11 +98,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let mut same = false;
         if let Some(e) = entry.filter(|e| e.revision != loaded.revision) {
             if e.state != state::TRASH && shown(&e) == (loaded.name, loaded.name_length) {
-                self.open_revision(loaded.object, e.revision)?;
-                let staging = &mut *self.buffers.staging;
-                let client = self.projects.as_mut().ok_or(Error::ProjectsUnavailable)?;
-                let length = client.read(part::MARKDOWN, staging).map_err(refused)?;
-                same = staging[..length] == self.buffers.draft[..loaded.length];
+                let length = self.stage_revision(loaded.object, e.revision)?;
+                same = self.buffers.staging[..length] == self.buffers.draft[..loaded.length];
             }
             if same {
                 self.stored(e.revision, loaded.length);
@@ -122,6 +119,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             (l.revision, l.original_length, l.created) = (revision, total, false);
         }
     }
+    #[inline(never)]
     pub(super) fn routes(&self, object: u64) -> bool {
         self.projects.is_some() && (FIRST..FIRST + PER_DOMAIN as u64).contains(&object)
     }
@@ -379,11 +377,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             .map_err(refused)?
             .filter(|e| e.state != state::TRASH && expected.is_none_or(|r| r == e.revision))
             .ok_or(Error::Conflict)?;
-        let read = self.open_revision(object, entry.revision).and_then(|()| {
-            let staging = &mut *self.buffers.staging;
-            let client = self.projects.as_mut().ok_or(Error::ProjectsUnavailable)?;
-            client.read(part::MARKDOWN, staging).map_err(refused)
-        });
+        let read = self.stage_revision(object, entry.revision);
         let length = read.inspect_err(|_| self.leave_project())?;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
@@ -405,6 +399,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.conflict = false;
         Ok(())
     }
+    /// Reads the text of exactly this version into `staging`.
+    #[inline(never)] // One copy: the code budget of Files is nearly full.
+    fn stage_revision(&mut self, object: u64, revision: u64) -> Result<usize, Error> {
+        self.open_revision(object, revision)?;
+        let staging = &mut *self.buffers.staging;
+        let client = self.projects.as_mut().ok_or(Error::ProjectsUnavailable)?;
+        client.read(part::MARKDOWN, staging).map_err(refused)
+    }
     fn open_revision(&mut self, object: u64, revision: u64) -> Result<(), Error> {
         if self.client()?.open(object).map_err(refused)? != revision {
             self.client()?.close();
@@ -415,6 +417,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
 
     /// Start a new project in the first free place. A project in the trash
     /// keeps its place. Nothing is stored until the first save.
+    #[inline(never)]
     pub fn create_project(&mut self, title: &[u8]) -> Result<(), Error> {
         self.available()?;
         self.idle()?;
