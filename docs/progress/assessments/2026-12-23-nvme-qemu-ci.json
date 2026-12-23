@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "77de8d88dd11a5d4f01d24526860075ada6c1b31",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/nvme-qemu-ci-179805745327717",
+  "task": "Run the NVMe driver tests on emulated disks in CI",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A job that is required when affected runs the three existing QEMU tests of drivers/nvme when the driver, its dependency or its tooling changes. The driver is not connected to the kernel, so no criterion changes."
+}

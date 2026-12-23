@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Dimensioni · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "FINESTRE APERTE",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "La tua chiave di recupero",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Apre i tuoi file se dimentichi la password. Scrivi la chiave su carta.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Nessuno potrà mostrarti di nuovo questa chiave.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Creazione della tua chiave di recupero",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Inserisci la tua chiave di recupero",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Copiala dal tuo foglio. Così saprai che potrai leggerla in seguito.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Il gruppo ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " non è ancora corretto. Confrontalo con il tuo foglio.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "La chiave non contiene la lettera U. Potrebbe essere una V.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "Impossibile leggere gli account su questo computer.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Leggi di nuovo",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Avanti",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Sposta · Invio: mantieni · Esc: annulla",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Dimensioni · Frecce 16 px · Maiusc+frecce 1 px · Invio: mantieni · Esc: annulla",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Dimensioni · Invio: mantieni · Esc: annulla",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {

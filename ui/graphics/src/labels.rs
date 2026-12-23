@@ -248,7 +248,7 @@ catalog! {
     focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
-    size_window: "Size · Alt+F8", "Grootte · Alt+F8";
+    size_window: "Size · Alt+F8", "Alt+F8 · Grootte";
     resume_work: "OPEN WINDOWS", "OPEN VENSTERS";
     find_window: "Search open windows", "Zoek in open vensters";
     no_matching_window: "No matching windows", "Geen passende vensters";
@@ -587,8 +587,8 @@ catalog! {
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
     recovery_key: "Your recovery key", "Je herstelsleutel";
-    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "It opens your files when you forget your password. Write it on paper.";
-    recovery_key_once: "Nobody can show this key to you again.", "Nobody can show this key to you again.";
+    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "Opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.";
+    recovery_key_once: "Nobody can show this key to you again.", "Niemand kan je deze sleutel nog eens laten zien.";
     recovery_making: "Making your recovery key", "Je herstelsleutel wordt gemaakt";
     recovery_copy: "Type your recovery key", "Typ je herstelsleutel over";
     recovery_copy_why: "Type it from your paper. Then you know that you can read it later.", "Typ hem over van je papier. Dan weet je dat je hem later kunt lezen.";
