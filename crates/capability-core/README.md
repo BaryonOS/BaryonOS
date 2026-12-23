@@ -41,7 +41,7 @@ rights returns `Invalid`. All error values are exactly -1 through -11 via
 ## Ownership, revocation and lifetime
 
 - 16 processes, 255 usable slots per process, 1,024 nodes, maximum depth eight.
-- 64 endpoint records, at most four allocated records per owner, 16 FIFO
+- 96 endpoint records, at most six allocated records per owner, 16 FIFO
   messages per endpoint and at most two transferred capabilities per message.
 - TRANSFER creates a new derived node without moving the source handle.
   RECV is never transferred; an owned local derivation may retain RECV.
@@ -121,7 +121,7 @@ kernel dependency managed by the lead agent, together with callers.
 
 ## M5 — typed read-only BlockDevice
 
-Four additional object records sit alongside the existing 64 endpoint records;
+Four additional object records sit alongside the existing 96 endpoint records;
 endpoint capacity is not reduced. `BlockScope {device,first_sector,
 sector_count}` is immutable per object and checked for zero/overflow before
 creation. Relative sectors are checked and translated through

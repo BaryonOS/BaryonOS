@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "0cf681bea730de6892d1fa512e92b09e7df8caf7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/conflict-warning",
+  "task": "Show the whole warning that a save conflict can erase text",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. On a screen 320 points wide the warning above a save conflict was cut off in every language. It now uses two or three small lines, and a host test measures it in every language that has the text, English and Dutch today, at both text sizes. Host tests only. No criterion or acceptance requirement changes."
+}

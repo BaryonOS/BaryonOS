@@ -4,8 +4,10 @@
 use crate::{Error, Handle, MESSAGE_SIZE};
 
 pub const SECTOR_SIZE: usize = 512;
-/// The broker returns at most this many bytes per READ completion.
+/// The broker returns at most this many bytes per READ completion envelope.
 pub const READ_MAX: usize = 128;
+/// Most bytes of a request for whole sectors (native-volume broker only).
+pub const RUN_MAX: usize = 8 * SECTOR_SIZE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlockDevice(Handle);
