@@ -49,6 +49,8 @@ DESKTOP = {b"WINDOW:INITMASK:%020d" % 255, b"WINDOW:SETTINGS:SERVED:%020d" % 1}
 class Person(net.RelinkFault):
     """One key at a time, once the installer runs, with a picture before each."""
 
+    choice = KEYS
+
     def __call__(self, serial, process):
         if b"INSTALLER:START" not in serial:
             return
@@ -62,7 +64,7 @@ class Person(net.RelinkFault):
         if time.monotonic() < self.next or "end" in taken:
             return
         pressed = sum("key" in action for action in self.actions)
-        keys = KEYS + RESTART if "done" in taken else KEYS
+        keys = self.choice + RESTART if "done" in taken else self.choice
         self.next = time.monotonic() + PAUSE_S
         if pressed == len(keys):
             # An installation that still runs has more keys to come.
@@ -76,6 +78,11 @@ class Person(net.RelinkFault):
         self.qmp.command("screendump", {"filename": f"{name}.ppm"})
         self.actions.append(dict(picture=name, **more))
 
+
+class Undecided(Person):
+    """The plan is on the screen, and nobody presses Install."""
+
+    choice = KEYS[:-1]
 
 class Picture(net.RelinkFault):
     """A picture of the desktop, a few seconds after it reported complete."""
@@ -149,8 +156,9 @@ class Bench:
         self.target = directory / "target.img"
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True) -> dict:
+              random: bool = True, person: type = Person) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name."""
+        own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                    "-serial", "file:serial.txt", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
                    "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
@@ -161,8 +169,12 @@ class Bench:
             command += ["-device",
                         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
         if with_medium:
-            # The guest may write to its medium, in a temporary layer. The kernel must keep it from that.
-            command += ["-drive", f"if=none,id=medium,format=raw,snapshot=on,file={medium.OUT / 'medium.img'}",
+            # Nothing keeps the guest from a write to its medium except the kernel. The start with a log
+            # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
+            if log:
+                shutil.copyfile(medium.OUT / own.name, own)
+            source = f"file={own}" if log else f"snapshot=on,file={medium.OUT / own.name}"
+            command += ["-drive", f"if=none,id=medium,format=raw,{source}",
                         "-device", "virtio-blk-pci,drive=medium,disable-legacy=on,addr=0x9,serial=MEDIUM,bootindex=0"]
         source = "format=raw,file=target.img"
         if log:
@@ -174,7 +186,7 @@ class Bench:
                     + ("" if with_medium else ",bootindex=0")]
         result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
                                   (FAILURE if random else NO_RANDOM).search,
-                                  hook=Person if with_medium else Picture)
+                                  hook=person if with_medium else Picture)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -182,6 +194,9 @@ class Bench:
         passed, error = check(None, result["serial"], result["evidence"])
         if not passed or not result["settle_completed"] or result["control_error"]:
             raise ValueError(f"{name}: {result['control_error'] or error}")
+        if log and medium.digest(own) != medium.digest(medium.OUT / own.name):
+            raise ValueError(f"{name}: the medium was written")
+        own.unlink(missing_ok=True)
         return dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
 
     def empty(self, size: int = SIZE) -> None:
@@ -241,7 +256,6 @@ def moments(requests: list) -> list[tuple[int, int]]:
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
     def bench(name: str) -> Bench:
         return Bench(directory / name, env, qemu, roms, timeout)
-    before = medium.digest(medium.OUT / "medium.img")
     # The same store as `prepare` puts on the medium.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
@@ -269,6 +283,11 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty(64 * 1024 * 1024)
         return unchanged("small", refused(one.target.stat().st_size), one)
 
+    def undecided() -> dict:
+        one = bench("undecided")
+        one.empty()
+        return unchanged("undecided", refused(), one, person=Undecided)
+
     def early() -> dict:
         one = bench("ended")
         one.empty()
@@ -294,12 +313,11 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
 
     with ThreadPoolExecutor(3) as pool:
         jobs = {"occupied": pool.submit(unchanged, "occupied", refused(), first), "small": pool.submit(small),
+                "undecided": pool.submit(undecided),
                 "content": pool.submit(content), "ended": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]
-    if medium.digest(medium.OUT / "medium.img") != before:
-        raise ValueError("the medium was written")
 
 
 def main() -> int:
