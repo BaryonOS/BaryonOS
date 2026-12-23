@@ -2781,7 +2781,8 @@ impl Scene {
                         return Ok(None);
                     }
                     // Only app-local coordinates may cross the compositor boundary.
-                    let hit = !self.retired[index]
+                    let hit = !self.shell.tells_a_letter()
+                        && !self.retired[index]
                         && !self.size_is_bound(index)
                         && self.windows[index].body.contains(x as i32, y as i32);
                     return Ok(hit.then_some(index));

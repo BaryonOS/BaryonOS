@@ -3050,15 +3050,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return self.wished(request);
         }
         if down {
-            self.on_letter = self
-                .keyboard(width, height, scale)
-                .filter(Keyboard::is_private)
-                .and_then(|board| {
-                    let (_, letter) = board.keys().find(|(key, r)| {
-                        matches!(key, Key::Text(_)) && r.contains(x as i32, y as i32)
-                    })?;
-                    Some((letter, board.bounds()))
-                });
+            // Without a board only `pointed` ends it.
+            if let Some(board) = self.keyboard(width, height, scale) {
+                self.on_letter = board
+                    .keys()
+                    .find(|(key, r)| {
+                        board.is_private()
+                            && matches!(key, Key::Text(_))
+                            && r.contains(x as i32, y as i32)
+                    })
+                    .map(|(_, letter)| (letter, board.bounds()));
+            }
             // The board lay over these. A tap that was meant for one of its keys
             // must not stop the computer when the board just went away.
             let at = |c: &Control| c.bounds.contains(x as i32, y as i32);
@@ -5802,6 +5804,12 @@ mod profile_input_tests {
             assert_eq!((input.dx, input.dy) == (0, 0), heard);
             assert_eq!(!scene.shell.tells_a_letter(), heard);
             assert_eq!(scene.pointer_recipient().is_some(), heard);
+            // The same route as the event loop: the shell first, then the windows.
+            for down in [buttons == left, false] {
+                let shell = scene.shell.mouse((x, y), down, down, w, h, 1);
+                let app = scene.mouse(x, y, down, down).unwrap();
+                assert_eq!(app.is_some() && !shell.consumed, heard && place != clock);
+            }
         }
     }
 
@@ -5835,6 +5843,7 @@ mod profile_input_tests {
             scene.windows[scene.focused].body = Rect::new(0, 0, w, h);
             assert_eq!(scene.pointer_recipient(), None);
             assert_eq!(scene.mouse(at.0, at.1, false, false).unwrap(), None);
+            scene.shell.pointed(w / 2, h / 2, true);
             scene.shell.mouse((w / 2, h / 2), true, true, w, h, 1);
             assert_eq!(scene.reported_pointer(0), [at.0.into(), at.1.into(), 0]);
             assert!(scene.pointer_recipient().is_some());
