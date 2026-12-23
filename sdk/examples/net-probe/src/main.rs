@@ -91,7 +91,7 @@ fn tick() {
 fn raw(number: u64, args: [u64; 6]) -> Result<u64, Error> {
     let mut primary = number;
     let mut secondary = args[2];
-    // SAFETY: Nieuw OS int80 ABI preserves GPRs except RAX/RDX. Numeric invalid
+    // SAFETY: Baryon OS int80 ABI preserves GPRs except RAX/RDX. Numeric invalid
     // pointers are not dereferenced here; kernel tests their complete ranges.
     // No nomem flag because a valid syscall may copy bytes through its arguments.
     unsafe {

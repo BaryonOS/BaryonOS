@@ -163,7 +163,10 @@ QUEUE_QUERY = """query($owner: String!, $name: String!) {
         nodes {
           position
           headCommit { oid }
-          pullRequest { number state baseRefName headRefOid }
+          pullRequest {
+            number state baseRefName headRefOid
+            reviewThreads(last: 100) { nodes { isResolved } }
+          }
         }
       }
     }
@@ -1218,7 +1221,9 @@ def predecessor_landed(token, repo, head_ref, head_sha, members, node):
         if (any(type(pos) is not int or pos < 1 for pos in positions)
                 or len(set(positions)) != len(positions)):
             raise ValueError("ambiguous queue positions during landing")
-        return [(m["pullRequest"], commit_oid(m)) for m in sorted(entries, key=lambda m: m["position"])]
+        # A review remark made between the two reads does not change which entry it is.
+        return [({key: value for key, value in m["pullRequest"].items() if key != "reviewThreads"}, commit_oid(m))
+                for m in sorted(entries, key=lambda m: m["position"])]
 
     return identities(current) == identities(members)[1:]
 
@@ -1387,6 +1392,13 @@ def merge_group_hold(token, repo):
         pull, entry_commit = node["pullRequest"], node["headCommit"]["oid"]
         number, pr_head = pull["number"], pull["headRefOid"]
         passed, message, labels = pull_request_hold(token, repo, number, pr_head)
+        # GitHub's own rule on conversations is applied when a pull request enters the queue, not later.
+        # Only this group's own pull request: one ahead was judged by its own merge-hold and lands anyway.
+        # shortcut: the newest 100 conversations; read more pages when a pull request ever has more.
+        waiting = sum(not thread["isResolved"] for thread in pull["reviewThreads"]["nodes"])
+        if passed and waiting and entry_commit == head_sha:
+            passed, message = False, (f"{waiting} review conversation(s) not resolved. Answer and resolve them, "
+                                      "then queue this pull request again.")
         # A released hold covers only the tree it ran on, so this PR's own queue
         # entry (the commit main becomes when it merges) must land that tree. An
         # unheld member may land another tree only when the enforced queue-commit

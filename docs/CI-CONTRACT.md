@@ -106,7 +106,8 @@ are rejected.
 - `"@nonnative"` (#494, phase 5 C2): `inert` followed by `core_only`, in that
   order, as one `paths_ignore` macro. `validate` accepts it only on the
   `pull_request` trigger of a workflow whose `push` trigger exists, applies to
-  `main` and uses `"@metadata"`: that push run is the post-merge backstop.
+  `main` and uses `"@metadata"`: that push run is the post-merge backstop. Its gate may leave
+  out only what the queue passed on that commit (ADR-CI-MAIN-REPEATS-20261223).
   When a workflow uses it, `validate` also rejects a `core_only` pattern that
   names or contains an `always_full` path (each pattern matched against the
   other as a literal path). A partial overlap such as `plugins/**` with
@@ -1077,8 +1078,9 @@ project metadata and `core_only` tooling metadata (`.agents/**`, `.claude/**`,
 merge-hold does not wait for them. Without a usable diff or classification,
 merge-hold instead keeps those gates Pending or fails them as possibly hidden
 inputs ("Expected set", K10). Their `push` trigger stays `"@metadata"`, so
-the merged commit runs them on `main`; a failure there reopens the rule, and a
-run cancelled by a newer push to `main` is no evidence either way. `validate`
+the merged commit runs them on `main`, unless the queue already passed the same jobs on that
+commit (ADR-CI-MAIN-REPEATS-20261223); the nightly full round runs them there in any case. A
+failure on `main` reopens the rule, and a cancelled run is no evidence either way. `validate`
 keeps that backstop: it rejects `"@nonnative"` on a workflow whose push trigger
 on `main` is missing or not `"@metadata"`, and a `core` or `rwa` job that runs
 on `pull_request` but not on `push`, by its own condition or a `needs`

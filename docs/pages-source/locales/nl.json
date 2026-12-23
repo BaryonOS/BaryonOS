@@ -1,0 +1,481 @@
+{
+  "format": 1,
+  "locale": "nl",
+  "messages": {
+    "nav.skip_link": {
+      "text": "Naar de inhoud",
+      "source": "ac576a66",
+      "status": "ai-verified"
+    },
+    "brand.label": {
+      "text": "Startpagina van Baryon OS",
+      "source": "4fb3c1d3",
+      "status": "ai-verified"
+    },
+    "nav.label": {
+      "text": "Hoofdnavigatie",
+      "source": "e1bfe7ec",
+      "status": "ai-verified"
+    },
+    "nav.overview": {
+      "text": "Overzicht",
+      "source": "d4b1ea57",
+      "status": "ai-verified"
+    },
+    "nav.docs": {
+      "text": "Documentatie",
+      "source": "7af023c4",
+      "status": "ai-verified"
+    },
+    "nav.status": {
+      "text": "Status",
+      "source": "920e413c",
+      "status": "ai-verified"
+    },
+    "nav.contribute": {
+      "text": "Bijdragen",
+      "source": "97b0c61b",
+      "status": "ai-verified"
+    },
+    "nav.search": {
+      "text": "Zoeken",
+      "source": "49c266ba",
+      "status": "ai-verified"
+    },
+    "search.label": {
+      "text": "Zoeken op de website van Baryon OS",
+      "source": "c2311fa9",
+      "status": "ai-verified"
+    },
+    "search.placeholder": {
+      "text": "Zoeken",
+      "source": "49c266ba",
+      "status": "ai-verified"
+    },
+    "footer.tagline": {
+      "text": "Onafhankelijk onderzoek naar besturingssystemen",
+      "source": "ea627e43",
+      "status": "ai-verified"
+    },
+    "footer.source": {
+      "text": "Broncode",
+      "source": "bf046c73",
+      "status": "ai-verified"
+    },
+    "footer.vulnerability": {
+      "text": "Een kwetsbaarheid melden",
+      "source": "3805db21",
+      "status": "ai-verified"
+    },
+    "footer.licensing": {
+      "text": "Licentievoorwaarden",
+      "source": "75b38c87",
+      "status": "ai-verified"
+    },
+    "language.heading": {
+      "text": "Taal",
+      "source": "a4fe6526",
+      "status": "ai-verified"
+    },
+    "translation.method": {
+      "text": "Vertalingen worden gemaakt en gecontroleerd door afzonderlijke AI-modellen. Tenzij anders vermeld heeft geen mens ze beoordeeld.",
+      "source": "292d9670",
+      "status": "ai-verified"
+    },
+    "breadcrumb.home": {
+      "text": "Startpagina",
+      "source": "3a786953",
+      "status": "ai-verified"
+    },
+    "page.title": {
+      "text": "{title} · Baryon OS",
+      "source": "07f06a53",
+      "status": "ai-verified"
+    },
+    "topic.page_title": {
+      "text": "{title} · Documentatie van Baryon OS",
+      "source": "3a50c94c",
+      "status": "ai-verified"
+    },
+    "home.title": {
+      "text": "Baryon OS — onafhankelijk onderzoek naar besturingssystemen",
+      "source": "0c83ac24",
+      "status": "ai-verified"
+    },
+    "home.description": {
+      "text": "Baryon OS is een onafhankelijk onderzoeksproject op het gebied van besturingssystemen. Verken de architectuur, de productrichting en het bewijs.",
+      "source": "167a7937",
+      "status": "ai-verified"
+    },
+    "docs.title": {
+      "text": "Documentatie van Baryon OS",
+      "source": "d1b4a301",
+      "status": "ai-verified"
+    },
+    "docs.description": {
+      "text": "Kies de vraag die voor jou belangrijk is: geschiktheid, ervaring, architectuur, bewijs of ontwikkeling.",
+      "source": "caf20fb4",
+      "status": "ai-verified"
+    },
+    "docs.all_topics": {
+      "text": "Alle onderwerpen in de documentatie",
+      "source": "09a9f34c",
+      "status": "ai-verified"
+    },
+    "docs.topics_label": {
+      "text": "Onderwerpen in de documentatie",
+      "source": "9e332428",
+      "status": "ai-verified"
+    },
+    "docs.topics_title": {
+      "text": "Onderwerpen",
+      "source": "975d3df0",
+      "status": "ai-verified"
+    },
+    "docs.explore": {
+      "text": "Verkennen",
+      "source": "3b73900b",
+      "status": "ai-verified"
+    },
+    "status.description": {
+      "text": "Een direct overzicht van geaccepteerde voortgang, openstaande productgrenzen en releasegereedheid.",
+      "source": "b565ef57",
+      "status": "ai-verified"
+    },
+    "contribute.description": {
+      "text": "Help met vragen, productfeedback en reproduceerbare meldingen. Wijzigingen in de repository van buiten het project worden nog niet aangenomen.",
+      "source": "46c2ee67",
+      "status": "ai-verified"
+    },
+    "not_found.title": {
+      "text": "Pagina niet gevonden",
+      "source": "a469ab4c",
+      "status": "ai-verified"
+    },
+    "not_found.description": {
+      "text": "Er is geen pagina op dit adres. Misschien is de pagina verplaatst of is de link onvolledig.",
+      "source": "bb98187b",
+      "status": "ai-verified"
+    },
+    "not_found.link": {
+      "text": "Documentatie openen",
+      "source": "3cde5b83",
+      "status": "ai-verified"
+    },
+    "group.fit": {
+      "text": "Bepaal of het bij je past",
+      "source": "cbd89ec4",
+      "status": "ai-verified"
+    },
+    "topic.project.title": {
+      "text": "Over Baryon OS",
+      "source": "4195dcee",
+      "status": "ai-verified"
+    },
+    "topic.project.summary": {
+      "text": "Waarom het project bestaat, wat de naam betekent en wat het besturingssysteem onafhankelijk maakt.",
+      "source": "006a43b2",
+      "status": "ai-verified"
+    },
+    "topic.mission.title": {
+      "text": "Missie en visie",
+      "source": "d416dc3d",
+      "status": "ai-verified"
+    },
+    "topic.mission.summary": {
+      "text": "De Europese onderzoeksvraag, de missie die daaruit is voortgekomen en de toekomstige ervaring die wordt nagestreefd.",
+      "source": "c629c71f",
+      "status": "ai-verified"
+    },
+    "topic.independence.title": {
+      "text": "Europese onafhankelijkheid",
+      "source": "cb0c849b",
+      "status": "ai-verified"
+    },
+    "topic.independence.summary": {
+      "text": "Wat onafhankelijkheid op elke laag betekent, van dagelijks gebruik tot hosting, en waar afhankelijkheden blijven bestaan.",
+      "source": "80f7c93d",
+      "status": "ai-verified"
+    },
+    "topic.fit.title": {
+      "text": "Is Baryon OS iets voor mij?",
+      "source": "34f90fcc",
+      "status": "ai-verified"
+    },
+    "topic.fit.summary": {
+      "text": "Voor wie het project nu nuttig is, wie beter kan wachten en wat de licentie toestaat.",
+      "source": "ba005098",
+      "status": "ai-verified"
+    },
+    "topic.capabilities.title": {
+      "text": "Geplande mogelijkheden",
+      "source": "5c634236",
+      "status": "ai-verified"
+    },
+    "topic.capabilities.summary": {
+      "text": "De beoogde productervaring, van alledaagse apps tot opslag, netwerken en herstel.",
+      "source": "c64e222a",
+      "status": "ai-verified"
+    },
+    "topic.choices.title": {
+      "text": "Waarom deze keuzes?",
+      "source": "af415af6",
+      "status": "ai-verified"
+    },
+    "topic.choices.summary": {
+      "text": "De belangrijkste product- en technologiebeslissingen, uitgelegd in alledaagse taal en gekoppeld aan het bijbehorende bewijs.",
+      "source": "a1d6a14d",
+      "status": "ai-verified"
+    },
+    "topic.progress.title": {
+      "text": "Roadmap en bewijs",
+      "source": "5ae8bb58",
+      "status": "ai-verified"
+    },
+    "topic.progress.summary": {
+      "text": "Hoe de voortgang van de ontwikkeling wordt gemeten en hoe het beschikbare bewijs moet worden gelezen.",
+      "source": "48ec91ac",
+      "status": "ai-verified"
+    },
+    "topic.faq.title": {
+      "text": "Veelgestelde vragen",
+      "source": "e956a940",
+      "status": "ai-verified"
+    },
+    "topic.faq.summary": {
+      "text": "Korte antwoorden over Linux, installatie, gereedheid, privacy, licenties en ondersteuning.",
+      "source": "53414548",
+      "status": "ai-verified"
+    },
+    "group.experience": {
+      "text": "Ervaring en persoonlijke gegevens",
+      "source": "4f12b8de",
+      "status": "ai-verified"
+    },
+    "topic.design.title": {
+      "text": "Bureaublad en Materiaal",
+      "source": "8735b30c",
+      "status": "ai-verified"
+    },
+    "topic.design.summary": {
+      "text": "Hoe Orbit, vertrouwde bureaubladinteracties en het documentmodel samenhangen.",
+      "source": "6620e1c9",
+      "status": "ai-verified"
+    },
+    "topic.profiles.title": {
+      "text": "Profielen en toegankelijkheid",
+      "source": "93f5853b",
+      "status": "ai-verified"
+    },
+    "topic.profiles.summary": {
+      "text": "De beoogde eerste start, lokale accounts, vertrouwde aanmelding en adaptieve ervaring.",
+      "source": "4fc83081",
+      "status": "ai-verified"
+    },
+    "topic.apps.title": {
+      "text": "Apps en toestemmingen",
+      "source": "05dff133",
+      "status": "ai-verified"
+    },
+    "topic.apps.summary": {
+      "text": "Hoe apps, pakketten, toegang tot gegevens en vervangbare hulpmiddelen gescheiden horen te blijven.",
+      "source": "ea9ea8a4",
+      "status": "ai-verified"
+    },
+    "topic.byuf.title": {
+      "text": "Apps en .byuf",
+      "source": "5a08cfdf",
+      "status": "ai-verified"
+    },
+    "topic.byuf.summary": {
+      "text": "Welke apps volgens plan in de eerste release komen en hoe het eigen bestandsformaat van het project werkt.",
+      "source": "347345f5",
+      "status": "ai-verified"
+    },
+    "topic.haven.title": {
+      "text": "Appwinkel Haven",
+      "source": "103da822",
+      "status": "ai-verified"
+    },
+    "topic.haven.summary": {
+      "text": "De geplande appwinkel: gratis apps zonder account, geen reclame, en installatie verleent geen toegang.",
+      "source": "2e3589f0",
+      "status": "ai-verified"
+    },
+    "topic.storage.title": {
+      "text": "Opslag, synchronisatie en NAS",
+      "source": "63443793",
+      "status": "ai-verified"
+    },
+    "topic.storage.summary": {
+      "text": "Lokaal werk, versleutelde externe kopieën, rollen van een persoonlijke NAS, conflicten en herstel.",
+      "source": "f96614f2",
+      "status": "ai-verified"
+    },
+    "topic.privacy.title": {
+      "text": "Privacy en controle over gegevens",
+      "source": "acf430b3",
+      "status": "ai-verified"
+    },
+    "topic.privacy.summary": {
+      "text": "Waar gegevens naartoe mogen gaan, welke keuzes expliciet blijven en wat ‘lokaal eerst’ werkelijk betekent.",
+      "source": "9c4e6ad7",
+      "status": "ai-verified"
+    },
+    "topic.local-ai.title": {
+      "text": "Lokale AI",
+      "source": "5e1793a8",
+      "status": "ai-verified"
+    },
+    "topic.local-ai.summary": {
+      "text": "De richting voor de assistent op het apparaat, de grenzen van modellen en de huidige beperkingen van experimenten.",
+      "source": "a3920966",
+      "status": "ai-verified"
+    },
+    "group.system": {
+      "text": "Binnenin het systeem",
+      "source": "164bddef",
+      "status": "ai-verified"
+    },
+    "topic.architecture.title": {
+      "text": "Systeemarchitectuur",
+      "source": "b6a6e848",
+      "status": "ai-verified"
+    },
+    "topic.architecture.summary": {
+      "text": "Volg de opstartketen van firmware en de Rust-kernel via diensten naar apps.",
+      "source": "1191ac80",
+      "status": "ai-verified"
+    },
+    "topic.security.title": {
+      "text": "Beveiligingsmodel",
+      "source": "b84c8b60",
+      "status": "ai-verified"
+    },
+    "topic.security.summary": {
+      "text": "Capabilities, isolatie, de Security Floor, dreigingsgrenzen en de beperkingen van het bewijs.",
+      "source": "df2ea7f6",
+      "status": "ai-verified"
+    },
+    "topic.recovery.title": {
+      "text": "Herstel en betrouwbaarheid",
+      "source": "eb239c4c",
+      "status": "ai-verified"
+    },
+    "topic.recovery.summary": {
+      "text": "Hoe een uitgevallen dienst hoort te herstellen, welke regels vaststaan en wat is aangetoond.",
+      "source": "dd0350a0",
+      "status": "ai-verified"
+    },
+    "topic.packages.title": {
+      "text": "Pakketten en updates",
+      "source": "cf3b85d3",
+      "status": "ai-verified"
+    },
+    "topic.packages.summary": {
+      "text": "Herkomst, installatie, toestemmingen, systeemupdates en resterend integratiewerk.",
+      "source": "ce39d89d",
+      "status": "ai-verified"
+    },
+    "topic.autoference.title": {
+      "text": "Autoference in Baryon OS",
+      "source": "e17931de",
+      "status": "ai-verified"
+    },
+    "topic.autoference.summary": {
+      "text": "De automatische piloot voor instellingen en de tuner voor lokale AI: waarvoor ze bedoeld zijn en wat er nu bestaat.",
+      "source": "5856a0b6",
+      "status": "ai-verified"
+    },
+    "topic.research.title": {
+      "text": "Onderzoekslijnen",
+      "source": "276fab75",
+      "status": "ai-verified"
+    },
+    "topic.research.summary": {
+      "text": "Verken het werk aan lokale AI, postquantumbescherming en simulatie van quantumcircuits.",
+      "source": "3a649ff6",
+      "status": "ai-verified"
+    },
+    "group.verify": {
+      "text": "Proberen en verifiëren",
+      "source": "450b263a",
+      "status": "ai-verified"
+    },
+    "topic.try.title": {
+      "text": "De ontwikkelbuild",
+      "source": "4273b9f9",
+      "status": "ai-verified"
+    },
+    "topic.try.summary": {
+      "text": "Wat de geïsoleerde QEMU-route laat zien en de schriftelijke licentie die voor bouwen of uitvoeren nodig is.",
+      "source": "caaec016",
+      "status": "ai-verified"
+    },
+    "topic.hardware.title": {
+      "text": "Hardware en releasegereedheid",
+      "source": "6c0db178",
+      "status": "ai-verified"
+    },
+    "topic.hardware.summary": {
+      "text": "Waarom voortgang in een virtuele machine iets anders is dan pc-ondersteuning en een onderhouden release.",
+      "source": "f24071dc",
+      "status": "ai-verified"
+    },
+    "topic.testing.title": {
+      "text": "Testen en bewijs",
+      "source": "d1aec19b",
+      "status": "ai-verified"
+    },
+    "topic.testing.summary": {
+      "text": "Wat bewijs uit hosttests, builds, QEMU, fysieke hardware en beoordeling door mensen kan aantonen.",
+      "source": "4957631c",
+      "status": "ai-verified"
+    },
+    "group.project": {
+      "text": "Het project verkennen",
+      "source": "0f1288f2",
+      "status": "ai-verified"
+    },
+    "topic.workflow.title": {
+      "text": "Werkwijze voor ontwikkeling",
+      "source": "0b9e2653",
+      "status": "ai-verified"
+    },
+    "topic.workflow.summary": {
+      "text": "Hoe een begrensde wijziging van de huidige toestand en contracten naar bewijs en review gaat.",
+      "source": "4f6b1d9b",
+      "status": "ai-verified"
+    },
+    "topic.repository.title": {
+      "text": "Gids voor de repository",
+      "source": "8b6270da",
+      "status": "ai-verified"
+    },
+    "topic.repository.summary": {
+      "text": "Een kaart van de loader, de kernel, diensten, stuurprogramma's, de SDK, de gebruikersinterface, tests en onderzoeksgebieden.",
+      "source": "7ff02873",
+      "status": "ai-verified"
+    },
+    "topic.sources.title": {
+      "text": "Bronnen en documentatie",
+      "source": "064f42ec",
+      "status": "ai-verified"
+    },
+    "topic.sources.summary": {
+      "text": "Welke projectbron welke vraag beantwoordt en hoe de website en de wiki zich tot elkaar verhouden.",
+      "source": "3945988c",
+      "status": "ai-verified"
+    },
+    "topic.glossary.title": {
+      "text": "Begrippenlijst",
+      "source": "4c4e436f",
+      "status": "ai-verified"
+    },
+    "topic.glossary.summary": {
+      "text": "Zoek begrippen zoals kernel, capability, NAS en QEMU op, uitgelegd in gewone taal.",
+      "source": "8eca5a3e",
+      "status": "ai-verified"
+    }
+  }
+}

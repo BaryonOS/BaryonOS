@@ -31,6 +31,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         list_loaded: true,
         list_scroll: 0,
         contents: None,
+        protected: false,
         title: b"Mijn document",
         revision: 0,
         caret: 0,

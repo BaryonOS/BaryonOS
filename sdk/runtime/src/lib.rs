@@ -1,6 +1,6 @@
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! Allocation-free userspace bindings for the common Nieuw OS int80 ABI 1.x.
+//! Allocation-free userspace bindings for the common Baryon OS int80 ABI 1.x.
 //!
 //! A numeric handle is meaningful only in the calling process. These wrappers
 //! check representation; only the kernel checks authority and object lifetime.

@@ -1,0 +1,131 @@
+name: Publish the visitor site
+
+# ADR-CI-PAGES-PUBLISH-20261222. Started by hand only. A run from main publishes docs/pages of one commit of
+# main; an earlier commit is a rollback. A run from any other branch only packs that branch's site, as a
+# download to look at. Until the project owner selects "GitHub Actions" as the Pages source and admits main
+# to the github-pages environment, GitHub refuses the deploy job.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of a commit on main to publish. Empty means the commit this run starts from.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # One publication at a time; a started one is never cut off halfway.
+  group: pages-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Check and pack the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.choose.outputs.commit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: the chosen commit must be on main.
+          fetch-depth: 0
+
+      - name: Choose the commit
+        id: choose
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          commit="${REQUESTED:-$GITHUB_SHA}"
+          if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Give the full 40-character SHA of a commit."
+            exit 1
+          fi
+          if [ "$GITHUB_REF" = refs/heads/main ] || [ -n "$REQUESTED" ]; then
+            if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+              echo "::error::Only a commit of main can be published."
+              exit 1
+            fi
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Site of commit $commit" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Take the site from that commit and look for private data
+        shell: bash
+        env:
+          COMMIT: ${{ steps.choose.outputs.commit }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/site"
+          git archive "$COMMIT" docs/pages | tar -x -C "$RUNNER_TEMP/site" --strip-components=2
+          if [ -n "$(find "$RUNNER_TEMP/site" ! -type f ! -type d -print -quit)" ]; then
+            echo "::error::The site may hold only files and directories."
+            exit 1
+          fi
+          # The scanner of the branch this run starts from, also for an earlier commit.
+          python3 -B tools/privacy_artifact_scan.py --runner-home "$HOME" -- "$RUNNER_TEMP/site"
+
+      - name: Run the site checks of that commit
+        shell: bash
+        env:
+          COMMIT: ${{ steps.choose.outputs.commit }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$COMMIT"
+          python3 -B docs/pages-source/build_docs.py --check
+          python3 -B -m unittest discover -s tests -p 'test_pages_site.py'
+
+      - name: Pack the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+          retention-days: 7
+
+  deploy:
+    name: Publish the packed site
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The only job with these two rights; it checks nothing out and runs no script of the repository.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  verify:
+    name: Compare the live site with the packed site
+    needs: [package, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compare every published file
+        shell: bash
+        env:
+          COMMIT: ${{ needs.package.outputs.commit }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/site"
+          git archive "$COMMIT" docs/pages | tar -x -C "$RUNNER_TEMP/site" --strip-components=2
+          python3 -B tools/pages_live_check.py "$RUNNER_TEMP/site" https://baryonos.org --wait 600

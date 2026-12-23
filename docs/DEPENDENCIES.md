@@ -62,6 +62,9 @@ buffers; no new external crate, feature or build script. This does not prove
 cleanup of registers, compiler copies, crash memory or copies outside the
 SDK-owned envelopes.
 
+Since 22 December 2026, `drivers/tpm-crb` uses the same pin to wipe the authValues
+and the unsealed secret of an O2 operation. This adds no other package.
+
 ### TPM identity: p256 (22 December 2026)
 
 `crates/tpm-session` is the only user. Only the TEST product loader
