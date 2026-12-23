@@ -77,6 +77,16 @@
       "source": "a4fe6526",
       "status": "ai-verified"
     },
+    "language.offer": {
+      "text": "Bekijk deze pagina in het Nederlands",
+      "source": "69c6d860",
+      "status": "ai-verified"
+    },
+    "language.close": {
+      "text": "Sluiten",
+      "source": "7d9eb7ac",
+      "status": "ai-verified"
+    },
     "translation.method": {
       "text": "Vertalingen worden gemaakt en gecontroleerd door afzonderlijke AI-modellen. Tenzij anders vermeld heeft geen mens ze beoordeeld.",
       "source": "292d9670",

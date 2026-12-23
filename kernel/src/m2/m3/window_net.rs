@@ -8,7 +8,8 @@ use super::*;
 
 /// Fixed slot after the eight window-session roles.
 pub(super) const NET: usize = 8;
-const EPOCH: u64 = 1;
+/// The first start; every replacement counts on.
+pub(super) const EPOCH: u64 = 1;
 /// Service report words (sdk/examples/network-service, resident profile).
 const STARTED: u64 = 400;
 const ADDRESS: u64 = 584;
@@ -18,6 +19,12 @@ const GATEWAY: u64 = 688;
 const PREFIX: u64 = 696;
 const SEQUENCE: u64 = 704;
 const LINK_EPOCH: u64 = 712;
+/// To the service: the address of the one it replaces, or 0. A request only;
+/// the DHCP server and the conflict probe decide whether it is used.
+const PREVIOUS: u64 = 720;
+/// The address that the service last held on a running device, or 0 once
+/// its link generation was no longer the current one.
+static mut LEASED: u32 = 0;
 
 /// Read-only link/DHCP status record for the shell status area. `nic` means
 /// the service started and the kernel broker's NIC is usable (kernel truth,
@@ -54,44 +61,59 @@ fn record() -> &'static mut Option<Record> {
 pub(super) fn current() -> Record {
     record().unwrap_or(DOWN)
 }
+/// Zero once the service has ended and its memory is gone.
 fn word(s: &State, at: u64) -> u64 {
+    if s.processes[NET].status == Status::Dead {
+        return 0;
+    }
     read_word(s.processes[NET].physical(DATA + at))
 }
 fn put(s: &State, at: u64, value: u64) {
     write_word(s.processes[NET].physical(DATA + at), value);
 }
 
-pub(super) fn manifest(s: &mut State) {
+/// The registered process in the slot becomes the service, at the start of the
+/// session and as a replacement (window_services.rs).
+pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
     let service = s.processes[NET].pid;
     let e = m4::engine();
-    // The complete window manifest registered all roles in PID order.
-    let network = e.create_network(service).unwrap();
-    let key = e.check_network(service, network).unwrap();
+    let network = e.create_network(service).map_err(|v| v.code())?;
+    let key = e.check_network(service, network).map_err(|v| v.code())?;
+    let entropy = e.create_entropy(service).map_err(|v| v.code())?;
+    let mut previous = 0;
+    if epoch != EPOCH {
+        // SAFETY: as for PUBLISHED: KERNEL held with IF=0, value only.
+        previous = unsafe { ptr::addr_of!(LEASED).read() };
+        network::restart()?;
+    }
     network::bind(service, network, key);
-    let entropy = e.create_entropy(service).unwrap();
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NETSVC01")),
-        (40, EPOCH),
+        (40, epoch),
         (48, network),
         (104, entropy),
         (112, service),
         (176, PROFILE),
+        (PREVIOUS, u64::from(previous)),
     ] {
         put(s, at, value);
     }
     // Only the service may use either handle.
-    for slot in 0..NET {
+    for slot in (0..s.processes.len()).filter(|slot| *slot != NET) {
         let pid = s.processes[slot].pid;
         if e.check_network(pid, network).is_ok() || e.check_entropy(pid, entropy).is_ok() {
             fail(b"NET_FOREIGN_HANDLE");
         }
     }
     clients(s, network, entropy);
+    Ok(())
 }
 
 /// Samples the service's lease report when it is consistent (even sequence)
 /// and prints the record on every change. Untrusted words may only change
-/// what is displayed; they never select a grant, PID or kernel action.
+/// what is displayed and the address offered to a replacement of the same
+/// service, which it could request itself; they never select a grant, PID or
+/// kernel action.
 pub(super) fn poll(s: &mut State) {
     tick(s);
     if s.processes[NET].status == Status::Dead {
@@ -120,6 +142,14 @@ pub(super) fn poll(s: &mut State) {
         next.ipv4 = 0;
         next.gateway = 0;
         next.prefix = 0;
+    }
+    // Another network must not learn the address: only a lease on the current
+    // link generation counts. A stopped device keeps the last value, because
+    // the kernel cannot see the link until the replacement has started it.
+    if network::online() {
+        let current = network::usable_link_epoch() == Some(word(s, LINK_EPOCH));
+        // SAFETY: as for PUBLISHED.
+        unsafe { ptr::addr_of_mut!(LEASED).write(if current { next.ipv4 } else { 0 }) };
     }
     if *record() != Some(next) {
         *record() = Some(next);
