@@ -245,6 +245,9 @@ Key Service instance holds a secret.
    latch; the kernel refuses an older epoch), passes the
    first gate, supplies the secret of the account to the fresh Key Service
    instance, which signals the second latch; the second gate opens the keys.
+   Init sends the sealed key state with the epoch of the attempt for which it was
+   read. The service drops a state of another epoch than the kept one: it belongs
+   to an attempt that a lock ended, and the own state still comes.
 5. Service: reports the account and the kept epoch to init. Init binds the
    kernel session only when that is still the current epoch, so a report that
    was under way during a lock binds nothing. The screen never names an account
@@ -265,9 +268,12 @@ first ends in `Locked` at once, the second asks init for the lock. A late outcom
 of the withdrawn request opens nothing, but a wrong guess still counts. `BUSY`
 remains only during an enrolment or while another lock runs.
 A lock that init starts itself ends the attempt in the service as well, and a
-`VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. An unlock that
-fails after the Key Service got the secret takes the same way, because only the
-lock ends the keys: `ACTIVATE` is answered when that lock is complete.
+`VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
+such a lock can be late. The service reads the lock epoch from the kernel then: when
+its sign-in began in that epoch, the lock came first, and it ignores the notice.
+Every unlock that fails takes the same way, also before the Key Service got the
+secret, because only the lock ends that instance: `ACTIVATE` is answered when that
+lock is complete.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
 fresh Key Service instance, and a later lock ends that instance too. Until this is

@@ -86,6 +86,16 @@ impl Drop for Secret {
 /// Drain outstanding callbacks before replacing the service instance.
 pub struct Verification(u64);
 
+/// Answer to a key state from init.
+pub enum Supply<'a> {
+    /// The state is of an attempt that a LOCK ended. Drop it: the own one still comes.
+    Stale,
+    /// `U` for the message that opens the Key Service.
+    Secret(&'a protector::Secret),
+    /// Withdrawn or too late: end the chain with `unlocked(attempt, now, false)`.
+    Refused,
+}
+
 pub enum Step {
     /// No reply. The sender is not the bound surface, which the caller counts, or the
     /// outcome belongs to an unlock that was withdrawn.
@@ -153,8 +163,8 @@ pub struct Service {
     account: Option<u64>,
     ticket: [u8; TICKET],
     unsealed: protector::Secret,
-    /// The unlock chain got `unsealed`: the Key Service may hold keys.
-    handed: bool,
+    /// The kernel's lock epoch in which the sign-in began.
+    lock_epoch: u64,
     /// The end of `ticket` and `unsealed`; `None` when nothing is held.
     expiry: Option<u64>,
     pending: Option<(u8, u64)>,
@@ -181,7 +191,7 @@ impl Service {
             account: None,
             ticket: [0; TICKET],
             unsealed: Default::default(),
-            handed: false,
+            lock_epoch: 0,
             expiry: None,
             pending: None,
             accounts: [(
@@ -231,9 +241,10 @@ impl Service {
     }
 
     /// One AUTH1 message. The receive buffer is wiped before this returns,
-    /// on every path.
-    pub fn request(&mut self, pid: u32, now: u64, msg: &mut [u8; SIZE]) -> Step {
-        let step = self.dispatch(pid, now, msg);
+    /// on every path. `epoch` is the kernel's lock epoch, read for this message: the
+    /// records of a sign-in are read after it.
+    pub fn request(&mut self, pid: u32, now: u64, epoch: u64, msg: &mut [u8; SIZE]) -> Step {
+        let step = self.dispatch(pid, now, epoch, msg);
         msg.zeroize();
         step
     }
@@ -261,22 +272,24 @@ impl Service {
         }
     }
 
-    /// `U` for the message that opens the Key Service. `None` for another attempt,
-    /// outside a running unlock and after the deadline; the chain then ends with
-    /// `unlocked(attempt, now, false)`.
-    pub fn unlock_secret(
-        &mut self,
-        attempt: &Verification,
-        now: u64,
-    ) -> Option<&protector::Secret> {
+    /// Init sent the sealed key state that it read for an unlock in `epoch`.
+    pub fn unlock_secret(&mut self, attempt: &Verification, epoch: u64, now: u64) -> Supply<'_> {
         self.expire(now);
+        if epoch != self.lock_epoch {
+            return Supply::Stale;
+        }
         if attempt.0 != self.verification || self.state != State::Unlocking || self.expiry.is_none()
         {
-            return None;
+            return Supply::Refused;
         }
-        self.handed = true;
         self.keys_live = true;
-        Some(&self.unsealed)
+        Supply::Secret(&self.unsealed)
+    }
+
+    /// The kernel's lock epoch in which the sign-in began: for the request to init and
+    /// for the signal to the kernel.
+    pub fn lock_epoch(&self) -> u64 {
+        self.lock_epoch
     }
 
     /// The manifest re-delivered the AUTH1 leaf to a new surface PID.
@@ -321,8 +334,8 @@ impl Service {
     }
 
     /// Outcome of the unlock chain of `attempt`; [`Step::Drop`] when that attempt was
-    /// withdrawn. A failed step leaves the session locked. When the chain already had
-    /// the secret, only [`Step::Lock`] ends the keys, and its outcome answers ACTIVATE.
+    /// withdrawn. A failed step ends through [`Step::Lock`], whose outcome answers
+    /// ACTIVATE: only that ends a Key Service that init started for this attempt.
     pub fn unlocked(&mut self, attempt: Verification, now: u64, ok: bool) -> Step {
         let current = attempt.0 == self.verification;
         let Some((op, id)) = current.then(|| self.finish(State::Unlocking)).flatten() else {
@@ -331,13 +344,9 @@ impl Service {
         self.wipe();
         if !ok {
             self.account = None;
-            if self.handed {
-                self.state = State::Locking;
-                self.pending = Some((op, id));
-                return Step::Lock;
-            }
-            self.state = self.locked();
-            return Step::Reply(self.reply(op, id, LOCKED, now, &[]));
+            self.state = State::Locking;
+            self.pending = Some((op, id));
+            return Step::Lock;
         }
         self.state = State::Unlocked;
         self.keys_live = true;
@@ -350,9 +359,14 @@ impl Service {
     }
 
     /// Init locks without a request of the surface: the person or the idle time
-    /// asked init, or a process of the unlock ended. Call this when that LOCK
-    /// starts, and [`Service::lock_done`] with its outcome.
-    pub fn lock_started(&mut self) {
+    /// asked init, or a process of the unlock ended. Call this at the notice of init,
+    /// with the kernel's lock epoch of now, and then [`Service::lock_done`]. Every LOCK
+    /// ends the epoch, so a sign-in that began in this one began after that LOCK: the
+    /// late notice does not touch it.
+    pub fn lock_started(&mut self, epoch: u64) {
+        if epoch == self.lock_epoch {
+            return;
+        }
         self.wipe();
         self.account = None;
         if self.state != State::Unavailable {
@@ -407,7 +421,7 @@ impl Service {
         }
     }
 
-    fn dispatch(&mut self, pid: u32, now: u64, msg: &[u8; SIZE]) -> Step {
+    fn dispatch(&mut self, pid: u32, now: u64, epoch: u64, msg: &[u8; SIZE]) -> Step {
         self.expire(now);
         if pid != self.surface {
             return Step::Drop;
@@ -467,6 +481,7 @@ impl Service {
                         .iter()
                         .fold(Choice::from(0), |found, (id, _)| found | id.ct_eq(&account));
                     self.account = bool::from(enrolled).then_some(account);
+                    self.lock_epoch = epoch;
                     self.state = State::Verifying;
                     self.pending = Some((op, id));
                     return Step::Verify {
@@ -483,7 +498,6 @@ impl Service {
                 // unlock chain.
                 if self.state == State::Authenticated && bool::from(self.ticket.ct_eq(ticket)) {
                     self.state = State::Unlocking;
-                    self.handed = false;
                     self.pending = Some((op, id));
                     return Step::Unlock(Verification(self.verification));
                 }

@@ -43,6 +43,7 @@ volume-core = { path = "../../../services/volume", optional = true }
 zeroize = { version = "=1.9.2", default-features = false }
 
 [dev-dependencies]
+auth-core = { path = "../../../services/auth" }
 keyring-core = { path = "../../../services/keyring" }
 volume-core = { path = "../../../services/volume" }
 
