@@ -42,7 +42,7 @@ use nieuw_os_document_session::{
 use nieuw_os_graphics::{Font, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
-    controller::{Error, InputEnvelope, Status},
+    controller::{Controller, Error, Focus, InputEnvelope, Screen, Status},
     design,
     render::{
         compact_status_label, status_label, Frame, Layout, Role, SemanticId, SemanticNode,
@@ -418,6 +418,70 @@ fn edit_after_refusal() {
     assert_eq!(ui.view().contents, Some(""));
     assert_eq!(ui.view().status, Status::Failed(refused));
     assert_eq!(sectors(&mut host.borrow_mut().disk), before);
+}
+
+#[test]
+fn a_foreign_disk_is_named_and_offers_nothing_that_writes() {
+    run_scenario(foreign_disk);
+}
+
+fn foreign_disk() {
+    let host = Host::new();
+    host.borrow_mut().foreign = true;
+    let before = sectors(&mut host.borrow_mut().disk);
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let refused = Error::Storage(StorageError::Service(VolumeStatus::Foreign));
+    assert_eq!(ui.refresh(), Err(refused));
+    assert_eq!(ui.view().focus, Focus::Refresh);
+    let check = |ui: &Controller<'_, Port>, step: &str| {
+        let view = ui.view();
+        assert_eq!(view.status, Status::Failed(refused), "{step}");
+        assert_eq!(view.screen, Screen::Material, "{step}");
+        // Never "No documents yet" or New.
+        assert!(!view.list_loaded && !view.editable, "{step}");
+    };
+    check(&ui, "start");
+    let mut sequence = 0;
+    let mut press = |ui: &mut Controller<'_, Port>, key| {
+        sequence += 1;
+        let _ = ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence,
+            generation: 1,
+            event: Event::Key(KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            }),
+        });
+    };
+    // Every control in turn, by keyboard, more than once round.
+    for step in 0..16 {
+        press(&mut ui, PhysicalKey::Tab);
+        let focus = ui.view().focus;
+        assert_ne!(focus, Focus::New);
+        press(&mut ui, PhysicalKey::Enter);
+        check(&ui, &format!("{step} {focus:?}"));
+    }
+    let _ = ui.set_search_query("a");
+    check(&ui, "search");
+    assert_eq!(ui.create(), Err(refused));
+    check(&ui, "create");
+    let mut h = host.borrow_mut();
+    assert!(h.requests.iter().all(|r| matches!(
+        r.operation,
+        wire::LIST | wire::SEARCH | wire::COLLECTION_STAT | wire::STAT | wire::DOMAIN_STAT
+    )));
+    assert_eq!(sectors(&mut h.disk), before);
 }
 
 fn failed(error: StorageError) -> &'static str {

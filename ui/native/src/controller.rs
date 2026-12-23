@@ -287,6 +287,8 @@ impl TabStops {
         }
     }
 }
+/// The disk holds data that is not ours (#1209); the service refuses everything.
+const FOREIGN: Error = Error::Storage(StorageError::Service(volume_core::Status::Foreign));
 const MENU_ORDER: [usize; 5] = [0, 1, 2, 4, 3];
 /// The controls that need no index or state to find the one from the other.
 const CONTROLS: &[(SemanticId, Focus)] = &[
@@ -868,7 +870,17 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.forget_library();
                 }
                 self.list_loaded = false;
-                Err(self.failed(Error::Storage(error)))
+                let error = self.failed(Error::Storage(error));
+                if error == FOREIGN {
+                    // The disk holds other data until the next start: offer
+                    // nothing that writes, and keep saying why.
+                    self.editable = false;
+                    self.idle_status = Status::Failed(FOREIGN);
+                    if self.focus == Focus::New {
+                        self.focus = Focus::Refresh;
+                    }
+                }
+                Err(error)
             }
         }
     }
@@ -2855,9 +2867,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else if self.document.is_dirty() {
             // Further typing cannot make a foreign device writable.
             match self.status {
-                Status::Failed(Error::Storage(StorageError::Service(
-                    volume_core::Status::Foreign,
-                ))) => self.status,
+                Status::Failed(FOREIGN) => self.status,
                 _ => Status::Dirty,
             }
         } else {
