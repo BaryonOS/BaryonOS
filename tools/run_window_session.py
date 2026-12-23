@@ -1595,9 +1595,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         expected_input["CALCULATOR"]["KEYS"] += 4
                         # Ctrl+V edges, and one more without a key when the menu closes.
                         expected_input["CALCULATOR"]["INPUT_ACKS"] += 5
-                        observe("post-panel focus cancellation", lambda raw:
-                                numbers(raw, "WINDOW:MATERIAL:INPUT_ACKS")[-1]
-                                >= expected_input["MATERIAL"]["INPUT_ACKS"])
+                        observe("post-panel focus cancellation", lambda raw: all(
+                            count["INPUT_ACKS"] >= expected_input[role]["INPUT_ACKS"]
+                            for role, count in app_input_progress(raw).items()))
                         if app_input_progress(serial(directory / "serial.txt")) != expected_input:
                             raise ValueError("Notification panel forwarded unexpected input to an app")
                     key("shift", "equal"); key("4"); key("ctrl", "a"); key("ctrl", "c")
