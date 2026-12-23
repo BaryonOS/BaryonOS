@@ -255,7 +255,11 @@ fn teardown(s: &mut State) {
     if let Some(words) = words {
         st.words = words;
         st.entropy = (entropy, m4::engine().stats().entropy_objects);
-        require(st.entropy.1 < st.entropy.0, b"LOCK_TEARDOWN");
+        // An instance that failed at its start may hold no entropy object.
+        require(
+            st.entropy.1 < st.entropy.0 || st.entropy == (0, 0),
+            b"LOCK_TEARDOWN",
+        );
     }
     st.canary.0 += canary;
     // KL4: `m3_restore` zeroes and verifies the whole service stack before the
