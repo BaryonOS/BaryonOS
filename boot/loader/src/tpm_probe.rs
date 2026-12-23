@@ -269,11 +269,19 @@ fn random_marker(fw: &Firmware) -> &'static [u8] {
 }
 
 /// `EV_IPL` (TCG PC Client Platform Firmware Profile, OS-loader measurements).
-#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-hauth-verify-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 pub(super) const EV_IPL: u32 = 0x0d;
 
 /// `EFI_TCG2_EVENT` with its 14-byte packed header and the event string.
-#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-hauth-verify-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 #[repr(C, packed)]
 struct Event {
     size: u32,
@@ -287,7 +295,11 @@ struct Event {
 /// `HashLogExtendEvent(13, event)`, one of the `EVENT_*`: firmware
 /// hashes the event string in every active bank and logs it (U2; the HAUTH
 /// loader reads every active bank back).
-#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-hauth-verify-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 pub(super) fn extend(protocol: *mut Tcg2, text: &'static [u8]) -> Result<(), Fail> {
     // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
     let extend = unsafe { (*protocol).hash_log_extend_event }.ok_or((b"TCG2_TABLE" as &[u8], 1))?;
@@ -315,6 +327,16 @@ pub(super) fn extend(protocol: *mut Tcg2, text: &'static [u8]) -> Result<(), Fai
         return Err((b"EXTEND", status.as_usize() as u64));
     }
     Ok(())
+}
+
+/// The extend of an ordinary start without the decision before it. Without a TPM
+/// there is nothing to do; the kernel's cases show a failed extend, because no
+/// account can be made then.
+#[cfg(feature = "desktop-phase-test")]
+pub(super) fn close_phase(fw: &Firmware) {
+    if let Ok(Some(protocol)) = locate::<Tcg2>(fw, TCG2_GUID) {
+        let _ = extend(protocol, update_core::trial_tpm::EVENT_CLOSED);
+    }
 }
 
 /// Identity-mapped physical reads of firmware ACPI tables before EBS.

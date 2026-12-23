@@ -1,5 +1,6 @@
 //! Original compact 5x7 diagnostic glyph patterns authored for this project.
-//! Lowercase is rendered as uppercase; unsupported printable symbols use '?'.
+//! Lowercase is rendered as uppercase. Every other printable ASCII character has
+//! a picture of its own; any other byte uses '?'.
 pub fn glyph(byte: u8) -> [u8; 7] {
     match byte.to_ascii_uppercase() {
         b' ' => [0; 7],
@@ -50,6 +51,26 @@ pub fn glyph(byte: u8) -> [u8; 7] {
         b')' => [8, 4, 2, 2, 2, 4, 8],
         b'=' => [0, 0, 31, 0, 31, 0, 0],
         b'+' => [0, 4, 4, 31, 4, 4, 0],
+        b'"' => [10, 10, 10, 0, 0, 0, 0],
+        b'#' => [10, 10, 31, 10, 31, 10, 10],
+        b'$' => [4, 15, 20, 14, 5, 30, 4],
+        b'%' => [24, 25, 2, 4, 8, 19, 3],
+        b'&' => [12, 18, 20, 8, 21, 18, 13],
+        b'\'' => [4, 4, 4, 0, 0, 0, 0],
+        b'*' => [0, 4, 21, 14, 21, 4, 0],
+        b';' => [0, 12, 12, 0, 12, 4, 8],
+        b'<' => [1, 2, 4, 8, 4, 2, 1],
+        b'>' => [16, 8, 4, 2, 4, 8, 16],
+        b'@' => [14, 17, 23, 21, 23, 16, 14],
+        b'[' => [14, 8, 8, 8, 8, 8, 14],
+        b'\\' => [16, 8, 8, 4, 2, 2, 1],
+        b']' => [14, 2, 2, 2, 2, 2, 14],
+        b'^' => [4, 10, 17, 0, 0, 0, 0],
+        b'`' => [8, 4, 2, 0, 0, 0, 0],
+        b'{' => [3, 4, 4, 8, 4, 4, 3],
+        b'|' => [4, 4, 4, 4, 4, 4, 4],
+        b'}' => [24, 4, 4, 2, 4, 4, 24],
+        b'~' => [0, 0, 8, 21, 2, 0, 0],
         _ => [14, 17, 1, 2, 4, 0, 4],
     }
 }

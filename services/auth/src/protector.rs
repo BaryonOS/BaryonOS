@@ -21,7 +21,8 @@ use keyring_core::{Drbg, KEY_BYTES};
 use nieuw_os_tpm_crb::codec::{
     refusal, Refusal, EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{wrapped, Op, EPOCHS, EPOCH_FIRST, REPLY_MAX, REQUEST_MAX};
+pub use nieuw_os_tpm_crb::o2::Op;
+use nieuw_os_tpm_crb::o2::{wrapped, EPOCHS, EPOCH_FIRST, REPLY_MAX, REQUEST_MAX};
 use zeroize::Zeroizing;
 
 const _: () = assert!(
@@ -54,7 +55,8 @@ pub enum Error {
     WrongSecret,
     /// Dictionary-attack lockout of the TPM.
     Lockout,
-    /// Intact records, but no approval for the running state: recovery.
+    /// Intact records, but no approval for the running state: recovery. At an
+    /// enrolment: PCR 13 is not that of the branch.
     NotApproved,
     /// The epoch index is not the one of this enrolment: recovery.
     TpmChanged,
@@ -190,6 +192,12 @@ fn sign(
     Ok((array(&reply[..]), array(&reply[32..])))
 }
 
+/// PCR 7 and PCR 13.
+fn pcrs(tpm: &mut impl Tpm) -> Result<([u8; 32], [u8; 32]), Fault> {
+    let reply = run(tpm, Op::Pcrs, &Request::new())?;
+    Ok((array(&reply[..]), array(&reply[32..])))
+}
+
 /// A new account.
 pub struct Account<'a> {
     pub number: u64,
@@ -198,7 +206,7 @@ pub struct Account<'a> {
     /// index is missing here can lose it, and then opens only with its recovery
     /// key, so the caller refuses an enrolment while it cannot read a set.
     pub taken: &'a [u32],
-    /// The PCR 13 state of the running boot.
+    /// The PCR 13 state of the running boot. PCR 13 must have exactly its value.
     pub branch: Branch,
 }
 
@@ -224,6 +232,10 @@ pub fn enrol(
     const GENERATION: u32 = 1;
     let (account, branch) = (new.number, new.branch);
     let number = free_epoch(new.taken).ok_or(Error::Full)?;
+    // Any other start, such as one for recovery, makes nothing in the TPM.
+    if pcrs(tpm)?.1 != branch.pcr13() {
+        return Err(Error::NotApproved);
+    }
     let mut random = || {
         let mut bytes = Zeroizing::new([0; KEY_BYTES]);
         drbg.fill(&mut bytes[..]);
@@ -272,8 +284,10 @@ pub fn enrol(
     let mark = sign(tpm, &pak_auth, &digest, pak)?;
     // The state is read last, so an approval names the state after all of the
     // enrolment.
-    let state = run(tpm, Op::Pcrs, &Request::new())?;
-    let (pcr7, pcr13) = (array(&state[..]), array(&state[32..]));
+    let (pcr7, pcr13) = pcrs(tpm)?;
+    if pcr13 != branch.pcr13() {
+        return Err(Error::NotApproved);
+    }
     let approved_policy = policy::approved(&pcr7, &pcr13, &epoch_name, bound);
     let digest = o2::a_hash(&approved_policy, GENERATION);
     let (r, s) = sign(tpm, &pak_auth, &digest, pak)?;
@@ -337,6 +351,19 @@ pub fn enrol(
     Ok((set, u))
 }
 
+/// `U` with the recovery key, without the TPM. The epoch secret must open with it too:
+/// a recovery record that someone else made for a `U` of their own is refused as long
+/// as the password still opens this set.
+pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
+    let [Some(state), Some(seal), Some(_), Some(record)] = *slots else {
+        return Err(O2Error::NoSet.into());
+    };
+    let (state, seal) = (State::decode(state)?, Seal::decode(seal)?);
+    let u = recovery::open(record, state.account, key)?;
+    epoch::open(&seal.sealed_e, &state.enrol_salt, &u, state.account)?;
+    Ok(u)
+}
+
 /// Unlock with the set that `sets::select` chose. A wrong secret costs one of
 /// the TPM's attempts; a state without an approval costs none. The number of
 /// attempts is whatever the TPM has: nothing here sets or checks it.
@@ -366,12 +393,13 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
     if name != state.epoch_name {
         return Err(Error::TpmChanged);
     }
-    let reply = run(tpm, Op::Pcrs, &Request::new())?;
-    let (pcr7, pcr13) = (array(&reply[..]), array(&reply[32..]));
+    let (pcr7, pcr13) = pcrs(tpm)?;
     let approval = approvals
         .entries()
         .iter()
         .filter(|a| a.generation == state.generation && a.pcr7 == pcr7 && a.bound >= counter)
+        // The digest alone would admit any value that the PAK once signed.
+        .filter(|a| a.branch.pcr13() == pcr13)
         .filter(|a| a.approved_policy == policy::approved(&pcr7, &pcr13, &name, a.bound))
         .max_by_key(|a| a.bound)
         .ok_or(Error::NotApproved)?;
