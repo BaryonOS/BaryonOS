@@ -1093,7 +1093,7 @@ tar() { echo extracted; exit 99; }
                        env={**env, "RUNNER_TEMP": str(workspace), "GITHUB_OUTPUT": str(listed)})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env, self.action_outputs(listed))
         missing = prefix + "normal/manifest.json"
-        projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
+        projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end", "projects-files")
                     for name in ("manifest.json", f"test-window-session-{case}-report.json")}
         with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
             import run_window_session_net as net_runner
@@ -2907,17 +2907,19 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             self.assertIn(report, upload["with"]["required-paths"])
 
     def test_project_keys_run_in_the_shorter_packaging_leg(self):
-        """#1529: both Projects TEST profiles boot in the scale 2 leg and keep their reports."""
+        """#1529: the Projects TEST profiles boot in the scale 2 leg and keep their reports."""
         steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
         step = next(step for step in steps if step.get("name", "").startswith("Project keys through power cuts"))
         self.assertEqual(step["if"], "${{ success() && matrix.scale == 2 }}")
         self.assertNotIn("continue-on-error", step)
         self.assertIn("set -eo pipefail", step["run"])
-        self.assertIn("for case in projects projects-end; do", step["run"])
+        self.assertIn("for case in projects projects-end projects-files; do", step["run"])
         self.assertIn('tools/build.py --kernel-feature "test-window-session-$case"', step["run"])
-        self.assertIn("tools/run_window_projects.py", step["run"])
+        self.assertIn("runner=run_window_projects.py\n", step["run"])
+        self.assertIn('if [ "$case" = projects-files ]; then runner=run_window_files_projects.py; fi', step["run"])
+        self.assertIn('python3 -B -u "tools/$runner"', step["run"])
         upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
-        for case in ("projects", "projects-end"):
+        for case in ("projects", "projects-end", "projects-files"):
             report = f"build/window-session-ci/{case}/test-window-session-{case}-report.json"
             self.assertIn(report, upload["with"]["path"])
             self.assertIn(report, upload["with"]["required-paths"])

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "94e0b57a0e83624ffce7de3dde093d1604e0f0d5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/files-trial-ci",
+  "task": "Run the native test of protected files in Files in the hosted workflow",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The workflow of the window session now also builds the test profile test-window-session-projects-files and runs its native test, which until now ran only by hand. No product code, criterion or acceptance requirement changes."
+}

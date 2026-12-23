@@ -1197,20 +1197,22 @@ jobs:
           if [ "$full_status" -ne 0 ]; then exit "$full_status"; fi
           if [ "$stop_status" -ne 0 ]; then exit "$stop_status"; fi
           exit "$fault_status"
-      - name: Project keys through power cuts and the Projects service end (TEST profiles)
+      - name: Project keys through power cuts, the Projects service end and protected files in Files (TEST profiles)
         if: ${{ success() && matrix.scale == 2 }}
-        timeout-minutes: 12
-        # Scale 2 has room for these two builds; scale 1 is the longer leg.
+        timeout-minutes: 18
+        # Scale 2 has room for these three builds; scale 1 is the longer leg.
         run: |
           set -eo pipefail
           export CARGO_NET_OFFLINE=true
-          for case in projects projects-end; do
+          for case in projects projects-end projects-files; do
+            runner=run_window_projects.py
+            if [ "$case" = projects-files ]; then runner=run_window_files_projects.py; fi
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/$case"
             export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case"
             export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case-host"
             python3 -B -u tools/build.py --kernel-feature "test-window-session-$case" \
               2>&1 | tee "$CI_EVIDENCE_DIR/$case-build.txt"
-            python3 -B -u tools/run_window_projects.py \
+            python3 -B -u "tools/$runner" \
               --bios-rom /usr/share/seabios/bios-256k.bin \
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
               2>&1 | tee "$CI_EVIDENCE_DIR/$case.txt"
@@ -1438,6 +1440,8 @@ jobs:
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects/test-window-session-projects-report.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/manifest.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/test-window-session-projects-end-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects-files/manifest.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects-files/test-window-session-projects-files-report.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/manifest.json' || '' }}
             ${{ steps.net-recovery.outputs.reports }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
@@ -1502,6 +1506,10 @@ jobs:
             build/window-session-ci/projects-end/test-window-session-projects-end-report.json
             build/window-session-ci/projects-end/run/*/*/serial.txt
             build/window-session-ci/projects-end/run/*/*/stderr.txt
+            build/window-session-ci/projects-files/manifest.json
+            build/window-session-ci/projects-files/test-window-session-projects-files-report.json
+            build/window-session-ci/projects-files/run/*/*/serial.txt
+            build/window-session-ci/projects-files/run/*/*/stderr.txt
             build/window-session-ci/net-recovery/manifest.json
             build/window-session-ci/net-recovery/window-session-net-*-report.json
             build/window-session-ci/net-recovery/run/*/serial.txt
