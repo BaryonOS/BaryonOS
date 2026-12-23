@@ -352,11 +352,14 @@ class ProductCases(unittest.TestCase):
             self.assertEqual(runner.first_ends(lines(*parts)), ends, parts)
 
     def test_the_display_limit_needs_three_replacements_and_the_end_of_init(self):
-        replaced = [b"WINDOW:RESTART_GENERATION:%020d\n" % generation for generation in (2, 3, 4)]
-        end = b"WINDOW:FAIL:INIT_EXIT\n"
-        self.assertEqual(runner.evaluate_product("display-limit", b"".join(replaced) + end), (True, None))
-        for transcript in (b"".join(replaced), b"".join(replaced[:2]) + end, end,
-                           b"".join(replaced) + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"):
+        fault = b"WINDOW:FAULT_SLOT:%020d\n" % 5
+        replaced = [fault + b"WINDOW:RESTART_GENERATION:%020d\n" % generation for generation in (2, 3, 4)]
+        end = b"WINDOW:EXIT_SLOT:%020d\nWINDOW:EXIT_CODE:%020d\nWINDOW:FAIL:INIT_EXIT\n"
+        full = b"".join(replaced) + fault
+        self.assertEqual(runner.evaluate_product("display-limit", full + end % (0, 11)), (True, None))
+        for transcript in (full, b"".join(replaced[:2]) + fault + end % (0, 11), end % (0, 11),
+                           full + end % (0, 15), full + end % (7, 11), b"".join(replaced) + end % (0, 11),
+                           full + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"):
             self.assertFalse(runner.evaluate_product("display-limit", transcript)[0], transcript)
 
     def test_product_link_needs_withdrawal_and_release(self):

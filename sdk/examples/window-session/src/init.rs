@@ -528,12 +528,12 @@ fn run() -> ! {
             } else if state.complete(settled(&[Bond::Paused, Bond::Asked], start)) {
                 recovering = false;
                 recovery = None;
-                support::put(480, restarts);
             }
         }
         if restarts != 0 && !recovering {
             // An app that answers later than the limit counts from then on.
             support::put(432, u64::from(bonds.mask(&[Bond::Bound])));
+            support::put(480, restarts);
         }
         if recovery.as_ref().map_or(!running, Recovery::awaiting_ready) {
             // At the first start there is no session to bring back.

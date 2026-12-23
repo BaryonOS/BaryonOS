@@ -686,9 +686,12 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     """Product-image verdict before the settle. The runner adds the liveness rule."""
     if case == "display-limit":
         replaced = [int(value) for value in re.findall(rb"^WINDOW:RESTART_GENERATION:(\d+)\r?$", serial, re.MULTILINE)]
-        ends = [found.decode() for found in FAILURE.findall(serial)]
-        passed = (replaced, ends) == ([2, 3, 4], ["WINDOW:FAIL:INIT_EXIT"])
-        return passed, None if passed else f"replacements {replaced} and end {ends}"
+        failures = [found.decode() for found in FAILURE.findall(serial)]
+        ends = first_ends(serial)
+        codes = [int(value) for value in re.findall(rb"^WINDOW:EXIT_CODE:(\d+)\r?$", serial, re.MULTILINE)][-1:]
+        # Code 11: the kernel refused a further replacement.
+        passed = (replaced, ends, codes, failures) == ([2, 3, 4], [5, 5, 5, 5, 0], [11], ["WINDOW:FAIL:INIT_EXIT"])
+        return passed, None if passed else f"replacements {replaced}, ends {ends}, last code {codes} and failures {failures}"
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
@@ -1046,6 +1049,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
 PRODUCT_SCOPES = {
     **dict.fromkeys(RECOVERY, "TEST image: the product net profile with faults at a chosen tick; the kernel replaces "
                               "the ended service, or leaves it off after the last attempt, while the session goes on."),
+    "display-limit": "TEST image: the product net profile in which every new display group fails at its first turn; "
+                     "init ends the session when the kernel refuses a further replacement.",
     "service-hang": "TEST image: the product net profile with a loop in the network service and in one app; the "
                     "kernel prints one record for the service and none for the app, and replaces nothing.",
     "default": "boot smoke: window session plus resident DHCP service on QEMU user networking "
