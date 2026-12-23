@@ -413,6 +413,18 @@ impl<'a> Service<'a> {
         service.automatic_link_up(now).map_err(Fault::Dhcp)?;
         self.time(now)
     }
+    /// The first link-up of a service that replaces another one. The address
+    /// is only a request: the DHCP server and the conflict probe decide.
+    pub fn link_resume(&mut self, now: u64, address: [u8; 4]) -> Result<(), Fault> {
+        self.time(now)?;
+        let Transport::Dhcp(service) = &mut self.stack else {
+            return Err(Fault::Configuration);
+        };
+        service
+            .automatic_resume(now, address)
+            .map_err(Fault::Dhcp)?;
+        self.time(now)
+    }
     pub fn link_down(&mut self, now: u64) -> Result<(), Fault> {
         self.time(now)?;
         let Transport::Dhcp(service) = &mut self.stack else {

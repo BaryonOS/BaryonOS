@@ -706,7 +706,7 @@ fn authenticated_fixture(
     blob: &[u8; PERSISTENT_BLOB],
     change: impl FnOnce(&mut [u8]),
 ) -> Result<[u8; PERSISTENT_BLOB], &'static str> {
-    let hk = Hkdf::<Sha256>::new(Some(b"nieuw-os persistent key-state v1"), &SECRET);
+    let hk = Hkdf::<Sha256>::new(Some(b"baryon-os persistent key-state v1"), &SECRET);
     let mut wrap = [0u8; KEY_BYTES];
     hk.expand(b"wrap", &mut wrap).unwrap();
     let cipher = XChaCha20Poly1305::new((&wrap).into());

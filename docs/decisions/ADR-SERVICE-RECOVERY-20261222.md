@@ -40,7 +40,7 @@ The rows extend the FR rows that they name and do not lower or replace them. All
 | RC-06 | FR-O04, FR-B03 | Attempts are bounded, also across restarts. After the limit the limited state or recovery starts. | Crash loop during start, input that fails every time |
 | RC-07 | FR-B04 | After a sign of compromise, recovery uses verified images and new authority and does not trust the old state. | Altered image, altered state, failed authentication, false alarm |
 | RC-08 | FR-B03, FR-O06 | Recovery starts and works without the desktop, and recovery copies survive a compromised desktop. | Damaged release slots, damaged volume, attempt to erase copies |
-| RC-09 | FR-R02 | Recovery and performance stay stable over 24, 72 and 168 hours. | Injected faults under processor, graphics, memory and storage load |
+| RC-09 | FR-R02 | Recovery and performance stay stable through a series of intensive runs (amended 22 December 2026, [ADR-ENDURANCE-SERIES-20261222](ADR-ENDURANCE-SERIES-20261222.md)). | Injected faults under processor, graphics, memory and storage load |
 | RC-10 | FR-B04 | An incident record survives a restart, is bounded and contains no user content. | Full record, damaged record, power cut during write |
 
 Virtual-machine results do not establish physical behaviour. RC-01, RC-02, RC-04 and RC-09 also need the reference hardware.

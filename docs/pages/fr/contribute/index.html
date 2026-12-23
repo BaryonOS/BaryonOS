@@ -25,10 +25,10 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Contribuer · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-1">
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -57,7 +57,18 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Rechercher">
             </form>
           </li>
-          <li><a href="#languages">Français</a></li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Langue: </span>Français</summary>
+              <ul>
+                <li><a href="/contribute/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+                <li><a href="/nl/contribute/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+                <li><a href="/de/contribute/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+                <li><a href="/fr/contribute/" lang="fr" hreflang="fr" aria-current="true">✓ Français</a></li>
+                <li><a href="/es/contribute/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+              </ul>
+            </details>
+          </li>
         </ul>
       </nav>
     </div>
@@ -136,6 +147,6 @@
       </div>
     </div>
   </footer>
-
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>

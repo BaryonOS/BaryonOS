@@ -25,10 +25,10 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Privacidad y control de los datos · Documentación de Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentación","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Privacidad y control de los datos","item":"https://baryonos.org/es/docs/privacy/"}],"inLanguage":"es"}</script>
 </head>
 <body>
@@ -58,7 +58,18 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Buscar">
             </form>
           </li>
-          <li><a href="#languages">Español</a></li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Idioma: </span>Español</summary>
+              <ul>
+                <li><a href="/docs/privacy/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+                <li><a href="/nl/docs/privacy/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+                <li><a href="/de/docs/privacy/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+                <li><a href="/fr/docs/privacy/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+                <li><a href="/es/docs/privacy/" lang="es" hreflang="es" aria-current="true">✓ Español</a></li>
+              </ul>
+            </details>
+          </li>
         </ul>
       </nav>
     </div>
@@ -90,6 +101,9 @@
 
         <h2>¿Puede una preferencia de privacidad desactivar la protección básica?</h2>
         <p>No. El Security Floor exige el aislamiento de procesos, la aplicación obligatoria de las capacidades, el aislamiento de las claves, la protección de la memoria y la autenticidad de los paquetes y las actualizaciones, sean cuales sean las preferencias de privacidad. Es un requisito de diseño vinculante, no una afirmación de que se haya demostrado que todo el sistema operativo es seguro. La página <a href="/es/docs/progress/">Hoja de ruta y evidencia</a> enlaza con la evidencia aceptada y el trabajo pendiente.</p>
+
+        <h2>¿Qué almacena este sitio web?</h2>
+        <p>El sitio web no instala cookies ni carga scripts publicitarios o de análisis. Cuando eliges un idioma o cierras la sugerencia de idioma, tu navegador anota en tu dispositivo que la sugerencia ya se ha respondido, para que no vuelva a aparecer. La nota no contiene ningún identificador y no se envía al proyecto. El sitio web está alojado en GitHub Pages; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub indica</a> que la plataforma registra la dirección IP de los visitantes con fines de seguridad.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrato de privacidad vinculante <span aria-hidden="true">↗</span></a>
@@ -142,6 +156,6 @@
       </div>
     </div>
   </footer>
-
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>
