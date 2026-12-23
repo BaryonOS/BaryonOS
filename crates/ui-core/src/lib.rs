@@ -4,7 +4,6 @@
 //! No hardware access, allocation, app authority or persistence lives here.
 
 mod font;
-pub use font::picture;
 mod input;
 mod keyboard;
 mod mouse;

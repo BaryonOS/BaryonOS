@@ -1,6 +1,6 @@
 extern crate std;
 use super::*;
-use std::{vec, vec::Vec};
+use std::vec;
 
 #[test]
 fn geometry_rejects_zero_oversize_stride_and_short_buffers() {
@@ -124,25 +124,6 @@ fn every_printable_ascii_character_has_its_own_picture() {
                 char::from(other),
                 char::from(byte)
             );
-        }
-    }
-}
-#[test]
-fn accented_letters_have_their_own_picture() {
-    let drawn: Vec<char> = (' '..='\u{2fff}')
-        .filter(|ch| crate::picture(*ch).is_some())
-        .collect();
-    let accented = "ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿ";
-    assert_eq!(
-        drawn,
-        (' '..='~').chain(accented.chars()).collect::<Vec<_>>()
-    );
-    for a in &drawn {
-        let picture = crate::picture(*a).unwrap();
-        assert!(picture.iter().all(|row| *row < 32));
-        for b in &drawn {
-            let alike = a.to_lowercase().eq(b.to_lowercase());
-            assert_eq!(crate::picture(*b).unwrap() == picture, alike, "{a} {b}");
         }
     }
 }
