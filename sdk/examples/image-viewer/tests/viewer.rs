@@ -1218,7 +1218,9 @@ fn a_turn_withdraws_the_frame_and_stays_with_its_own_picture() {
             };
             viewer.input(Event::Key(chord)).unwrap();
         }
-        viewer.input(key(turn.0, KeyAction::Release)).unwrap();
+        for action in [KeyAction::Repeat, KeyAction::Release] {
+            viewer.input(key(turn.0, action)).unwrap();
+        }
         assert!(viewer.semantics().presented);
         assert_eq!(viewer.generation(), before);
         press(&mut viewer, turn);
@@ -1227,10 +1229,8 @@ fn a_turn_withdraws_the_frame_and_stays_with_its_own_picture() {
         assert_eq!(viewer.acknowledge(stale), Err(Error::ObsoleteFrame));
     }
 
-    // Right, left and both mirrors make a half turn; a repeat adds a quarter.
-    viewer
-        .input(key(PhysicalKey::R, KeyAction::Repeat))
-        .unwrap();
+    // Right, left and both mirrors make a half turn; one more adds a quarter.
+    viewer.input(key(PhysicalKey::R, KeyAction::Press)).unwrap();
     assert_eq!(viewer.semantics().image_size, Some((2, 3)));
     let turned = without_matte(frame(&viewer, 128, 96));
     assert_eq!(

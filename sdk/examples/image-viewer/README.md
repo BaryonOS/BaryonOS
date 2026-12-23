@@ -49,7 +49,7 @@ loss of focus a drag is dropped; coming back with the button held does not start
 Keys: `+`/`-`, `0`/Home (fit), `1` (100%), arrows, `R` (turn right),
 Shift+`R` (turn left), `H` (mirror left to right), `V` (mirror top to bottom)
 and Escape (close).
-A key release performs no action; Ctrl/Alt/Super combinations are
+A held key turns or mirrors once. A key release performs no action; Ctrl/Alt/Super combinations are
 not taken over from the shell.
 
 `semantics` provides the real state, localized status text, image size, zoom,

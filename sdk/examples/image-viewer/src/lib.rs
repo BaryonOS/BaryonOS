@@ -695,6 +695,12 @@ impl<'a> Viewer<'a> {
                     PhysicalKey::Right => Some(Command::Pan { x: step, y: 0 }),
                     PhysicalKey::Up => Some(Command::Pan { x: 0, y: -step }),
                     PhysicalKey::Down => Some(Command::Pan { x: 0, y: step }),
+                    // A held key turns or mirrors once, or the result would be chance.
+                    PhysicalKey::R | PhysicalKey::H | PhysicalKey::V
+                        if matches!(key.action, KeyAction::Repeat) =>
+                    {
+                        None
+                    }
                     PhysicalKey::R if key.modifiers.shift() => Some(Command::TurnLeft),
                     PhysicalKey::R => Some(Command::TurnRight),
                     PhysicalKey::H => Some(Command::MirrorLeftRight),
