@@ -1787,11 +1787,14 @@ fn an_accent_that_waits_ends_with_a_click_a_question_a_save_and_a_lost_window() 
             sheets.request_close();
             keys(sheets, &[Escape]);
         }),
+        // Of an open cell without a change, so that no Enter is needed for it.
         ("save", &|sheets| press(sheets, S, control)),
     ];
     for (name, end) in ends {
         let (_host, mut sheets) = opened(TABLE);
-        edit(&mut sheets);
+        if name != "save" {
+            edit(&mut sheets);
+        }
         keys(&mut sheets, &[F2]);
         press(&mut sheets, Quote, accent);
         end(&mut sheets);
