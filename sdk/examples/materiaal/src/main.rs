@@ -15,7 +15,7 @@ use core::{
 };
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
-    volume::{Buffers, VolumeSession},
+    volume::{Buffers, Error as StorageError, VolumeSession},
     EditMode,
 };
 use nieuw_os_input_client::{Binding, Session as Input};
@@ -25,8 +25,10 @@ use nieuw_os_materiaal_app::{
     idle, App, Evidence, Observation,
 };
 use nieuw_os_sdk_runtime::{
-    native, peer::Peer, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint,
-    Received, SendEndpoint, Transport, WaitCondition,
+    native,
+    peer::{Peer, Storage},
+    Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint, Received,
+    SendEndpoint, Transport, WaitCondition,
 };
 use nieuw_os_surface_protocol::{
     client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
@@ -278,16 +280,26 @@ fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<Native
 }
 #[inline(never)]
 fn open_volume(config: &Bootstrap, abi: u64, code: u64) -> VolumeSession<StorageWait> {
-    VolumeSession::new(
-        StorageWait::new(config, abi),
+    let (send, receive) = (config.document_send, config.document_receive);
+    let wait = StorageWait::new(config, abi);
+    connect(
+        wait,
         config.document_epoch,
         config.volume_pid,
-        0,
-        config.document_send,
-        config.document_receive,
-        POLL,
+        send,
+        receive,
     )
     .unwrap_or_else(|_| fail(code))
+}
+#[inline(never)]
+fn connect(
+    wait: StorageWait,
+    epoch: u64,
+    pid: u64,
+    send: SendEndpoint,
+    receive: ReceiveEndpoint,
+) -> Result<VolumeSession<StorageWait>, StorageError> {
+    VolumeSession::new(wait, epoch, pid, 0, send, receive, POLL)
 }
 #[inline(never)]
 fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
@@ -483,6 +495,7 @@ pub extern "C" fn materiaal_main() -> ! {
     let mut listed = false;
     let window_session = support::word(656) == 1;
     let mut projects = config.projects;
+    let mut storage = Storage::read(support::word);
     let (mut paused, mut unsettled) = (false, false);
     if window_session && support::word(720) & 1 != 0 {
         app.controller_mut().offer_sheets();
@@ -495,6 +508,16 @@ pub extern "C" fn materiaal_main() -> ! {
         if !saved_elsewhere && app.evidence().saved_revision == 1 && app.observation().dirty {
             save_from_elsewhere(&config, abi, app.observation().object);
             saved_elsewhere = true;
+        }
+        let service = Storage::read(support::word);
+        if service != storage && !paused {
+            storage = service;
+            if let Some((pid, send, receive)) = service.there {
+                // A failure is on the screen; the open text stays.
+                let wait = StorageWait::new(&config, abi);
+                let _ = connect(wait, service.epoch(), pid, send, receive)
+                    .map(|session| app.controller_mut().replace_volume(session));
+            }
         }
         if let Some(p) = projects.as_mut().filter(|_| !paused) {
             let service = Peer::read(support::word);
