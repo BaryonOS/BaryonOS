@@ -402,6 +402,9 @@ fn run() -> ! {
                 gone |= 1 << i;
             }
         }
+        // Ending a right can take as long as an app gets to stop. An exit seen in
+        // time stays in time.
+        let seen = tick();
         #[cfg(feature = "test-document-close")]
         let before = tick();
         // Also for an app that never reported ready. A display replacement waits for
@@ -591,7 +594,7 @@ fn run() -> ! {
         }
         if stopping {
             let mut action =
-                app_exit::next_stop(gone, asked, boot.app_count, tick().saturating_sub(asked_at));
+                app_exit::next_stop(gone, asked, boot.app_count, seen.saturating_sub(asked_at));
             if let Stop::Ask(i) = action {
                 if try_send(boot.apps[i], &[5]) {
                     asked |= 1 << i;

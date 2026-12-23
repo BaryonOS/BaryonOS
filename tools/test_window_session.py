@@ -330,7 +330,7 @@ class WindowRunnerTests(unittest.TestCase):
         body = re.search(r"pub enum Page \{([^}]*)\}",
                          (root / "sdk/examples/window-session/src/shell.rs").read_text())[1]
         code = {name: index for index, name in enumerate(re.findall(r"(\w+),", body))}
-        variant = {"lock": "Lock", "covered": "Lock", "users": "Users", "personal": "Auth",
+        variant = {"lock": "Lock", "covered": "Lock", "attention": "Lock", "users": "Users", "personal": "Auth",
                    "guest": "Auth", "hardware": "Auth", "desktop": "Desktop", "calculator": "Desktop",
                    "search": "Search", "settings": "Settings", "session": "Session", "shutdown": "Session"}
         calls = re.findall(r'shell_page\("([a-z0-9-]+)", (\d+)\)', (root / "tools/run_window_session.py").read_text())

@@ -137,6 +137,17 @@ pub fn ipc_wait(conditions: &[crate::WaitCondition], deadline: u64) -> Result<u1
     crate::decode_wait_mask(mask, conditions.len())
 }
 
+/// `ipc_wait` for a deadline that may be further away than the kernel accepts at once.
+pub fn ipc_wait_until(conditions: &[crate::WaitCondition], deadline: u64) -> Result<u16, Error> {
+    loop {
+        let part = crate::wait_part(monotonic_ticks()?, deadline);
+        let ready = ipc_wait(conditions, part)?;
+        if ready != 0 || part == deadline {
+            return Ok(ready);
+        }
+    }
+}
+
 pub fn exit(code: u64) -> ! {
     let _ = call(2, [code, 0, 0, 0, 0, 0]);
     // SAFETY: Exit may not return. An unexpected return terminates this user
