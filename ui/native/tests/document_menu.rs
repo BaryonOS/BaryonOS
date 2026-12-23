@@ -894,6 +894,8 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
         assert_eq!(grants(host), [(1, 1, 0, 1)]);
         assert_eq!(ui.view().screen, Screen::Material);
         assert_eq!(ui.view().status, Status::OpenedInSheets);
+        // Files keeps no copy of a document that Sheets may change now.
+        assert!(ui.view().contents.is_none());
         let notice = Notice {
             app: 0,
             object: 1,

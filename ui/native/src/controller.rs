@@ -559,7 +559,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                     object,
                     revision,
                 });
-                // Not two editors of one file.
+                // Not two editors of one file, and no old copy that stays here.
+                self.document
+                    .release()
+                    .map_err(|e| self.failed(Error::Storage(e)))?;
+                self.workspace.metadata = None;
+                self.history.clear();
                 self.request_back()?;
                 self.status = Status::OpenedInSheets;
             }
