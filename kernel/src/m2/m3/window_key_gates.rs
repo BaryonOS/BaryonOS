@@ -173,7 +173,7 @@ fn dead(s: &State, slot: usize) -> bool {
 }
 /// Nobody is in a place, and no change of it is under way.
 fn vacant(s: &State) -> bool {
-    [AUTH_SLOT, VOLUME, MATERIAL]
+    [AUTH_SLOT, VOLUME, MATERIAL, COMP]
         .into_iter()
         .all(|slot| dead(s, slot) || word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == 0)
 }
@@ -343,12 +343,17 @@ fn advance(s: &mut State, t: &mut Test) {
                 return;
             }
             let [key, projects] = [KEY, PROJECTS].map(|slot| s.processes[slot].pid);
-            let named = [(AUTH_SLOT, key), (VOLUME, projects), (MATERIAL, projects)]
-                .into_iter()
-                .all(|(slot, pid)| {
-                    slot == MATERIAL && t.run == NO_FILES && dead(s, slot)
-                        || word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == pid
-                });
+            let named = [
+                (AUTH_SLOT, key),
+                (VOLUME, projects),
+                (MATERIAL, projects),
+                (COMP, projects),
+            ]
+            .into_iter()
+            .all(|(slot, pid)| {
+                slot == MATERIAL && t.run == NO_FILES && dead(s, slot)
+                    || word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == pid
+            });
             require(named, b"GATES_PLACE");
             t.step = if t.run == 23 {
                 if !end(s, KEY) {
