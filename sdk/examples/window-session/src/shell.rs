@@ -1564,11 +1564,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.show_failure(error);
             return true;
         }
+        // Called every turn, but the text changes once a second.
+        let before = (self.notice.bytes, self.notice.len);
         if self.countdown {
             self.refresh_countdown();
-            return true;
         }
-        false
+        before != (self.notice.bytes, self.notice.len)
     }
     fn submit(&mut self) {
         self.revealed = false;
@@ -3465,14 +3466,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pal.accent,
         );
         c.text(x + 72 * s, p.y + 6 * s, self.detail(), small, pal.muted);
+        // Up to the end of the field; beyond it the wallpaper can be bright.
+        let room = 312 * scale;
+        // The largest of three sizes that fits; a longer name ends in an ellipsis.
+        let name = [38, 28]
+            .map(|pixels| Font::name(pixels * scale))
+            .into_iter()
+            .find(|font| font.measure(self.heading()) <= room)
+            .unwrap_or(Font::name(22 * scale));
         entry_label(
             c,
             x + 72 * s,
-            p.y + 24 * s,
+            p.y + (68 * s - name.height() as i32),
             self.heading(),
-            Font::name(38 * scale),
+            name,
             pal.text,
-            p.width - 96 * scale,
+            room,
         );
         c.text(x, p.y + 76 * s, UI.password, bold, pal.text);
         let mut line = |at: Rect, symbol, text: &str, ink| {
@@ -4545,6 +4554,7 @@ mod profile_input_tests {
         let none = KeyboardModifiers::default();
         let mut shell = locked_out(10_000);
         assert_eq!(shell.focus(), 0);
+        assert!(!shell.advance_time(0), "nothing to draw again");
         for (typed, (now, seconds)) in [(0, 10), (1, 10), (1_000, 9), (9_999, 1)]
             .into_iter()
             .enumerate()
@@ -4709,6 +4719,30 @@ mod profile_input_tests {
                 let (x, y) = ((at % 1280) as i32, (at / 1280) as i32);
                 let eye = shell.controls(1280, 720, 1)[1].unwrap().bounds;
                 assert!(field.contains(x, y) || revealed && eye.contains(x, y));
+            }
+        }
+    }
+
+    #[test]
+    fn every_line_of_the_form_fits_beside_its_symbol() {
+        let shell = entry();
+        for scale in [1, 2] {
+            let font = Font::new(Size::Body, Weight::Regular, scale == 2);
+            let panel = shell.panel(800 * scale, 500 * scale, scale);
+            let room = shell.notice_bounds(panel, scale).width;
+            assert_eq!(room, shell.line_bounds(0, panel, scale).width);
+            assert!(Font::name(22 * scale).measure(UI.local_profile) <= 312 * scale);
+            for text in [
+                UI.wrong_password,
+                UI.enter_password,
+                UI.checking,
+                UI.sign_in_timeout,
+                UI.sign_in_failed,
+                UI.sign_in_ready,
+                UI.caps_lock_on,
+                UI.pin_after_lock,
+            ] {
+                assert!(font.measure(text) <= room, "{text}");
             }
         }
     }
