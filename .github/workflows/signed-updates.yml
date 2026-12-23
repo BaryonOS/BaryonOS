@@ -154,18 +154,12 @@ jobs:
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
       - name: Product TPM modes and signed recovery slots in the loader (emulated TPM)
-        # The runner clears build/run/product-boot. Every store takes about 100 MB; df shows what is left.
+        # The runner clears build/run/product-boot.
         timeout-minutes: 15
         run: |
           set -o pipefail
           mkdir -p build
           python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
-      - name: Product desktop from a signed release slot and from a recovery slot
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
-          df -h .
       - name: Preserve product boot reports
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -175,9 +169,58 @@ jobs:
           name: b03-product-boot-reports
           path: |
             build/product-boot.txt
-            build/signed-desktop.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
+
+  b03-signed-desktop:
+    # Beside b03-product-boot: together they were the last job of most merge groups.
+    name: b03-signed-desktop
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Rust 1.100.0 and targets
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Strict preflight
+        run: python3 -B tools/preflight.py --strict
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Product desktop from a signed release slot and from a recovery slot
+        # Every store takes about 100 MB; df shows what is left.
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          mkdir -p build
+          python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
+          df -h .
+      - name: Preserve signed desktop reports
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: b03-signed-desktop-reports
+          path: |
+            build/signed-desktop.txt
+            build/run/product-boot/*.json
             build/run/product-boot/desktop-*/serial.txt
 
   b04-secure-boot-test:

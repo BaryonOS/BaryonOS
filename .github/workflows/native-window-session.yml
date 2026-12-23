@@ -1096,8 +1096,8 @@ jobs:
         # SHA-256 to its cargo dep-info, must not compile a legacy record or the competing shell beyond
         # the shrinking "release-input" baseline. Fail-closed in every event.
         run: python3 -B -I tools/check_orbital_integrity.py --release-manifest "$NOS_BUILD_DIR/manifest.json" --target-dir "$NOS_TARGET_DIR" | tee "$CI_EVIDENCE_DIR/orbital-release-input.txt"
-      - name: Allow unprivileged user namespaces for the network boot smoke
-        if: ${{ success() && matrix.scale == 1 }}
+      - name: Allow unprivileged user namespaces for the network boots
+        if: ${{ success() }}
         # Same setup as the N02 libslirp job in net-broker-quality.yml: Ubuntu 24.04
         # restricts unprivileged user namespaces through AppArmor by default.
         run: |
@@ -1207,6 +1207,24 @@ jobs:
               --bios-rom /usr/share/seabios/bios-256k.bin \
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
               2>&1 | tee "$CI_EVIDENCE_DIR/$case.txt"
+          done
+      - name: Replace a failed network service without a restart (#1586 TEST profile)
+        if: ${{ success() && matrix.scale == 2 }}
+        timeout-minutes: 12
+        # One image for every case of ADR-SERVICE-RECOVERY-20261222; each report is required below.
+        run: |
+          set -eo pipefail
+          export CARGO_NET_OFFLINE=true
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-recovery"
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery-host"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery \
+            2>&1 | tee "$CI_EVIDENCE_DIR/net-recovery-build.txt"
+          for case in service-fault service-exit service-device service-limit service-and-display; do
+            python3 -B -u tools/run_window_session_net.py --case "$case" \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              2>&1 | tee "$CI_EVIDENCE_DIR/net-$case.txt"
           done
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
@@ -1403,6 +1421,12 @@ jobs:
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects/test-window-session-projects-report.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/manifest.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/test-window-session-projects-end-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/manifest.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-fault-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-exit-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-device-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-limit-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-and-display-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
@@ -1462,3 +1486,7 @@ jobs:
             build/window-session-ci/projects-end/test-window-session-projects-end-report.json
             build/window-session-ci/projects-end/run/*/*/serial.txt
             build/window-session-ci/projects-end/run/*/*/stderr.txt
+            build/window-session-ci/net-recovery/manifest.json
+            build/window-session-ci/net-recovery/window-session-net-*-report.json
+            build/window-session-ci/net-recovery/run/*/serial.txt
+            build/window-session-ci/net-recovery/run/*/stderr.txt

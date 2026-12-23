@@ -1079,6 +1079,11 @@ tar() { echo extracted; exit 99; }
         missing = prefix + "normal/manifest.json"
         projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
                     for name in ("manifest.json", f"test-window-session-{case}-report.json")}
+        # Every service-replacement case of the TEST runner must leave its report.
+        with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import run_window_session_net as net_runner
+        projects |= {f"{prefix}net-recovery/{name}" for name in
+                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY))}
         self.assertEqual(set(inputs["required-paths"].split()),
                          {prefix + "evidence/source.json", missing} | projects)
         for path in projects:
@@ -5061,8 +5066,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
-        # signed-updates#b03-product-boot runs beside b03-native-update, below the gate.
-        self.assertEqual(len(below_any), 39)
+        # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
+        self.assertEqual(len(below_any), 40)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
