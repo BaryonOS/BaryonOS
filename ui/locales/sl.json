@@ -1109,7 +1109,7 @@
    "status": "ai-verified"
   },
   "switch_open": {
-   "text": "Odpri okno",
+   "text": "Odprto okno",
    "source": "14fc93d0",
    "status": "ai-verified"
   },
@@ -1408,9 +1408,9 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
-  "single_language": {
-   "text": "Jezik in vnos sta v tej različici nespremenljiva.",
-   "source": "effa35a8",
+  "change_language_later": {
+   "text": "Jezik lahko pozneje spremenite v Nastavitvah.",
+   "source": "81c701c5",
    "status": "ai-verified"
   },
   "name_prompt": {
@@ -2038,11 +2038,6 @@
    "source": "51a3c778",
    "status": "ai-verified"
   },
-  "input_scope": {
-   "text": "Slovenščina · Tipkovnica in miška",
-   "source": "27da79e9",
-   "status": "ai-verified"
-  },
   "temporary": {
    "text": "Te izbire se po vnovičnem zagonu izgubijo.",
    "source": "268b5aaa",
@@ -2256,6 +2251,711 @@
   "ask_allow_export": {
    "text": "Izvozi brez zaščite",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "calculator_expression": {
+   "text": "Izraz",
+   "source": "c67415bc",
+   "status": "ai-verified"
+  },
+  "calculator_history_empty": {
+   "text": "Ni še izračunov",
+   "source": "fb569a84",
+   "status": "ai-verified"
+  },
+  "calculator_history_session": {
+   "text": "Rezultati ostanejo v tej seji.",
+   "source": "b1e9ebd8",
+   "status": "ai-verified"
+  },
+  "calculator_history_clear": {
+   "text": "Počisti zgodovino",
+   "source": "49612149",
+   "status": "ai-verified"
+  },
+  "photos_denied": {
+   "text": "Dostop do te slike je bil zavrnjen.",
+   "source": "f2899193",
+   "status": "ai-verified"
+  },
+  "photos_revoked": {
+   "text": "Dostop do te slike je bil preklican.",
+   "source": "bc1f6dfb",
+   "status": "ai-verified"
+  },
+  "photos_changed": {
+   "text": "Izbrana različica se je spremenila. Znova odprite sliko.",
+   "source": "df36d904",
+   "status": "ai-verified"
+  },
+  "photos_read_failed": {
+   "text": "Slike ni bilo mogoče prebrati.",
+   "source": "39207fea",
+   "status": "ai-verified"
+  },
+  "photos_too_large": {
+   "text": "Slika presega omejitev pomnilnika.",
+   "source": "6f2b1d01",
+   "status": "ai-verified"
+  },
+  "photos_damaged": {
+   "text": "Slika je poškodovana.",
+   "source": "b15e37d8",
+   "status": "ai-verified"
+  },
+  "photos_unsupported": {
+   "text": "Ta slikovni zapis ni podprt.",
+   "source": "bcb9aca9",
+   "status": "ai-verified"
+  },
+  "photos_memory": {
+   "text": "Za odpiranje slike ni dovolj pomnilnika.",
+   "source": "accac52e",
+   "status": "ai-verified"
+  },
+  "photos_cancelled": {
+   "text": "Odpiranje je preklicano.",
+   "source": "565ea461",
+   "status": "ai-verified"
+  },
+  "photos_failed": {
+   "text": "Slike ni bilo mogoče obdelati.",
+   "source": "fac3247a",
+   "status": "ai-verified"
+  },
+  "photos_empty": {
+   "text": "Ni odprte slike.",
+   "source": "3da7fda7",
+   "status": "ai-verified"
+  },
+  "photos_opening": {
+   "text": "Odpiranje slike.",
+   "source": "007c78c4",
+   "status": "ai-verified"
+  },
+  "photos_opened": {
+   "text": "Slika je odprta.",
+   "source": "b213de01",
+   "status": "ai-verified"
+  },
+  "photos_closed": {
+   "text": "Pregledovalnik slik je zaprt.",
+   "source": "4bce9507",
+   "status": "ai-verified"
+  },
+  "downloads_title": {
+   "text": "Portal za prenose",
+   "source": "e03d6033",
+   "status": "ai-verified"
+  },
+  "downloads_label": {
+   "text": "Portal za prenose, ne brskalnik",
+   "source": "77af21a8",
+   "status": "ai-verified"
+  },
+  "downloads_not_browser": {
+   "text": "To ni brskalnik",
+   "source": "8d4dd3af",
+   "status": "ai-verified"
+  },
+  "downloads_saves_only": {
+   "text": "Shranjuje datoteke, ne da bi jih odprl.",
+   "source": "0b721b14",
+   "status": "ai-verified"
+  },
+  "downloads_address": {
+   "text": "Naslov (samo http://)",
+   "source": "17d655f7",
+   "status": "ai-verified"
+  },
+  "downloads_enter_address": {
+   "text": "Vnesite naslov in izberite Prenesi.",
+   "source": "52dd4c13",
+   "status": "ai-verified"
+  },
+  "downloads_fetch": {
+   "text": "Prenesi",
+   "source": "cd7d61bf",
+   "status": "ai-verified"
+  },
+  "downloads_cancel": {
+   "text": "Prekliči",
+   "source": "19766ed6",
+   "status": "ai-verified"
+  },
+  "downloads_save": {
+   "text": "Shrani v Datoteke",
+   "source": "4480ab07",
+   "status": "ai-verified"
+  },
+  "downloads_fetching": {
+   "text": "Prenašanje ...",
+   "source": "d4ceaa57",
+   "status": "ai-verified"
+  },
+  "downloads_fetched": {
+   "text": "Datoteka je prenesena, ne da bi bila odprta.",
+   "source": "911e1a84",
+   "status": "ai-verified"
+  },
+  "downloads_saving": {
+   "text": "Shranjevanje ...",
+   "source": "dc85af8f",
+   "status": "ai-verified"
+  },
+  "downloads_saved": {
+   "text": "Shranjeno v Datoteke.",
+   "source": "f095c2ed",
+   "status": "ai-verified"
+  },
+  "downloads_url": {
+   "text": "Neveljaven naslov HTTP.",
+   "source": "890293bd",
+   "status": "ai-verified"
+  },
+  "downloads_https": {
+   "text": "HTTPS ni na voljo. Portal nikoli ne preklopi na HTTP.",
+   "source": "1651161c",
+   "status": "ai-verified"
+  },
+  "downloads_not_found": {
+   "text": "Naslova ni mogoče najti.",
+   "source": "120ca05c",
+   "status": "ai-verified"
+  },
+  "downloads_denied": {
+   "text": "Ta aplikacija nima omrežnega dovoljenja za ta naslov.",
+   "source": "24aba641",
+   "status": "ai-verified"
+  },
+  "downloads_timeout": {
+   "text": "Časovna omejitev zahteve je potekla.",
+   "source": "e7a50435",
+   "status": "ai-verified"
+  },
+  "downloads_malformed": {
+   "text": "Strežnik je poslal neveljaven odgovor.",
+   "source": "012aed55",
+   "status": "ai-verified"
+  },
+  "downloads_too_large": {
+   "text": "Datoteka presega 63 KiB.",
+   "source": "c5e804c6",
+   "status": "ai-verified"
+  },
+  "downloads_quota": {
+   "text": "V Datotekah ni dovolj prostora.",
+   "source": "ac0846e1",
+   "status": "ai-verified"
+  },
+  "downloads_truncated": {
+   "text": "Povezava se je zaprla, preden je prispela celotna datoteka.",
+   "source": "d0993dc0",
+   "status": "ai-verified"
+  },
+  "downloads_redirect": {
+   "text": "Portal ni sledil preusmeritvi.",
+   "source": "b84d4a3e",
+   "status": "ai-verified"
+  },
+  "downloads_refused": {
+   "text": "Strežnik je zavrnil pošiljanje datoteke.",
+   "source": "07253a99",
+   "status": "ai-verified"
+  },
+  "downloads_network": {
+   "text": "Napaka omrežja.",
+   "source": "1bd8a2e6",
+   "status": "ai-verified"
+  },
+  "downloads_cancelled": {
+   "text": "Preklicano.",
+   "source": "4b5ea033",
+   "status": "ai-verified"
+  },
+  "downloads_save_unavailable": {
+   "text": "Shranjevanje v Datoteke tukaj ni na voljo.",
+   "source": "7eccb250",
+   "status": "ai-verified"
+  },
+  "downloads_save_failed": {
+   "text": "Shranjevanje ni uspelo.",
+   "source": "19b9455c",
+   "status": "ai-verified"
+  },
+  "downloads_bytes": {
+   "text": "Velikost v bajtih: ",
+   "source": "25721b06",
+   "status": "ai-verified"
+  },
+  "downloads_status": {
+   "text": "Stanje HTTP: ",
+   "source": "9b143d36",
+   "status": "ai-verified"
+  },
+  "downloads_waiting": {
+   "text": "Čakanje na potrditev",
+   "source": "6382ba0c",
+   "status": "ai-verified"
+  },
+  "downloads_keys": {
+   "text": "Enter za izbiro · Esc za vrnitev",
+   "source": "a76a1fe2",
+   "status": "ai-verified"
+  },
+  "help_title": {
+   "text": "Pomoč in diagnostika",
+   "source": "fd28e5cb",
+   "status": "ai-verified"
+  },
+  "help_tab_help": {
+   "text": "Pomoč",
+   "source": "b79cac92",
+   "status": "ai-verified"
+  },
+  "help_tab_diagnostics": {
+   "text": "Diagnostika",
+   "source": "268f14bb",
+   "status": "ai-verified"
+  },
+  "help_severity_debug": {
+   "text": "Razhroščevanje",
+   "source": "1a03bd2f",
+   "status": "ai-verified"
+  },
+  "help_severity_info": {
+   "text": "Informacija",
+   "source": "170322a3",
+   "status": "ai-verified"
+  },
+  "help_severity_warning": {
+   "text": "Opozorilo",
+   "source": "e981ddae",
+   "status": "ai-verified"
+  },
+  "help_severity_error": {
+   "text": "Napaka",
+   "source": "54a0e8c1",
+   "status": "ai-verified"
+  },
+  "help_severity_critical": {
+   "text": "Kritično",
+   "source": "427dd296",
+   "status": "ai-verified"
+  },
+  "help_means_debug": {
+   "text": "Tehnična podrobnost",
+   "source": "d635f31f",
+   "status": "ai-verified"
+  },
+  "help_means_info": {
+   "text": "Običajen dogodek",
+   "source": "21f4c49b",
+   "status": "ai-verified"
+  },
+  "help_means_warning": {
+   "text": "Zahteva pozornost",
+   "source": "c1ebc781",
+   "status": "ai-verified"
+  },
+  "help_means_error": {
+   "text": "Operacija ni uspela",
+   "source": "4e1af7c7",
+   "status": "ai-verified"
+  },
+  "help_means_critical": {
+   "text": "Komponenta se je ustavila",
+   "source": "c005a1db",
+   "status": "ai-verified"
+  },
+  "help_area_kernel": {
+   "text": "Jedro",
+   "source": "8a716159",
+   "status": "ai-verified"
+  },
+  "help_area_processes": {
+   "text": "Procesi",
+   "source": "4a81a7ba",
+   "status": "ai-verified"
+  },
+  "help_area_permissions": {
+   "text": "Dovoljenja",
+   "source": "abccc78c",
+   "status": "ai-verified"
+  },
+  "help_area_storage": {
+   "text": "Shramba",
+   "source": "a69c4dec",
+   "status": "ai-verified"
+  },
+  "help_area_network": {
+   "text": "Omrežje",
+   "source": "1744b964",
+   "status": "ai-verified"
+  },
+  "help_area_runtime": {
+   "text": "Izvajanje",
+   "source": "10931158",
+   "status": "ai-verified"
+  },
+  "help_area_security": {
+   "text": "Varnost",
+   "source": "8f6fb4eb",
+   "status": "ai-verified"
+  },
+  "help_area_updates": {
+   "text": "Posodobitve",
+   "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "help_system_information": {
+   "text": "Podatki o sistemu",
+   "source": "b120922c",
+   "status": "ai-verified"
+  },
+  "help_choose_topic": {
+   "text": "Izberite temo",
+   "source": "a11d13ad",
+   "status": "ai-verified"
+  },
+  "help_offline": {
+   "text": "Pomoč brez povezave",
+   "source": "b6c75495",
+   "status": "ai-verified"
+  },
+  "help_no_source": {
+   "text": "Vir diagnostike ni dodeljen",
+   "source": "4ce666e3",
+   "status": "ai-verified"
+  },
+  "help_no_source_log": {
+   "text": "Ta aplikacija nima dostopa do sistemskega dnevnika.",
+   "source": "24edee15",
+   "status": "ai-verified"
+  },
+  "help_no_source_status": {
+   "text": "Stanje sistema tukaj ni prikazano.",
+   "source": "1d9c96ff",
+   "status": "ai-verified"
+  },
+  "help_no_source_help": {
+   "text": "Pomoč še vedno deluje brez povezave.",
+   "source": "20487b57",
+   "status": "ai-verified"
+  },
+  "help_denied": {
+   "text": "Dostop do diagnostike zavrnjen",
+   "source": "de5fba76",
+   "status": "ai-verified"
+  },
+  "help_denied_request": {
+   "text": "Sistem je to zahtevo zavrnil.",
+   "source": "a6930786",
+   "status": "ai-verified"
+  },
+  "help_denied_details": {
+   "text": "Zasebne podrobnosti lahko vidijo samo skrbniki.",
+   "source": "dc4e9a46",
+   "status": "ai-verified"
+  },
+  "help_no_messages": {
+   "text": "Ni sporočil",
+   "source": "a06faf26",
+   "status": "ai-verified"
+  },
+  "help_no_messages_text": {
+   "text": "Ni nobenih sporočil.",
+   "source": "ce33bd13",
+   "status": "ai-verified"
+  },
+  "help_messages": {
+   "text": "Sporočila",
+   "source": "04d7b483",
+   "status": "ai-verified"
+  },
+  "help_redacted_messages": {
+   "text": "Sporočila z odstranjenimi zasebnimi podatki",
+   "source": "2a369926",
+   "status": "ai-verified"
+  },
+  "help_redacted": {
+   "text": "Zasebni podatki so odstranjeni. Podrobnosti so izpuščene.",
+   "source": "00e95717",
+   "status": "ai-verified"
+  },
+  "help_redacted_short": {
+   "text": "Podrobnosti so skrite",
+   "source": "a3ab8bf1",
+   "status": "ai-verified"
+  },
+  "help_overwritten": {
+   "text": "Zasebni podatki so odstranjeni. Starejša sporočila so prepisana.",
+   "source": "94a9df58",
+   "status": "ai-verified"
+  },
+  "help_overwritten_short": {
+   "text": "Starejša sporočila prepisana",
+   "source": "81345e02",
+   "status": "ai-verified"
+  },
+  "help_details_omitted": {
+   "text": "podrobnosti izpuščene",
+   "source": "86b1ed42",
+   "status": "ai-verified"
+  },
+  "help_no_details": {
+   "text": "ni podrobnosti",
+   "source": "fceb3b74",
+   "status": "ai-verified"
+  },
+  "help_work_area": {
+   "text": "Delovno območje",
+   "source": "6e04f9c5",
+   "status": "ai-verified"
+  },
+  "help_window": {
+   "text": "Okno",
+   "source": "19734a1b",
+   "status": "ai-verified"
+  },
+  "help_scale": {
+   "text": "Merilo",
+   "source": "f102986b",
+   "status": "ai-verified"
+  },
+  "help_kernel_abi": {
+   "text": "ABI jedra",
+   "source": "568e30c2",
+   "status": "ai-verified"
+  },
+  "help_unknown": {
+   "text": "Neznano",
+   "source": "b764cdc0",
+   "status": "ai-verified"
+  },
+  "help_back": {
+   "text": "Nazaj (Esc)",
+   "source": "8c6c9cf3",
+   "status": "ai-verified"
+  },
+  "help_hint_open": {
+   "text": "Enter za odpiranje",
+   "source": "b26f66f4",
+   "status": "ai-verified"
+  },
+  "help_hint_scroll": {
+   "text": "Puščice za pomikanje",
+   "source": "8912f4a4",
+   "status": "ai-verified"
+  },
+  "help_hint_back": {
+   "text": "Esc za vrnitev",
+   "source": "048a72be",
+   "status": "ai-verified"
+  },
+  "help_hint_diagnostics": {
+   "text": "Tab Sistem · F1 Pomoč",
+   "source": "f7af0b43",
+   "status": "ai-verified"
+  },
+  "help_hint_system": {
+   "text": "Tab Pomoč",
+   "source": "10fa972a",
+   "status": "ai-verified"
+  },
+  "help_hint_system_scroll": {
+   "text": "Tab Pomoč · Puščice za pomikanje",
+   "source": "f5adab51",
+   "status": "ai-verified"
+  },
+  "help_welcome": {
+   "text": "Dobrodošli v Baryon OS",
+   "source": "75205b82",
+   "status": "ai-verified"
+  },
+  "help_welcome_about": {
+   "text": "Tukaj poiščite pomoč in preverite diagnostična sporočila.",
+   "source": "0dce28d0",
+   "status": "ai-verified"
+  },
+  "help_welcome_offline": {
+   "text": "Pomoč je shranjena v tej napravi in deluje brez internetne povezave.",
+   "source": "6034cc08",
+   "status": "ai-verified"
+  },
+  "help_welcome_choose": {
+   "text": "S puščicami izberite temo in pritisnite Enter, da jo odprete. Pritisnite Esc za vrnitev na seznam. Pritisnite Tab za premik na naslednji zavihek.",
+   "source": "b3f98cfd",
+   "status": "ai-verified"
+  },
+  "help_keys": {
+   "text": "Okna in tipke",
+   "source": "67ca2bc9",
+   "status": "ai-verified"
+  },
+  "help_keys_super": {
+   "text": "Super je tipka z logotipom.",
+   "source": "ae08b86d",
+   "status": "ai-verified"
+  },
+  "help_keys_desktop": {
+   "text": "Pritisnite Super+D za prikaz namizja. Pritisnite znova, da obnovite okna.",
+   "source": "f5d164ad",
+   "status": "ai-verified"
+  },
+  "help_keys_files": {
+   "text": "Super+E aktivira Datoteke.",
+   "source": "6c0f81e5",
+   "status": "ai-verified"
+  },
+  "help_keys_settings": {
+   "text": "Super+I odpre Nastavitve.",
+   "source": "65a9ebdc",
+   "status": "ai-verified"
+  },
+  "help_keys_cover": {
+   "text": "Super+L zakrije zaslon. To ne varuje računa.",
+   "source": "2e04d1c3",
+   "status": "ai-verified"
+  },
+  "help_keys_focus": {
+   "text": "Pritisnite F6, da aktivirate naslednje okno. Pritiske tipk prejema samo aktivno okno.",
+   "source": "2ec48c47",
+   "status": "ai-verified"
+  },
+  "help_keys_app": {
+   "text": "V tej aplikaciji:",
+   "source": "9c560f3d",
+   "status": "ai-verified"
+  },
+  "help_keys_arrows": {
+   "text": "  Puščici gor in dol: izbira teme ali vrstice",
+   "source": "c79a5c56",
+   "status": "ai-verified"
+  },
+  "help_keys_page": {
+   "text": "  Page Up in Page Down: zaslon nazaj ali naprej",
+   "source": "1a47bb62",
+   "status": "ai-verified"
+  },
+  "help_keys_enter": {
+   "text": "  Enter ali preslednica: odpiranje teme",
+   "source": "bf353529",
+   "status": "ai-verified"
+  },
+  "help_keys_esc": {
+   "text": "  Esc: nazaj na seznam",
+   "source": "e96d03aa",
+   "status": "ai-verified"
+  },
+  "help_keys_tab": {
+   "text": "  Tab: Pomoč, Diagnostika in Sistem",
+   "source": "4bc0e940",
+   "status": "ai-verified"
+  },
+  "help_keys_shift_tab": {
+   "text": "  Shift+Tab: prejšnji zavihek",
+   "source": "2b6d42c7",
+   "status": "ai-verified"
+  },
+  "help_keys_system": {
+   "text": "Zavihek Sistem prikazuje mere delovnega območja in tega okna v slikovnih pikah ter merilo. ABI jedra je različica vmesnika, prek katerega aplikacija komunicira z jedrom.",
+   "source": "068752ac",
+   "status": "ai-verified"
+  },
+  "help_privacy": {
+   "text": "Dovoljenja in zasebnost",
+   "source": "5cae9fc1",
+   "status": "ai-verified"
+  },
+  "help_privacy_granted": {
+   "text": "Aplikacija dobi samo dovoljenja, ki ji jih odobrite. Namestitev aplikaciji ne omogoči dostopa do vaših datotek, omrežja ali skrbniških funkcij.",
+   "source": "edf365ae",
+   "status": "ai-verified"
+  },
+  "help_privacy_self": {
+   "text": "Ta aplikacija sama nima dostopa do vaših datotek, omrežja ali naprav. Diagnostične podatke vidi samo, če ji sistem dodeli vir diagnostike z odstranjenimi zasebnimi podatki.",
+   "source": "5e2d17a1",
+   "status": "ai-verified"
+  },
+  "help_reading": {
+   "text": "Kako brati diagnostiko",
+   "source": "118c44d0",
+   "status": "ai-verified"
+  },
+  "help_reading_source": {
+   "text": "Zavihek Diagnostika prikazuje sporočila iz sistemskega dnevnika, če je bil ta vir dodeljen.",
+   "source": "5f321169",
+   "status": "ai-verified"
+  },
+  "help_reading_severity": {
+   "text": "Resnost sporočila:",
+   "source": "54019744",
+   "status": "ai-verified"
+  },
+  "help_reading_info": {
+   "text": "  Informacija: običajen dogodek",
+   "source": "747f3d05",
+   "status": "ai-verified"
+  },
+  "help_reading_warning": {
+   "text": "  Opozorilo: nekaj zahteva pozornost",
+   "source": "58cf9049",
+   "status": "ai-verified"
+  },
+  "help_reading_error": {
+   "text": "  Napaka: operacija ni uspela",
+   "source": "1e8f15f8",
+   "status": "ai-verified"
+  },
+  "help_reading_critical": {
+   "text": "  Kritično: komponenta se je ustavila",
+   "source": "071fa1d8",
+   "status": "ai-verified"
+  },
+  "help_reading_redacted": {
+   "text": "»Zasebni podatki so odstranjeni« pomeni, da so podrobnosti, občutljive za zasebnost, na primer podatki o procesih in programih, skrite.",
+   "source": "f0d4ab17",
+   "status": "ai-verified"
+  },
+  "help_reading_older": {
+   "text": "Starejša sporočila so bila morda prepisana. Ko se to zgodi, aplikacija to sporoči.",
+   "source": "15de6ce9",
+   "status": "ai-verified"
+  },
+  "help_report": {
+   "text": "Prijava težave",
+   "source": "59274c49",
+   "status": "ai-verified"
+  },
+  "help_report_describe": {
+   "text": "Opišite, kaj ste naredili in kaj ste pričakovali.",
+   "source": "0dd11800",
+   "status": "ai-verified"
+  },
+  "help_report_export": {
+   "text": "Izvoz diagnostike vsebuje samo sporočila z odstranjenimi zasebnimi podatki: brez identitete procesa, zgoščene vrednosti programa ali konteksta napake.",
+   "source": "e7edc99d",
+   "status": "ai-verified"
+  },
+  "help_report_file": {
+   "text": "Izvoza še ni mogoče shraniti v datoteko.",
+   "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "language_name": {
+   "text": "Slovenščina",
+   "source": "ba118bf7",
+   "status": "ai-verified"
+  },
+  "settings_apps": {
+   "text": "Aplikacije",
+   "source": "89dd7484",
+   "status": "ai-verified"
+  },
+  "settings_updates": {
+   "text": "Posodobitve",
+   "source": "22e2bada",
    "status": "ai-verified"
   }
  }

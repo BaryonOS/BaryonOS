@@ -730,7 +730,8 @@
    "text": "Selected"
   },
   "switch_open": {
-   "text": "Open window"
+   "text": "Open window",
+   "context": "State of a window in a list, next to Closed and Minimized: this window is open. Not a command"
   },
   "switch_hint": {
    "text": "Tab to select · Release Alt or press Enter · Esc to cancel"
@@ -1655,7 +1656,7 @@
    "critical": true
   },
   "downloads_refused": {
-   "text": "The server refused the file.",
+   "text": "The server refused to send the file.",
    "context": "The server answered with an error"
   },
   "downloads_network": {
@@ -1980,7 +1981,7 @@
    "context": "List item; keep the two spaces at the start"
   },
   "help_keys_page": {
-   "text": "  Page Up and Page Down: a screen ahead or back",
+   "text": "  Page Up and Page Down: a screen back or ahead",
    "context": "List item; keep the two spaces at the start"
   },
   "help_keys_enter": {
@@ -2071,6 +2072,14 @@
    "text": "English",
    "context": "The name of this language, written in this language",
    "max": 16
+  },
+  "settings_apps": {
+   "text": "Apps",
+   "context": "Category in the list in Settings: the installed programs"
+  },
+  "settings_updates": {
+   "text": "Updates",
+   "context": "Category in the list in Settings: new versions of the system"
   }
  }
 }
