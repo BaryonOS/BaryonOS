@@ -53,6 +53,7 @@ pub enum Error {
     TpmChanged,
     /// Damaged or foreign records: recovery.
     Records(O2Error),
+    /// No usable answer from the TPM. The caller offers recovery when it stays.
     Tpm(Fault),
 }
 impl From<O2Error> for Error {
@@ -379,6 +380,8 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
     // Only the approval that the TPM just verified may move the counter.
     match raise_counter(&mut epoch, &Approvals::new(&[*approval])?, &booted) {
         Ok(_) => Ok(u),
-        Err(error) => Err(epoch.fault.map_or(error.into(), Error::Tpm)),
+        // Without a fault: the TPM reported an increment that it did not make.
+        Err(O2Error::Busy) => Err(epoch.fault.unwrap_or(Fault::Unavailable).into()),
+        Err(error) => Err(error.into()),
     }
 }
