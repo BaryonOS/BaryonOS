@@ -190,6 +190,20 @@ fn end(s: &mut State, slot: usize) -> bool {
     }
     waits
 }
+/// Fills the handle table of the Key Service until `left` places are free, with
+/// handles from init: the Key Service cannot make an endpoint of its own.
+fn fill(s: &State, left: usize) {
+    let (e, key) = (m4::engine(), s.processes[KEY].pid);
+    let init = s.processes[INIT].pid;
+    while e.available_slots(key) > left {
+        e.bootstrap_delegate(init, runtime().registry_root, key, SEND)
+            .unwrap();
+    }
+    require(
+        e.available_slots(key) == left && e.available_nodes() >= 64,
+        b"GATES_FILL",
+    );
+}
 /// Init stores the sealed state that the Key Service hands it, and says so.
 fn store(s: &State, t: &mut Test) {
     let e = m4::engine();
@@ -707,22 +721,15 @@ fn open(s: &mut State, t: &mut Test) {
             return;
         }
         22 => {
-            // The Key Service filled its own table: no opening, and no kernel fault.
-            let (e, key) = (m4::engine(), s.processes[KEY].pid);
-            if e.available_slots(key) > 0 {
-                let root = e.create_endpoint(key).unwrap();
-                while e.derive(key, root, SEND).is_ok() {}
-                require(
-                    e.available_slots(key) == 0 && e.available_nodes() >= 64,
-                    b"GATES_FULL_TABLE",
-                );
-            }
+            // One place too few in its own table: no opening, and no kernel fault.
+            fill(s, projects::KEY_SLOTS - 1);
             require(gate(s, 3, t.epoch) == -7, b"GATES_OPEN_FULL");
             if end(s, KEY) {
                 t.step = Step::Ended;
             }
             return;
         }
+        NO_FILES => fill(s, projects::KEY_SLOTS),
         _ => {}
     }
     for epoch in [t.epoch - 1, t.epoch + 1, u64::MAX] {

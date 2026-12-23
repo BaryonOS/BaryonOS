@@ -25,6 +25,8 @@ const KEY_STATE: u64 = 656;
 /// its own ingress when the service is replaced, and learns of it by `place`.
 const RECEIVERS: [(usize, usize); 2] = [(VOLUME, 0), (MATERIAL, 1)];
 const SHELL: usize = 2;
+#[cfg(feature = "native-key-gates")]
+pub(super) const KEY_SLOTS: usize = 5;
 
 /// Handles that are not on a startup page or change there.
 struct Link {
@@ -236,10 +238,12 @@ fn receives(s: &State, (slot, index): (usize, usize)) -> bool {
 
 /// Whether `connect` has all that it needs from processes that can close their own
 /// handles or fill their own table: the volume service, and room for the four
-/// handles of the Key Service. Files is not needed.
+/// handles of the Key Service and the root that `channel` holds for a moment.
+/// Files is not needed. The Key Service cannot use up its share of endpoints: no
+/// system call makes one.
 #[cfg(feature = "native-key-gates")]
 pub(super) fn ready(s: &State) -> bool {
-    receives(s, RECEIVERS[0]) && m4::engine().available_slots(s.processes[KEY].pid) >= 4
+    receives(s, RECEIVERS[0]) && m4::engine().available_slots(s.processes[KEY].pid) >= KEY_SLOTS
 }
 
 /// The service is gone: nobody is in its place any more.
