@@ -15,7 +15,7 @@ use super::{app_name, work_names, Scene};
 use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::{Font, Rect, Size, Weight};
+use nieuw_os_graphics::Rect;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -53,6 +53,8 @@ pub const WINDOWS: u32 = 54;
 pub const KEYBOARD: u32 = 55;
 pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
+/// The running lockout time, next to the constant text of `NOTICE`.
+pub const COUNTDOWN: u32 = 58;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
@@ -328,7 +330,6 @@ impl Scene {
                 bounds: rect(panel)?,
                 ..Node::default()
             })?;
-            let body = Font::new(Size::Body, Weight::Regular, s == 2);
             if quantum_status {
                 out.push(Node {
                     id: QUANTUM_STATUS,
@@ -342,17 +343,14 @@ impl Scene {
             }
             for (line, label) in shell.lines().into_iter().enumerate() {
                 if !label.is_empty() {
+                    let caps_lock = shell.page() == Page::Auth && line == 0;
                     out.push(Node {
                         id: REQUEST + line as u32,
                         parent: PANEL,
-                        role: Role::Text,
+                        role: if caps_lock { Role::Status } else { Role::Text },
+                        live: if caps_lock { Live::Polite } else { Live::Off },
                         label,
-                        bounds: rect(Rect::new(
-                            panel.x + 28 * s as i32,
-                            panel.y + (120 + line as i32 * 34) * s as i32,
-                            panel.width - 56 * s,
-                            body.height(),
-                        ))?,
+                        bounds: rect(shell.line_bounds(line, panel, s))?,
                         ..Node::default()
                     })?;
                 }
@@ -364,12 +362,19 @@ impl Scene {
                 .enumerate()
             {
                 let field = shell.field(index);
-                let mut states = States::ENABLED;
+                let mut states = if shell.enabled(index) {
+                    States::ENABLED
+                } else {
+                    States::NONE
+                };
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
                 }
                 if shell.selected_result(index) {
                     states = states | States::SELECTED;
+                }
+                if shell.reveals(index) == Some(true) {
+                    states = states | States::PRESSED;
                 }
                 // INV-7: a secret field exposes neither value nor length.
                 if let Some(Field::Secure { filled }) = field {
@@ -411,19 +416,31 @@ impl Scene {
                 }
             }
             if !shell.notice().is_empty() {
-                let small = Font::new(Size::Small, Weight::Regular, s == 2);
+                let bounds = rect(shell.notice_bounds(panel, s))?;
+                // Live text is announced on change, so the seconds stay outside it.
+                let counting = shell.counting_down();
+                if counting {
+                    out.push(Node {
+                        id: COUNTDOWN,
+                        parent: PANEL,
+                        role: Role::Timer,
+                        label: shell.notice(),
+                        bounds,
+                        ..Node::default()
+                    })?;
+                }
                 out.push(Node {
                     id: NOTICE,
                     parent: PANEL,
                     role: Role::Status,
-                    label: shell.notice(),
-                    bounds: rect(Rect::new(
-                        panel.x + 28 * s as i32,
-                        panel.y + panel.height as i32 - 22 * s as i32,
-                        panel.width - 56 * s,
-                        small.height(),
-                    ))?,
+                    label: if counting {
+                        UI.sign_in_paused
+                    } else {
+                        shell.notice()
+                    },
+                    bounds,
                     live: Live::Polite,
+                    described_by: counting.then_some(COUNTDOWN),
                     ..Node::default()
                 })?;
             }

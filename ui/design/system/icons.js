@@ -77,4 +77,9 @@ Object.assign(ICONS, {
   // UX-C run 2 (new symbols): camera and microphone are separate rights (LOCAL-PRIVACY-CONTRACT §4), so each has its own sign
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.6-2h5.4l1.6 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="13" r="3.5"/><circle cx="17" cy="9.8" r="1" class="pc" fill="currentColor" stroke="none"/>',
   microfoon: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20.5"/><circle cx="12" cy="20.5" r="1.2" class="pc" fill="currentColor" stroke="none"/>',
+  // Sign-in and recovery, approved 22 December 2026: the password, showing it, and the keyboard layout
+  password: '<path d="M10.9 12.6 19.5 4M16.3 7.2l2.4 2.4M13.8 9.7l1.7 1.7"/><circle cx="8" cy="15.5" r="4"/><circle cx="8" cy="15.5" r="1.6" class="pc" fill="currentColor" stroke="none"/>',
+  visible: '<path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/>',
+  hidden: '<path d="M3 3l18 18M6 8l-4 4q6 9 14 6M10 5q6-1 12 7l-3 3m-9-5a3 3 0 0 0 4 4"/>',
+  keyboard: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8"/>'
 })
