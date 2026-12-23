@@ -1970,6 +1970,32 @@ depends on them only for its acceptance. Already on main, TEST profiles only:
 KL2 (#597) and the noscrub red control (#613). Open in H05: T5c slices 2–4,
 T5e (with B and S) and T5d-P, whose O5 blocker is now decided.
 
+**Amendment, 23 December 2026 — LOCK is repeatable (technical, not an owner
+decision).** A session can lock more than once per boot, and a client that does
+not read its reply must not hold a lock off. This replaces the preconditions in
+decision 2:
+- LOCK while LOCKED, or without an instance, succeeds and proves its own scrub;
+  the code -14 is no longer returned.
+- A queued message of the instance no longer refuses LOCK. The kernel discards
+  it and overwrites its place in the queue.
+- The only retry reason (-8) is a request for random bytes, pending or answered,
+  of a process that LOCK ends. From the first LOCK call until a new instance
+  starts, the broker refuses new requests of those processes, so that no client
+  can prolong the wait. Every other process keeps its random bytes: the sign-in
+  service will need them to end the locked state.
+- O5 of 27 November 2026 stays in force, unchanged: "a fail-closed freeze of key
+  mutations before export, lasting until the durable commit and LOCK are
+  complete. No allocation or revocation is lost." The freeze must be complete
+  before LOCK is called, because the kernel now discards an unread request to
+  store and no longer refuses LOCK for it.
+- LOCKED is false from each LOCK until the scrub of that LOCK is verified, also
+  when the session was LOCKED before.
+- LOCKED ends when a new Key Service instance starts. A process launch never
+  takes the slot of the Key Service.
+
+The falsification conditions stay in force, for every LOCK separately.
+Details: B01-KEYRING-LOCK §5 and §6.
+
 ## ADR-CI-MERGE-GROUP-GATES-20261126 — merge-hold judges the applicable gates on the merge-queue commit
 
 **Status:** proposed by the CI specialist for issue #494 on 26 November 2026 (D1

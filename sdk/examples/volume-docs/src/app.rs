@@ -1184,7 +1184,7 @@ fn write_with_invalid_input(device: BlockDevice, sector: u64) -> i64 {
 }
 
 /// P0: requests of 1 to 8 whole sectors at the end of the archive range, which
-/// is left zero again.
+/// gets its bytes back. The runner counts the two writes.
 #[cfg(feature = "archive-portal")]
 fn whole_sectors(device: BlockDevice) {
     use nieuw_os_sdk_runtime::Error::Kernel;
@@ -1219,6 +1219,12 @@ fn whole_sectors(device: BlockDevice) {
         );
     }
     check(raw_block(0x42, device, first, 0, RUN as u64) == -3, 1305);
+    let mut before = [0u8; RUN];
+    let ticket = native::block_read(device, first, 0, RUN as u64).unwrap_or_else(|_| fail(1318));
+    check(
+        native::block_wait(device, ticket, &mut before, disk::POLL_LIMIT).is_ok(),
+        1319,
+    );
     done(
         native::block_write(device, first, &bytes).unwrap_or_else(|_| fail(1306)),
         1307,
@@ -1256,7 +1262,7 @@ fn whole_sectors(device: BlockDevice) {
         1315,
     );
     done(
-        native::block_write(device, first, &[0; RUN]).unwrap_or_else(|_| fail(1316)),
+        native::block_write(device, first, &before).unwrap_or_else(|_| fail(1316)),
         1317,
     );
 }

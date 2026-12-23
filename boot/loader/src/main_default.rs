@@ -252,7 +252,8 @@ impl Firmware {
             unsafe { (self.services().handle_protocol)(handle, &mut guid, &mut result) },
             b"PROTOCOL",
         )?;
-        if !aligned(result.cast::<T>()) {
+        // The null check is written out so that the code scan can follow it.
+        if result.is_null() || !aligned(result.cast::<T>()) {
             return Err(b"PROTOCOL_POINTER");
         }
         Ok(result.cast())
