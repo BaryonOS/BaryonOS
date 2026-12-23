@@ -42,6 +42,15 @@ same-version consent of the specialists and the guard.
    decision. Only after that does the guard apply rubric v3, showing old and
    new scores and preserving accepted evidence.
 
+## Scope change of 23 December 2026
+
+The [scope amendment](../../decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions)
+brings a VPN, third-party games and remote control of an own PC into the first
+complete PC version, and moves NAS functions and network shares later. Rows
+R63, R67, R75, R79 and D11 below still show the earlier boundary. Update them,
+and decide how criteria P01 to P04 relate to the first version, before weights
+are proposed.
+
 ## How to use
 
 Specialists check their rows and report corrections on PR #585 or on the PR

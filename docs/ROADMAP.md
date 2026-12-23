@@ -84,17 +84,31 @@ GitHub Milestones should mirror the result-oriented phases **M6 through M11** wh
 
 Historical M0–M5 work may be represented as closed milestones if that improves repository navigation, but it should not be recreated as a second status history.
 
+## Added to the first complete PC version
+
+The [scope amendment of 23 December 2026](decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions)
+adds these functions. They carry no points in the current 100-point register,
+so 100% on it does not claim them. The first installable image comes first.
+
+1. A VPN with one existing open protocol.
+2. Third-party games: play from another PC, then a graphics driver, then a closed compatibility environment.
+3. Remote control of an own PC.
+
+The NAS functions and network shares follow in a later version. Criteria P01 to
+P04 keep their points and stay open. The mobile version follows the first
+installable PC version and gets its own scope record.
+
 ## Deferred beyond the current 100-point roadmap
 
 Recorded by ADR-RELEASE-SCOPE-20261203. Deferred means postponed, not rejected; none of these items carries points in the current 100-point roadmap, and 100% on that roadmap does not claim them.
 
 | Function | Later direction |
 |---|---|
-| SMB network shares | SMB3 client with high priority for later consumer releases: common NAS systems, Windows network drives, home networks. |
+| Network shares | Client for an existing share, with high priority after the first complete PC version. See [case 403](implementation/PRODUCT-TASKS.md#network-games-and-remote-control). |
 | 802.1X | Education and business networks, including eduroam. |
-| VPN and proxy | VPN for privacy, security and the European positioning; investigate common proven protocols such as WireGuard. |
-| Remote control and wider screen sharing | Extend UC03 window sharing to multiple windows and full screen; remote control later. |
-| Gaming beyond UC06 | External games, modern GPUs and hardware acceleration, high refresh rates, 4K/8K, gaming APIs, DRM and anti-cheat, where technically and legally feasible. |
+| Proxy | A separate proxy function. The VPN is in scope as case 404. |
+| Wider screen sharing | Extend UC03 window sharing to multiple windows and full screen. Remote control of an own PC is in scope as case 408. |
+| Wider gaming | Titles, hardware, 4K/8K, gaming APIs, DRM and anti-cheat beyond the named combinations of cases 405 to 407, where technically and legally feasible. |
 | Bluetooth beyond the FR-H03 devices | Keyboards, mice, controllers, headphones and headsets first. |
 | Managed deployment, developer profile, other architectures | Separate profiles and tracks (support boundaries C1–C4). |
 

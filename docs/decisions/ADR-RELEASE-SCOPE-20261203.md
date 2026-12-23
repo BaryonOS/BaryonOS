@@ -113,3 +113,69 @@ complete release requires it on those devices. Separately from the owner
 decision, the project's order of work makes it no condition for the first
 installable image, which keeps priority on installation, sign-in and start. This
 adds no reference device, weight or score and records no implementation or test.
+
+<a id="amendment-20261223-functions"></a>
+**Amendment of 23 December 2026 (item 5, order of delivery):** two
+project-owner decisions of 23 December 2026, given in the project chat.
+The later one prevails where they differ.
+
+- **First decision.** The four functions that item 5 deferred belong in the
+  first complete version: network shares, VPN, remote control of a person's
+  own PC, and third-party games. The PC serves private life and leisure as
+  well as work.
+- **Second decision.** The NAS functions are left out for now. The target is a
+  bootable operating system with all functions for the PC and one for mobile
+  devices.
+
+The combined scope is:
+
+| Function | First complete PC version | Cases |
+|---|---|---|
+| VPN | In scope | [404](../implementation/PRODUCT-TASKS.md#network-games-and-remote-control) |
+| Third-party games | In scope, in three steps, for named titles and hardware | 405, 406, 407 |
+| Remote control of an own PC | In scope, last in order | 408 |
+| Network shares | Later version; follows the second decision | 403 |
+| Personal and shared NAS (FR-P01 to FR-P04) | Later version | Existing rows |
+
+The table reads "the NAS functions" as pairing with a NAS and opening network
+shares. The project owner can correct that reading here.
+
+*Order.* Installation, sign-in and start stay first. The first installable
+image waits for none of these functions. The mobile version follows the first
+installable PC version and gets its own scope record. This amendment sets no
+mobile requirements; the phone and tablet cases stay in Later until then.
+
+*Unchanged in item 5.* 802.1X, the phone hotspot, window sharing in UC03,
+Bluetooth and a separate proxy function keep their earlier decision. The small
+bundled game of UC06 stays the first functional check. It is no evidence for
+third-party games, and the reverse also holds.
+
+*Unchanged in items 1 and 4.* General third-party installation stays a later
+release profile. The closed environment of case 407 is a signed system
+component; a title inside it receives no package rights outside it. The
+developer profile stays outside the current 100%. Only the part of COMP03 that
+case 407 needs is in scope.
+
+*Limits.* No game, store, copy protection or anti-cheat system is promised in
+general. The project does not circumvent copy protection or anti-cheat, does
+not distribute a store client without the consent of its maker and does not
+imitate a private store protocol. A title counts only under a COMP01 record.
+
+*Score and existing criteria.* No criterion, FR row, weight or accepted result
+changes, so the score is the same before and after this record.
+
+- The current 100-point register holds no points for cases 404 to 408. A score
+  of 100 on it therefore does not mean that the first complete PC version is
+  finished. The [release condition](../FULL-TEST-RELEASE.md#owner-decision-20261223-functions)
+  covers that difference. When a later rubric version gives these functions
+  points within 100, the reported percentage can fall although no work was lost.
+- Criteria P01 to P04 (5 points) and rows FR-P01 to FR-P06 stay open and keep
+  their text and evidence levels. Moving NAS work later in the order does not
+  waive them. The first complete PC version and 100 on the current register are
+  therefore different moments. Whether these points and rows leave the first
+  version needs a versioned decision on the rubric and the acceptance
+  matrix. FR-P05 and FR-P06 also cover key recovery and optional external
+  storage, which are not NAS functions as such.
+
+*Rollback.* A later owner decision amends this record in place. Cases 403 to
+408 then return to Later. No code or stored data depends on this text.

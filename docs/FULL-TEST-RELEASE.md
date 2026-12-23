@@ -191,6 +191,23 @@ evidence code, rubric point or weight.
 - A release image containing legacy NieuwOS/Materiaal presentation code,
   assets or fallback paths is not accepted.
 
+<a id="owner-decision-20261223-functions"></a>
+## Owner decision of 23 December 2026: VPN, games and remote control
+
+Binding project-owner decision, recorded in the
+[scope amendment](decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions).
+It adds one release condition and changes no row, ID, evidence code, rubric
+point or weight.
+
+- The first complete PC version also requires
+  [cases 404 to 408](implementation/PRODUCT-TASKS.md#network-games-and-remote-control):
+  a VPN, third-party games in three steps and remote control of an own PC. All
+  are open. None has an implementation or evidence.
+- The first installable image waits for none of them.
+- The NAS functions come after the first complete PC version. Rows FR-P01 to
+  FR-P06 stay in this matrix and stay open. Any change to those rows needs its
+  own versioned decision.
+
 <a id="integrated-candidate-coverage"></a>
 ## Integrated candidate coverage
 

@@ -6155,6 +6155,16 @@ Where they differ, the design chooses and records one variant. Innovation
 - Details: [PROFILES-AND-USERS.md](implementation/PROFILES-AND-USERS.md)
   and [DESKTOP-SHELL.md](implementation/DESKTOP-SHELL.md).
 
+**Amendment of 23 December 2026 (profile kinds):** project-owner decision of
+23 December 2026, given in the project chat. Profiles are of three kinds:
+administrator, user and child. Several administrators can exist at once. An
+administrator never gets access to the files of a profile that is not a child
+profile, and keeps the right to delete it. Parents can follow what a child does.
+Unsuitable content is closed by default in a child profile. The
+[profile plan](implementation/PROFILES-AND-USERS.md#profile-kinds) records the
+decision and separates it from proposals that are not decided. The Security
+Floor and the separate keys of each user are unchanged.
+
 **Revise** after user trials (U06) demonstrate that a convention works less
 well for the target audience, or on a new explicit decision by the project
 owner. Rollback: withdraw this ADR and make the earlier texts authoritative again.
