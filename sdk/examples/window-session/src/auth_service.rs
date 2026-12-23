@@ -398,17 +398,18 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     Err(_) => service.unchecked(now),
                 }
             }
-            Some(Step::Draw) if self.desk.machine.branch() == Some(Branch::Open) => {
-                self.desk.service.trial_start(self.desk.now())
-            }
-            Some(Step::Draw) => {
-                let known = self.desk.machine.branch().is_some();
-                let key = (known && self.seed())
-                    .then_some(self.drbg.as_mut())
-                    .flatten()
-                    .map(RecoveryKey::generate);
-                self.desk.service.offered(self.desk.now(), key)
-            }
+            Some(Step::Draw) => match self.desk.machine.branch() {
+                Some(Branch::Open | Branch::Confirmed) => {
+                    self.desk.service.trial_start(self.desk.now())
+                }
+                branch => {
+                    let key = (branch == Some(Branch::Closed) && self.seed())
+                        .then_some(self.drbg.as_mut())
+                        .flatten()
+                        .map(RecoveryKey::generate);
+                    self.desk.service.offered(self.desk.now(), key)
+                }
+            },
             Some(Step::Enrol {
                 name,
                 ref mut secret,

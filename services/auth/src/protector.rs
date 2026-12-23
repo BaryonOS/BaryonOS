@@ -371,7 +371,7 @@ pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
 }
 
 /// Unlock with the set that `sets::select` chose. A wrong secret costs one of
-/// the TPM's attempts; a state without an approval costs none. The number of
+/// the TPM's attempts, or two when a trial is confirmed at that moment; a state without an approval costs none. The number of
 /// attempts is whatever the TPM has: nothing here sets or checks it.
 ///
 /// The kernel confirms a trial at a moment of its own, also during an unlock. It then
@@ -406,6 +406,10 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         _ => Err(error),
     }
 }
+
+/// `TPM_RC_VALUE` for parameter 1. `PolicyAuthorize` gives it when the policy of the
+/// session is not the approved one: PCR 13 changed after it was read.
+const ANOTHER_POLICY: u32 = 0x1C4;
 
 fn attempt(
     tpm: &mut impl Tpm,
@@ -456,6 +460,7 @@ fn attempt(
                 Refusal::PolicyFail => Error::NotApproved,
                 // The private areas belong to another TPM or were altered.
                 Refusal::Integrity => Error::TpmChanged,
+                Refusal::Other if rc == ANOTHER_POLICY => Error::NotApproved,
                 Refusal::Other => fault.into(),
             },
             fault => fault.into(),

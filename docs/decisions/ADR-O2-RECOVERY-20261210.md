@@ -774,6 +774,9 @@ healthy trial the kernel extends `SEAL` into PCR 13
   approval for `P_OPEN` already serves whoever has the secret. `SEAL` after `P_CLOSED`,
   a second `SEAL`, `P_RECOVERY` and the value of an installer start give other values,
   which are never approved.
+- The value says that the window of the trial is closed. It does not prove that the
+  release was confirmed: the kernel also extends `SEAL` after a failed write of
+  `CONFIRM` and before the reset of an unhealthy trial.
 - **Item 6:** `O2APPR01` holds up to six approvals (three values, current and next),
   855 bytes. A record with the limit of four was never stored by a release, so its
   version stays.

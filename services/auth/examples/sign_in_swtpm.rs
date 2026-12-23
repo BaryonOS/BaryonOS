@@ -38,6 +38,18 @@ impl Tpm for Stuck<'_> {
     }
 }
 
+/// The kernel confirms the trial before operation `.1`, between two of them.
+struct Between<'a>(&'a mut Swtpm, usize);
+impl Tpm for Between<'_> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if self.1 == 0 {
+            self.0.seal_phase();
+        }
+        self.1 = self.1.wrapping_sub(1);
+        self.0.run(op, request, reply)
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let (binary, dir) = (
@@ -175,6 +187,23 @@ fn main() {
         unlock(&mut tpm, &set.slots(), SECRET).expect("the rest of that start");
     }
     println!("CHECK a confirmation at each of {total} commands of an unlock");
+    // PCR 13, epoch, unseal, epoch, epoch.
+    for before in 0..5 {
+        tpm.rest_and_cut();
+        let out = unlock(&mut Between(&mut tpm, before), &set.slots(), SECRET);
+        let opened = out.unwrap_or_else(|error| panic!("before {before}: {error:?}"));
+        assert!(*opened == *u);
+        assert_eq!(tpm.limits()[0], 0, "before {before}");
+        if before < 3 {
+            tpm.rest_and_cut();
+            let out = unlock(&mut Between(&mut tpm, before), &set.slots(), b"wrong");
+            assert_eq!(refused(out), Error::WrongSecret, "before {before}");
+            assert_eq!(tpm.limits()[0], 1, "before {before}");
+            tpm.rest_and_cut();
+            tpm.forget_tries();
+        }
+    }
+    println!("CHECK a confirmation between the operations of an unlock");
     tpm.trial = false;
     tpm.rest_and_cut();
 

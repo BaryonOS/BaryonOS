@@ -165,7 +165,8 @@ impl Branch {
     /// `P_CLOSED`, `P_OPEN` and `P_CONFIRMED` of `update_core::trial_tpm`. The loader
     /// leaves the first in PCR 13 after an ordinary start and the second after a
     /// trial start. The third is what the kernel makes of the second when it ends
-    /// the window of the trial. An approval holds for one of these and for no other
+    /// the window of the trial, also when the release could not be recorded as
+    /// confirmed: the value proves no confirmation. An approval holds for one of these and for no other
     /// value, so whoever signs one takes the value from here.
     pub const fn pcr13(self) -> [u8; DIGEST_BYTES] {
         match self {

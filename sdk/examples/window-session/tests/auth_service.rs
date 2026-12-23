@@ -292,7 +292,8 @@ struct Model {
 }
 const REFUSED: Fault = Fault::Refused(0x18B);
 const AUTH_FAIL: Fault = Fault::Refused(0x98E);
-const POLICY_FAIL: Fault = Fault::Refused(0x99D);
+/// Of `PolicyAuthorize`, as a software TPM gives it.
+const POLICY_FAIL: Fault = Fault::Refused(0x1C4);
 fn digest(parts: &[&[u8]]) -> [u8; 32] {
     let mut out = [0; 32];
     for (i, bytes) in out.chunks_mut(8).enumerate() {
@@ -709,9 +710,14 @@ fn an_account_signs_in_after_a_restart_and_with_its_recovery_key() {
 #[test]
 fn a_trial_start_signs_in_and_makes_no_account() {
     let mut computer = new(Model::default());
-    computer.world.borrow_mut().branch = Some(Branch::Open);
     assert_eq!(computer.list(), Ok(vec![]));
-    for phase in [Branch::Open, Branch::Confirmed] {
+    // Init may go on calling the start a trial, or follow the confirmation.
+    for (branch, phase) in [
+        (Branch::Open, Branch::Open),
+        (Branch::Open, Branch::Confirmed),
+        (Branch::Confirmed, Branch::Confirmed),
+    ] {
+        computer.world.borrow_mut().branch = Some(branch);
         computer.tpm.phase = Some(phase.pcr13());
         let answer = computer.enrol();
         assert_eq!(
