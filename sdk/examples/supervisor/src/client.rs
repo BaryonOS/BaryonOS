@@ -217,7 +217,7 @@ impl Client {
 
 /// Six negative checks: an app without launch or process authority gets the
 /// documented error codes and never a process, and endpoint creation stops at
-/// the quota of four owned endpoints.
+/// the quota of owned endpoints.
 fn denied_checks(reply_root: Handle) -> (u64, u64) {
     let mut matched = 0;
     let bogus = Handle::from_raw((1 << 32) | 250).unwrap_or_else(|_| fail(40));
@@ -233,13 +233,14 @@ fn denied_checks(reply_root: Handle) -> (u64, u64) {
     if kernel_code(native::status(ChildProcess::from_handle(bogus))) == EBADHANDLE {
         matched += 1;
     }
+    // The client has one endpoint already; a process may own six.
     let mut created = 0;
-    for _ in 0..3 {
+    for _ in 0..5 {
         if native::endpoint_create().is_ok() {
             created += 1;
         }
     }
-    if created == 3 {
+    if created == 5 {
         matched += 1;
     }
     if kernel_code(native::endpoint_create()) == EQUOTA {

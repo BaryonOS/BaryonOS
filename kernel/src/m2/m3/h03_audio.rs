@@ -419,8 +419,8 @@ mod ipc {
     #[cfg(not(feature = "test-h03-audio-full"))]
     pub fn setup(state: &mut State, broker: u64, clients: [u64; 2], b: Bindings) {
         let engine = m4::engine();
-        // The broker already owns MAX_OWNED_ENDPOINTS (the four ingresses), so
-        // the ordinary control uses the client-owned reply and token endpoints.
+        // The broker owns only its four ingresses; the ordinary control uses
+        // the client-owned reply and token endpoints.
         let mut token_root = [0u64; 2];
         let mut token_send = [0u64; 2];
         for (i, client) in clients.into_iter().enumerate() {

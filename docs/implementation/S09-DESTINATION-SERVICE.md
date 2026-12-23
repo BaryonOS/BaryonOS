@@ -1891,7 +1891,7 @@ The R4 specification is `docs/implementation/VOLUME-ENDPOINT-BINDINGS.md`
 Facts on `main`: user syscalls exist for close (0x10), derive (0x11), revoke
 (0x12) and send/recv with up to two transferred capabilities (0x20/0x21) in
 `kernel/src/m2/m3/m4.rs`; endpoint and block-object creation exist only in
-kernel manifest code; a process owns at most `MAX_OWNED_ENDPOINTS` = 4
+kernel manifest code; a process owns at most `MAX_OWNED_ENDPOINTS` = 6
 endpoints; `revoke` marks every strict descendant of the caller's node revoked
 and keeps the caller's own node; a revoked node resolves to `Error::Revoked`;
 revoking a node also removes queued messages that carry capabilities derived
@@ -1931,7 +1931,7 @@ Design with existing primitives only:
   keeps RECV on it and the manifest delegates SEND on it to the destination
   service; control-lane replies go there, so the dialog receives the BIND and
   UNBIND replies it waits for. The dialog owns no other endpoint, so this uses
-  one of its `MAX_OWNED_ENDPOINTS` = 4 *[main limit]*. The dialog reaches the
+  one of its `MAX_OWNED_ENDPOINTS` = 6 *[main limit]*. The dialog reaches the
   portal through one further portal-owned endpoint, on which it transfers lane
   handles. All these handles are included in the manifest counting of section
   5.1. With an IPC transfer the new node is a child of the
