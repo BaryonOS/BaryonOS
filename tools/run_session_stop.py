@@ -32,8 +32,7 @@ REFUSING = ("if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=r
 RANDOM = "rng-random,id=rng0,filename=/dev/urandom"
 # How often F10 is needed, at least when that is more than once, and the failure records that a passing run must contain.
 CASES = {"no-disk": (1, []), "no-random": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
-READY = b"WINDOW:INITMASK:00000000000000000255
-"
+READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
 # The warning counts as read after it was on the screen for a second. A slow computer can need
