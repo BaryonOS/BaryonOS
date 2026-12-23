@@ -235,8 +235,8 @@ jobs:
         shell: bash
         timeout-minutes: 25
         env:
-          # Every case runs in the nightly round and by hand; a change runs one of each kind of outcome.
-          CASES: ${{ github.event_name != 'workflow_dispatch' && 'one other-first copy-boots no-data store-with-table' || '' }}
+          # Every case runs on main (the nightly round) and by hand; a change runs one of each kind of outcome.
+          CASES: ${{ contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && 'one other-first copy-boots no-data store-with-table' || '' }}
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
