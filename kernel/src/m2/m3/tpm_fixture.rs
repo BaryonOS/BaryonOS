@@ -522,6 +522,7 @@ pub fn stopped(now: u64) -> bool {
         (Step::Absent, _) => b"TPMCRB:STOP:ABSENT\n",
         (Step::Unavailable, _) => b"TPMCRB:STOP:UNAVAILABLE\n",
         (_, Stop::Orderly) => b"TPMCRB:STOP:ORDERLY\n",
+        (_, Stop::Withheld) => b"TPMCRB:STOP:WITHHELD\n",
         (_, Stop::Late) => b"TPMCRB:STOP:LATE\n",
         _ => return false,
     };

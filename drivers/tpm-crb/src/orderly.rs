@@ -6,10 +6,23 @@
 //! the right password out. Any later command may undo the command (Part 3,
 //! 9.4), so it is sent when the TPM has nothing to do, and again after each
 //! use. Ticks are those of the kernel, 100 in a second.
+//!
+//! After a wrong secret it is not sent: libtpms keeps such a try in memory
+//! while it cannot write, and `Shutdown` lets a restart forget it. Without the
+//! command the restart itself counts as a failed attempt.
+
+use crate::{
+    codec::{refusal, Refusal},
+    o2::Op,
+};
 
 /// The rest after a command, so that the operations of one unlock share one
 /// `Shutdown`. A power cut in this time still counts as a failed attempt.
 pub const IDLE: u64 = 20;
+/// The rest after the first `FREE` commands of a start. Each command writes
+/// non-volatile memory, and AUTH decides how often the TPM is used.
+pub const SPARING: u64 = 6_000;
+pub const FREE: u8 = 16;
 /// From a refused `Shutdown` to the next one.
 pub const RETRY: u64 = 100;
 /// So many refusals in a row; after them only a use or a stop leads to a new one.
@@ -19,12 +32,16 @@ pub const REFUSALS: u8 = 3;
 pub const COMMAND: u64 = 200;
 /// The longest that a power-off or a restart waits for the TPM.
 pub const STOP: u64 = 300;
+/// TPM_RC_CANCELED: no answer to the command itself.
+const CANCELED: u32 = 0x909;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
     Wait,
     /// `Shutdown` was the last command.
     Orderly,
+    /// A wrong secret may not be counted yet; there is nothing to wait for.
+    Withheld,
     /// The TPM did not get that far in time. The power goes anyway.
     Late,
 }
@@ -33,6 +50,10 @@ pub struct Orderly {
     /// The first tick for `Shutdown`; None: it was the last command.
     due: Option<u64>,
     refusals: u8,
+    /// `Shutdown` commands since the start, also the refused ones.
+    sent: u8,
+    /// A failed attempt may exist only in the memory of the TPM.
+    withheld: bool,
     /// The machine is going down: the first tick that no longer waits.
     stop: Option<u64>,
 }
@@ -43,28 +64,54 @@ impl Orderly {
         Self {
             due: Some(0),
             refusals: 0,
+            sent: 0,
+            withheld: false,
             stop: None,
         }
     }
 
     /// Another command than `Shutdown` is on its way or was just answered.
     pub fn used(&mut self, now: u64) {
-        self.due = Some(now.saturating_add(IDLE));
+        let rest = if self.sent < FREE { IDLE } else { SPARING };
+        self.due = Some(now.saturating_add(rest));
         self.refusals = 0;
+    }
+
+    /// The TPM refused a command of AUTH with this code. None: no usable
+    /// answer, so the TPM may have counted an attempt.
+    pub fn failed(&mut self, code: Option<u32>) {
+        self.withheld |= match code {
+            None | Some(CANCELED) => true,
+            Some(code) => refusal(code) == Refusal::AuthFail,
+        };
+    }
+
+    /// An operation of AUTH succeeded. Only `Unseal` uses the key that counts
+    /// attempts, and the TPM writes an open count before it checks that key.
+    pub fn succeeded(&mut self, op: Op) {
+        self.withheld &= op != Op::Unseal;
+    }
+
+    pub fn withheld(&self) -> bool {
+        self.withheld
     }
 
     /// Ask only when no operation waits and the locality is free.
     pub fn due(&self, now: u64) -> bool {
-        self.due
-            .is_some_and(|due| self.stop.is_some() || now >= due)
+        !self.withheld
+            && self
+                .due
+                .is_some_and(|due| self.stop.is_some() || now >= due)
     }
 
     pub fn accepted(&mut self) {
+        self.sent = self.sent.saturating_add(1);
         self.due = None;
     }
 
     /// The TPM answered with an error or was too slow; it stays in use.
     pub fn refused(&mut self, now: u64) {
+        self.sent = self.sent.saturating_add(1);
         self.refusals = self.refusals.saturating_add(1);
         self.due = Some(if self.refusals < REFUSALS {
             now.saturating_add(RETRY)
@@ -76,7 +123,9 @@ impl Orderly {
     /// Before the power goes. The limit runs from the first call.
     pub fn stop(&mut self, now: u64) -> Stop {
         let limit = *self.stop.get_or_insert(now.saturating_add(STOP));
-        if self.due.is_none() {
+        if self.withheld {
+            Stop::Withheld
+        } else if self.due.is_none() {
             Stop::Orderly
         } else if now >= limit {
             Stop::Late
@@ -147,5 +196,75 @@ mod tests {
         let mut orderly = Orderly::new();
         orderly.accepted();
         assert_eq!(orderly.stop(9), Stop::Orderly, "nothing to wait for");
+    }
+
+    const WRONG: Option<u32> = Some(0x98e);
+
+    /// A TPM at rest, long after the end of an operation.
+    fn rests(orderly: &mut Orderly) -> bool {
+        orderly.used(1_000);
+        orderly.due(1_000 + SPARING)
+    }
+
+    #[test]
+    fn a_wrong_secret_holds_the_command_back() {
+        for code in [WRONG, Some(0x08e), Some(CANCELED), None] {
+            let mut orderly = Orderly::new();
+            orderly.failed(code);
+            assert!(orderly.withheld());
+            assert!(!rests(&mut orderly), "{code:x?}");
+            assert_eq!(orderly.stop(1_000), Stop::Withheld, "{code:x?}");
+            assert!(!orderly.due(1_000 + STOP), "not at the stop either");
+        }
+        // TPM_RC_LOCKOUT, _RETRY, _BAD_AUTH (no attempt) and _POLICY_FAIL.
+        for code in [0x921, 0x922, 0x9a2, 0x99d] {
+            let mut orderly = Orderly::new();
+            orderly.failed(Some(code));
+            assert!(rests(&mut orderly), "{code:x}");
+        }
+    }
+
+    #[test]
+    fn only_a_later_unseal_releases_the_command() {
+        for code in [WRONG, None] {
+            let mut orderly = Orderly::new();
+            orderly.failed(code);
+            for op in (1..=9).filter_map(Op::from_raw) {
+                if op != Op::Unseal {
+                    orderly.succeeded(op);
+                    assert!(!rests(&mut orderly), "{op:?}");
+                }
+            }
+            orderly.failed(Some(0x922));
+            assert!(!rests(&mut orderly), "another refusal proves nothing");
+            orderly.succeeded(Op::Unseal);
+            assert!(rests(&mut orderly));
+            assert_eq!(orderly.stop(1_000), Stop::Wait);
+            orderly.accepted();
+            assert_eq!(orderly.stop(1_000), Stop::Orderly);
+            orderly.failed(code);
+            assert_eq!(orderly.stop(1_000), Stop::Withheld);
+        }
+    }
+
+    #[test]
+    fn many_commands_in_one_start_make_the_rest_longer() {
+        for refused in [false, true] {
+            let mut orderly = Orderly::new();
+            for _ in 0..FREE {
+                orderly.used(0);
+                assert!(orderly.due(IDLE));
+                if refused {
+                    orderly.refused(0);
+                } else {
+                    orderly.accepted();
+                }
+            }
+            orderly.used(0);
+            assert!(!orderly.due(SPARING - 1));
+            assert!(orderly.due(SPARING));
+            assert_eq!(orderly.stop(1), Stop::Wait);
+            assert!(orderly.due(1), "a stop does not rest");
+        }
     }
 }

@@ -98,6 +98,13 @@ fn bad_pointers() -> bool {
 
 // The entry section, which holds the caller, must fit in one page.
 #[inline(never)]
+fn rest() {
+    let start = native::monotonic_ticks().unwrap_or(0);
+    while native::monotonic_ticks().is_ok_and(|now| now.wrapping_sub(start) < REST) {
+        let _ = native::yield_now();
+    }
+}
+
 pub fn run() {
     let mut drbg = Drbg::from_entropy(b"public TEST entropy, never a product seed");
     let key = RecoveryKey::generate(&mut drbg);
@@ -115,10 +122,7 @@ pub fn run() {
     let opens = |tpm: &mut Kernel| unlock(tpm, &set.slots(), SECRET).is_ok_and(|out| *out == *u);
     case(1, opens(&mut tpm));
     // The session stays signed in and rests: here the runner cuts the power.
-    let start = native::monotonic_ticks().unwrap_or(0);
-    while native::monotonic_ticks().is_ok_and(|now| now.wrapping_sub(start) < REST) {
-        let _ = native::yield_now();
-    }
+    rest();
     let wrong = unlock(&mut tpm, &set.slots(), b"wrong").err();
     // The right secret afterwards: the refusal left nothing in the TPM.
     case(2, wrong == Some(Error::WrongSecret) && opens(&mut tpm));
@@ -148,6 +152,10 @@ pub fn run() {
     let lost = lost == Some(Error::Tpm(Fault::Unavailable));
     let locked = lost && native::auth_lock_epoch() != epoch;
     case(7, locked && opens(&mut tpm));
+    // The right secret came after the wrong one, so the kernel ends this rest
+    // with TPM2_Shutdown again. After the next one it does not.
+    rest();
+    let _ = unlock(&mut tpm, &set.slots(), b"wrong");
     let _ = unlock(&mut Kernel(During::Exit), &set.slots(), SECRET);
     native::exit(18);
 }
