@@ -598,6 +598,15 @@ fn an_insert_or_a_delete_that_does_not_fit_changes_nothing() {
     LESS_ROW(&mut editor);
     assert_eq!((editor.refusal(), editor.table().rows()), (None, 2));
 
+    // The formulas fit, but the row or the column does not.
+    let mut editor = document(&format!("N\n=A3+B3\n{}", "1\n".repeat(254)));
+    let why = Refusal::Table(Error::RowLimit);
+    refused(&mut editor, (1, 0), ROW, why);
+    refused(&mut editor, (1, 0), LESS_COLUMN, Refusal::LastColumn);
+    let mut editor = document(&format!("{}\n=C2{}\n", ",".repeat(15), ",".repeat(15)));
+    let why = Refusal::Table(Error::ColumnLimit);
+    refused(&mut editor, (1, 0), COLUMN, why);
+
     // A table that is full of text, with two formulas.
     let mut editor = document(&format!("N,M\n=A9,=A9\n{}", ",\n".repeat(200)));
     let mut left = NATIVE_LIMITS.text_bytes - 2 - 6;
