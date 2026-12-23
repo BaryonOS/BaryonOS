@@ -225,7 +225,7 @@ pub extern "C" fn _start() -> ! {
         (1, false) | (3, true) => true,
         _ => startup_error(Status::Invalid),
     };
-    // The kernel gives no right when it refused the disk or found none. The TEST portal
+    // The kernel gives no right when it refused the disk. The TEST portal
     // ends its case on a silent service.
     let block = support::word(48);
     let no_disk = block == 0 && !cfg!(feature = "r5-portal");
