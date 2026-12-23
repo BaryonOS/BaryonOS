@@ -506,10 +506,21 @@ pub struct Opening {
 }
 
 impl Opening {
-    pub const fn new(sender: u64) -> Self {
+    const fn new(sender: u64) -> Self {
         Self {
             sender,
             spent: false,
+        }
+    }
+
+    /// The mode from the startup page: 0 is init as the administrative caller, who
+    /// supplies the secret; 1 is another caller, who gets one opening. The caller
+    /// must fit the mode, so that a wrong pid never selects a mode in silence.
+    pub fn select(mode: u64, caller: u64, init: u64) -> Result<Option<Self>, Status> {
+        match (mode, caller == init) {
+            (0, true) => Ok(None),
+            (1, false) => Ok(Some(Self::new(caller))),
+            _ => Err(Status::Invalid),
         }
     }
 
@@ -1131,6 +1142,27 @@ mod relay_tests {
 
     fn restore(secret: &[u8; SECRET_BYTES], minimum: u64) -> [u8; SIZE] {
         restore_persistent_request(5, &VOLUME, secret, minimum, &stored(&VOLUME)).unwrap()
+    }
+
+    #[test]
+    fn the_opening_mode_is_explicit_and_fits_its_caller() {
+        const INIT: u64 = OPENER + 7;
+        assert!(matches!(Opening::select(0, INIT, INIT), Ok(None)));
+        let chosen = Opening::select(1, OPENER, INIT);
+        assert!(matches!(chosen, Ok(Some(ref opening)) if opening.sender == OPENER));
+        // Another caller with the default word must not open a mode by itself.
+        for (mode, caller) in [
+            (0, OPENER),
+            (1, INIT),
+            (2, OPENER),
+            (2, INIT),
+            (u64::MAX, OPENER),
+        ] {
+            assert!(matches!(
+                Opening::select(mode, caller, INIT),
+                Err(Status::Invalid)
+            ));
+        }
     }
 
     #[test]
