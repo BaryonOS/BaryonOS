@@ -1168,6 +1168,36 @@
    "text": "Could not create the profile.",
    "critical": true
   },
+  "recovery_key": {
+   "text": "Your recovery key"
+  },
+  "recovery_key_why": {
+   "text": "It opens your files when you forget your password. Write it on paper.",
+   "critical": true
+  },
+  "recovery_key_once": {
+   "text": "Nobody can show this key to you again.",
+   "critical": true
+  },
+  "recovery_making": {
+   "text": "Making your recovery key"
+  },
+  "recovery_copy": {
+   "text": "Type your recovery key"
+  },
+  "recovery_copy_why": {
+   "text": "Type it from your paper. Then you know that you can read it later."
+  },
+  "recovery_wrong_prefix": {
+   "text": "Group ",
+   "context": "Followed by the number of the group"
+  },
+  "recovery_wrong_suffix": {
+   "text": " is not right yet. Compare it with your paper."
+  },
+  "recovery_no_u": {
+   "text": "The key has no letter U. It may be a V."
+  },
   "setup_next": {
    "text": "Next"
   },

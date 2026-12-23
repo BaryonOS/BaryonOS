@@ -172,6 +172,9 @@ pub enum Page {
     Question,
     /// The only page of a start that installs.
     Installer,
+    // The last steps of first use.
+    RecoveryKey,
+    RecoveryCopy,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -182,7 +185,10 @@ const fn onboarding(page: Page) -> bool {
             | Page::Password
             | Page::Storage
             | Page::Summary
-    )
+    ) || recovery(page)
+}
+const fn recovery(page: Page) -> bool {
+    matches!(page, Page::RecoveryKey | Page::RecoveryCopy)
 }
 /// A local profile the trusted account adapter lists on the Users page.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -198,25 +204,76 @@ pub enum EnrolFailure {
     Unavailable,
     /// The service refused or failed; nothing was created.
     Rejected,
+    /// This group of the typed recovery key, 1 to 8, is not right.
+    Group(u8),
 }
-/// PROVISIONAL: stands in for Specialist B's trusted enrolment service until
-/// its interface is confirmed. Implement only at the trusted adapter. The
-/// shell persists nothing itself and calls `create` once per confirmed
-/// summary. `create` must create the profile atomically or not at all and
-/// must not retain `secret`. A returned id is not a sign-in: the session is
-/// still opened only through [`AuthBroker`].
+/// What the enrolment service answers, for [`Shell::enrolment_reply`].
+pub enum EnrolReply<'a> {
+    /// The recovery key: 8 groups of 4 with a hyphen between them.
+    Key(&'a str),
+    /// The profile is stored.
+    Created(AccountId),
+    Failed(EnrolFailure),
+}
+const GROUPS: usize = 8;
+/// 32 symbols and 7 hyphens.
+const KEY_BYTES: usize = GROUPS * 5 - 1;
+/// How long the recovery key can be copied; the service has the same limit.
+const COPY_MS: u64 = 600_000;
+/// How long the screen waits for an answer of the enrolment service.
+const ENROL_MS: u64 = 60_000;
+/// How far the recovery key of a new profile is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Recovery {
+    None,
+    /// The service makes the key.
+    Making,
+    /// The person copies the key.
+    Shown,
+    /// The service compares the copy and stores the profile.
+    Checking,
+}
+/// PROVISIONAL: stands in for the trusted enrolment service until its adapter
+/// exists. Implement only at the trusted adapter. No call waits: each sends a
+/// request, and the answer goes to [`Shell::enrolment_reply`]. The adapter
+/// drops an answer that belongs to a request before the last `abandon`.
+/// The shell persists nothing itself. The profile exists only after a right
+/// copy, completely or not at all, and is not a sign-in: the session is still
+/// opened only through [`AuthBroker`].
 pub trait ProfileEnrolment {
     /// Whether this adapter can accept a new profile in this build.
     fn available(&self) -> bool {
         false
     }
-    fn create(&mut self, name: &str, secret: &[u8]) -> Result<AccountId, EnrolFailure>;
+    /// Sends the name and the password. The answer is [`EnrolReply::Key`].
+    fn begin(&mut self, name: &str, secret: &[u8]) -> Result<(), EnrolFailure>;
+    /// Sends the 32 symbols that the person typed.
+    fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure>;
+    /// The person left. The service erases the name, password and key.
+    fn abandon(&mut self);
 }
 /// Fail-closed native default until the enrolment service exists.
 pub struct UnavailableEnrolment;
 impl ProfileEnrolment for UnavailableEnrolment {
-    fn create(&mut self, _: &str, _: &[u8]) -> Result<AccountId, EnrolFailure> {
+    fn begin(&mut self, _: &str, _: &[u8]) -> Result<(), EnrolFailure> {
         Err(EnrolFailure::Unavailable)
+    }
+    fn confirm(&mut self, _: &[u8]) -> Result<(), EnrolFailure> {
+        Err(EnrolFailure::Unavailable)
+    }
+    fn abandon(&mut self) {}
+}
+/// First and last action of the fields for the typed recovery key.
+const GROUP: u8 = 48;
+const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
+const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
+/// The symbol of a recovery key that a typed character stands for.
+fn recovery_symbol(byte: u8) -> Option<u8> {
+    match byte.to_ascii_uppercase() {
+        b'I' | b'L' => Some(b'1'),
+        b'O' => Some(b'0'),
+        b'U' => None,
+        byte => byte.is_ascii_alphanumeric().then_some(byte),
     }
 }
 /// Length of a new password; sign-in accepts every length the service knows.
@@ -474,6 +531,13 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     secret: TextBuf<{ MAX_PASSWORD_BYTES + 1 }>,
     confirm: TextBuf<{ MAX_PASSWORD_BYTES + 1 }>,
     summary: TextBuf<48>,
+    recovery: Recovery,
+    /// When the wait for the service or the time to copy ends.
+    recovery_until: u64,
+    /// When the time to copy ends, whatever the service answers in between.
+    copy_until: u64,
+    recovery_key: TextBuf<KEY_BYTES>,
+    recovery_copy: [TextBuf<4>; GROUPS],
 }
 impl Shell {
     /// Native shell: no broker, no enrolment service and no listed profiles.
@@ -557,6 +621,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             secret: TextBuf::new(),
             confirm: TextBuf::new(),
             summary: TextBuf::new(),
+            recovery: Recovery::None,
+            recovery_until: 0,
+            copy_until: 0,
+            recovery_key: TextBuf::new(),
+            recovery_copy: [const { TextBuf::new() }; GROUPS],
         }
     }
     /// Configure only the apps actually spawned by this boot. The catalog
@@ -1236,6 +1305,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 UI.device_storage,
                 "",
             ],
+            Page::RecoveryKey if self.recovery_key.len == KEY_BYTES => {
+                let key = self.recovery_key.as_str();
+                let half = KEY_BYTES / 2;
+                [&key[..half], &key[half + 1..], UI.recovery_key_once, ""]
+            }
             _ => ["", "", "", ""],
         }
     }
@@ -1294,12 +1368,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             (Page::ProfileName, 0) => Some(24),
             (Page::Password, 0) => Some(25),
             (Page::Password, 1) => Some(26),
+            (Page::RecoveryCopy, 0..GROUPS) => Some(GROUP + index as u8),
             _ => None,
         }
     }
     /// False for the field and its button while a request runs and after the
     /// flow ended. While the service makes the person wait, only the button is.
     pub fn enabled(&self, index: usize) -> bool {
+        match self.page {
+            Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
+            Page::RecoveryCopy if index <= GROUPS => return self.recovery == Recovery::Shown,
+            _ => {}
+        }
         let submit = self.submit_index();
         self.page != Page::Auth
             || self.ended()
@@ -1333,6 +1413,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some(match self.field_action(index)? {
             14 | 64 => Field::Text(self.query()),
             24 => Field::Text(self.name.as_str()),
+            group @ GROUP..=GROUP_END => {
+                Field::Text(self.recovery_copy[usize::from(group - GROUP)].as_str())
+            }
             action => Field::Secure {
                 filled: self.secret_len(action) > 0,
             },
@@ -1368,6 +1451,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Password => UI.password,
             Page::Storage => UI.setup_storage,
             Page::Summary => UI.summary,
+            Page::RecoveryKey => UI.recovery_key,
+            Page::RecoveryCopy => UI.recovery_copy,
             Page::Launcher => UI.menu,
             _ => UI.product,
         }
@@ -1394,6 +1479,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Password => UI.choose_password,
             Page::Storage => UI.no_vendor,
             Page::Summary => UI.verify_choices,
+            Page::RecoveryKey => UI.recovery_key_why,
+            Page::RecoveryCopy => UI.recovery_copy_why,
             Page::Unlocking => UI.desktop_ready,
             Page::Search => UI.search_detail,
             Page::Settings if self.settings.category() == 2 && self.query().is_empty() => {
@@ -1573,9 +1660,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
         let page = match page {
-            _ if refused => Page::Users,
+            _ if refused || recovery(page) && self.recovery == Recovery::None => Page::Users,
             // These pages cover the whole session.
             Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer => page,
+            page if onboarding(page) => page,
             _ if self.held => Page::Lock,
             page => page,
         };
@@ -1594,6 +1682,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if !onboarding(page) {
             self.name.clear();
+        }
+        if !recovery(page) {
+            if self.recovery != Recovery::None {
+                self.enrolment.abandon();
+            }
+            self.recovery = Recovery::None;
+            self.recovery_key.clear();
+            self.recovery_copy.iter_mut().for_each(TextBuf::clear);
         }
         if page != self.page {
             self.activators |= self.held_keys;
@@ -1801,6 +1897,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.show_failure(error);
             return true;
         }
+        if self.recovery != Recovery::None && self.now_ms >= self.recovery_until {
+            return self.enrolment_failed(EnrolFailure::Rejected);
+        }
         // Called every turn, but the text changes once a second.
         let before = (self.notice.bytes, self.notice.len);
         if self.keyboard.is_some() {
@@ -1923,6 +2022,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.summary.set(UI.profile_prefix);
                 let _ = self.summary.write_str(self.name.as_str().trim());
             }
+            Page::RecoveryKey if self.enabled(0) => self.open(Page::RecoveryCopy),
+            Page::RecoveryCopy if self.enabled(GROUPS) => self.send_copy(),
             _ => {}
         }
     }
@@ -1933,11 +2034,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Password => Page::ProfileName,
             Page::Storage => Page::Password,
             Page::Summary => Page::Storage,
+            Page::RecoveryCopy => Page::RecoveryKey,
             _ => Page::Users,
         };
         self.open(page);
     }
-    /// The single enrolment call; nothing is stored before or besides it.
+    /// Nothing is stored before the person has copied the recovery key.
     fn create(&mut self) {
         let name = self.name.as_str().trim();
         if self.page != Page::Summary
@@ -1948,16 +2050,107 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // Only reachable by opening Summary directly: start over.
             return self.open(Page::Welcome);
         }
-        match self.enrolment.create(name, self.secret.as_bytes()) {
-            Ok(id) => {
+        match self.enrolment.begin(name, self.secret.as_bytes()) {
+            Ok(()) => {
+                self.recovery = Recovery::Making;
+                self.recovery_until = self.now_ms.saturating_add(ENROL_MS);
+                // This also erases the password here.
+                self.open(Page::RecoveryKey);
+                self.notice.set(UI.recovery_making);
+            }
+            Err(failure) => {
+                self.enrolment_failed(failure);
+            }
+        }
+    }
+    fn send_copy(&mut self) {
+        if let Some(short) = self.recovery_copy.iter().position(|group| group.len < 4) {
+            self.wrong_group(short);
+            return;
+        }
+        let mut copy = TextBuf::<{ GROUPS * 4 }>::new();
+        for group in &self.recovery_copy {
+            let _ = copy.write_str(group.as_str());
+        }
+        match self.enrolment.confirm(copy.as_bytes()) {
+            Ok(()) => {
+                self.recovery = Recovery::Checking;
+                self.recovery_until = self.now_ms.saturating_add(ENROL_MS);
+                self.notice.set(UI.checking);
+            }
+            Err(failure) => {
+                self.enrolment_failed(failure);
+            }
+        }
+    }
+    fn wrong_group(&mut self, index: usize) {
+        self.focus = index;
+        self.notice.clear();
+        let _ = write!(
+            self.notice,
+            "{}{}{}",
+            UI.recovery_wrong_prefix,
+            index + 1,
+            UI.recovery_wrong_suffix
+        );
+    }
+    /// Delivers an answer of the trusted enrolment adapter. Returns whether the
+    /// shell changed; an answer that nobody waits for is ignored.
+    pub fn enrolment_reply(&mut self, reply: EnrolReply<'_>) -> bool {
+        match (self.recovery, reply) {
+            (Recovery::Making, EnrolReply::Key(key)) => {
+                let formed = key.len() == KEY_BYTES
+                    && key.bytes().enumerate().all(|(at, byte)| {
+                        if at % 5 == 4 {
+                            byte == b'-'
+                        } else {
+                            recovery_symbol(byte) == Some(byte)
+                        }
+                    });
+                if !formed {
+                    return self.enrolment_failed(EnrolFailure::Rejected);
+                }
+                self.recovery = Recovery::Shown;
+                self.copy_until = self.now_ms.saturating_add(COPY_MS);
+                self.recovery_until = self.copy_until;
+                self.recovery_key.set(key);
+                self.notice.clear();
+                true
+            }
+            (Recovery::Checking, EnrolReply::Created(id)) => {
+                self.recovery = Recovery::None;
                 // The new profile signs in through the broker like any other.
                 let selected = self.flow.select_account(Account::LocalUser(id)).is_ok();
                 self.open(if selected { Page::Auth } else { Page::Users });
                 self.notice.set(UI.profile_created);
+                true
             }
-            Err(EnrolFailure::Unavailable) => self.notice.set(UI.setup_unavailable),
-            Err(EnrolFailure::Rejected) => self.notice.set(UI.setup_failed),
+            (Recovery::Checking, EnrolReply::Failed(EnrolFailure::Group(group @ 1..=8))) => {
+                self.recovery = Recovery::Shown;
+                self.recovery_until = self.copy_until;
+                if self.page != Page::RecoveryCopy {
+                    self.open(Page::RecoveryCopy);
+                }
+                self.wrong_group(usize::from(group) - 1);
+                true
+            }
+            (Recovery::None, _) | (_, EnrolReply::Key(_) | EnrolReply::Created(_)) => false,
+            (_, EnrolReply::Failed(failure)) => self.enrolment_failed(failure),
         }
+    }
+    fn enrolment_failed(&mut self, failure: EnrolFailure) -> bool {
+        if recovery(self.page) {
+            self.open(Page::Users);
+        }
+        self.notice.set(match failure {
+            EnrolFailure::Unavailable => UI.setup_unavailable,
+            EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed,
+        });
+        true
+    }
+    /// Whether the person needs time to copy the recovery key.
+    pub(crate) fn copies_recovery_key(&self) -> bool {
+        self.recovery != Recovery::None
     }
     /// Rows below the guest: listed profiles, or the unlinked placeholder
     /// and the new profile action when the adapter lists none.
@@ -2065,7 +2258,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Unlocking | Page::Welcome => 320,
             Page::ProfileName => 352,
             Page::Language | Page::Storage => 384,
-            Page::Password => 408,
+            Page::Password | Page::RecoveryCopy => 408,
+            Page::RecoveryKey => 360,
             Page::Summary => 416,
             Page::Session => 400,
             Page::Capability => 432,
@@ -2273,6 +2467,29 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(0, 232, UI.create_profile, Icon::Check, 19);
                 add(1, 288, UI.editor_back, Icon::ChevronLeft, 17);
                 add(2, 344, UI.editor_cancel, Icon::Close, 18);
+            }
+            Page::RecoveryKey => {
+                add(0, 232, UI.setup_next, Icon::ChevronRight, 16);
+                add(1, 288, UI.editor_cancel, Icon::Close, 18);
+            }
+            Page::RecoveryCopy => {
+                add(GROUPS, 224, UI.setup_next, Icon::ChevronRight, 16);
+                add(GROUPS + 1, 280, UI.editor_back, Icon::ChevronLeft, 17);
+                add(GROUPS + 2, 336, UI.editor_cancel, Icon::Close, 18);
+                let step = (p.width - 48 * scale) / 4;
+                for (at, label) in GROUP_LABELS.into_iter().enumerate() {
+                    out[at] = Some(Control {
+                        bounds: Rect::new(
+                            p.x + 28 * s + (step * (at as u32 % 4)) as i32,
+                            p.y + (112 + 52 * (at as i32 / 4)) * s,
+                            step - 8 * scale,
+                            44 * scale,
+                        ),
+                        label,
+                        icon: Icon::Key,
+                        action: GROUP + at as u8,
+                    });
+                }
             }
             Page::Search => {
                 // Keep the first action and feedback above even the shortest keyboard tray.
@@ -2922,7 +3139,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     action
                 }
                 23 => Some(22),
-                24..=26 => Some(16),
+                24..=26 | GROUP..=GROUP_END => Some(16),
                 action => Some(action),
             });
             let command = action.map_or(Command::None, |action| self.activate(action));
@@ -2965,6 +3182,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // No personal credential is collected before a real provider exists.
         Effect::take(false, Command::None)
     }
+    /// The groups read as one field: a full group leads to the next one, and
+    /// Backspace in an empty group to the end of the one before.
+    fn edit_copy(&mut self, backspace: bool, byte: Option<u8>) {
+        if backspace {
+            if self.recovery_copy[self.focus].len == 0 && self.focus > 0 {
+                self.focus -= 1;
+            }
+            self.recovery_copy[self.focus].pop();
+        } else if let Some(byte) = byte {
+            if byte.eq_ignore_ascii_case(&b'u') {
+                self.notice.set(UI.recovery_no_u);
+                return;
+            }
+            let Some(symbol) = recovery_symbol(byte) else {
+                return;
+            };
+            if self.recovery_copy[self.focus].len == 4 {
+                if self.focus + 1 == GROUPS {
+                    return;
+                }
+                self.focus += 1;
+            }
+            self.recovery_copy[self.focus].edit(false, Some(symbol));
+        } else {
+            return;
+        }
+        self.notice.clear();
+    }
     /// One edit of a field other than the search field, from the physical
     /// keyboard or from the board on the screen.
     fn edit_field(&mut self, action: u8, backspace: bool, byte: Option<u8>) {
@@ -2984,6 +3229,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             24 => self.name.edit(backspace, byte),
             25 => self.secret.edit(backspace, byte),
             26 => self.confirm.edit(backspace, byte),
+            GROUP..=GROUP_END if self.enabled(self.focus) => {
+                return self.edit_copy(backspace, byte);
+            }
             _ => accepted = false,
         }
         // Typing ends a refusal, so the same refusal is announced again.
@@ -3591,6 +3839,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if i == self.focus {
                     c.stroke_rounded_rect(b, radius, 3 * scale, pal.accent);
                 }
+            }
+            if (GROUP..=GROUP_END).contains(&control.action) {
+                let typed = self.recovery_copy[usize::from(control.action - GROUP)].as_str();
+                c.text(b.x + 12 * s, b.y + 12 * s, control.label, body, pal.muted);
+                c.text(b.x + 34 * s, b.y + 12 * s, typed, body, pal.text);
+                if i == self.focus && enabled {
+                    let caret = b.x + 36 * s + body.measure(typed) as i32;
+                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
+                }
+                continue;
             }
             let glyph = Rect::new(
                 b.x + 12 * s,
@@ -6004,7 +6262,233 @@ mod profile_input_tests {
         }
     }
 
-    fn type_first_use(shell: &mut Shell, key: PhysicalKey) {
+    use std::{string::String, vec::Vec};
+    /// Keeps what the screen sent, as the service would.
+    #[derive(Default)]
+    struct Enrolment {
+        begun: Vec<(String, Vec<u8>)>,
+        copies: Vec<Vec<u8>>,
+        abandoned: usize,
+    }
+    impl ProfileEnrolment for Enrolment {
+        fn available(&self) -> bool {
+            true
+        }
+        fn begin(&mut self, name: &str, secret: &[u8]) -> Result<(), EnrolFailure> {
+            self.begun.push((name.into(), secret.to_vec()));
+            Ok(())
+        }
+        fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
+            self.copies.push(copy.to_vec());
+            Ok(())
+        }
+        fn abandon(&mut self) {
+            self.abandoned += 1;
+        }
+    }
+    type FirstUse = Shell<PendingBroker, Enrolment>;
+    // Synthetic, with every symbol that a person can misread.
+    const TEST_KEY: &str = "A1B0-1234-5678-9ABC-DEFG-HJKM-NPQR-STVW";
+
+    /// A shell on which the person has just asked for the profile.
+    fn first_use() -> FirstUse {
+        let mut shell =
+            Shell::with_services(false, PendingBroker::default(), Enrolment::default(), &[]);
+        shell.open(Page::ProfileName);
+        type_first_use(&mut shell, PhysicalKey::A);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        for next in [PhysicalKey::Tab, PhysicalKey::Enter] {
+            for _ in 0..8 {
+                type_first_use(&mut shell, PhysicalKey::A);
+            }
+            type_first_use(&mut shell, next);
+        }
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.page(), Page::Summary);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        shell
+    }
+    fn type_copy(shell: &mut FirstUse, text: &str) {
+        for byte in text.bytes() {
+            let focus = shell.focus;
+            let action = shell.field_action(focus).unwrap();
+            shell.edit_field(action, false, Some(byte));
+        }
+    }
+    fn erased(shell: &FirstUse) -> bool {
+        shell.recovery == Recovery::None
+            && shell.recovery_key.bytes == [0; KEY_BYTES]
+            && shell
+                .recovery_copy
+                .iter()
+                .all(|group| group.bytes == [0; 4])
+            && shell.held_secret_bytes() == 0
+    }
+
+    #[test]
+    fn a_profile_exists_only_after_the_typed_recovery_key() {
+        let mut shell = first_use();
+        assert_eq!(shell.enrolment.begun, [("a".into(), b"aaaaaaaa".to_vec())]);
+        assert_eq!(shell.page(), Page::RecoveryKey);
+        assert_eq!(shell.notice(), UI.recovery_making);
+        // The password is with the service now, and there is no key to copy yet.
+        assert_eq!(shell.held_secret_bytes(), 0);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.page(), Page::RecoveryKey);
+
+        assert!(shell.enrolment_reply(EnrolReply::Key(TEST_KEY)));
+        assert_eq!(
+            shell.lines()[..2],
+            ["A1B0-1234-5678-9ABC", "DEFG-HJKM-NPQR-STVW"]
+        );
+        // A second key, or a profile nobody confirmed, changes nothing.
+        assert!(!shell.enrolment_reply(EnrolReply::Key(TEST_KEY)));
+        let id = AccountId::new(7).unwrap();
+        assert!(!shell.enrolment_reply(EnrolReply::Created(id)));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.page(), Page::RecoveryCopy);
+
+        // An incomplete copy stays here and says where.
+        type_copy(&mut shell, "a1b0");
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert!(shell.enrolment.copies.is_empty());
+        assert_eq!(shell.focus(), 1);
+        // I and L read as 1 and O as 0; spaces and hyphens do not count.
+        type_copy(&mut shell, "i234 5678-9abd defg hjkm npqr stvwx");
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(
+            shell.enrolment.copies,
+            [b"A1B0123456789ABDDEFGHJKMNPQRSTVW".to_vec()]
+        );
+        // No edit and no second request while the service compares.
+        type_first_use(&mut shell, PhysicalKey::Backspace);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.enrolment.copies.len(), 1);
+
+        assert!(shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Group(4))));
+        assert_eq!((shell.page(), shell.focus()), (Page::RecoveryCopy, 3));
+        assert!(shell.notice().contains('4'));
+        type_first_use(&mut shell, PhysicalKey::Backspace);
+        type_copy(&mut shell, "c");
+        assert!(shell.notice().is_empty());
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(
+            shell.enrolment.copies[1],
+            TEST_KEY.replace('-', "").as_bytes()
+        );
+        assert!(shell.enrolment_reply(EnrolReply::Created(id)));
+        assert_eq!(shell.page(), Page::Auth);
+        assert_eq!(shell.notice(), UI.profile_created);
+        // The profile is not a sign-in.
+        assert!(shell.flow.identity().is_none());
+        assert!(erased(&shell));
+        assert_eq!(shell.enrolment.abandoned, 0);
+    }
+
+    #[test]
+    fn the_letter_u_is_refused_and_backspace_crosses_groups() {
+        let mut shell = first_use();
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        type_copy(&mut shell, "a1b01");
+        assert_eq!(shell.focus(), 1);
+        type_copy(&mut shell, "u");
+        assert_eq!(shell.notice(), UI.recovery_no_u);
+        assert_eq!(shell.recovery_copy[1].as_str(), "1");
+        for _ in 0..2 {
+            type_first_use(&mut shell, PhysicalKey::Backspace);
+        }
+        assert_eq!((shell.focus(), shell.recovery_copy[0].as_str()), (0, "A1B"));
+    }
+
+    #[test]
+    fn every_way_out_of_first_use_erases_the_key() {
+        type Leave = fn(&mut FirstUse);
+        let ways: [(Leave, Page); 5] = [
+            (|s| type_first_use(s, PhysicalKey::Escape), Page::Users),
+            (|s| s.lock(), Page::Lock),
+            (|s| s.hold(), Page::Lock),
+            (|s| s.open(Page::Users), Page::Users),
+            (
+                |s| {
+                    assert!(!s.advance_time(COPY_MS - 1));
+                    assert!(s.advance_time(COPY_MS));
+                    assert_eq!(s.notice(), UI.setup_failed);
+                },
+                Page::Users,
+            ),
+        ];
+        for (leave, page) in ways {
+            for copying in [false, true] {
+                let mut shell = first_use();
+                shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+                if copying {
+                    type_first_use(&mut shell, PhysicalKey::Enter);
+                    type_copy(&mut shell, "a1b01");
+                }
+                leave(&mut shell);
+                assert_eq!(shell.page(), page);
+                assert!(erased(&shell));
+                assert_eq!(shell.enrolment.abandoned, 1);
+                // The answer to a request that was left.
+                assert!(!shell.enrolment_reply(EnrolReply::Key(TEST_KEY)));
+                // Nothing leads back without a new request.
+                shell.open(Page::RecoveryCopy);
+                assert_eq!(shell.page(), Page::Users);
+            }
+        }
+    }
+
+    #[test]
+    fn a_wrong_copy_does_not_lengthen_the_ten_minutes() {
+        let mut shell = first_use();
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        type_copy(&mut shell, &TEST_KEY.replace('9', "8"));
+        shell.advance_time(COPY_MS - 1);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert!(shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Group(4))));
+        assert!(shell.advance_time(COPY_MS));
+        assert_eq!(shell.page(), Page::Users);
+        assert!(erased(&shell));
+    }
+
+    #[test]
+    fn a_service_that_fails_or_stays_silent_ends_first_use() {
+        for (reply, notice) in [
+            (
+                Some(EnrolReply::Failed(EnrolFailure::Rejected)),
+                UI.setup_failed,
+            ),
+            (
+                Some(EnrolReply::Failed(EnrolFailure::Unavailable)),
+                UI.setup_unavailable,
+            ),
+            (Some(EnrolReply::Key("A1B0")), UI.setup_failed),
+            (
+                Some(EnrolReply::Key(&TEST_KEY.replace('A', "U"))),
+                UI.setup_failed,
+            ),
+            (
+                Some(EnrolReply::Key(&TEST_KEY.replace('-', " "))),
+                UI.setup_failed,
+            ),
+            (None, UI.setup_failed),
+        ] {
+            let mut shell = first_use();
+            assert!(match reply {
+                Some(reply) => shell.enrolment_reply(reply),
+                None => shell.advance_time(ENROL_MS),
+            });
+            assert_eq!((shell.page(), shell.notice()), (Page::Users, notice));
+            assert!(erased(&shell));
+        }
+    }
+
+    fn type_first_use<B: AuthBroker, E: ProfileEnrolment>(
+        shell: &mut Shell<B, E>,
+        key: PhysicalKey,
+    ) {
         shell.key(
             KeyboardEvent {
                 key,
