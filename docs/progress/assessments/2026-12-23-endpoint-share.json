@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "1bdbb0ffe6da4827739dd07ff81de2bf0a867783",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/endpoint-limit",
+  "task": "Let a process own six endpoints and run the project service next to the document apps",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The project TEST profiles now also have the document apps. The project service is still not in the product image, and no app saved a document next to it yet."
+}
