@@ -1452,8 +1452,8 @@ class CatalogueValidationTests(TestCase):
             (lambda c: wf(c, 0)["job"][0].update(activation="dispatch"), "core jobs must be automatic"),
             (lambda c: wf(c, 2)["job"][0].pop("cargo"), "rwa requires inputs"),
             (lambda c: wf(c, 2).update(obligation=[]), "rwa requires a workflow obligation"),
-            (lambda c: wf(c, 2).update(obligation=[{"cite": "no-line", "anchor": "a"}]), "file:line"),
-            (lambda c: wf(c, 2).update(obligation=["README.md:1"]), "file:line"),
+            (lambda c: wf(c, 2).update(obligation=[{"cite": "two words", "anchor": "long enough"}]), "obligation must be"),
+            (lambda c: wf(c, 2).update(obligation=["README.md:1"]), "obligation must be"),
             (lambda c: wf(c, 2).update(obligation=[{"cite": "README.md:1"}]), "anchor"),
             (lambda c: wf(c, 2).update(obligation=[{"cite": "README.md:1", "anchor": " "}]), "anchor"),
             (lambda c: wf(c, 2)["job"][1].update(needs=["ghost"]), "needs unknown job ghost"),
@@ -1743,12 +1743,11 @@ class CoverageTests(TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "R.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
             check = lambda cite, anchor: ci_impact.citation_problem(tmp, {"cite": cite, "anchor": anchor})  # noqa: E731
-            self.assertIsNone(check("R.md:4", "fixture rule"))
-            self.assertIsNone(check("R.md:2-5", "fixture rule"))
-            self.assertEqual(check("R.md:8", "fixture rule"), "citation-moved: R.md:8 -> R.md:4")
-            self.assertEqual(check("R.md:1", "absent"), "citation-anchor-missing: R.md:1")
-            self.assertEqual(check("R.md:99", "absent"), "citation-anchor-missing: R.md:99")
-            self.assertEqual(check("gone.md:1", "x"), "citation-missing: gone.md:1")
+            self.assertIsNone(check("R.md", "fixture rule"))
+            self.assertIsNone(check("R.md:8", "fixture rule"))  # An old line number is ignored.
+            self.assertEqual(check("R.md", "absent"), "citation-anchor-missing: R.md")
+            self.assertEqual(check("R.md", "three\nthe fixture"), "citation-anchor-missing: R.md")
+            self.assertEqual(check("gone.md", "x"), "citation-missing: gone.md")
 
     @skipUnless(HAVE_YAML, "PyYAML is not importable")
     def test_tracked_symlinks_in_inputs_are_reported(self):

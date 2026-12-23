@@ -67,7 +67,7 @@ METADATA = "@metadata"
 NONNATIVE = "@nonnative"
 ZERO_SHA = "0" * 40
 SHA_RE = re.compile(r"[0-9a-f]{40}")
-CITATION_RE = re.compile(r"[^:\s]+:[1-9][0-9]*(-[1-9][0-9]*)?")
+CITATION_RE = re.compile(r"[^:\s]+(:[1-9][0-9]*(-[1-9][0-9]*)?)?")  # a line number is allowed and ignored
 ACTIVATION_RE = re.compile(r"automatic|dispatch|schedule|workflow-run|label:[^\s]+|push-branch:[^\s]+")
 DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 ROOT_ONLY_TARGETS = ("bin", "test", "example", "bench")
@@ -628,7 +628,7 @@ def validate(catalogue):
             wf_events = []
         obligation = workflow.get("obligation", [])
         if not isinstance(obligation, list) or not all(_citation_ok(c) for c in obligation):
-            add(f"{where}: obligation must be a list of {{ cite = 'file:line', anchor = '<text on that line>' }}")
+            add(f"{where}: obligation must be a list of {{ cite = 'file', anchor = '<text on one line of it>' }}")
             obligation = []
         trigger = workflow.get("trigger", {})
         if not isinstance(trigger, dict):
@@ -1864,26 +1864,18 @@ def escape_problem(escapes, crate, target, origin, root_only, descendants=()):
     return None
 
 
-def citation_problem(repo, citation, slack=5):
-    """None when the anchor text is on the cited line(s); otherwise a report string."""
-    cite, anchor = citation["cite"], citation["anchor"]
-    file, _, lines = cite.rpartition(":")
-    first, _, last = lines.partition("-")
-    first, last = int(first), int(last or first)
+def citation_problem(repo, citation):
+    """None when the anchor text is on a line of the cited file; otherwise a report string."""
+    file, anchor = citation["cite"].partition(":")[0], citation["anchor"]
     try:
         with open(os.path.join(repo, file), "rb") as handle:
             text = handle.read().decode("utf-8", "replace").split("\n")
     except OSError:
-        return f"citation-missing: {cite}"
-    if any(anchor in line for line in text[first - 1:last]):
-        return None
-    for number in range(max(1, first - slack), min(len(text), last + slack) + 1):
-        if anchor in text[number - 1]:
-            return f"citation-moved: {cite} -> {file}:{number}"
-    return f"citation-anchor-missing: {cite}"
+        return f"citation-missing: {file}"
+    return None if any(anchor in line for line in text) else f"citation-anchor-missing: {file}"
 
 
-CITATION_PROBLEMS = ("citation-moved:", "citation-anchor-missing:", "citation-missing:")
+CITATION_PROBLEMS = ("citation-anchor-missing:", "citation-missing:")
 
 
 def coverage(repo, catalogue_file):
