@@ -78,7 +78,7 @@ rules, and the trust indicators that only the shell may draw.
 |---|---|
 | `ui/design/system/tokens.css` | All tokens: type, space and density, radii, motion (`:root`); colour, place, material and elevation per theme (`:root, [data-theme="dark"]`, `[data-theme="light"]`, `[data-theme="contrast"]`); neutral-surface twins and the `[data-surface="neutral"]` rule; compact density; reduced motion. Custom properties and `@font-face` only. |
 | `ui/design/system/components.css` | `.ds-` component classes, states, the focus ring, the 200 % rule, reduced-motion and high-contrast overrides. |
-| `ui/design/system/icons.js` | `ICONS`: 53 keys of inner SVG markup on a 24-unit grid; re-exported unchanged by `ui/design/prototype/icons.js`. |
+| `ui/design/system/icons.js` | `ICONS`: 60 keys of inner SVG markup on a 24-unit grid; re-exported unchanged by `ui/design/prototype/icons.js`. |
 | `ui/design/system/index.html`, `gallery.js` | Gallery ("BaryonOS ontwerpsysteem ds-1.0"): every component in the three themes, a compact-density strip and a neutral-surface panel per theme (S0 D2, D3), a 200 % strip, the icon set, the type scale and token swatches. Keyboard behaviour is wired in `gallery.js` and is a simulation. |
 
 **Not part of ds-1.0:** `ui/prototype/tokens.css` is the frozen Materiaal P02
@@ -617,6 +617,7 @@ unresolved, `c1/repair-2/gallery-measure.json`):
 |---|---|
 | ds-1.0 addition, not in v2 (1) | `altijd` (UX-D-C1 repair-2): a closed loop with the particle on the top of its right lobe (r 2.1, as on `internet`'s edge; on the crossing it merged with the strokes at 16 px), drawn in the v2 stroke style for the "Altijd, tot je het intrekt" grant chip, so `lock` stays reserved for the Kern band and a revocable grant does not read as "locked". Kept in a separate block after the generated object in `icons.js`. That the loop reads as "until revoked" is AI design judgement, untested (O-G13) |
 | v2 sprite (42) | `zoeken` `bestanden` `notities` `instellingen` `haven` `device` `nas` `versies` `toegang` `internet` `power` `lock` `assistent` `min` `max` `close` `back` `fwd` `plus` `check` `recent` `desk` `doc` `image` `download` `trash` `warn` `draw` `list` `pdf` `loc` `nofiles` `window` `chev` `coll` `huis` `archief` `web` `klok` `apps` `user` `a11y` |
+| Sign-in and recovery (4), approved 22 December 2026 | `password`, `visible`, `hidden`, `keyboard`. Added after the gallery measurement above, which does not cover them |
 | Drawn for ds-1.0 (4) | `rekenmachine`, `muziek`, `sheet`, `dot` (outlined diamond; a solid dot would read as "device") |
 | Aliases (7) | `browser` = `web`, `fotos` = `image`, `note` = `doc`, `drawing` = `draw`, `desktop` = `desk`, `documents` = `doc`, `downloads` = `download` |
 
