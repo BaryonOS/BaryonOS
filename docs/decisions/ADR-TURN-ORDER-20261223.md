@@ -33,7 +33,16 @@ The choice is in `crates/kernel-core/src/turns.rs`, without hardware access: the
 
 ## Measured
 
-MEASURED-RESULT
+Host times from the key to the complete new picture, median of five, in QEMU with KVM. The image was the recovery stack of pull request #1594 with this change. The host also did other work.
+
+| Action | File browser in a loop, before | File browser in a loop, now | No load, now |
+|---|---|---|---|
+| Digit in the calculator | 6.7 s | 0.33 s | 0.09 s |
+| Open the history panel | 10.4 s | 0.79 s | 0.47 s |
+| Close the history panel | 10.4 s | 0.83 s | 0.45 s |
+| Ten digits, one every 80 ms | one digit arrives | all arrive, 0.99 s | all arrive, 0.81 s |
+
+Without load the history panel opened in 0.39 s before this change. The difference with 0.47 s lies within what the other work on the host can cause; it was not examined further.
 
 ## Limits
 
