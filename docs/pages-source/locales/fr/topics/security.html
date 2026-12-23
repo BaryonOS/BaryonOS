@@ -1,0 +1,18 @@
+<!-- source: 3266e0b7 status: ai-verified -->
+<h2>Qu’est-ce qu’une capacité ?</h2>
+<p>Une capacité est une autorité délimitée sur une ressource et une opération. La conception utilise des descripteurs validés par le noyau au lieu de faire confiance à un nom ou à un pointeur arbitraire. L’IPC transporte des requêtes délimitées entre des processus isolés ; le service destinataire doit tout de même valider les entrées et les droits délégués.</p>
+
+<h2>Qu’est-ce que le Security Floor ?</h2>
+<p>Les préférences de confidentialité peuvent modifier des explications ou les partages sélectionnés, mais ne doivent pas désactiver l’isolation des processus, la mise en application des capacités, l’isolation des clés, la protection de la mémoire, l’authenticité des paquets et des mises à jour ni la protection des données sans lien avec ce choix. Installer une application ou sélectionner un stockage distant ne crée pas d’autorité implicite étendue. Le Security Floor est une exigence de conception contraignante ; sa mise en œuvre native est encore en cours.</p>
+
+<h2>Quelles menaces sont prises en compte ?</h2>
+<p>Les contrats couvrent les applications malveillantes ou défectueuses, les IPC non valides, l’épuisement des ressources, les défaillances du stockage, la falsification de paquets, le blocage du réseau ainsi que certains parcours relatifs aux clés et à la récupération. D’autres frontières exigent leurs propres preuves : un noyau ou un service de confiance compromis, les attaques physiques, les micrologiciels, la chaîne d’approvisionnement, le retour à une version antérieure, les canaux auxiliaires et le matériel non pris en charge ne peuvent pas être écartés par un seul test de sous-système.</p>
+
+<h2>La sécurité du système d’exploitation est-elle prouvée ?</h2>
+<p>Non. Les critères acceptés n’établissent que les configurations et les cas qui y sont consignés. La version publiée complète exige encore une intégration native plus large, des preuves sur du matériel physique et un examen indépendant et ciblé par des experts. Les problèmes de sécurité devraient être signalés en privé et non divulgués dans les canaux publics du projet.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Contrat du noyau et de la sécurité <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Politique de sécurité <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">Signalement privé d’une vulnérabilité <span aria-hidden="true">↗</span></a>
+</div>

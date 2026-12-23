@@ -1,0 +1,25 @@
+<!-- source: 31637c61 status: ai-verified -->
+<h2>Begriffe in diesem Leitfaden</h2>
+<p>Diese Definitionen sind Lesehilfen. Die genaue technische Bedeutung jedes Begriffs steht in den verlinkten Projektvorgaben.</p>
+<dl class="guide-glossary">
+  <dt>Kernel</dt><dd>Der Kern des Betriebssystems. Er verwaltet den Arbeitsspeicher, die Prozessorzeit und den Zugriff auf gemeinsam genutzte Ressourcen.</dd>
+  <dt>Capability</dt><dd>Ein vom Kernel geprüftes Recht, auf eine bestimmte Ressource einzuwirken.</dd>
+  <dt>IPC</dt><dd>Interprozesskommunikation: Nachrichten oder Anfragen, die Prozessgrenzen überschreiten.</dd>
+  <dt>Ring 3</dt><dd>Die x86-Privilegstufe des Benutzermodus für isolierte Prozesse außerhalb des Kernels.</dd>
+  <dt>UEFI</dt><dd>Die Firmware-Schnittstelle, die der Loader des Projekts verwendet.</dd>
+  <dt>OVMF</dt><dd>UEFI-Firmware, die für die virtuellen QEMU-Maschinen des Projekts verwendet wird.</dd>
+  <dt>QEMU</dt><dd>Der Emulator und die Umgebung für virtuelle Maschinen, in der abgegrenzte Tests des Gastsystems laufen.</dd>
+  <dt>Nativ</dt><dd>Unter dem Kernel von Baryon OS ausgeführt, nicht auf dem Entwicklungsrechner.</dd>
+  <dt>Host-Prototyp</dt><dd>Ein Test oder eine Implementierung, die unter dem Betriebssystem des Entwicklungsrechners läuft; eine native Integration ist damit nicht nachgewiesen.</dd>
+  <dt>NAS</dt><dd>Netzwerkspeicher (Network-attached Storage). Laut Entwurf erhält der Administrator durch das Hosten verschlüsselter Daten keinen Inhaltsschlüssel; nativer verschlüsselter NAS-Speicher ist noch nicht abgenommen.</dd>
+  <dt>Security Floor</dt><dd>Grundlegende Schutzfunktionen, die eine Datenschutzeinstellung nicht abschalten darf.</dd>
+  <dt>ISA</dt><dd>Befehlssatzarchitektur (Instruction Set Architecture): das Befehlsmodell des Prozessors, für das Code kompiliert wird.</dd>
+  <dt>QPU</dt><dd>Quantenprozessor (Quantum Processing Unit). Ergebnisse eines Software-Simulators gehören zu einer anderen Kategorie von Nachweisen.</dd>
+</dl>
+<p>Um zu sehen, wie diese Begriffe zusammenhängen, beginne mit der <a href="/docs/architecture/">Architektur</a> und lies danach <a href="/docs/privacy/">Datenschutz und Datenkontrolle</a> sowie <a href="/docs/progress/">Fahrplan und Nachweise</a>.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Glossary.md">Glossar im Repository <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Kernel-Terminologie <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Nachweisstufen der Tests <span aria-hidden="true">↗</span></a>
+</div>

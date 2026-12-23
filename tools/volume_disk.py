@@ -682,7 +682,8 @@ SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-apps", 
                      "test-window-session-net-relink", "test-window-session-net-settings-fault",
                      "test-window-session-net-failure", "test-window-session-net-recovery",
                      "test-window-session-projects", "test-window-session-projects-end",
-                     "test-window-session-projects-files", "test-window-session-projects-files-end")
+                     "test-window-session-projects-files", "test-window-session-projects-files-end",
+                     "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
 
 
 def scope_for(kernel_feature: str) -> int:
