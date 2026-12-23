@@ -352,13 +352,21 @@ fn long_profile_names_do_not_escape_the_row_or_survive_sign_in() {
         id: AccountId::new(2).unwrap(),
         name: "WẀWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
     }];
+    const SHORT: [LocalProfile; 1] = [LocalProfile {
+        id: AccountId::new(2).unwrap(),
+        name: "W",
+    }];
     let pixels = backing();
     for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
         scene.shell =
+            Shell::with_services(false, UnavailableBroker, UnavailableEnrolment, &SHORT);
+        scene.shell.lock();
+        scene.shell.open(Page::Users);
+        let short = reference(&scene, &pixels);
+        scene.shell =
             Shell::with_services(false, UnavailableBroker, UnavailableEnrolment, &ACCOUNTS);
         scene.shell.lock();
-        let lock = reference(&scene, &pixels);
         scene.shell.open(Page::Users);
         let mut users = reference(&scene, &pixels);
         let row = scene.shell.controls(w, h, s)[1].unwrap();
@@ -368,7 +376,7 @@ fn long_profile_names_do_not_escape_the_row_or_survive_sign_in() {
             let from = (y * w + b.x as u32 + b.width + 6 * s) as usize;
             let to = ((y + 1) * w) as usize;
             assert!(
-                users[from..to] == lock[from..to],
+                users[from..to] == short[from..to],
                 "label exceeded row at {y}"
             );
         }

@@ -1170,16 +1170,17 @@ impl<'a> Frame<'a> {
                             1,
                         );
                         let name = readable(object.name.get(..object.name_length));
+                        let room = row.width.saturating_sub(96);
                         paint.file_name(
                             row.x + 56,
                             row.y + 6,
                             name,
-                            row.width.saturating_sub(96),
+                            room,
                             (Size::Body, Weight::Regular),
                             paint.selected(selected, p.text),
                         );
-                        if paint.measure(name, Size::Body, Weight::Regular)
-                            <= row.width.saturating_sub(96)
+                        if paint.measure(name, Size::Body, Weight::Regular) <= room
+                            && paint.measure(UI.fs_item, Size::Small, Weight::Regular) <= room
                         {
                             paint.small(row.x + 56, row.y + 36, UI.fs_item, muted);
                         }
@@ -2949,13 +2950,16 @@ impl Paint<'_> {
         let x = l.preview.x + 12;
         let current = view.contents.unwrap_or("");
         let Some(proposed) = view.proposed else {
-            return self.wrapped(
-                x,
-                l.preview.y + 12,
-                crate::workspace::no_preview(view.screen == Screen::Conflict),
-                l.preview.width - 24,
-                palette.muted,
-            );
+            let message = crate::workspace::no_preview(view.screen == Screen::Conflict);
+            let room = l.preview.width - 24;
+            let lines = wrapped_lines(message, room, view.viewport.scale());
+            if lines * d::LINE_HEIGHT + 24 > l.preview.height {
+                // One line in the middle of a box that is too low for all of it.
+                let y = l.preview.y + (l.preview.height - d::LINE_HEIGHT) / 2;
+                let font = (Size::Body, Weight::Regular);
+                return self.file_name(x, y, message, room, font, palette.muted);
+            }
+            return self.wrapped(x, l.preview.y + 12, message, room, palette.muted);
         };
         let (stacked, _, width) = l.comparison();
         let columns = if stacked {
@@ -3860,6 +3864,16 @@ impl Paint<'_> {
                         let title = UI.resume_desktop;
                         let eyebrow_w = self.measure(eyebrow, Size::Small, Weight::Regular);
                         let title_w = self.measure(title, Size::Title, Weight::Semibold);
+                        // The wallpaper can be bright behind the heading.
+                        let panel_w = card.width.max(title_w) + 48;
+                        let panel = Rect {
+                            x: (w - panel_w) / 2,
+                            y: card.y - 108,
+                            width: panel_w,
+                            height: card.height + 132,
+                        };
+                        self.glass(panel, glass, 214, 22);
+                        self.stroke(panel, glass_edge, 22);
                         self.small((w - eyebrow_w) / 2, card.y - 92, eyebrow, private);
                         self.title_color((w - title_w) / 2, card.y - 66, title, ink);
                         let badge = Rect {

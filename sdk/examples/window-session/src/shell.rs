@@ -9,8 +9,8 @@ use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
 use crate::question::{Kind as Ask, News, Question, Questions};
 use crate::session::{
-    Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
-    Error as FlowError, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
+    Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthPurpose, AuthRequest, BrokerReply,
+    Error as FlowError, Phase, SessionFlow, SessionIdentity, UnavailableBroker, MAX_PASSWORD_BYTES,
 };
 use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
@@ -221,6 +221,8 @@ impl ProfileEnrolment for UnavailableEnrolment {
         Err(EnrolFailure::Unavailable)
     }
 }
+/// Length of a new password; sign-in accepts every length the service knows.
+const PASSWORD_BYTES: core::ops::RangeInclusive<usize> = 8..=MAX_PASSWORD_BYTES;
 /// Assistive-technology kind of a text-field control.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Field<'a> {
@@ -381,6 +383,14 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     quantum_retired: bool,
     /// The notice is the lockout countdown and follows `advance_time`.
     countdown: bool,
+    /// The person asked to see the password of this attempt.
+    revealed: bool,
+    /// The native scene has no broker yet, so its tests ask for the form.
+    #[cfg(test)]
+    pub(crate) form_in_test: bool,
+    caps_lock: bool,
+    /// The account whose session was open last since the start.
+    last_open: Option<AccountId>,
     pressed: Option<u8>,
     /// Keys pressed on a shell page may repeat there, never in the next focus.
     held_keys: u128,
@@ -420,8 +430,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     super_chord: bool,
     // Onboarding input; held only in memory until the single create call.
     name: TextBuf<32>,
-    secret: TextBuf<MAX_PASSWORD_BYTES>,
-    confirm: TextBuf<MAX_PASSWORD_BYTES>,
+    // One byte over the limit, so a longer entry is refused instead of cut.
+    secret: TextBuf<{ MAX_PASSWORD_BYTES + 1 }>,
+    confirm: TextBuf<{ MAX_PASSWORD_BYTES + 1 }>,
     summary: TextBuf<48>,
 }
 impl Shell {
@@ -460,6 +471,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             quantum_pending: false,
             quantum_retired: false,
             countdown: false,
+            revealed: false,
+            #[cfg(test)]
+            form_in_test: false,
+            caps_lock: false,
+            last_open: None,
             pressed: None,
             held_keys: 0,
             activators: 0,
@@ -1064,6 +1080,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 [self.asking.as_str(), about, effect, ""]
             }
+            Page::Auth if self.sign_in_form() => {
+                [
+                    if self.caps_lock { UI.caps_lock_on } else { "" },
+                    // The place of the line about a PIN, which does not exist yet.
+                    "",
+                    UI.keyboard_layout,
+                    "",
+                ]
+            }
             Page::Language => [LANGUAGE_LINE, INPUT_LINE, "", ""],
             Page::Storage => [STORAGE_LINE, "", "", ""],
             Page::Summary => [self.summary.as_str(), UI.language_input, STORAGE_LINE, ""],
@@ -1078,20 +1103,75 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Whether the broker accepts a password, so the field collects input.
     fn password_available(&self) -> bool {
+        #[cfg(test)]
+        if self.form_in_test {
+            return self.local_account().is_some();
+        }
         self.local_account()
             .is_some_and(|id| self.broker.method_available(id, AuthMethod::Password))
+    }
+    /// The password form for an account that the service can check.
+    fn sign_in_form(&self) -> bool {
+        self.page == Page::Auth && self.password_available()
+    }
+    /// Index of the button that sends the password.
+    fn submit_index(&self) -> usize {
+        1 + usize::from(self.sign_in_form())
+    }
+    /// The password stays visible only while its field or the eye has the focus.
+    pub(crate) fn hide_password_unless(&mut self, keep: bool) {
+        self.revealed &= keep;
+    }
+    /// Whether control `index` shows the password, and does so now.
+    pub(crate) fn reveals(&self, index: usize) -> Option<bool> {
+        (self.sign_in_form() && index == 1).then_some(self.revealed)
+    }
+    /// Why the password is asked.
+    fn reason(&self) -> &'static str {
+        if self.flow.context().purpose() == AuthPurpose::Unlock {
+            return UI.locked;
+        }
+        match self.last_open {
+            None => UI.device_started,
+            Some(id) if Some(id) == self.local_account() => UI.signed_out,
+            Some(_) => UI.not_signed_in,
+        }
     }
     /// Control action of the text field at `index`, if it is one.
     fn field_action(&self, index: usize) -> Option<u8> {
         match (self.page, index) {
             (Page::Search, 0) => Some(14),
             (Page::Settings, 0) => Some(64),
-            (Page::Auth, 0) if self.local_account().is_some() => Some(23),
+            (Page::Auth, 0)
+                if !self.ended() && self.flow.selected_account() != Some(Account::VmGuest) =>
+            {
+                Some(23)
+            }
             (Page::ProfileName, 0) => Some(24),
             (Page::Password, 0) => Some(25),
             (Page::Password, 1) => Some(26),
             _ => None,
         }
+    }
+    /// False for the field and its button while a request runs and after the
+    /// flow ended. While the service makes the person wait, only the button is.
+    pub fn enabled(&self, index: usize) -> bool {
+        let submit = self.submit_index();
+        self.page != Page::Auth
+            || self.ended()
+            || index > submit
+            || !(matches!(
+                self.flow.phase(),
+                Phase::Authenticating | Phase::SessionStarting | Phase::Unavailable
+            ) || index == submit && self.flow.retry_policy().is_some())
+    }
+    /// Sign-in is over until a restart, so the page offers only that.
+    pub(crate) fn ended(&self) -> bool {
+        self.page == Page::Auth && self.flow.phase() == Phase::Unavailable
+    }
+    /// Whether the notice is the lockout time, which changes every second.
+    pub(crate) fn counting_down(&self) -> bool {
+        self.countdown
     }
     /// Text-field semantics of control `index`.
     pub fn field(&self, index: usize) -> Option<Field<'_>> {
@@ -1115,6 +1195,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn heading(&self) -> &'static str {
         match self.page {
             Page::Users => UI.select_user,
+            Page::Auth if self.sign_in_form() => self.account_name(),
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
             Page::Search => UI.search_actions,
@@ -1136,6 +1217,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => UI.product,
         }
     }
+    fn account_name(&self) -> &'static str {
+        self.accounts
+            .iter()
+            .find(|p| Some(p.id) == self.local_account())
+            .map_or(UI.local_profile, |p| p.name)
+    }
     /// Panel subtitle of the current page.
     pub fn detail(&self) -> &str {
         match self.page {
@@ -1143,11 +1230,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
                 UI.guest_no_keys
             }
-            Page::Auth if self.password_available() => self
-                .accounts
-                .iter()
-                .find(|p| Some(p.id) == self.local_account())
-                .map_or(UI.local_profile, |p| p.name),
+            Page::Auth if self.ended() => "",
+            Page::Auth if self.sign_in_form() => self.reason(),
             Page::Auth => UI.no_account_service,
             Page::Welcome => UI.create_here,
             Page::Language => UI.single_language,
@@ -1176,6 +1260,40 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .map_or(UI.launcher_hint, TextBuf::as_str),
             _ => "",
         }
+    }
+    /// Place of `lines()[line]` in `panel`.
+    pub(crate) fn line_bounds(&self, line: usize, panel: Rect, scale: u32) -> Rect {
+        let s = scale as i32;
+        let height = Font::new(Size::Body, Weight::Regular, scale == 2).height();
+        let (x, y) = if self.sign_in_form() {
+            (40, [152, 178, 330][line.min(2)])
+        } else {
+            (28, 120 + 34 * line as i32)
+        };
+        Rect::new(
+            panel.x + x * s,
+            panel.y + y * s,
+            panel.width - 2 * x as u32 * scale,
+            height,
+        )
+    }
+    /// Place of the notice in `panel`.
+    pub(crate) fn notice_bounds(&self, panel: Rect, scale: u32) -> Rect {
+        let s = scale as i32;
+        let form = self.sign_in_form();
+        let size = if form { Size::Body } else { Size::Small };
+        let height = Font::new(size, Weight::Regular, scale == 2).height();
+        let (x, y) = if form {
+            (40, 210 * s)
+        } else {
+            (28, panel.height as i32 - 22 * s)
+        };
+        Rect::new(
+            panel.x + x * s,
+            panel.y + y,
+            panel.width - 2 * x as u32 * scale,
+            height,
+        )
     }
     /// Whether control `index` is the bounded search query field.
     pub fn is_search_field(&self, index: usize) -> bool {
@@ -1294,6 +1412,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn open(&mut self, page: Page) {
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
         let page = if refused { Page::Users } else { page };
+        // After the flow ended only a restart helps, so its page stays.
+        let page = match page {
+            Page::Lock | Page::Users if self.flow.phase() == Phase::Unavailable => Page::Auth,
+            page => page,
+        };
         // Onboarding secrets survive only the forward steps that need them;
         // any other page change zeroizes them, and leaving onboarding also
         // drops the name, so nothing partial remains.
@@ -1331,12 +1454,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.cancel_pointer();
         self.keyboard = None;
         self.upper = false;
+        self.revealed = false;
+        if self.ended() {
+            // Nothing may press Restart by accident; see `show_failure`.
+            self.focus = 3;
+        }
         if refused {
             self.notice.set(UI.setup_unavailable);
+        } else if self.flow.phase() == Phase::Unavailable
+            && matches!(page, Page::Users | Page::Auth)
+        {
+            // No account can be chosen any more, so the reason stays visible.
+            self.notice.set(UNAVAILABLE);
         } else {
             self.notice.clear();
         }
-        self.countdown = false;
+        // The wait belongs to the account and outlives leaving the page.
+        self.countdown = page == Page::Auth && self.flow.retry_policy().is_some();
+        if self.countdown {
+            self.refresh_countdown();
+        }
         self.clear_query();
     }
 
@@ -1346,12 +1483,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.caret = 0;
     }
     pub(crate) fn app_stop_refused(&mut self) {
-        self.open(Page::Session);
+        // Escape on the session page uncovers the desktop.
+        if !self.ended() {
+            self.open(Page::Session);
+        }
         self.notice.set(UI.app_stop_timeout);
     }
     pub(crate) fn storage_allows_stop(&mut self, ready: u64) -> bool {
         if ready != 1 {
-            self.open(Page::Session);
+            if !self.ended() {
+                self.open(Page::Session);
+            }
             self.notice.set(UI.storage_not_ready);
             return false;
         }
@@ -1363,48 +1505,61 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         true
     }
     pub fn lock(&mut self) {
+        self.broker.lock();
         let _ = self.flow.lock();
         self.open(Page::Lock);
     }
-    /// Opens the session once the compositor has complete app frames: the
-    /// guest fixture directly, a local account only through the broker.
+    /// Leaves the account. A request that still runs, or an open session, is
+    /// also closed at the service.
+    fn withdraw(&mut self) {
+        if self.flow.pending_request().is_some()
+            || matches!(
+                self.flow.identity(),
+                Some(SessionIdentity::Authenticated(_))
+            )
+        {
+            self.broker.lock();
+        }
+        let _ = self.flow.cancel();
+    }
+    /// Uncovers the desktop once the compositor has complete app frames: the
+    /// guest fixture directly, a local account only when its session is open.
     pub fn finish_unlock(&mut self) -> bool {
         if self.page != Page::Unlocking {
             return false;
         }
-        let local = self.local_account().is_some();
-        let result = if local {
-            self.flow.activate_at(&mut self.broker, self.now_ms)
-        } else {
-            self.flow.activate_guest()
-        };
-        match result {
-            Ok(()) => {
-                self.open(Page::Desktop);
-                true
+        if self.local_account().is_some() {
+            if self.flow.phase() != Phase::Desktop {
+                return false;
             }
-            Err(error) if local => {
-                self.open(Page::Auth);
-                self.show_failure(error);
-                false
-            }
-            Err(_) => {
-                self.open(Page::Lock);
-                false
-            }
+        } else if !self.broker.guest_allowed() || self.flow.activate_guest().is_err() {
+            self.open(Page::Lock);
+            return false;
         }
+        self.last_open = self.local_account().or(self.last_open);
+        self.open(Page::Desktop);
+        true
     }
     /// Delivers the trusted adapter's reply to the pending sign-in. Returns
     /// whether the shell changed; a stale reply is ignored.
     pub fn broker_reply(&mut self, reply: BrokerReply) -> bool {
-        match self.flow.apply_reply_at(reply, self.now_ms) {
+        let mut result = self.flow.apply_reply_at(reply, self.now_ms);
+        if result.is_ok() && self.flow.phase() == Phase::SessionStarting {
+            // A ticket runs out, so it is used in the turn it arrives.
+            result = self.flow.activate_at(&mut self.broker, self.now_ms);
+        }
+        match result {
             Ok(()) => {
-                // The ticket is used by finish_unlock once frames are complete.
-                self.open(Page::Unlocking);
+                if self.page != Page::Unlocking {
+                    self.open(Page::Unlocking);
+                }
                 true
             }
             Err(FlowError::StaleReply) => false,
             Err(error) => {
+                if self.page == Page::Unlocking {
+                    self.open(Page::Auth);
+                }
                 self.show_failure(error);
                 true
             }
@@ -1419,19 +1574,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.now_ms = now_ms;
         }
         if let Err(error) = result {
-            if self.page == Page::Unlocking && self.local_account().is_some() {
+            if self.page == Page::Unlocking {
                 self.open(Page::Auth);
             }
             self.show_failure(error);
             return true;
         }
+        // Called every turn, but the text changes once a second.
+        let before = (self.notice.bytes, self.notice.len);
         if self.countdown {
             self.refresh_countdown();
-            return true;
         }
-        false
+        before != (self.notice.bytes, self.notice.len)
     }
     fn submit(&mut self) {
+        self.revealed = false;
         match self.flow.submit_at(&mut self.broker, self.now_ms) {
             Ok(_) => self.notice.set(UI.checking),
             Err(error) => self.show_failure(error),
@@ -1439,17 +1596,52 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     fn show_failure(&mut self, error: FlowError) {
         self.countdown = false;
+        // The service does not know that the screen gave up on its request.
+        if matches!(
+            error,
+            FlowError::Auth(AuthFailure::TimedOut | AuthFailure::InvalidReply)
+        ) || self.flow.phase() == Phase::Unavailable
+        {
+            self.broker.lock();
+        }
         let text = match error {
             FlowError::Auth(AuthFailure::TemporarilyLocked(_)) => {
+                if self.page == Page::Auth {
+                    self.focus = 0;
+                }
                 self.countdown = true;
                 return self.refresh_countdown();
             }
-            FlowError::Auth(AuthFailure::Denied) => UI.wrong_password,
-            FlowError::Auth(AuthFailure::TimedOut) => UI.sign_in_timeout,
+            FlowError::Auth(failure @ (AuthFailure::Denied | AuthFailure::TimedOut)) => {
+                if self.page == Page::Auth {
+                    self.focus = 0;
+                }
+                if failure == AuthFailure::Denied {
+                    UI.wrong_password
+                } else {
+                    UI.sign_in_timeout
+                }
+            }
+            FlowError::Auth(AuthFailure::Cancelled) => "",
+            FlowError::Auth(AuthFailure::HardwareUnavailable) => UI.sign_in_no_chip,
+            FlowError::Auth(AuthFailure::HardwareRemoved) => UI.sign_in_chip_removed,
+            // A flow that ended accepts no new attempt, so it must not ask for one.
+            FlowError::Auth(AuthFailure::ServiceFailure | AuthFailure::InvalidReply)
+                if self.flow.phase() != Phase::Unavailable =>
+            {
+                UI.sign_in_failed
+            }
             FlowError::EmptyPassword => UI.enter_password,
             FlowError::WrongPhase | FlowError::StaleReply => return,
             _ => UNAVAILABLE,
         };
+        if self.ended() {
+            // Restart and Shut down replace the form, perhaps while a session is
+            // still open. Nothing meant for the form may press them, so no control
+            // has the focus: Tab and the arrows go to the first one.
+            self.cancel_pointer();
+            self.focus = 3;
+        }
         self.notice.set(text);
     }
     fn refresh_countdown(&mut self) {
@@ -1466,7 +1658,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     UI.retry_prefix, UI.retry_suffix
                 );
             }
-            None => self.countdown = false,
+            None => {
+                self.countdown = false;
+                if self.page == Page::Auth {
+                    self.notice.set(UI.sign_in_ready);
+                }
+            }
         }
     }
     fn next(&mut self) {
@@ -1478,11 +1675,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::ProfileName => self.open(Page::Password),
             Page::Password if self.secret.len == 0 => self.notice.set(UI.set_password),
-            Page::Password if self.secret.as_bytes() != self.confirm.as_bytes() => {
+            Page::Password
+                if self.secret.as_bytes() != self.confirm.as_bytes()
+                    || !PASSWORD_BYTES.contains(&self.secret.len) =>
+            {
+                self.notice
+                    .set(if self.secret.as_bytes() != self.confirm.as_bytes() {
+                        UI.password_mismatch
+                    } else {
+                        UI.password_length
+                    });
                 self.secret.clear();
                 self.confirm.clear();
                 self.focus = 0;
-                self.notice.set(UI.password_mismatch);
             }
             Page::Password => self.open(Page::Storage),
             Page::Storage => {
@@ -1509,7 +1714,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let name = self.name.as_str().trim();
         if self.page != Page::Summary
             || name.is_empty()
-            || self.secret.len == 0
+            || !PASSWORD_BYTES.contains(&self.secret.len)
             || self.secret.as_bytes() != self.confirm.as_bytes()
         {
             // Only reachable by opening Summary directly: start over.
@@ -1576,6 +1781,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
+                    Page::Auth if self.ended() || self.sign_in_form() => 376,
                     _ => 408,
                 } * scale;
                 return Rect::new(
@@ -1751,8 +1957,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     4,
                 );
             }
+            Page::Auth if self.sign_in_form() => {
+                add(0, 100, UI.password, Icon::Key, 23);
+                add(1, 102, UI.show_password, Icon::Lock, 33);
+                add(2, 264, UI.unlock, Icon::Lock, 22);
+                add(3, 320, UI.another_user, Icon::User, 1);
+                let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+                for (index, x, width, height) in [
+                    // The eye lies in the box of the field, but not in its target.
+                    (0, 0, 336 * scale, 44),
+                    (1, 338 * s, 44 * scale, 40),
+                    (3, 200 * s, body.measure(UI.another_user) + 48 * scale, 40),
+                ] {
+                    if let Some(control) = &mut out[index] {
+                        control.bounds.x += x;
+                        control.bounds.width = width;
+                        control.bounds.height = height * scale;
+                    }
+                }
+            }
             Page::Auth => {
-                if self.flow.selected_account() == Some(Account::VmGuest) {
+                if self.ended() {
+                    // Between the places of the field and of its button.
+                    add(0, 152, UI.restart, Icon::Refresh, 13);
+                    add(1, 208, UI.shutdown, Icon::Power, 12);
+                } else if self.flow.selected_account() == Some(Account::VmGuest) {
                     add(0, 168, UI.open_guest, Icon::ChevronRight, 5);
                     add(1, 232, UI.switch_user, Icon::User, 1);
                 } else {
@@ -1990,8 +2219,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match action {
             0 => self.open(Page::Desktop),
             1 => {
-                let _ = self.flow.cancel();
-                self.open(Page::Users);
+                // A lock leads back to the account that was chosen.
+                if self.page == Page::Lock
+                    && self.flow.context().purpose() == AuthPurpose::Unlock
+                    && self.flow.unlock().is_ok()
+                {
+                    self.open(Page::Auth);
+                } else {
+                    self.withdraw();
+                    self.open(Page::Users);
+                }
+            }
+            2 | 5 if !self.broker.guest_allowed() => {
+                self.set_settings_notice(UI.method_unavailable);
             }
             2 | 3 => {
                 let account = if action == 2 {
@@ -2038,7 +2278,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             17 => self.back(),
             18 => self.open(Page::Users),
             19 => self.create(),
-            22 => self.submit(),
+            22 if self.enabled(self.submit_index()) => self.submit(),
+            33 if self.enabled(1) => self.revealed ^= true,
             30..=32 => {
                 let profile = self.accounts.get(usize::from(action - 30)).copied();
                 if let Some(profile) = profile {
@@ -2199,6 +2440,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        let caps_lock = key.modifiers.caps_lock;
+        let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
+        let mut effect = self.key_event(key, width, height, scale);
+        effect.changed |= toggled && self.sign_in_form();
+        effect
+    }
+    fn key_event(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
         const _: () = assert!((PhysicalKey::Menu as u32) < u128::BITS);
         let activation = 1u128 << key.key as u8;
         if key.action == KeyAction::Release {
@@ -2233,6 +2481,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else if self.activators & activation != 0 {
             return Effect::take(false, Command::None);
         }
+        let session_open =
+            !self.entry_page() && self.page != Page::Unlocking && !onboarding(self.page);
+        if session_open && key.modifiers.super_key() && key.key == PhysicalKey::L {
+            self.super_chord = true;
+            self.lock();
+            return Effect::take(true, Command::None);
+        }
         if self.page == Page::Desktop {
             if key.modifiers.super_key() {
                 if !matches!(key.key, PhysicalKey::LeftSuper | PhysicalKey::RightSuper) {
@@ -2243,10 +2498,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     // An overlay can own the previous Super release.
                     self.super_chord = false;
                 }
-            }
-            if key.modifiers.super_key() && key.key == PhysicalKey::L {
-                self.lock();
-                return Effect::take(true, Command::None);
             }
             if desktop_shortcut(key) && key.action == KeyAction::Press {
                 self.activators |= activation;
@@ -2273,10 +2524,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return Effect::pass();
         }
         if self.page == Page::Search {
-            if key.key == PhysicalKey::L && key.modifiers.super_key() {
-                self.lock();
-                return Effect::take(true, Command::None);
-            }
             // Physical input takes over even when Close was pressed without a tray.
             self.cancel_pointer();
             if self.keyboard.take().is_some() && key.key == PhysicalKey::Escape {
@@ -2292,7 +2539,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if key.key == PhysicalKey::Escape {
             match self.page {
                 Page::Users | Page::Auth => {
-                    let _ = self.flow.cancel();
+                    // The person of a locked session stays chosen.
+                    if self.flow.context().purpose() == AuthPurpose::Login {
+                        self.withdraw();
+                    }
                     self.lock();
                 }
                 // Apps may never deliver a complete frame; Escape must cancel.
@@ -2318,6 +2568,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     (self.focus + 1) % count
                 };
+                self.hide_password_unless(self.focus <= 1);
             }
             return Effect::take(true, Command::None);
         }
@@ -2391,21 +2642,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let backspace = key.key == PhysicalKey::Backspace;
             let byte =
                 ui_core::us_character(key.key, key.modifiers.shift(), key.modifiers.caps_lock);
+            let mut accepted = backspace || byte.is_some();
             match action {
                 // No credential is collected unless the broker accepts one.
-                23 if self.password_available() => {
-                    let _ = if backspace {
+                23 if self.password_available() && self.enabled(self.focus) => {
+                    let result = if backspace {
                         self.flow.backspace_password()
                     } else if let Some(byte) = byte {
                         self.flow.push_password_byte(byte)
                     } else {
                         Ok(())
                     };
+                    accepted &= result.is_ok();
                 }
                 24 => self.name.edit(backspace, byte),
                 25 => self.secret.edit(backspace, byte),
                 26 => self.confirm.edit(backspace, byte),
-                _ => {}
+                _ => accepted = false,
+            }
+            // Typing ends a refusal, so the same refusal is announced again.
+            if accepted && !self.countdown {
+                self.notice.clear();
             }
             return Effect::take(true, Command::None);
         }
@@ -2516,6 +2773,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             if let Some(i) = hit {
                 self.focus = i;
+                self.hide_password_unless(i <= 1);
             }
         } else if !held {
             let pressed = self.pressed.take();
@@ -2737,6 +2995,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return;
         }
+        if self.sign_in_form() {
+            self.draw_sign_in(c, p, scale, pal, self.controls(width, height, scale));
+            self.draw_footer(c, p, height, scale, k);
+            return;
+        }
         if self.page == Page::Search {
             let close = search_close(p, scale);
             let x = p.x + 32 * s;
@@ -2859,13 +3122,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 8
             } * scale;
+            let enabled = self.enabled(i);
             let primary = entry.is_some()
+                && enabled
                 && (control.action == 5 || (control.action == 22 && self.password_available()));
             if entry.is_some() {
                 if primary {
                     c.rounded_rect(b, radius, pal.accent);
-                } else if control.action == 23 || i == self.focus {
-                    c.rounded_rect(b, radius, pal.surface);
+                } else if !enabled || control.action == 23 || i == self.focus {
+                    if enabled {
+                        c.rounded_rect(b, radius, pal.surface);
+                    }
                     c.stroke_rounded_rect(b, radius, scale, pal.muted);
                 }
                 if i == self.focus {
@@ -3026,7 +3293,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 body,
                 if primary {
                     pal.accent_soft
-                } else if placeholder {
+                } else if placeholder || !enabled {
                     pal.muted
                 } else {
                     pal.text
@@ -3100,6 +3367,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if self.page != Page::Lock {
+            // The bright bodies of the wallpaper may lie behind these texts
+            // (#1635): a shade with soft edges keeps every one readable.
+            let (p, s) = (self.panel(width, height, scale), scale as i32);
+            let (right, bottom) = (p.x + p.width as i32, p.y + p.height as i32);
+            for y in p.y.max(clip.y)..bottom.min(clip.y + clip.height as i32) {
+                let edge = (y - p.y).min(bottom - y);
+                for x in p.x.max(clip.x)..right.min(clip.x + clip.width as i32) {
+                    let edge = edge.min(x - p.x).min((right - x) / 4);
+                    c.blend_pixel(x, y, wash, (edge * 8 / s).min(160) as u8);
+                }
+            }
             return Palette {
                 text: bright,
                 muted: tone,
@@ -3203,18 +3481,176 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         pal
     }
 
+    /// The form of the approved sign-in design. A symbol never stands without
+    /// its word, and the note, the answer and the button keep their own places.
+    fn draw_sign_in(
+        &self,
+        c: &mut Canvas<'_>,
+        p: Rect,
+        scale: u32,
+        pal: Palette,
+        controls: [Option<Control>; settings::MAX_CONTROLS],
+    ) {
+        let s = scale as i32;
+        let x = p.x + 12 * s;
+        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let square = |x, y, side: u32| Rect::new(x, y, side * scale, side * scale);
+        let portrait = square(x, p.y + 8 * s, 56);
+        c.rounded_rect(portrait, 28 * scale, pal.surface);
+        c.stroke_rounded_rect(portrait, 28 * scale, scale, pal.muted);
+        c.symbol(
+            square(x + 13 * s, p.y + 21 * s, 30),
+            Symbol::User,
+            pal.accent,
+        );
+        c.text(x + 72 * s, p.y + 6 * s, self.detail(), small, pal.muted);
+        // Up to the end of the field; beyond it the wallpaper can be bright.
+        let room = 312 * scale;
+        // The largest size that fits; a longer name ends in an ellipsis.
+        let name = [38, 28]
+            .map(|pixels| Font::name(pixels * scale))
+            .into_iter()
+            .find(|font| font.measure(self.heading()) <= room)
+            .unwrap_or(Font::new(Size::Title, Weight::Semibold, scale == 2));
+        entry_label(
+            c,
+            x + 72 * s,
+            p.y + (68 * s - name.height() as i32),
+            self.heading(),
+            name,
+            pal.text,
+            room,
+        );
+        c.text(x, p.y + 76 * s, UI.password, bold, pal.text);
+        let mut line = |at: Rect, symbol, text: &str, ink| {
+            c.symbol(square(at.x - 28 * s, at.y, 20), symbol, ink);
+            c.text(at.x, at.y, text, body, ink);
+        };
+        for (n, text) in self.lines().into_iter().enumerate() {
+            let (symbol, text) = match n {
+                0 => (Symbol::Warning, text),
+                // The symbol says "Keyboard"; the full name is in the semantics.
+                _ => (
+                    Symbol::Keyboard,
+                    text.split_once(": ").map_or("", |(_, name)| name),
+                ),
+            };
+            if !text.is_empty() {
+                let ink = if n == 0 { pal.text } else { pal.muted };
+                line(self.line_bounds(n, p, scale), symbol, text, ink);
+            }
+        }
+        let notice = self.notice();
+        if !notice.is_empty() {
+            let symbol = if self.countdown || notice == UI.checking {
+                Symbol::Clock
+            } else if notice == UI.sign_in_ready {
+                Symbol::Check
+            } else {
+                Symbol::Warning
+            };
+            line(self.notice_bounds(p, scale), symbol, notice, pal.text);
+        }
+        for (i, control) in controls.into_iter().flatten().enumerate() {
+            let (b, enabled) = (control.bounds, self.enabled(i));
+            let radius = 10 * scale;
+            let field = Rect::new(b.x, b.y, 384 * scale, b.height);
+            let outline = if i == 0 { field } else { b };
+            match i {
+                0 => {
+                    if enabled {
+                        c.rounded_rect(field, radius, pal.surface);
+                    }
+                    c.stroke_rounded_rect(field, radius, scale, pal.muted);
+                }
+                2 if enabled => c.rounded_rect(b, radius, pal.accent),
+                2 => c.stroke_rounded_rect(b, radius, scale, pal.muted),
+                _ => {}
+            }
+            if i == self.focus {
+                let (gap, ink) = match i {
+                    // Inside the field, so that it does not cover the line of it.
+                    1 => (-2, pal.accent),
+                    2 if enabled => (4, pal.text),
+                    _ => (4, pal.accent),
+                };
+                let ring = Rect::new(
+                    outline.x - gap * s,
+                    outline.y - gap * s,
+                    (outline.width as i32 + 2 * gap * s) as u32,
+                    (outline.height as i32 + 2 * gap * s) as u32,
+                );
+                let round = (radius as i32 + gap * s) as u32;
+                c.stroke_rounded_rect(ring, round, 2 * scale, ink);
+            }
+            let ink = if enabled { pal.text } else { pal.muted };
+            let text_y = b.y + (b.height as i32 - body.height() as i32) / 2;
+            match i {
+                0 => self.draw_password(c, b, text_y, body, scale, pal),
+                1 => {
+                    let symbol = if self.revealed {
+                        Symbol::Hidden
+                    } else {
+                        Symbol::Visible
+                    };
+                    c.symbol(square(b.x + 11 * s, b.y + 9 * s, 22), symbol, ink);
+                }
+                2 => {
+                    let ink = if enabled { pal.accent_soft } else { ink };
+                    let left = b.x + (b.width as i32 - bold.measure(control.label) as i32) / 2;
+                    c.text(left, text_y, control.label, bold, ink);
+                }
+                _ => {
+                    c.symbol(square(b.x + 12 * s, b.y + 10 * s, 20), Symbol::User, ink);
+                    c.text(b.x + 40 * s, text_y, control.label, body, ink);
+                }
+            }
+        }
+    }
+    /// Dots, or the text while the person asks to see it, with the insertion
+    /// point in view.
+    fn draw_password(
+        &self,
+        c: &mut Canvas<'_>,
+        b: Rect,
+        text_y: i32,
+        font: Font,
+        scale: u32,
+        pal: Palette,
+    ) {
+        let s = scale as i32;
+        let available = b.width - 20 * scale;
+        let left = b.x + 12 * s;
+        let end = if self.revealed {
+            let mut text = self.flow.password_to_show();
+            while font.measure(text) > available {
+                text = &text[text.chars().next().map_or(0, char::len_utf8)..];
+            }
+            c.text(left, text_y, text, font, pal.text);
+            left + font.measure(text) as i32
+        } else {
+            let dots = (self.flow.password_len() as u32).min(available / (14 * scale)) as i32;
+            for n in 0..dots {
+                let y = b.y + (b.height as i32 - 8 * s) / 2;
+                let dot = Rect::new(left + 14 * n * s, y, 8 * scale, 8 * scale);
+                c.rounded_rect(dot, 4 * scale, pal.text);
+            }
+            left + 14 * dots * s
+        };
+        if self.focus == 0 && self.enabled(0) {
+            c.line(end, b.y + 12 * s, end, b.y + 32 * s, scale, pal.text);
+        }
+    }
+
     fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {
         let s = scale as i32;
         let pal = k.palette;
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
-        if !self.notice().is_empty() {
-            c.text(
-                p.x + 28 * s,
-                p.y + p.height as i32 - 22 * s,
-                self.notice(),
-                small,
-                k.danger,
-            );
+        if !self.notice().is_empty() && !self.sign_in_form() {
+            let at = self.notice_bounds(p, scale);
+            c.text(at.x, at.y, self.notice(), small, k.danger);
         }
         c.icon(
             Rect::new(24 * s, height as i32 - 34 * s, 16 * scale, 16 * scale),
@@ -3592,13 +4028,21 @@ mod orbitaal_contrast {
 #[cfg(test)]
 mod profile_input_tests {
     use super::*;
-    use crate::session::{BrokerTicket, AUTH_TIMEOUT_MS};
+    use crate::session::{BrokerTicket, RetryPolicy, AUTH_TIMEOUT_MS};
     use ui_core::KeyboardModifiers;
 
     #[derive(Default)]
     struct PendingBroker {
         attempts: usize,
         translated: bool,
+        /// Refuses the request at once instead of leaving it pending.
+        refuse: Option<AuthFailure>,
+        /// Refuses a granted ticket; without it no test may reach activation.
+        refuse_ticket: Option<AuthFailure>,
+        /// Activation only sends, so a ticket is never refused at once.
+        waits: bool,
+        activations: usize,
+        locks: usize,
     }
 
     impl AuthBroker for PendingBroker {
@@ -3609,11 +4053,25 @@ mod profile_input_tests {
         fn begin(&mut self, _: AuthRequest, input: &[u8]) -> Result<(), AuthFailure> {
             self.attempts += 1;
             self.translated = input == b"Aa!?.";
-            Ok(())
+            self.refuse.map_or(Ok(()), Err)
         }
 
         fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
-            panic!("a pending request cannot grant access")
+            self.activations += 1;
+            if self.waits {
+                return Ok(());
+            }
+            Err(self
+                .refuse_ticket
+                .expect("a pending request cannot grant access"))
+        }
+
+        fn activate_waits(&self) -> bool {
+            self.waits
+        }
+
+        fn lock(&mut self) {
+            self.locks += 1;
         }
     }
 
@@ -3646,8 +4104,6 @@ mod profile_input_tests {
         let modifiers = KeyboardModifiers::default();
         for locked in [false, true] {
             for (page, tabs, feedback) in [
-                (Page::Auth, 2, UI.method_unavailable),
-                (Page::Auth, 3, UI.method_unavailable),
                 (Page::Capability, 1, UI.service_missing),
                 (Page::Search, 0, UI.search_empty),
             ] {
@@ -3781,5 +4237,944 @@ mod profile_input_tests {
         assert!(shell.broker.translated);
         assert_eq!(shell.held_secret_bytes(), 0);
         assert!(shell.flow.identity().is_none());
+    }
+
+    /// Unlock follows the field and the eye.
+    const SUBMIT: usize = 2;
+
+    /// Types one byte, moves to the button and presses it.
+    fn submit_with_button(shell: &mut Shell<PendingBroker>) -> AuthRequest {
+        type_key(shell, PhysicalKey::A, KeyboardModifiers::default());
+        for key in [PhysicalKey::Tab, PhysicalKey::Tab, PhysicalKey::Enter] {
+            type_key(shell, key, KeyboardModifiers::default());
+        }
+        assert_eq!((shell.focus(), shell.notice()), (SUBMIT, UI.checking));
+        shell.auth_request().unwrap()
+    }
+
+    #[test]
+    fn each_failure_has_its_own_text_and_keeps_the_screen_locked() {
+        // The last column is the focus after the reply.
+        for (failure, text, focus) in [
+            (AuthFailure::Denied, UI.wrong_password, 0),
+            (AuthFailure::TimedOut, UI.sign_in_timeout, 0),
+            (AuthFailure::Cancelled, "", SUBMIT),
+            (AuthFailure::Unavailable, UI.sign_in_unavailable, SUBMIT),
+            (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip, SUBMIT),
+            (
+                AuthFailure::HardwareRemoved,
+                UI.sign_in_chip_removed,
+                SUBMIT,
+            ),
+            (AuthFailure::ServiceFailure, UI.sign_in_failed, SUBMIT),
+            (AuthFailure::InvalidReply, UI.sign_in_failed, SUBMIT),
+        ] {
+            for at_once in [false, true] {
+                let mut shell = entry();
+                if at_once {
+                    shell.broker.refuse = Some(failure);
+                    use PhysicalKey::*;
+                    for key in [A, Tab, Tab, Enter] {
+                        type_key(&mut shell, key, KeyboardModifiers::default());
+                    }
+                } else {
+                    let request = submit_with_button(&mut shell);
+                    assert!(shell.broker_reply(BrokerReply::denied(request, failure)));
+                }
+                assert_eq!(shell.broker.attempts, 1);
+                assert_eq!(shell.page(), Page::Auth, "{failure:?}");
+                assert_eq!(shell.notice(), text, "{failure:?}");
+                let ends = match failure {
+                    AuthFailure::Unavailable => !at_once,
+                    AuthFailure::HardwareUnavailable | AuthFailure::HardwareRemoved => true,
+                    _ => false,
+                };
+                assert_eq!(shell.flow.phase() == Phase::Unavailable, ends);
+                // Then the page offers only a restart and to shut down.
+                let actions = shell
+                    .controls(1280, 720, 1)
+                    .map(|c| c.map_or(0, |c| c.action));
+                assert_eq!(actions[..3] == [13, 12, 0], ends, "{failure:?}");
+                assert_eq!(shell.focus(), if ends { 3 } else { focus }, "{failure:?}");
+                assert_eq!(shell.flow.password_len(), 0, "{failure:?}");
+                assert!(shell.auth_request().is_none() && shell.flow.identity().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn a_missed_deadline_returns_to_the_password_field() {
+        let mut shell = entry();
+        let deadline = submit_with_button(&mut shell).deadline_ms();
+        assert!(shell.advance_time(deadline));
+        assert_eq!(shell.page(), Page::Auth);
+        assert_eq!(shell.notice(), UI.sign_in_timeout);
+        assert_eq!(shell.focus(), 0);
+        assert!((0..=SUBMIT).all(|index| shell.enabled(index)));
+        assert_eq!(shell.flow.password_len(), 0);
+    }
+
+    #[test]
+    fn a_service_failure_is_retried_only_by_the_person() {
+        let mut shell = entry();
+        let request = submit_with_button(&mut shell);
+        shell.broker_reply(BrokerReply::denied(request, AuthFailure::ServiceFailure));
+        for now in [1, 1_000, AUTH_TIMEOUT_MS, 10 * AUTH_TIMEOUT_MS] {
+            assert!(!shell.advance_time(now));
+        }
+        assert_eq!(shell.broker.attempts, 1);
+        assert!(shell.auth_request().is_none());
+        assert_eq!(shell.notice(), UI.sign_in_failed);
+        // The person can start a new attempt.
+        shell.focus = 0;
+        submit_with_button(&mut shell);
+        assert_eq!(shell.broker.attempts, 2);
+    }
+
+    #[test]
+    fn a_repeated_refusal_is_a_new_change() {
+        for (failure, text) in [
+            (AuthFailure::Denied, UI.wrong_password),
+            (AuthFailure::ServiceFailure, UI.sign_in_failed),
+        ] {
+            let mut shell = entry();
+            shell.broker.refuse = Some(failure);
+            for _ in 0..2 {
+                shell.focus = 0;
+                type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+                assert_eq!(shell.notice(), "", "{failure:?}");
+                type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+                assert_eq!(shell.notice(), text);
+            }
+            assert_eq!(shell.broker.attempts, 2);
+        }
+        // Typing does not hide the state of a request that is still running.
+        let mut shell = entry();
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        assert_eq!(shell.notice(), UI.checking);
+
+        // Nor does a key that the field did not take.
+        let mut shell = Shell::new(true);
+        shell.activate(3);
+        for key in [PhysicalKey::Enter, PhysicalKey::A] {
+            type_first_use(&mut shell, key);
+            assert_eq!(shell.notice(), UI.sign_in_unavailable);
+        }
+
+        for (confirm, text) in [
+            (PhysicalKey::A, UI.password_length),
+            (PhysicalKey::B, UI.password_mismatch),
+        ] {
+            let mut shell = Shell::new(true);
+            shell.open(Page::Password);
+            for _ in 0..2 {
+                for key in [PhysicalKey::A, PhysicalKey::Tab, confirm] {
+                    type_first_use(&mut shell, key);
+                    assert_eq!(shell.notice(), "");
+                }
+                type_first_use(&mut shell, PhysicalKey::Enter);
+                assert_eq!(shell.notice(), text);
+            }
+        }
+    }
+
+    fn ticket() -> BrokerTicket {
+        BrokerTicket::from_broker([1; 32]).unwrap()
+    }
+
+    /// A shell whose activation was sent and waits for its outcome.
+    fn opening() -> (Shell<PendingBroker>, AuthRequest) {
+        let mut shell = entry();
+        shell.broker.waits = true;
+        let request = submit_with_button(&mut shell);
+        assert!((0..=SUBMIT).all(|index| !shell.enabled(index)));
+        assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+        // The ticket is used in the turn it arrives, before any frame.
+        assert_eq!(shell.broker.activations, 1);
+        assert_eq!(shell.page(), Page::Unlocking);
+        (shell, request)
+    }
+
+    #[test]
+    fn a_granted_ticket_that_fails_returns_to_entry() {
+        for scenario in 0..3 {
+            let (mut shell, text) = if scenario == 0 {
+                let mut shell = entry();
+                shell.broker.refuse_ticket = Some(AuthFailure::ServiceFailure);
+                let request = submit_with_button(&mut shell);
+                assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+                (shell, UI.sign_in_failed)
+            } else {
+                let (mut shell, request) = opening();
+                assert!(!shell.finish_unlock());
+                if scenario == 1 {
+                    let reply = BrokerReply::denied(request, AuthFailure::ServiceFailure);
+                    assert!(shell.broker_reply(reply));
+                    (shell, UI.sign_in_failed)
+                } else {
+                    assert!(!shell.advance_time(AUTH_TIMEOUT_MS - 1));
+                    assert!(shell.advance_time(AUTH_TIMEOUT_MS));
+                    assert!(!shell.broker_reply(BrokerReply::opened(request)));
+                    (shell, UI.sign_in_timeout)
+                }
+            };
+            assert_eq!((shell.page(), shell.notice()), (Page::Auth, text));
+            // An immediate refusal never left the page, so Sign in keeps focus.
+            assert_eq!(shell.focus(), if scenario == 0 { SUBMIT } else { 0 });
+            assert_eq!(shell.flow.password_len(), 0);
+            assert!((0..=SUBMIT).all(|index| shell.enabled(index)));
+            assert!(shell.flow.identity().is_none() && !shell.finish_unlock());
+            assert_eq!(shell.broker.attempts, 1);
+        }
+    }
+
+    #[test]
+    fn the_desktop_waits_for_the_opened_reply_and_for_the_frames() {
+        let (mut shell, request) = opening();
+        for _ in 0..3 {
+            assert!(!shell.finish_unlock());
+            assert_eq!(shell.page(), Page::Unlocking);
+        }
+        assert!(shell.flow.identity().is_none());
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
+        assert!(!shell.broker_reply(BrokerReply::opened(request)));
+
+        // A second ticket, and a session that opens without one, stay locked.
+        let (mut shell, request) = opening();
+        assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+        assert_eq!(
+            (shell.page(), shell.notice()),
+            (Page::Auth, UI.sign_in_failed)
+        );
+        let mut shell = entry();
+        let request = submit_with_button(&mut shell);
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert_eq!(
+            (shell.page(), shell.notice()),
+            (Page::Auth, UI.sign_in_failed)
+        );
+        assert!(!shell.finish_unlock());
+    }
+
+    #[test]
+    fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
+        let escape = |shell: &mut Shell<PendingBroker>| {
+            type_key(shell, PhysicalKey::Escape, KeyboardModifiers::default())
+        };
+        for activating in [false, true] {
+            for action in 0..3 {
+                let (mut shell, request) = if activating {
+                    opening()
+                } else {
+                    let mut shell = entry();
+                    let request = submit_with_button(&mut shell);
+                    (shell, request)
+                };
+                assert_eq!(shell.broker.locks, 0);
+                match action {
+                    0 => shell.lock(),
+                    1 => escape(&mut shell),
+                    _ => {
+                        shell.activate(1);
+                    }
+                }
+                assert!(shell.broker.locks > 0, "{activating} {action}");
+                let page = shell.page();
+                assert!(matches!(page, Page::Lock | Page::Users));
+                for reply in [
+                    BrokerReply::opened(request),
+                    BrokerReply::granted(request, ticket()),
+                ] {
+                    assert!(!shell.broker_reply(reply));
+                }
+                assert_eq!(shell.page(), page);
+                assert!(shell.flow.identity().is_none() && !shell.finish_unlock());
+            }
+        }
+        // Nothing runs, so there is nothing to withdraw.
+        let mut shell = entry();
+        shell.activate(1);
+        assert_eq!(shell.broker.locks, 0);
+    }
+
+    #[test]
+    fn a_locked_session_returns_to_its_own_entry() {
+        let (mut shell, request) = opening();
+        shell.broker_reply(BrokerReply::opened(request));
+        assert!(shell.finish_unlock());
+        shell.lock();
+        assert_eq!(shell.broker.locks, 1);
+        let none = KeyboardModifiers::default();
+        for _ in 0..2 {
+            type_key(&mut shell, PhysicalKey::Enter, none);
+            assert_eq!(shell.page(), Page::Auth);
+            assert_eq!(shell.held_secret_bytes(), 0);
+            assert_eq!(shell.flow.context().purpose(), AuthPurpose::Unlock);
+            type_key(&mut shell, PhysicalKey::Escape, none);
+            assert_eq!(shell.page(), Page::Lock);
+        }
+        // An open session that is left for another account is locked too.
+        let (mut shell, request) = opening();
+        shell.broker_reply(BrokerReply::opened(request));
+        assert!(shell.finish_unlock());
+        shell.activate(1);
+        assert_eq!((shell.page(), shell.broker.locks), (Page::Users, 1));
+        assert_eq!(shell.flow.context().purpose(), AuthPurpose::Login);
+    }
+
+    #[test]
+    fn a_reply_that_ends_the_flow_does_not_offer_another_attempt() {
+        let mut shell = entry();
+        shell.advance_time(10);
+        let request = submit_with_button(&mut shell);
+        shell.broker_reply(BrokerReply::denied(
+            request,
+            AuthFailure::TemporarilyLocked(RetryPolicy::new(10)),
+        ));
+        assert_eq!(shell.flow.phase(), Phase::Unavailable);
+        assert_eq!(shell.notice(), UI.sign_in_unavailable);
+        assert_eq!(shell.flow.password_len(), 0);
+        assert_eq!(shell.field(0), None);
+        // What was meant for the form does not restart: not a key, and not a
+        // press at the place of a control of the form.
+        let none = KeyboardModifiers::default();
+        for key in [PhysicalKey::A, PhysicalKey::Space, PhysicalKey::Enter] {
+            let event = KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: none,
+            };
+            assert_eq!(shell.key(event, 1280, 720, 1).command, Command::None);
+        }
+        let form = entry();
+        for (w, h, scale) in [(1280, 720, 1), (800, 500, 1), (2560, 1440, 2)] {
+            for old in form.controls(w, h, scale).into_iter().flatten() {
+                for new in shell.controls(w, h, scale).into_iter().flatten() {
+                    let (a, b) = (old.bounds, new.bounds);
+                    let apart = a.y + a.height as i32 <= b.y || b.y + b.height as i32 <= a.y;
+                    assert!(apart, "{} {}", old.label, new.label);
+                }
+            }
+        }
+        assert_eq!(shell.notice(), UI.sign_in_unavailable);
+        type_key(&mut shell, PhysicalKey::Tab, none);
+        assert_eq!(shell.focus(), 0);
+        let restart = KeyboardEvent {
+            key: PhysicalKey::Enter,
+            action: KeyAction::Press,
+            modifiers: none,
+        };
+        assert_eq!(shell.key(restart, 1280, 720, 1).command, Command::Restart);
+        // Neither Escape, a lock nor another user can help, so the page stays
+        // and nothing on it has the focus.
+        for leave in 0..3 {
+            match leave {
+                0 => type_key(&mut shell, PhysicalKey::Escape, none),
+                1 => shell.lock(),
+                _ => {
+                    shell.activate(1);
+                }
+            }
+            assert_eq!((shell.page(), shell.focus()), (Page::Auth, 3), "{leave}");
+            assert_eq!(shell.notice(), UI.sign_in_unavailable);
+        }
+    }
+
+    #[test]
+    fn the_final_page_can_stop_the_computer_but_never_uncovers_the_desktop() {
+        use crate::{
+            clipboard::Broker,
+            scene::{Damage, Scene},
+        };
+        let mut ended = entry();
+        ended.advance_time(10);
+        let request = submit_with_button(&mut ended);
+        ended.broker_reply(BrokerReply::denied(request, AuthFailure::HardwareRemoved));
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        scene.shell.flow = ended.flow;
+        scene.shell.open(Page::Lock);
+        // Files is open and may have unsaved work behind the page.
+        assert!(!scene.shell.closed[0]);
+        assert!(!scene.prepare_session_stop(0).unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
+        assert_eq!(scene.shell.notice(), UI.storage_not_ready);
+        assert!(scene.prepare_session_stop(1).unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
+        let (mut capture, mut hover) = (None, None);
+        let mut clipboard = Broker::new();
+        assert!(scene
+            .stop_timed_out(
+                &mut damage,
+                [&mut capture, &mut hover],
+                &mut [],
+                &mut clipboard
+            )
+            .unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
+        assert_eq!(scene.shell.notice(), UI.app_stop_timeout);
+        // The idle lock has nothing left to cover and must not run every turn.
+        for now in [0, 1_000_000, 1_000_001] {
+            assert!(!scene
+                .lock_if_idle(
+                    now,
+                    &mut damage,
+                    [&mut capture, &mut hover],
+                    &mut [],
+                    &mut clipboard
+                )
+                .unwrap());
+        }
+        assert_eq!(scene.shell.notice(), UI.app_stop_timeout);
+    }
+
+    #[test]
+    fn a_blank_screen_hides_the_password_before_the_person_returns() {
+        use crate::{
+            clipboard::Broker,
+            scene::{Damage, Scene},
+        };
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        scene.shell.flow = entry().flow;
+        scene.shell.form_in_test = true;
+        scene.shell.open(Page::Auth);
+        scene.shell.revealed = true;
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let timers = scene.shell.settings.timers.next_blank();
+        scene.shell.settings.timers = timers;
+        let seconds = u64::from(timers.blank_minutes()) * 60;
+        let blank = seconds * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        for (now, shown) in [(0, true), (blank - 1, true), (blank, false)] {
+            scene
+                .lock_if_idle(
+                    now,
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut [],
+                    &mut Broker::new(),
+                )
+                .unwrap();
+            assert_eq!(scene.shell.revealed, shown, "{now}");
+        }
+    }
+
+    /// Only account `id` exists; `up`: the service answers now.
+    struct OneAccount {
+        id: AccountId,
+        up: bool,
+    }
+
+    impl AuthBroker for OneAccount {
+        fn method_available(&self, id: AccountId, method: AuthMethod) -> bool {
+            self.up && id == self.id && method == AuthMethod::Password
+        }
+        fn begin(&mut self, _: AuthRequest, _: &[u8]) -> Result<(), AuthFailure> {
+            Ok(())
+        }
+        fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_guest_is_no_way_past_a_password() {
+        for (id, up) in [(1, true), (7, true), (1, false), (7, false)] {
+            let id = AccountId::new(id).unwrap();
+            let broker = OneAccount { id, up: true };
+            let mut shell = Shell::with_services(true, broker, UnavailableEnrolment, &[]);
+            shell.flow.select_account(Account::LocalUser(id)).unwrap();
+            shell.open(Page::Auth);
+            shell.flow.push_password_byte(b'a').unwrap();
+            shell.activate(22);
+            let request = shell.flow.pending_request().unwrap();
+            shell.broker_reply(BrokerReply::granted(request, ticket()));
+            assert!(shell.finish_unlock());
+            shell.lock();
+            shell.broker.up = up;
+            // Back to the account, another user, the guest.
+            for action in [1, 1, 2] {
+                shell.activate(action);
+            }
+            assert_eq!(shell.page(), Page::Users, "{id:?} {up}");
+            assert_eq!(shell.notice(), UI.method_unavailable);
+            // Nor does a later step open the desktop by itself.
+            shell.flow.select_account(Account::VmGuest).unwrap();
+            shell.open(Page::Auth);
+            shell.activate(5);
+            assert_eq!(shell.page(), Page::Auth);
+            shell.flow.begin_guest().unwrap();
+            shell.open(Page::Unlocking);
+            assert!(!shell.finish_unlock());
+            assert_eq!(shell.page(), Page::Lock);
+        }
+        // Without an authentication service the guest route is as it was.
+        let mut shell = Shell::new(false);
+        shell.open(Page::Users);
+        shell.activate(2);
+        shell.activate(5);
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
+    }
+
+    #[test]
+    fn a_flow_that_ends_withdraws_its_request() {
+        let mut shell = entry();
+        shell.advance_time(1_000);
+        submit_with_button(&mut shell);
+        shell.advance_time(999);
+        assert!(shell.ended());
+        assert_eq!(shell.broker.locks, 1);
+    }
+
+    #[test]
+    fn only_a_locked_session_goes_straight_back_to_its_account() {
+        for opened in [false, true] {
+            let mut shell = entry();
+            if opened {
+                shell.broker.waits = true;
+                let request = submit_with_button(&mut shell);
+                let ticket = ticket();
+                shell.broker_reply(BrokerReply::granted(request, ticket));
+                shell.broker_reply(BrokerReply::opened(request));
+                assert!(shell.finish_unlock());
+            }
+            shell.lock();
+            type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+            let page = if opened { Page::Auth } else { Page::Users };
+            assert_eq!(shell.page(), page);
+        }
+    }
+
+    #[test]
+    fn a_request_the_screen_gave_up_is_withdrawn_at_the_service() {
+        let mut shell = entry();
+        submit_with_button(&mut shell);
+        shell.advance_time(crate::session::AUTH_TIMEOUT_MS);
+        assert_eq!(shell.notice(), UI.sign_in_timeout);
+        assert_eq!(shell.broker.locks, 1);
+    }
+
+    fn locked_out(retry_at_ms: u64) -> Shell<PendingBroker> {
+        let mut shell = entry();
+        let request = submit_with_button(&mut shell);
+        assert!(shell.broker_reply(BrokerReply::denied(
+            request,
+            AuthFailure::TemporarilyLocked(RetryPolicy::new(retry_at_ms)),
+        )));
+        shell
+    }
+
+    #[test]
+    fn a_wait_closes_only_the_button_and_the_password_can_be_typed() {
+        let none = KeyboardModifiers::default();
+        let mut shell = locked_out(10_000);
+        assert_eq!(shell.focus(), 0);
+        assert!(!shell.advance_time(0), "nothing to draw again");
+        for (typed, (now, seconds)) in [(0, 10), (1, 10), (1_000, 9), (9_999, 1)]
+            .into_iter()
+            .enumerate()
+        {
+            shell.advance_time(now);
+            assert!((0..4).all(|index| shell.enabled(index) == (index != SUBMIT)));
+            let left = std::format!("{}{seconds}{}", UI.retry_prefix, UI.retry_suffix);
+            assert_eq!(shell.notice(), left);
+            type_key(&mut shell, PhysicalKey::A, none);
+            assert_eq!(shell.flow.password_len(), typed + 1);
+            // Enter in the field and the button itself: neither asks the service.
+            type_key(&mut shell, PhysicalKey::Enter, none);
+            shell.activate(22);
+            assert_eq!(shell.broker.attempts, 1);
+            assert_eq!(shell.notice(), left);
+        }
+        assert!(shell.advance_time(10_000));
+        assert_eq!(shell.notice(), UI.sign_in_ready);
+        assert!((0..=SUBMIT).all(|index| shell.enabled(index)));
+        assert!(!shell.advance_time(10_001));
+        assert_eq!(shell.flow.password_len(), 4);
+        type_key(&mut shell, PhysicalKey::Enter, none);
+        assert_eq!(shell.broker.attempts, 2);
+    }
+
+    #[test]
+    fn a_wait_the_service_returns_at_once_closes_the_button() {
+        let mut shell = entry();
+        shell.broker.refuse = Some(AuthFailure::TemporarilyLocked(RetryPolicy::new(10_000)));
+        for key in [PhysicalKey::A, PhysicalKey::Enter] {
+            type_key(&mut shell, key, KeyboardModifiers::default());
+        }
+        assert!(shell.notice().starts_with(UI.retry_prefix));
+        assert!(shell.enabled(0) && !shell.enabled(SUBMIT));
+        assert_eq!((shell.focus(), shell.flow.password_len()), (0, 0));
+    }
+
+    #[test]
+    fn returning_to_a_locked_out_account_shows_the_time_that_is_left() {
+        let mut shell = locked_out(10_000);
+        shell.lock();
+        assert_eq!(shell.notice(), "");
+        shell.advance_time(4_000);
+        for key in [PhysicalKey::Enter, PhysicalKey::Tab, PhysicalKey::Enter] {
+            type_key(&mut shell, key, KeyboardModifiers::default());
+        }
+        assert_eq!(shell.page(), Page::Auth);
+        assert!(shell.enabled(0) && !shell.enabled(SUBMIT));
+        assert_eq!(
+            shell.notice(),
+            std::format!("{}6{}", UI.retry_prefix, UI.retry_suffix)
+        );
+        shell.advance_time(5_000);
+        assert!(shell.notice().contains('5'));
+    }
+
+    #[test]
+    fn a_wait_is_announced_once_and_exposes_the_closed_button() {
+        use crate::scene::{sem1, Scene};
+        use ui_core::semantics::{Live, Node, Role, States};
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        // The native scene has no broker, so it borrows a flow in lockout.
+        scene.shell.flow = locked_out(3_000).flow;
+        scene.shell.form_in_test = true;
+        scene.shell.open(Page::Auth);
+        let mut spoken = std::vec::Vec::new();
+        for now in [0, 500, 1_000, 2_000, 2_999, 3_000] {
+            scene.shell.advance_time(now);
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let nodes = &nodes[..count];
+            let find = |id| nodes.iter().find(|node| node.id == id);
+            let locked = now < 3_000;
+            for index in 0..4 {
+                let node = find(sem1::CONTROL + index).unwrap();
+                let field = index == 0;
+                assert_eq!(node.role == Role::SecureTextField, field);
+                assert_eq!(node.role == Role::Button, !field);
+                let open = index != SUBMIT as u32 || !locked;
+                assert_eq!(node.states.contains(States::ENABLED), open);
+            }
+            let field = find(sem1::CONTROL).unwrap();
+            assert!(field.states.contains(States::FOCUSED));
+            assert!(!field.states.contains(States::HAS_CONTENT));
+            let timer = find(sem1::COUNTDOWN);
+            assert_eq!(timer.is_some(), locked);
+            if let Some(timer) = timer {
+                assert_eq!((timer.role, timer.live), (Role::Timer, Live::Off));
+                assert_eq!(timer.label, scene.shell.notice());
+            }
+            let live = nodes.iter().filter(|node| node.live != Live::Off);
+            for node in live {
+                assert_eq!(node.id, sem1::NOTICE);
+                if spoken.last() != Some(&node.label) {
+                    spoken.push(if locked {
+                        UI.sign_in_paused
+                    } else {
+                        UI.sign_in_ready
+                    });
+                    assert_eq!(spoken.last(), Some(&node.label));
+                }
+            }
+        }
+        assert_eq!(spoken, [UI.sign_in_paused, UI.sign_in_ready]);
+    }
+
+    #[test]
+    fn the_eye_shows_the_password_of_this_attempt_only() {
+        let none = KeyboardModifiers::default();
+        let drawn = |shell: &Shell<PendingBroker>| {
+            let mut pixels = std::vec![0; 1280 * 720];
+            let mut canvas = Canvas::new(Rect::new(0, 0, 1280, 720), &mut pixels).unwrap();
+            shell.render(&mut canvas, 1280, 720, 1, 0);
+            pixels
+        };
+        for leave in 0..6 {
+            let mut shell = entry();
+            type_key(&mut shell, PhysicalKey::A, none);
+            let hidden = drawn(&shell);
+            type_key(&mut shell, PhysicalKey::Tab, none);
+            type_key(&mut shell, PhysicalKey::Enter, none);
+            assert_eq!(shell.reveals(1), Some(true));
+            shell.focus = 0;
+            assert!(drawn(&shell) != hidden);
+            // The semantics never carry the text.
+            assert_eq!(shell.field(0), Some(Field::Secure { filled: true }));
+            match leave {
+                0 => {
+                    shell.activate(33);
+                    assert!(drawn(&shell) == hidden);
+                }
+                1 => type_key(&mut shell, PhysicalKey::Enter, none),
+                // The focus leaves the field and the eye, by key or by pointer.
+                2 => {
+                    type_key(&mut shell, PhysicalKey::Tab, none);
+                    assert_eq!(shell.reveals(1), Some(true));
+                    type_key(&mut shell, PhysicalKey::Tab, none);
+                }
+                3 => {
+                    let b = shell.controls(1280, 720, 1)[SUBMIT].unwrap().bounds;
+                    let at = (b.x as u32 + 4, b.y as u32 + 4);
+                    shell.mouse(at, true, true, 1280, 720, 1);
+                }
+                4 => shell.open(Page::Users),
+                _ => {
+                    shell.lock();
+                    type_key(&mut shell, PhysicalKey::Enter, none);
+                    assert_eq!(shell.held_secret_bytes(), 0);
+                }
+            }
+            assert!(!shell.revealed, "{leave}");
+        }
+        // The longest password stays inside the field.
+        let mut shell = entry();
+        for _ in 0..MAX_PASSWORD_BYTES {
+            type_key(&mut shell, PhysicalKey::M, none);
+        }
+        shell.focus = SUBMIT;
+        let empty = drawn(&{
+            let mut shell = entry();
+            shell.focus = SUBMIT;
+            shell
+        });
+        for revealed in [false, true] {
+            shell.revealed = revealed;
+            let full = drawn(&shell);
+            let field = shell.controls(1280, 720, 1)[0].unwrap().bounds;
+            for (at, _) in full
+                .iter()
+                .zip(&empty)
+                .enumerate()
+                .filter(|(_, (a, b))| a != b)
+            {
+                let (x, y) = ((at % 1280) as i32, (at / 1280) as i32);
+                let eye = shell.controls(1280, 720, 1)[1].unwrap().bounds;
+                assert!(field.contains(x, y) || revealed && eye.contains(x, y));
+            }
+        }
+    }
+
+    #[test]
+    fn every_line_of_the_form_fits_beside_its_symbol() {
+        let shell = entry();
+        for scale in [1, 2] {
+            let font = Font::new(Size::Body, Weight::Regular, scale == 2);
+            let panel = shell.panel(800 * scale, 500 * scale, scale);
+            let room = shell.notice_bounds(panel, scale).width;
+            assert_eq!(room, shell.line_bounds(0, panel, scale).width);
+            let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
+            assert!(title.measure(UI.local_profile) <= 312 * scale);
+            for text in [
+                UI.wrong_password,
+                UI.enter_password,
+                UI.checking,
+                UI.sign_in_timeout,
+                UI.sign_in_failed,
+                UI.sign_in_ready,
+                UI.caps_lock_on,
+            ] {
+                assert!(font.measure(text) <= room, "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn caps_lock_is_said_once_and_only_in_the_form() {
+        let caps = KeyboardModifiers {
+            caps_lock: true,
+            ..Default::default()
+        };
+        let press = |shell: &mut Shell<PendingBroker>, modifiers| {
+            let key = PhysicalKey::LeftShift;
+            let action = KeyAction::Press;
+            let event = KeyboardEvent {
+                key,
+                action,
+                modifiers,
+            };
+            shell.key(event, 1280, 720, 1).changed
+        };
+        let mut shell = entry();
+        assert_eq!(shell.lines()[0], "");
+        assert!(press(&mut shell, caps));
+        assert_eq!(shell.lines()[0], UI.caps_lock_on);
+        assert!(press(&mut shell, KeyboardModifiers::default()));
+        assert_eq!(shell.lines()[0], "");
+        press(&mut shell, caps);
+        shell.open(Page::Users);
+        assert_eq!(shell.lines(), [""; 4]);
+    }
+
+    #[test]
+    fn the_line_above_the_name_says_why_the_password_is_asked() {
+        let mut shell = entry();
+        assert_eq!(shell.detail(), UI.device_started);
+        // No PIN exists yet, so the form does not promise one.
+        assert_eq!(shell.lines(), ["", "", UI.keyboard_layout, ""]);
+        shell.broker.waits = true;
+        let request = submit_with_button(&mut shell);
+        shell.broker_reply(BrokerReply::granted(request, ticket()));
+        shell.broker_reply(BrokerReply::opened(request));
+        assert!(shell.finish_unlock());
+        shell.lock();
+        shell.activate(1);
+        assert_eq!((shell.page(), shell.detail()), (Page::Auth, UI.locked));
+        shell.activate(1);
+        for (id, reason) in [(1, UI.signed_out), (2, UI.not_signed_in)] {
+            let account = Account::LocalUser(AccountId::new(id).unwrap());
+            shell.flow.select_account(account).unwrap();
+            shell.open(Page::Auth);
+            assert_eq!(shell.detail(), reason);
+        }
+    }
+
+    #[test]
+    fn a_wait_is_drawn_without_the_filled_button() {
+        let (w, h) = (1280, 720);
+        let frame = |shell: &Shell<PendingBroker>| {
+            let mut pixels = std::vec![0; (w * h) as usize];
+            let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+            shell.render(&mut canvas, w, h, 1, 0);
+            pixels
+        };
+        // Both frames have the focus on the field, inside the 8 px row insets.
+        let mut ready = entry();
+        ready.focus = 0;
+        let mut locked = locked_out(10_000);
+        locked.focus = 0;
+        let (before, after) = (frame(&ready), frame(&locked));
+        for (index, control) in ready.controls(w, h, 1).into_iter().flatten().enumerate() {
+            let b = control.bounds;
+            let at = (b.y as u32 + 22) * w + b.x as u32 + b.width - 6;
+            let changed = before[at as usize] != after[at as usize];
+            assert_eq!(changed, index == SUBMIT, "{}", control.label);
+        }
+    }
+
+    fn chord(shell: &mut Shell, key: PhysicalKey) {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_super: true,
+                    ..Default::default()
+                },
+            },
+            1280,
+            720,
+            1,
+        );
+    }
+
+    #[test]
+    fn super_l_locks_every_session_page_and_nothing_before_sign_in() {
+        for page in [
+            Page::Desktop,
+            Page::Search,
+            Page::Settings,
+            Page::Session,
+            Page::Capability,
+            Page::Launcher,
+        ] {
+            let mut shell = Shell::new(true);
+            shell.activate(2);
+            shell.activate(5);
+            assert!(shell.finish_unlock() && shell.flow.identity().is_some());
+            shell.open(page);
+            chord(&mut shell, PhysicalKey::L);
+            assert_eq!(shell.page(), Page::Lock, "{page:?}");
+            assert_eq!(shell.flow.phase(), Phase::Locked);
+            assert!(shell.flow.identity().is_none());
+            assert_eq!(shell.query(), "");
+        }
+        for page in [
+            Page::Lock,
+            Page::Users,
+            Page::Auth,
+            Page::Unlocking,
+            Page::Welcome,
+            Page::Language,
+            Page::ProfileName,
+            Page::Password,
+            Page::Storage,
+            Page::Summary,
+        ] {
+            let mut shell = Shell::new(true);
+            shell.open(page);
+            let typed = usize::from(matches!(page, Page::ProfileName | Page::Password));
+            if typed == 1 {
+                type_first_use(&mut shell, PhysicalKey::A);
+            }
+            let phase = shell.flow.phase();
+            chord(&mut shell, PhysicalKey::L);
+            assert_eq!(shell.page(), page);
+            assert_eq!(shell.flow.phase(), phase);
+            // The chord neither types nor erases.
+            assert_eq!(shell.held_secret_bytes() + shell.name.len, typed);
+        }
+    }
+
+    #[test]
+    fn first_use_accepts_a_password_of_8_to_128_bytes() {
+        for (typed, page, notice) in [
+            (0, Page::Password, UI.set_password),
+            (7, Page::Password, UI.password_length),
+            (8, Page::Storage, ""),
+            (128, Page::Storage, ""),
+            (129, Page::Password, UI.password_length),
+            (140, Page::Password, UI.password_length),
+        ] {
+            let mut shell = Shell::new(true);
+            shell.open(Page::Password);
+            for _ in 0..typed {
+                type_first_use(&mut shell, PhysicalKey::A);
+            }
+            type_first_use(&mut shell, PhysicalKey::Tab);
+            for _ in 0..typed {
+                type_first_use(&mut shell, PhysicalKey::A);
+            }
+            type_first_use(&mut shell, PhysicalKey::Enter);
+            assert_eq!((shell.page(), shell.notice()), (page, notice), "{typed}");
+            if notice == UI.password_length {
+                // The person corrects it from the first field.
+                assert_eq!((shell.focus(), shell.held_secret_bytes()), (0, 0));
+            }
+        }
+    }
+
+    fn type_first_use(shell: &mut Shell, key: PhysicalKey) {
+        shell.key(
+            KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            },
+            1280,
+            720,
+            1,
+        );
+    }
+
+    #[test]
+    fn sign_in_texts_fit_the_notice_line_in_both_languages() {
+        use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+        let small = Font::new(Size::Small, Weight::Regular, false);
+        for l in [ENGLISH, DUTCH] {
+            for text in [
+                l.sign_in_paused,
+                l.sign_in_ready,
+                l.sign_in_failed,
+                l.sign_in_no_chip,
+                l.sign_in_chip_removed,
+                l.password_length,
+            ] {
+                assert!(
+                    text.len() <= 96 && small.measure(text) <= 544 - 56,
+                    "{text}"
+                );
+            }
+        }
     }
 }

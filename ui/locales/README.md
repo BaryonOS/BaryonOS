@@ -11,11 +11,11 @@ presence does not make a language available in Baryon OS.
 | Item | State |
 |---|---|
 | English | Source, `en.json`; the text of every built image |
-| Dutch | `nl.json`, 492 of 492 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
+| Dutch | `nl.json`, 471 of 471 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
-| Danish, Estonian, Finnish, French, German, Irish, Italian, Portuguese, Spanish, Swedish | 447 of 492 messages each, without a rendering check; the comparison of file versions, the save conflict and an unusable disk still show English |
-| Checks so far | Every text of these eleven languages has status `ai-verified`, except new ones with status `machine-translated`: a critical one of those shows English until it is verified. The first 101 critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
-| The other 12 official languages of the European Union | Not started: the default atlas lacks letters they need |
+| The other 22 official languages of the European Union | 447 of 471 messages each, without a rendering check; the comparison of file versions still shows English |
+| Checks so far | 447 texts of each of these 23 languages have status `ai-verified`; 100 of the 105 critical texts also went through a back-translation and a comparison. The 24 later Dutch texts are `machine-translated`; the critical ones among them show English. No text has been reviewed by a person |
+| Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a
 language that is loaded later: English and its glyphs stay built into the base
@@ -94,9 +94,9 @@ allowance of [Naming and IA](../../docs/design/NAMING-AND-IA.md).
 It fails when:
 
 - a file is malformed, or `labels.rs` differs from what the sources generate;
-- a message contains a character without a glyph in the default atlas
-  (`ui/graphics/src/atlas.rs`), which the renderer would draw as the replacement
-  mark;
+- a message contains a character that its letter set lacks, or for English and
+  Dutch the built-in atlas (`ui/graphics/src/atlas.rs`); the renderer would draw
+  the replacement mark;
 - a current translation changes the spaces at the ends of a message that code
   joins with a value, the number of words in a weekday or month list, or
   exceeds `max`.
@@ -121,10 +121,10 @@ the characters that a message uses:
 | One or two letters missing | Estonian (š, ž), French (œ, Ÿ) |
 | Not covered | Bulgarian, Croatian, Czech, Greek, Hungarian, Latvian, Lithuanian, Maltese, Polish, Romanian, Slovak, Slovenian |
 
-German low quotation marks and typographic dashes are also absent from the
-default atlas. Extending the atlas is bounded by the read-only segment limit
-described in [Typography](../../docs/design/TYPOGRAPHY.md) and is an open
-decision.
+The letter sets in `ui/graphics/assets` hold the missing letters, so the atlas
+does not have to grow; its size is bounded as described in
+[Typography](../../docs/design/TYPOGRAPHY.md). No text is drawn from a letter set
+yet.
 
 ## Wording
 
@@ -132,8 +132,9 @@ decision.
   Files, Settings and Search are translated, as the Dutch text already does.
 - Key names follow the keyboards of the language, for example `Strg` and `Entf`
   in German.
-- French addresses the user formally and Portuguese uses the implicit formal third
-  person; the other translations are informal, as the Dutch text is.
+- Danish, Dutch, Estonian, Finnish, German, Irish, Italian, Maltese, Polish, Spanish and
+  Swedish address the user informally. Portuguese uses the implicit formal third person.
+  The other translations are formal.
 
 ## Known gaps
 

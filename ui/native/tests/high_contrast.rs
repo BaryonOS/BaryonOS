@@ -5,7 +5,7 @@ mod common;
 use common::{controller, Host, Port, INPUT_EPOCH};
 use nieuw_os_document_session::volume::ListEntry;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
-use nieuw_os_graphics::{blend, theme::rgb, tokens::light};
+use nieuw_os_graphics::{blend, probe, theme::rgb, tokens::light};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{
@@ -224,22 +224,25 @@ fn default_source_fingerprints() {
     // Horizon 1.2: wide Files affects empty/list at indices 2, 4 and 5.
     // The folder glyph also affects compact Files and desktop navigation.
     // Independent per-state comparison preserved all account and sign-in views.
+    // #1634, #1635 (23 Dec 2026): of 72 states only the list at 640x480 and the
+    // noncompact home changed: no second line that does not fit, and a panel
+    // behind the heading.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
             0xdf7004c6ae07ee4f,
-            0xd0d9440e402f194c,
-            0xa047f6f7cd89cdbd,
+            0x5f9f7b0ac82bb911,
+            0x587cda7c4adba834,
             0x5167c46bff0b16d1,
-            0x6a4c782e79b50fce,
-            0xbc0002565ba1c272,
+            0x8b09c844ec47624f,
+            0xf772568b78c3da14,
         ],
         "nl" => [
             0xdd1fa5ce988333f9,
-            0xd5a91af862348357,
-            0x45ca72224dad3cd6,
+            0xffecd00402cfa839,
+            0xc73014e68052c9af,
             0xa3e64e8474b1db48,
-            0x5651f318e23c421f,
-            0xb6de75d0a52b69f8,
+            0x33fbeb6645d581be,
+            0x2512e4cf82719195,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
@@ -1423,5 +1426,65 @@ fn a_replayed_older_appearance_envelope_cannot_revert_the_contrast() {
         assert!(ui.view().high_contrast);
         assert_eq!(ui.deliver(appearance(1, false)), Err(Error::StaleInput));
         assert!(ui.view().high_contrast);
+    });
+}
+
+/// The screens of Files that the states above leave out, with one document selected.
+fn exercise_other_screens(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
+    let mut object = ListEntry::EMPTY;
+    object.object = 17;
+    object.name[..8].copy_from_slice(b"Dagboek.");
+    object.name_length = 8;
+    let objects = [object];
+    for screen in [
+        Screen::Rename,
+        Screen::Organize,
+        Screen::History,
+        Screen::Filter,
+        Screen::Deleted,
+        Screen::ConfirmPurge,
+    ] {
+        let mut state = view(viewport, &objects);
+        state.screen = screen;
+        visit(&format!("{screen:?}"), state);
+    }
+}
+
+/// Every screen of Files in every theme: each text is drawn whole and can be read.
+/// The shell has the same test in `window-session/tests/screen_matrix.rs`.
+#[test]
+fn every_text_is_whole_and_readable() {
+    with_theme_controller(|ui| {
+        ui.system_theme(false, true).unwrap();
+        let light = ui.view().workspace;
+        let mut wrong = std::collections::BTreeSet::<String>::new();
+        // The last size is the one before it at twice the scale.
+        for viewport in viewports().take(5) {
+            let mut look = |name: &str, dark: View<'_>| {
+                for theme in ["dark", "light", "contrast"] {
+                    let mut state = dark;
+                    state.high_contrast = theme == "contrast";
+                    if theme == "light" {
+                        state.workspace = light;
+                    }
+                    let texts = probe::record(|| drop(pixels(state)));
+                    assert!(!texts.is_empty(), "{name} draws no text");
+                    for t in texts {
+                        if t.lost > 0 || t.contrast < 450 {
+                            let fault = if t.lost > 0 { "cut" } else { "faint" };
+                            wrong.insert(format!(
+                                "{fault} {name} {theme} {}x{} {}",
+                                viewport.logical_width(),
+                                viewport.logical_height(),
+                                t.text
+                            ));
+                        }
+                    }
+                }
+            };
+            exercise_states(viewport, &mut look);
+            exercise_other_screens(viewport, &mut look);
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     });
 }
