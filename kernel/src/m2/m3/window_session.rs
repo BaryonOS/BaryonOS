@@ -35,7 +35,6 @@ compile_error!("the settings service runs only in the product window session");
 #[cfg(feature = "test-window-session-assist")]
 #[path = "window_assist.rs"]
 mod assist;
-#[cfg(feature = "native-window-session-net")]
 #[path = "window_installer.rs"]
 pub(super) mod installer;
 #[path = "window_retirement.rs"]
