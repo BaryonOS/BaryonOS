@@ -27,7 +27,8 @@ pub enum Request {
 pub enum Event {
     /// A message with the sender that the kernel stamped on it.
     Message { sender: u64, request: Request },
-    /// The person or the idle time asks init itself, without AUTH.
+    /// The person or the idle time asks init itself, without AUTH. The idle time does
+    /// not run while the session is locked.
     Lock,
     /// Result of [`Step::Start`]: the PID of the new Key Service.
     Started(Option<u64>),
@@ -127,10 +128,13 @@ impl Unlock {
                 self.attempt = (account, epoch);
                 (Phase::Starting, Step::Start { epoch })
             }
-            // AUTH withdraws before its request to start: it needs an answer.
+            // AUTH withdraws before its request to start: it needs an answer. A lock
+            // of the person ends the epoch, so that a request to start that is
+            // already in the queue opens nothing.
             (
                 Phase::Locked,
-                Event::Message {
+                Event::Lock
+                | Event::Message {
                     request: Request::Lock,
                     ..
                 },
