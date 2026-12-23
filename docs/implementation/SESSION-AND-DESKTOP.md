@@ -284,9 +284,13 @@ letter was pressed last.
   of the compositor only. Nothing is synthesised to an app or to a service.
 - A pressed letter does not light up. The semantics name the keys, never which
   one was pressed. While the board is open, and after a press on a letter until
-  the person presses again or points outside the place of the board, the serial
-  log gets no pointer position and no buttons, and no app hears where the pointer
-  is, because that would tell the password. The log still counts input events.
+  the person presses beside that letter or points outside the place of the board,
+  the serial log gets no pointer position and no buttons, and no app hears a click
+  or where the pointer is, because that would tell the password. The first event
+  that an app hears again carries no distance. The log still counts input events.
+  Two things remain: the place where the pointer leaves the board can hint at the
+  column of the letter, and a click on that letter still brings the window under
+  it to the front, without a place.
 - The field, the notice and the button stay above the board from 800 by 500. The
   key Unlock does the same as the button. Any physical key closes the board.
 
