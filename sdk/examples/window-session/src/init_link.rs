@@ -27,11 +27,14 @@ impl Link {
     /// `Unknown` once the request was queued: it may have been processed.
     pub fn exchange<const N: usize>(&self, request: &[u8; N]) -> Result<[u8; N], Status> {
         let out = Outgoing::new(self.tag, request).map_err(|_| Status::Protocol)?;
+        let start = tick();
         // An answer that came too late belongs to an earlier request.
         while let Ok(late) = native::receive(self.receive) {
             let _ = native::close_received_caps(&late);
+            if tick() - start > self.ticks {
+                return Err(Status::Timeout);
+            }
         }
-        let start = tick();
         while let Err(error) = native::send(self.send, &out) {
             if !error.is_again() || tick() - start > self.ticks {
                 return Err(Status::Timeout);

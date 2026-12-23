@@ -66,8 +66,11 @@ const EXTRA_APPS: usize = if cfg!(feature = "native-window-session-apps") {
 /// The AUTH executable has no app, input, display or storage grant.
 #[cfg(feature = "native-auth-signal")]
 pub(super) const AUTH_SLOT: usize = BASE + EXTRA_APPS;
+// Not with the product apps: AUTH has no accepted slot after them yet.
 #[cfg(feature = "native-auth-signal")]
-const _: () = assert!(AUTH_SLOT == kernel_core::auth_signal::FIXED_ROLES);
+const _: () = assert!(
+    AUTH_SLOT == kernel_core::auth_signal::auth_slot(cfg!(feature = "native-window-session-net"))
+);
 #[cfg(all(
     feature = "native-auth-signal",
     any(
@@ -1897,6 +1900,11 @@ fn other_exit(_s: &State, _slot: usize) {
     }
     #[cfg(feature = "test-window-session-net-resolve")]
     if net::exit(_s, _slot) {
+        return;
+    }
+    // TEST: AUTH ends during its last operation.
+    #[cfg(feature = "test-window-session-auth-tpm")]
+    if _slot == AUTH_SLOT && _s.last_event.code == 0 {
         return;
     }
     require(services::survives(_slot), b"CRITICAL_SERVICE_EXIT")

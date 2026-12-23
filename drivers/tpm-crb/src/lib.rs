@@ -8,3 +8,5 @@ pub mod codec;
 pub mod event_log;
 pub mod o2;
 pub mod transport;
+/// For the command and response buffers that a caller of `o2` must erase.
+pub use zeroize;

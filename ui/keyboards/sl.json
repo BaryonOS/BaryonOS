@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "locale": "sl",
+  "name": "Slovenščina (QWERTZ)",
+  "source": "xkeyboard-config 2.46, si",
+  "rows": [
+    "qwertzuiopš",
+    "asdfghjklčž",
+    "yxcvbnm"
+  ],
+  "hold": {
+    "e": "èéêëēėęě",
+    "r": "ŕř",
+    "t": "ťț",
+    "z": "žźż",
+    "u": "ùúûüūůűų",
+    "i": "ìíîïīį",
+    "o": "òóôöøœõő",
+    "a": "àáâäåæāăãą",
+    "s": "šßśș",
+    "d": "đď",
+    "g": "ġģ",
+    "h": "ħ",
+    "k": "ķ",
+    "l": "ĺļľł",
+    "y": "ÿý",
+    "c": "čçćċ",
+    "n": "ñńņň"
+  },
+  "upper": {
+    "ß": "ẞ"
+  },
+  "quotes": "„“‚‘",
+  "currency": "€",
+  "decimal": ",",
+  "other_keys": "đć"
+}
