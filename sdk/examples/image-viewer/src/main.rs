@@ -15,6 +15,8 @@ mod support;
 mod bootstrap;
 mod input;
 mod lifecycle;
+#[path = "../../window-session/src/rejoin.rs"]
+mod rejoin;
 
 use bootstrap::{
     presentation::{open, Channels},
@@ -152,11 +154,31 @@ pub extern "C" fn viewer_main() -> ! {
         fail(4)
     }
     let window_session = support::word(656) == 1;
+    let mut rejoined = false;
     let Channels {
         mut input,
         mut surface,
         geometry,
-    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
+    } = loop {
+        match open(&config, window_session, POLLS) {
+            Ok(channels) => break channels,
+            Err(step) if !window_session => fail(step as u64),
+            Err(_) => {}
+        }
+        rejoin::next_group(|op| send(config.registry, op), || control(&config)).unwrap_or_else(
+            |op| match op {
+                5 | 12 => done(&config, op == 5),
+                _ => fail(9),
+            },
+        );
+        config = Bootstrap::read(support::word)
+            .filter(|next| config.accepts_replacement(next))
+            .unwrap_or_else(|| fail(62));
+        rejoined = true;
+    };
+    if rejoined {
+        send(config.registry, 8);
+    }
     let mut viewer = Viewer::new(geometry, config.scale).unwrap_or_else(|_| fail(8));
     let load = viewer.begin(SELECTION).unwrap_or_else(|_| fail(20));
     viewer
@@ -174,12 +196,21 @@ pub extern "C" fn viewer_main() -> ! {
         }
         // Control precedes new RPCs: the supervisor may already have retired
         // the exact old leaves to unblock an in-flight call after peer death.
-        if let Some(message) = control(&config) {
-            if let Some(stop) = lifecycle::Stop::from_control(message.payload()) {
+        let message = control(&config);
+        let gone = message.is_none()
+            && window_session
+            && !paused
+            && rejoin::replaced(support::word, config.compositor_pid);
+        if let Some(op) = message
+            .as_ref()
+            .map(Received::payload)
+            .or(gone.then_some(&[7]))
+        {
+            if let Some(stop) = lifecycle::Stop::from_control(op) {
                 lifecycle::stop(&mut viewer, &mut input, &mut surface).unwrap_or_else(|_| fail(10));
                 done(&config, stop.notify_supervisor());
             }
-            match message.payload() {
+            match op {
                 // Init was already sent the pause acknowledgement. A repeated
                 // pause cannot retire twice or extend the recovery deadline.
                 [7] if window_session && paused => {}
@@ -196,11 +227,15 @@ pub extern "C" fn viewer_main() -> ! {
                 [8] if window_session && paused => {
                     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
                     lifecycle::replacement(&config, &next).unwrap_or_else(|_| fail(62));
-                    let Channels {
+                    let Ok(Channels {
                         input: mut replacement_input,
                         surface: mut replacement_surface,
                         geometry,
-                    } = open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
+                    }) = open(&next, true, POLLS)
+                    else {
+                        send(config.registry, 7);
+                        continue;
+                    };
                     if lifecycle::resume(&mut viewer, &next, geometry, replacement_input.binding())
                         .is_err()
                     {

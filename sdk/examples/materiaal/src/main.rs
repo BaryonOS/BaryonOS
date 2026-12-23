@@ -3,6 +3,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Real CPL3 adapter. Only IPC endpoints are owned here; the compositor owns
 //! display, the isolated source owns raw PS/2, the volume service owns disk.
+#[path = "../../window-session/src/rejoin.rs"]
+mod rejoin;
 #[path = "../../system/src/support.rs"]
 mod support;
 #[path = "../../window-session/src/probe.rs"]
@@ -17,7 +19,7 @@ use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
 use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
 use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
+use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
@@ -127,6 +129,37 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     support::put(400, u64::from(e.ready));
 }
 
+/// The display session of this boot record, or none when its group is gone.
+fn connect(config: &Bootstrap, abi: u64) -> Option<(Surface<NativeReplyWait>, Geometry)> {
+    let mut surface = Surface::new(
+        NativeReplyWait::new(abi),
+        config.compositor_pid,
+        config.surface_epoch,
+        config.surface_send,
+        config.surface_receive,
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(5));
+    let geometry = surface.geometry().ok()?;
+    Some((surface, geometry))
+}
+/// The boot record with the next display group, on the word of init.
+fn replacement(config: &Bootstrap) -> Bootstrap {
+    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
+    if next.document_send != config.document_send
+        || next.document_receive != config.document_receive
+        || next.registry_send != config.registry_send
+        || next.control_receive != config.control_receive
+        || next.self_pid != config.self_pid
+        || next.init_pid != config.init_pid
+        || next.volume_pid != config.volume_pid
+        || next.compositor_pid == config.compositor_pid
+    {
+        fail(18);
+    }
+    next
+}
+
 #[no_mangle]
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
@@ -149,16 +182,30 @@ pub extern "C" fn materiaal_main() -> ! {
     if !go {
         fail(4);
     }
-    let mut surface = Surface::new(
-        NativeReplyWait::new(abi),
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
+    let window_session = support::word(656) == 1;
+    let mut rejoined = false;
+    let (mut surface, geometry) = loop {
+        match connect(&config, abi) {
+            Some(session) => break session,
+            None if !window_session => fail(6),
+            None => {}
+        }
+        rejoin::next_group(|op| send(config.registry_send, op), || control(&config))
+            .unwrap_or_else(|op| {
+                // Nothing is open yet, so nothing can be unsaved.
+                match op {
+                    5 => send(config.registry_send, 3),
+                    12 => {}
+                    _ => fail(12),
+                }
+                native::exit(0)
+            });
+        config = replacement(&config);
+        rejoined = true;
+    };
+    if rejoined {
+        send(config.registry_send, 8);
+    }
     if support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -178,7 +225,6 @@ pub extern "C" fn materiaal_main() -> ! {
         geometry.epoch,
     )
     .unwrap_or_else(|_| fail(7));
-    let window_session = support::word(656) == 1;
     let input = Input::new(
         NativeTransport,
         Binding {
@@ -288,39 +334,34 @@ pub extern "C" fn materiaal_main() -> ! {
         );
         let message = control(&config);
         let control_empty = message.is_none();
-        if let Some(message) = message {
+        let gone = control_empty
+            && window_session
+            && !paused
+            && rejoin::replaced(support::word, config.compositor_pid);
+        if let Some(op) = message
+            .as_ref()
+            .map(Received::payload)
+            .or(gone.then_some(&[7]))
+        {
             // STOP is an explicit supervisor request, never an implicit save or
             // discard. A dirty/busy document refuses; all three owners close
             // before DONE. Full OS session/shutdown policy is a separate task.
-            if window_session && message.payload() == [7] && !paused {
+            if window_session && op == [7] {
+                // Init sent this pause before it read the app's own report.
+                if paused {
+                    continue;
+                }
                 app.detach_presentation().unwrap_or_else(|_| fail(16));
                 paused = true;
                 send(config.registry_send, 7);
                 continue;
             }
-            if window_session && message.payload() == [8] && paused {
-                let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
-                if next.document_send != config.document_send
-                    || next.document_receive != config.document_receive
-                    || next.registry_send != config.registry_send
-                    || next.control_receive != config.control_receive
-                    || next.self_pid != config.self_pid
-                    || next.init_pid != config.init_pid
-                    || next.volume_pid != config.volume_pid
-                    || next.compositor_pid == config.compositor_pid
-                {
-                    fail(18);
-                }
-                let mut surface = Surface::new(
-                    NativeReplyWait::new(abi),
-                    next.compositor_pid,
-                    next.surface_epoch,
-                    next.surface_send,
-                    next.surface_receive,
-                    POLL,
-                )
-                .unwrap_or_else(|_| fail(19));
-                let geometry = surface.geometry().unwrap_or_else(|_| fail(20));
+            if window_session && op == [8] && paused {
+                let next = replacement(&config);
+                let Some((mut surface, geometry)) = connect(&next, abi) else {
+                    send(config.registry_send, 7);
+                    continue;
+                };
                 if support::word(664) == 1 {
                     let stale = window_probe::stale(&[
                         config.input_send.handle(),
@@ -364,12 +405,12 @@ pub extern "C" fn materiaal_main() -> ! {
                 send(config.registry_send, 8);
                 continue;
             }
-            if message.payload() == [12] {
+            if op == [12] {
                 // control() authenticated init, SYSTEM, one byte and no caps.
                 // Dirty work stays in the ordinary input/save loop. A refused
                 // request is not a supervisor shutdown refusal or an exit.
                 let _ = app.request_app_close();
-            } else if message.payload() == [5] {
+            } else if op == [5] {
                 match app.stop_clean() {
                     Ok(()) => {
                         send(config.registry_send, 3);

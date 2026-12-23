@@ -454,13 +454,14 @@ fn run() -> ! {
             mask = u16::from(boot.app_mask());
             restarts = restarts.checked_add(1).unwrap_or_else(|| fail(14));
         }
+        // An app can also come back after the step went on without it.
+        support::put(432, u64::from(bonds.mask(&[Bond::Bound])));
         if let Some(state) = recovery.as_mut() {
             if state.rebind_sent(boot.group(), mask, 0).is_ok() {
                 start = tick();
             } else if state.complete(settled(&[Bond::Paused, Bond::Asked], start)) {
                 recovering = false;
                 recovery = None;
-                support::put(432, u64::from(bonds.mask(&[Bond::Bound])));
                 support::put(480, restarts);
             }
         }

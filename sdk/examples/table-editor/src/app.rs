@@ -13,6 +13,8 @@ mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
 #[path = "../../calculator/src/bootstrap.rs"]
 mod bootstrap;
+#[path = "../../window-session/src/rejoin.rs"]
+mod rejoin;
 
 use bootstrap::{
     presentation::{open, Channels},
@@ -130,11 +132,31 @@ pub extern "C" fn table_main() -> ! {
         fail(4)
     }
     let window_session = support::word(656) == 1;
+    let mut rejoined = false;
     let Channels {
         mut input,
         mut surface,
         mut geometry,
-    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
+    } = loop {
+        match open(&config, window_session, POLLS) {
+            Ok(channels) => break channels,
+            Err(step) if !window_session => fail(step as u64),
+            Err(_) => {}
+        }
+        rejoin::next_group(|op| send(config.registry, op), || control(&config)).unwrap_or_else(
+            |op| match op {
+                5 | 12 => done(&config, op == 5),
+                _ => fail(9),
+            },
+        );
+        config = Bootstrap::read(support::word)
+            .filter(|next| config.accepts_replacement(next))
+            .unwrap_or_else(|| fail(62));
+        rejoined = true;
+    };
+    if rejoined {
+        send(config.registry, 8);
+    }
     let mut editor = Editor::sample().unwrap_or_else(|_| fail(8));
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
@@ -147,13 +169,22 @@ pub extern "C" fn table_main() -> ! {
             fail(67);
         }
         // Only authenticated init control may retire or replace an owner.
-        if let Some(message) = control(&config) {
-            match message.payload() {
-                [5] | [12] if window_session || message.payload() == [5] => {
+        let message = control(&config);
+        let gone = message.is_none()
+            && window_session
+            && !paused
+            && rejoin::replaced(support::word, config.compositor_pid);
+        if let Some(op) = message
+            .as_ref()
+            .map(Received::payload)
+            .or(gone.then_some(&[7]))
+        {
+            match op {
+                [5] | [12] if window_session || op == [5] => {
                     if !(input.close().is_ok() & surface.close().is_ok()) {
                         fail(10)
                     }
-                    done(&config, message.payload() == [5]);
+                    done(&config, op == [5]);
                 }
                 // Init was already sent the pause acknowledgement. A repeated
                 // pause cannot retire twice or extend the recovery deadline.
@@ -171,8 +202,10 @@ pub extern "C" fn table_main() -> ! {
                     if !config.accepts_replacement(&next) {
                         fail(62);
                     }
-                    let channels =
-                        open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
+                    let Ok(channels) = open(&next, true, POLLS) else {
+                        send(config.registry, 7);
+                        continue;
+                    };
                     geometry = channels.geometry;
                     surface = channels.surface;
                     input = channels.input;

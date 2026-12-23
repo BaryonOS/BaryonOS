@@ -139,8 +139,9 @@ impl RecoveryWait {
 
 /// Failures shared by the table, viewer and diagnostics presenters.
 /// Rebinding keeps 60..62 for retirement and replacement validation
-/// and 66..67 for application rebind and its deadline.
-#[cfg(any(test, all(target_arch = "x86_64", target_os = "none")))]
+/// and 66..67 for application rebind and its deadline. A rebind that finds
+/// no group ends nothing: the app reports it and waits for the next group.
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
 #[derive(Clone, Copy)]
 #[repr(u64)]
 pub enum OpenStep {
@@ -150,28 +151,9 @@ pub enum OpenStep {
     Retained = 12,
 }
 
-#[cfg(any(test, all(target_arch = "x86_64", target_os = "none")))]
-impl OpenStep {
-    pub fn reopen_code(self) -> u64 {
-        58 + self as u64
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{OpenStep, RecoveryWait};
-
-    #[test]
-    fn opening_and_rebinding_have_distinct_stage_codes() {
-        let steps = [
-            OpenStep::Surface,
-            OpenStep::Geometry,
-            OpenStep::Input,
-            OpenStep::Retained,
-        ];
-        assert_eq!(steps.map(|step| step as u64), [5, 6, 7, 12]);
-        assert_eq!(steps.map(OpenStep::reopen_code), [63, 64, 65, 70]);
-    }
+    use super::RecoveryWait;
 
     #[test]
     fn slow_live_peer_cannot_extend_the_replacement_wait() {

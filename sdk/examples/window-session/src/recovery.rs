@@ -118,10 +118,10 @@ pub enum Bond {
 /// The apps in a display replacement (recovery contract, "Waiting during recovery").
 /// Each step goes on without an app that does not answer in time; the app keeps its
 /// state and is brought back when it answers.
-// shortcut: [8] carries no generation. An app ends when a new fault comes before or during
-// its rebind. When init reads its answer only after it installed the next group, which one
-// pass can do, the app has no display until the next replacement, and three apps end
-// themselves after 60 s. Upgrade by letting an app report that its display is gone.
+///
+/// [8] carries no generation, so init can take an answer for a newer group than the app
+/// means. An app therefore also reports [7] by itself: when its boot record names another
+/// group than its own, and when it cannot connect.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Bonds([Bond; crate::apps::MAX_APPS]);
 impl Bonds {
@@ -144,7 +144,7 @@ impl Bonds {
         self.0[app] = match (self.0[app], op) {
             (Bond::Asked, 1 | 8) if dead => Bond::Stale,
             (Bond::Asked, 1 | 8) => Bond::Bound,
-            (Bond::Pausing, 7) => Bond::Paused,
+            (_, 7) => Bond::Paused,
             _ => return false,
         };
         true

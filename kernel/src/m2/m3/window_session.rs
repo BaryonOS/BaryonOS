@@ -224,6 +224,7 @@ struct Runtime {
     sample_tick: u64,
     last_mask: u64,
     last_recovery: u64,
+    last_acks: u64,
     restarts: u64,
     /// Material PID and SAVE_ACKS of the last SAVE:ACK record.
     save_ack: [u64; 2],
@@ -287,6 +288,7 @@ static mut RUNTIME: Runtime = Runtime {
     sample_tick: u64::MAX,
     last_mask: u64::MAX,
     last_recovery: u64::MAX,
+    last_acks: 0,
     restarts: 0,
     save_ack: [0; 2],
     #[cfg(not(any(
@@ -1496,16 +1498,18 @@ pub(super) fn poll(s: &mut State) {
         if s.processes[INIT].status != Status::Dead {
             let mask = word(s, INIT, 400);
             let completed = word(s, INIT, 480);
-            if mask != r.last_mask || completed != r.last_recovery {
+            let acks = word(s, INIT, 432);
+            if mask != r.last_mask || completed != r.last_recovery || acks != r.last_acks {
                 runtime().last_mask = mask;
                 runtime().last_recovery = completed;
+                runtime().last_acks = acks;
                 serial::write(b"WINDOW:INIT:SNAPSHOT:BEGIN\n");
                 print_number(b"WINDOW:INIT_PID:", s.processes[INIT].pid);
                 for (label, value) in [
                     (b"WINDOW:INITMASK:".as_slice(), mask),
                     (b"WINDOW:GENERATION:", word(s, INIT, 40)),
                     (b"WINDOW:RECOVERIES:", completed),
-                    (b"WINDOW:REBIND_ACKS:", word(s, INIT, 432)),
+                    (b"WINDOW:REBIND_ACKS:", acks),
                 ] {
                     print_number(label, value);
                 }

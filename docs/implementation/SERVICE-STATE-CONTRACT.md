@@ -148,6 +148,11 @@ replaces, and on time. Every other party is optional.**
   wait brings a limit of its own on top of that. The budget also holds while
   another process takes all the processor time that it can get; how the scheduler
   achieves that is the choice of the kernel.
+- **An app reports what it misses.** An answer can arrive after the step went on, so
+  init can take it for a newer group than the app means. An app therefore compares the
+  display group in its boot record with its own and reports a lost display itself. An
+  app that finds no display, at its start or on its return, waits for the next one and
+  does not end.
 - **No unwatched party.** A party whose answer a step cannot do without, such as a
   replacement that has to report ready, is under the hang signs above. The start of
   a session has a deadline like every other step.

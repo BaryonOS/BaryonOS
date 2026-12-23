@@ -6,7 +6,8 @@
 //! ";" between them. KIND is 0 for an exit, 1 for an invalid instruction, 2 for
 //! a loop that never answers and 3 for a network device that stops while the
 //! process runs. KIND 4, 5 and 6 are the first three again, but wait after TICK
-//! until the process has a random-data request pending. COUNT is how many
+//! until the process has a random-data request pending. KIND 7 is a loop of one
+//! second, after which the process goes on where it was. COUNT is how many
 //! successive processes in that slot get the fault, at least one; a process gets
 //! one fault at most. Equal ticks give failures at the same time. Without the item
 //! no fault happens, and only a virtual machine has it. The item outlives a reset,
@@ -36,6 +37,9 @@ const ALL_CONDITIONS: u64 = 0x8c5;
 static LOADED: AtomicBool = AtomicBool::new(false);
 /// Slot, kind, tick, processes left and the last process that got the fault.
 static PLANS: [[AtomicU64; 5]; 4] = [const { [const { AtomicU64::new(0) }; 5] }; 4];
+
+/// Process, end tick, instruction pointer and flags of a loop that ends (KIND 7).
+static HELD: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
 /// Next byte of the selected fw_cfg item; zero after its end.
 fn byte() -> u8 {
@@ -79,7 +83,7 @@ fn load() {
     let mut cells = PLANS.iter();
     for part in text.split(|b| *b == b';') {
         let plan = parse(part)
-            .filter(|[slot, kind, _, count]| *slot < SLOTS as u64 && *kind <= 6 && *count > 0);
+            .filter(|[slot, kind, _, count]| *slot < SLOTS as u64 && *kind <= 7 && *count > 0);
         let (Some(plan), Some(cell)) = (plan, cells.next()) else {
             fail(b"FAULT_PLAN")
         };
@@ -128,6 +132,14 @@ pub(super) fn poll(s: &mut State) {
     for plan in &PLANS {
         inject(s, plan);
     }
+    let [pid, end, address, flags] = [0, 1, 2, 3].map(|i| HELD[i].load(Relaxed));
+    let held = |p: &&mut Process| p.pid == pid && p.status == Status::Ready;
+    if pid != 0 && s.ticks >= end {
+        if let Some(process) = s.processes.iter_mut().find(held) {
+            (process.context[17], process.context[19]) = (address, flags);
+            HELD[0].store(0, Relaxed);
+        }
+    }
 }
 
 fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
@@ -139,7 +151,7 @@ fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
         || s.processes[slot].status != Status::Ready
         // One process gets one fault, also with two plans for its slot.
         || PLANS.iter().any(|p| p[4].load(Relaxed) == s.processes[slot].pid)
-        || kind & 4 != 0 && !keyring::entropy_pending(s.processes[slot].pid)
+        || (4..7).contains(&kind) && !keyring::entropy_pending(s.processes[slot].pid)
     {
         return;
     }
@@ -149,7 +161,8 @@ fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
         print_number(b"RECOVERY:T0:", slot as u64);
         return network::fail_device(s.ticks);
     }
-    let kind = kind & 3;
+    let ends = kind == 7;
+    let kind = if ends { 2 } else { kind & 3 };
     let target = match kind {
         0 => find(s, slot, |a, b| (a, b) == (0xcd, 0x80)),
         1 => find(s, slot, |a, b| (a, b) == (0x0f, 0x0b)),
@@ -163,6 +176,18 @@ fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
     plan[4].store(s.processes[slot].pid, Relaxed);
     plan[3].store(left - 1, Relaxed);
     print_number(b"RECOVERY:T0:", slot as u64);
+    if ends {
+        let context = &s.processes[slot].context;
+        let held = [
+            s.processes[slot].pid,
+            s.ticks + 100,
+            context[17],
+            context[19],
+        ];
+        for (cell, value) in HELD.iter().zip(held) {
+            cell.store(value, Relaxed);
+        }
+    }
     let context = &mut s.processes[slot].context;
     context[17] = address;
     match kind {

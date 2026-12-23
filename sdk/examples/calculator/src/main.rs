@@ -3,6 +3,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Actual CPL3 executable. Only six endpoint grants, no document/Key/network/
 //! raw-input/display grant, host backend, heap allocator or prepared results.
+#[path = "../../window-session/src/rejoin.rs"]
+mod rejoin;
 #[path = "../../system/src/support.rs"]
 mod support;
 #[path = "../../window-session/src/probe.rs"]
@@ -10,7 +12,7 @@ mod window_probe;
 use nieuw_os_calculator::{app::App, bootstrap::Bootstrap, idle};
 use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
+use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
 core::arch::global_asm!(
@@ -76,6 +78,33 @@ fn done(config: &Bootstrap, supervisor_stop: bool) -> ! {
     support::put(40, 1);
     native::exit(0)
 }
+/// The display session of this boot record, or none when its group is gone.
+fn connect(config: &Bootstrap) -> Option<(Surface<NativeTransport>, Geometry)> {
+    let mut surface = Surface::new(
+        NativeTransport,
+        config.compositor_pid,
+        config.surface_epoch,
+        config.surface_send,
+        config.surface_receive,
+        POLLS,
+    )
+    .unwrap_or_else(|_| fail(5));
+    let geometry = surface.geometry().ok()?;
+    Some((surface, geometry))
+}
+/// The boot record with the next display group, on the word of init.
+fn replacement(config: &Bootstrap) -> Bootstrap {
+    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(14));
+    if next.registry != config.registry
+        || next.control != config.control
+        || next.self_pid != config.self_pid
+        || next.init_pid != config.init_pid
+        || next.compositor_pid == config.compositor_pid
+    {
+        fail(15);
+    }
+    next
+}
 #[no_mangle]
 pub extern "C" fn calculator_main() -> ! {
     let idle_mode = native::abi_info()
@@ -104,16 +133,26 @@ pub extern "C" fn calculator_main() -> ! {
     if !go {
         fail(4)
     }
-    let mut surface = Surface::new(
-        NativeTransport,
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
+    let window_session = support::word(656) == 1;
+    let mut rejoined = false;
+    let (mut surface, geometry) = loop {
+        match connect(&config) {
+            Some(session) => break session,
+            None if !window_session => fail(6),
+            None => {}
+        }
+        rejoin::next_group(|op| send(config.registry, op), || control(&config)).unwrap_or_else(
+            |op| match op {
+                5 | 12 => done(&config, op == 5),
+                _ => fail(9),
+            },
+        );
+        config = replacement(&config);
+        rejoined = true;
+    };
+    if rejoined {
+        send(config.registry, 8);
+    }
     if support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -126,7 +165,6 @@ pub extern "C" fn calculator_main() -> ! {
         .unwrap_or_else(|e| fail(80 + e.code()));
         support::put(672, count);
     }
-    let window_session = support::word(656) == 1;
     let input = Input::new(
         NativeTransport,
         Binding {
@@ -205,33 +243,31 @@ pub extern "C" fn calculator_main() -> ! {
         support::put(400, u64::from(e.ready));
         let message = control(&config);
         let control_empty = message.is_none();
-        if let Some(message) = message {
-            if window_session && message.payload() == [7] && !paused {
+        let gone = control_empty
+            && window_session
+            && !paused
+            && rejoin::replaced(support::word, config.compositor_pid);
+        if let Some(op) = message
+            .as_ref()
+            .map(Received::payload)
+            .or(gone.then_some(&[7]))
+        {
+            if window_session && op == [7] {
+                // Init sent this pause before it read the app's own report.
+                if paused {
+                    continue;
+                }
                 app.detach_presentation().unwrap_or_else(|_| fail(13));
                 paused = true;
                 send(config.registry, 7);
                 continue;
             }
-            if window_session && message.payload() == [8] && paused {
-                let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(14));
-                if next.registry != config.registry
-                    || next.control != config.control
-                    || next.self_pid != config.self_pid
-                    || next.init_pid != config.init_pid
-                    || next.compositor_pid == config.compositor_pid
-                {
-                    fail(15);
-                }
-                let mut surface = Surface::new(
-                    NativeTransport,
-                    next.compositor_pid,
-                    next.surface_epoch,
-                    next.surface_send,
-                    next.surface_receive,
-                    POLLS,
-                )
-                .unwrap_or_else(|_| fail(16));
-                let geometry = surface.geometry().unwrap_or_else(|_| fail(17));
+            if window_session && op == [8] && paused {
+                let next = replacement(&config);
+                let Some((mut surface, geometry)) = connect(&next) else {
+                    send(config.registry, 7);
+                    continue;
+                };
                 if support::word(664) == 1 {
                     let stale = window_probe::stale(&[
                         config.input_send.handle(),
@@ -275,12 +311,12 @@ pub extern "C" fn calculator_main() -> ! {
                 send(config.registry, 8);
                 continue;
             }
-            if message.payload() == [12] {
+            if op == [12] {
                 // Authenticated init UI-close, not a supervisor STOP or Escape.
                 app.stop_clean().unwrap_or_else(|_| fail(10));
                 done(&config, false);
             }
-            if message.payload() != [5] {
+            if op != [5] {
                 fail(9)
             }
             app.stop_clean().unwrap_or_else(|_| fail(10));

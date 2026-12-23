@@ -130,9 +130,11 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
             "service-hang": ("8 2 2000 1;3 2 2000 1", 0, 0),
             "display-app-hang": ("7 2 900 1;4 1 2000 1", 0, 1),
-            "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1)}
+            "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1),
+            "display-app-late": ("7 7 2000 1;4 1 2000 1", 0, 1)}
 # The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
-REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2}
+REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
+           "display-app-late": 3}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
