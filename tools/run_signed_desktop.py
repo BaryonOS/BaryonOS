@@ -354,8 +354,9 @@ def main() -> int:
             print(f"signed desktop {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
             return report["passed"]
 
-        # Every case has its own directory and images; three single-threaded machines leave a hosted runner one CPU.
-        with ThreadPoolExecutor(3) as pool:
+        # Every case has its own directory and images. Two at a time: the failure cases must store the previous
+        # failure within 15 s, and with a third machine a hosted runner (four CPUs) once did not (#1700).
+        with ThreadPoolExecutor(2) as pool:
             passed = all(list(pool.map(judge, dict.fromkeys(args.case or cases))))
     finally:
         build()  # restore the normal artifacts, as tools/test.py does
