@@ -6425,7 +6425,7 @@ mod profile_input_tests {
         let back = (4, String::from(UI.back_to_lock));
         // While the list is read, nobody is offered; no guest either.
         let mut shell = list_shell();
-        assert_eq!(rows(&shell), [back.clone()]);
+        assert_eq!(rows(&shell), std::slice::from_ref(&back));
         assert_eq!(shell.notice(), UI.checking);
         let paused = ListedAccount {
             retry: Some(RetryPolicy::new(60_000)),
