@@ -23,7 +23,7 @@ const ASK_AGAIN: [Op; 5] = [
     Op::Pcrs,
     Op::CreatePak,
     Op::CreateEao,
-    Op::EpochRead,
+    Op::DefineEpoch,
     Op::Seal,
 ];
 
