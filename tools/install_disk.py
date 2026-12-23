@@ -20,6 +20,7 @@ from update_disk import SECTOR, STORE_SECTORS
 
 # Issue #1623. The type of the data volume is the permission to format it.
 STORE_TYPE = uuid.UUID("631a289b-50fb-4104-9a79-1d4ccc867fd9")
+MEDIUM_STORE_TYPE = uuid.UUID("508d6e8c-a345-42a9-b9eb-a61f90317d6f")
 DATA_TYPE = uuid.UUID("15348463-c8c8-4571-8db1-66969b99edfd")
 MIB = 1024 * 1024 // SECTOR
 FIRMWARE = 64 * MIB
@@ -94,8 +95,9 @@ def check(path: Path, store: bytes) -> dict:
     return dict(firmware=firmware, store=held, data=data)
 
 
-def write(path: Path, store: bytes, image: bytes, size: int) -> None:
-    """A new regular file. `image` is a disk of `hw_inventory_image`; its firmware volume is copied."""
+def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = False) -> None:
+    """A new regular file. `image` is a disk of `hw_inventory_image`; its firmware volume is copied.
+    An installation medium has its own type of store and no data volume."""
     total = size // SECTOR
     last_usable = total - 2 - TABLE
     first = esp.PART_START
@@ -103,7 +105,7 @@ def write(path: Path, store: bytes, image: bytes, size: int) -> None:
     ends = (starts[1] - 1, starts[2] - 1, (last_usable + 1) // MIB * MIB - 1)
     entries = b"".join(
         struct.pack("<16s16sQQQ72s", kind.bytes_le, uuid.uuid4().bytes_le, start, end, 0, name.encode("utf-16-le"))
-        for kind, start, end, name in zip((esp.ESP_TYPE, STORE_TYPE, DATA_TYPE), starts, ends,
+        for kind, start, end, name in zip((esp.ESP_TYPE, MEDIUM_STORE_TYPE) if medium else (esp.ESP_TYPE, STORE_TYPE, DATA_TYPE), starts, ends,
                                           ("Firmware", "Update store", "Data")))
     entries = entries.ljust(TABLE * SECTOR, b"\0")
     disk = uuid.uuid4().bytes_le

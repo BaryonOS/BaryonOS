@@ -166,6 +166,16 @@ mod start {
         }
         put(s, VOLUME, LINK, word(s, VOLUME, LINK) + 1);
         install().links = [from_screen, to_screen];
+        // The page of a new screen starts empty.
+        #[cfg(feature = "test-window-session-installer")]
+        if word(s, VOLUME, LINK) > 1 {
+            let filled = [720, 728].iter().all(|at| word(s, COMP, *at) != 0);
+            require(
+                filled && word(s, COMP, 736) == installer && word(s, COMP, 744) == 1,
+                b"INSTALLER_LINK",
+            );
+            print_number(b"TEST:INSTALLER_LINK:", word(s, VOLUME, LINK));
+        }
     }
     pub fn can_relink(s: &State, exiting: &[u64]) -> bool {
         if !alive(s) {

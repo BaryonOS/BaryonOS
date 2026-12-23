@@ -7,12 +7,17 @@
 #[allow(dead_code)]
 #[path = "../../system/src/support.rs"]
 mod support;
-use nieuw_os_sdk_runtime::{block::DRIVE_SIZE, native, BlockDevice, ChildProcess, Error, Handle};
+use nieuw_os_sdk_runtime::{
+    block::DRIVE_SIZE, native, BlockDevice, ChildProcess, Error, Handle, Outgoing, SendEndpoint,
+};
 
 const MEDIUM: u64 = 40;
 const TARGET: u64 = 48;
 const WRITE: u64 = 112;
 const PHASE: u64 = 200;
+const LINK: u64 = 240;
+/// Sectors of the target for which the runner replaces the screen during the writing.
+const REPLACED: u64 = 4 << 20;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
 /// In 100 Hz ticks, longer than init waits.
@@ -136,6 +141,32 @@ pub extern "C" fn _start() -> ! {
         native::block_wait(write, ticket, &mut [], 1_000_000).is_ok(),
         41,
     );
+    if capacity == REPLACED {
+        // The runner ends the screen now. The right and the medium stay; the link is new.
+        let old = support::word(LINK);
+        let mut waited = 0;
+        while support::word(LINK) == old {
+            check(waited < LIMIT, 47);
+            sleep(10);
+            waited += 10;
+        }
+        let screen = Handle::from_raw(support::word(72)).map(SendEndpoint::from_handle);
+        let Ok(message) = Outgoing::new(0, &[0; 128]) else {
+            native::exit(48)
+        };
+        check(
+            screen.is_ok_and(|to| native::send(to, &message).is_ok()),
+            49,
+        );
+        read(medium, 0, &mut sectors[..512], 50);
+        sectors[..512].fill(0);
+        sectors[..16].copy_from_slice(MARK);
+        let ticket = retry(52, || native::block_write(write, SECTOR, &sectors[..512]));
+        check(
+            native::block_wait(write, ticket, &mut [], 1_000_000).is_ok(),
+            53,
+        );
+    }
     let ticket = retry(42, || native::block_flush(write));
     check(
         native::block_wait(write, ticket, &mut [], 1_000_000).is_ok(),

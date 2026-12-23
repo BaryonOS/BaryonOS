@@ -449,7 +449,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
-                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))
+                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE,
+                                         WINDOW_INSTALLER_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted
@@ -517,7 +518,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             window_session=kernel_feature in WINDOW_FEATURES,
             fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
-                                               WINDOW_RELINK_FEATURE),
+                                               WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
             session_preview=kernel_feature in ("native-session-route", "native-system-session-preview"),
             hid_probe=kernel_feature == "native-hid-input-probe",
             image_viewer=kernel_feature in WINDOW_APP_FEATURES,
