@@ -23,7 +23,7 @@ import time
 HAUTH, LREC = 0x0100B304, 0x0100B305
 TRIAL, CONFIRM, FLOOR, GEN = 0x0100B300, 0x0100B301, 0x0100B302, 0x0100B303
 # LoaderRecord BOUND (crates/update-core/src/trial.rs): magic, 40 zero bytes, SHA-256(HAUTH)[:16].
-LREC_MAGIC, LREC_BINDING_LEN = b"NOSLRC01", 16
+LREC_MAGIC, LREC_BINDING_LEN = b"BOSLRC01", 16
 # TEST scratch index for the DA seed; defined and undefined within that seed.
 SCRATCH = 0x0100B3DA
 RH_LOCKOUT = 0x4000000A
@@ -33,7 +33,8 @@ CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace":
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
       "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126,
       "NV_Extend": 0x136, "DictionaryAttackParameters": 0x13A, "CreatePrimary": 0x131,
-      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182}
+      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182,
+      "Shutdown": 0x145}
 # TPM_PT_PERMANENT and TPM_PT_LOCKOUT_COUNTER, as the loader reads them.
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
@@ -334,8 +335,8 @@ def update_provisioned(tpm):
     tpm.define(RH_OWNER, CONFIRM, ATTR_LREC, POLICY_CONFIRM)
     tpm.define(RH_OWNER, FLOOR, ATTR_LREC, POLICY_WRITE)
     tpm.define(RH_OWNER, GEN, ATTR_GEN, POLICY_INCREMENT, size=8)
-    tpm.write_record(TRIAL, b"NOSTRL01" + bytes(56))
-    tpm.write_record(FLOOR, b"NOSFLR01" + struct.pack("<QQQ", 0, 1, 0) + bytes(32))
+    tpm.write_record(TRIAL, b"BOSTRL01" + bytes(56))
+    tpm.write_record(FLOOR, b"BOSFLR01" + struct.pack("<QQQ", 0, 1, 0) + bytes(32))
     tpm.loader_nv("NV_Increment", GEN)
 
 
@@ -427,6 +428,8 @@ def server(binary, env, directory: Path):
             except OSError:
                 pass  # the caller's error is the one to report; the emulator is stopped below
             raise
+        # The stop of this tool is no power cut of the guest. Only a newer swtpm sends it itself.
+        tpm.ok("Shutdown", params=bytes(2))
         tpm.sock.close()
         shutdown(control)
         stopped = True

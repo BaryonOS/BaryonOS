@@ -49,7 +49,7 @@ retain their current meaning. [2, 4]
 
 | Offset | Bytes | Meaning |
 |---|---:|---|
-| 0 | 8 | Magic `B03POL01`; not `NOSMAN01`. |
+| 0 | 8 | Magic `B03POL01`; not `BOSMAN01`. |
 | 8 | 2 | Format version, exactly 1. |
 | 10 | 2 | Signer count `n`, 1–8 including revoked entries. |
 | 12 | 4 | Body length, exactly `112 + 2008*n`. |
@@ -85,7 +85,7 @@ Version overflow, unknown targets/versions and ambiguous tables fail closed.
 
 ### Binding the image to its intended policy
 
-The existing signed 3,500-byte `NOSMAN01` manifest is retained unchanged.
+The existing signed 3,500-byte `BOSMAN01` manifest is retained unchanged.
 The new experimental bundle additionally carries an 88-byte message:
 `B03BND01` (8), target identifier (16), policy-body SHA-256 (32), and exact
 manifest SHA-256 (32). The same release pair signs that message with both

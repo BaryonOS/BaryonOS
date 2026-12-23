@@ -156,12 +156,19 @@ fn lock_before_exit() {
         return;
     }
     let power = handle(160);
-    app_exit::lock_for_shutdown(
+    let locked = app_exit::lock_for_shutdown(
         || native::lock_keyring(power),
         native::monotonic_ticks,
         native::yield_now,
-    )
-    .unwrap_or_else(|_| fail(20));
+    );
+    // TEST only: the LOCK case of the sign-in cases already ended the Key
+    // Service, and this kernel refuses a second LOCK of that instance.
+    #[cfg(feature = "auth-tpm-test")]
+    let locked = match locked {
+        Err(nieuw_os_sdk_runtime::Error::Kernel(-14)) => Ok(()),
+        locked => locked,
+    };
+    locked.unwrap_or_else(|_| fail(20));
 }
 
 /// Startup words 608 to 624 and 664: the link to the volume service. 704 and
@@ -222,6 +229,9 @@ fn run() -> ! {
     let mut recovering = false;
     let mut recovery: Option<Recovery> = None;
     let mut bonds = Bonds::default();
+    // Every new display is locked until it hears that the session is open. Without sign-in
+    // it always is.
+    let mut opened = false;
     let mut stopping = false;
     let mut refusal_pending = false;
     let mut restart = false;
@@ -251,6 +261,7 @@ fn run() -> ! {
         if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
             support::put(704, 0);
         }
+        opened = opened || send_once(boot.comp, &app_exit::SESSION_OPEN);
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -392,10 +403,16 @@ fn run() -> ! {
         #[cfg(feature = "test-document-close")]
         if documents.ended() != 0 && support::word(728) == 0 {
             // For the kernel's report: the ended rights, how closing went and
-            // how long both together took.
+            // how long both exchanges took. In between the kernel reads how many
+            // saves were dropped, because closing drops them too.
+            let ending = tick() - before;
             support::put(720, u64::from(documents.ended()));
+            while support::word(744) == 0 {
+                let _ = native::yield_now();
+            }
+            let before = tick();
             let closed = documents.close();
-            support::put(736, tick() - before);
+            support::put(736, ending + tick() - before);
             support::put(728, if closed { 1 } else { 2 });
         }
         // The start waits for the display group only. An app that is not ready yet
@@ -501,6 +518,7 @@ fn run() -> ! {
                 .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
+            opened = false;
             // The new group gets its own time to report ready.
             start = tick();
             // Reconcile all ends, including exits after the kernel snapshot.

@@ -27,7 +27,7 @@ pub mod trial;
 pub mod trial_tpm;
 
 pub const SECTOR: usize = 512;
-pub const MANIFEST_MAGIC: [u8; 8] = *b"NOSMAN01";
+pub const MANIFEST_MAGIC: [u8; 8] = *b"BOSMAN01";
 pub const MANIFEST_LEN: usize = 3500;
 pub const MANIFEST_SECTORS: u32 = 7;
 /// Canonical signed region: everything before the signatures.

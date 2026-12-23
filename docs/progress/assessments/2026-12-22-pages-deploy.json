@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "04c8d333c4c074bcc1325de344e8cfc63959b248",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pages-deploy",
+  "task": "Prepare publishing the visitor site from a workflow, without switching it on",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A workflow that starts by hand, its contract tests and a comparison with the live site; no product criterion changes."
+}

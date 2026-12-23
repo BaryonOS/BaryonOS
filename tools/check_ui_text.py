@@ -29,7 +29,7 @@ ones.
 
 English and Dutch are drawn from the default atlas, every other language from its
 letter set in ui/graphics/assets. English fills the gaps of every language, so it
-must also fit every letter set.
+must also fit every letter set; Dutch must also fit the Latin one, which can draw it.
 
 This check reads files. It does not show that a language is built into an
 image, selectable, or legible on a screen, and it says nothing about quality.

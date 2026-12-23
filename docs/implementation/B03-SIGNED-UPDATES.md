@@ -63,11 +63,11 @@ In the inequalities below, `huidige` denotes the current version and `vloer` the
 
 ## 3. Formats (`crates/update-core`, `no_std`, host tests)
 
-### Manifest (`NOSMAN01`, 3 500 bytes, canonical little-endian)
+### Manifest (`BOSMAN01`, 3 500 bytes, canonical little-endian)
 
 | Offset | Field |
 |---|---|
-| 0 | magic `NOSMAN01` |
+| 0 | magic `BOSMAN01` |
 | 8 | `format_version` u32 = 1 |
 | 12 | `target` u32 (1 = release, 2 = recovery image; a slot accepts one role only) |
 | 16 | `image_length` u32 (≤ 16 MiB) |

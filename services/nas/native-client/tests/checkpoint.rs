@@ -27,6 +27,7 @@ fn canonical_roundtrip_retains_maximum_edits_and_slot_holes() {
     client.take(1).unwrap();
     let bytes = encoded(&client);
     assert_eq!(bytes.len(), 8464);
+    assert_eq!(&bytes[..8], b"BOSNCP01");
     let restored = Client::restore(Checkpoint::decode(&bytes).unwrap());
     assert!(restored.edit(1).is_err());
     for object in [0, 2, 3] {
