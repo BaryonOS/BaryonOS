@@ -38,6 +38,10 @@ pub struct Workspace {
     pub(crate) comparison_sides: [Label; 3],
     /// The name the selected version would bring back, when the volume tells it.
     pub(crate) history_name: Option<([u8; NAME], usize)>,
+    /// The version of another writer that the conflict screen shows.
+    pub(crate) stored_revision: Option<u64>,
+    /// The name of the draft there, which can differ from every stored one.
+    pub(crate) draft_name: Option<([u8; NAME], usize)>,
     /// The file changed after the comparison: Restore waits until the person
     /// chooses a version. Not derived from the notice, which others replace.
     pub(crate) choose_again: bool,
@@ -82,6 +86,8 @@ impl Workspace {
             comparison_captions: [Label::new(); LINES],
             comparison_sides: [Label::new(); 3],
             history_name: None,
+            stored_revision: None,
+            draft_name: None,
             choose_again: false,
             deleted: [Deleted::EMPTY; PER_DOMAIN],
             deleted_labels: [Label::new(); PER_DOMAIN],
@@ -138,7 +144,7 @@ impl Workspace {
                 let entry = self.collections.get(slot - 2)?;
                 entry
                     .present
-                    .then(|| core::str::from_utf8(entry.name()).unwrap_or(UI.fs_unreadable_name))
+                    .then(|| crate::render::readable(Some(entry.name())))
             }
         }
     }
@@ -153,7 +159,7 @@ impl Workspace {
     }
     /// The current name and the one of the selected version.
     pub fn compared_names(&self) -> (&str, Option<&str>) {
-        compared_names(&self.metadata, &self.history_name)
+        compared_names(&self.metadata, &self.draft_name, &self.history_name)
     }
     pub(crate) fn set_deleted_count(&mut self, count: usize) {
         self.deleted_count = count;
@@ -169,7 +175,7 @@ impl Workspace {
         self.deleted_scroll
     }
     /// Write the summary, sides and captions of the comparison that was laid out.
-    pub(crate) fn describe_comparison(&mut self, readable: bool) {
+    pub(crate) fn describe_comparison(&mut self, readable: bool, deciding: bool) {
         self.comparison_summary = Label::new();
         let summary = &mut self.comparison_summary;
         match self.comparison.differences {
@@ -180,18 +186,25 @@ impl Workspace {
         };
         let page = &self.comparison;
         self.comparison_sides = [Label::new(); 3];
-        let chosen = self.metadata.and_then(|stat| {
+        let chosen = self.metadata.as_ref().and_then(|stat| {
             let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
-            Some([
-                (UI.compare_current, stat.revision),
-                (UI.compare_proposed, version.revision),
-            ])
+            Some([Some(stat.revision), Some(version.revision)])
         });
-        for (label, (side, revision)) in self
+        // A draft has no revision yet.
+        let sides = match (deciding, chosen) {
+            (true, _) => Some([None, self.stored_revision]),
+            (false, chosen) => chosen,
+        };
+        for ((label, side), revision) in self
             .comparison_sides
             .iter_mut()
-            .zip(chosen.into_iter().flatten())
+            .zip(side_names(deciding))
+            .zip(sides.into_iter().flatten())
         {
+            let Some(revision) = revision else {
+                label.text(side);
+                continue;
+            };
             label
                 .text(side)
                 .text(" · ")
@@ -217,6 +230,8 @@ impl Workspace {
                     Kind::Changed => UI.compare_changed,
                     Kind::Spacing => UI.compare_spacing,
                     Kind::Unknown => UI.compare_unknown,
+                    Kind::OnlyCurrent if deciding => UI.conflict_only_yours,
+                    Kind::OnlyProposed if deciding => UI.conflict_only_stored,
                     Kind::OnlyCurrent => UI.compare_only_current,
                     Kind::OnlyProposed => UI.compare_only_proposed,
                 };
@@ -236,10 +251,15 @@ impl Workspace {
         if value.len() > NAME || value.chars().any(char::is_control) {
             return false;
         }
-        self.form.fill(0);
-        self.form[..value.len()].copy_from_slice(value.as_bytes());
-        self.form_len = value.len();
+        self.fill_form(value.as_bytes());
         true
+    }
+    /// Replace the form text, and erase what was behind it.
+    #[inline(never)]
+    pub(crate) fn fill_form(&mut self, value: &[u8]) {
+        self.form.fill(0);
+        self.form[..value.len()].copy_from_slice(value);
+        self.form_len = value.len();
     }
     pub(crate) fn matches(&self, name: &[u8]) -> bool {
         self.query_len == 0
@@ -249,16 +269,47 @@ impl Workspace {
     }
 }
 
+/// What the two sides of the comparison are called.
+pub(crate) fn side_names(deciding: bool) -> [&'static str; 2] {
+    if deciding {
+        [UI.conflict_yours, UI.conflict_theirs]
+    } else {
+        [UI.compare_current, UI.compare_proposed]
+    }
+}
+pub(crate) fn no_preview(deciding: bool) -> &'static str {
+    if deciding {
+        UI.conflict_gone
+    } else {
+        UI.editor_no_preview
+    }
+}
+/// The name of a second file: the first name, shortened where needed, and a mark.
+pub(crate) fn copy_name(name: &[u8], out: &mut [u8; NAME]) -> usize {
+    let mark = UI.conflict_copy.as_bytes();
+    let name = core::str::from_utf8(name).unwrap_or("");
+    let mut length = name.len().min(NAME - mark.len());
+    while !name.is_char_boundary(length) {
+        length -= 1;
+    }
+    out[..length].copy_from_slice(&name.as_bytes()[..length]);
+    out[length..length + mark.len()].copy_from_slice(mark);
+    length + mark.len()
+}
 pub(crate) fn compared_names<'a>(
     stat: &'a Option<Stat>,
+    draft: &'a Option<([u8; NAME], usize)>,
     name: &'a Option<([u8; NAME], usize)>,
 ) -> (&'a str, Option<&'a str>) {
     let text = |name: &'a [u8], length: usize| {
         core::str::from_utf8(name.get(..length).unwrap_or_default()).unwrap_or("")
     };
     (
-        stat.as_ref()
-            .map_or("", |stat| text(&stat.name, stat.name_length)),
+        match (draft, stat) {
+            (Some((name, length)), _) => text(name, *length),
+            (None, Some(stat)) => text(&stat.name, stat.name_length),
+            _ => "",
+        },
         name.as_ref().map(|(name, length)| text(name, *length)),
     )
 }
