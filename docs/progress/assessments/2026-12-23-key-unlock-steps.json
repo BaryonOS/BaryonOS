@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "1d1cd46259e2128cd4869829f33c1f19995fa17e",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/key-lock-next",
+  "task": "Sign-in service, unlock steps and secret scan for a repeatable lock",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sign-in service accepts LOCK and CANCEL while a sign-in is pending; a late answer opens nothing, also not in the next attempt, and a wrong guess still counts. An unlock that fails after the Key Service got the secret ends through a lock. The steps of an unlock exist as a state machine that nothing calls yet. A scan refuses an image that holds one of the two public test secrets; the build does not call it yet, and it misses a compressed secret or one that the compiler split in an unusual way. Only host tests cover the first two parts. The host tests caught all 17 mutants of the rules that the review asked for. The scan was also run on six built images: it found no secret in the key-lock, sign-in and app images of the window session, and found the test secret in the two system images and in the test image for protected projects. No native unlock, no run on hardware and no criterion change."
+}

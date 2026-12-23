@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "5b02effa80119c152b5e952824b44f4c14032b94",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/key-lock-next",
+  "task": "Late messages of an ended unlock in the sign-in service",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A security review found that the sealed state and the lock notice of an ended unlock could reach the next one, so that init opened the session while the sign-in service reported it as locked. The service now compares the lock epoch for both, and every failed unlock ends through a lock. A host test runs the service and the steps of init together with their queues, in every order with up to six withdrawals, locks, refusals and faults (68534 states). It fails when either comparison is removed. The model is not the adapter, which is still to be written: no native unlock, no TPM, no run on hardware and no criterion change."
+}
