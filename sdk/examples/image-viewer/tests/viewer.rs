@@ -1254,3 +1254,33 @@ fn a_turn_withdraws_the_frame_and_stays_with_its_own_picture() {
         press(&mut viewer, TURNS[0]);
     }
 }
+
+#[test]
+fn an_empty_window_says_so_and_counts_as_a_whole_frame() {
+    for scale in [1, 2] {
+        let mut v = Viewer::new(geometry(640, 400), scale).unwrap();
+        let mut drawn = 0;
+        for index in 0..geometry(640, 400).tiles() {
+            let mut out = [0xdeadbeef; 256];
+            let tile = v.render_tile(index, 0x10203, &mut out).unwrap();
+            let count = tile.rectangle().bytes() / 4;
+            assert!(out[count..].iter().all(|p| *p == 0xdeadbeef));
+            drawn += out[..count].iter().filter(|p| **p != 0x10203).count();
+            v.acknowledge(tile).unwrap();
+        }
+        assert!(drawn > 200, "{drawn}");
+        assert!(v.semantics().presented);
+        // Another contrast has another background, so the text is drawn again.
+        v.input(Event::Appearance {
+            high_contrast: true,
+        })
+        .unwrap();
+        assert!(!v.semantics().presented);
+        // A picture that opens replaces the text; its frame starts again.
+        let load = v.begin(selection()).unwrap();
+        assert!(!v.semantics().presented && !v.drawable());
+        v.decode(load, selection(), PNG, limits(), &Cancellation::default())
+            .unwrap();
+        assert!(!v.semantics().presented && v.drawable());
+    }
+}

@@ -258,7 +258,7 @@ class ImageSbomTests(unittest.TestCase):
         files = {"OVMF_CODE.fd", "OVMF_VARS.template.fd", "boot.img", "volume.empty.img",
                  "licenses/OVMF-COPYRIGHT", "licenses/THIRD-PARTY-NOTICES.txt",
                  *("esp/" + name for name in image_sbom.ESP_FILES),
-                 *(name for _, name in package.PACKAGE_FILES + package.LEGAL_NOTICES + package.GRAPHICS_FILES)}
+                 *(name for _, name in package.PACKAGE_FILES + package.LEGAL_NOTICES + package.graphics_files(feature))}
         return {"source_commit": COMMIT, "source_sha256": SOURCE, "kernel_feature": feature,
                 "firmware": {"ovmf_package_version": "test-version"},
                 "files": {name: {"size_bytes": 1, "sha256": SOURCE} for name in files}}
@@ -270,7 +270,7 @@ class ImageSbomTests(unittest.TestCase):
             self.assertEqual(properties["baryonos:kernel-feature"], expected)
 
     def test_five_app_bundle_inventories_the_image_codec_notice(self):
-        manifest = self.bundle_manifest("native-window-session-apps")
+        manifest = self.bundle_manifest("native-window-session-net")
         notice = "licenses/image-codec-NOTICE.md"
         manifest["files"][notice] = {"size_bytes": 42, "sha256": "f" * 64}
         bundle = image_sbom.bundle(manifest, "c" * 64, "d" * 64, "e" * 64)
@@ -280,11 +280,12 @@ class ImageSbomTests(unittest.TestCase):
                          {"baryonos:role": "notice or provenance", "baryonos:size-bytes": "42"})
 
     def test_bundle_refuses_missing_extra_or_unclassified_notices(self):
-        apps = "native-window-session-apps"
+        product = "native-window-session-net"
         notice = "licenses/image-codec-NOTICE.md"
-        for feature, additions in ((apps, ()), (apps, (notice, notice + ".bak")),
-                                   ("native-window-session-net", (notice,)), (None, (notice,))):
+        for feature, additions in ((product, ()), (product, (notice, notice + ".bak")),
+                                   ("native-window-session", (notice,)), (None, (notice,))):
             manifest = self.bundle_manifest(feature)
+            manifest["files"].pop(notice, None)
             for name in additions:
                 manifest["files"][name] = {"size_bytes": 42, "sha256": "f" * 64}
             with self.subTest(feature=feature, additions=additions), self.assertRaisesRegex(

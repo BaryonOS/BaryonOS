@@ -588,6 +588,8 @@ class ProductBundleTests(unittest.TestCase):
     def use_profile(self, profile):
         # The packaged empty image follows the profile's kernel volume grant (#1198 part D).
         self.manifest["kernel_feature"] = profile
+        if profile == "native-window-session-net":  # as in bundles from before the five apps
+            self.manifest["session"].update(app_count=2, initial_processes=9)
         raw = runner.volume_disk.empty_image_bytes(runner.volume_disk.scope_for(profile))
         (self.bundle / "volume.empty.img").write_bytes(raw)
         self.manifest["files"]["volume.empty.img"]["sha256"] = hashlib.sha256(raw).hexdigest()
@@ -624,7 +626,7 @@ class ProductBundleTests(unittest.TestCase):
     def test_pins_bind_all_supported_product_profiles_without_running_launcher(self):
         for profile in runner.PRODUCT_FEATURES:
             self.use_profile(profile)
-            if profile == "native-window-session-apps":
+            if profile == "native-window-session-net":
                 self.add_codec_notice()
                 self.manifest["session"].update(classification="public-workspace-research",
                                                 authentication_integrated=False, app_count=5, initial_processes=12)
@@ -632,7 +634,7 @@ class ProductBundleTests(unittest.TestCase):
             self.assertEqual(self.validate(), self.manifest)
 
     def test_product_loader_follows_the_profile(self):
-        # #1209 slice 1: net/apps bundles carry desktop-product, older ones desktop-mode; the
+        # #1209 slice 1: net bundles carry desktop-product, older ones desktop-mode; the
         # plain window session never takes the adaptive product loader.
         for profile, loader, accepted in (("native-window-session-net", "desktop-product", True),
                                           ("native-window-session-net", "desktop-mode", True),
@@ -649,7 +651,7 @@ class ProductBundleTests(unittest.TestCase):
                         self.validate()
 
     def test_apps_bundle_binds_five_apps_and_twelve_processes(self):
-        self.use_profile("native-window-session-apps")
+        self.use_profile("native-window-session-net")
         session = self.manifest["session"]
         session.update(classification="public-workspace-research", authentication_integrated=False,
                        app_count=5, initial_processes=12)
