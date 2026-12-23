@@ -1408,10 +1408,10 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
-  "single_language": {
-   "text": "Sprache und Eingabe sind in dieser Version festgelegt.",
-   "source": "effa35a8",
-   "status": "ai-verified"
+  "change_language_later": {
+   "text": "Ändere die Sprache später in den Einstellungen.",
+   "source": "81c701c5",
+   "status": "machine-translated"
   },
   "name_prompt": {
    "text": "Wähle einen Namen für dieses Profil.",
@@ -2036,11 +2036,6 @@
   "storage_scope": {
    "text": "Öffne deine Dokumente in Dateien.",
    "source": "51a3c778",
-   "status": "ai-verified"
-  },
-  "input_scope": {
-   "text": "Deutsch · Tastatur und Maus",
-   "source": "27da79e9",
    "status": "ai-verified"
   },
   "temporary": {

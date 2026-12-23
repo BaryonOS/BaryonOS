@@ -1408,10 +1408,10 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
-  "single_language": {
-   "text": "Keel ja sisend on selles versioonis fikseeritud.",
-   "source": "effa35a8",
-   "status": "ai-verified"
+  "change_language_later": {
+   "text": "Muuda keelt hiljem Sätetes.",
+   "source": "81c701c5",
+   "status": "machine-translated"
   },
   "name_prompt": {
    "text": "Vali sellele profiilile nimi.",
@@ -2036,11 +2036,6 @@
   "storage_scope": {
    "text": "Ava oma dokumendid Failides.",
    "source": "51a3c778",
-   "status": "ai-verified"
-  },
-  "input_scope": {
-   "text": "Eesti · Klaviatuur ja hiir",
-   "source": "27da79e9",
    "status": "ai-verified"
   },
   "temporary": {
