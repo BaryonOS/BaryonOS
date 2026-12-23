@@ -6,7 +6,8 @@ the app body with a host oracle of the built-in sample table, focuses the slot
 with F6, types a fixed key script (one accepted number edit, one refused
 non-number, Escape, Insert row), waits for the kernel's slot snapshot to show
 exactly that outcome and compares the edited body. Then it types a formula with
-the deepest nesting, which needs the most process stack, and compares its result.
+the deepest nesting, which needs the most process stack, and compares its result, and cells that show
+the signs of the grid: rounded, too wide, an error, cut off and quotes.
 F10 shuts down.
 A pass needs real kernel markers and raw QEMU exit 33. The oracle is rendered
 on the host by the same crate's view code, so the comparison proves native
@@ -40,7 +41,12 @@ READONLY_BUDGET = 512 * 1024
 SCRIPT = ("down", "down", "right", "1", "2", "ret", "right", "x", "ret", "esc", "insert")
 # Must match formula() there: as deep as the formula engine goes.
 FORMULA = "=" + "sum(" * 32 + "12" + ")" * 32
-CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0")}
+# Must match SIGNS there: cells that show ~, #, quotes, a cut text and a row of # with its reason.
+SIGNS = ((("down",), "=1/3"), (("left",), "=1/0"), (("left",), "\"o'<>;*#123456"),
+         (("right", "up"), "=9999999999+0,9"))
+CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0"), "/": ("slash",), ",": ("comma",),
+          "+": ("shift", "equal"), "\"": ("shift", "apostrophe"), "'": ("apostrophe",), "<": ("shift", "comma"),
+          ">": ("shift", "dot"), ";": ("semicolon",), "*": ("shift", "8"), "#": ("shift", "3")}
 # Kernel snapshot names are the calculator slot's; the table editor writes:
 # EVALUATIONS=edits, FAILURES=refusals, CURRENT/CARET=cursor row/column,
 # ACTIVE=draft open, ANSWER_LOW/ANSWER_HIGH=rows/columns.
@@ -79,12 +85,12 @@ def generate_oracle(directory: Path, deadline: float) -> dict:
         raise ValueError("Table-editor host oracle failed: " + str(directory))
     size = CALCULATOR_BODY[2] * CALCULATOR_BODY[3] * 3
     frames = {}
-    for name in ("initial", "edited", "formula"):
+    for name in ("initial", "edited", "formula", "signs"):
         path = private_path(directory / f"{name}.rgb", regular=True)
         frames[name] = path.read_bytes()
         if len(frames[name]) != size:
             raise ValueError("Wrong table-editor oracle size")
-    if len(set(frames.values())) != 3:
+    if len(set(frames.values())) != 4:
         raise ValueError("Oracle frames do not differ")
     return dict(command=command, exit=result.returncode, frames=frames,
                 sha256={name: sha256(directory / f"{name}.rgb") for name in frames})
@@ -123,7 +129,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
     created = False
     report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
-                  body=list(CALCULATOR_BODY), script=list(SCRIPT), formula=FORMULA, expected=EXPECTED,
+                  body=list(CALCULATOR_BODY), script=list(SCRIPT), formula=FORMULA, typed_signs=SIGNS, expected=EXPECTED,
                   run_directory=build_reference(directory, BUILD),
                   scope="Built-in sample table drawn and edited by keyboard in the ring-3 table editor "
                         "in the calculator app slot; no save/reopen, conflict, I/O-error, recovery or "
@@ -162,6 +168,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         # Press and release both reach and are acknowledged by the app before the next key.
         wait_serial("+".join(codes), lambda raw: last_number(raw, "WINDOW:CALCULATOR:KEYS") >= keys
                     and last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") >= acks)
+
+    def enter(text: str) -> None:
+        for character in text:
+            send(*CHORDS.get(character, (character,)))
+        send("ret")
 
     try:
         directory = private_path(directory)
@@ -221,10 +232,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             for key in SCRIPT:
                 send(key)
             report["edited"] = wait_frame("edited", lambda s: outcome(s) == EXPECTED)
-            for character in FORMULA:
-                send(*CHORDS.get(character, (character,)))
-            send("ret")
+            enter(FORMULA)
             report["formula_frame"] = wait_frame("formula", lambda s: outcome(s) == {**EXPECTED, "EVALUATIONS": 3})
+            for moves, text in SIGNS:
+                for key in moves:
+                    send(key)
+                enter(text)
+            report["signs"] = wait_frame("signs", lambda s: outcome(s) == {**EXPECTED, "EVALUATIONS": 7, "CARET": 1})
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=remaining(deadline))
             raw = serial(directory / "serial.txt")

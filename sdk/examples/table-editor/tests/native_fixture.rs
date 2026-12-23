@@ -20,6 +20,62 @@ fn formula() -> String {
     format!("={}12{}", "sum(".repeat(32), ")".repeat(32))
 }
 
+/// Cells that show `~`, `#`, quotes, a cut text and a row of `#` with its reason.
+/// Must match SIGNS in tools/run_table_editor.py.
+const SIGNS: [(&[PhysicalKey], &str); 4] = [
+    (&[PhysicalKey::Down], "=1/3"),
+    (&[PhysicalKey::Left], "=1/0"),
+    (&[PhysicalKey::Left], "\"o'<>;*#123456"),
+    (&[PhysicalKey::Right, PhysicalKey::Up], "=9999999999+0,9"),
+];
+
+fn press(editor: &mut Editor, key: PhysicalKey, left_shift: bool) {
+    editor.key(KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_shift,
+            ..KeyboardModifiers::default()
+        },
+    });
+}
+fn enter(editor: &mut Editor, text: &str) {
+    use PhysicalKey::*;
+    for ch in text.chars() {
+        let (key, shift) = match ch {
+            '=' => (Equal, false),
+            '+' => (Equal, true),
+            's' => (S, false),
+            'u' => (U, false),
+            'm' => (M, false),
+            'o' => (O, false),
+            '0' => (Digit0, false),
+            '1' => (Digit1, false),
+            '2' => (Digit2, false),
+            '3' => (Digit3, false),
+            '4' => (Digit4, false),
+            '5' => (Digit5, false),
+            '6' => (Digit6, false),
+            '9' => (Digit9, false),
+            '#' => (Digit3, true),
+            '*' => (Digit8, true),
+            '(' => (Digit9, true),
+            ')' => (Digit0, true),
+            '/' => (Slash, false),
+            ',' => (Comma, false),
+            '<' => (Comma, true),
+            '>' => (Period, true),
+            ';' => (Semicolon, false),
+            '\'' => (Quote, false),
+            // A quote; the Python contract test reads this file for strings.
+            '\u{22}' => (Quote, true),
+            _ => panic!("no key for {ch}"),
+        };
+        press(editor, key, shift);
+    }
+    press(editor, Enter, false);
+}
+
 fn body(editor: &Editor) -> Vec<u8> {
     let frame = Frame::new(editor, BODY.0, BODY.1, 1);
     let mut out = Vec::with_capacity((BODY.0 * BODY.1 * 3) as usize);
@@ -52,45 +108,36 @@ fn smoke_script_oracles() {
     assert_eq!((editor.draft(), editor.refusal()), (None, None));
     let edited = body(&editor);
     assert_ne!(initial, edited);
-    for ch in formula().chars() {
-        use PhysicalKey::*;
-        let (key, left_shift) = match ch {
-            '=' => (Equal, false),
-            's' => (S, false),
-            'u' => (U, false),
-            'm' => (M, false),
-            '1' => (Digit1, false),
-            '2' => (Digit2, false),
-            '(' => (Digit9, true),
-            _ => (Digit0, true),
-        };
-        editor.key(KeyboardEvent {
-            key,
-            action: KeyAction::Press,
-            modifiers: KeyboardModifiers {
-                left_shift,
-                ..KeyboardModifiers::default()
-            },
-        });
-    }
-    editor.key(KeyboardEvent {
-        key: PhysicalKey::Enter,
-        action: KeyAction::Press,
-        modifiers: KeyboardModifiers::default(),
-    });
+    enter(&mut editor, &formula());
     assert_eq!((editor.edits(), editor.refusals()), (3, 1));
     assert_eq!(editor.cursor(), (3, 2));
     assert_eq!(editor.table().cell(3, 2), Some(formula().as_str()));
     let deepest = body(&editor);
+    for (moves, text) in SIGNS {
+        for key in moves {
+            press(&mut editor, *key, false);
+        }
+        enter(&mut editor, text);
+        let (row, column) = editor.cursor();
+        assert_eq!(editor.table().cell(row, column), Some(text));
+    }
+    assert_eq!((editor.edits(), editor.refusals()), (7, 1));
+    assert_eq!(editor.cursor(), (3, 1));
+    let signs = body(&editor);
     // Below the line that shows the formula, the grid is that of a plain 12.
-    editor.set(3, 2, "=12").unwrap();
+    let mut plain = Editor::sample().unwrap();
+    for key in SCRIPT {
+        press(&mut plain, key, false);
+    }
+    plain.set(3, 2, "=12").unwrap();
     let grid = (BODY.0 * 24 * 3) as usize;
-    assert_eq!(deepest[grid..], body(&editor)[grid..]);
+    assert_eq!(deepest[grid..], body(&plain)[grid..]);
     assert_ne!(deepest[grid..], edited[grid..]);
     if let Some(directory) = std::env::var_os("OS_TABLE_FIXTURE_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);
         std::fs::write(directory.join("initial.rgb"), &initial).unwrap();
         std::fs::write(directory.join("edited.rgb"), &edited).unwrap();
         std::fs::write(directory.join("formula.rgb"), &deepest).unwrap();
+        std::fs::write(directory.join("signs.rgb"), &signs).unwrap();
     }
 }

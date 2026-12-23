@@ -101,6 +101,19 @@ class SmokeContract(unittest.TestCase):
         self.assertEqual(table.FORMULA, "={}12{}".format("sum(" * 32, ")" * 32))
         self.assertIn("(editor.edits(), editor.refusals()), (3, 1)", fixture_code(FIXTURE.read_text()))
 
+    def test_signs_match_the_host_fixture_and_have_keys(self):
+        source = FIXTURE.read_text()
+        cells = source.split("const SIGNS", 1)[1].split("];", 1)[0]
+        names = {"Down": "down", "Left": "left", "Right": "right", "Up": "up"}
+        expected = [(tuple(names[key] for key in re.findall(r"PhysicalKey::(\w+)", moves)), json.loads(text))
+                    for moves, text in re.findall(r'\(&\[(.*?)\], (".*")\)', cells)]
+        self.assertEqual(list(table.SIGNS), expected)
+        for _, text in table.SIGNS:
+            self.assertTrue(all(c in table.CHORDS or c.isdigit() or c == "o" for c in text))
+        source = fixture_code(FIXTURE.read_text())
+        self.assertIn("(editor.edits(), editor.refusals()), (7, 1)", source)
+        self.assertIn("editor.cursor(), (3, 1)", source)
+
     def test_expected_outcome_matches_the_host_fixture_assertions(self):
         source = "\n".join(line.strip() for line in fixture_code(FIXTURE.read_text()).splitlines()
                            if line.strip().startswith("assert_eq!("))

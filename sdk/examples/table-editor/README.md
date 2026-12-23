@@ -159,7 +159,8 @@ native-window-session-probe`, with the slot's six endpoint grants unchanged.
 (`tests/native_fixture.rs`, the same view code, so not an independent font
 check), types a fixed key script after F6 focus, requires the kernel slot
 snapshot to show the exact outcome and the edited body, then types a formula
-nested 32 deep and compares its result, then F10 and raw exit 33.
+nested 32 deep and compares its result, then cells that show `~`, `#`, quotes and
+a cut text, then F10 and raw exit 33.
 
 This test slot has no document, so `tools/build.py` passes `--sample` to
 `build.py`: only that build has the built-in table, labelled
