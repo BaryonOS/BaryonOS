@@ -413,8 +413,8 @@ fn a_new_service_ends_a_question_and_fills_the_list_again() {
         ui.begin_organize().unwrap();
         assert_eq!(ui.view().status, Status::Asking);
         restart(ui, host);
-        let no = Error::Storage(StorageError::NotAllowed);
-        assert_eq!(ui.view().status, Status::Failed(no));
+        let gone = Error::Storage(StorageError::ProjectsUnavailable);
+        assert_eq!(ui.view().status, Status::Failed(gone));
         assert_eq!(ui.view().contents, Some("secret"));
         assert_eq!(names(ui).len(), 1);
     });

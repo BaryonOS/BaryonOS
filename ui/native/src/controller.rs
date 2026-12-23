@@ -505,7 +505,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.update_edit_status();
         }
         if asked {
-            self.status = Status::Failed(Error::Storage(StorageError::NotAllowed));
+            // Nobody refused: the service that asked is gone.
+            self.status = Status::Failed(Error::Storage(StorageError::ProjectsUnavailable));
         }
         self.invalidate()
     }
