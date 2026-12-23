@@ -150,7 +150,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     pub fn is_unsaved(&self) -> bool {
         self.is_open()
-            && (self.cells.draft().is_some()
+            && (self.cells.is_typed()
                 || self.cells.edits() != self.sent
                 || self
                     .session
@@ -307,7 +307,12 @@ impl<'a, T: Transport> Document<'a, T> {
                 self.save();
             }
         } else if self.phase != Phase::Empty
-            && (self.write || matches!(event.key, Up | Down | Left | Right | Home | End))
+            && match event.key {
+                Up | Down | Left | Right | Home | End => true,
+                // Without the right to write, a cell opens only to read all of it.
+                Enter | KeypadEnter | F2 | Escape => self.write || !self.cells.is_typed(),
+                _ => self.write,
+            }
         {
             self.cells.key(event);
         }

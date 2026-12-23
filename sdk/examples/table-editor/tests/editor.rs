@@ -662,8 +662,10 @@ fn narrow_draft_tracks_the_caret_at_both_scales() {
     for scale in [1, 2] {
         let caret = |editor: &Editor| {
             let frame = Frame::new(editor, 120 * scale, 240 * scale, scale);
-            // After the five-character A1 prefix, only the caret has ink.
-            (34..120).find(|x| frame.pixel(x * scale, 21 * scale) == render::TEXT)
+            // After the five-character A1 prefix, only the caret and the dots of a
+            // mark have ink. A dot is one pixel wide.
+            let ink = |x: u32| frame.pixel(x * scale, 21 * scale) == render::TEXT;
+            (34..120).find(|x| ink(*x) && ink(x + 1))
         };
         assert_eq!(caret(&editor), Some(112));
         keys(&mut editor, &[Home]);

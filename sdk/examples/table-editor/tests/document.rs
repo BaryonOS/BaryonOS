@@ -1075,6 +1075,30 @@ fn the_sample_is_drawn_unchanged_and_a_file_never_has_its_title() {
 }
 
 #[test]
+fn a_read_only_file_opens_a_cell_only_to_read_it() {
+    use PhysicalKey::*;
+    let (_host, mut sheets) = granted(TABLE, false);
+    sheets.open(FILE, 1, false);
+    let text = sheets.cells().table().cell(0, 0).unwrap().to_owned();
+    for close in [Enter, KeypadEnter, Escape] {
+        keys(
+            &mut sheets,
+            &[F2, A, Space, Backspace, Delete, Home, Delete],
+        );
+        assert_eq!(sheets.cells().draft(), Some(text.as_str()));
+        assert_eq!(sheets.cells().draft_caret(), 0);
+        assert_eq!(sheets.notice(), Some(Notice::ReadOnly));
+        keys(&mut sheets, &[close]);
+        assert_eq!(sheets.cells().draft(), None);
+    }
+    keys(&mut sheets, &[A, Insert, Delete, Enter]);
+    assert_eq!(sheets.cells().draft(), Some(text.as_str()));
+    assert_eq!(sheets.cells().edits(), 0);
+    sheets.request_close();
+    assert!(!sheets.is_open());
+}
+
+#[test]
 fn every_state_has_words_that_fit_and_buttons_that_answer() {
     let small = Font::new(Size::Small, Weight::Regular, false);
     let strong = Font::new(Size::Body, Weight::Semibold, false);

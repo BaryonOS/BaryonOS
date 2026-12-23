@@ -305,7 +305,10 @@ fn an_error_shows_a_word_and_the_line_says_why_and_where() {
         assert_eq!(cell(&editor, row as u32, 0), error(), "{formula}");
         select(&mut editor, row, 0);
         let text = format!("A{}  {place}{kind}  {formula}", row + 1);
-        let text: String = drawn(&text).chars().take(LINE).collect();
+        let mut text = drawn(&text);
+        if text.len() > LINE {
+            text.replace_range(LINE - 1.., "…");
+        }
         assert_eq!(line(&editor), text.trim_end());
     }
     // A repaired cell repairs the cells that use it.
@@ -468,6 +471,43 @@ fn text_that_does_not_fit_is_marked() {
         editor.set(1, 1, text).unwrap();
         assert_eq!(cell(&editor, 1, 1), (shown.into(), Side::Right, false));
     }
+}
+
+#[test]
+fn the_line_above_the_grid_marks_and_reaches_all_of_a_long_text() {
+    // Every ten places are different.
+    let text: String = (0..64).map(|at| format!("{at:02}é")).collect();
+    assert_eq!(text.len(), 256);
+    let all = drawn(&text);
+    let part = |from: usize, count: usize| all.chars().skip(from).take(count).collect::<String>();
+    let mut editor = document(&format!("Head\n{text}\n"));
+    select(&mut editor, 1, 0);
+    assert_eq!(line(&editor), format!("A2  {}…", part(0, 47)));
+    // A wide window shows all of it, without a mark.
+    let wide = Frame::new(&editor, 1230, SIZE.1, 1);
+    assert_eq!(read(&wide, 1, 4, 15, 196).unwrap(), format!("A2  {all}"));
+
+    keys(&mut editor, &[F2]);
+    assert_eq!(line(&editor), format!("A2 > …{}_", part(147, 45)));
+    let mut seen = [false; 192];
+    for caret in (0..=192).rev() {
+        let line = line(&editor);
+        let shown = line.strip_prefix("A2 > ").unwrap();
+        assert_eq!(shown.chars().count(), 47);
+        let place = shown.chars().position(|ch| ch == '_').unwrap();
+        let first = caret - place;
+        assert_eq!(shown.starts_with('…'), first > 0, "{line}");
+        assert_eq!(shown.ends_with('…'), first + 46 < 192, "{line}");
+        for (at, ch) in shown.chars().enumerate() {
+            if at != place && ch != '…' {
+                let at = first + at - usize::from(at > place);
+                assert_eq!(Some(ch), all.chars().nth(at));
+                seen[at] = true;
+            }
+        }
+        keys(&mut editor, &[Left]);
+    }
+    assert_eq!(seen, [true; 192]);
 }
 
 #[test]
@@ -868,7 +908,7 @@ fn cells_of_256_bytes_stay_inside_their_place_at_both_scales() {
                     assert_eq!(place(&frame, scale, row as u32, 1), typed(""));
                     let line = read(&frame, scale, 4, 15, LINE).unwrap();
                     assert!(line.starts_with(&drawn(&format!("A{}", row + 1))));
-                    let caret = line.find('_');
+                    let caret = line.chars().position(|ch| ch == '_');
                     assert_eq!(
                         caret,
                         draft.then_some(if end == Home { 5 } else { LINE - 1 })

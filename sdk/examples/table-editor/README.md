@@ -115,6 +115,10 @@ editor of Files (`ui_core::us_accent` and `ui_core::accented`); the limit of a
 cell counts bytes. The 5×7 font has printable ASCII and the accented letters of
 Latin-1, and displays other characters as question marks without changing
 the underlying text. Enter commits the draft and Escape cancels it.
+The line above the grid shows the whole text of the cell as far as it fits, with
+three dots at a side that is cut off. To read a longer text, open the cell and move
+through it with Left, Right, Home and End; a read-only file allows that too, but no
+change.
 Outside a draft, Delete clears a cell. Insert adds a row
 below, Shift+Insert a text column to the right; Ctrl+Delete deletes the row,
 Shift+Delete the column. Delete the data rows before removing the header

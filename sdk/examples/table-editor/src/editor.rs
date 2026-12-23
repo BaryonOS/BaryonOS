@@ -509,6 +509,11 @@ impl Editor {
         self.generation += 1;
     }
 
+    /// Whether the open cell has another text than the table.
+    pub fn is_typed(&self) -> bool {
+        self.draft.is_some() && self.draft() != self.table.cell(self.row, self.column)
+    }
+
     /// The person did something else than type the next character.
     pub fn drop_accent(&mut self) {
         self.accent = None;

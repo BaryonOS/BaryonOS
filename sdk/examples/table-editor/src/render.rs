@@ -29,7 +29,7 @@ const ADVANCE: u32 = 6;
 /// Glyphs in a cell.
 const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
 
-/// The last place of a cell that does not show all of its text. [`glyph`] never
+/// The place where a cell or the line above the grid cuts off its text. [`glyph`] never
 /// gives this byte, so no typed character looks like it.
 const CUT: u8 = 0x7f;
 /// Three dots, two rows high.
@@ -50,6 +50,27 @@ impl<const N: usize> Line<N> {
     }
     fn as_bytes(&self) -> &[u8] {
         &self.bytes[..self.length]
+    }
+}
+impl<const N: usize> Line<N> {
+    /// Keep `room` places: the first `fixed`, and of the rest the part with the
+    /// place `caret`. A mark covers each side that is cut off, never the caret.
+    fn pan(&mut self, fixed: usize, caret: usize, room: usize) {
+        if self.length <= room || room <= fixed {
+            self.length = self.length.min(room);
+            return;
+        }
+        let (rest, places) = (self.length - fixed, room - fixed);
+        let skip = (caret + 2).saturating_sub(places).min(rest - places);
+        let from = fixed + skip;
+        self.bytes.copy_within(from..from + places, fixed);
+        self.length = room;
+        if skip > 0 {
+            self.bytes[fixed] = CUT;
+        }
+        if skip + places < rest {
+            self.bytes[room - 1] = CUT;
+        }
     }
 }
 impl<const N: usize> Write for Line<N> {
@@ -258,7 +279,8 @@ pub struct Frame<'a> {
     first_row: usize,
     first_column: usize,
     title: Line,
-    status: Line,
+    /// Room for the 256 bytes of a cell, its address and a reason.
+    status: Line<384>,
 }
 
 /// The result in a cell, if it is a formula cell in view.
@@ -307,6 +329,7 @@ impl<'a> Frame<'a> {
             table.columns()
         );
         let mut status = Line::new();
+        let (mut fixed, mut caret) = (0, 0);
         let mut label = [0; 2];
         let place = column_label(column, &mut label);
         let _ = match (editor.refusal(), editor.draft()) {
@@ -314,27 +337,13 @@ impl<'a> Frame<'a> {
                 write!(status, "{}: {}", UI.sheets_refused(), reason(refusal, &UI))
             }
             (None, Some(draft)) => {
-                // Draw the caret underscore at the edit position, splitting the
-                // draft there; the editor keeps the caret on a character
-                // boundary, so split_at cannot panic.
+                // The editor keeps the caret on a character boundary, so split_at
+                // cannot panic.
                 let (before, after) = draft.split_at(editor.draft_caret());
                 let _ = write!(status, "{place}{} > ", row + 1);
-                // Keep the address fixed and pan the draft by whole glyphs.
-                // Every character takes one place, also when `?` replaces it.
-                let cells = ((width.saturating_sub(4) / ADVANCE) as usize)
-                    .min(status.bytes.len())
-                    .saturating_sub(status.length);
-                let skip = (before.chars().count() + 1).saturating_sub(cells);
-                for ch in before
-                    .chars()
-                    .skip(skip)
-                    .chain(core::iter::once('_'))
-                    .chain(after.chars())
-                    .take(cells)
-                {
-                    status.write_char(ch).ok();
-                }
-                Ok(())
+                fixed = status.length;
+                caret = before.chars().count();
+                write!(status, "{before}_{after}")
             }
             (None, None) if editor.is_unrecorded() => status.write_str(UI.sheets_no_undo()),
             (None, None) if table.rows() == 0 => write!(status, "EMPTY TABLE - INSERT ADDS A ROW"),
@@ -363,6 +372,7 @@ impl<'a> Frame<'a> {
                 status.write_str(table.cell(row, column).unwrap_or(""))
             }
         };
+        status.pan(fixed, caret, (width.saturating_sub(4) / ADVANCE) as usize);
         Self {
             editor,
             results,
