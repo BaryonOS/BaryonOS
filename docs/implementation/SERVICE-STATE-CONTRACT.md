@@ -377,6 +377,13 @@ To keep protection from causing an outage:
 AI may read the incident record, explain it and propose a step, under the user's
 permission. It cannot act on it.
 
+Two further ideas were assessed on 23 December 2026:
+
+| Idea | Decision | Reason |
+|---|---|---|
+| Move a suspect process to a decoy with false files and a false network | Rejected | The signs that would start it already allow the kernel to stop the process, and then nothing is left to observe. A decoy keeps suspect code running, adds copies of services to the trust base, and after a false alarm it shows the user false files. An app cannot name an object without a right to it, so a lure adds no signal either. Assess it again only when a measured gap in detection remains after orderly shutdown and the incident record work |
+| A throwaway environment for one app | Later, as a way to start an app and not as a new layer | An app already has its own process and memory and only the rights of its manifest. What is missing is forgetting: "open once" gives one chosen object for reading, no network, and no right that is remembered afterwards. Saving makes a new object through the normal question |
+
 ### Signals and reactions
 
 "Today" was read from source for the profile `native-window-session-net`,
