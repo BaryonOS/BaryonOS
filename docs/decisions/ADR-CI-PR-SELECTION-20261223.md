@@ -1,0 +1,54 @@
+# ADR-CI-PR-SELECTION-20261223 — A pull request runs the tests of the parts it changes
+
+**Status:** decided by the project owner on 23 December 2026, recorded in
+[#494](https://github.com/BaryonOS/BaryonOS/issues/494): a pull request may run only the basic
+checks, the security scans and the tests of the changed parts, while the merge queue keeps testing
+everything before anything reaches `main`.
+
+## Context
+
+One input set, `native`, matches nearly every source file. A change to one desktop app therefore
+started every native workflow, also those that never build the desktop.
+
+Measured on 23 December 2026, over the 460 changes since 14 December that started native tests:
+
+- About one change in ten touches only desktop sources. Those skip about 42% of their native test
+  time: 91 of 215 runner minutes each.
+- Over all changes that is about 4% of the native test time of pull requests. Most changes also touch
+  the kernel, shared crates or build tools, and those must still run everything.
+
+**Decision:**
+
+1. **One part: the desktop.** `policy.unrelated.desktop` lists its source files. Eleven native
+   workflows that do not build it skip a pull request that changes nothing else. Other candidate
+   parts together saved about two points and are not worth their rules.
+2. **The queue stays complete.** The lists do not count on `merge_group`. The basic checks, the
+   security scans, the reviews and the merge conditions do not change.
+3. **When in doubt, everything runs.** The lists name what may be skipped, never what must run. A
+   new directory, a build file, a shared crate, a workflow or a tool starts everything.
+4. **Each job checks itself.** After its build, `ci_impact.py built` reads the dependency files that
+   cargo wrote and fails when the compiler read a skipped part. A new dependency on the desktop
+   fails in the pull request that adds it.
+
+## Evidence
+
+- Trial: every file of the list replaced by text that cannot compile, then all the workflows run.
+  The eleven pass. The control `native-hid-input`, which builds a desktop app, fails. The trial
+  also found that `nas-core` reads desktop crates through `cargo fmt --all`, so it is not on the list.
+- Replay of 790 failed pull request runs of twelve candidate workflows: 18 would not have started. In
+  16 of them no job ran, because the workflow file was invalid. The other two are a power and a
+  TPM failure on changes to desktop sources that those jobs do not build. The queue runs both.
+- The first draft relied on build logs and missed that `native-hid-input` links a desktop app. That
+  failure (run 51201058214) is now a test.
+
+## Limits
+
+- `ci_impact.py built` sees what the compiler reads. A script that starts to read a desktop file as data is
+  found by the queue, not on the pull request.
+- A fault that only a skipped workflow shows now appears in the queue, which costs other pull
+  requests a round. This is the measure for going back.
+
+**Rollback:** compare two weeks before and after for the queue rounds that fail in a workflow that the
+pull request skipped through this list. More than one such round a week, or one fault that the
+queue also misses, ends the selection: remove `unrelated` from the catalogue and the patterns from
+the workflows. Nothing else depends on them.

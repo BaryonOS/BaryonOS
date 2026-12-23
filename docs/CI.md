@@ -35,6 +35,7 @@ execution result.
 | Trigger | Execution |
 |---|---|
 | PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
+| PR that changes only desktop sources (`policy.unrelated.desktop` in `.github/ci-impact.toml`) | Eleven native workflows that do not build the desktop do not start. The merge queue runs them all before the change reaches main ([ADR-CI-PR-SELECTION-20261223](decisions/ADR-CI-PR-SELECTION-20261223.md)) |
 | Draft PR marked ready for review | No rerun of the same source |
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |

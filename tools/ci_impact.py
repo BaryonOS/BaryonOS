@@ -149,7 +149,7 @@ def nonnative_overlaps(policy):
     """core_only and always_full patterns of which one names a path the other matches.
 
     Matching each pattern as a literal path catches containment either way; a partial
-    overlap such as `plugins/**` with `**/Cargo.lock` is left to the tracked-path test."""
+    overlap, a directory with `**/Cargo.lock`, is left to the tracked-path test."""
     full, core = policy.get("always_full", []), policy.get("core_only", [])
     if not (_list_of_str(full) and _list_of_str(core)):
         return []
@@ -2040,6 +2040,11 @@ def build_parser():
     jobs.add_argument("--mode", default="", help="select-ci's mode output; only 'select' may narrow")
     jobs.add_argument("--base-ref", default="", help="target branch the plan must describe")
     jobs.add_argument("--repo", default=".")
+    built = sub.add_parser("built", help="fail when this job compiled a part its workflow may skip")
+    built.add_argument("--catalogue", default=CATALOGUE_PATH)
+    built.add_argument("--workflow-ref", required=True, help="github.workflow_ref of the calling run")
+    built.add_argument("--require", action="store_true", help="also fail when no dependency file exists")
+    built.add_argument("roots", nargs="+", help="directories that hold cargo output")
     report = sub.add_parser("coverage", help="report catalogue drift as JSON (exit 0 unless --strict)")
     report.add_argument("--repo", default=".")
     report.add_argument("--catalogue", default=CATALOGUE_PATH)
@@ -2081,6 +2086,15 @@ def main(argv=None):
         for key, value in outputs.items():
             print(f"{key}={value}")
         return 0
+    if args.command == "built":
+        workflow = args.workflow_ref.partition("@")[0].split("/", 2)[-1]
+        with open(args.catalogue, "rb") as handle:
+            found, count = skipped_part_files(tomllib.load(handle), workflow, args.roots)
+        for path in found[:MAX_DETAIL]:
+            print(f"ci-impact: {workflow} compiled {path}, which its pull request filter skips: remove it "
+                  "from policy.unrelated or from this workflow", file=sys.stderr)
+        print(f"ci-impact: skipped parts: {len(found)} compiled; dependency files: {count}")
+        return 1 if found or (args.require and count == 0) else 0
     if args.command == "coverage":
         try:
             report = coverage(args.repo, args.catalogue)
@@ -2179,6 +2193,50 @@ def select_outputs(plan, catalogue, workflow_path, tested_sha, mode="", base_ref
         if variants:
             outputs[f"matrix-{job_id}"] = canonical({"include": [v["matrix"] for v in variants]})
     return outputs
+
+
+def crate_names(manifest):
+    """The names under which cargo writes the output of one manifest."""
+    with open(manifest, "rb") as handle:
+        data = tomllib.load(handle)
+    names = [data.get("package", {}).get("name"), data.get("lib", {}).get("name")]
+    return {name.replace("-", "_") for name in names + [item.get("name") for item in data.get("bin", [])] if name}
+
+
+def skipped_part_files(catalogue, workflow, roots, repo="."):
+    """(what this job compiled of the parts its pull_request filter skips, number of dependency files).
+
+    Cargo writes one `.d` file per target with every source file it read, so this follows each crate,
+    include and build profile as they are now (ADR-CI-PR-SELECTION-20261223). Test builds name their
+    own files relative to an unknown workspace; the crate name in the file name covers those."""
+    entry = next(entry for entry in catalogue["workflow"] if entry["path"] == workflow)
+    skipped = unrelated_globs(entry.get("trigger", {}).get("pull_request", {}), catalogue["policy"])
+    if not skipped:
+        return [], None
+    repo, inside, outside = os.path.realpath(repo), set(), set()
+    code, listed = git(repo, "ls-files", "-z", "--", "Cargo.toml", "**/Cargo.toml")
+    if code:
+        raise OSError("git ls-files failed")
+    for manifest in listed.decode("utf-8").split("\0"):
+        if manifest:
+            part = first_match(skipped, manifest.removesuffix("Cargo.toml") + "src/lib.rs")
+            (inside if part else outside).update(crate_names(os.path.join(repo, manifest)))
+    found, count = set(), 0
+    for directory, _, names in (step for root in roots for step in os.walk(root)):
+        for name in names:
+            if not name.endswith(".d"):
+                continue
+            count += 1
+            crate = re.sub(r"-[0-9a-f]{16}$", "", name[:-2]).replace("-", "_")
+            found.update({crate, crate.removeprefix("lib")} & (inside - outside))
+            with open(os.path.join(directory, name), encoding="utf-8", errors="surrogateescape") as handle:
+                words = handle.read().replace("\\ ", "\0").split()
+            for word in words:
+                path = os.path.normpath(word.rstrip(":").replace("\0", " "))
+                path = os.path.relpath(path, repo) if os.path.isabs(path) else re.sub(r"^(\.\./)+", "", path)
+                if first_match(skipped, path):
+                    found.add(path)
+    return sorted(found), count
 
 
 def discard_stale_plan(out, plan):

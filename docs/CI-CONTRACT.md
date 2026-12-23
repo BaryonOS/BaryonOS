@@ -113,6 +113,17 @@ are rejected.
   other as a literal path). A partial overlap such as `plugins/**` with
   `**/Cargo.lock` is caught by a host-quality test instead: no tracked path may
   match both lists.
+- `[policy.unrelated]` (ADR-CI-PR-SELECTION-20261223): named lists of source
+  files of a part that some workflows do not build. `trigger.pull_request`
+  names them in `unrelated`, next to `"@metadata"` or `"@nonnative"`, and the
+  workflow YAML lists the literal patterns after the macro. A pull request
+  that changes only such files does not start the workflow, and merge-hold
+  does not await it there. **The merge queue ignores these lists**, so it runs
+  the workflow; `validate` therefore accepts them only on a workflow that also
+  runs on `merge_group`. A path outside every list, a build file or an
+  `always_full` path starts everything. After its own build, each job of such
+  a workflow runs `ci_impact.py built`, which fails when the compiler read a
+  file of a skipped part.
 - `[policy.events]`: one entry per event. `push` and `schedule` must be
   `full`; `validate` rejects anything else, and the selector also plans these
   two events as full whatever the catalogue says. `merge_group` must be
@@ -139,7 +150,7 @@ rejects a workflow without it; the current convention is `owner = "ci-owner"`),
 (a list of `{ cite = "file", anchor = "<text on one line of it>" }`, without a
 line number: every edit above a cited line would change the catalogue) and `trigger.<event>` for `pull_request`,
 `push` and `merge_group` with verbatim `types`, `branches`, `paths` or
-`paths_ignore`. `paths_ignore` may name a macro instead: `"@metadata"` or, on
+`paths_ignore`, plus `unrelated` for `pull_request`. `paths_ignore` may name a macro instead: `"@metadata"` or, on
 `pull_request` only, `"@nonnative"`; the workflow YAML lists its literal
 expansion, which `coverage` compares in order.
 
