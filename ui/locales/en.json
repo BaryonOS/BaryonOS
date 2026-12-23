@@ -1198,6 +1198,12 @@
   "recovery_no_u": {
    "text": "The key has no letter U. It may be a V."
   },
+  "accounts_unread": {
+   "text": "The accounts on this computer could not be read."
+  },
+  "read_again": {
+   "text": "Read again"
+  },
   "setup_next": {
    "text": "Next"
   },

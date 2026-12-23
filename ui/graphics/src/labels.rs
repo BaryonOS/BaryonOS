@@ -589,6 +589,8 @@ catalog! {
     recovery_wrong_prefix: "Group ", "Groep ";
     recovery_wrong_suffix: " is not right yet. Compare it with your paper.", " klopt nog niet. Vergelijk hem met je papier.";
     recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
+    accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
+    read_again: "Read again", "Opnieuw lezen";
 }
 
 /// The words of the current language. Read them again for every frame.

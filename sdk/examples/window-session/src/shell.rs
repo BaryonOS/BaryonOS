@@ -196,6 +196,40 @@ pub struct LocalProfile {
     pub id: AccountId,
     pub name: &'static str,
 }
+struct Profile {
+    id: AccountId,
+    name: TextBuf<32>,
+}
+impl Profile {
+    fn new(id: AccountId, name: &str) -> Self {
+        let mut own = TextBuf::new();
+        own.set(name);
+        Self { id, name: own }
+    }
+}
+/// One account of the service.
+#[derive(Clone, Copy, Debug)]
+pub struct ListedAccount<'a> {
+    pub id: AccountId,
+    pub name: &'a str,
+    /// A wait that still runs, so that a new screen shows it.
+    pub retry: Option<crate::session::RetryPolicy>,
+}
+/// Where the accounts on the Users page come from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Listing {
+    /// The broker has no list; the page shows what the shell was made with.
+    Fixed,
+    /// `first_use`: when no account exists, the page for the first one follows.
+    Reading {
+        until: u64,
+        first_use: bool,
+    },
+    Read,
+    Unread,
+}
+/// How long the screen waits for the list.
+const LIST_MS: u64 = 30_000;
 // shortcut: the Users page lists at most three profiles; add scrolling when more are supported.
 pub const MAX_LISTED_PROFILES: usize = 3;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -267,6 +301,14 @@ impl ProfileEnrolment for UnavailableEnrolment {
 const GROUP: u8 = 48;
 const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
+/// Puts control `at` and the next one side by side on their row.
+fn halve(controls: &mut [Option<Control<'_>>], at: usize, scale: u32) {
+    for (side, control) in controls[at..at + 2].iter_mut().flatten().enumerate() {
+        let b = &mut control.bounds;
+        b.width = (b.width - 8 * scale) / 2;
+        b.x += (side as u32 * (b.width + 8 * scale)) as i32;
+    }
+}
 /// The symbol of a recovery key that a typed character stands for.
 fn recovery_symbol(byte: u8) -> Option<u8> {
     match byte.to_ascii_uppercase() {
@@ -402,9 +444,9 @@ impl Effect {
     }
 }
 #[derive(Clone, Copy)]
-pub struct Control {
+pub struct Control<'a> {
     pub bounds: Rect,
-    pub label: &'static str,
+    pub label: &'a str,
     pub icon: Icon,
     action: u8,
 }
@@ -442,7 +484,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     broker: B,
     enrolment: E,
     setup_preview: bool,
-    accounts: &'static [LocalProfile],
+    accounts: [Option<Profile>; MAX_LISTED_PROFILES],
+    listing: Listing,
     now_ms: u64,
     page: Page,
     /// Init did not open the session for this display yet: only pages that cover it.
@@ -559,7 +602,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             enrolment,
             // Preview may exercise the form, but never bypasses create().
             setup_preview: preview || cfg!(feature = "session-preview"),
-            accounts,
+            accounts: core::array::from_fn(|i| accounts.get(i).map(|p| Profile::new(p.id, p.name))),
+            listing: Listing::Fixed,
             now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
             held: false,
@@ -1430,7 +1474,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// Panel title of the current page (not drawn on the lock page).
-    pub fn heading(&self) -> &'static str {
+    pub fn heading(&self) -> &str {
         match self.page {
             Page::Users => UI.select_user,
             Page::Auth if self.sign_in_form() => self.account_name(),
@@ -1457,11 +1501,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => UI.product,
         }
     }
-    fn account_name(&self) -> &'static str {
-        self.accounts
-            .iter()
+    fn profiles(&self) -> impl Iterator<Item = &Profile> {
+        self.accounts.iter().flatten()
+    }
+    fn account_name(&self) -> &str {
+        self.profiles()
             .find(|p| Some(p.id) == self.local_account())
-            .map_or(UI.local_profile, |p| p.name)
+            .map_or(UI.local_profile, |p| p.name.as_str())
     }
     /// Panel subtitle of the current page.
     pub fn detail(&self) -> &str {
@@ -1710,7 +1756,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !refused || self.page != Page::Users {
             self.focus = 0;
         }
-        self.page = page;
+        let from = core::mem::replace(&mut self.page, page);
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
@@ -1738,6 +1784,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.refresh_countdown();
         }
         self.clear_query();
+        if page == Page::Users && !refused && !self.ended() {
+            self.read_accounts(from == Page::Lock);
+        }
     }
 
     fn clear_query(&mut self) {
@@ -1814,7 +1863,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let held = core::mem::take(&mut self.held);
         if held
             && self.broker.guest_allowed()
-            && self.accounts.is_empty()
+            && self.profiles().next().is_none()
             && self.local_account().is_none()
         {
             self.open(Page::Desktop);
@@ -1895,6 +1944,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.open(Page::Auth);
             }
             self.show_failure(error);
+            return true;
+        }
+        if matches!(self.listing, Listing::Reading { until, .. } if self.now_ms >= until) {
+            self.accounts_unread();
             return true;
         }
         if self.recovery != Recovery::None && self.now_ms >= self.recovery_until {
@@ -2119,6 +2172,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             (Recovery::Checking, EnrolReply::Created(id)) => {
                 self.recovery = Recovery::None;
+                // The list of the service names it from now on.
+                self.accounts = [const { None }; MAX_LISTED_PROFILES];
+                self.accounts[0] = Some(Profile::new(id, self.name.as_str().trim()));
                 // The new profile signs in through the broker like any other.
                 let selected = self.flow.select_account(Account::LocalUser(id)).is_ok();
                 self.open(if selected { Page::Auth } else { Page::Users });
@@ -2152,18 +2208,74 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn copies_recovery_key(&self) -> bool {
         self.recovery != Recovery::None
     }
-    /// Rows below the guest: listed profiles, or the unlinked placeholder
-    /// and the new profile action when the adapter lists none.
+    /// Rows above Back. Without a list these are the guest and the listed
+    /// profiles, or the unlinked placeholder and the new profile action.
     fn user_rows(&self) -> usize {
-        if self.accounts.is_empty() {
-            2
-        } else {
-            self.accounts.len().min(MAX_LISTED_PROFILES)
+        let listed = self.profiles().count();
+        match self.listing {
+            Listing::Fixed if listed == 0 => 3,
+            Listing::Fixed => 1 + listed,
+            Listing::Reading { .. } => 0,
+            Listing::Read if listed == 0 => usize::from(self.enrolment.available()),
+            Listing::Read => listed,
+            Listing::Unread => 1,
         }
     }
     fn users_back_y(&self) -> i32 {
         // Leave an extra gap before Back when fewer than three profiles are present.
-        (128 + 56 * (self.user_rows() as i32 + 1)).min(336)
+        (128 + 56 * self.user_rows() as i32).min(336)
+    }
+    /// Asks the service who has an account here.
+    fn read_accounts(&mut self, first_use: bool) {
+        self.listing = match self.broker.list_accounts() {
+            Ok(()) => {
+                self.notice.set(UI.checking);
+                Listing::Reading {
+                    until: self.now_ms.saturating_add(LIST_MS),
+                    first_use,
+                }
+            }
+            Err(AuthFailure::Unavailable) => return,
+            Err(_) => return self.accounts_unread(),
+        };
+        self.accounts = [const { None }; MAX_LISTED_PROFILES];
+    }
+    fn accounts_unread(&mut self) {
+        self.accounts = [const { None }; MAX_LISTED_PROFILES];
+        self.listing = Listing::Unread;
+        if self.page == Page::Users {
+            self.notice.set(UI.accounts_unread);
+        }
+    }
+    /// Delivers the answer to `list_accounts`: every account, or `None` when
+    /// the list could not be read. Returns whether the shell changed; an answer
+    /// that nobody waits for is ignored.
+    pub fn accounts_reply(&mut self, list: Option<&[ListedAccount<'_>]>) -> bool {
+        let Listing::Reading { first_use, .. } = self.listing else {
+            return false;
+        };
+        let Some(list) = list else {
+            self.accounts_unread();
+            return true;
+        };
+        self.listing = Listing::Read;
+        if self.page == Page::Users && self.notice.as_str() == UI.checking {
+            self.notice.clear();
+        }
+        for account in list {
+            if let Some(policy) = account.retry {
+                let _ = self.flow.remember_retry(account.id, policy);
+            }
+        }
+        self.accounts = core::array::from_fn(|i| list.get(i).map(|a| Profile::new(a.id, a.name)));
+        if self.page == Page::Users && list.is_empty() {
+            if !self.enrolment.available() {
+                self.notice.set(UI.setup_unavailable);
+            } else if first_use {
+                self.open(Page::Welcome);
+            }
+        }
+        true
     }
     pub(crate) fn entry_page(&self) -> bool {
         matches!(self.page, Page::Lock | Page::Users | Page::Auth)
@@ -2258,7 +2370,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Unlocking | Page::Welcome => 320,
             Page::ProfileName => 352,
             Page::Language | Page::Storage => 384,
-            Page::Password | Page::RecoveryCopy => 408,
+            Page::Password | Page::RecoveryCopy => 360,
             Page::RecoveryKey => 360,
             Page::Summary => 416,
             Page::Session => 400,
@@ -2329,7 +2441,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         width: u32,
         height: u32,
         scale: u32,
-    ) -> [Option<Control>; settings::MAX_CONTROLS] {
+    ) -> [Option<Control<'_>>; settings::MAX_CONTROLS] {
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
             return self
@@ -2374,24 +2486,37 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 });
             }
             Page::Users => {
-                add(0, 112, UI.guest_entry, Icon::User, 2);
-                if self.accounts.is_empty() {
-                    // Kept at index 1: the native session route (K) reaches the
-                    // unavailable personal sign-in with Tab, Enter.
-                    add(1, 168, UI.no_linked_user, Icon::User, 3);
-                    add(2, 224, UI.new_profile, Icon::Add, 15);
+                let mut first = 0;
+                match self.listing {
+                    Listing::Fixed => {
+                        add(0, 112, UI.guest_entry, Icon::User, 2);
+                        first = 1;
+                        if self.profiles().next().is_none() {
+                            // Kept at index 1: the native session route (K) reaches the
+                            // unavailable personal sign-in with Tab, Enter.
+                            add(1, 168, UI.no_linked_user, Icon::User, 3);
+                            add(2, 224, UI.new_profile, Icon::Add, 15);
+                        }
+                    }
+                    Listing::Unread => add(0, 112, UI.read_again, Icon::Refresh, 35),
+                    Listing::Read
+                        if self.profiles().next().is_none() && self.enrolment.available() =>
+                    {
+                        add(0, 112, UI.new_profile, Icon::Add, 15);
+                    }
+                    _ => {}
                 }
-                for (i, profile) in self.accounts.iter().take(MAX_LISTED_PROFILES).enumerate() {
+                for (i, profile) in self.profiles().enumerate() {
                     add(
-                        1 + i,
-                        168 + 56 * i as i32,
-                        profile.name,
+                        first + i,
+                        112 + 56 * (first + i) as i32,
+                        profile.name.as_str(),
                         Icon::User,
                         30 + i as u8,
                     );
                 }
                 add(
-                    self.user_rows() + 1,
+                    self.user_rows(),
                     self.users_back_y(),
                     UI.back_to_lock,
                     Icon::ChevronLeft,
@@ -2461,7 +2586,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(1, 168, UI.confirm_password, Icon::Key, 26);
                 add(2, 224, UI.setup_next, Icon::ChevronRight, 16);
                 add(3, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(4, 336, UI.editor_cancel, Icon::Close, 18);
+                add(4, 280, UI.editor_cancel, Icon::Close, 18);
+                halve(&mut out, 3, scale);
             }
             Page::Summary => {
                 add(0, 232, UI.create_profile, Icon::Check, 19);
@@ -2475,7 +2601,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::RecoveryCopy => {
                 add(GROUPS, 224, UI.setup_next, Icon::ChevronRight, 16);
                 add(GROUPS + 1, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(GROUPS + 2, 336, UI.editor_cancel, Icon::Close, 18);
+                add(GROUPS + 2, 280, UI.editor_cancel, Icon::Close, 18);
+                halve(&mut out, GROUPS + 1, scale);
                 let step = (p.width - 48 * scale) / 4;
                 for (at, label) in GROUP_LABELS.into_iter().enumerate() {
                     out[at] = Some(Control {
@@ -2610,7 +2737,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// page of an ended sign-in has its own, and the board lies over this row.
     /// They stand above the row of the Orbit: a press meant for its power button,
     /// at the moment that the screen locks, must not stop the computer.
-    fn power_controls(&self, width: u32, height: u32, scale: u32) -> [Option<Control>; 2] {
+    fn power_controls(&self, width: u32, height: u32, scale: u32) -> [Option<Control<'static>>; 2] {
         if !self.entry_page() || self.ended() || self.keyboard.is_some() {
             return [None; 2];
         }
@@ -2788,14 +2915,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.upper = false;
                 self.focus = 0;
             }
+            35 => self.read_accounts(false),
             30..=32 => {
-                let profile = self.accounts.get(usize::from(action - 30)).copied();
-                if let Some(profile) = profile {
-                    if self
-                        .flow
-                        .select_account(Account::LocalUser(profile.id))
-                        .is_ok()
-                    {
+                let id = self.accounts[usize::from(action - 30)]
+                    .as_ref()
+                    .map(|p| p.id);
+                if let Some(id) = id {
+                    if self.flow.select_account(Account::LocalUser(id)).is_ok() {
                         self.open(Page::Auth);
                     }
                 }
@@ -3123,10 +3249,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .controls(width, height, scale)
                 .into_iter()
                 .flatten()
-                .nth(self.focus);
+                .nth(self.focus)
+                .map(|c| c.action);
             // Enter in a text field: search launches its first result, the
             // password submits and onboarding fields go to the next step.
-            let action = control.and_then(|c| match c.action {
+            let action = control.and_then(|action| match action {
                 14 => self.results()[0].map(|(_, _, action)| action),
                 64 => {
                     let action = self
@@ -4145,7 +4272,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         p: Rect,
         scale: u32,
         pal: Palette,
-        controls: [Option<Control>; settings::MAX_CONTROLS],
+        controls: [Option<Control<'_>>; settings::MAX_CONTROLS],
     ) {
         let s = scale as i32;
         let x = p.x + 12 * s;
@@ -4275,7 +4402,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn draw_power(
         &self,
         c: &mut Canvas<'_>,
-        control: Control,
+        control: Control<'_>,
         focused: bool,
         scale: u32,
         pal: Palette,
@@ -4722,6 +4849,7 @@ mod orbitaal_contrast {
 mod profile_input_tests {
     use super::*;
     use crate::session::{BrokerTicket, RetryPolicy, AUTH_TIMEOUT_MS};
+    use std::{string::String, vec::Vec};
     use ui_core::KeyboardModifiers;
 
     #[derive(Default)]
@@ -4736,9 +4864,14 @@ mod profile_input_tests {
         waits: bool,
         activations: usize,
         locks: usize,
+        /// What asking for the accounts returns; `None` for no list.
+        list: Option<Result<(), AuthFailure>>,
     }
 
     impl AuthBroker for PendingBroker {
+        fn list_accounts(&mut self) -> Result<(), AuthFailure> {
+            self.list.unwrap_or(Err(AuthFailure::Unavailable))
+        }
         fn method_available(&self, _: AccountId, method: AuthMethod) -> bool {
             method == AuthMethod::Password
         }
@@ -5428,12 +5561,13 @@ mod profile_input_tests {
                 // A new display is held; init may never open the session.
                 scene.shell.hold();
                 scene.shell.open(page);
-                let controls = scene.shell.controls(w, h, s);
+                let controls: Vec<_> = (scene.shell.controls(w, h, s).iter().flatten())
+                    .map(|c| (c.action, c.bounds))
+                    .collect();
                 let at = |action| {
-                    (controls.iter().flatten())
-                        .find(|c| c.action == action)
+                    (controls.iter().find(|c| c.0 == action))
                         .unwrap_or_else(|| panic!("{page:?} {form} lacks {action}"))
-                        .bounds
+                        .1
                 };
                 let area = power_area(w, h, s);
                 let warning = Font::new(Size::Small, Weight::Regular, s == 2);
@@ -5441,10 +5575,7 @@ mod profile_input_tests {
                     let b = at(action);
                     assert!(b.x - 5 * s as i32 >= area.x && b.y - 5 * s as i32 >= area.y);
                     assert!(b.x as u32 > 52 * s + warning.measure(UI.guest_warning));
-                    assert!(controls
-                        .iter()
-                        .flatten()
-                        .all(|c| c.action == action || !c.bounds.intersects(b)));
+                    assert!(controls.iter().all(|c| c.0 == action || !c.1.intersects(b)));
                     let hit = (b.x as u32 + 5, b.y as u32 + 5);
                     scene.shell.mouse(hit, true, true, w, h, s);
                     let effect = scene.shell.mouse(hit, false, false, w, h, s);
@@ -5746,7 +5877,8 @@ mod profile_input_tests {
             let mut shell = entry();
             let open = shell.controls(w, h, s)[4].unwrap();
             assert_eq!(open.label, UI.on_screen_keyboard);
-            press(&mut shell, open.bounds, size);
+            let open = open.bounds;
+            press(&mut shell, open, size);
             // Letters, a capital that ends Shift, a digit and signs.
             for key in [Key::Text('a'), Key::Shift, Key::Text('B'), Key::Text('c')] {
                 press_key(&mut shell, key, size);
@@ -6262,7 +6394,165 @@ mod profile_input_tests {
         }
     }
 
-    use std::{string::String, vec::Vec};
+    fn listed(id: u64, name: &str) -> ListedAccount<'_> {
+        ListedAccount {
+            id: AccountId::new(id).unwrap(),
+            name,
+            retry: None,
+        }
+    }
+    fn list_shell() -> FirstUse {
+        let broker = PendingBroker {
+            list: Some(Ok(())),
+            ..PendingBroker::default()
+        };
+        let mut shell = Shell::with_services(false, broker, Enrolment::default(), &[]);
+        shell.lock();
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.page(), Page::Users);
+        shell
+    }
+    fn rows(shell: &FirstUse) -> Vec<(u8, String)> {
+        let controls = shell.controls(1280, 720, 1);
+        (controls.iter().flatten())
+            .filter(|c| !matches!(c.action, 12 | 13))
+            .map(|c| (c.action, c.label.into()))
+            .collect()
+    }
+
+    #[test]
+    fn the_service_names_the_accounts_and_first_use_follows_only_none() {
+        let back = (4, String::from(UI.back_to_lock));
+        // While the list is read, nobody is offered; no guest either.
+        let mut shell = list_shell();
+        assert_eq!(rows(&shell), [back.clone()]);
+        assert_eq!(shell.notice(), UI.checking);
+        let paused = ListedAccount {
+            retry: Some(RetryPolicy::new(60_000)),
+            ..listed(9, "Anna")
+        };
+        assert!(shell.accounts_reply(Some(&[paused, listed(4, "Bo")])));
+        assert_eq!(
+            rows(&shell),
+            [(30, "Anna".into()), (31, "Bo".into()), back.clone()]
+        );
+        assert!(shell.notice().is_empty());
+        // A second answer belongs to no question.
+        assert!(!shell.accounts_reply(Some(&[])));
+        // The wait of the service shows without an attempt here.
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!((shell.page(), shell.heading()), (Page::Auth, "Anna"));
+        assert!(shell.flow.retry_policy().is_some());
+
+        let mut shell = list_shell();
+        assert!(shell.accounts_reply(Some(&[])));
+        assert_eq!(shell.page(), Page::Welcome);
+        // Who leaves first use can come back, and is not led there again.
+        type_first_use(&mut shell, PhysicalKey::Escape);
+        assert!(shell.accounts_reply(Some(&[])));
+        assert_eq!(shell.page(), Page::Users);
+        assert_eq!(rows(&shell), [(15, UI.new_profile.into()), back.clone()]);
+
+        // Not read is not none: no first use, a new attempt and no guest.
+        for silent in [false, true] {
+            let mut shell = list_shell();
+            assert!(if silent {
+                shell.advance_time(LIST_MS)
+            } else {
+                shell.accounts_reply(None)
+            });
+            assert_eq!(rows(&shell), [(35, UI.read_again.into()), back.clone()]);
+            assert_eq!(shell.notice(), UI.accounts_unread);
+            assert!(!shell.accounts_reply(Some(&[])));
+            type_first_use(&mut shell, PhysicalKey::Enter);
+            assert_eq!(shell.notice(), UI.checking);
+            assert!(shell.accounts_reply(Some(&[listed(9, "Anna")])));
+            assert_eq!(rows(&shell)[0], (30, "Anna".into()));
+        }
+        // A service that cannot even take the question.
+        let mut shell = list_shell();
+        shell.broker.list = Some(Err(AuthFailure::ServiceFailure));
+        shell.open(Page::Users);
+        assert_eq!(rows(&shell)[0].0, 35);
+    }
+
+    #[test]
+    fn the_recovery_pages_are_whole_and_readable_at_every_size() {
+        use crate::settings::Theme;
+        use nieuw_os_graphics::probe;
+        use std::vec;
+        let backing = vec![0; crate::scene::MAX_PIXELS];
+        for (w, h, scale) in [
+            (800, 500, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1600, 1000, 2),
+            (1920, 1080, 2),
+        ] {
+            let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+            for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
+                scene.shell.settings.set_theme(theme);
+                scene.shell.setup_preview = true;
+                for page in [Page::Password, Page::RecoveryKey, Page::RecoveryCopy] {
+                    scene.shell.recovery = Recovery::Shown;
+                    scene.shell.recovery_key.set(TEST_KEY);
+                    scene.shell.open(page);
+                    if page == Page::RecoveryCopy {
+                        for group in &mut scene.shell.recovery_copy {
+                            group.set("WWWW");
+                        }
+                        scene.shell.wrong_group(7);
+                    }
+                    assert_eq!(scene.shell.page(), page);
+                    let mut frame = vec![0; (w * h) as usize];
+                    let texts = probe::record(|| {
+                        let all = Rect::new(0, 0, w, h);
+                        scene.render(all, &mut frame, &backing).unwrap();
+                    });
+                    for text in texts {
+                        assert!(
+                            text.lost == 0 && text.contrast >= 450,
+                            "{page:?} {w}x{h}@{scale} {theme:?}: {:?}",
+                            text.text
+                        );
+                    }
+                    let panel = scene.shell.panel(w, h, scale);
+                    let notice = scene.shell.notice_bounds(panel, scale);
+                    for c in scene.shell.controls(w, h, scale).iter().flatten() {
+                        assert!(
+                            !c.bounds.intersects(notice) && c.bounds.y < notice.y,
+                            "{page:?} {w}x{h}@{scale}: {}",
+                            c.label
+                        );
+                    }
+                    if let Ok(folder) = std::env::var("RECOVERY_IMAGES") {
+                        let mut out = std::format!("P6 {w} {h} 255\n").into_bytes();
+                        out.extend(frame.iter().flat_map(|p| p.to_be_bytes()[1..].to_vec()));
+                        let name = std::format!("{folder}/{page:?}-{w}-{scale}-{theme:?}.ppm");
+                        std::fs::write(name, out).unwrap();
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_first_use_reads_the_list_again_and_keeps_the_reason() {
+        let mut shell = list_shell();
+        shell.accounts_reply(Some(&[]));
+        shell.recovery = Recovery::Making;
+        shell.open(Page::RecoveryKey);
+        assert!(shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Rejected)));
+        assert_eq!(
+            (shell.page(), shell.notice()),
+            (Page::Users, UI.setup_failed)
+        );
+        // The service made the account after all, but its answer was lost.
+        assert!(shell.accounts_reply(Some(&[listed(9, "Anna")])));
+        assert_eq!(rows(&shell)[0], (30, "Anna".into()));
+        assert_eq!(shell.notice(), UI.setup_failed);
+    }
+
     /// Keeps what the screen sent, as the service would.
     #[derive(Default)]
     struct Enrolment {

@@ -1788,6 +1788,16 @@
    "source": "44d35d08",
    "status": "machine-translated"
   },
+  "accounts_unread": {
+   "text": "De accounts op deze computer konden niet worden gelezen.",
+   "source": "4a81a40e",
+   "status": "machine-translated"
+  },
+  "read_again": {
+   "text": "Opnieuw lezen",
+   "source": "d8cb92fa",
+   "status": "machine-translated"
+  },
   "setup_next": {
    "text": "Volgende",
    "source": "1ff57a29",
