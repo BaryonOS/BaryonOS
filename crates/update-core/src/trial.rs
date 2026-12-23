@@ -363,7 +363,7 @@ impl AnchorRead {
 /// One persistent write, in plan order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Write {
-    /// `SetVariable(NieuwOsMinVersion)` (heal or F1); never lower.
+    /// `SetVariable(BaryonOsMinVersion)` (heal or F1); never lower.
     UefiFloor(u64),
     /// F2.
     Floor(FloorRecord),
