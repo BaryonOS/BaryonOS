@@ -109,6 +109,8 @@ enum Lose {
     Nothing,
     CommitRequest,
     CommitReply,
+    /// Nothing is lost: the service refuses the start of a save.
+    Refuse(Status),
 }
 
 struct Host {
@@ -174,6 +176,12 @@ impl Host {
         let commit = wire::header(&body).operation == wire::COMMIT;
         self.sent.push(wire::header(&body).operation);
         if commit && self.lose == Lose::CommitRequest {
+            return;
+        }
+        if let (Lose::Refuse(status), wire::BEGIN) = (self.lose, wire::header(&body).operation) {
+            let reply = wire::error_reply(&wire::header(&body), EPOCH, status, 0);
+            self.replies
+                .push_back(upload::wrap(reply, upload::token(&body)));
             return;
         }
         let app = Binding::Object(APP);
@@ -1034,4 +1042,51 @@ fn a_lack_of_memory_is_said_and_keeps_the_text() {
     }
     println!("refused: {refused:?}");
     assert!(refused.iter().all(|refused| *refused > 0));
+}
+
+#[test]
+fn a_refused_save_keeps_the_cells_and_the_old_file_and_closing_asks_again() {
+    for status in [Status::Quota, Status::Full] {
+        for from_question in [false, true] {
+            let (host, mut sheets) = opened(TABLE);
+            edit(&mut sheets);
+            let clean = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+            host.borrow_mut().lose = Lose::Refuse(status);
+            if from_question {
+                sheets.request_close();
+                keys(&mut sheets, &[PhysicalKey::Up, PhysicalKey::Enter]);
+            } else {
+                start_save(&mut sheets);
+            }
+            finish_save(&mut sheets);
+            assert_eq!(host.borrow().sent(wire::BEGIN), 1);
+            let notice = Notice::Failed(Error::Service(status));
+            assert_eq!(sheets.notice(), Some(notice));
+            for (labels, words_for_it) in [(&ENGLISH, "not saved"), (&DUTCH, "niet bewaard")] {
+                let text = words(notice, labels);
+                assert!(text.contains(words_for_it), "{text}");
+            }
+            // Only the title changed on the screen.
+            let refused = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+            let bar = (52 * SIZE.0) as usize;
+            assert!(refused[..bar] != clean[..bar] && refused[bar..] == clean[bar..]);
+            assert!(sheets.is_open() && sheets.is_unsaved() && sheets.ask().is_none());
+            assert_eq!(sheets.cells().table().export_kept().unwrap(), EDITED);
+            assert_eq!(host.borrow_mut().stored(), TABLE);
+            sheets.request_close();
+            assert_eq!(sheets.ask(), Some(Ask::Close));
+            assert_eq!(
+                sheets.actions(),
+                [Action::Save, Action::Keep, Action::Discard]
+            );
+            sheets.choose(Action::Keep);
+            // With room again the save works, and the earlier close is forgotten.
+            host.borrow_mut().lose = Lose::Nothing;
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+            assert_eq!(sheets.notice(), Some(Notice::Saved));
+            assert!(sheets.is_open());
+            assert_eq!(host.borrow_mut().stored(), EDITED);
+        }
+    }
 }
