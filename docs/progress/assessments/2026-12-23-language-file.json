@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "e8aff707b0549974bf489baf248ccd581fce8fd3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/language-file",
+  "task": "Offer every language of the language file in the desktop and its apps",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The build packs the words of all languages and the letter sets into one file of 1.6 MB inside the kernel image. The kernel maps it read-only and not executable into the compositor, Files, Calculator, Photos and Diagnostics, through one shared page table. Settings now steps through all 24 official languages of the European Union, and the desktop, Files and Calculator follow. In a virtual machine Bulgarian and Greek were chosen and looked at; the other languages were not looked at on screen. Texts that are not in the language files yet stay English, and Sheets has only English texts. No criterion or acceptance requirement changes."
+}

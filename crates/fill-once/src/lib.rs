@@ -3,10 +3,10 @@
 //! A place in static memory that is filled at most once and then only read.
 //!
 //! `core` has no such type. It holds what a program finds when it starts, such as the
-//! letters of a language, for code that forbids `unsafe`.
+//! letters of a language, for code that forbids `unsafe`. `from_array` helps to fill it.
 use core::{
     cell::UnsafeCell,
-    mem::MaybeUninit,
+    mem::{align_of, size_of, MaybeUninit},
     sync::atomic::{AtomicU8, Ordering},
 };
 
@@ -65,9 +65,59 @@ impl<T: Copy> Default for FillOnce<T> {
     }
 }
 
+/// A type of `N` fields of type `T` and nothing else, so that `from_array` can fill it with
+/// one copy in place of one per field. `from_array` does not build when this is not so.
+pub trait Fields<T: Copy + 'static, const N: usize>: Copy + 'static {
+    const EXAMPLE: &'static Self;
+    /// References to all fields of `EXAMPLE`, in their order in memory.
+    const FIELDS: [&'static T; N];
+}
+
+/// Runs only while building: `from_array` calls it in a `const` block.
+const fn check<S: Fields<T, N>, T: Copy + 'static, const N: usize>() {
+    assert!(size_of::<T>() != 0 && size_of::<S>() == N * size_of::<T>());
+    assert!(align_of::<S>() == align_of::<T>());
+    let start: *const S = S::EXAMPLE;
+    let mut index = 0;
+    while index < N {
+        let field: *const T = S::FIELDS[index];
+        // SAFETY: this must point into one object and a whole number of `T` apart. The
+        // compiler checks both, because this runs only while building.
+        assert!(unsafe { field.offset_from(start.cast::<T>()) } == index as isize);
+        index += 1;
+    }
+}
+
+pub fn from_array<S: Fields<T, N>, T: Copy + 'static, const N: usize>(values: [T; N]) -> S {
+    const { check::<S, T, N>() };
+    // SAFETY: `check` found a `T` at every multiple of its size that fits in `S`, so all
+    // bytes of `S` belong to one, and every array is a valid `S`. Size and alignment are
+    // equal, and both types are `Copy`.
+    unsafe { core::ptr::from_ref(&values).cast::<S>().read() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_array_fills_the_fields_in_order() {
+        #[derive(Clone, Copy)]
+        #[repr(C)]
+        struct Texts {
+            first: &'static str,
+            last: &'static str,
+        }
+        impl Fields<&'static str, 2> for Texts {
+            const EXAMPLE: &'static Self = &Texts {
+                first: "",
+                last: "",
+            };
+            const FIELDS: [&'static &'static str; 2] = [&Self::EXAMPLE.first, &Self::EXAMPLE.last];
+        }
+        let texts: Texts = from_array(["one", "two"]);
+        assert_eq!((texts.first, texts.last), ("one", "two"));
+    }
 
     #[test]
     fn the_first_value_stays() {
