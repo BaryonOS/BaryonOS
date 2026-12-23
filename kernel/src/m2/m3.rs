@@ -3217,7 +3217,7 @@ fn event(source: *const u64) -> *const u64 {
                 // rotation it would have a fifteenth of their turns. Now and then it has its
                 // turn among them, and after that the limit counts again.
                 let computing = state.selections - poller.selected;
-                let limit = 2 * (u64::from(kernel_core::turns::FRONT) + 1);
+                let limit = 2 * (kernel_core::turns::FRONT + 1);
                 assert!(poller.selected > computing / 4);
                 assert!(poller.selected <= (computing + 1) * limit);
                 // Slot 0's ordinary syscalls must continue it inside its quantum.

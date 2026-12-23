@@ -4,10 +4,8 @@
 
 /// Slots that one `Turns` can hold.
 pub const MAX_SLOTS: usize = 32;
-/// Most turns in a row that go before a ready process that counts as computing. More than
-/// the slots, so that a process that only just stopped counting as one still has its turn.
-pub const FRONT: u8 = 64;
-const _: () = assert!(MAX_SLOTS < FRONT as usize);
+/// Turns between two ticks after which the processes that compute go first.
+pub const FRONT: u64 = 64;
 
 /// Times are values of one counter that runs at a steady speed.
 #[derive(Clone, Copy, Debug)]
@@ -18,14 +16,16 @@ pub struct Turns {
     used: [i64; MAX_SLOTS],
     /// One bit for each process that counts as computing, until its next turn.
     computing: u32,
-    /// Turns in a row that went before a ready process that counts as computing.
-    front: u8,
     turns: u64,
+    /// The number of the last turn before the last tick.
+    ticked: u64,
     running: Option<usize>,
     /// When the running process was last charged for its time.
     charged: u64,
     /// When the first process ran since the last tick, or later after idle time.
     start: u64,
+    /// The time between that moment and the tick, the last time.
+    whole: u64,
 }
 
 impl Turns {
@@ -34,11 +34,12 @@ impl Turns {
         last: [0; MAX_SLOTS],
         used: [0; MAX_SLOTS],
         computing: u32::MAX,
-        front: 0,
         turns: 0,
+        ticked: 0,
         running: None,
         charged: 0,
         start: 0,
+        whole: 0,
     };
 
     fn charge(&mut self, now: u64) {
@@ -53,11 +54,11 @@ impl Turns {
     /// not before its next turn, so that it waits once for each tick that leaves its sum.
     pub fn tick(&mut self, now: u64) {
         self.charge(now);
-        // Turns that a group saves up would otherwise put one that had its share in front.
-        self.front = 0;
+        self.ticked = self.turns;
         // No process pays for the time until the next one runs.
         self.running = None;
-        let whole = now.saturating_sub(self.start) as i64;
+        self.whole = now.saturating_sub(self.start);
+        let whole = self.whole as i64;
         for (slot, used) in self.used.iter_mut().enumerate() {
             if self.computing >> slot & 1 == 0 && *used * 2 > whole {
                 *used -= whole;
@@ -67,7 +68,9 @@ impl Turns {
     }
 
     /// The process that runs next, or none when no process is ready. Within each group the
-    /// process whose last turn is the longest ago goes first.
+    /// process whose last turn is the longest ago goes first. After `FRONT` turns or half of
+    /// the time between two ticks, one that computes goes before one that had a turn since
+    /// the last tick.
     pub fn next(&mut self, now: u64, slots: usize, ready: impl Fn(usize) -> bool) -> Option<usize> {
         if self.running.is_none() {
             self.start = now;
@@ -78,15 +81,11 @@ impl Turns {
                 .filter(|&slot| ready(slot) && self.computing >> slot & 1 == group)
                 .min_by_key(|&slot| self.last[slot])
         };
+        let early =
+            self.turns - self.ticked < FRONT && now.saturating_sub(self.start) * 2 < self.whole;
         self.running = match (oldest(0), oldest(1)) {
-            (Some(slot), Some(_)) if self.front < FRONT => {
-                self.front += 1;
-                Some(slot)
-            }
-            (first, computing) => {
-                self.front = 0;
-                computing.or(first)
-            }
+            (Some(slot), Some(_)) if early || self.last[slot] <= self.ticked => Some(slot),
+            (first, computing) => computing.or(first),
         };
         if let Some(slot) = self.running {
             self.turns += 1;
@@ -207,22 +206,21 @@ mod tests {
         }
     }
 
+    /// Slot 0 computes. The others ask for something, get no answer and ask again.
     #[test]
-    fn a_process_that_waits_for_others_goes_first_and_no_more_than_the_limit() {
-        let mut turns = Turns::NEW;
-        let mut row = 0;
-        // Slot 0 computes. Slots 1 and 2 ask for something and get no answer yet.
-        for turn in 0..10_000 {
-            match turns.next(turn, 3, |_| true).unwrap() {
+    fn those_that_wait_for_others_go_first_for_half_of_the_time() {
+        for (others, step) in [(1, 3), (6, 60), (6, 150), (6, 375), (6, 800), (11, 375)] {
+            let mut first = 0;
+            let got = shares::<12>(1_000, |slot, left| match slot {
                 0 => {
-                    // At the start the other two count as computing for one turn.
-                    assert!(turn < 200 || row == FRONT);
-                    row = 0;
-                    // As after a tick that came in this turn.
-                    turns.computing |= 1;
+                    first += u64::from(left > TICK * 99 / 100);
+                    (left, End::Compute)
                 }
-                _ => row += 1,
-            }
+                s if s <= others => (step, End::GiveUp),
+                _ => (1, End::Wait),
+            });
+            assert!(got[0] > 1_000 * TICK * 45 / 100, "{others} {step} {got:?}");
+            assert!(first < 100, "{others} {step} {first}");
         }
     }
 
