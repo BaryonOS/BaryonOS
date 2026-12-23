@@ -55,9 +55,11 @@ and cold-verifies the previous backup without access to the source volume.
 Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from common import BUILD, ROOT, save_json, source_hash
@@ -128,6 +130,7 @@ def main() -> int:
     tests = test_inputs()
     # Bind the content hash to a git commit (CI: the checked-out PR or queue SHA).
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    shutil.rmtree(BUILD / "volume-images", ignore_errors=True)
     summary = {"schema_version": 1, "source_fingerprint_version": 3, "source_sha256": frozen,
                "source_commit": commit or None, "test_inputs": tests, "status": "running", "passed": False, "host": [], "stages": []}
     path = BUILD / "volume-gate.json"
@@ -141,33 +144,52 @@ def main() -> int:
             save_json(path, summary)
             print(f"host check failed: {' '.join(command)}")
             return 1
-    volumes = {}
-    built = None
-    for case, parent in PLAN:
-        if built != FEATURE[case]:
-            build(None, FEATURE[case], FEATURE[case])
-            built = FEATURE[case]
-        report, _ = run_volume(case, volumes.get(parent))
-        volumes[case] = Path(report["volume_directory"])
-        summary["stages"].append({"case": case, "parent": parent, "passed": report["passed"],
-                                  "kernel_feature": report["kernel_feature"],
-                                  "red_control": report.get("red_control", False),
-                                  "kernel_sha256": report["kernel_sha256"],
-                                  "loader_sha256": report["loader_sha256"],
-                                  "ring3_sha256": report["ring3_sha256"],
-                                  "run_directory": report["run_directory"],
-                                  "volume_identity": report["volume_identity"],
-                                  "before_sha256": report["before_sha256"],
-                                  "after_sha256": report["after_sha256"],
-                                  "archive_after_sha256": report.get("archive_after_sha256"),
-                                  "raw_qemu_exit": report["raw_qemu_exit"],
-                                  "duration_s": report["duration_s"],
-                                  "error": report.get("error")})
-        save_json(path, summary)
-        if not report["passed"]:
-            summary["status"] = "failed"
+    # Builds share one output directory, so they stay in order here; every stage runs from its own copy of the image.
+    # A stage waits for its parent, and one that changes its parent's directory in place is that parent's only child
+    # (tests/test_volume_l2_native.py). Three single-threaded machines leave a hosted runner one CPU for the builds.
+    def stage(case, image, parent):
+        return run_volume(case, parent and Path(parent.result()["volume_directory"]), built=image)[0]
+
+    def failed(future):
+        return future.done() and (future.exception() is not None or not future.result()["passed"])
+
+    futures, latest, images = [], {}, {}
+    pool = ThreadPoolExecutor(3)
+    try:
+        for case, parent in PLAN:
+            feature = FEATURE[case]
+            if feature not in images:
+                build(None, feature, feature)
+                images[feature] = BUILD / "volume-images" / feature
+                shutil.copytree(BUILD / "esp", images[feature] / "esp")
+                shutil.copy2(BUILD / "manifest.json", images[feature])
+            latest[case] = pool.submit(stage, case, images[feature], latest[parent] if parent else None)
+            futures.append(latest[case])
+            if any(map(failed, futures)):
+                break
+        for (case, parent), future in zip(PLAN, futures):
+            report = future.result()
+            summary["stages"].append({"case": case, "parent": parent, "passed": report["passed"],
+                                      "kernel_feature": report["kernel_feature"],
+                                      "red_control": report.get("red_control", False),
+                                      "kernel_sha256": report["kernel_sha256"],
+                                      "loader_sha256": report["loader_sha256"],
+                                      "ring3_sha256": report["ring3_sha256"],
+                                      "run_directory": report["run_directory"],
+                                      "volume_identity": report["volume_identity"],
+                                      "before_sha256": report["before_sha256"],
+                                      "after_sha256": report["after_sha256"],
+                                      "archive_after_sha256": report.get("archive_after_sha256"),
+                                      "raw_qemu_exit": report["raw_qemu_exit"],
+                                      "duration_s": report["duration_s"],
+                                      "error": report.get("error")})
             save_json(path, summary)
-            return 1
+            if not report["passed"]:
+                summary["status"] = "failed"
+                save_json(path, summary)
+                return 1
+    finally:
+        pool.shutdown(cancel_futures=True)
     # Leave the ordinary M1 image in place like the other gates. The verdict
     # is written only after that build, so a failing build never leaves a
     # passing summary behind.
