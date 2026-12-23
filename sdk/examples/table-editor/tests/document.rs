@@ -1824,6 +1824,16 @@ fn a_click_beside_an_open_menu_selects_nothing() {
 }
 
 #[test]
+fn a_menu_does_not_stay_open_over_the_next_file() {
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    click(&mut sheets, cell(1, 0), true);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.ask(), None);
+}
+
+#[test]
 fn a_click_at_the_edge_of_a_cell_is_in_that_cell_at_both_scales() {
     let (_host, sheets) = opened(b"a,b\nc,d\n");
     for scale in [1, 2] {

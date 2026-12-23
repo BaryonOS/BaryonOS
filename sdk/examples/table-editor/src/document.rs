@@ -595,6 +595,8 @@ impl<'a, T: Transport> Document<'a, T> {
                 self.replace(cells);
                 self.phase = Phase::Open;
                 self.notice = None;
+                // A question belongs to the file that was open.
+                self.ask = None;
             }
             // Nothing stays loaded, so nothing can be saved over this file.
             Err(notice) => self.empty(Some(notice)),

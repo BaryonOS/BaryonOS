@@ -215,7 +215,8 @@ impl Shift {
 }
 
 /// Writes `formula` to `out` with its references moved along with `shift`, and
-/// says whether that changed anything. All other bytes stay as typed. This goes by
+/// says whether that changed anything; if not, `out` is empty and `formula` still
+/// holds. All other bytes stay as typed. This goes by
 /// the words of a formula, so it also works in one with a spelling mistake.
 /// `out` allocates nothing if it held the result for this formula before.
 pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<bool, Error> {

@@ -211,7 +211,7 @@ impl<'a> View<'a> {
             return self.physical(
                 x + tokens::SPACE_2 + index % 2 * (half + tokens::SPACE_3),
                 y + tokens::SPACE_2 + index / 2 * (button::HEIGHT + tokens::SPACE_3),
-                if last { inner } else { half },
+                if last && index % 2 == 0 { inner } else { half },
                 button::HEIGHT,
             );
         }

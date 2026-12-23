@@ -32,7 +32,8 @@ def main() -> int:
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2"]
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
-    environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-table-editor"))
+    environment.setdefault("CARGO_TARGET_DIR", str(
+        ROOT / ("build/sdk-table-editor-sample" if arguments.sample else "build/sdk-table-editor")))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features",
                "native,sample" if arguments.sample else "native",
