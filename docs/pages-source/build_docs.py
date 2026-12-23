@@ -171,7 +171,7 @@ def language_chooser(current, route, languages):
     links, options = [], []
     for language in languages:
         href = language.url(route if route in language.routes else "/")
-        state, mark = (' aria-current="true"', "✓ ") if language is current else ("", "")
+        state, mark = (' aria-current="true"', '<span aria-hidden="true">✓\u00a0</span>') if language is current else ("", "")
         links.append(f'        <a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}>{mark}{language.name}</a>')
         # language.js suggests a language only for a page that exists in it, in words of that language.
         offer = ""

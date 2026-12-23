@@ -16,9 +16,9 @@ def main() -> int:
     environment = toolchain_environment()
     # Archive and L2 change volume-app. R5 restricts the service ingress instead.
     portals = {"--archive-portal": "native,archive-portal", "--l2-portal": "native,l2-portal",
-               "--r5-portal": "native,r5-portal"}
+               "--r5-portal": "native,r5-portal", "--document-probe": "document-probe"}
     if sys.argv[1:] != [] and (len(sys.argv) != 2 or sys.argv[1] not in portals):
-        print("usage: build.py [--archive-portal | --l2-portal | --r5-portal]", file=sys.stderr)
+        print("usage: build.py [--archive-portal | --l2-portal | --r5-portal | --document-probe]", file=sys.stderr)
         return 2
     features = portals[sys.argv[1]] if sys.argv[1:] else "native"
     # Explicit target flags prevent inheriting the parent kernel linker script.
