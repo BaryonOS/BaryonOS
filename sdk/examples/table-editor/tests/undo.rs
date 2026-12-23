@@ -326,6 +326,25 @@ fn a_lack_of_memory_never_separates_the_table_from_its_history() {
         }
         assert!(refused > 0, "{action:?}");
     }
+    // A cell that was typed after a delete and undone has no room for its older text.
+    let long = format!("a\n1\n={}A100\n", "A100+".repeat(20));
+    for left in 0..40 {
+        let mut editor = document(&long);
+        let first = state(&editor);
+        select(&mut editor, (1, 0));
+        press(&mut editor, LESS_ROW);
+        editor.set(1, 0, "x").unwrap();
+        press(&mut editor, UNDO);
+        let before = state(&editor);
+        LEFT.set(Some(left));
+        press(&mut editor, UNDO);
+        LEFT.set(None);
+        if editor.refusal().is_some() {
+            assert_eq!(state(&editor), before);
+            press(&mut editor, UNDO);
+        }
+        assert_eq!(state(&editor).table, first.table);
+    }
     // No memory for the history itself: the same rule as a change that does not fit.
     let mut unrecorded = 0;
     for left in 0..12 {

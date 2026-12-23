@@ -661,6 +661,15 @@ fn undo_does_nothing_in_a_question_or_in_a_file_that_may_only_be_read() {
     undo_keys(&mut sheets, &[UNDO]);
     assert_eq!(sheets.cells().table().cell(1, 1), Some("2"));
 
+    // Files gives back only the right to read.
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().end();
+    host.borrow_mut().grant(FILE, 1, false);
+    sheets.open(FILE, 1, false);
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+
     let (_host, mut sheets) = granted(TABLE, false);
     sheets.open(FILE, 1, false);
     undo_keys(&mut sheets, &[UNDO, REDO[0], REDO[1]]);
