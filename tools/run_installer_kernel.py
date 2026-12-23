@@ -137,7 +137,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img",
-               "-device", f"virtio-blk-pci,drive=medium,addr={'0x8' if name == 'occupied' else '0x9'},serial={medium},"
+               "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={medium},"
                           "bootindex=0"]
     if identity is not None:
         command += ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", "-device",
