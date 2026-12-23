@@ -216,6 +216,11 @@ pub(super) fn plan(
 }
 pub(super) fn read_plan(plan: &CopyPlan) -> [u8; 320] {
     let mut bytes = [0; 320];
+    read_plan_into(plan, &mut bytes);
+    bytes
+}
+/// For secrets: returning them by value would leave copies on the stack.
+pub(super) fn read_plan_into(plan: &CopyPlan, bytes: &mut [u8]) {
     let mut at = 0;
     for chunk in &plan.chunks[..plan.count] {
         paging::physical_read(chunk.physical, |source| {
@@ -227,7 +232,6 @@ pub(super) fn read_plan(plan: &CopyPlan) -> [u8; 320] {
         });
         at += chunk.length;
     }
-    bytes
 }
 pub(super) fn write_plan(plan: &CopyPlan, bytes: &[u8; 320]) {
     let mut at = 0;
