@@ -345,6 +345,22 @@ fn a_number_that_is_too_wide_loses_decimals_but_no_digits() {
 }
 
 #[test]
+fn a_cell_with_only_signs_gives_the_reason() {
+    let said = ["NUMBER TOO WIDE FOR THE CELL", "GETAL TE BREED VOOR DE CEL"]
+        [usize::from(cfg!(feature = "locale-nl"))];
+    let mut editor = document("Head,Text\n\"=9999999999+0,9\",\"=\"\"##\"\"\"\n=1/3,x\n");
+    assert_eq!(cell(&editor, 1, 0), number("###########"));
+    select(&mut editor, 1, 0);
+    assert_eq!(line(&editor), format!("A2  {said}  =9999999999+0,9"));
+    // Signs that are the text itself, and a rounded number, need no reason.
+    keys(&mut editor, &[Right]);
+    assert_eq!(cell(&editor, 1, 1), typed("##"));
+    assert_eq!(line(&editor), "B2  =\"##\"");
+    select(&mut editor, 2, 0);
+    assert_eq!(line(&editor), "A3  =1/3");
+}
+
+#[test]
 fn a_text_result_is_drawn_as_text() {
     let editor = document(concat!(
         "Text,Result\n",

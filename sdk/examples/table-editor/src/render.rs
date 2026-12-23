@@ -63,15 +63,21 @@ struct Shown {
     at: (usize, usize),
     text: Line<FITS>,
     number: bool,
+    /// Not one digit is shown: the whole part of the number is too wide.
+    too_wide: bool,
     error: Option<CalculationError>,
 }
 
 impl Shown {
     fn new(at: (usize, usize), result: Result<Value<'_>, CalculationError>) -> Self {
         let mut text = Line::new();
+        let mut too_wide = false;
         // Writing to a line never fails.
         let _ = match result {
-            Ok(Value::Number(number)) => write_number(&mut text, number),
+            Ok(Value::Number(number)) => {
+                too_wide = !write_number(&mut text, number);
+                Ok(())
+            }
             Ok(Value::Text(result)) => text.write_str(result),
             Ok(Value::Empty) => Ok(()),
             Err(_) => text.write_str(UI.sheets_error()),
@@ -80,14 +86,16 @@ impl Shown {
             at,
             text,
             number: matches!(result, Ok(Value::Number(_))),
+            too_wide,
             error: result.err(),
         }
     }
 }
 
 /// A number that is too wide loses decimals, never digits before the comma, and
-/// gets the `~` that the calculator puts before a rounded number.
-fn write_number(line: &mut Line<FITS>, number: Evaluation) -> core::fmt::Result {
+/// gets the `~` that the calculator puts before a rounded number. False if even
+/// that does not fit: the cell is then full of `#`.
+fn write_number(line: &mut Line<FITS>, number: Evaluation) -> bool {
     let raw = number.value.raw();
     let mut unit = 1;
     while unit <= decimal::SCALE {
@@ -99,12 +107,13 @@ fn write_number(line: &mut Line<FITS>, number: Evaluation) -> core::fmt::Result 
         };
         if let Some(value) = decimal::Value::from_raw(nearest).map(decimal::Value::format) {
             if mark.len() + value.as_str().len() <= FITS {
-                return write!(line, "{mark}{}", value.as_str());
+                return write!(line, "{mark}{}", value.as_str()).is_ok();
             }
         }
         unit *= 10;
     }
-    line.write_str("################")
+    let _ = line.write_str("################");
+    false
 }
 
 /// The formula cells in view, kept between frames because one calculation can
@@ -343,7 +352,8 @@ impl<'a> Frame<'a> {
             (None, None) => {
                 let _ = write!(status, "{place}{}  ", row + 1);
                 // The reason comes first: the formula can be longer than the line.
-                let _ = match result(&results, (row, column)).and_then(|cell| cell.error) {
+                let cell = result(&results, (row, column));
+                let _ = match cell.and_then(|cell| cell.error) {
                     _ if results.is_none() => {
                         write!(status, "{}  ", UI.sheets_out_of_memory())
                     }
@@ -356,6 +366,9 @@ impl<'a> Frame<'a> {
                         write!(status, "{address}: {kind}  ")
                     }
                     Some(error) => write!(status, "{error}  "),
+                    None if cell.is_some_and(|cell| cell.too_wide) => {
+                        write!(status, "{}  ", UI.sheets_too_wide())
+                    }
                     None => Ok(()),
                 };
                 status.write_str(table.cell(row, column).unwrap_or(""))
