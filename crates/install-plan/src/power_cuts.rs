@@ -421,26 +421,59 @@ fn the_complete_reading_tells_its_progress_and_why_it_stopped() {
 
 #[test]
 fn a_stop_tells_what_is_on_the_disk() {
-    let mut whole = Disk::blank();
-    run(&mut whole, 1, &mut usb(), |_| ()).unwrap();
-    let last_step = whole.log.len() - 3;
-    for at in 0..=whole.log.len() {
-        let mut disk = Disk::blank();
-        let approved = approve(&mut disk, &mut usb());
-        // The last round has a disk that is another one from the start.
-        if at == whole.log.len() {
-            approved.target.name = b"other";
-        }
-        approved.target.fault = (at, Fault::Refuse);
-        let stopped = install(approved, &mut usb(), ids(1), |_| true).unwrap_err();
-        let left = match at {
-            _ if at == whole.log.len() => Left::Unchanged,
-            _ if at >= last_step => Left::Unclear,
-            _ => Left::Incomplete,
-        };
-        assert_eq!(stopped.left, left, "{at}");
-        if left == Left::Unchanged {
-            assert!(!disk.log.contains(&Request::Write));
+    // An empty disk, and one that already has its second table.
+    let mut second = installed(1);
+    second[SECTOR..2 * SECTOR].fill(0);
+    for start in [vec![0; second.len()], second] {
+        let used = start.iter().any(|byte| *byte != 0);
+        let mut whole = Disk::new(start.clone());
+        run(&mut whole, 2, &mut usb(), |_| ()).unwrap();
+        let requests = whole.log.len();
+        let cleared = whole.log.iter().position(|r| *r == Request::Flush).unwrap();
+        for at in 0..=2 * requests {
+            let mut disk = Disk::new(start.clone());
+            let approved = approve(&mut disk, &mut usb());
+            // Half of the rounds stop at a progress call, the others at a fault. One
+            // round has a disk that is another one from the start.
+            let mut calls = 0;
+            let mut stop_at = usize::MAX;
+            if at == requests {
+                approved.target.name = b"other";
+            } else if at < requests {
+                approved.target.fault = (at, Fault::Refuse);
+            } else {
+                stop_at = at - requests;
+            }
+            let go_on = |_| {
+                calls += 1;
+                calls < stop_at
+            };
+            let Err(stopped) = install(approved, &mut usb(), ids(2), go_on) else {
+                assert!(at > requests);
+                continue;
+            };
+            let wrote = disk.log.contains(&Request::Write);
+            assert_eq!(stopped.left == Left::Unchanged, at == requests);
+            assert!(wrote || at == 0 || at == requests);
+            // The writes that wait may still arrive, or not.
+            let mut later = disk.bytes.clone();
+            for (at, bytes) in &disk.pending {
+                later[*at..at + bytes.len()].copy_from_slice(bytes);
+            }
+            let has_table = |bytes: &[u8]| {
+                [1, CAPACITY as usize - 1].iter().any(|sector| {
+                    let header = &bytes[sector * SECTOR..][..SECTOR];
+                    header.starts_with(b"EFI PART")
+                })
+            };
+            if has_table(&disk.bytes) || has_table(&later) {
+                assert_ne!(stopped.left, Left::Incomplete, "{at}");
+            }
+            // The last two steps are eight requests.
+            if at < requests {
+                let unclear = at + 8 >= requests || used && at <= cleared;
+                assert_eq!(stopped.left == Left::Unclear, unclear, "{at}");
+            }
         }
     }
 }

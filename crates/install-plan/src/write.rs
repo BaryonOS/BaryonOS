@@ -6,7 +6,8 @@
 //! which makes the table valid, comes last.
 use crate::layout::{content, exactly, DATA_AT, FIRMWARE_AT, FRONT};
 use crate::{
-    Approved, DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, CHUNK, MIN_DATA_SECTORS, SECTOR,
+    Approved, Classification, DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, CHUNK,
+    MIN_DATA_SECTORS, SECTOR,
 };
 use core::{ops::Range, slice::from_ref};
 
@@ -44,9 +45,10 @@ pub enum Failure {
 pub enum Left {
     /// Nothing was written.
     Unchanged,
-    /// Not a complete system. `scan` offers the disk again.
+    /// Not a complete system, and the computer does not start from the disk.
     Incomplete,
-    /// The last step failed: complete or not. A new `scan` tells.
+    /// A partition table may be complete, so the computer may start from the disk.
+    /// `scan` does not tell: it says `Unknown` for a complete installation too.
     Unclear,
 }
 
@@ -82,6 +84,8 @@ struct Writer<'a, T, M, F> {
     progress: Progress,
     go_on: F,
     left: Left,
+    /// An interrupted installation may already have its second table.
+    first_write: Left,
 }
 
 /// Install on the approved disk. `ids` must be new for every call. `go_on` hears the
@@ -106,6 +110,10 @@ pub fn install<T: WritableTarget, M: Medium>(
         },
         go_on,
         left: Left::Unchanged,
+        first_write: match entry.classification {
+            Classification::Blank => Left::Incomplete,
+            _ => Left::Unclear,
+        },
     };
     disk.run().map_err(|why| Stopped {
         // A disk that went away also fails its requests.
@@ -132,6 +140,7 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
         // What an interrupted installation left of the table. The headers go first,
         // because they are recognised by the entries.
         self.write(&[0..2, last..capacity], false)?;
+        self.left = Left::Incomplete;
         self.write(&[2..FRONT, back..last], false)?;
         self.write(from_ref(&(FIRMWARE_AT..DATA_AT)), true)?;
         let all = FIRMWARE_AT..DATA_AT + MIN_DATA_SECTORS;
@@ -145,7 +154,7 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
             &[0..1, last..capacity],
             from_ref(&(1..2)),
         ] {
-            if step[0].start == 1 {
+            if step[0].start != 2 {
                 self.left = Left::Unclear;
             }
             self.write(step, true)?;
@@ -173,7 +182,7 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
                     bytes.fill(0);
                 }
                 if disk.left == Left::Unchanged {
-                    disk.left = Left::Incomplete;
+                    disk.left = disk.first_write;
                 }
                 disk.target.write(first, bytes).ok_or(Failure::Disk)
             })?;
