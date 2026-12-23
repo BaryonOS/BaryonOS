@@ -116,7 +116,8 @@ pub trait Machine {
     /// `false`: there is no random device. Then no account can be made and, without a
     /// random ticket, nobody signs in.
     fn entropy(&mut self, out: &mut [u8; 32]) -> bool;
-    /// Of the running boot.
+    /// Of the running boot, so that first use can refuse before it shows a recovery key.
+    /// The TPM decides: an enrolment reads PCR 13 itself.
     fn branch(&mut self) -> Option<Branch>;
 }
 
@@ -306,14 +307,15 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
     }
 }
 
-/// The TPM of a task. A lock ends an enrolment before the next operation.
+/// The TPM of a task. Once a lock, a cancel or another screen withdrew the task, no other
+/// operation begins: the outcome would open nothing.
 struct Watched<'a, T, R, S, I, M> {
     tpm: &'a mut T,
     desk: &'a mut Desk<R, S, I, M>,
 }
 impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, I, M> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        if self.desk.service.stopped() {
+        if self.desk.service.withdrawn() {
             return Err(Fault::Unavailable);
         }
         let result = self.tpm.run(op, request, reply);
@@ -396,14 +398,18 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     Err(_) => service.unchecked(now),
                 }
             }
-            Some(Step::Draw) => {
-                let key = self
-                    .seed()
-                    .then_some(self.drbg.as_mut())
-                    .flatten()
-                    .map(RecoveryKey::generate);
-                self.desk.service.offered(self.desk.now(), key)
-            }
+            Some(Step::Draw) => match self.desk.machine.branch() {
+                Some(Branch::Open | Branch::Sealed) => {
+                    self.desk.service.trial_start(self.desk.now())
+                }
+                branch => {
+                    let key = (branch == Some(Branch::Closed) && self.seed())
+                        .then_some(self.drbg.as_mut())
+                        .flatten()
+                        .map(RecoveryKey::generate);
+                    self.desk.service.offered(self.desk.now(), key)
+                }
+            },
             Some(Step::Enrol {
                 name,
                 ref mut secret,
@@ -533,7 +539,6 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         key: &RecoveryKey,
         record: &mut [u8; side::SIDE_MAX],
     ) -> Option<(u64, usize)> {
-        let branch = self.desk.machine.branch()?;
         let read = self.load(true);
         if self.desk.service.stopped() {
             return None;
@@ -559,7 +564,6 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             number,
             name,
             taken: &[],
-            branch,
         };
         let desk = &mut self.desk;
         let tpm = &mut Watched { tpm, desk };

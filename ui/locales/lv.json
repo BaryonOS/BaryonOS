@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "Tīkla pakalpojums tiek startēts.",
+   "source": "ef97bd79",
+   "status": "ai-verified"
+  },
+  "network_stopped": {
+   "text": "Tīkla pakalpojums ir apstājies. Lai lietotu tīklu, restartējiet datoru.",
+   "source": "ceccae36",
+   "status": "ai-verified"
+  },
+  "network_no_adapter": {
+   "text": "Nav atrasts strādājošs tīkla adapteris.",
+   "source": "0ce166e7",
+   "status": "ai-verified"
+  },
+  "network_no_cable": {
+   "text": "Tīkla kabelis nav pievienots.",
+   "source": "3b8b3094",
+   "status": "ai-verified"
+  },
+  "network_name_server": {
+   "text": "Vārdu serveris",
+   "source": "94995e4e",
+   "status": "ai-verified"
+  },
+  "network_time_left": {
+   "text": "Adrese vēl derīga",
+   "source": "5b762ad5",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Paziņojumi · Alt+N",
    "source": "048f0339",
@@ -2278,6 +2308,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "Kāda lietotne neaizvērās. Pierakstieties, lai uzzinātu iemeslu.",
+   "source": "2d3f5e64",
+   "status": "ai-verified"
+  },
+  "storage_busy": {
+   "text": "Disks joprojām ir aizņemts. Mēģiniet vēlreiz.",
+   "source": "f8624f28",
+   "status": "ai-verified"
+  },
   "close": {
    "text": "Aizvērt",
    "source": "7d9eb7ac",
@@ -2371,6 +2411,11 @@
   "system_keyboard": {
    "text": "Sistēmas tastatūra",
    "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "private_typing": {
+   "text": "Privāta rakstīšana",
+   "source": "e6f5a41f",
    "status": "ai-verified"
   },
   "space": {
@@ -2521,6 +2566,126 @@
   "ask_allow_export": {
    "text": "Eksportēt bez aizsardzības",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "sheets_empty": {
+   "text": "Atveriet .csv failu no lietotnes Faili.",
+   "source": "a63127b6",
+   "status": "ai-verified"
+  },
+  "sheets_no_table": {
+   "text": "Nav CSV tabula. Nav atvērts.",
+   "source": "4438bc4a",
+   "status": "ai-verified"
+  },
+  "sheets_reopen": {
+   "text": "Atveriet to vēlreiz no lietotnes Faili.",
+   "source": "b91e1dc0",
+   "status": "ai-verified"
+  },
+  "sheets_keep": {
+   "text": "Atstāt manu tekstu atvērtu",
+   "source": "12ffdc75",
+   "status": "ai-verified"
+  },
+  "sheets_error": {
+   "text": "#KĻŪDA",
+   "source": "a48afaeb",
+   "status": "ai-verified"
+  },
+  "sheets_refused": {
+   "text": "Noraidīts",
+   "source": "66b87354",
+   "status": "ai-verified"
+  },
+  "sheets_header_in_use": {
+   "text": "vispirms izdzēsiet datu rindas",
+   "source": "719a8e5c",
+   "status": "ai-verified"
+  },
+  "sheets_not_a_number": {
+   "text": "nav skaitlis",
+   "source": "1eb0cafb",
+   "status": "ai-verified"
+  },
+  "sheets_number_too_large": {
+   "text": "skaitlis ir pārāk liels",
+   "source": "c867032f",
+   "status": "ai-verified"
+  },
+  "sheets_row_limit": {
+   "text": "sasniegts rindu ierobežojums",
+   "source": "13a74732",
+   "status": "ai-verified"
+  },
+  "sheets_column_limit": {
+   "text": "sasniegts kolonnu ierobežojums",
+   "source": "87b0fe12",
+   "status": "ai-verified"
+  },
+  "sheets_cell_too_long": {
+   "text": "šūnas teksts ir pārāk garš",
+   "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheets_text_limit": {
+   "text": "tabulā ir pārāk daudz teksta",
+   "source": "7519be56",
+   "status": "ai-verified"
+  },
+  "sheets_last_column": {
+   "text": "jāpaliek vismaz vienai kolonnai",
+   "source": "3675bfc8",
+   "status": "ai-verified"
+  },
+  "sheets_too_wide": {
+   "text": "skaitlis ir pārāk plats šūnai",
+   "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_out_of_memory": {
+   "text": "nepietiek atmiņas",
+   "source": "01f16625",
+   "status": "ai-verified"
+  },
+  "sheets_no_undo": {
+   "text": "Šīs izmaiņas nevar atsaukt.",
+   "source": "5e4f2af2",
+   "status": "ai-verified"
+  },
+  "sheets_not_allowed": {
+   "text": "nav atļauts",
+   "source": "a26075ed",
+   "status": "ai-verified"
+  },
+  "sheets_insert_row": {
+   "text": "Ievietot rindu",
+   "source": "c8cecf03",
+   "status": "ai-verified"
+  },
+  "sheets_insert_column": {
+   "text": "Ievietot kolonnu",
+   "source": "e557c20c",
+   "status": "ai-verified"
+  },
+  "sheets_delete_row": {
+   "text": "Dzēst rindu",
+   "source": "5260f6b2",
+   "status": "ai-verified"
+  },
+  "sheets_delete_column": {
+   "text": "Dzēst kolonnu",
+   "source": "837dbb2c",
+   "status": "ai-verified"
+  },
+  "sheets_read_new": {
+   "text": "Atmest un lasīt jauno versiju",
+   "source": "d9210bb3",
+   "status": "ai-verified"
+  },
+  "sheets_add_row": {
+   "text": "Tukša tabula. Insert pievieno rindu.",
+   "source": "8003ed7b",
    "status": "ai-verified"
   },
   "ins_plan": {

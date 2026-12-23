@@ -89,36 +89,36 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
             800,
             500,
             1,
-            [(400, 79), (664, 105)],
-            [(400, 114), (488, 140)],
+            [(366, 79), (630, 105)],
+            [(366, 114), (488, 140)],
         ),
         (
             1280,
             720,
             1,
-            [(800, 79), (1144, 105)],
-            [(800, 114), (968, 140)],
+            [(766, 79), (1110, 105)],
+            [(766, 114), (968, 140)],
         ),
         (
             1920,
             1080,
             1,
-            [(880, 79), (1784, 105)],
-            [(880, 114), (1608, 140)],
+            [(846, 79), (1750, 105)],
+            [(846, 114), (1608, 140)],
         ),
         (
             1600,
             1000,
             2,
-            [(800, 158), (1328, 210)],
-            [(800, 228), (976, 280)],
+            [(732, 158), (1260, 210)],
+            [(732, 228), (976, 280)],
         ),
         (
             1920,
             1080,
             2,
-            [(960, 158), (1648, 210)],
-            [(960, 228), (1296, 280)],
+            [(892, 158), (1580, 210)],
+            [(892, 228), (1296, 280)],
         ),
     ] {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
@@ -138,8 +138,12 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
                 Rect::new(x + 34 * s as i32, y, 34 * s, 32 * s)
             );
             assert_eq!(
-                scene.close_button(index),
+                scene.maximize_button(index),
                 Rect::new(x + 68 * s as i32, y, 34 * s, 32 * s)
+            );
+            assert_eq!(
+                scene.close_button(index),
+                Rect::new(x + 102 * s as i32, y, 34 * s, 32 * s)
             );
             scene.select(index).unwrap();
             open_menu(&mut scene, &mut damage);

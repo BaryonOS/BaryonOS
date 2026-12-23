@@ -913,6 +913,9 @@
   "move_window": {
    "text": "Move · Alt+F7"
   },
+  "size_window": {
+   "text": "Size · Alt+F8"
+  },
   "resume_work": {
    "text": "OPEN WINDOWS"
   },
@@ -1284,6 +1287,12 @@
   },
   "move_hint_short": {
    "text": "Move · Enter to keep · Esc to cancel"
+  },
+  "size_hint": {
+   "text": "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel"
+  },
+  "size_hint_short": {
+   "text": "Size · Enter to keep · Esc to cancel"
   },
   "quantum_run": {
    "text": "Run local quantum simulation"

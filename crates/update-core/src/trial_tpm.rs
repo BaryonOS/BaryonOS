@@ -44,6 +44,11 @@ pub const P_RECOVERY: [u8; 32] =
 /// `SHA-256(0³² ‖ SHA-256(EVENT_INSTALL))`.
 pub const P_INSTALL: [u8; 32] =
     h("f8ad36f6c32c8a0884a6099b5b3ee2be52e38bea7649e7583ee012cbee33f2de");
+/// `P_SEALED = SHA-256(P_OPEN ‖ DIGEST_SEAL)`: phase value after the kernel's
+/// `SEAL` in a trial start. Reachable only from `P_OPEN`, and no longer able to
+/// write `CONFIRM`.
+pub const P_SEALED: [u8; 32] =
+    h("4d9ac84b079bcb329de2ef449e6d5f439f0e2a80052277da164417d25a5fb50b");
 
 // TPM 2.0 Part 2 constants used below.
 pub const TPM_ALG_SHA256: u16 = 0x000B;
