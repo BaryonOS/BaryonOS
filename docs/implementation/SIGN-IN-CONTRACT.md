@@ -70,7 +70,10 @@ request, not as a commit.
 8. **The recovery key is shown once**, at first use, on the screen only. It is
    not spoken unless the person asks, never copied, and never part of a capture
    of the screen: an image that can capture the screen shows no recovery key
-   until the capture leaves out that page.
+   until the capture leaves out that page. The semantics carry the key and the
+   typed copy, because a person who cannot see the screen has to copy it too;
+   before a reader outside the screen process gets them, they need a mark that
+   keeps them from being spoken or logged unasked.
 
 ## 3. What the screen receives and what it must do
 
@@ -237,8 +240,10 @@ screen keeps drawing while the service works. The answer goes to
 `Shell::enrolment_reply` as `EnrolReply`: the key text, the account, or an
 `EnrolFailure`, which is `Unavailable`, `Rejected` or the number of a group.
 The adapter gives each `begin` and `confirm` a number and drops an answer with an
-older number; `abandon` ends everything before it. The screen waits 60 seconds for an answer and 10 minutes for a
-matching copy; a wrong copy does not lengthen those 10 minutes. Builder reviews
+older number; `abandon` ends everything before it. The screen waits 60 seconds
+for an answer and 10 minutes for a matching copy; a wrong copy does not lengthen
+those 10 minutes, and a copy sent just before their end still gets its 60
+seconds. A clock that steps back ends first use. Builder reviews
 the signatures as the owner of the interface and adds the two AUTH1 messages,
 which do not exist: AUTH1 has one enrolment message today, without a recovery
 key and without a method. What the screen must do: `Unavailable`, say that an
@@ -250,7 +255,8 @@ goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or
 not read, which includes a service that is not ready or silent for 30 seconds.
 With the accounts comes a wait that is still running, so that a replaced screen
 shows it without an attempt. The screen shows at most three accounts.
-The adapter drops an answer to a list from before a lock. While the screen waits
+The adapter drops an answer to a list from before a lock or from before a newer
+request. While the screen waits
 for `SESSION_OPEN`, it shows the pages of first use only when the list was read
 and has no account.
 `AuthBroker::lock` tells the service that the person locked the screen or left a
