@@ -799,9 +799,8 @@ struct State {
     #[cfg(feature = "ipc-wait")]
     wait_metrics: wait::Metrics,
     /// H05-T5f: lock epoch, AUTH/KEY launch records and the E1/E2 latches.
-    /// The post-wake read-only block grant (VOLUME-POST-WAKE-REMOUNT.md, Grant
-    /// (R1)) must call `auth.t5f1(ticks)` first and UNLOCK `auth.t5f2(ticks)`;
-    /// on -28 they grant nothing and perform no I/O. Neither site exists yet.
+    /// Gate 1 is the start of a Key Service for an unlock (window_services.rs),
+    /// Gate 2 connects its users (window_keys.rs); on -28 they do nothing.
     #[cfg(feature = "native-auth-signal")]
     auth: kernel_core::auth_signal::AuthSignal,
     /// Step 5d-2: M3 ticks taken from CPL3 and process switches, per CPU.
@@ -2141,13 +2140,28 @@ impl State {
             }
         }
     }
+    /// Syscall 0x92, also for the TEST fixtures that call it as init.
+    #[cfg(feature = "keyring-lock-core")]
+    fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
+        let code = system::lock(self, slot, args);
+        // K6: the lock epoch advances only here, under the same KERNEL hold.
+        #[cfg(feature = "native-auth-signal")]
+        if code == 0 {
+            self.auth.lock();
+        }
+        code
+    }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
-        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK; the post-wake
-        // grant it reports is revoked here once that grant site exists.
+        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK: the instance that
+        // Gate 1 started must end too.
         let _revoke_t5f1_grant = self.auth.retired(slot);
+        #[cfg(feature = "native-key-gates")]
+        if _revoke_t5f1_grant {
+            system::revoke();
+        }
         #[cfg(feature = "native-smp-m3")]
         if self.processes[slot].quarantined {
             return;
@@ -2815,12 +2829,7 @@ fn event(source: *const u64) -> *const u64 {
         // B01-LOCK (ADR-KEYRING-LOCK-20261126): init-only LOCK behind POWER.
         #[cfg(feature = "keyring-lock-core")]
         if number == 0x92 {
-            let code = system::lock(state, current, args);
-            // K6: the lock epoch advances only here, under the same KERNEL hold.
-            #[cfg(feature = "native-auth-signal")]
-            if code == 0 {
-                state.auth.lock();
-            }
+            let code = state.lock_keys(current, args);
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
         }

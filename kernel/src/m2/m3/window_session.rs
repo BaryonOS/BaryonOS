@@ -40,10 +40,23 @@ compile_error!("the settings service runs only in the product window session");
 mod assist;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
+#[cfg(feature = "test-window-session-key-gates")]
+#[path = "window_key_gates.rs"]
+mod key_gates;
+#[cfg(feature = "native-key-gates")]
+#[path = "window_keys.rs"]
+mod keys;
 #[path = "window_retirement.rs"]
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+/// The project service, which a LOCK ends too, and what follows every LOCK.
+#[cfg(feature = "test-window-session-projects")]
+pub(super) const PROJECTS: usize = projects::SLOT;
+#[cfg(feature = "native-key-gates")]
+pub(super) fn keys_ended(s: &State) {
+    keys::ended(s);
+}
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_silence.rs"]
 pub(super) mod silence;
@@ -197,14 +210,14 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // Includes a temporary endpoint root during construction. No budget depends on
 // reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
 // channels (two endpoints) and at most eight nodes; the settings link adds two
-// channels (window_settings.rs), and the project link three handles on
+// channels (window_settings.rs), and the project link four handles on
 // endpoints that exist by then (window_projects.rs).
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
 const GROUP_NODES: usize = 48
     + 8 * EXTRA_APPS
     + 6 * SETTINGS_LINK
     + cfg!(feature = "test-window-session-assist") as usize
-    + 3 * cfg!(feature = "test-window-session-projects") as usize;
+    + 4 * cfg!(feature = "test-window-session-projects") as usize;
 const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
@@ -373,6 +386,21 @@ fn put(s: &State, slot: usize, offset: u64, value: u64) {
 }
 fn word(s: &State, slot: usize, offset: u64) -> u64 {
     read_word(s.processes[slot].physical(DATA + offset))
+}
+#[cfg(feature = "test-window-session-projects")]
+const PLACE: u64 = 1000;
+/// The place of a service that can be replaced, on the page of a process that uses
+/// it (B01-KEYRING-LOCK.md, "Places"): a change number, the process, or 0 for
+/// nobody, and the send handle to it. The number is odd while the words change.
+/// The receiver reads number, words and number, and takes only an equal even pair.
+#[cfg(feature = "test-window-session-projects")]
+fn place(s: &State, slot: usize, pid: u64, send: u64) {
+    let changing = word(s, slot, PLACE) | 1;
+    put(s, slot, PLACE, changing);
+    put(s, slot, PLACE + 8, pid);
+    put(s, slot, PLACE + 16, send);
+    // Wrapping: the process can write its own page.
+    put(s, slot, PLACE, changing.wrapping_add(1));
 }
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn process_elf(slot: usize) -> &'static [u8] {
@@ -785,7 +813,9 @@ pub(super) fn manifest(s: &mut State) {
         documents::manifest(s);
     }
     #[cfg(feature = "test-window-session-projects")]
-    projects::manifest(s, registry_root);
+    projects::manifest(s);
+    #[cfg(feature = "native-key-gates")]
+    keys::manifest(s);
     // The product gate asserts the loader's selected mode, so a fallback to
     // another approved mode can never pass silently. Printed once here, after
     // the boot handoff (runners refuse loader output before it) and outside
@@ -831,6 +861,8 @@ pub(super) fn manifest(s: &mut State) {
             })
             .sum::<usize>();
     runtime().kernel_tables = s.kernel.owned_table_count();
+    #[cfg(feature = "native-key-gates")]
+    system::lock_at_boot(s);
     // The TPM window stays supervisor-only in every process (fail-stop: isolation, not a TPM fault).
     #[cfg(feature = "tpm-crb-core")]
     super::tpm_fixture::manifest(s);
@@ -1060,7 +1092,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     if slot != INIT || s.processes[INIT].status == Status::Dead || r.init_done {
         return Err(-5);
     }
-    if a[2] == 2 {
+    if a[2] == 2 || cfg!(feature = "native-key-gates") && a[2] == 3 {
         return services::restart(s, a);
     }
     let authority = retirement::Authority::<APP_COUNT> {
@@ -1070,6 +1102,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         process: r.compositor_process,
         compositor: r.pids[0],
         apps: core::array::from_fn(|i| (r.app_pids[i], r.app_graphics[i])),
+        gated: false,
     };
     let e = m4::engine();
     let phase = retirement::authorize(e, init, &authority, a)?;
@@ -1351,6 +1384,11 @@ fn end_group(s: &mut State) {
     }
 }
 fn survivable_fault(slot: usize) -> bool {
+    // TEST: the sign-in service ends between the gates.
+    #[cfg(feature = "test-window-session-key-gates")]
+    if slot == AUTH_SLOT {
+        return true;
+    }
     if slot == VOLUME && installer::installing() {
         return true;
     }
@@ -1616,9 +1654,13 @@ pub(super) fn poll(s: &mut State) {
     projects::fault(s);
     #[cfg(feature = "test-window-session-projects-files-shell")]
     projects::disturb(s);
+    #[cfg(feature = "native-key-gates")]
+    system::settle(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
+    #[cfg(feature = "test-window-session-key-gates")]
+    key_gates::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {

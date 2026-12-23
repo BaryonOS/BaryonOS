@@ -20,10 +20,13 @@ use nieuw_os_document_session::{
 };
 use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
-use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
+use nieuw_os_materiaal_app::{
+    bootstrap::{Bootstrap, Projects},
+    idle, App, Evidence, Observation,
+};
 use nieuw_os_sdk_runtime::{
-    native, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint, Received,
-    SendEndpoint, Transport, WaitCondition,
+    native, peer::Peer, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint,
+    Received, SendEndpoint, Transport, WaitCondition,
 };
 use nieuw_os_surface_protocol::{
     client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
@@ -63,13 +66,26 @@ struct StorageWait {
     wait: NativeReplyWait,
     control: ReceiveEndpoint,
     init_pid: u64,
+    /// The project service of this connection, which a lock ends at any moment.
+    service: Option<Peer>,
 }
+/// So often a wait looks whether the project service is still there, in ticks.
+const LOOK: u64 = 10;
 impl StorageWait {
     fn new(config: &Bootstrap, abi: u64) -> Self {
         Self {
             wait: NativeReplyWait::new(abi),
             control: config.control_receive,
             init_pid: config.init_pid,
+            service: None,
+        }
+    }
+    /// The end of this turn of a wait; `None`: the service ended, so no answer comes.
+    fn turn(&self, deadline: u64) -> Result<Option<u64>, RuntimeError> {
+        match self.service {
+            None => Ok(Some(deadline)),
+            Some(service) if service != Peer::read(support::word) => Ok(None),
+            Some(_) => Ok(Some(deadline.min(native::monotonic_ticks()? + LOOK))),
         }
     }
 }
@@ -90,17 +106,23 @@ impl Transport for StorageWait {
         self.wait.reply_deadline(ticks)
     }
     fn wait_receive(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
-        self.wait.wait_receive(from, deadline)
+        let Some(turn) = self.turn(deadline)? else {
+            return Ok(false);
+        };
+        Ok(self.wait.wait_receive(from, turn)? || turn < deadline)
     }
     fn wait_read(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
+        let Some(turn) = self.turn(deadline)? else {
+            return Ok(false);
+        };
         if INIT_ASKED.load(Relaxed) == 0 {
             let both = [
                 WaitCondition::receive(from),
                 WaitCondition::receive(self.control),
             ];
-            let ready = native::ipc_wait_until(&both, deadline)?;
+            let ready = native::ipc_wait_until(&both, turn)?;
             if ready != 2 {
-                return Ok(ready != 0);
+                return Ok(ready != 0 || turn < deadline);
             }
             let asked = received(self.control, self.init_pid).unwrap_or(0);
             INIT_ASKED.store(asked, Relaxed);
@@ -111,7 +133,7 @@ impl Transport for StorageWait {
             INIT_ASKED_AT.load(Relaxed),
             support::word(UNSAVED) != 0,
         );
-        self.wait.wait_receive(from, end)
+        Ok(self.wait.wait_receive(from, end.min(turn))? || turn < end)
     }
 }
 // The app takes more than half of the user stack, so it is not on it.
@@ -252,6 +274,7 @@ fn open_volume(config: &Bootstrap, abi: u64, code: u64) -> VolumeSession<Storage
     )
     .unwrap_or_else(|_| fail(code))
 }
+#[inline(never)]
 fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
@@ -288,6 +311,15 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
         support::put(offset, value);
     }
     support::put(400, u64::from(e.ready));
+}
+
+/// Without a service every request ends at once, and nothing is sent.
+fn project_client(config: &Bootstrap, p: Projects, abi: u64) -> byuf_client::Client<StorageWait> {
+    let nobody = SendEndpoint::from_handle(p.receive.handle());
+    let send = p.service.send().unwrap_or(nobody);
+    let mut transport = StorageWait::new(config, abi);
+    transport.service = Some(p.service);
+    byuf_client::Client::new(transport, p.service.pid(), send, p.receive, POLL)
 }
 
 /// Stands in for another writer: a session of its own saves over the open file,
@@ -399,13 +431,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     );
     let controller = app.controller_mut();
     if let Some(p) = config.projects {
-        controller.attach_projects(byuf_client::Client::new(
-            StorageWait::new(config, abi),
-            p.pid,
-            p.send,
-            p.receive,
-            POLL,
-        ));
+        controller.attach_projects(project_client(config, p, abi));
     }
     if window_session {
         controller
@@ -452,7 +478,8 @@ pub extern "C" fn materiaal_main() -> ! {
     let mut listed = false;
     let window_session = support::word(656) == 1;
     let session_preview = support::word(648) == 1;
-    let mut paused = false;
+    let mut projects = config.projects;
+    let (mut paused, mut unsettled) = (false, false);
     #[cfg(feature = "test-save-conflict")]
     let mut saved_elsewhere = false;
     loop {
@@ -461,6 +488,20 @@ pub extern "C" fn materiaal_main() -> ! {
         if !saved_elsewhere && app.evidence().saved_revision == 1 && app.observation().dirty {
             save_from_elsewhere(&config, abi, app.observation().object);
             saved_elsewhere = true;
+        }
+        if let Some(p) = projects.as_mut().filter(|_| !paused) {
+            let service = Peer::read(support::word);
+            if service != p.service {
+                p.service = service;
+                // A failure is on the screen; the open text stays.
+                let next = app
+                    .controller_mut()
+                    .replace_projects(project_client(&config, *p, abi));
+                unsettled = next.is_err();
+            } else if unsettled && support::word(8) % 256 == 0 {
+                // Now and then, so that a service that keeps refusing costs little.
+                unsettled = app.controller_mut().settle_projects().is_err();
+            }
         }
         if !paused {
             let _ = if session_preview || window_session {

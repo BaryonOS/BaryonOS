@@ -1,6 +1,6 @@
 use crate::apps::MAX_APPS;
 use nieuw_os_display_client::DisplaySource;
-use nieuw_os_sdk_runtime::{Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{peer::Peer, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,26 +45,36 @@ pub struct AssistLink {
     pub broker: u64,
 }
 const ASSIST_AT: usize = SETTINGS_AT + 32;
-/// Link with the project service, boot-page bytes 720..744. Either all three
-/// words are zero (no service, so no questions) or all are set.
-///  - 720: send handle to the service (`byuf_client::wire`, only ANSWER)
-///  - 728: receive handle of this compositor's one endpoint for service
-///    messages. With a settings service that is the endpoint of word 680.
-///  - 736: project-service PID; only its questions are accepted
+/// Link with the project service. Boot-page word 728 is the receive handle of this
+/// compositor's one endpoint for service messages. With a settings service, word 680
+/// is another handle of the same endpoint; a repeated handle is refused. Zero: no service in this image, so no questions.
+///
+/// The service ends at a lock and another starts at the unlock. Bytes 1000..1024
+/// say who it is now (`Peer`): only its questions are accepted, and only it gets
+/// answers (`byuf_client::wire`, only ANSWER).
 #[derive(Clone, Copy)]
 pub struct ProjectsLink {
+    pub reply: ReceiveEndpoint,
+    pub service: Peer,
+}
+/// Link with the service that writes in a start that installs, from words 720..744.
+#[derive(Clone, Copy)]
+pub struct InstallerLink {
     pub send: SendEndpoint,
     pub reply: ReceiveEndpoint,
     pub pid: u64,
 }
-const PROJECTS_AT: usize = ASSIST_AT + 16;
-/// Boot-page word 744, written only by the kernel. 0: words 720..744 are the link
-/// with the project service. 1: this start installs, there is no project service,
-/// and the same words are the link with the service that writes (`install`).
-const INSTALLS_AT: usize = PROJECTS_AT + 24;
+const INSTALLER_AT: usize = ASSIST_AT + 16;
+const PROJECTS_AT: usize = INSTALLER_AT + 8;
+/// Boot-page word 744, written only by the kernel. 0: word 728 belongs to the
+/// project service. 1: this start installs, there is no project service, and words
+/// 720..744 are send, receive and PID of the service that writes (`install`).
+const INSTALLS_AT: usize = INSTALLER_AT + 24;
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
+/// The first word of `Peer`.
+const PEER: usize = 1000 / 8;
 #[derive(Clone, Copy)]
 pub struct Bootstrap {
     pub generation: u64,
@@ -86,7 +96,7 @@ pub struct Bootstrap {
     pub settings: Option<SettingsLink>,
     pub assist: Option<AssistLink>,
     pub projects: Option<ProjectsLink>,
-    pub installer: Option<ProjectsLink>,
+    pub installer: Option<InstallerLink>,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -129,8 +139,9 @@ impl Bootstrap {
             || words[(160 + app_count * 64) / 8..SETTINGS_AT / 8]
                 .iter()
                 .any(|v| *v != 0)
-            || words[TAIL..PROJECTS_AT / 8].iter().any(|v| *v != 0)
-            || words[INSTALLS_AT / 8 + 1..].iter().any(|v| *v != 0)
+            || words[TAIL..INSTALLER_AT / 8].iter().any(|v| *v != 0)
+            || words[INSTALLS_AT / 8 + 1..PEER].iter().any(|v| *v != 0)
+            || (w(PROJECTS_AT) == 0 || w(INSTALLS_AT) != 0) && words[PEER..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -193,18 +204,24 @@ impl Bootstrap {
         };
         #[cfg(not(feature = "assist-link"))]
         let assist = None;
-        let service = match [PROJECTS_AT, PROJECTS_AT + 8, PROJECTS_AT + 16].map(w) {
-            [0, 0, 0] => None,
-            [send, reply, pid] if pid != 0 => Some(ProjectsLink {
-                send: SendEndpoint::from_handle(handle(send)?),
-                reply: ReceiveEndpoint::from_handle(handle(reply)?),
-                pid,
-            }),
-            _ => return Err(Invalid),
-        };
-        let (projects, installer) = match (w(INSTALLS_AT), service) {
-            (0, link) => (link, None),
-            (1, Some(link)) => (None, Some(link)),
+        let words = [INSTALLER_AT, PROJECTS_AT, INSTALLER_AT + 16].map(w);
+        let (projects, installer) = match (w(INSTALLS_AT), words) {
+            (0, [0, 0, 0]) => (None, None),
+            (0, [0, reply, 0]) => {
+                let link = ProjectsLink {
+                    reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                    service: Peer::read(|at| w(at as usize)),
+                };
+                (Some(link), None)
+            }
+            (1, [send, reply, pid]) if pid != 0 => {
+                let link = InstallerLink {
+                    send: SendEndpoint::from_handle(handle(send)?),
+                    reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                    pid,
+                };
+                (None, Some(link))
+            }
             _ => return Err(Invalid),
         };
         let b = Self {
@@ -237,7 +254,8 @@ impl Bootstrap {
         for pid in [
             b.settings.map(|link| link.pid),
             b.assist.map(|link| link.broker),
-            service.map(|link| link.pid),
+            (b.projects.map(|link| link.service.pid())).filter(|pid| *pid != 0),
+            b.installer.map(|link| link.pid),
         ]
         .into_iter()
         .flatten()
@@ -271,8 +289,10 @@ impl Bootstrap {
             w(SETTINGS_AT),
             w(SETTINGS_AT + 8),
             w(ASSIST_AT),
+            (b.projects.and_then(|link| link.service.send()))
+                .or(b.installer.map(|link| link.send))
+                .map_or(0, |to| to.handle().raw()),
             w(PROJECTS_AT),
-            w(PROJECTS_AT + 8),
         ]);
         for index in 0..app_count {
             handles[12 + 2 * index] = w(168 + index * 64);
