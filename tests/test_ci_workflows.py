@@ -125,6 +125,9 @@ NONNATIVE_WORKFLOWS = {
     "native-hw-inventory", "native-power", "native-rtc", "native-smp", "native-system",
     "native-window-session", "net-broker-quality", "process-management", "signed-updates",
 }
+# nas-core stays out: `cargo fmt --all` there also reads desktop crates.
+DESKTOP_SKIPPING_WORKFLOWS = NONNATIVE_WORKFLOWS - {
+    "nas-core", "native-display-input", "native-window-session", "signed-updates"} | {"native-xhci"}
 
 
 def github_path_filter_matches(pattern, path):
@@ -1821,6 +1824,28 @@ python3() {
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v5-"))
 
+    def test_newest_emulators_are_built_only_on_main_and_from_the_pins_of_the_gate(self):
+        """ADR-CI-EMULATORS-20261223: a pull request can read the build of main and never supply one."""
+        workflow = self.workflows[".github/workflows/emulators.yml"]
+        job, = workflow["jobs"].values()
+        self.assertEqual((workflow["permissions"], job.get("permissions")), ({"contents": "read"}, None))
+        self.assertEqual(set(workflow["on"]), {"workflow_dispatch", "schedule", "push"})
+        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+        self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+        save, = [step for step in job["steps"] if step.get("uses", "").startswith("actions/cache@")]
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        self.assertEqual(action["inputs"]["emulators"]["default"], "")
+        restore, = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        self.assertEqual(save["with"]["path"], restore["with"]["path"])
+        pins = "format('tools/ci/emulators/{0}.env', inputs.emulators)"
+        self.assertIn(pins, restore["with"]["key"])
+        self.assertEqual(save["with"]["key"], restore["with"]["key"].replace(pins, "env.PINS"))
+        pinned = (ROOT / job["env"]["PINS"]).read_text(encoding="utf-8")
+        for tool in ("QEMU", "SWTPM", "LIBTPMS"):
+            self.assertRegex(pinned, rf"(?m)^{tool}=\d+(\.\d+)+$")
+            self.assertRegex(pinned, rf"(?m)^{tool}_SHA256=[0-9a-f]{{64}}$")
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
@@ -2311,7 +2336,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         )
         labelled_uses = sum(
             len(labelled_reference.findall((ROOT / path).read_text(encoding="utf-8")))
-            for path in self.workflows
+            for path in (*self.workflows, *self.actions)
         )
         self.assertEqual(labelled_uses, len(references))
 
@@ -2425,13 +2450,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
         #494 phase 5 C2 (N12): a pull_request filter is METADATA or, for exactly the
         backstopped native workflows, NONNATIVE; a push filter is always METADATA."""
-        filtered, nonnative = 0, set()
+        filtered, nonnative, skipping = 0, set(), set()
+        desktop = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["policy"]["unrelated"]["desktop"]
         for path, workflow in self.workflows.items():
             for event in ("pull_request", "push"):
                 trigger = workflow["on"].get(event)
                 if isinstance(trigger, dict) and "paths-ignore" in trigger:
                     filtered += 1
                     with self.subTest(path=path, event=event):
+                        if event == "pull_request" and trigger["paths-ignore"][-len(desktop):] == desktop:
+                            skipping.add(Path(path).stem)
+                            trigger = {"paths-ignore": trigger["paths-ignore"][:-len(desktop)]}
                         if event == "pull_request" and trigger["paths-ignore"] == NONNATIVE_PATHS_IGNORE:
                             nonnative.add(Path(path).stem)
                             push = workflow["on"]["push"]
@@ -2441,6 +2470,18 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                             self.assertEqual(trigger["paths-ignore"], METADATA_PATHS_IGNORE)
         self.assertGreater(filtered, 0)
         self.assertEqual(nonnative, NONNATIVE_WORKFLOWS)
+
+        # A job of a workflow that skips the desktop checks its own build output for it
+        # (ADR-CI-PR-SELECTION-20261223); only jobs that build nothing are left out.
+        self.assertEqual(skipping, DESKTOP_SKIPPING_WORKFLOWS)
+        for stem in sorted(skipping):
+            for job_id, job in self.workflows[f".github/workflows/{stem}.yml"]["jobs"].items():
+                with self.subTest(workflow=stem, job=job_id):
+                    steps = yaml.safe_dump(job["steps"])
+                    self.assertTrue("./.github/actions/preserve-evidence" in steps
+                                    or "tools/ci_impact.py built" in steps
+                                    or (stem, job_id) == ("native-smp", "artifact-download-contract")
+                                    or job_id == "merge-group-gate")
 
         # Every native workflow keeps a metadata-only filter, except the three documented
         # allowlists (#494 C1, #1262; their coverage of the native input set is pinned in
@@ -2459,7 +2500,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         backstopped.add(Path(entry["path"]).stem)
                         self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
-                    self.assertIn(trigger["paths-ignore"], (METADATA_PATHS_IGNORE, NONNATIVE_PATHS_IGNORE))
+                    skipped = desktop if Path(entry["path"]).stem in skipping else []
+                    self.assertIn(trigger["paths-ignore"],
+                                  (METADATA_PATHS_IGNORE + skipped, NONNATIVE_PATHS_IGNORE + skipped))
         self.assertEqual(allowlists, {"reproducibility", "storage-resilience", "volume-acceptance"})
         self.assertEqual(backstopped, {"reproducibility", "volume-acceptance"})
 
@@ -3983,7 +4026,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         cls.kernel = b"host-only kernel fixture; never executed"
         cls.loader = b"host-only loader fixture; never executed"
         cls.boot = hw_inventory_image.product_image(cls.kernel, cls.loader)
-        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.GRAPHICS_FILES
+        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.graphics_files("native-window-session-net")
         cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
@@ -4014,7 +4057,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "source_fingerprint_version": 3, "source_sha256": self.source_sha,
             "kernel_feature": "native-window-session-net", "loader_feature": "desktop-mode",
             "firmware": {"ovmf_package_version": "test-version"},
-            "session": {"width": 1280, "height": 720, "initial_processes": 9, "app_count": 2},
+            "session": {"width": 1280, "height": 720, "initial_processes": 12, "app_count": 5,
+                        "classification": "public-workspace-research", "authentication_integrated": False},
             "qemu": {"acceptance_acceleration": "tcg,thread=single", "required_rng_backend": "rng-builtin",
                      "machine": "pc-q35-8.2", "minimum_version": "10.2.1"},
             "files": {name: {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
@@ -4066,11 +4110,11 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(command[:4], [sys.executable, "-B", "-u", "tools/run_materiaal_cold.py"])
         self.assertTrue(options["check"])
         self.assertNotIn("shell", options)
-        self.assertEqual(options["timeout"], 210)
+        self.assertEqual(options["timeout"], 390)
         values = dict(zip(command[4::2], command[5::2]))
         self.assertEqual(set(values), {"--build-dir", "--product-bundle", "--expected-source",
                                      "--manifest-sha256", "--kernel-sha256", "--loader-sha256", "--timeout"})
-        self.assertEqual(values["--timeout"], "180")
+        self.assertEqual(values["--timeout"], "360")
         bundle = Path(values["--product-bundle"])
         self.assertEqual(bundle.parent, self.build)
         self.assertEqual(stat.S_IMODE(bundle.stat().st_mode), 0o700)
@@ -4113,7 +4157,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertFalse(Path(arguments["--product-bundle"]).exists(), "private extraction must be cleaned")
         pins = json.loads((self.evidence / "product-cold-pins.json").read_text())
         self.assertEqual(pins["package_sha256"], hashlib.sha256(self.archive.read_bytes()).hexdigest())
-        self.assertEqual(pins["app_count"], 2)
+        self.assertEqual(pins["app_count"], 5)
         path = self.private / "bundle-sbom.cdx.json"
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertFalse(list(self.evidence.glob("*.cdx.json")))
@@ -4167,8 +4211,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(self.step["if"], "${{ success() && matrix.scale == 1 }}")
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
-        self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "75")
+        self.assertEqual(self.step["timeout-minutes"], "8")
+        self.assertEqual(self.job["timeout-minutes"], "80")
         for scale, other in ((1, 2), (2, 1)):  # each leg runs its own steps only
             timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps
                               if step.get("if") != "${{ success() && matrix.scale == %d }}" % other)
@@ -4237,10 +4281,10 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 
-    def test_cold_ui_contract_rejects_a_three_app_product_before_execution(self):
-        self.manifest["session"]["app_count"] = 3
+    def test_cold_ui_contract_rejects_a_product_without_all_apps_before_execution(self):
+        self.manifest["session"].update(app_count=2, initial_processes=9)  # a bundle from before the five apps
         self.write_inputs()
-        with self.assertRaisesRegex(ValueError, "two-app session contract"):
+        with self.assertRaisesRegex(ValueError, "five-app session contract"):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 

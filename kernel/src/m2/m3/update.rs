@@ -417,7 +417,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     let capacity = r.device.as_ref().ok_or(-14)?.capacity;
     let timeout = match op {
         Operation::Flush => FLUSH_TIMEOUT,
-        Operation::Read { .. } | Operation::Write { .. } => DATA_TIMEOUT,
+        Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => DATA_TIMEOUT,
     };
     let request = r
         .policy

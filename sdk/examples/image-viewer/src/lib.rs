@@ -5,6 +5,7 @@
 
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::ORBITAAL_CONTRAST;
+use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_image_codec::{decode, Cancellation, Image, Limits, Orientation, Pixels};
 use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
@@ -674,7 +675,7 @@ impl<'a> Viewer<'a> {
             Event::Appearance { high_contrast } => {
                 if self.high_contrast != Some(high_contrast) {
                     // A pending load also carries the generation and must remain valid.
-                    if self.state == State::Ready {
+                    if self.drawable() {
                         self.changed()?;
                     }
                     self.high_contrast = Some(high_contrast);
@@ -763,8 +764,9 @@ impl<'a> Viewer<'a> {
 
     /// Render oriented source samples into one caller-owned BGRX tile. No
     /// whole-image conversion allocation; original 16-bit samples are retained.
+    /// Without an image the tile holds the background and the status text.
     pub fn render_tile(&self, index: u64, background: u32, out: &mut [u32]) -> Result<Tile, Error> {
-        if self.state != State::Ready {
+        if !self.drawable() {
             return Err(Error::NoImage);
         }
         if !self.attached {
@@ -782,6 +784,15 @@ impl<'a> Viewer<'a> {
         let count = rectangle.bytes() / 4;
         if out.len() < count {
             return Err(Error::Capacity);
+        }
+        if self.state == State::Empty {
+            self.render_empty(rectangle, background, &mut out[..count])?;
+            return Ok(Tile {
+                generation: self.generation,
+                epoch: self.geometry.epoch,
+                index,
+                rectangle,
+            });
         }
         let image = self.image.as_ref().ok_or(Error::NoImage)?;
         let (image_w, image_h) = self.image_size().ok_or(Error::NoImage)?;
@@ -832,8 +843,31 @@ impl<'a> Viewer<'a> {
         })
     }
 
+    /// States with a picture of their own on the surface.
+    pub fn drawable(&self) -> bool {
+        matches!(self.state, State::Empty | State::Ready)
+    }
+
+    fn render_empty(&self, tile: Rectangle, back: u32, out: &mut [u32]) -> Result<(), Error> {
+        let bounds = Rect::new(
+            tile.x as i32,
+            tile.y as i32,
+            u32::from(tile.width),
+            u32::from(tile.height),
+        );
+        let mut canvas = Canvas::new(bounds, out).map_err(|_| Error::Tile)?;
+        canvas.clear(back);
+        let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
+        let text = self.semantics().status;
+        let left = u32::from(self.geometry.assigned.width).saturating_sub(font.measure(text)) / 2;
+        let top = u32::from(self.geometry.assigned.height).saturating_sub(font.height()) / 2;
+        // Both dark themes have a background on which this white text is readable.
+        canvas.text(left as i32, top as i32, text, font, ORBITAAL_CONTRAST.text);
+        Ok(())
+    }
+
     pub fn acknowledge(&mut self, tile: Tile) -> Result<(), Error> {
-        if self.state != State::Ready
+        if !self.drawable()
             || !self.attached
             || tile.generation != self.generation
             || tile.epoch != self.geometry.epoch

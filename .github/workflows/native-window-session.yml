@@ -991,9 +991,9 @@ jobs:
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     # Scale 1 budgets 18 min for network, 12 each for relink and write
-    # failure, 5 for cold UI, 8 for VM-FR and 15 for display modes.
+    # failure, 8 for cold UI, 8 for VM-FR and 15 for display modes.
     # Reserve another 5 min for setup, packaging and evidence collection.
-    timeout-minutes: 75
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -1260,9 +1260,10 @@ jobs:
           python3 -B tools/release_image_gate.py --package "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-package-gate.md"
       - name: Cold reopen the packaged product through its ordinary UI
         if: ${{ success() && matrix.scale == 1 }}
-        timeout-minutes: 5
-        # Three complete product boots with no NIC. The separate network smoke
-        # above remains unchanged; neither scope substitutes for the other.
+        timeout-minutes: 8
+        # Three complete product boots with no NIC; 154 and 182 s on hosted runners with five
+        # apps. The separate network smoke above remains unchanged; neither scope
+        # substitutes for the other.
         run: |
           python3 -B -u - <<'PY_PRODUCT_COLD'
           import json, os, re, stat, subprocess, sys, tempfile, zipfile
@@ -1341,8 +1342,8 @@ jobs:
               if (manifest["source_sha256"] != source_sha256
                       or manifest["kernel_feature"] != build_manifest["kernel_feature"]
                       or type(manifest["session"].get("app_count")) is not int
-                      or manifest["session"]["app_count"] != 2):
-                  raise ValueError("Product source or two-app session contract differs")
+                      or manifest["session"]["app_count"] != 5):
+                  raise ValueError("Product source or five-app session contract differs")
               # A-R6 keeps both inventories private. Only their digests enter the evidence directory.
               private = Path(os.environ["RUNNER_TEMP"])
               image_hash = sha256(private / "image-sbom.cdx.json")
@@ -1356,15 +1357,15 @@ jobs:
               publish_json(evidence / "bundle-sbom-digest.json", {"sha256": sha256(output)})
               publish_json(evidence / "product-cold-pins.json", {
                   **pins, "source_sha256": source_sha256, "package_sha256": archive_sha256,
-                  "app_count": 2, "scope": "Three packaged-product UI boots; no NIC or network backend",
+                  "app_count": 5, "scope": "Three packaged-product UI boots; no NIC or network backend",
               })
               command = [sys.executable, "-B", "-u", "tools/run_materiaal_cold.py",
                          "--build-dir", str(cold_build), "--product-bundle", str(bundle),
                          "--expected-source", source, "--manifest-sha256", manifest_sha256,
                          "--kernel-sha256", pins["kernel_sha256"],
-                         "--loader-sha256", pins["loader_sha256"], "--timeout", "180"]
+                         "--loader-sha256", pins["loader_sha256"], "--timeout", "360"]
               with private_path(evidence / "product-cold.txt").open("xb") as log:
-                  subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=210)
+                  subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=390)
               report = load_json(private_path(cold_build / "product-cold-result.json", regular=True), "product cold result", 1024 * 1024)
               if (report.get("passed") is not True or report.get("expected_source_commit") != source
                       or report.get("expected_manifest_sha256") != manifest_sha256

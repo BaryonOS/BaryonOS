@@ -8,6 +8,9 @@
 //! (WINDOW:PROJECTS:ENDED).
 use super::*;
 
+#[cfg(feature = "native-window-session-keystate")]
+compile_error!("the project service and the volume service both use the first key ingress");
+
 const WATERMARK: u64 = 0xa57c_3be1_c369_5a87;
 
 /// Before the settings slot, which stays last.
@@ -39,6 +42,9 @@ fn linked() -> &'static mut [u64; 2] {
     unsafe { &mut *ptr::addr_of_mut!(LINK) }
 }
 
+/// Init's links for key management, as the kernel made them.
+static mut ADMIN: [u64; 2] = [0; 2];
+
 /// The last reported (key state, serving, answered, dropped, asking) words.
 static mut REPORT: [u64; 5] = [u64::MAX; 5];
 
@@ -48,6 +54,8 @@ fn alive(s: &State) -> bool {
 
 /// After every other manifest: the general one connects Files to the volume
 /// and gives the Key Service an unused ingress, so those handles are replaced.
+/// The one of the document apps made the link of init to the volume service,
+/// which init also uses for the sealed keys.
 pub(super) fn manifest(s: &State, registry_root: u64) {
     for va in (STACK..STACK_END).step_by(8) {
         for slot in [SLOT, VOLUME] {
@@ -57,7 +65,7 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
     let [init, key, volume, probe, service] =
         [INIT, KEY, VOLUME, MATERIAL, SLOT].map(|slot| s.processes[slot].pid);
     let e = m4::engine();
-    for (slot, at) in [(KEY, 80), (VOLUME, 80), (VOLUME, 88), (MATERIAL, 72)] {
+    for (slot, at) in [(KEY, 80), (VOLUME, 88), (MATERIAL, 72)] {
         let closed = e.close(s.processes[slot].pid, word(s, slot, at));
         require(closed.is_ok(), b"PROJECT_REWIRE");
         put(s, slot, at, 0);
@@ -68,8 +76,8 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         let (receive, reply) = channel(e, caller, callee);
         [ingress, reply, request, receive]
     };
-    // A process owns at most four endpoints. One that calls two services in
-    // turn gets both answers on one endpoint, through separate handles.
+    // One that calls two services in turn gets both answers on one endpoint,
+    // through separate handles.
     let answers = |e: &mut Engine, owner: u64, callees: [u64; 2]| {
         let root = e.create_endpoint(owner).unwrap();
         let links = callees.map(|callee| {
@@ -91,12 +99,13 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
     let [files, client] = answers(e, probe, [volume, service]);
     let client = [ingress, client[1], request, client[0]];
     let documents = pair(e, volume, service);
-    let state = pair(e, volume, init);
     let [keys, random] = answers(e, service, [key, key]).map(|[receive, reply]| {
         let (ingress, request) = channel(e, key, service);
         [ingress, reply, request, receive]
     });
     let admin = pair(e, key, init);
+    // SAFETY: KERNEL held, IF=0, nonreentrant manifest; no other borrow exists.
+    unsafe { ADMIN = [admin[2], admin[3]] };
     let (from_init, to_service) = channel(e, service, init);
     let to_init = e
         .bootstrap_delegate(init, registry_root, service, SEND)
@@ -107,8 +116,6 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         (VOLUME, 264, documents[0]),
         (VOLUME, 272, documents[1]),
         (VOLUME, 280, service),
-        (VOLUME, 80, state[0]),
-        (VOLUME, 72, state[1]),
         (KEY, 80, keys[0]),
         (KEY, 88, keys[1]),
         (KEY, 160, service),
@@ -123,13 +130,9 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         (KEY, 152, KEY_DOMAIN),
         (INIT, 592, service),
         (INIT, 600, to_service),
-        (INIT, 608, state[2]),
-        (INIT, 616, state[3]),
-        (INIT, 624, volume),
         (INIT, 632, admin[2]),
         (INIT, 640, admin[3]),
         (INIT, 648, key),
-        (INIT, 664, epoch),
         (SLOT, 0, KEY_DOMAIN),
         (SLOT, 32, epoch),
         (SLOT, 56, client[0]),
@@ -237,6 +240,15 @@ pub(super) fn poll(s: &State) {
         if now[index] != last[index] {
             print_number(label, now[index]);
         }
+    }
+    if now[0] != last[0] && matches!(now[0], 2 | 3) {
+        // SAFETY: as above.
+        let admin = unsafe { ADMIN };
+        let e = m4::engine();
+        let init = s.processes[INIT].pid;
+        let held = e.check_endpoint(init, admin[0], SEND).is_ok()
+            || e.check_endpoint(init, admin[1], RECV).is_ok();
+        print_number(b"WINDOW:PROJECTS:ADMIN_HELD:", u64::from(held));
     }
     *last = now;
 }

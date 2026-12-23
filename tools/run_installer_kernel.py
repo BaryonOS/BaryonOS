@@ -8,10 +8,12 @@ never change, and the target only where the probe wrote its one sector."""
 from __future__ import annotations
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import sys
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
@@ -19,7 +21,9 @@ from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
 import run_product_boot as rpb
+import run_tpm
 import run_window_session_net as net
+import tpm_seed
 
 FEATURE = "test-window-session-installer"
 OUT = BUILD / "run/installer-kernel"
@@ -73,6 +77,10 @@ CASES = {
                                            f"TEST:INSTALLER_EXIT:{100:020d}"]),
     # The loader finds a recovery image below the floor on the medium, and leaves it there.
     "raised-floor": (KNOWN, "", "MEDIUM", GIVEN),
+    "write-error": (KNOWN, "", "MEDIUM", [*START, SEEN, "INSTALLER:WRITE_RIGHT", *GIVEN[5:7],
+                                          f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),
+    # The loader wants the recovery image in the inbox for a trial, and may not install it on the medium.
+    "inbox": (KNOWN, "", "MEDIUM", GIVEN),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
 }
 
@@ -99,8 +107,13 @@ class Screen(net.RelinkFault):
         self.actions.append(dict(key="f12"))
 
 
+class TooLate(RuntimeError):
+    """The kernel may have read the size before the change: this run shows nothing."""
+
+
 class Medium(net.RelinkFault):
     """The medium gets another size after the loader read it and before the kernel starts its driver."""
+    late = False
 
     def __call__(self, serial, process):
         if self.actions or b"BOOT:" not in serial:
@@ -108,8 +121,12 @@ class Medium(net.RelinkFault):
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
         self.qmp.command("block_resize", {"device": "medium", "size": MEDIUM + (1 << 20)})
         self.actions.append(dict(resized=MEDIUM + (1 << 20)))
+        Medium.late = b"BOOT:EBS_OK" in (self.run_dir / "serial.txt").read_bytes()
+        if Medium.late:
+            raise TooLate("the size of the medium changed after the loader had ended")
 
 
+ATTEMPTS = 8  # Only for a run that shows nothing (TooLate); a wrong result is final.
 HOOKS = {"changed": Resize, "screen": Screen, "other-medium": Medium}
 
 
@@ -127,6 +144,23 @@ def digest(path: Path, skip: int | None = None) -> str:
                 block[skip * 512 - at:skip * 512 - at + 512] = bytes(512)
             result.update(block)
     return result.hexdigest()
+
+
+def inbox_medium(directory: Path, env: dict) -> Path:
+    """Version 3 waits in slot B and its recovery image in the inbox, for an enrolled TPM. Returns its state."""
+    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
+    tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i3.elf")
+    rpb.sign(env, "i3", 3)
+    store = bytearray((rpb.OUT / "store.img").read_bytes())
+    for region, name in (("A", "i1"), ("B", "i3"), ("recovery-0", "r2"), ("recovery-inbox", "r3")):
+        rpb.place(store, region, name)
+    shutil.copytree(rpb.OUT / "esp-installer", directory / "esp")
+    (directory / "esp/ENROLL").write_bytes(rpb.enroll(env, directory, "own", tpm))
+    (directory / "medium.img").unlink()
+    install_disk.write(directory / "medium.img", bytes(store), esp_image.build_image(directory / "esp"), MEDIUM,
+                       medium=True)
+    return tpm
 
 
 def raised(variables: bytes) -> bytes:
@@ -178,6 +212,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         shutil.copyfile(source, directory / target)
     for image in ("medium.img", "OVMF_VARS.fd"):
         shutil.copyfile(OUT / (f"raised-{image}" if name == "raised-floor" else image), directory / image)
+    tpm = inbox_medium(directory, env) if name == "inbox" else None
     target = directory / "target.img"
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
@@ -197,9 +232,18 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={serial_number},"
                           "bootindex=0"]
     if identity is not None:
-        command += ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", "-device",
+        drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
+        if name == "write-error":
+            drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
+                     "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=pwritev,"
+                     f"inject-error.0.sector={SECTOR},inject-error.0.errno=5")
+        command += ["-drive", drive, "-device",
                     "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
                     + (f",serial={identity}" if identity else "") + options]
+    if tpm:
+        socket = os.path.relpath(tpm / "ctrl.sock", directory)
+        command += ["-chardev", f"socket,id=tpmsock,path={socket}", "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
+                    "-device", "tpm-crb,tpmdev=tpm0"]
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
@@ -211,9 +255,14 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = found == expected and answers >= (expected is ENDED)
         if name == "raised-floor":
             good = good and b"BOOT:RECOVERY:0:RETIRE_FAILED" in serial and b":RETIRED" not in serial
+        if name == "inbox":
+            good = good and b"BOOT:RECOVERY:INBOX:REJECTED:WRITE" in serial and b":INSTALLED" not in serial
         return good, f"lines {found}, {answers} answers"
-    result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
-                              hook=HOOKS.get(name))
+    with run_tpm.backend(report, tpm) if tpm else nullcontext():
+        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
+                                  hook=HOOKS.get(name))
+    if name == "other-medium" and Medium.late:
+        raise TooLate(result["control_error"])
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
@@ -261,7 +310,14 @@ def main() -> int:
     for name in args.case or CASES:
         report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)
         try:
-            run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+            for attempt in range(1, ATTEMPTS + 1):
+                report["attempt"] = attempt
+                try:
+                    run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+                    break
+                except TooLate:
+                    if attempt == ATTEMPTS:
+                        raise
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)

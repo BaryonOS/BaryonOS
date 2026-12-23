@@ -166,13 +166,6 @@ fn lock_before_exit() {
         native::monotonic_ticks,
         native::yield_now,
     );
-    // TEST only: the LOCK case of the sign-in cases already ended the Key
-    // Service, and this kernel refuses a second LOCK of that instance.
-    #[cfg(feature = "auth-tpm-test")]
-    let locked = match locked {
-        Err(nieuw_os_sdk_runtime::Error::Kernel(-14)) => Ok(()),
-        locked => locked,
-    };
     locked.unwrap_or_else(|_| fail(20));
 }
 
@@ -186,7 +179,9 @@ fn documents() -> Documents<link::Volume> {
         EXCHANGE_TICKS,
     ));
     Documents::new(
-        volume_core::client::Client::new(volume, support::word(664), 1),
+        // Protected projects number their requests on this link from 1. A late answer
+        // to one of those can never pass for an answer to one of these.
+        volume_core::client::Client::new(volume, support::word(664), 1 << 32),
         core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
             0 => 0,
             place @ 1..=8 => 1 << (place - 1),
@@ -228,7 +223,8 @@ fn run() -> ! {
     #[cfg(feature = "installer-test")]
     let mut install = installer_test::Test::default();
     #[cfg(feature = "document-apps")]
-    let mut documents = documents();
+    // An installer start (word 752) has no volume service to link to.
+    let mut documents = (support::word(752) == 0).then(documents);
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -240,7 +236,7 @@ fn run() -> ! {
     // it always is.
     let mut opened = false;
     let mut stopping = false;
-    let mut refusal_pending = false;
+    let mut refusal = app_exit::Refusal::default();
     let mut restart = false;
     let mut asked_at = 0;
     let mut asked = 0u8;
@@ -254,7 +250,7 @@ fn run() -> ! {
     let mut restarts = 0u64;
     // Zero in every start but one from an installation medium. The kernel compares the
     // disk that the person agreed to with the disk itself and gives the right once.
-    let installer = Handle::from_raw(support::word(712))
+    let installer = Handle::from_raw(support::word(752))
         .ok()
         .map(ChildProcess::from_handle);
     let mut consent = Consent::default();
@@ -279,7 +275,10 @@ fn run() -> ! {
         if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
             support::put(704, 0);
         }
-        opened = opened || send_once(boot.comp, &app_exit::SESSION_OPEN);
+        if !opened && send_once(boot.comp, &app_exit::SESSION_OPEN) {
+            opened = true;
+            refusal.clear();
+        }
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -393,12 +392,13 @@ fn run() -> ! {
                         stopping = false;
                         restart = false;
                         support::put(496, 1);
+                        refusal.declined();
                     }
                     // [10] restarts: the same save/discard/cancel flow as [9].
                     (Some(i), op @ (9 | 10))
                         if i == boot.app_count && running && !recovering && !stopping =>
                     {
-                        refusal_pending = false;
+                        refusal.clear();
                         restart = op == 10;
                         stopping = true;
                         asked = 0;
@@ -455,11 +455,14 @@ fn run() -> ! {
         // Also for an app that never reported ready. A display replacement waits for
         // no other service (recovery contract), so the right ends after it.
         #[cfg(feature = "document-apps")]
-        if !recovering {
+        if let Some(documents) = documents.as_mut().filter(|_| !recovering) {
             documents.end_rights(gone, tick());
         }
         #[cfg(feature = "test-document-close")]
-        if documents.ended() != 0 && support::word(728) == 0 {
+        if let Some(documents) = documents
+            .as_mut()
+            .filter(|documents| documents.ended() != 0 && support::word(728) == 0)
+        {
             // For the kernel's report: the ended rights, how closing went and
             // how long both exchanges took. In between the kernel reads how many
             // saves were dropped, because closing drops them too.
@@ -489,9 +492,7 @@ fn run() -> ! {
                 ProcessStatus::Running => {
                     // A full queue must not lose the notice. Retry only the
                     // notification, once per pass, for this compositor.
-                    if refusal_pending && send_once(boot.comp, &[app_exit::STOP_REFUSED]) {
-                        refusal_pending = false;
-                    }
+                    refusal.send(|bytes| send_once(boot.comp, bytes));
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
                             send_once(boot.comp, bytes)
@@ -501,7 +502,7 @@ fn run() -> ! {
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
-                    refusal_pending = false;
+                    refusal.clear();
                     if jobs.retire_compositor() {
                         support::put(584, 1);
                         local = None;
@@ -652,7 +653,7 @@ fn run() -> ! {
                     stopping = false;
                     restart = false;
                     support::put(496, 1);
-                    refusal_pending = true;
+                    refusal.timed_out();
                 }
                 Stop::Ask(_) | Stop::Wait => {}
                 Stop::Done => {
@@ -665,7 +666,9 @@ fn run() -> ! {
                         fail(6)
                     }
                     #[cfg(feature = "document-apps")]
-                    documents.close();
+                    if let Some(documents) = &mut documents {
+                        documents.close();
+                    }
                     lock_before_exit();
                     support::put(504, 1);
                     native::exit(0);

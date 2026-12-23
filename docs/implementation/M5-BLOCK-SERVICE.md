@@ -22,7 +22,7 @@ The trusted computing base (TCB) includes the kernel transport and protocol-conf
 
 ## Authority and ABI 1.1
 
-`capability-core` retains 64 endpoint objects and adds at most four BlockDevice objects. Scope contains device ID, first sector and sector count; M5 grants device 0, first sector 4 and four sectors. READ1 belongs exclusively to BlockDevice; SEND1 exclusively to Endpoint. Check object type before operational right. DERIVE4, TRANSFER8 and REVOKE16 require the type-specific mask and a subset. RECV2 is invalid for BlockDevice. The service receives READ1; a broader manifest root is attenuated and closed before user entry.
+`capability-core` has `MAX_ENDPOINTS` endpoint objects and adds at most four BlockDevice objects. Scope contains device ID, first sector and sector count; M5 grants device 0, first sector 4 and four sectors. READ1 belongs exclusively to BlockDevice; SEND1 exclusively to Endpoint. Check object type before operational right. DERIVE4, TRANSFER8 and REVOKE16 require the type-specific mask and a subset. RECV2 is invalid for BlockDevice. The service receives READ1; a broader manifest root is attenuated and closed before user entry.
 
 For M5, `abi_info` is `(1<<32)|1` (major 1, minor 1); M1–M4 remain 1.0. New errors: -12 EIO, -13 ETIMEDOUT, -14 ENODEV and -15 EPROTO. Register convention remains unchanged.
 

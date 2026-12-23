@@ -49,7 +49,7 @@ STACKS = {b"PROJECTS:STACK": 48 << 10, b"PROJECTS:VOLUME_STACK": 56 << 10}
 LINE = re.compile(rb"WINDOW:((?:PROJECTS:)?[A-Z_:]+):([0-9]{20})")
 LOG = "driver=raw,file.driver=blklogwrites,file.file.filename=volume.img,file.log.filename=writes.log"
 DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
-READY = 31  # two app slots, compositor, input source and input policy
+READY = 255  # five app slots, compositor, input source and input policy
 ENDED = b"WINDOW:PROJECTS:ENDED:"
 WORKERS = min(8, os.cpu_count() or 1)
 
@@ -62,7 +62,7 @@ def outcome(serial: bytes) -> dict:
         if not values or values[-1] != int(value):
             values.append(int(value))
     return {name.lower(): [x for x in seen.get(name, []) if x or not name.startswith(("KEY", "SERV"))]
-            for name in ("KEY_STATE", "SERVING", "ENDED", "FAULT_SLOT", "INVALID_RETURN_SLOT", "EXIT_SLOT",
+            for name in ("KEY_STATE", "ADMIN_HELD", "SERVING", "ENDED", "FAULT_SLOT", "INVALID_RETURN_SLOT", "EXIT_SLOT",
                          "EXIT_CODE", "EXIT_STEP", "PROBE:STATUS", "PROBE:FOUND", "PROBE:SAVED")}
 
 
@@ -94,7 +94,8 @@ def stack_use(serial: bytes) -> list[int]:
 
 
 def expected(keys: list[int], serving: int, status: int, found: int, saved: int, step: int = 0) -> dict:
-    return {"key_state": keys, "serving": [serving], "ended": [], "fault_slot": [], "invalid_return_slot": [],
+    # Init must have lost its links for key management once the key state is settled.
+    return {"key_state": keys, "admin_held": [0], "serving": [serving], "ended": [], "fault_slot": [], "invalid_return_slot": [],
             "exit_slot": [3], "exit_code": [int(step != 0)], "exit_step": [step],
             "probe:status": [status], "probe:found": [found], "probe:saved": [saved]}
 
@@ -105,8 +106,8 @@ def works(found: int, *, fresh: bool = False) -> dict:
 
 REFUSED = expected([3], 2, 2, 0, 0)
 # The client still waits when the runner stops: no exit and no result.
-FAULTED = {name: [] for name in REFUSED} | {"key_state": [1, 2], "serving": [1], "ended": [0],
-                                            "invalid_return_slot": [9]}
+FAULTED = {name: [] for name in REFUSED} | {"key_state": [1, 2], "admin_held": [0], "serving": [1], "ended": [0],
+                                            "invalid_return_slot": [12]}
 
 
 def objects(image: bytes, *also: int) -> tuple[int, ...]:

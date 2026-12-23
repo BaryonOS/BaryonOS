@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FR-N01 Friday-candidate boot smoke: the product window session with the
-resident ring-3 network service (kernel features native-window-session-net or -apps).
+resident ring-3 network service (kernel feature native-window-session-net).
 
 QEMU user networking (libslirp, IPv6 off) is the DHCP server and router. The
 harness re-executes itself as PID 1 of a private user, network and mount
@@ -108,8 +108,8 @@ import run_settings
 from run_network_dhcp import (SLIRP_LINK, LinkHandshake, SlirpLinkHandshake, evaluate_scripted,
                               require_user_namespace)
 
-# The apps and release profiles include the resident service from -net.
-FEATURES = ("native-window-session-net", "native-window-session-apps", "native-window-session-release")
+# The release profile includes the resident service from -net.
+FEATURES = ("native-window-session-net", "native-window-session-release")
 # C4 TEST cases: each accepts only its own kernel feature; client mode at startup word 104.
 # #1043: 513 complete cycles cross the historical 1024-edge lifetime limit.
 TIMED_LINK = {"product-link-outage": 1, "product-link-cadence": 513}
@@ -139,10 +139,9 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "source-and-policy": ("5 1 2000 1;6 9 2000 1", 0, 2),
             # Every new group fails before it is ready. Past three init ends the session.
             "display-limit": ("5 1 2000 9", 0, 3)}
-# The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
-REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
-           "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3,
-           "source-and-policy": 3}
+# The apps that rebind to the last display group, one bit each: Files, Calculator, Photos, Sheets and
+# Diagnostics. One that loops does not.
+REBOUND = {**dict.fromkeys(RECOVERY, 31), "display-app-hang": 29, "start-app-hang": 30}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
@@ -703,7 +702,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
-    if feature == "native-window-session-apps" and not apps_ready(serial):
+    if feature in FEATURES and not apps_ready(serial):
         return False, "missing complete eight-role window init snapshot"
     serial = normalise_serial(serial)
     # Every product case boots the same image on the same volume disk.

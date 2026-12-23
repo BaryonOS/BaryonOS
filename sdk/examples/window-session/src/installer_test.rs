@@ -22,7 +22,7 @@ pub struct Test {
 }
 impl Test {
     pub fn step(&mut self, ticks: u64) {
-        let name = support::word(712);
+        let name = support::word(752);
         if self.done || name == 0 || ticks < DELAY.max(self.next) {
             return;
         }

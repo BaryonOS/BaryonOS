@@ -218,8 +218,9 @@ pub fn media(fw: &Firmware, handle: efi::Handle) -> Result<block_io::Media> {
     }
 }
 
-/// The first store on the disk that this loader was read from, or else on any disk:
-/// an installation medium never starts what is on the disk to install on.
+/// The first store on the disk that this loader was read from. Only when that disk
+/// has no partition for a store, the first one on any other disk: an installation
+/// medium never starts what is on the disk to install on, also when it is damaged.
 fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
@@ -242,6 +243,7 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         return Err(b"LOCATE_BLOCK_IO");
     }
     let mut found = None;
+    let mut own_store = false;
     // Every device is tried for the first header before any for the copy.
     let headers = [HEADER_SECTOR, HEADER_COPY_SECTOR];
     let count = count.min(MAX_HANDLES);
@@ -254,9 +256,13 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
     {
         // SAFETY: The firmware filled `count` handles into the pool buffer.
         let handle = unsafe { *handles.add(index) };
+        if !own && own_store {
+            break;
+        }
         if own != on_disk(fw, handle, boot) {
             continue;
         }
+        own_store |= own && is_store(fw, handle);
         let Ok(protocol) = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)
         else {
             continue;
@@ -297,9 +303,13 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
 
 /// This partition is on the disk of `boot`.
 #[cfg(feature = "product-boot-test")]
-use crate::disk::together as on_disk;
+use crate::disk::{is_store, together as on_disk};
 #[cfg(not(feature = "product-boot-test"))]
 fn on_disk(_: &Firmware, _: efi::Handle, _: efi::Handle) -> bool {
+    false
+}
+#[cfg(not(feature = "product-boot-test"))]
+fn is_store(_: &Firmware, _: efi::Handle) -> bool {
     false
 }
 
