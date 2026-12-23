@@ -231,6 +231,19 @@ jobs:
           mkdir -p build
           python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
           df -h .
+      - name: Signed desktop from one partitioned disk (#1623)
+        shell: bash
+        timeout-minutes: 25
+        env:
+          # Every case runs in the nightly round and by hand; a change runs one of each kind of outcome.
+          CASES: ${{ github.event_name != 'workflow_dispatch' && 'one other-first copy-boots no-data store-with-table' || '' }}
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086
+          time python3 -B -u tools/run_disk_layouts.py ${CASES:+$(printf -- '--case %s ' $CASES)} \
+            --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 \
+            | while IFS= read -r line; do printf '%(%T)T %s\n' -1 "$line"; done | tee build/disk-layouts.txt
+          df -h .
       - name: Preserve signed desktop reports
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -240,6 +253,7 @@ jobs:
           name: b03-signed-desktop-reports
           path: |
             build/signed-desktop.txt
+            build/disk-layouts.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt
