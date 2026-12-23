@@ -61,6 +61,21 @@ impl Machine {
             .to_string()
     }
 }
+impl Machine {
+    /// Gives the bridge at `step` on bus 0 other bus numbers, as faulty firmware could.
+    fn set_buses(&mut self, step: u32, secondary: u32, subordinate: u32) {
+        self.ask(&format!("outl 0xcf8 {:#x}", 1 << 31 | step << 8 | 0x18));
+        let buses = subordinate << 16 | secondary << 8;
+        self.ask(&format!("outl 0xcfc {buses:#x}"));
+    }
+    fn disks(&mut self, last_bus: u8) -> (Vec<Vec<u8>>, u32) {
+        let mut found = vec![];
+        let refused = find(self, last_bus, DISK, |path, _| {
+            found.push(path.steps().to_vec())
+        });
+        (found, refused.unwrap())
+    }
+}
 impl Drop for Machine {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -101,7 +116,7 @@ fn finds_disks_behind_the_bridges_of_an_emulated_computer() {
         "nvme,serial=D,bus=old,addr=7",
     ]);
     let mut found = vec![];
-    let refused = find(&mut machine, DISK, |path, address| {
+    let refused = find(&mut machine, 255, DISK, |path, address| {
         found.push((path, address))
     });
     assert_eq!(refused, Ok(0));
@@ -114,9 +129,50 @@ fn finds_disks_behind_the_bridges_of_an_emulated_computer() {
     ];
     assert_eq!(paths, expected);
     for (path, address) in found {
-        assert_eq!(resolve(&mut machine, &path, DISK), Ok(address));
+        assert_eq!(resolve(&mut machine, 255, &path, DISK), Ok(address));
         assert_eq!(address.bus == 0, path.steps().len() == 1);
     }
     let empty = PciPath::new(&[0x10, 0]).unwrap();
-    assert_eq!(resolve(&mut machine, &empty, DISK), Err(PathError::Absent));
+    assert_eq!(
+        resolve(&mut machine, 255, &empty, DISK),
+        Err(PathError::Absent)
+    );
+}
+
+#[test]
+#[ignore = "needs qemu-system-x86_64"]
+fn refuses_a_bus_that_a_bridge_with_reversed_numbers_also_answers_for() {
+    let mut machine = Machine::new(&[
+        "pcie-root-port,id=first,addr=2,chassis=1",
+        "nvme,serial=A,bus=first",
+        "pcie-root-port,id=second,addr=3,chassis=2",
+        "nvme,serial=B,bus=second",
+    ]);
+    assert_eq!(machine.disks(255), (vec![vec![0x10, 0], vec![0x18, 0]], 0));
+    machine.set_buses(0x10, 5, 6);
+    machine.set_buses(0x18, 5, 1);
+    assert_eq!(machine.disks(255), (vec![], 2));
+    let first = PciPath::new(&[0x10, 0]).unwrap();
+    let error = Err(PathError::SharedBus);
+    assert_eq!(resolve(&mut machine, 255, &first, DISK), error);
+}
+
+#[test]
+#[ignore = "needs qemu-system-x86_64"]
+fn refuses_a_bridge_that_names_the_buses_of_another_root() {
+    let mut machine = Machine::new(&[
+        "pcie-root-port,id=first,addr=2,chassis=1",
+        "nvme,serial=A,bus=first",
+        "pxb-pcie,id=other,bus_nr=64,addr=4",
+        "pcie-root-port,id=second,bus=other,addr=0,chassis=2",
+        "nvme,serial=B,bus=second",
+    ]);
+    assert_eq!(machine.disks(63), (vec![vec![0x10, 0]], 0));
+    machine.set_buses(0x10, 64, 70);
+    // Without the right limit, the disk of the other root seems to be behind this port.
+    assert_eq!(machine.disks(255), (vec![vec![0x10, 0, 0]], 0));
+    assert_eq!(machine.disks(63), (vec![], 1));
+    let wrong = PciPath::new(&[0x10, 0, 0]).unwrap();
+    let error = Err(PathError::BusNumbers);
+    assert_eq!(resolve(&mut machine, 63, &wrong, DISK), error);
 }

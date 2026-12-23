@@ -46,7 +46,9 @@ ECAM, segments other than 0 or hotplug.
 bus 0. `find` gives each function of one class with its path, `resolve` follows a
 stored path to the present address. Bridges with wrong or shared bus numbers are
 refused, and a path has at most eight functions. No kernel code uses it yet. The
-caller still has to open the memory window and bus mastering of each bridge.
+caller gives the last bus number of root bus 0, taken from the firmware description of
+the root buses; without it (0) no bridge is followed. The caller still has to open the
+memory window and bus mastering of each bridge.
 
 **Correction (19 November 2026): no inventory of unmatched PCI functions is
 implemented.** Earlier revisions of this section stated that M5 kernel profiles

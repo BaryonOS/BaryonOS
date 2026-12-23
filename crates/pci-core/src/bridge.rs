@@ -7,7 +7,11 @@
 //! when the values change while it runs; that bounds the number of reads.
 //!
 //! Only what bridges connect to bus 0 of segment 0 is covered. Other root buses and
-//! segments are neither searched nor counted.
+//! segments are neither searched nor counted. A bridge on bus 0 can name the buses of
+//! another root, so both functions ask for `last_bus`: the last bus number that belongs to
+//! root bus 0. That number must come from the firmware description of the roots, not from
+//! configuration space; a range that covers all roots of a segment is not enough. With 0,
+//! which is right when the number is not known, no bridge is followed.
 //!
 //! The answer is a snapshot. The caller keeps other users away from configuration space
 //! and checks the identity of the device itself. A device that has gone reads as absent.
@@ -58,7 +62,8 @@ pub enum PathError {
     NotABridge,
     /// The last step is not an ordinary function (header type 0) of the wanted class.
     WrongClass,
-    /// The buses of a bridge do not lie after its own bus and within those above it.
+    /// The buses of a bridge do not lie after its own bus and within those above it, or
+    /// on bus 0 not up to `last_bus`.
     /// A bridge that firmware left without buses also gives this.
     BusNumbers,
     /// Another bridge on the same bus claims one of the buses of the bridge.
@@ -73,12 +78,14 @@ impl From<ConfigError> for PathError {
 
 /// Follows `path` and gives the present address of its function, which must be an ordinary
 /// one (header type 0) with `class` (base class, subclass, programming interface).
+/// `last_bus` is the last bus of root bus 0; see the module.
 pub fn resolve<A: PciConfigAccess>(
     access: &mut A,
+    last_bus: u8,
     path: &PciPath,
     class: [u8; 3],
 ) -> Result<PciAddress, PathError> {
-    let mut bus = Bus::ROOT;
+    let mut bus = Bus::root(last_bus);
     let steps = path.steps();
     let (&last, bridges) = steps.split_last().ok_or(PathError::Absent)?;
     for &step in bridges {
@@ -94,7 +101,7 @@ pub fn resolve<A: PciConfigAccess>(
 }
 
 /// Gives `visit` the path and address of every function that [`resolve`] would accept
-/// for `class`.
+/// for `class` and `last_bus`.
 ///
 /// Returns the number of PCI-to-PCI bridges that were not followed, because of their buses
 /// or because the path would be too long. An empty port that firmware left without buses
@@ -102,14 +109,16 @@ pub fn resolve<A: PciConfigAccess>(
 /// read ends the search with an error; what `visit` received before it is incomplete.
 pub fn find<A: PciConfigAccess>(
     access: &mut A,
+    last_bus: u8,
     class: [u8; 3],
     mut visit: impl FnMut(PciPath, PciAddress),
 ) -> Result<u32, ConfigError> {
+    let root = Bus::root(last_bus);
     let mut refused = 0;
     let mut steps = [0; MAX_PATH];
     // For each depth: the bus, the shared buses on it, and the next step to look at.
-    let mut levels = [(Bus::ROOT, Buses::NONE, 0u16); MAX_PATH];
-    levels[0].1 = Bus::ROOT.shared(access)?;
+    let mut levels = [(root, Buses::NONE, 0u16); MAX_PATH];
+    levels[0].1 = root.shared(access)?;
     let mut entered = Buses::NONE;
     let mut depth = 0;
     loop {
@@ -210,10 +219,9 @@ struct Bus {
 }
 
 impl Bus {
-    const ROOT: Self = Self {
-        number: 0,
-        last: u8::MAX,
-    };
+    fn root(last: u8) -> Self {
+        Self { number: 0, last }
+    }
 
     /// The bus behind a function on this one.
     fn behind(self, function: &Function, shared: &Buses) -> Result<Self, PathError> {
@@ -235,6 +243,8 @@ impl Bus {
 
     /// The bus numbers that more than one function on this bus claims. Header type 2
     /// (CardBus) has the same fields and also claims buses, although it is not followed.
+    /// A bridge can answer for its secondary bus even when its last bus is lower, so it
+    /// always claims that one.
     fn shared<A: PciConfigAccess>(self, access: &mut A) -> Result<Buses, ConfigError> {
         let (mut once, mut twice) = (Buses::NONE, Buses::NONE);
         for step in 0..=u8::MAX {
@@ -245,7 +255,7 @@ impl Bus {
             if !matches!(function.header, 1 | 2) {
                 continue;
             }
-            for bus in secondary..=subordinate {
+            for bus in secondary..=subordinate.max(secondary) {
                 if once.contains(bus) {
                     twice.insert(bus);
                 }

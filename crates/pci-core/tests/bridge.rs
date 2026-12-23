@@ -57,7 +57,8 @@ impl Model {
         while number != bus {
             let mut takers = here.iter().filter(|node| {
                 matches!(node.header, 1 | 2)
-                    && (node.buses[0]..=node.buses[1]).contains(&bus)
+                    // A bridge also answers for its secondary bus when its last is lower.
+                    && (node.buses[0] == bus || (node.buses[0]..=node.buses[1]).contains(&bus))
                     && (node.step & 7 == 0 || here.iter().any(|n| n.step == node.step & !7))
             });
             let Some(taker) = takers.next() else {
@@ -117,15 +118,24 @@ fn at(bus: u8, step: u8) -> PciAddress {
         function: step & 7,
     }
 }
-fn all(root: &[Node]) -> (Vec<(PciPath, PciAddress)>, u32) {
+fn all_to(last: u8, root: &[Node]) -> (Vec<(PciPath, PciAddress)>, u32) {
     let mut found = vec![];
-    let refused = find(&mut Model::new(root.to_vec()), DISK, |path, address| {
-        found.push((path, address))
-    });
+    let refused = find(
+        &mut Model::new(root.to_vec()),
+        last,
+        DISK,
+        |path, address| found.push((path, address)),
+    );
     (found, refused.unwrap())
 }
+fn all(root: &[Node]) -> (Vec<(PciPath, PciAddress)>, u32) {
+    all_to(255, root)
+}
+fn follow_to(last: u8, root: &[Node], steps: &[u8]) -> Result<PciAddress, PathError> {
+    resolve(&mut Model::new(root.to_vec()), last, &path(steps), DISK)
+}
 fn follow(root: &[Node], steps: &[u8]) -> Result<PciAddress, PathError> {
-    resolve(&mut Model::new(root.to_vec()), &path(steps), DISK)
+    follow_to(255, root, steps)
 }
 
 #[test]
@@ -162,7 +172,7 @@ fn finds_disks_on_bus_0_and_behind_bridges() {
     assert_eq!(all(&root), (expected.to_vec(), 0));
     for (path, address) in expected {
         assert_eq!(
-            resolve(&mut Model::new(root.to_vec()), &path, DISK),
+            resolve(&mut Model::new(root.to_vec()), 255, &path, DISK),
             Ok(address)
         );
     }
@@ -215,6 +225,9 @@ fn refuses_a_bus_that_two_bridges_claim() {
         (bridge(0x10, [3, 4], vec![]), false),
         (bridge(0x10, [0, 0], vec![]), false),
         (bridge(0x10, [9, 1], vec![]), false),
+        // It still answers for its secondary bus.
+        (bridge(0x10, [1, 0], vec![disk(0)]), true),
+        (bridge(0x10, [2, 1], vec![]), true),
         // A CardBus bridge, and a bridge with another class.
         (
             Node {
@@ -247,6 +260,18 @@ fn refuses_a_bus_that_two_bridges_claim() {
         };
         assert_eq!(follow(&root, &[8, 0]), expected, "{:?}", root[1]);
         assert_eq!(all(&root).0.len(), usize::from(!shared));
+    }
+}
+
+#[test]
+fn refuses_buses_beyond_those_of_root_bus_0() {
+    let root = [disk(0x20), bridge(8, [3, 5], vec![disk(0)])];
+    assert_eq!(follow_to(5, &root, &[8, 0]), Ok(at(3, 0)));
+    assert_eq!(all_to(5, &root).1, 0);
+    for last in [0, 2, 3, 4] {
+        let error = Err(PathError::BusNumbers);
+        assert_eq!(follow_to(last, &root, &[8, 0]), error);
+        assert_eq!(all_to(last, &root), (vec![(path(&[0x20]), at(0, 0x20))], 1));
     }
 }
 
@@ -337,20 +362,20 @@ fn hidden_functions_are_not_found() {
 fn every_failed_read_ends_the_search() {
     let root = vec![bridge(8, [1, 1], vec![disk(0)])];
     let mut model = Model::new(root.clone());
-    resolve(&mut model, &path(&[8, 0]), DISK).unwrap();
+    resolve(&mut model, 255, &path(&[8, 0]), DISK).unwrap();
     for read in 1..=model.reads {
         let mut model = Model::new(root.clone());
         model.fail_at = Some(read);
         let error = PathError::Config(ConfigError::InvalidOffset);
-        assert_eq!(resolve(&mut model, &path(&[8, 0]), DISK), Err(error));
+        assert_eq!(resolve(&mut model, 255, &path(&[8, 0]), DISK), Err(error));
     }
     let mut model = Model::new(root.clone());
-    find(&mut model, DISK, |_, _| ()).unwrap();
+    find(&mut model, 255, DISK, |_, _| ()).unwrap();
     for read in 1..=model.reads {
         let mut model = Model::new(root.clone());
         model.fail_at = Some(read);
         assert_eq!(
-            find(&mut model, DISK, |_, _| ()),
+            find(&mut model, 255, DISK, |_, _| ()),
             Err(ConfigError::InvalidOffset)
         );
     }
@@ -420,8 +445,7 @@ fn expected(nodes: &[Node], bus: u8, last: u8, steps: &[u8], out: &mut Vec<(PciP
             other.step == node.step
                 || !matches!(other.header, 1 | 2)
                 || (other.step & 7 != 0 && !nodes.iter().any(|n| n.step == other.step & !7))
-                || other.buses[1] < other.buses[0]
-                || other.buses[1] < first
+                || other.buses[1].max(other.buses[0]) < first
                 || other.buses[0] > end
         });
         if node.header == 1 && bus < first && first <= end && end <= last && alone {
@@ -449,12 +473,17 @@ fn random_topologies_give_exactly_the_reachable_disks() {
             random.spoil(&mut root);
         }
         let mut wanted = vec![];
-        expected(&root, 0, 255, &[], &mut wanted);
-        let (found, refused) = all(&root);
+        let last = if seed % 3 == 0 {
+            random.below(12) as u8
+        } else {
+            255
+        };
+        expected(&root, 0, last, &[], &mut wanted);
+        let (found, refused) = all_to(last, &root);
         assert_eq!(found, wanted, "seed {seed}: {root:?}");
         for (path, address) in &found {
             assert_eq!(
-                resolve(&mut Model::new(root.clone()), path, DISK),
+                resolve(&mut Model::new(root.clone()), last, path, DISK),
                 Ok(*address)
             );
             found_behind += u32::from(address.bus != 0);
@@ -465,7 +494,7 @@ fn random_topologies_give_exactly_the_reachable_disks() {
             paths(&root, &[], &mut every);
         }
         for path in every {
-            let resolved = resolve(&mut Model::new(root.clone()), &path, DISK).is_ok();
+            let resolved = resolve(&mut Model::new(root.clone()), last, &path, DISK).is_ok();
             assert_eq!(resolved, found.iter().any(|(other, _)| *other == path));
         }
         refused_total += refused;
@@ -502,11 +531,11 @@ fn a_configuration_space_that_changes_all_the_time_ends_the_search() {
     }
     for seed in 1..=20 {
         let mut noise = Noise(Random(Cell::new(seed)), 0);
-        find(&mut noise, DISK, |path, _| {
+        find(&mut noise, 255, DISK, |path, _| {
             assert!(!path.steps().is_empty())
         })
         .unwrap();
-        let _ = resolve(&mut noise, &path(&[8, 0, 0]), DISK);
+        let _ = resolve(&mut noise, 255, &path(&[8, 0, 0]), DISK);
     }
 }
 
@@ -537,5 +566,5 @@ fn bridges_that_change_their_buses_do_not_multiply_the_search() {
         }
     }
     let mut turning = Turning(Default::default(), 0);
-    assert!(find(&mut turning, DISK, |_, _| panic!("no disk")).unwrap() > 1000);
+    assert!(find(&mut turning, 255, DISK, |_, _| panic!("no disk")).unwrap() > 1000);
 }
