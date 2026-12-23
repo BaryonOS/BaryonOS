@@ -196,7 +196,9 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
 A row is 24 pixels high and a column has room for ten digits, both twice as large at
 scale 2, so three columns fit in a window of 320 pixels. The first row, the names of the
 rows and the selected cell always stay in view. Clicks and drawing use the same places
-(`Frame::cells`). Numbers are on the right. `src/app.rs` (feature `native`,
+(`Frame::cells`). Numbers are on the right.
+The colours follow the light, dark and high-contrast theme of the system, from the
+event of the window compositor; the selection, the typed text and an open question stay. `src/app.rs` (feature `native`,
 `build.py`, `linker.ld`) runs it in the window-session calculator slot via
 `NOS_FORMAT_APP=table-editor python3 -B tools/build.py --kernel-feature
 native-window-session-probe`, with the slot's six endpoint grants unchanged.

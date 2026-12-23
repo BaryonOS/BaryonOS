@@ -1717,3 +1717,53 @@ fn a_refused_save_keeps_the_cells_and_the_old_file_and_closing_asks_again() {
         }
     }
 }
+
+#[test]
+fn a_change_of_the_system_theme_changes_only_the_colours() {
+    use nieuw_os_table_editor::render::Look;
+    use PhysicalKey::*;
+    let (_host, mut sheets) = opened(TABLE);
+    let looks = [
+        ((true, true), Look::CONTRAST),
+        ((false, true), Look::LIGHT),
+        ((true, false), Look::CONTRAST),
+        ((false, false), Look::DARK),
+    ];
+    let draw = |sheets: &Sheets| body(&View::new(sheets, SIZE.0, SIZE.1, 1));
+    // A cell, a draft with its caret in the middle, the menu and a question.
+    let states: [&dyn Fn(&mut Sheets); 4] = [
+        &|sheets| keys(sheets, &[Down, Right]),
+        &|sheets| keys(sheets, &[F2, X, Y, Left]),
+        &|sheets| keys(sheets, &[Enter, Menu, Tab]),
+        &|sheets| {
+            keys(sheets, &[Escape]);
+            sheets.request_close();
+        },
+    ];
+    for state in states {
+        state(&mut sheets);
+        let before = draw(&sheets);
+        let kept = |sheets: &Sheets| {
+            let cells = sheets.cells();
+            let draft = cells.draft().map(str::to_owned);
+            (cells.cursor(), draft, cells.draft_caret(), cells.edits())
+        };
+        let content = kept(&sheets);
+        let mut drawn = Vec::new();
+        for ((contrast, light), look) in looks {
+            let generation = sheets.generation();
+            sheets.system_theme(contrast, light);
+            assert_eq!(sheets.look(), look);
+            assert_ne!(sheets.generation(), generation, "it is not drawn again");
+            // The same theme again is no reason to draw.
+            let generation = sheets.generation();
+            sheets.system_theme(contrast, light);
+            assert_eq!(sheets.generation(), generation);
+            assert_eq!(kept(&sheets), content);
+            drawn.push(draw(&sheets));
+        }
+        // Contrast, light, contrast, dark.
+        assert!(drawn[0] == drawn[2] && drawn[3] == before);
+        assert!(drawn[0] != drawn[1] && drawn[1] != before && drawn[0] != before);
+    }
+}

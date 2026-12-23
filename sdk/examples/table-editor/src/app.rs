@@ -145,6 +145,10 @@ pub extern "C" fn table_main() -> ! {
         mut surface,
         mut geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
+    // Only the window compositor sends the theme.
+    if window_session {
+        input = input.with_window_theme();
+    }
     let buffer = || alloc::vec![0; volume_core::MAX_LENGTH].leak();
     let buffers = Buffers {
         draft: buffer(),
@@ -196,7 +200,7 @@ pub extern "C" fn table_main() -> ! {
                         open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     geometry = channels.geometry;
                     surface = channels.surface;
-                    input = channels.input;
+                    input = channels.input.with_window_theme();
                     config = next;
                     frame = 0;
                     next_tile = 0;
@@ -259,7 +263,10 @@ pub extern "C" fn table_main() -> ! {
                             }
                         }
                         Event::Cancel(_) => editor.cancel_input(),
-                        _ => {}
+                        Event::Appearance { high_contrast } => {
+                            editor.system_theme(high_contrast, offer.light());
+                        }
+                        Event::PointerLeave => {}
                     }
                 }
                 // The editor keeps no pointer state, and the draft stays open. The
