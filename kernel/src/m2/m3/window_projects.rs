@@ -27,16 +27,51 @@ const CLIENT_SERVICE: u64 = if cfg!(feature = "test-window-session-projects-file
 /// Init's report word: 1 making keys, 2 stored or restored, 3 unavailable.
 const KEY_STATE: u64 = 656;
 
-/// Two handles of the service that are not on its startup page or change there:
-/// - `SEND | TRANSFER` on its own request endpoint, so that a new compositor can
-///   get a send handle. It reaches only the queue of the service itself, where
-///   the stamped sender PID decides who is heard.
-/// - the send handle to the compositor (word 80), closed before a new link.
-static mut LINK: [u64; 2] = [0; 2];
-fn linked() -> &'static mut [u64; 2] {
+/// A receiver of the service: its slot, and its index in `Link::own`. Each one keeps
+/// its own ingress when the service is replaced, and learns of it by `place`.
+const RECEIVERS: [(usize, usize); 2] = [(VOLUME, 0), (MATERIAL, 1)];
+const SHELL: usize = 2;
+/// shortcut: the receivers read their words once, at their start, and refuse an
+/// ingress without a service; the compositor refuses every word from 744 on. Until
+/// they follow word 1000, a gated image names no ingress at boot and the compositor
+/// gets no place. Delete this with the commit that changes those three readers.
+const PLACES_READ: bool = false;
+
+/// Handles that are not on a startup page or change there.
+struct Link {
+    /// `SEND | TRANSFER` of each receiver on its own ingress, so that the next
+    /// service can get a send handle. It reaches only the queue of its holder,
+    /// where the stamped sender PID decides who is heard.
+    own: [u64; 3],
+    /// The same for the service on its own request endpoint, for a new compositor.
+    grant: u64,
+    /// The service's send handle to the compositor (word 80).
+    to_shell: u64,
+    /// The compositor's receive handle, for its page once there is a service.
+    shell_receive: u64,
+    /// The generation of the group that `link` saw last.
+    generation: u64,
+}
+static mut LINK: Link = Link {
+    own: [0; 3],
+    grant: 0,
+    to_shell: 0,
+    shell_receive: 0,
+    generation: 0,
+};
+fn linked() -> &'static mut Link {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest/restart/end callbacks;
     // no borrow survives scheduling.
     unsafe { &mut *ptr::addr_of_mut!(LINK) }
+}
+/// Whether `pid` still holds `grant` unchanged and has room for one more handle. A
+/// process can close its own handles and fill its own table.
+pub(super) fn usable(e: &Engine, pid: u64, grant: u64) -> bool {
+    let others = [RECV, capability_core::DERIVE, capability_core::REVOKE];
+    e.check_endpoint(pid, grant, SEND | capability_core::TRANSFER)
+        .is_ok()
+        && others.map(|right| e.check_endpoint(pid, grant, right).is_err()) == [true; 3]
+        && e.available_slots(pid) >= 1
 }
 
 /// The last reported (key state, serving, answered, dropped, asking) words.
@@ -46,76 +81,120 @@ fn alive(s: &State) -> bool {
     s.processes[SLOT].status != Status::Dead
 }
 
+fn watermark(s: &State, slot: usize) {
+    for va in (STACK..STACK_END).step_by(8) {
+        write_word(s.processes[slot].physical(va), WATERMARK);
+    }
+}
+/// Each pair: the callee's receive and send handles, then the caller's.
+fn pair(e: &mut Engine, callee: u64, caller: u64) -> [u64; 4] {
+    let (ingress, request) = channel(e, callee, caller);
+    let (receive, reply) = channel(e, caller, callee);
+    [ingress, reply, request, receive]
+}
+
 /// After every other manifest: the general one connects Files to the volume
 /// and gives the Key Service an unused ingress, so those handles are replaced.
-pub(super) fn manifest(s: &State, registry_root: u64) {
-    for va in (STACK..STACK_END).step_by(8) {
-        for slot in [SLOT, VOLUME] {
-            write_word(s.processes[slot].physical(va), WATERMARK);
-        }
-    }
-    let [init, key, volume, probe, service] =
-        [INIT, KEY, VOLUME, MATERIAL, SLOT].map(|slot| s.processes[slot].pid);
+pub(super) fn manifest(s: &State) {
+    watermark(s, VOLUME);
+    let [init, volume, files] = [INIT, VOLUME, MATERIAL].map(|slot| s.processes[slot].pid);
     let e = m4::engine();
-    for (slot, at) in [(KEY, 80), (VOLUME, 80), (VOLUME, 88), (MATERIAL, 72)] {
+    for (slot, at) in [(VOLUME, 80), (VOLUME, 88), (MATERIAL, 72)] {
         let closed = e.close(s.processes[slot].pid, word(s, slot, at));
         require(closed.is_ok(), b"PROJECT_REWIRE");
         put(s, slot, at, 0);
     }
-    // Each pair: the callee's receive and the caller's send, then the answer.
-    let pair = |e: &mut Engine, callee: u64, caller: u64| {
-        let (ingress, request) = channel(e, callee, caller);
-        let (receive, reply) = channel(e, caller, callee);
-        [ingress, reply, request, receive]
-    };
     // A process owns at most four endpoints. One that calls two services in
     // turn gets both answers on one endpoint, through separate handles.
-    let answers = |e: &mut Engine, owner: u64, callees: [u64; 2]| {
-        let root = e.create_endpoint(owner).unwrap();
-        let links = callees.map(|callee| {
-            let receive = e.derive(owner, root, RECV).unwrap();
-            let reply = e.bootstrap_delegate(owner, root, callee, SEND).unwrap();
-            [receive, reply]
-        });
-        e.close(owner, root).unwrap();
-        links
-    };
+    let root = e.create_endpoint(files).unwrap();
+    let [documents, projects] = [(); 2].map(|()| e.derive(files, root, RECV).unwrap());
+    let volume_reply = e.bootstrap_delegate(files, root, volume, SEND).unwrap();
+    let transfer = SEND | capability_core::TRANSFER;
+    linked().own[1] = e.derive(files, root, transfer).unwrap();
+    e.close(files, root).unwrap();
+    let root = e.create_endpoint(volume).unwrap();
+    let requests = e.derive(volume, root, RECV).unwrap();
+    linked().own[0] = e.derive(volume, root, transfer).unwrap();
+    e.close(volume, root).unwrap();
+    let state = pair(e, volume, init);
+    for (slot, at, value) in [
+        (VOLUME, 88, volume_reply),
+        (VOLUME, 80, state[0]),
+        (VOLUME, 72, state[1]),
+        (INIT, 608, state[2]),
+        (INIT, 616, state[3]),
+        (INIT, 624, volume),
+        (INIT, 664, word(s, VOLUME, 32)),
+        (MATERIAL, 72, documents),
+    ] {
+        put(s, slot, at, value);
+    }
+    if PLACES_READ || !cfg!(feature = "native-key-gates") {
+        put(s, VOLUME, 264, requests);
+        put(s, MATERIAL, 56, projects);
+    }
+    // The probe keeps the volume connection of Files, which it never uses.
+    let held = [projects, documents, word(s, MATERIAL, 80), linked().own[1]];
+    settings::least_privilege(e, files, &held);
+    // Behind the gates both services start with an unlock (window_keys.rs).
+    #[cfg(not(feature = "native-key-gates"))]
+    {
+        let key = s.processes[KEY].pid;
+        let closed = e.close(key, word(s, KEY, 80));
+        require(closed.is_ok(), b"PROJECT_REWIRE");
+        let admin = pair(e, key, init);
+        for (slot, at, value) in [
+            (KEY, 96, admin[0]),
+            (KEY, 104, admin[1]),
+            (KEY, 168, init),
+            (INIT, 632, admin[2]),
+            (INIT, 640, admin[3]),
+            (INIT, 648, key),
+        ] {
+            put(s, slot, at, value);
+        }
+        connect(s);
+    }
+}
+
+/// Connects the fresh process in `SLOT` with its receivers, init and the Key
+/// Service, whose word 160 comes last. Returns what others hold on its endpoints:
+/// the volume service, Files and init. The compositor follows in `connect_shell`.
+pub(super) fn connect(s: &State) -> [(u64, u64); 3] {
+    watermark(s, SLOT);
+    let [init, key, volume, files, service] =
+        [INIT, KEY, VOLUME, MATERIAL, SLOT].map(|slot| s.processes[slot].pid);
+    let e = m4::engine();
     let root = e.create_endpoint(service).unwrap();
     let ingress = e.derive(service, root, RECV).unwrap();
-    let request = e.bootstrap_delegate(service, root, probe, SEND).unwrap();
+    let request = e.bootstrap_delegate(service, root, files, SEND).unwrap();
     let grant = e
         .derive(service, root, SEND | capability_core::TRANSFER)
         .unwrap();
     e.close(service, root).unwrap();
-    *linked() = [grant, 0];
-    let [files, client] = answers(e, probe, [volume, service]);
-    let client = [ingress, client[1], request, client[0]];
-    let documents = pair(e, volume, service);
-    let state = pair(e, volume, init);
-    let [keys, random] = answers(e, service, [key, key]).map(|[receive, reply]| {
+    linked().grant = grant;
+    let [to_volume, to_files] = RECEIVERS.map(|(slot, index)| {
+        let pid = s.processes[slot].pid;
+        e.bootstrap_delegate(pid, linked().own[index], service, SEND)
+            .unwrap()
+    });
+    let (from_volume, volume_reply) = channel(e, service, volume);
+    let root = e.create_endpoint(service).unwrap();
+    let [keys, random] = [(); 2].map(|()| {
+        let receive = e.derive(service, root, RECV).unwrap();
+        let reply = e.bootstrap_delegate(service, root, key, SEND).unwrap();
         let (ingress, request) = channel(e, key, service);
         [ingress, reply, request, receive]
     });
-    let admin = pair(e, key, init);
+    e.close(service, root).unwrap();
     let (from_init, to_service) = channel(e, service, init);
     let to_init = e
-        .bootstrap_delegate(init, registry_root, service, SEND)
+        .bootstrap_delegate(init, runtime().registry_root, service, SEND)
         .unwrap();
-    let epoch = word(s, VOLUME, 32);
     for (slot, at, value) in [
-        (VOLUME, 88, files[1]),
-        (VOLUME, 264, documents[0]),
-        (VOLUME, 272, documents[1]),
-        (VOLUME, 280, service),
-        (VOLUME, 80, state[0]),
-        (VOLUME, 72, state[1]),
         (KEY, 80, keys[0]),
         (KEY, 88, keys[1]),
-        (KEY, 160, service),
         (KEY, 184, KEY_DOMAIN),
-        (KEY, 96, admin[0]),
-        (KEY, 104, admin[1]),
-        (KEY, 168, init),
         (KEY, 120, u64::from_le_bytes(*b"NOSRNG01")),
         (KEY, 128, random[0]),
         (KEY, 136, random[1]),
@@ -123,43 +202,67 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         (KEY, 152, KEY_DOMAIN),
         (INIT, 592, service),
         (INIT, 600, to_service),
-        (INIT, 608, state[2]),
-        (INIT, 616, state[3]),
-        (INIT, 624, volume),
-        (INIT, 632, admin[2]),
-        (INIT, 640, admin[3]),
-        (INIT, 648, key),
-        (INIT, 664, epoch),
         (SLOT, 0, KEY_DOMAIN),
-        (SLOT, 32, epoch),
-        (SLOT, 56, client[0]),
-        (SLOT, 64, client[1]),
-        (SLOT, 88, documents[2]),
-        (SLOT, 96, documents[3]),
+        (SLOT, 32, word(s, VOLUME, 32)),
+        (SLOT, 56, ingress),
+        (SLOT, 64, to_files),
+        (SLOT, 88, to_volume),
+        (SLOT, 96, from_volume),
         (SLOT, 104, keys[2]),
         (SLOT, 112, keys[3]),
         (SLOT, 120, random[2]),
         (SLOT, 128, random[3]),
         (SLOT, 136, from_init),
         (SLOT, 144, to_init),
-        (SLOT, 152, probe),
+        (SLOT, 152, files),
         (SLOT, 168, init),
         (SLOT, 176, volume),
         (SLOT, 184, key),
         (SLOT, 192, SERVICE_EPOCH),
-        (MATERIAL, 72, files[0]),
-        (MATERIAL, 56, client[3]),
-        (MATERIAL, 64, client[2]),
+    ] {
+        put(s, slot, at, value);
+    }
+    // The first words of the volume service and Files, until they read the place.
+    #[cfg(not(feature = "native-key-gates"))]
+    for (slot, at, value) in [
+        (VOLUME, 272, volume_reply),
+        (VOLUME, 280, service),
+        (MATERIAL, 64, request),
         (MATERIAL, CLIENT_SERVICE, service),
     ] {
         put(s, slot, at, value);
     }
+    place(s, VOLUME, service, volume_reply);
+    place(s, MATERIAL, service, request);
+    put(s, KEY, 160, service);
     let held = [56, 64, 88, 96, 104, 112, 120, 128, 136, 144].map(|at| word(s, SLOT, at));
     settings::least_privilege(e, service, &held);
     settings::least_privilege(e, service, &[grant]);
-    // The probe keeps the volume connection of Files, which it never uses.
-    let held = [56, 64, 72, 80].map(|at| word(s, MATERIAL, at));
-    settings::least_privilege(e, probe, &held);
+    settings::least_privilege(e, files, &[request]);
+    [(volume, volume_reply), (files, request), (init, to_service)]
+}
+
+/// Whether the volume service and Files can still take a new service. What they do
+/// to their own handles costs only the projects.
+#[cfg(feature = "native-key-gates")]
+pub(super) fn ready(s: &State) -> bool {
+    RECEIVERS.iter().all(|&(slot, index)| {
+        s.processes[slot].status != Status::Dead
+            && usable(m4::engine(), s.processes[slot].pid, linked().own[index])
+    })
+}
+
+/// The service is gone: nobody is in its place any more.
+pub(super) fn vacate(s: &State) {
+    for (slot, _) in RECEIVERS {
+        if s.processes[slot].status != Status::Dead {
+            place(s, slot, 0, 0);
+        }
+    }
+    if PLACES_READ && s.processes[COMP].status != Status::Dead {
+        place(s, COMP, 0, 0);
+    }
+    (linked().grant, linked().to_shell) = (0, 0);
 }
 
 /// A fresh compositor gets a fresh link for the questions to the user: a send
@@ -167,47 +270,61 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
 /// compositor's endpoint for service messages. The service reads words 80 and
 /// 160 again when word 200 (the group generation) changes, so that comes last.
 ///
-/// The service may close its own handles or fill its table. That costs only the
+/// Both sides may close their own handles or fill their table. That costs only the
 /// questions: neither side gets a link, and nothing can be allowed.
 pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
-    // Ended: the fresh compositor page keeps 720..744 zero (no questions).
-    if !alive(s) {
-        return;
-    }
-    let service = s.processes[SLOT].pid;
     let e = m4::engine();
-    let grant = linked()[0];
-    let transfer = capability_core::TRANSFER;
-    let others = [RECV, capability_core::DERIVE, capability_core::REVOKE];
-    let usable = e.check_endpoint(service, grant, SEND | transfer).is_ok()
-        && others.map(|right| e.check_endpoint(service, grant, right).is_err()) == [true; 3]
-        && e.available_slots(service) >= 1;
-    if !usable {
+    let transfer = SEND | capability_core::TRANSFER;
+    linked().own[SHELL] = e.derive(comp, answers, transfer).unwrap();
+    linked().shell_receive = e.derive(comp, answers, RECV).unwrap();
+    linked().generation = generation;
+    if PLACES_READ {
+        put(s, COMP, 728, linked().shell_receive);
+    }
+    // Without a service the fresh compositor page names none (no questions).
+    if linked().grant != 0 {
+        connect_shell(s);
+    }
+}
+/// Returns what the compositor holds on an endpoint of the service.
+pub(super) fn connect_shell(s: &State) -> (u64, u64) {
+    let [service, comp] = [SLOT, COMP].map(|slot| s.processes[slot].pid);
+    let e = m4::engine();
+    let (grant, own) = (linked().grant, linked().own[SHELL]);
+    let generation = linked().generation;
+    if s.processes[COMP].status == Status::Dead
+        || !usable(e, service, grant)
+        || !usable(e, comp, own)
+    {
         for (at, value) in [(80, 0), (160, 0), (200, generation)] {
             put(s, SLOT, at, value);
         }
-        linked()[1] = 0;
+        linked().to_shell = 0;
         print_number(b"WINDOW:PROJECTS:NO_QUESTIONS:", generation);
-        return;
+        return (0, 0);
     }
     let request = e.bootstrap_delegate(service, grant, comp, SEND).unwrap();
-    let receive = e.derive(comp, answers, RECV).unwrap();
-    let to_shell = e.bootstrap_delegate(comp, answers, service, SEND).unwrap();
+    let to_shell = e.bootstrap_delegate(comp, own, service, SEND).unwrap();
+    let receive = linked().shell_receive;
     for (at, value) in [(720, request), (728, receive), (736, service)] {
         put(s, COMP, at, value);
+    }
+    if PLACES_READ {
+        place(s, COMP, service, request);
     }
     for (at, value) in [(80, to_shell), (160, comp), (200, generation)] {
         put(s, SLOT, at, value);
     }
-    linked()[1] = to_shell;
-    settings::least_privilege(e, service, linked());
-    settings::least_privilege(e, comp, &[request, receive]);
+    linked().to_shell = to_shell;
+    settings::least_privilege(e, service, &[grant, to_shell]);
+    settings::least_privilege(e, comp, &[request, receive, own]);
+    (comp, request)
 }
 
 /// Restart commit: the service outlives the group; drop its old link.
 pub(super) fn unlink(s: &State) {
     if alive(s) {
-        close_recorded(m4::engine(), s.processes[SLOT].pid, linked()[1]);
+        close_recorded(m4::engine(), s.processes[SLOT].pid, linked().to_shell);
     }
 }
 
@@ -270,8 +387,8 @@ pub(super) fn probe_exit(s: &State) {
 pub(super) fn ended(s: &State) {
     poll(s);
     print_number(b"WINDOW:PROJECTS:ENDED:", word(s, SLOT, 240));
-    // Cleanup closes these with every other handle the service owned.
-    *linked() = [0; 2];
+    // Cleanup closes every handle that the service owned.
+    vacate(s);
 }
 
 pub(super) fn finish(s: &mut State) {

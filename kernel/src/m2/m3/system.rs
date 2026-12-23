@@ -20,6 +20,8 @@ pub(super) use keylock::{
 };
 #[cfg(feature = "native-window-session-keylock")]
 pub(super) use keylock::{erased, latch};
+#[cfg(feature = "native-key-gates")]
+pub(super) use keylock::{lock_at_boot, revoke, settle, wipe_stack};
 
 // KL2 (ADR-KEYRING-LOCK-20261126): SUSPEND requires LOCKED; kernel/Cargo.toml
 // makes every S3 profile carry LOCK, this pins it.

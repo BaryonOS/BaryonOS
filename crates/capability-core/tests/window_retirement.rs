@@ -133,6 +133,7 @@ fn run(test: impl FnOnce(&mut Engine, Authority, [u64; 4]) + Send + 'static) {
                 process: e.create_process(1, 4).unwrap(),
                 compositor: 4,
                 apps,
+                gated: false,
             };
             // The actual four-endpoint Material owner quota: two private
             // presentation replies, document reply and supervisor control.
@@ -294,6 +295,7 @@ fn a_service_is_named_only_by_its_own_ended_process() {
         process: service,
         compositor: 2,
         apps: [],
+        gated: false,
     };
     let ask = |e: &Engine, caller, args| retirement::authorize(e, caller, &authority, args);
     assert_eq!(ask(&e, 1, [launch, service, 2, 0, 0, 0]), Err(-9));
@@ -314,4 +316,47 @@ fn a_service_is_named_only_by_its_own_ended_process() {
     ] {
         assert!(ask(&e, caller, args).is_err());
     }
+}
+
+#[test]
+fn a_gated_service_starts_dead_and_opens_alive_and_names_its_epoch() {
+    let mut e = Box::new(Engine::new());
+    for pid in 1..=3 {
+        e.register(pid).unwrap();
+    }
+    let launch = e.create_launch(1, IMAGE).unwrap();
+    let service = e.create_process(1, 2).unwrap();
+    let authority = Authority::<0> {
+        init: 1,
+        launch,
+        image: IMAGE,
+        process: service,
+        compositor: 2,
+        apps: [],
+        gated: true,
+    };
+    let ask = |e: &Engine, caller, args| retirement::authorize(e, caller, &authority, args);
+    let (start, open) = ([launch, service, 2, 7, 0, 0], [launch, service, 3, 7, 0, 0]);
+    let refused = |e: &Engine| {
+        for phase in [2, 3] {
+            for (caller, args) in [
+                (1, [launch, service, phase, 0, 0, 0]),
+                (1, [launch, service, phase, 7, 1, 0]),
+                (1, [launch, service, phase, 7, 0, 1]),
+            ] {
+                assert_eq!(ask(e, caller, args), Err(-1));
+            }
+            assert_eq!(ask(e, 3, [launch, service, phase, 7, 0, 0]), Err(-5));
+        }
+        for phase in [0, 1, 4, u64::MAX] {
+            assert_eq!(ask(e, 1, [launch, service, phase, 7, 0, 0]), Err(-1));
+        }
+    };
+    refused(&e);
+    assert_eq!(ask(&e, 1, start), Err(-9));
+    assert_eq!(ask(&e, 1, open), Ok(Phase::Open));
+    e.process_died(2, PROCESS_FAULTED, 6);
+    refused(&e);
+    assert_eq!(ask(&e, 1, start), Ok(Phase::Service));
+    assert_eq!(ask(&e, 1, open), Err(-9));
 }

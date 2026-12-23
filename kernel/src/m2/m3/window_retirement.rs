@@ -9,6 +9,8 @@ pub enum Phase {
     Retire,
     /// One service of the fixed table (window_services.rs), without the group.
     Service,
+    /// Gate 2 of an unlock: the running Key Service gets its clients.
+    Open,
 }
 /// Replacements in one series, of one service or of all of them. The kernel
 /// counts them, whatever init asks (SERVICE-STATE-CONTRACT.md, rule 7).
@@ -62,6 +64,9 @@ pub struct Authority<const N: usize = 2> {
     /// Four recorded presentation handles for a live app; all zero only after
     /// the adapter observed its process end and completed kernel teardown.
     pub apps: [(u64, [u64; 4]); N],
+    /// The service starts and opens only for one unlock. Its calls name the lock
+    /// epoch of that unlock in the fourth argument; the gate compares it.
+    pub gated: bool,
 }
 
 fn apps_match_lifecycle<const N: usize>(engine: &Engine, authority: &Authority<N>) -> bool {
@@ -89,9 +94,10 @@ pub fn authorize<const N: usize>(
         0 if N != 0 => Phase::Restart,
         1 if N != 0 => Phase::Retire,
         2 if N == 0 => Phase::Service,
+        3 if authority.gated => Phase::Open,
         _ => return Err(-1),
     };
-    if args[3..].iter().any(|value| *value != 0) {
+    if (args[3] != 0) != authority.gated || args[4..].iter().any(|value| *value != 0) {
         return Err(-1);
     }
     if args[0] != authority.launch
@@ -105,7 +111,7 @@ pub fn authorize<const N: usize>(
     if args[1] != authority.process || process.child != authority.compositor {
         return Err(-5);
     }
-    if process.state == PROCESS_RUNNING {
+    if (process.state == PROCESS_RUNNING) != (phase == Phase::Open) {
         return Err(-9);
     }
     if !apps_match_lifecycle(engine, authority) {
