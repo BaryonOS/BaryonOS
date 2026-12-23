@@ -53,6 +53,7 @@ pub enum Error {
     TpmChanged,
     /// Damaged or foreign records: recovery.
     Records(O2Error),
+    /// No usable answer from the TPM. The caller offers recovery when it stays.
     Tpm(Fault),
 }
 impl From<O2Error> for Error {
