@@ -139,9 +139,11 @@ Native evidence: `tools/run_materiaal_probe.py --case conflict` on a build made
 with `NOS_TEST_SAVE_CONFLICT=1`. In that build a second session inside the
 probe app saves another text over the open file; it stands in for a second
 writer, and the release app does not contain it. The harness types with real
-keys, sees the question, chooses Keep mine and reads the disk image: the draft
-is revision 3, the text of the second session revision 2 and the first text
-revision 1. The other choices are covered by host tests only.
+keys, sees the question and chooses Keep mine. It then takes the change back and
+saves as usual. The disk image holds the last save as revision 4, the kept draft
+as revision 3 and the text of the second session as revision 2. The case passed
+in the virtual machine on 23 December 2026. The other choices are covered by
+host tests only. The case is a local run; the hosted job runs `normal` only.
 
 <a id="dienstgrens"></a>
 
@@ -255,3 +257,10 @@ borrowed where it was copied. The app now measures
 and the line break were each reduced to one shared piece of code. A change to
 this app that needs more has to save code first. The deepest path over direct
 calls, counted as above, is 63,144 bytes of the 65,528 that the stack has.
+
+The choice after a save conflict did not fit in what was left: the app was
+5,391 bytes too large. Shared checks in the volume session, one table for the
+status texts and one builder for the semantic nodes brought it to
+175,289 bytes, which leaves 4,935. The app itself moved from the stack to static
+memory, so the deepest path went from 64,304 to 54,496 bytes. The build with the
+second writer for the native case measures 176,889 bytes.
