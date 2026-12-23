@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FR-N01 Friday-candidate boot smoke: the product window session with the
-resident ring-3 network service (kernel features native-window-session-net or -apps).
+resident ring-3 network service (kernel feature native-window-session-net).
 
 QEMU user networking (libslirp, IPv6 off) is the DHCP server and router. The
 harness re-executes itself as PID 1 of a private user, network and mount

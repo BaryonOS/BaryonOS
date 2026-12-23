@@ -1270,6 +1270,12 @@ fn an_empty_window_says_so_and_counts_as_a_whole_frame() {
         }
         assert!(drawn > 200, "{drawn}");
         assert!(v.semantics().presented);
+        // Another contrast has another background, so the text is drawn again.
+        v.input(Event::Appearance {
+            high_contrast: true,
+        })
+        .unwrap();
+        assert!(!v.semantics().presented);
         // A picture that opens replaces the text; its frame starts again.
         let load = v.begin(selection()).unwrap();
         assert!(!v.semantics().presented && !v.drawable());

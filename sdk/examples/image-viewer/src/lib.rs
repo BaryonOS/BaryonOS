@@ -666,7 +666,7 @@ impl<'a> Viewer<'a> {
             Event::Appearance { high_contrast } => {
                 if self.high_contrast != Some(high_contrast) {
                     // A pending load also carries the generation and must remain valid.
-                    if self.state == State::Ready {
+                    if self.drawable() {
                         self.changed()?;
                     }
                     self.high_contrast = Some(high_contrast);
