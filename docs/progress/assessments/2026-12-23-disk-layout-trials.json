@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "89538cf591ff9d7c4b167329724d8af77cfa62a8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/disk-layout-trials",
+  "task": "Native cases for a system on one partitioned disk",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test tools only: eighteen native cases start the signed desktop from one partitioned disk, beside other disks and with a wrong partition table; all pass under KVM. The runner for an installation is prepared but cannot pass before the product has an installer start. No product code, criterion or acceptance requirement changes."
+}
