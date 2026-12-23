@@ -619,6 +619,7 @@ dependencies = [
  "object-core",
  "pci-core",
  "smp-lock",
+ "system-journal",
  "ui-core",
  "update-core",
  "virtio-blk-driver",
@@ -819,6 +820,10 @@ dependencies = [
  "quote",
  "unicode-ident",
 ]
+
+[[package]]
+name = "system-journal"
+version = "0.1.0"
 
 [[package]]
 name = "tpm-session"

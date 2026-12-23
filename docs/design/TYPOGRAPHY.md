@@ -737,7 +737,7 @@ Rules:
   limit (`ui/native/README.md`).
 
 **Atlas size estimates** for Inter with the shipping alternates, using the same
-encoding (glyph data only; the glyph and row tables add more). Measured with
+encoding (glyph data only; the glyph table adds more). Measured with
 `ui/design/typography/atlas_estimate.py`:
 
 | Records | Latin-1 (194) | EU Latin (350) | EU + Greek + Cyrillic (487) |
@@ -856,7 +856,7 @@ purpose: this is a conservative reading, not legal advice.
 - Wider spacing (Ruimere tekst): not implemented in any prototype, and
   `text.rs` has no spacing parameter (section 8.6).
 - Tooling outside this record: `measure_fonts.py` to measure `cv11` and 15 px;
-  `atlas_estimate.py` to cover the ten extra characters and the row tables;
+  `atlas_estimate.py` to cover the ten extra characters and the glyph table;
   pair distinctness with tabular digits and 4-bit coverage as the atlas draws
   them; `native_specimen.py` to round like `blend`; the OpenAlex lookup output
   to be stored.
