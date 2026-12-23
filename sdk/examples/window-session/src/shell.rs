@@ -19,7 +19,7 @@ use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::{self, UI};
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
 use nieuw_os_graphics::tokens::{contrast, dark, light};
-use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_settings_core::Settings as Record;
 use nieuw_os_settings_volume_example::proto;
@@ -439,7 +439,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     app_count: usize,
     settings: Settings,
     network: NetworkStatus,
-    network_detail: TextBuf<160>,
+    network_detail: TextBuf<256>,
     pub reduced_motion: bool,
     /// Stored pointer size and keep-pointer-visible; defaults until the
     /// settings service answers.
@@ -1048,28 +1048,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.network == status {
             return false;
         }
+        // Only the page Network shows the time that is left.
+        let page = matches!(self.page, Page::Settings) && self.settings.category() == 2;
+        let shown = NetworkStatus {
+            minutes: self.network.minutes,
+            ..status
+        };
+        let changed = page || self.network != shown;
         self.network = status;
         self.network_detail.clear();
-        let _ = self.network_detail.write_str(status.label());
-        if status.available && status.link_up && status.ipv4 != 0 {
-            let ip = status.ipv4.to_be_bytes();
-            let gateway = status.gateway.to_be_bytes();
-            let _ = write!(
-                self.network_detail,
-                " · IPv4 {}.{}.{}.{}/{} · Gateway {}.{}.{}.{}. {}",
-                ip[0],
-                ip[1],
-                ip[2],
-                ip[3],
-                status.prefix,
-                gateway[0],
-                gateway[1],
-                gateway[2],
-                gateway[3],
-                UI.internet_unverified
-            );
-        }
-        true
+        let _ = status.describe(&mut self.network_detail);
+        changed
     }
     pub const fn network_status(&self) -> NetworkStatus {
         self.network
@@ -1316,6 +1305,43 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.flow.phase(),
                 Phase::Authenticating | Phase::SessionStarting | Phase::Unavailable
             ) || index == submit && self.flow.retry_policy().is_some())
+    }
+    /// What the pointer shows on a page of the shell.
+    pub(crate) fn pointer_role(
+        &self,
+        (x, y): (u32, u32),
+        width: u32,
+        height: u32,
+        scale: u32,
+    ) -> cursor::Role {
+        let over = |r: Rect| r.contains(x as i32, y as i32);
+        if self.page == Page::Unlocking {
+            return cursor::Role::Busy;
+        }
+        // Restart and Shut down still work during this wait.
+        if self.page == Page::Auth
+            && matches!(
+                self.flow.phase(),
+                Phase::Authenticating | Phase::SessionStarting
+            )
+        {
+            return cursor::Role::BackgroundProgress;
+        }
+        let board = self.keyboard(width, height, scale);
+        if board.is_none_or(|board| !over(board.bounds()))
+            && self
+                .controls(width, height, scale)
+                .iter()
+                .enumerate()
+                .any(|(index, control)| {
+                    control.as_ref().is_some_and(|c| over(c.bounds))
+                        && self.field(index).is_some()
+                        && self.enabled(index)
+                })
+        {
+            return cursor::Role::Text;
+        }
+        cursor::Role::Default
     }
     /// Sign-in is over until a restart, so the page offers only that.
     pub(crate) fn ended(&self) -> bool {
@@ -5143,6 +5169,33 @@ mod profile_input_tests {
                 .unwrap());
         }
         assert_eq!(scene.shell.notice(), UI.app_stop_timeout);
+    }
+
+    #[test]
+    fn the_pointer_shows_where_text_goes_and_when_the_page_waits() {
+        use cursor::Role;
+        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
+            let role = |shell: &Shell<PendingBroker>, r: Rect| {
+                let at = (r.x as u32 + r.width / 2, r.y as u32 + r.height / 2);
+                shell.pointer_role(at, w, h, s)
+            };
+            let mut shell = entry();
+            let [field, button] = [0, SUBMIT].map(|i| shell.controls(w, h, s)[i].unwrap().bounds);
+            assert_eq!(role(&shell, field), Role::Text);
+            assert_eq!(role(&shell, button), Role::Default);
+            // The keys of the board never change the pointer.
+            shell.activate(34);
+            for (_, key) in shell.keyboard(w, h, s).unwrap().keys() {
+                assert_eq!(role(&shell, key), Role::Default);
+            }
+            // Restart and Shut down still work while the service checks.
+            let request = submit_with_button(&mut shell);
+            assert_eq!(role(&shell, field), Role::BackgroundProgress);
+            assert!(shell.broker_reply(BrokerReply::denied(request, AuthFailure::Denied)));
+            assert_eq!(role(&shell, field), Role::Text);
+            shell.page = Page::Unlocking;
+            assert_eq!(role(&shell, field), Role::Busy);
+        }
     }
 
     #[test]
