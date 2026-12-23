@@ -9,7 +9,11 @@ use locale::localized;
 
 use alloc::{collections::TryReserveError, string::String, vec::Vec};
 use core::fmt;
-use nieuw_os_calculator::decimal::{self, Evaluation, Kind};
+pub use nieuw_os_calculator::decimal;
+use nieuw_os_calculator::{
+    decimal::{Evaluation, Kind},
+    model::Notice,
+};
 
 pub const MAX_COLUMNS: usize = 16;
 pub const MAX_ROWS: usize = 256;
@@ -109,7 +113,7 @@ impl fmt::Display for CellError {
             ),
             Self::AmbiguousComma => localized(
                 "ambiguous comma; put ; between arguments",
-                "dubbelzinnige komma; zet ; tussen argumenten",
+                "dubbelzinnige komma; scheid met ;",
             ),
             Self::Text => localized(
                 "text where a number is needed",
@@ -120,7 +124,9 @@ impl fmt::Display for CellError {
                 "the sheet needs too much calculation",
                 "het werkblad vraagt te veel rekenwerk",
             ),
-            Self::Arithmetic(kind) => decimal::Error { kind, position: 0 }.label(),
+            Self::Arithmetic(kind) => {
+                Notice::Arithmetic(decimal::Error { kind, position: 0 }).label()
+            }
         })
     }
 }
