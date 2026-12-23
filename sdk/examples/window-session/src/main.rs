@@ -552,6 +552,16 @@ fn run() -> ! {
         let turn_now = tick();
         lock_if_idle!(turn_now);
         scene.shell.set_time(turn_now);
+        // Sign-in counts in milliseconds: its waits, and the end of a request
+        // without an answer. A tick is 10 ms.
+        let was = (
+            scene.shell.blocks_apps(),
+            scene.shell.hidden,
+            scene.shell_bounds(),
+        );
+        if scene.shell.advance_time(turn_now.saturating_mul(10)) {
+            damage.mark(scene.shell_damage(was.0, was.1, was.2));
+        }
         if let Some(status) = network::read(support::word) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.

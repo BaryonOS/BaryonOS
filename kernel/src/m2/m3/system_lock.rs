@@ -188,8 +188,11 @@ pub(crate) fn started(slot: usize, pid: u64) {
     }
 }
 /// F1 for SUSPEND (KL2, H05-T5d): LOCKED, every requested scrub ran and read
-/// back zero, and the entropy broker holds no bytes for the instance. Frame zeroing
-/// (`cleanup`'s owner assert) and an empty queue from it hold since LOCK.
+/// back zero, and the entropy broker holds no bytes for the instance that LOCK ended.
+/// It can still hold a request of an earlier one that died on its own while it waited
+/// and got a successor before this LOCK: `pids` names only the last one. Those bytes
+/// are never delivered, because the broker gives them only to the process that asked.
+/// Frame zeroing (`cleanup`'s owner assert) and an empty queue hold since LOCK.
 pub(crate) fn erased() -> bool {
     let (scrubs, residue, pending) = scrub_result();
     let st = state();

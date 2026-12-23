@@ -37,8 +37,13 @@ request, not as a commit.
    at first use also its confirmation buffer, one AUTH1 message, and the secret
    buffer of the service. Each is erased after use; at first use the service
    keeps its buffer until the recovery key is confirmed or the attempt ends
-   (section 4). It is never logged, drawn,
-   spoken, copied, kept for a retry or stored.
+   (section 4). It is never logged, spoken, copied, kept for a retry or stored,
+   and it is not drawn, with one exception: in its own field on the trusted
+   sign-in page, only while the person asks for it, and for one attempt. It is
+   hidden again at submit, lock, a change of page, a blank screen, any loss of
+   focus and in a new display process. The pixels are painted over in the frame
+   that hides it. The semantic tree and the log never carry it, and no app
+   surface is on screen or receives that frame.
 2. **The screen holds no key, record or TPM handle**, with one exception: the
    text of the recovery key at first use, from the reply that carries it until
    the account exists or the person leaves the page; then the screen erases it.
@@ -50,8 +55,11 @@ request, not as a commit.
    input, a queue or the clipboard, and nothing of an app is drawn.
 5. **No answer is a refusal.** A service that is silent, absent or restarted
    leaves the session locked. There is no default account, no stored password,
-   no bypass after a failure and no second way in. A screen that starts, also as
-   a replacement after a failure, starts locked. It opens the desktop only when
+   no bypass after a failure and no second way in: the guest entry of the
+   disposable VM profile exists only in a build without this service, whatever
+   the account and whether or not the service answers (`guest_allowed`).
+   A screen that starts, also as a replacement after a failure, starts locked.
+   It opens the desktop only when
    init says at launch that the kernel session is bound and not locked (Builder).
 6. **The screen shows limits; it does not decide them.** Failure counts, delays
    and lockout come from the service and the TPM. A screen that is replaced or
@@ -110,7 +118,7 @@ flow is back in `CredentialEntry` with an empty field.
 | Failure | Meaning | The screen must |
 |---|---|---|
 | `Denied` | not accepted | say so in plain words, keep the focus in the field; show no count |
-| `TemporarilyLocked(policy)` | a wait until `policy.retry_at_ms()` on the screen's clock | disable entry until then, show the time that is left, announce it once; `submit` during the wait returns the same value and sends nothing |
+| `TemporarilyLocked(policy)` | a wait until `policy.retry_at_ms()` on the screen's clock | close only the button until then; the field keeps the focus and can be typed in; show the time that is left, announce it once; `submit` during the wait returns the same value and sends nothing, and the end of the wait never submits by itself |
 | `TimedOut` | no reply within 30 seconds of `submit` | say that it took too long; the person may try again |
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
@@ -245,6 +253,9 @@ Key Service instance holds a secret.
    latch; the kernel refuses an older epoch), passes the
    first gate, supplies the secret of the account to the fresh Key Service
    instance, which signals the second latch; the second gate opens the keys.
+   Init sends the sealed key state with the epoch of the attempt for which it was
+   read. The service drops a state of another epoch than the kept one: it belongs
+   to an attempt that a lock ended, and the own state still comes.
 5. Service: reports the account and the kept epoch to init. Init binds the
    kernel session only when that is still the current epoch, so a report that
    was under way during a lock binds nothing. The screen never names an account
@@ -265,9 +276,12 @@ first ends in `Locked` at once, the second asks init for the lock. A late outcom
 of the withdrawn request opens nothing, but a wrong guess still counts. `BUSY`
 remains only during an enrolment or while another lock runs.
 A lock that init starts itself ends the attempt in the service as well, and a
-`VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. An unlock that
-fails after the Key Service got the secret takes the same way, because only the
-lock ends the keys: `ACTIVATE` is answered when that lock is complete.
+`VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
+such a lock can be late. The service reads the lock epoch from the kernel then: when
+its sign-in began in that epoch, the lock came first, and it ignores the notice.
+Every unlock that fails takes the same way, also before the Key Service got the
+secret, because only the lock ends that instance: `ACTIVATE` is answered when that
+lock is complete.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
 fresh Key Service instance, and a later lock ends that instance too. Until this is

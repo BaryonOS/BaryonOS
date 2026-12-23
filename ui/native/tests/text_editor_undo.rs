@@ -813,6 +813,11 @@ fn rename_replay_preserves_the_save_conflict() {
             host.borrow_mut().seed_named(0, b"Outside", b"other");
             let conflict = Error::Storage(StorageError::Conflict);
             assert_eq!(ui.save(), Err(conflict));
+            ui.activate_semantic(
+                nieuw_os_materiaal::render::SemanticId::FormCancel,
+                ui.view().generation,
+            )
+            .unwrap();
             ui.undo().unwrap();
             assert_eq!(ui.view().status, Status::Failed(conflict));
             assert!(!ui.view().can_save);

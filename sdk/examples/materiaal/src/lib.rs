@@ -348,6 +348,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 Screen::Filter => 7,
                 Screen::Deleted => 8,
                 Screen::ConfirmPurge => 9,
+                Screen::Conflict => 10,
             },
             dirty: self.controller.document().is_dirty(),
             draft_length: draft.map_or(0, |d| d.contents.len() as u64),
@@ -385,6 +386,18 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         }
     }
 
+    /// Record that the input session is gone; returns what the step reports.
+    fn input_lost(&mut self, error: nieuw_os_input_client::Error) -> Error {
+        self.input_failed = true;
+        self.evidence.ready = false;
+        if let Err(error) = self.controller.input_lost() {
+            return Error::Controller(error);
+        }
+        match increment(&mut self.evidence.errors) {
+            Ok(()) => Error::Input(error),
+            Err(error) => error,
+        }
+    }
     fn clipboard_offer(&mut self, offer: &Offer) -> Result<Option<ClipboardEffect>, Error> {
         use clipboard::Operation;
         let Event::Key(key) = offer.event() else {
@@ -420,13 +433,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         };
         match result {
             Ok(effect) => Ok(Some(effect)),
-            Err(clipboard::Error::Input(error)) => {
-                self.input_failed = true;
-                self.evidence.ready = false;
-                self.controller.input_lost().map_err(Error::Controller)?;
-                increment(&mut self.evidence.errors)?;
-                Err(Error::Input(error))
-            }
+            Err(clipboard::Error::Input(error)) => Err(self.input_lost(error)),
             Err(error) => Ok(Some(ClipboardEffect::Feedback(match error {
                 clipboard::Error::Empty if operation == Operation::Copy => {
                     Status::ClipboardSelection
@@ -513,13 +520,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     self.input_responded = true;
                     offer
                 }
-                Err(error) => {
-                    self.input_failed = true;
-                    self.evidence.ready = false;
-                    self.controller.input_lost().map_err(Error::Controller)?;
-                    increment(&mut self.evidence.errors)?;
-                    return Err(Error::Input(error));
-                }
+                Err(error) => return Err(self.input_lost(error)),
             };
             // CLP1 requires the exact still-offered gesture: ACK invalidates
             // its ticket. Prepare copy/paste over the sole input owner first,
@@ -563,13 +564,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     // The next PEEK supplies the real cancellation with its
                     // own sequence; never deliver the superseded envelope.
                 }
-                Err(error) => {
-                    self.input_failed = true;
-                    self.evidence.ready = false;
-                    self.controller.input_lost().map_err(Error::Controller)?;
-                    increment(&mut self.evidence.errors)?;
-                    return Err(Error::Input(error));
-                }
+                Err(error) => return Err(self.input_lost(error)),
             }
         }
         Ok(())
@@ -859,13 +854,13 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let surface = self.surface.retire().map_err(Error::Cleanup);
         input.and(surface)
     }
-    pub fn rebind_presentation(
+    /// The fallible part of a rebind. The caller closes both sessions on failure.
+    fn prepare_rebind(
         &mut self,
-        mut input: Input<I>,
-        mut surface: Surface<S>,
+        binding: nieuw_os_input_client::Binding,
+        surface: &mut Surface<S>,
         geometry: Geometry,
     ) -> Result<(), Error> {
-        let binding = input.binding();
         if !self.surface_failed
             || !self.input_failed
             || geometry.validate().is_err()
@@ -874,44 +869,38 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             || binding.width != geometry.width
             || binding.height != geometry.height
         {
-            let _ = input.close();
-            let _ = surface.close();
             return Err(Error::Binding);
         }
-        let viewport = match nieuw_os_materiaal::Viewport::new(
+        let viewport = nieuw_os_materiaal::Viewport::new(
             u32::from(geometry.assigned.width),
             u32::from(geometry.assigned.height),
             self.controller.view().viewport.scale(),
             geometry.epoch,
-        ) {
-            Ok(viewport) => viewport,
-            Err(_) => {
-                let _ = input.close();
-                let _ = surface.close();
-                return Err(Error::Binding);
-            }
-        };
-        if let Err(error) = self
-            .controller
+        )
+        .map_err(|_| Error::Binding)?;
+        self.controller
             .resize(viewport)
             .and_then(|()| self.controller.rebind_input(binding.epoch))
-        {
-            let _ = input.close();
-            let _ = surface.close();
-            return Err(Error::Controller(error));
-        }
+            .map_err(Error::Controller)?;
         // Every rebind is a new session: repeat both opt-ins.
-        let mut configured = Ok(());
         if self.retained_enabled {
-            configured = surface.enable_retained();
+            surface.enable_retained().map_err(Error::Surface)?;
         }
-        if self.batched_enabled && configured.is_ok() {
-            configured = surface.enable_batched();
+        if self.batched_enabled {
+            surface.enable_batched().map_err(Error::Surface)?;
         }
-        if let Err(error) = configured {
+        Ok(())
+    }
+    pub fn rebind_presentation(
+        &mut self,
+        mut input: Input<I>,
+        mut surface: Surface<S>,
+        geometry: Geometry,
+    ) -> Result<(), Error> {
+        if let Err(error) = self.prepare_rebind(input.binding(), &mut surface, geometry) {
             let _ = input.close();
             let _ = surface.close();
-            return Err(Error::Surface(error));
+            return Err(error);
         }
         self.input = input;
         self.surface = surface;

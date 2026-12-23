@@ -7,7 +7,7 @@
 mod support;
 #[path = "../../window-session/src/probe.rs"]
 mod window_probe;
-use core::{arch::global_asm, cell::UnsafeCell};
+use core::{arch::global_asm, cell::UnsafeCell, mem::MaybeUninit};
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
     volume::{Buffers, VolumeSession},
@@ -20,7 +20,7 @@ use nieuw_os_materiaal_app::{
     idle, App, Evidence, Observation,
 };
 use nieuw_os_sdk_runtime::{native, peer::Peer, NativeReplyWait, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
+use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
@@ -38,6 +38,13 @@ struct DamageTiles(UnsafeCell<[u64; nieuw_os_materiaal_app::DAMAGE_TILES]>);
 unsafe impl Sync for DamageTiles {}
 static MATERIAAL_DAMAGE: DamageTiles =
     DamageTiles(UnsafeCell::new([0; nieuw_os_materiaal_app::DAMAGE_TILES]));
+
+type FilesApp = App<'static, NativeTransport, NativeTransport, NativeReplyWait>;
+// The app takes more than half of the user stack, so it is not on it.
+struct AppMemory(UnsafeCell<MaybeUninit<FilesApp>>);
+// SAFETY: Same single-thread, acquire-once rule as `CallerBuffers`.
+unsafe impl Sync for AppMemory {}
+static APP: AppMemory = AppMemory(UnsafeCell::new(MaybeUninit::uninit()));
 
 global_asm!(
     r#"
@@ -97,6 +104,51 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
+/// Failure code `code` when it does not open, `code + 1` without a geometry.
+#[inline(never)]
+fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReplyWait>, Geometry) {
+    let mut surface = Surface::new(
+        NativeReplyWait::new(abi),
+        config.compositor_pid,
+        config.surface_epoch,
+        config.surface_send,
+        config.surface_receive,
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(code));
+    let geometry = surface.geometry().unwrap_or_else(|_| fail(code + 1));
+    (surface, geometry)
+}
+#[inline(never)]
+fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<NativeTransport> {
+    Input::new(
+        NativeTransport,
+        Binding {
+            epoch: config.input_epoch,
+            service_pid: config.policy_pid,
+            client_id: config.input_client,
+            width: geometry.width,
+            height: geometry.height,
+            send: config.input_send,
+            receive: config.input_receive,
+        },
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(code))
+}
+#[inline(never)]
+fn open_volume(config: &Bootstrap, code: u64) -> VolumeSession<NativeTransport> {
+    VolumeSession::new(
+        NativeTransport,
+        config.document_epoch,
+        config.volume_pid,
+        0,
+        config.document_send,
+        config.document_receive,
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(code))
+}
 fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
@@ -137,6 +189,129 @@ fn project_client(p: Projects) -> byuf_client::Client<NativeTransport> {
     byuf_client::Client::new(NativeTransport, p.service.pid(), send, p.receive, POLL)
 }
 
+/// Stands in for another writer: a session of its own saves over the open file,
+/// between the first new edit and the next save. The volume service decides.
+#[cfg(feature = "test-save-conflict")]
+#[inline(never)]
+fn save_from_elsewhere(config: &Bootstrap, object: u64) {
+    let volume = open_volume(config, 30);
+    let (mut draft, mut original, mut staging) = ([0; 64], [0; 64], [0; 64]);
+    let mut other = nieuw_os_document_session::volume::DocumentSession::new(
+        volume,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    )
+    .unwrap_or_else(|_| fail(31));
+    other.open(object).unwrap_or_else(|_| fail(32));
+    other
+        .replace_contents(b"from elsewhere")
+        .unwrap_or_else(|_| fail(33));
+    let _ = other.save().unwrap_or_else(|_| fail(34));
+}
+
+#[inline(never)]
+fn open_controller(config: &Bootstrap, viewport: Viewport) -> Controller<'static, NativeTransport> {
+    let volume = open_volume(config, 9);
+    // SAFETY: This is the sole access to this static. The nonreturning entry
+    // splits it once into three disjoint borrowed arrays, retained by the sole
+    // document owner. No references to kernel/foreign memory or host allocation.
+    let buffers = unsafe { &mut *materiaal_document_buffers.0.get() };
+    let [draft, original, staging] = buffers;
+    Controller::new(
+        volume,
+        if config.read_only {
+            EditMode::ReadOnly
+        } else {
+            EditMode::ReadWrite
+        },
+        Buffers {
+            draft,
+            original,
+            staging,
+        },
+        viewport,
+        config.input_epoch,
+    )
+    .unwrap_or_else(|_| fail(10))
+}
+
+/// Open the connections and make the app in its static memory. Not inlined: its
+/// copies of the controller leave the stack before the first input arrives.
+#[inline(never)]
+fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
+    let (mut surface, geometry) = open_surface(config, abi, 5);
+    if support::word(664) == 1 {
+        let count = window_probe::run(
+            &mut surface,
+            config.input_send,
+            config.input_receive,
+            config.compositor_pid,
+            config.input_epoch,
+            config.input_client,
+        )
+        .unwrap_or_else(|e| fail(80 + e.code()));
+        support::put(672, count);
+    }
+    let viewport = Viewport::new(
+        u32::from(geometry.assigned.width),
+        u32::from(geometry.assigned.height),
+        config.scale,
+        geometry.epoch,
+    )
+    .unwrap_or_else(|_| fail(7));
+    let window_session = support::word(656) == 1;
+    let input = open_input(config, geometry, 8);
+    let input = if window_session {
+        input.with_window_theme()
+    } else {
+        input
+    };
+    let session_preview = support::word(648) == 1;
+    let controller = open_controller(config, viewport);
+    // Bounded static storage; larger surfaces safely retain dense painting.
+    // SAFETY: This is the sole access to this static, acquired once in the
+    // nonreturning entry and retained by the sole `App`.
+    let damage = unsafe { &mut *MATERIAAL_DAMAGE.0.get() };
+    // Keep a single construction path on the 64 KiB stack. An empty
+    // cache preserves the dense-frame oracle for diagnostic profiles.
+    let cache: &mut [u64] = if session_preview || window_session {
+        damage
+    } else {
+        &mut []
+    };
+    // SAFETY: This is the sole access to this static, acquired once in the
+    // nonreturning entry.
+    let app = unsafe { &mut *APP.0.get() }.write(
+        App::with_damage_cache(controller, input, surface, geometry, cache)
+            .unwrap_or_else(|_| fail(11)),
+    );
+    let controller = app.controller_mut();
+    if let Some(p) = config.projects {
+        controller.attach_projects(project_client(p));
+    }
+    if window_session {
+        controller
+            .set_compositor_cursor(true)
+            .unwrap_or_else(|_| fail(15));
+    }
+    if session_preview {
+        #[cfg(feature = "session-preview")]
+        controller.enable_vm_desktop().unwrap_or_else(|_| fail(14));
+        #[cfg(not(feature = "session-preview"))]
+        fail(14);
+    }
+    if window_session {
+        app.enable_clipboard();
+        app.enable_retained().unwrap_or_else(|_| fail(11));
+        app.enable_batched().unwrap_or_else(|_| fail(11));
+    }
+    app
+}
+
 #[no_mangle]
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
@@ -159,126 +334,23 @@ pub extern "C" fn materiaal_main() -> ! {
     if !go {
         fail(4);
     }
-    let mut surface = Surface::new(
-        NativeReplyWait::new(abi),
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
-    if support::word(664) == 1 {
-        let count = window_probe::run(
-            &mut surface,
-            config.input_send,
-            config.input_receive,
-            config.compositor_pid,
-            config.input_epoch,
-            config.input_client,
-        )
-        .unwrap_or_else(|e| fail(80 + e.code()));
-        support::put(672, count);
-    }
-    let viewport = Viewport::new(
-        u32::from(geometry.assigned.width),
-        u32::from(geometry.assigned.height),
-        config.scale,
-        geometry.epoch,
-    )
-    .unwrap_or_else(|_| fail(7));
-    let window_session = support::word(656) == 1;
-    let input = Input::new(
-        NativeTransport,
-        Binding {
-            epoch: config.input_epoch,
-            service_pid: config.policy_pid,
-            client_id: config.input_client,
-            width: geometry.width,
-            height: geometry.height,
-            send: config.input_send,
-            receive: config.input_receive,
-        },
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(8));
-    let input = if window_session {
-        input.with_window_theme()
-    } else {
-        input
-    };
-    let volume = VolumeSession::new(
-        NativeTransport,
-        config.document_epoch,
-        config.volume_pid,
-        0,
-        config.document_send,
-        config.document_receive,
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(9));
-    // SAFETY: This is the sole access to this static. The nonreturning entry
-    // splits it once into three disjoint borrowed arrays, retained by the sole
-    // document owner. No references to kernel/foreign memory or host allocation.
-    let buffers = unsafe { &mut *materiaal_document_buffers.0.get() };
-    let [draft, original, staging] = buffers;
-    let mut controller = Controller::new(
-        volume,
-        if config.read_only {
-            EditMode::ReadOnly
-        } else {
-            EditMode::ReadWrite
-        },
-        Buffers {
-            draft,
-            original,
-            staging,
-        },
-        viewport,
-        config.input_epoch,
-    )
-    .unwrap_or_else(|_| fail(10));
-    let mut projects = config.projects;
-    if let Some(p) = projects {
-        controller.attach_projects(project_client(p));
-    }
-    if window_session {
-        controller
-            .set_compositor_cursor(true)
-            .unwrap_or_else(|_| fail(15));
-    }
-    let session_preview = support::word(648) == 1;
-    if session_preview {
-        #[cfg(feature = "session-preview")]
-        controller.enable_vm_desktop().unwrap_or_else(|_| fail(14));
-        #[cfg(not(feature = "session-preview"))]
-        fail(14);
-    }
+    let app = start(&config, abi);
     // A list failure is a genuine controller error screen, never an empty list
     // substituted for unavailable storage. Keep the application alive.
-    let _ = controller.refresh();
-    // Bounded static storage; larger surfaces safely retain dense painting.
-    // SAFETY: This is the sole access to this static, acquired once in the
-    // nonreturning entry and retained by the sole `App`.
-    let damage = unsafe { &mut *MATERIAAL_DAMAGE.0.get() };
-    // Keep a single construction path on the 64 KiB stack. An empty
-    // cache preserves the dense-frame oracle for diagnostic profiles.
-    let cache: &mut [u64] = if session_preview || window_session {
-        damage
-    } else {
-        &mut []
-    };
-    let mut app = App::with_damage_cache(controller, input, surface, geometry, cache)
-        .unwrap_or_else(|_| fail(11));
-    if window_session {
-        app.enable_clipboard();
-        app.enable_retained().unwrap_or_else(|_| fail(11));
-        app.enable_batched().unwrap_or_else(|_| fail(11));
-    }
+    let _ = app.controller_mut().refresh();
+    let window_session = support::word(656) == 1;
+    let session_preview = support::word(648) == 1;
+    let mut projects = config.projects;
     let mut paused = false;
+    #[cfg(feature = "test-save-conflict")]
+    let mut saved_elsewhere = false;
     loop {
         tick();
+        #[cfg(feature = "test-save-conflict")]
+        if !saved_elsewhere && app.evidence().saved_revision == 1 && app.observation().dirty {
+            save_from_elsewhere(&config, app.observation().object);
+            saved_elsewhere = true;
+        }
         if let Some(p) = projects.as_mut().filter(|_| !paused) {
             let service = Peer::read(support::word);
             if service != p.service {
@@ -324,16 +396,7 @@ pub extern "C" fn materiaal_main() -> ! {
                 {
                     fail(18);
                 }
-                let mut surface = Surface::new(
-                    NativeReplyWait::new(abi),
-                    next.compositor_pid,
-                    next.surface_epoch,
-                    next.surface_send,
-                    next.surface_receive,
-                    POLL,
-                )
-                .unwrap_or_else(|_| fail(19));
-                let geometry = surface.geometry().unwrap_or_else(|_| fail(20));
+                let (mut surface, geometry) = open_surface(&next, abi, 19);
                 if support::word(664) == 1 {
                     let stale = window_probe::stale(&[
                         config.input_send.handle(),
@@ -356,20 +419,7 @@ pub extern "C" fn materiaal_main() -> ! {
                         .unwrap_or_else(|| fail(98));
                     support::put(672, count);
                 }
-                let input = Input::new(
-                    NativeTransport,
-                    Binding {
-                        epoch: next.input_epoch,
-                        service_pid: next.policy_pid,
-                        client_id: next.input_client,
-                        width: geometry.width,
-                        height: geometry.height,
-                        send: next.input_send,
-                        receive: next.input_receive,
-                    },
-                    POLL,
-                )
-                .unwrap_or_else(|_| fail(21));
+                let input = open_input(&next, geometry, 21);
                 app.rebind_presentation(input.with_window_theme(), surface, geometry)
                     .unwrap_or_else(|_| fail(22));
                 config = next;

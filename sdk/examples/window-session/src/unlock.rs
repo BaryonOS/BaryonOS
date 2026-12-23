@@ -49,7 +49,8 @@ pub enum Step {
     /// [`Event::Locked`].
     Lock,
     /// Tell AUTH and the screen that the session is locked. It answers whatever
-    /// AUTH still waits for.
+    /// AUTH still waits for. AUTH reads the lock epoch from the kernel then, and
+    /// ignores the notice when its sign-in began in that epoch, so after this LOCK.
     Tell,
     /// Ask the kernel for a Key Service in this epoch.
     Start {
@@ -60,8 +61,11 @@ pub enum Step {
         account: u64,
         epoch: u64,
     },
-    /// Send that state to AUTH.
-    Send,
+    /// Send that state to AUTH, with the epoch of its attempt: AUTH drops the state of
+    /// an attempt that a LOCK ended.
+    Send {
+        epoch: u64,
+    },
     /// Ask the kernel to connect the users of keys.
     Connect {
         epoch: u64,
@@ -146,7 +150,9 @@ impl Unlock {
                 self.key = Some(key);
                 (Phase::Reading, Step::Read { account, epoch })
             }
-            (Phase::Reading, Event::State { read: true, .. }) => (Phase::Opening, Step::Send),
+            (Phase::Reading, Event::State { read: true, .. }) => {
+                (Phase::Opening, Step::Send { epoch })
+            }
             (
                 Phase::Opening,
                 Event::Message {

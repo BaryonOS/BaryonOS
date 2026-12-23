@@ -30,7 +30,7 @@ fn attempt(account: u64, epoch: u64, key: u64) -> [(Event, Step); 5] {
     [
         (start(account, epoch), Step::Start { epoch }),
         (Event::Started(Some(key)), Step::Read { account, epoch }),
-        (state(epoch, true), Step::Send),
+        (state(epoch, true), Step::Send { epoch }),
         (open(account, epoch), Step::Connect { epoch }),
         (Event::Connected(true), Step::Open { account }),
     ]
