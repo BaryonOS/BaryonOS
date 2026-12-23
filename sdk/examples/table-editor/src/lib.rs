@@ -12,6 +12,7 @@ pub mod editor;
 pub mod render;
 
 use alloc::{string::String, vec::Vec};
+use nieuw_os_spreadsheet::Shift;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -228,16 +229,8 @@ impl Table {
     /// columns gets one, because a zero-cell record cannot be written as CSV.
     /// Fails without change at the row limit or on allocation failure.
     pub fn insert_row(&mut self, at: usize) -> Result<(), Error> {
-        if at > self.rows.len() {
-            return Err(Error::CellOutOfBounds);
-        }
-        if self.rows.len() == self.limits.rows {
-            return Err(Error::RowLimit);
-        }
+        self.check(Shift::InsertRow(at))?;
         let columns = self.columns.max(1);
-        // Each empty field is two quotes. With separators and CRLF, a
-        // new record costs 3 * columns + 1 bytes (at most 256 columns).
-        self.export_size(3 * columns + 1)?;
         let mut row = Vec::new();
         reserve(&mut row, columns)?;
         row.resize(columns, Cell::default());
@@ -254,9 +247,7 @@ impl Table {
 
     /// Remove row `at` and return its text budget.
     pub fn delete_row(&mut self, at: usize) -> Result<(), Error> {
-        if at >= self.rows.len() {
-            return Err(Error::CellOutOfBounds);
-        }
+        self.check(Shift::DeleteRow(at))?;
         let row = self.rows.remove(at);
         self.text_bytes -= row.cells.iter().map(|cell| cell.text.len()).sum::<usize>();
         Ok(())
@@ -265,14 +256,7 @@ impl Table {
     /// Insert an empty column before `at` in every row. All row capacity is
     /// reserved first, so an allocation failure leaves the table unchanged.
     pub fn insert_column(&mut self, at: usize) -> Result<(), Error> {
-        if at > self.columns {
-            return Err(Error::CellOutOfBounds);
-        }
-        if self.columns == self.limits.columns {
-            return Err(Error::ColumnLimit);
-        }
-        // Every existing record gains a comma and a quoted empty field.
-        self.export_size(3 * self.rows.len())?;
+        self.check(Shift::InsertColumn(at))?;
         for row in &mut self.rows {
             reserve(&mut row.cells, 1)?;
         }
@@ -285,17 +269,32 @@ impl Table {
 
     /// Remove column `at` from every row; the last column of a non-empty table stays.
     pub fn delete_column(&mut self, at: usize) -> Result<(), Error> {
-        if at >= self.columns {
-            return Err(Error::CellOutOfBounds);
-        }
-        if self.columns == 1 && !self.rows.is_empty() {
-            return Err(Error::ColumnLimit);
-        }
+        self.check(Shift::DeleteColumn(at))?;
         for row in &mut self.rows {
             self.text_bytes -= row.cells.remove(at).text.len();
         }
         self.columns -= 1;
         Ok(())
+    }
+
+    /// Whether the table allows an insert or a delete, apart from memory.
+    fn check(&self, shift: Shift) -> Result<(), Error> {
+        let (rows, columns) = (self.rows.len(), self.columns);
+        match shift {
+            Shift::InsertRow(at) if at > rows => Err(Error::CellOutOfBounds),
+            Shift::InsertRow(_) if rows == self.limits.rows => Err(Error::RowLimit),
+            // Each empty field is two quotes. With separators and CRLF, a
+            // new record costs 3 * columns + 1 bytes (at most 256 columns).
+            Shift::InsertRow(_) => self.export_size(3 * columns.max(1) + 1).map(drop),
+            Shift::InsertColumn(at) if at > columns => Err(Error::CellOutOfBounds),
+            Shift::InsertColumn(_) if columns == self.limits.columns => Err(Error::ColumnLimit),
+            // Every existing record gains a comma and a quoted empty field.
+            Shift::InsertColumn(_) => self.export_size(3 * rows).map(drop),
+            Shift::DeleteRow(at) if at >= rows => Err(Error::CellOutOfBounds),
+            Shift::DeleteColumn(at) if at >= columns => Err(Error::CellOutOfBounds),
+            Shift::DeleteColumn(_) if columns == 1 && rows > 0 => Err(Error::ColumnLimit),
+            _ => Ok(()),
+        }
     }
 
     fn export_size(&self, additional: usize) -> Result<usize, Error> {

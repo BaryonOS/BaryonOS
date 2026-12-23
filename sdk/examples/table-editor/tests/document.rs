@@ -1138,7 +1138,11 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             // Every reference moves. A full cell has no place for a longer one, and
             // a full table none for a new row.
             let change = |sheets: &mut Sheets, key, modifiers, refused: Option<TableError>| {
+                let before = NATIVE.usage().engine_used;
                 press(sheets, key, modifiers);
+                if refused.is_some() {
+                    assert_eq!(NATIVE.usage().engine_used, before);
+                }
                 let refusal = refused.map(Refusal::Table);
                 assert_eq!(sheets.cells().refusal(), refusal);
                 draw(sheets);
@@ -1163,6 +1167,48 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
                 change(&mut sheets, Insert, none, None);
                 change(&mut sheets, Insert, shift, None);
             }
+        });
+    }
+    // References that get longer: too long for the table, a table with no room for
+    // the row, and one where it just fits.
+    let text_limit = Some(Refusal::Table(TableError::TextLimit));
+    let row_limit = Some(Refusal::Table(TableError::RowLimit));
+    for (rows, key, left_control, refused) in [
+        (140, Delete, true, text_limit),
+        (256, Insert, false, row_limit),
+        (72, Delete, true, None),
+    ] {
+        let cell = match key {
+            Insert => ["A9"; 5].join("+"),
+            _ => ["A2"; 18].join("+"),
+        };
+        let content = format!("{}\n", [format!("={cell}"); 8].join(",")).repeat(rows);
+        with(Heap::Native, || {
+            let read = |content: &[u8]| {
+                let before = NATIVE.usage().engine_used;
+                let table = nieuw_os_table_editor::Table::import(content, NATIVE_LIMITS).unwrap();
+                let cells = Editor::document(table).unwrap();
+                (cells, NATIVE.usage().engine_used - before)
+            };
+            let (mut cells, opened) = read(content.as_bytes());
+            let start = NATIVE.usage().engine_used;
+            for (key, left_control) in [(Down, false), (key, left_control)] {
+                cells.key(KeyboardEvent {
+                    key,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers {
+                        left_control,
+                        ..KeyboardModifiers::default()
+                    },
+                });
+            }
+            let kept = NATIVE.usage().engine_used - start;
+            assert_eq!(cells.refusal(), refused);
+            let (_again, fresh) = read(&cells.table().export_kept().unwrap());
+            println!("{key:?}, {rows} rows: {opened} + {kept}, {fresh} if read again");
+            assert!(refused.is_none() || kept == 0);
+            // Not more than the same table from a file takes.
+            assert!(opened + kept <= fresh, "{rows}");
         });
     }
     // A table full of quotes gives the largest export, too large for a file.

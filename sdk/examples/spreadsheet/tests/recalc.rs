@@ -1235,6 +1235,28 @@ fn a_delete_moves_references_shrinks_ranges_and_marks_what_is_gone() {
 }
 
 #[test]
+fn the_exponent_of_a_number_is_no_reference() {
+    for (shift, moved) in [
+        (Shift::InsertRow(4), "E6"),
+        (Shift::DeleteRow(3), "E4"),
+        (Shift::DeleteRow(4), "#REF!"),
+        (Shift::InsertColumn(4), "F5"),
+        (Shift::DeleteColumn(3), "D5"),
+        (Shift::DeleteColumn(4), "#REF!"),
+    ] {
+        let numbers = "=1E5+1.5E5+1,5e5+1.E5+12E5+.5E5";
+        check_moves(shift, &[(numbers, numbers)]);
+        // Here it is a cell: on its own, after a separator, or after a mistake.
+        for formula in ["=2*E5", "=SUM(1;E5)", "=SUM(1,E5)", "=1E5+E5", "=2 E5"] {
+            let at = formula.rfind("E5").unwrap();
+            let expected = format!("{}{moved}{}", &formula[..at], &formula[at + 2..]);
+            check_moves(shift, &[(formula, &expected)]);
+        }
+    }
+    check_moves(Shift::InsertRow(0), &[("=2A1", "=2A2"), ("=2E$5", "=2E$6")]);
+}
+
+#[test]
 fn only_references_change_also_in_a_formula_with_a_mistake() {
     check_moves(
         Shift::InsertRow(0),

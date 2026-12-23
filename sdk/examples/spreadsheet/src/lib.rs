@@ -237,6 +237,14 @@ pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<
                 '"' => rest[1..].find('"').map_or(rest.len(), |length| length + 2),
                 // The name of another sheet, from another program.
                 '\'' => rest.find("'!").map_or(1, |length| length + 1),
+                // `1E5` is a number of another program, and `E5` in it no cell.
+                '0'..='9' | '.' => {
+                    let exponent = word(&rest[1..]);
+                    let number = exponent
+                        .strip_prefix(['e', 'E'])
+                        .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit()));
+                    1 + if number { exponent.len() } else { 0 }
+                }
                 _ => next.len_utf8(),
             };
             continue;

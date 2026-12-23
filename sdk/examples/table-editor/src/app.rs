@@ -37,7 +37,8 @@ static ALLOCATOR: UserAllocator = UserAllocator::new();
 // 1920x1080, the largest surface). On top of these 560 KiB comes one of these: an
 // export while it grows (at most 384 KiB), a second table when a new version of
 // the file is read (256 KiB), or a calculation (240 KiB). An insert or a delete
-// rewrites formulas in place and needs only a few KiB. So at most 944 KiB; the
+// rewrites formulas in place: longer ones stay within the 256 KiB of the table, and
+// a refused one keeps no memory. So at most 944 KiB; the
 // most that tests/document.rs measures is 816 KiB. Move to heap_grow when the
 // profile has it.
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];

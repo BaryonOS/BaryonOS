@@ -249,24 +249,35 @@ impl Editor {
             Shift::InsertColumn(self.table.columns()),
         ]
         .contains(&shift);
+        let deleted =
+            |row, column| [Shift::DeleteRow(row), Shift::DeleteColumn(column)].contains(&shift);
         for row in 0..self.table.rows() {
             for column in 0..self.table.columns() {
-                if [Shift::DeleteRow(row), Shift::DeleteColumn(column)].contains(&shift) {
+                if deleted(row, column) {
                     continue;
                 }
                 let changed = !last && self.moved(row, column, shift, &mut formula)?;
-                let text = &mut self.table.rows[row].cells[column].text;
+                let text = &self.table.rows[row].cells[column].text;
                 let length = if changed { formula.len() } else { text.len() };
                 if changed && length > self.table.limits.field_bytes {
                     return Err(Error::FieldLimit);
                 }
-                text.try_reserve_exact(length.saturating_sub(text.len()))
-                    .map_err(|_| Error::OutOfMemory)?;
                 text_bytes += length;
             }
         }
         if text_bytes > self.table.limits.text_bytes {
             return Err(Error::TextLimit);
+        }
+        self.table.check(shift)?;
+        // Only now the cells grow: they keep that memory, also after a refusal.
+        for row in 0..self.table.rows() {
+            for column in 0..self.table.columns() {
+                if !last && !deleted(row, column) && self.moved(row, column, shift, &mut formula)? {
+                    let text = &mut self.table.rows[row].cells[column].text;
+                    text.try_reserve_exact(formula.len().saturating_sub(text.len()))
+                        .map_err(|_| Error::OutOfMemory)?;
+                }
+            }
         }
         match shift {
             Shift::InsertRow(at) => {
