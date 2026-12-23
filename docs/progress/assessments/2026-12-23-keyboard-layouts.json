@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "220ff0da3b634ee7ee5a0921ebd2cc2ae51096c7",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/letter-sets",
+  "task": "Keyboard layouts for the 24 official languages of the European Union",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One data file per language holds the letter rows, the letters behind a held key, quotation marks, currency and decimal signs, for the on-screen keyboard that is being designed. Tests check that every letter used in the interface texts can be typed and drawn. A second language model compared the data with public sources; no person who uses these keyboards reviewed it. No program reads the files yet, so the on-screen keyboard does not change and no criterion or acceptance requirement changes."
+}
