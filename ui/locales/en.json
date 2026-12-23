@@ -1691,6 +1691,275 @@
    "text": "Export without protection",
    "context": "Button that says yes",
    "critical": true
+  },
+  "ins_plan": {
+   "text": "Your plan",
+   "context": "Title of the installer"
+  },
+  "ins_nothing_written": {
+   "text": "Nothing is written before you agree.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_place": {
+   "text": "Where",
+   "context": "Heading: the drive BaryonOS goes on"
+  },
+  "ins_no_place": {
+   "text": "Choose the drive for Baryon OS.",
+   "context": "Installer"
+  },
+  "ins_lost": {
+   "text": "The drive you chose has changed or is gone. Choose again.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_change": {
+   "text": "Change",
+   "context": "Button: choose another drive"
+  },
+  "ins_where": {
+   "text": "Where?",
+   "context": "Title: choose the drive"
+  },
+  "ins_looking": {
+   "text": "Looking at the drives in this device.",
+   "context": "Installer"
+  },
+  "ins_no_drives": {
+   "text": "No drive was found.",
+   "context": "Installer"
+  },
+  "ins_too_many": {
+   "text": "There are too many drives to show. Take some out and look again.",
+   "context": "Installer: more drives than the list can hold"
+  },
+  "ins_empty": {
+   "text": "Seems empty",
+   "context": "State of a drive after a short look",
+   "critical": true
+  },
+  "ins_interrupted": {
+   "text": "Installing was stopped here before.",
+   "context": "State of a drive",
+   "critical": true
+  },
+  "ins_read_first": {
+   "text": "First the whole drive is read. If something is on it, nothing is written.",
+   "context": "Above the button that starts the installation",
+   "critical": true
+  },
+  "ins_use": {
+   "text": "Use this drive",
+   "context": "Button"
+  },
+  "ins_chosen": {
+   "text": "Chosen",
+   "context": "Button of the drive that is chosen now"
+  },
+  "ins_look": {
+   "text": "Look again",
+   "context": "Button: read the list of drives again"
+  },
+  "ins_earlier": {
+   "text": "Previous drives",
+   "context": "Button"
+  },
+  "ins_later": {
+   "text": "More drives",
+   "context": "Button"
+  },
+  "ins_installing": {
+   "text": "Installing",
+   "context": "Title during the installation"
+  },
+  "ins_leave_on": {
+   "text": "Leave the device on and the installation drive in.",
+   "context": "During the installation",
+   "critical": true
+  },
+  "ins_stop": {
+   "text": "Stop",
+   "context": "Button: stop installing"
+  },
+  "ins_stopping": {
+   "text": "Stopping. Please wait.",
+   "context": "Installer"
+  },
+  "ins_to_plan": {
+   "text": "Look at the plan again",
+   "context": "Button"
+  },
+  "ins_unchanged": {
+   "text": "Nothing was written to this drive.",
+   "context": "After the installation stopped",
+   "critical": true
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS is not complete on this drive.",
+   "context": "After the installation stopped",
+   "critical": true
+  },
+  "ins_no_files": {
+   "text": "No files of yours were on it.",
+   "context": "After the installation stopped; it is the drive",
+   "critical": true
+  },
+  "ins_unclear": {
+   "text": "It is not certain what is on this drive now. Restart to look again.",
+   "context": "After the installation stopped",
+   "critical": true
+  },
+  "ins_try_again": {
+   "text": "To try again, restart with the installation drive in.",
+   "context": "After the installation stopped, when the drive has no complete system"
+  },
+  "ins_no_restart": {
+   "text": "The restart did not begin. Try again.",
+   "context": "After the installation, when Restart had no effect"
+  },
+  "ins_may_start": {
+   "text": "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.",
+   "context": "After the installation stopped during its last writes",
+   "critical": true
+  },
+  "ins_complete": {
+   "text": "Baryon OS is installed",
+   "context": "Title"
+  },
+  "ins_take_out": {
+   "text": "Take the installation drive out. Then restart.",
+   "context": "After the installation"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS starts from this drive now.",
+   "context": "Why a drive cannot be chosen"
+  },
+  "ins_why_not_empty": {
+   "text": "This drive is not empty, or a part of it cannot be read. Nothing is written to it.",
+   "context": "Why a drive cannot be chosen",
+   "critical": true
+  },
+  "ins_why_unreadable": {
+   "text": "This drive does not answer. Nothing is written to it.",
+   "context": "Why a drive cannot be chosen",
+   "critical": true
+  },
+  "ins_why_small": {
+   "text": "This drive is too small. Needed:",
+   "context": "Why a drive cannot be chosen; an amount such as 237 MB follows"
+  },
+  "ins_why_twice": {
+   "text": "This drive cannot be told apart from another one.",
+   "context": "Why a drive cannot be chosen",
+   "critical": true
+  },
+  "ins_part_scan": {
+   "text": "Read the whole drive",
+   "context": "Part of the installation"
+  },
+  "ins_part_write": {
+   "text": "Write the system",
+   "context": "Part of the installation"
+  },
+  "ins_part_check": {
+   "text": "Check what was written",
+   "context": "Part of the installation"
+  },
+  "ins_part_finish": {
+   "text": "Make the start ready",
+   "context": "Part of the installation"
+  },
+  "ins_changed": {
+   "text": "The drive is not the same any more",
+   "context": "Title after the installation stopped",
+   "critical": true
+  },
+  "ins_changed_what": {
+   "text": "It was changed or replaced after you agreed.",
+   "context": "It is the drive",
+   "critical": true
+  },
+  "ins_not_blank": {
+   "text": "Something is on this drive",
+   "context": "Title after the installation stopped",
+   "critical": true
+  },
+  "ins_not_blank_what": {
+   "text": "It was found when the whole drive was read.",
+   "context": "It is the content of the drive",
+   "critical": true
+  },
+  "ins_medium": {
+   "text": "The installation drive cannot be read",
+   "context": "Title after the installation stopped",
+   "critical": true
+  },
+  "ins_medium_what": {
+   "text": "A part of it is damaged or it was taken out.",
+   "context": "It is the installation drive",
+   "critical": true
+  },
+  "ins_errors": {
+   "text": "The drive in this device gives errors",
+   "context": "Title after the installation stopped",
+   "critical": true
+  },
+  "ins_errors_what": {
+   "text": "It could not keep what was written.",
+   "context": "It is the drive",
+   "critical": true
+  },
+  "ins_differs_what": {
+   "text": "It returned something else than what was written.",
+   "context": "It is the drive",
+   "critical": true
+  },
+  "ins_stopped": {
+   "text": "You stopped installing",
+   "context": "Title"
+  },
+  "ins_refused": {
+   "text": "Installing did not start",
+   "context": "Title",
+   "critical": true
+  },
+  "ins_refused_what": {
+   "text": "The system did not allow writing to this drive.",
+   "context": "Below the title Installing did not start",
+   "critical": true
+  },
+  "ins_silent": {
+   "text": "There is no answer",
+   "context": "Title: the installation does not report anything",
+   "critical": true
+  },
+  "ins_silent_what": {
+   "text": "The part of the system that installs does not say what it does.",
+   "context": "Below the title There is no answer",
+   "critical": true
+  },
+  "ins_install_on": {
+   "text": "Install on",
+   "context": "Button; the name of the drive follows",
+   "critical": true
+  },
+  "ins_again_on": {
+   "text": "Install again on",
+   "context": "Button; the name of the drive follows",
+   "critical": true
+  },
+  "ins_done": {
+   "text": "Done",
+   "context": "A part of the installation, for a screen reader"
+  },
+  "ins_now": {
+   "text": "Now",
+   "context": "A part of the installation, for a screen reader"
+  },
+  "ins_to_come": {
+   "text": "Still to come",
+   "context": "A part of the installation, for a screen reader"
   }
  }
 }

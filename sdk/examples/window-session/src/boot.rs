@@ -58,6 +58,10 @@ pub struct ProjectsLink {
     pub pid: u64,
 }
 const PROJECTS_AT: usize = ASSIST_AT + 16;
+/// Boot-page word 744, written only by the kernel. 0: words 720..744 are the link
+/// with the project service. 1: this start installs, there is no project service,
+/// and the same words are the link with the service that writes (`install`).
+const INSTALLS_AT: usize = PROJECTS_AT + 24;
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
@@ -82,6 +86,7 @@ pub struct Bootstrap {
     pub settings: Option<SettingsLink>,
     pub assist: Option<AssistLink>,
     pub projects: Option<ProjectsLink>,
+    pub installer: Option<ProjectsLink>,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -125,7 +130,7 @@ impl Bootstrap {
                 .iter()
                 .any(|v| *v != 0)
             || words[TAIL..PROJECTS_AT / 8].iter().any(|v| *v != 0)
-            || words[PROJECTS_AT / 8 + 3..].iter().any(|v| *v != 0)
+            || words[INSTALLS_AT / 8 + 1..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -188,13 +193,18 @@ impl Bootstrap {
         };
         #[cfg(not(feature = "assist-link"))]
         let assist = None;
-        let projects = match [PROJECTS_AT, PROJECTS_AT + 8, PROJECTS_AT + 16].map(w) {
+        let service = match [PROJECTS_AT, PROJECTS_AT + 8, PROJECTS_AT + 16].map(w) {
             [0, 0, 0] => None,
             [send, reply, pid] if pid != 0 => Some(ProjectsLink {
                 send: SendEndpoint::from_handle(handle(send)?),
                 reply: ReceiveEndpoint::from_handle(handle(reply)?),
                 pid,
             }),
+            _ => return Err(Invalid),
+        };
+        let (projects, installer) = match (w(INSTALLS_AT), service) {
+            (0, link) => (link, None),
+            (1, Some(link)) => (None, Some(link)),
             _ => return Err(Invalid),
         };
         let b = Self {
@@ -216,6 +226,7 @@ impl Bootstrap {
             settings,
             assist,
             projects,
+            installer,
         };
         let mut pids = [0; 6 + MAX_APPS];
         pids[..3].copy_from_slice(&[b.policy_pid, b.init_pid, b.self_pid]);
@@ -226,7 +237,7 @@ impl Bootstrap {
         for pid in [
             b.settings.map(|link| link.pid),
             b.assist.map(|link| link.broker),
-            b.projects.map(|link| link.pid),
+            service.map(|link| link.pid),
         ]
         .into_iter()
         .flatten()
