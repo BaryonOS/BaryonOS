@@ -127,6 +127,39 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     support::put(400, u64::from(e.ready));
 }
 
+/// Stands in for another writer: a session of its own saves over the open file,
+/// between the first new edit and the next save. The volume service decides.
+#[cfg(feature = "test-save-conflict")]
+#[inline(never)]
+fn save_from_elsewhere(config: &Bootstrap, object: u64) {
+    let volume = VolumeSession::new(
+        NativeTransport,
+        config.document_epoch,
+        config.volume_pid,
+        0,
+        config.document_send,
+        config.document_receive,
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(30));
+    let (mut draft, mut original, mut staging) = ([0; 64], [0; 64], [0; 64]);
+    let mut other = nieuw_os_document_session::volume::DocumentSession::new(
+        volume,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    )
+    .unwrap_or_else(|_| fail(31));
+    other.open(object).unwrap_or_else(|_| fail(32));
+    other
+        .replace_contents(b"from elsewhere")
+        .unwrap_or_else(|_| fail(33));
+    let _ = other.save().unwrap_or_else(|_| fail(34));
+}
+
 #[no_mangle]
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
@@ -272,8 +305,15 @@ pub extern "C" fn materiaal_main() -> ! {
         app.enable_batched().unwrap_or_else(|_| fail(11));
     }
     let mut paused = false;
+    #[cfg(feature = "test-save-conflict")]
+    let mut saved_elsewhere = false;
     loop {
         tick();
+        #[cfg(feature = "test-save-conflict")]
+        if !saved_elsewhere && app.evidence().saved_revision == 1 && app.observation().dirty {
+            save_from_elsewhere(&config, app.observation().object);
+            saved_elsewhere = true;
+        }
         if !paused {
             let _ = if session_preview || window_session {
                 app.step_interactive()

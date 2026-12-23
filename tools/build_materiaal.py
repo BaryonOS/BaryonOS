@@ -1,4 +1,5 @@
 """Build and snapshot the actual isolated desktop executables; never emulate UI."""
+import os
 import sys
 
 from common import ROOT, BUILD, TARGET, run_logged, sha256
@@ -17,6 +18,10 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         raise ValueError("Photos requires the interactive networked app profile")
     if hid_probe and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("HID IPC probe requires its separate window-session build profile")
+    # A second writer inside the probe app, for run_materiaal_probe.py --case conflict.
+    save_conflict = os.environ.get("NOS_TEST_SAVE_CONFLICT") == "1"
+    if save_conflict and not probe:
+        raise ValueError("The save conflict fixture requires the diagnostic probe profile")
     private_path(BUILD)
     private_path(TARGET)
     output = private_path(BUILD / "users/materiaal")
@@ -73,6 +78,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if session_preview and package == ("window-session" if window_session else "materiaal"):
                 command.append("--session-preview")
             if package in ("input-service", "window-session") and hid_probe: command.append("--hid-probe")
+            if save_conflict and package == "materiaal": command.append("--test-save-conflict")
             run_logged(command,
                        "build-materiaal-" + package,
                        extra_env={"CARGO_TARGET_DIR": str(target)})
@@ -87,5 +93,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
               "probe_controller": probe, "apps": applications}
     if hid_probe:
         report["hid_synthetic_probe"] = True
+    if save_conflict:
+        report["save_conflict_fixture"] = True
     publish_json(output / "build-report.json", report)
     return extra_env, report
