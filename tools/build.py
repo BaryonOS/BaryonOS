@@ -106,7 +106,7 @@ WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_PRODUCT, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
-PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
+PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps", WINDOW_INSTALLER_PRODUCT)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
