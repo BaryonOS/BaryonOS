@@ -140,7 +140,7 @@ replaces, and on time. Every other party is optional.**
   ends the session and never restarts the machine. Only a failure of the step
   itself may do that, and such a failure counts as an attempt under rule 7. A
   silent init and a replacement that does not report ready are such failures.
-- **A full queue is silence.** A send that finds the queue of another process full
+- **A full queue is silence.** A send that finds no place in the queue of another process
   counts as "does not answer" for that process. It is no failure of the sender.
 - **One budget.** A step has one time budget, and the waits inside it stay within
   the recovery time that the project owner set for its component: 2 seconds for

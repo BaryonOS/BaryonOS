@@ -394,11 +394,20 @@ mod tests {
             let root = engine.create_endpoint(1).unwrap();
             let a = engine.bootstrap_delegate(1, root, 2, SEND).unwrap();
             let b = engine.bootstrap_delegate(1, root, 3, SEND).unwrap();
-            for _ in 0..QUEUE_CAPACITY {
+            engine.send(3, b, &Message::new()).unwrap();
+            for _ in 1..QUEUE_CAPACITY {
                 engine.send(2, a, &Message::new()).unwrap();
             }
             let a = WaitSet::decode(2, 10, 20, 1, &wire(&[(a, SEND)])).unwrap();
             let b = WaitSet::decode(3, 10, 20, 1, &wire(&[(b, SEND)])).unwrap();
+            // The first message out is the only one of process 3: the place is now its own.
+            engine.receive(1, root).unwrap();
+            assert_eq!(a.evaluate(engine, 2, 11), Ok(None));
+            assert_eq!(b.evaluate(engine, 3, 11), Ok(Some(1)));
+            engine
+                .send(3, b.conditions[0].handle, &Message::new())
+                .unwrap();
+            // Both have a message now, so the next place is for the first that takes it.
             engine.receive(1, root).unwrap();
             assert_eq!(a.evaluate(engine, 2, 11), Ok(Some(1)));
             assert_eq!(b.evaluate(engine, 3, 11), Ok(Some(1)));
