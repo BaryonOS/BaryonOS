@@ -684,7 +684,8 @@ SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-apps", 
                      "test-window-session-documents",
                      "test-window-session-projects", "test-window-session-projects-end",
                      "test-window-session-projects-files", "test-window-session-projects-files-end",
-                     "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
+                     "test-window-session-projects-files-shell", "test-window-session-projects-files-closed",
+                     "native-key-gates", "test-window-session-key-gates")
 
 
 def scope_for(kernel_feature: str) -> int:

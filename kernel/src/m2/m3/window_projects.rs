@@ -182,7 +182,7 @@ pub(super) fn connect(s: &State) -> [(u64, u64); 3] {
         (KEY, 80, keys[0]),
         (KEY, 88, keys[1]),
         (KEY, 184, KEY_DOMAIN),
-            (KEY, 120, u64::from_le_bytes(*b"BOSRNG01")),
+        (KEY, 120, u64::from_le_bytes(*b"BOSRNG01")),
         (KEY, 128, random[0]),
         (KEY, 136, random[1]),
         (KEY, 144, service),
