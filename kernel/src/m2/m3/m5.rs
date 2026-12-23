@@ -629,7 +629,9 @@ pub fn sent(s: &mut State, slot: usize, message: &Message) {
                 completions: r.completions,
                 handles: stats.handles,
                 nodes: stats.nodes,
-                closes: r.service_closes,
+                // The service sends its announcement before it closes its own two
+                // handles of it, so the first request can come in between.
+                closes: r.service_closes.max(2),
             });
             r.bad_requests |= 1 << (id - 1);
         }
