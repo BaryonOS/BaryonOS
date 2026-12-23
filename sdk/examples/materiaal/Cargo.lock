@@ -202,6 +202,7 @@ name = "nieuw-os-settings-volume-example"
 version = "0.1.0"
 dependencies = [
  "nieuw-os-settings-core",
+ "system-journal",
  "volume-core",
 ]
 
@@ -251,6 +252,10 @@ dependencies = [
  "cpufeatures",
  "digest",
 ]
+
+[[package]]
+name = "system-journal"
+version = "0.1.0"
 
 [[package]]
 name = "typenum"

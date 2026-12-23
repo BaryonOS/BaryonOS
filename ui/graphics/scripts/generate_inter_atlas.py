@@ -32,7 +32,7 @@ CHARS = sorted([chr(n) for n in range(32, 127)] + [chr(n) for n in range(160, 25
 # The names of the languages, readable in every set: a person chooses a language before its set is in use.
 NAMES = 'Български Ελληνικά Čeština Latviešu Lietuvių Română Slovenčina Slovenščina'
 # Letters beyond Latin-1 that the official languages of the European Union use, and their low quotes.
-LATIN = 'ĀāĂăĄąĆćĊċČčĎďĐđĒēĖėĘęĚěĠġĢģĦħĪīĮįĶķĹĺĻļĽľŁłŃńŅņŇňŐőŒœŔŕŘřŚśŠšŤťŪūŮůŰűŲųŸŹźŻżŽžȘșȚț‚„'
+LATIN = 'ĀāĂăĄąĆćĊċČčĎďĐđĒēĖėĘęĚěĠġĢģĦħĪīĮįĶķĹĺĻļĽľŁłŃńŅņŇňŐőŒœŔŕŘřŚśŠšŤťŪūŮůŰűŲųŸŹźŻżŽžȘșȚț‚„ẞ'
 GREEK = 'ΆΈΉΊΌΎΏΐ' + ''.join(chr(n) for n in range(0x391, 0x3CF) if n != 0x3A2) + '‚„'
 CYRILLIC = 'Ѝѝ№' + ''.join(chr(n) for n in range(0x410, 0x450)) + '‚„'
 SETS = {'latin': LATIN, 'greek': GREEK, 'cyrillic': CYRILLIC}

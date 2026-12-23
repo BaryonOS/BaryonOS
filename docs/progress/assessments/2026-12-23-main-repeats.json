@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "57fd400a3c035a2a67f018eac42775e3f7aa815f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/main-repeats-once",
+  "task": "Leave out tests on main that the merge queue passed on the same commit and run a full round each night (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. No test is removed: a commit without a complete pass in the queue runs everything on main, and a nightly round runs what was left out."
+}
