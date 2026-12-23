@@ -786,8 +786,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         true
     }
     fn set_settings_notice(&mut self, text: &str) {
-        // The lockout countdown owns the notice while it runs.
-        if !self.countdown {
+        // The lockout countdown owns the notice while it runs, and the user must be able
+        // to read that a change may be lost before the session stops.
+        if !self.countdown && self.notice.as_str() != UI.storage_unconfirmed {
             self.notice.set(text);
         }
     }
@@ -1349,14 +1350,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.open(Page::Session);
         self.notice.set(UI.app_stop_timeout);
     }
-    pub(crate) fn storage_allows_stop(&mut self, ready: u64) -> bool {
-        if ready != 1 {
-            self.open(Page::Session);
-            self.notice.set(UI.storage_not_ready);
+    /// `state` is the kernel's: 1 every write was confirmed, 2 one was not and will not
+    /// be, anything else a request still runs. After 2 the second request goes on.
+    pub(crate) fn storage_allows_stop(&mut self, state: u64) -> bool {
+        let known = self.page == Page::Session && self.notice.as_str() == UI.storage_unconfirmed;
+        let refusal = match state {
+            1 => None,
+            2 if known => None,
+            2 => Some(UI.storage_unconfirmed),
+            _ => Some(UI.storage_not_ready),
+        };
+        if let Some(text) = refusal {
+            // On this page the focus stays on the action that the user chose.
+            if self.page != Page::Session {
+                self.open(Page::Session);
+            }
+            self.notice.set(text);
             return false;
         }
         if self.page == Page::Session
-            && [UI.storage_not_ready, UI.app_stop_timeout].contains(&self.notice.as_str())
+            && [
+                UI.storage_not_ready,
+                UI.storage_unconfirmed,
+                UI.app_stop_timeout,
+            ]
+            .contains(&self.notice.as_str())
         {
             self.notice.clear();
         }
@@ -2271,6 +2289,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return Effect::take(true, Command::None);
             }
             return Effect::pass();
+        }
+        // The page can ask for the same request again.
+        if self.page == Page::Session
+            && key.key == PhysicalKey::F10
+            && !key.modifiers.shift()
+            && key.action == KeyAction::Press
+        {
+            return Effect::take(false, Command::Shutdown);
         }
         if self.page == Page::Search {
             if key.key == PhysicalKey::L && key.modifiers.super_key() {

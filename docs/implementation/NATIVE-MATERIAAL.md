@@ -167,12 +167,29 @@ could close the apps and then halt at `WINDOW:FAIL:BROKERS_NOT_IDLE`.
 
 After each compositor signals readiness at byte 472, the kernel samples
 the volume broker on the existing tick and publishes one aligned word at
-byte 936 of that compositor's private WINCOMP1 page. Only 1 means idle
-with matching counters. Any other value leaves the session open and
-displays the storage notice before sending a stop request. Esc returns
-to work. A transient busy state can clear, but another gesture is required.
-The observation conveys no authority. A later fault can overtake it.
-The terminal kernel checks on both brokers still apply to every attempt.
+byte 936 of that compositor's private WINCOMP1 page:
+
+| Value | Meaning | Request to shut down or restart |
+|---|---|---|
+| 0 | A disk request runs | Refused with the storage notice; the same request can succeed later |
+| 1 | The disk confirmed every write and flush, or there was none | Goes on |
+| 2 | A write or flush was not confirmed, and no request runs | The first request shows that changes may be lost. While that notice stands, the next one goes on |
+
+An absent or lost disk runs no request, so it does not hold the session open.
+A failed read changes nothing on the disk and does not count here. Esc returns
+to work and withdraws the answer. The observation conveys no authority, and a
+later fault can overtake it.
+
+After the apps have closed, the kernel still requires that no broker request
+runs. When a request of this boot was not confirmed, the product reports
+`WINDOW:FAIL:DISK_REQUEST` and powers off. Probe and session-route builds keep
+the strict check and end in `BROKERS_NOT_IDLE`.
+
+`tools/run_session_stop.py` shuts the product image down with F10, once without
+a data disk and once with a disk that refuses every write.
+
+The next record describes the behaviour before 23 December 2026, when a value
+other than 1 kept the session open.
 
 Local QEMU TCG verification on [b2c83d224](https://github.com/BaryonOS/BaryonOS/commit/b2c83d224bfa7362ff4e095a9bf36080c31a1d24)
 used the same product profile and no NIC. The boot disk SHA-256 was

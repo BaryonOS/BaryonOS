@@ -461,6 +461,7 @@ catalog! {
     ask_allow_restore: "Restore this version", "Deze versie terugzetten";
     ask_allow_recover: "Recover this version", "Deze versie herstellen";
     ask_allow_export: "Export without protection", "Exporteren zonder beveiliging";
+    storage_unconfirmed: "Changes may be lost. Shut down or restart again to continue.", "Changes may be lost. Shut down or restart again to continue.";
 }
 
 #[cfg(feature = "locale-nl")]

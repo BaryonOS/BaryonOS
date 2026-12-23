@@ -1,4 +1,5 @@
 //! #1041: a clean app exit closes its window instead of showing a fallback.
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_window_session::scene::{Damage, Scene, WindowState, MAX_PIXELS};
 use nieuw_os_window_session::shell::{Command, Page, Shell};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
@@ -434,7 +435,7 @@ fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
         scene.minimize(0, &mut damage).unwrap();
         scene.select(1).unwrap();
         scene.shell.open(page);
-        for status in [0, 2, u64::MAX] {
+        for status in [0, 2, 0, u64::MAX] {
             assert!(!scene.prepare_session_stop(status).unwrap());
             assert_eq!(scene.shell.page(), Page::Session);
             assert!(!scene.shell.notice().is_empty());
@@ -447,6 +448,38 @@ fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
         assert!(scene.focused_visible());
         assert_eq!(scene.focused, 0);
     }
+}
+
+/// After a write that the disk did not confirm, the user reads so and can still stop.
+#[test]
+fn an_unconfirmed_write_asks_once_and_then_lets_the_session_stop() {
+    let (mut scene, _) = fresh();
+    scene.shell.connect_settings(9, 1, 100, 0);
+    assert!(!scene.prepare_session_stop(2).unwrap());
+    assert_eq!(scene.shell.page(), Page::Session);
+    // A settings service that does not answer must not take the place of the notice.
+    scene.shell.settings_tick(100);
+    assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
+    // Going back withdraws the answer, and so does a request that still runs.
+    scene.shell.open(Page::Desktop);
+    assert!(!scene.prepare_session_stop(2).unwrap());
+    assert!(!scene.prepare_session_stop(0).unwrap());
+    assert!(!scene.prepare_session_stop(2).unwrap());
+    // The key that asked first can ask again on this page. Holding it down cannot.
+    for (action, command) in [
+        (KeyAction::Repeat, Command::None),
+        (KeyAction::Press, Command::Shutdown),
+    ] {
+        let event = KeyboardEvent {
+            key: PhysicalKey::F10,
+            action,
+            modifiers: Default::default(),
+        };
+        assert_eq!(scene.shell.key(event, 1280, 720, 1).command, command);
+    }
+    assert!(scene.prepare_session_stop(2).unwrap());
+    assert!(scene.shell.notice().is_empty());
+    assert_eq!(scene.shell.page(), Page::Desktop);
 }
 
 #[test]

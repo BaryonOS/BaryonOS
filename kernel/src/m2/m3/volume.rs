@@ -4543,6 +4543,11 @@ pub(super) fn broker_tick(s: &State) {
     advance(s);
 }
 #[cfg(feature = "native-system")]
+/// No disk request runs. An absent or lost disk runs none.
+pub(super) fn disks_idle() -> bool {
+    runtime().lanes.iter().all(Lane::idle)
+}
+#[cfg(feature = "native-system")]
 pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {
     let r = runtime();
     (
