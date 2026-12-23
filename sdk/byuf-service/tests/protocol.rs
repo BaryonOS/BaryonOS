@@ -1368,7 +1368,13 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
 fn a_forged_change_anywhere_can_be_recovered() {
     let mut sectors = 0;
     let (mut open, mut name, mut text) = (0, 0, 0);
-    for at in 0.. {
+    for case in 0.. {
+        // The parity flag and the number of envelopes, and then each sector.
+        let (at, mask) = match case {
+            0 => (12, 2),
+            1 => (13, 7),
+            n => ((n - 2) * SECTOR, 1),
+        };
         let host = host();
         let mut mem = buffers();
         let mut c = Client::start(&host, &mut mem, 1, true);
@@ -1381,7 +1387,7 @@ fn a_forged_change_anywhere_can_be_recovered() {
             files.open(0).unwrap();
             files.draft().unwrap().contents.to_vec()
         };
-        if at * SECTOR >= bytes.len() {
+        if at >= bytes.len() {
             break;
         }
         sectors += 1;
@@ -1389,12 +1395,12 @@ fn a_forged_change_anywhere_can_be_recovered() {
             let host = &mut *host.borrow_mut();
             let mut table = *host.volume.table();
             let current = &mut table.entries[0].current;
-            let (chunk, sector) = (at / (CHUNK / SECTOR), at % (CHUNK / SECTOR));
+            let (chunk, sector) = (at / CHUNK, at % CHUNK / SECTOR);
             let place = DATA_START + u64::from(current.chunks[chunk]) * CHUNK_SECTORS;
             let stored = &mut host.disk.0[place as usize + sector];
-            assert_eq!(stored[..], bytes[at * SECTOR..][..SECTOR]);
-            stored[0] ^= 1;
-            bytes[at * SECTOR] ^= 1;
+            assert_eq!(stored[..], bytes[at - at % SECTOR..][..SECTOR]);
+            stored[at % SECTOR] ^= mask;
+            bytes[at] ^= mask;
             let sum = |b: &[u8]| checksum_update(FNV_OFFSET, b);
             current.sums[chunk] = sum(bytes.chunks(CHUNK).nth(chunk).unwrap());
             current.content_sum = sum(&bytes);
@@ -1709,7 +1715,15 @@ fn a_layout_of_a_newer_version_is_never_replaced_by_an_older_one() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::projects(&host, &mut mem);
-    c.create(FIRST, b"text");
+    // Text that does not compress, so that the file takes more than one chunk.
+    let mut x = 1u32;
+    let text: Vec<u8> = (0..9000)
+        .map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            b' ' + (x >> 24) as u8 % 90
+        })
+        .collect();
+    c.create(FIRST, &text);
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     // The same bytes with another layout name, stored as the next version.
     let mut other = buffers();
@@ -1726,6 +1740,20 @@ fn a_layout_of_a_newer_version_is_never_replaced_by_an_older_one() {
     let asked = c.ask(ask::RECOVER, FIRST, 2, 1);
     assert_eq!(asked, Err(Status::Unsupported as u8));
     assert!(host.borrow().disk.0 == before);
+    // Damage behind the first chunk does not hide the layout name.
+    {
+        let host = &mut *host.borrow_mut();
+        let table = *host.volume.table();
+        let current = &table.entries[FIRST as usize].current;
+        assert!(stored.len() > 2 * CHUNK);
+        let last = (stored.len() - 1) / CHUNK;
+        let place = DATA_START + u64::from(current.chunks[last]) * CHUNK_SECTORS;
+        host.disk.0[place as usize][0] ^= 1;
+        host.volume = VolumeService::new(17, table, false);
+    }
+    assert_eq!(c.open(FIRST), Err(Status::Damaged as u8));
+    let asked = c.ask(ask::RECOVER, FIRST, 2, 1);
+    assert_eq!(asked, Err(Status::Unsupported as u8));
 }
 
 #[test]

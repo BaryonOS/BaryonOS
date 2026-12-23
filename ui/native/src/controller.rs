@@ -971,6 +971,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn recover(&mut self, object: u64, selector: usize) -> Result<(), Error> {
         match self.document.ask_recover(object, selector) {
             Ok(number) => self.ask(number, Question::Recover(object, selector)),
+            Err(error @ StorageError::ProjectNewer) => Err(self.failed(Error::Storage(error))),
             Err(_) => Err(self.failed(Error::Storage(StorageError::ProjectDamaged))),
         }
     }
@@ -1581,8 +1582,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.status = Status::Restored { revision };
                     Ok(())
                 }
-                // That older version is damaged too.
-                Err(StorageError::ProjectDamaged) => self.recover(object, selector + 1),
+                // That older version cannot be read either.
+                Err(StorageError::ProjectDamaged | StorageError::ProjectNewer) => self.recover(object, selector + 1),
                 Err(StorageError::NotAllowed) => {
                     Err(self.failed(Error::Storage(StorageError::ProjectDamaged)))
                 }

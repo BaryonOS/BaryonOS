@@ -15,7 +15,7 @@ pub use keys::{fill, Broker};
 use nieuw_os_catalog_client::Transport as Volume;
 pub use nieuw_os_document_session::byuf::MAX_BYTES;
 use nieuw_os_document_session::{
-    byuf::{identify, Kind},
+    byuf::{identify, is_project, Kind},
     volume::{Deleted, DocumentSession, Error as StorageError, Stat},
     SaveOutcome,
 };
@@ -126,6 +126,14 @@ struct Pieces<'a, 'b, V: Volume> {
     revision: u64,
     length: usize,
     failed: Option<StorageError>,
+}
+/// Only another layout name is the work of a newer version. The known one with other
+/// content around it is damage.
+fn known_layout(head: &[u8]) -> Result<()> {
+    if is_project(head) && head.get(8..12).is_some_and(|name| name != b"PRV1") {
+        return Err(Error::Unsupported);
+    }
+    Ok(())
 }
 impl<V: Volume> Storage for Pieces<'_, '_, V> {
     fn extent(&self) -> Core<u64> {
@@ -281,16 +289,11 @@ impl<T: Transport> Broker<T> {
         version: u64,
         f: impl FnOnce(&Project, &mut Buffer<'_>, &mut Bound<'_, T>) -> Core<R>,
     ) -> Result<R> {
-        // Only another layout name can be the work of a newer version. The known
-        // one with other content around it is damage.
-        let known = |l: &[u8]| l[..4] == *b"PRV1" && l[4] <= 1;
+        known_layout(b)?;
         match identify(b) {
-            Some(Kind::Project) if b[13] == 3 => {}
-            None => return Err(Format::InvalidMagic.into()),
-            Some(Kind::Unsupported) if b.get(8..13).is_none_or(known) => {
-                return Err(Format::Integrity.into())
-            }
-            _ => return Err(Error::Unsupported),
+            Some(Kind::Project) => {}
+            Some(Kind::Transfer) => return Err(Error::Unsupported),
+            _ => return Err(Format::Integrity.into()),
         }
         let mut s = Buffer {
             source: b,
@@ -304,6 +307,11 @@ impl<T: Transport> Broker<T> {
         version: u64,
         f: impl FnOnce(&Project, &mut S, &mut Bound<'_, T>) -> Core<R>,
     ) -> Result<R> {
+        // Before the footer: damage elsewhere must not hide that a newer version
+        // wrote the file.
+        let mut name = [0; 12];
+        s.read(0, &mut name)?;
+        known_layout(&name)?;
         let end = s.extent()?;
         let mut footer = [0; 512];
         s.read(end.checked_sub(512).ok_or(Format::Bounds)?, &mut footer)?;
