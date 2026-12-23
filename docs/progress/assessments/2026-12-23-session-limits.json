@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "a65da6bb7fcbdfe76afca8991e2b969fe6eecd4e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/session-limits",
+  "task": "Apply the end of a restart series in the running kernel, and ask for the start of the network service before a trial image is confirmed.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel applies the ten-minute rule of the loader to its own counts and then starts the withheld watchdog. The health check of a trial image also asks whether the network service reported its start. Shown in emulation with a shortened stable time; not run for ten real minutes and not on physical hardware. No criterion gained evidence."
+}

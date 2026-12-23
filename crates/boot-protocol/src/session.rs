@@ -60,6 +60,13 @@ impl Code {
         let end = self.0.iter().position(|b| *b == 0).unwrap_or(CODE_SIZE);
         &self.0[..end]
     }
+    pub fn as_words(&self) -> [u64; CODE_SIZE / 8] {
+        let mut words = [0; CODE_SIZE / 8];
+        for (word, bytes) in words.iter_mut().zip(self.0.as_chunks::<8>().0) {
+            *word = u64::from_le_bytes(*bytes);
+        }
+        words
+    }
     fn from_bytes(bytes: [u8; CODE_SIZE]) -> Option<Self> {
         let code = Self(bytes);
         (Self::new(code.as_bytes()) == code).then_some(code)
@@ -81,6 +88,15 @@ impl Record {
     /// better than an image that keeps failing, or every image fails.
     pub fn exhausted(&self) -> bool {
         self.restarts > MAX_RESTARTS || self.total >= MAX_TOTAL
+    }
+    /// The restarts of this image and of all images that still count after
+    /// `seconds` of the session: a stable session ends the series.
+    pub fn counts(&self, seconds: u32) -> (u8, u8) {
+        if seconds >= STABLE_SECONDS {
+            (0, 0)
+        } else {
+            (self.restarts, self.total)
+        }
     }
     pub fn encode(&self) -> [u8; RECORD_SIZE] {
         let mut b = [0; RECORD_SIZE];
@@ -170,11 +186,7 @@ pub fn start(previous: Option<&Previous>, image: u64) -> Record {
     {
         if last.state != State::Ordered {
             // A failure after a stable session can still be the first of a loop.
-            let (same, total) = if *seconds >= STABLE_SECONDS {
-                (0, 0)
-            } else {
-                (last.restarts, last.total)
-            };
+            let (same, total) = last.counts(*seconds);
             record.total = total.saturating_add(1);
             if last.image == image {
                 record.restarts = same.saturating_add(1);
