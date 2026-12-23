@@ -1554,7 +1554,9 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, INIT, 424) == 0
                 && word(s, COMP, 472) == 1
                 && word(s, net::NET, net::STARTED) == 1
-                && word(s, VOLUME, 192) == 1;
+                && word(s, VOLUME, 192) == 1
+                // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
+                && word(s, VOLUME, 224) >> 8 & 0xff != 5;
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }
         // #1209: once the volume serves, report the probe outcome once and

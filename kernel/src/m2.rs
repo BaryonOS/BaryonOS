@@ -40,8 +40,8 @@ pub const FRAME_COUNT: usize = 65536; // 256-MiB fixed QEMU profile; higher RAM 
 static mut FRAMES: Frames<FRAME_COUNT> = Frames::new();
 static mut INFO: MaybeUninit<BootInfo> = MaybeUninit::uninit();
 static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
-/// What the loader recorded about the disk that it started from. Every kernel that
-/// grants sectors of the volume disk reads it, whatever else it can do.
+/// What the loader recorded about the disk that it started from. Every window
+/// session reads it before it grants sectors of the volume disk.
 #[cfg(feature = "native-window-session")]
 static mut DISK: Disk = Disk::Rejected;
 static mut QUOTA_FRAMES: [u64; USER_QUOTA] = [0; USER_QUOTA];

@@ -29,10 +29,23 @@ fn save(service: &mut Service, disk: &mut SimDisk, expected: u64) -> Result<(), 
 fn mounted(refused: bool, disk: &mut SimDisk) -> Service {
     let mut service = Service::new(EPOCH, Table::EMPTY, false);
     if refused {
-        service.refuse();
+        service.refuse(Status::Foreign);
     }
     service.mount(disk).unwrap();
     service
+}
+
+/// A head that cannot be read is a failed disk, not one with other data.
+#[test]
+fn a_device_with_an_unreadable_head_answers_with_a_read_error() {
+    let mut disk = SimDisk::new();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    service.refuse(Status::Io);
+    service.mount(&mut disk).unwrap();
+    assert!(service.refused());
+    assert_eq!(list(&mut service, &mut disk), Err(Status::Io));
+    assert_eq!(save(&mut service, &mut disk, 0), Err(Status::Io));
+    assert_eq!(disk.mutating_ops, 0);
 }
 
 #[test]
@@ -89,7 +102,7 @@ fn a_disk_that_does_not_answer_is_an_error_and_not_a_refusal() {
     let mut disk = SimDisk::new();
     disk.fail_reads_from = Some(0);
     let mut service = Service::new(EPOCH, Table::EMPTY, false);
-    service.refuse();
+    service.refuse(Status::Foreign);
     assert_eq!(service.mount(&mut disk), Err(Status::Io));
     assert_eq!(disk.mutating_ops, 0);
 }

@@ -402,7 +402,7 @@ fn edit_after_refusal() {
     assert_eq!(ui.view().status, Status::Dirty);
     let before = {
         let mut h = host.borrow_mut();
-        h.service.refuse();
+        h.service.refuse(VolumeStatus::Foreign);
         sectors(&mut h.disk)
     };
     let refused = Error::Storage(StorageError::Service(VolumeStatus::Foreign));

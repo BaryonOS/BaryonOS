@@ -286,8 +286,11 @@ pub extern "C" fn _start() -> ! {
     let mut head = foreign::Content::Blank;
     if probe != 0 {
         head = device_head(probe);
-        if head != foreign::Content::Blank {
-            service.refuse();
+        match head {
+            foreign::Content::Blank => {}
+            // The disk did not answer: that says nothing about whose data it holds.
+            foreign::Content::Unreadable => service.refuse(Status::Io),
+            _ => service.refuse(Status::Foreign),
         }
         // The probe grant is needed only here; the volume scope stays the
         // sole block handle while serving.
