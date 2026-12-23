@@ -127,8 +127,7 @@ class First(Person):
     def steps(self):
         yield self.at(LOCK)
         self.press("ret")
-        yield self.at(USERS)
-        # The empty list of the service opens first use by itself.
+        # The empty list of the service opens first use by itself, maybe before Users is drawn.
         yield lambda: self.page == WELCOME or self.waited(60)
         if self.page != WELCOME:
             self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "no-first-use.ppm")})
