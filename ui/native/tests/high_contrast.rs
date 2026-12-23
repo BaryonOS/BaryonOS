@@ -1456,14 +1456,15 @@ fn every_text_is_whole_and_readable() {
         ("faint list contrast 320x240", UI.fs_item),
         ("faint home dark 880x510", UI.resume_desktop),
         ("faint home light 880x510", UI.resume_desktop),
+        ("faint home dark 960x540", UI.resume_desktop),
+        ("faint home light 960x540", UI.resume_desktop),
         ("faint History contrast 320x240", UI.editor_no_preview),
     ];
     with_theme_controller(move |ui| {
         ui.system_theme(false, true).unwrap();
         let light = ui.view().workspace;
         let mut wrong = std::collections::BTreeSet::<String>::new();
-        // The last size is the one before it at twice the scale.
-        for viewport in viewports().take(5) {
+        for viewport in viewports() {
             let mut look = |name: &str, dark: View<'_>| {
                 for theme in ["dark", "light", "contrast"] {
                     let mut state = dark;
