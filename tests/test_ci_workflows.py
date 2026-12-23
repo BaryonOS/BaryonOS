@@ -3733,7 +3733,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                          "tools/test_image_viewer.py",
                          "tools/preflight.py --strict", "sdk/examples/window-session/Cargo.toml",
                          "ui/surface-protocol/Cargo.toml", "ui/graphics/Cargo.toml",
-                         "for crate in materiaal calculator", "dpkg-query -W qemu-system-x86 ovmf seabios"):
+                         "for crate in materiaal calculator", "qemu-system-x86_64 --version; dpkg-query -W ovmf seabios;"):
             with self.subTest(required=required):
                 self.assertIn(required, commands)
         for operation in ("test", "clippy", "fmt"):
