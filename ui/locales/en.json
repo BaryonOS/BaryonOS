@@ -123,6 +123,14 @@
   "fs_needs_save": {
    "text": "Save your changes first, or keep editing."
   },
+  "fs_compared_again": {
+   "text": "The file changed. Check the differences and choose a version again.",
+   "critical": true
+  },
+  "fs_version_gone": {
+   "text": "That version is no longer kept. Choose a version.",
+   "critical": true
+  },
   "fs_preview_unavailable": {
    "text": "No full text preview. Nothing was restored.",
    "critical": true
@@ -241,6 +249,14 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Not moved. Reopen and organize.",
+   "critical": true
+  },
+  "fs_compared_again_compact": {
+   "text": "File changed. Choose again.",
+   "critical": true
+  },
+  "fs_version_gone_compact": {
+   "text": "Version no longer kept.",
    "critical": true
   },
   "fs_preview_unavailable_compact": {
@@ -546,9 +562,6 @@
   "editor_earlier": {
    "text": "Earlier version"
   },
-  "editor_content": {
-   "text": "Earlier content"
-  },
   "editor_all": {
    "text": "All documents"
   },
@@ -575,21 +588,72 @@
    "text": "Version history"
   },
   "editor_restore_help": {
-   "text": "Restoring saves the earlier text as a new revision.",
+   "text": "Restores text and name. Keeps two earlier versions.",
    "critical": true
   },
   "editor_no_preview": {
    "text": "Full preview unavailable. Nothing was restored.",
    "critical": true
   },
-  "editor_lines": {
-   "text": "Lines"
+  "compare": {
+   "text": "Comparison"
+  },
+  "compare_current": {
+   "text": "Current"
+  },
+  "compare_proposed": {
+   "text": "Proposed"
+  },
+  "compare_line": {
+   "text": "Line"
+  },
+  "compare_same": {
+   "text": "Unchanged"
+  },
+  "compare_changed": {
+   "text": "Changed"
+  },
+  "compare_spacing": {
+   "text": "Only spaces or line ends differ"
+  },
+  "compare_unknown": {
+   "text": "Not known for this version"
+  },
+  "compare_name": {
+   "text": "Name"
+  },
+  "compare_only_current": {
+   "text": "Only in current"
+  },
+  "compare_only_proposed": {
+   "text": "Only in proposed"
+  },
+  "compare_none": {
+   "text": "No differences in the text"
+  },
+  "compare_one": {
+   "text": "difference"
+  },
+  "compare_more": {
+   "text": "differences"
+  },
+  "compare_unreadable": {
+   "text": "The current file is not readable as text"
+  },
+  "compare_whole": {
+   "text": "Whole text"
+  },
+  "compare_empty": {
+   "text": "(empty line)"
+  },
+  "compare_previous": {
+   "text": "Previous lines"
+  },
+  "compare_next": {
+   "text": "Next lines"
   },
   "editor_of": {
    "text": "of"
-  },
-  "editor_truncated": {
-   "text": "Partial preview"
   },
   "search_files": {
    "text": "Search by name or content"
