@@ -633,6 +633,19 @@ impl Settings {
         };
         [detail, self.note(view.query, view.persistent)]
     }
+    /// On the page Network each fact starts on a line of its own.
+    fn lines<'t>(
+        &self,
+        view: View<'_>,
+        text: &'t str,
+        font: Font,
+        width: u32,
+    ) -> impl Iterator<Item = &'t str> + use<'t> {
+        let network = self.category == 2 && view.query.is_empty();
+        text.split(if network { VALUE } else { "\n" })
+            .flat_map(move |part| wrap(part, font, width))
+    }
+
     /// Where `detail` and, below it, `note` are drawn.
     pub fn text_bounds(&self, area: Rect, scale: u32, view: View<'_>) -> [Rect; 2] {
         let l = Layout::new(area, scale);
@@ -646,7 +659,7 @@ impl Settings {
         let mut y = first.y;
         let mut end = y;
         self.texts(view).map(|text| {
-            let lines = wrap(text, font, first.width).count() as u32;
+            let lines = self.lines(view, text, font, first.width).count() as u32;
             let bounds = if lines == 0 {
                 Rect::new(first.x, end, first.width, 0)
             } else {
@@ -788,7 +801,7 @@ impl Settings {
             .zip(self.text_bounds(area, scale, view))
         {
             let mut y = bounds.y;
-            for line in wrap(text, small, bounds.width) {
+            for line in self.lines(view, text, small, bounds.width) {
                 c.text(bounds.x, y, line, small, k.muted);
                 y += (small.height() + LINE_GAP * scale) as i32;
             }

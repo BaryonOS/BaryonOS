@@ -1076,6 +1076,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("users-return", 1)
                 shell_key("ret"); shell_page("guest-return", 2)
                 shell_key("ret"); shell_page("desktop-return", 4)
+                shell_key("f3"); shell_page("search-before-attention", 5)
+                shell_key("ctrl", "alt", "delete")
+                # Well before the idle lock of five minutes, which would hide a chord that does nothing.
+                observe("lock by the attention key", lambda raw: comp(raw).get("SHELL") == 0, timeout_s=60)
+                shell_page("attention", 0)
+                shell_key("ret"); shell_page("users-attention", 1)
+                shell_key("ret"); shell_page("guest-attention", 2)
+                shell_key("ret"); shell_page("desktop-attention", 4)
                 shell_key("compose"); shell_page("shutdown-menu", 7)
                 # Its first row locks. The lock page stops the computer without a sign-in.
                 shell_key("ret"); shell_page("lock-shutdown", 0)
@@ -1659,7 +1667,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 move(width - 20, 50 * scale)
                 observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                 grab = (calculator_body[0] + 128 * scale, calculator_body[1] - 22 * scale)
-                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale); button(False)
+                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale)
+                observe("closed hand while the window moves", lambda raw: comp(raw).get("POINTER_ROLE") == 20)
+                button(False)
                 moved_body = (calculator_body[0] - 160 * scale, calculator_body[1] - 18 * scale,
                               calculator_body[2], calculator_body[3])
                 wait("moved", lambda raw, s: comp(raw).get("MOVES", 0) > 0,

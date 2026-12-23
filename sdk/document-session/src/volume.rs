@@ -8,7 +8,10 @@ mod projects;
 
 use crate::{EditMode, SaveOutcome};
 use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
-use nieuw_os_sdk_runtime::{Error as RuntimeError, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    wait_storage, Error as RuntimeError, Outgoing, ReceiveEndpoint, SendEndpoint,
+    STORAGE_REPLY_TICKS,
+};
 use volume_core::{client, upload, wire, NAME, PER_DOMAIN};
 pub use volume_core::{
     client::{CollectionInfo, HistoryInfo, Stat},
@@ -89,6 +92,20 @@ pub enum Error {
     Protocol {
         cleanup: Option<RuntimeError>,
     },
+}
+
+fn reads(operation: u16) -> bool {
+    matches!(
+        operation,
+        wire::STAT
+            | wire::READ
+            | wire::LIST
+            | wire::COLLECTION_STAT
+            | wire::DOMAIN_STAT
+            | wire::VERSION_STAT
+            | wire::PROVENANCE_STAT
+            | wire::SEARCH
+    )
 }
 
 /// Owns a previously granted endpoint pair. A published request is never
@@ -225,7 +242,14 @@ impl<T: Transport> VolumeSession<T> {
             return Err(Error::InvalidRequest);
         }
         let request = upload::encode(h, data, token);
-        upload::validate_request(&request, self.epoch, self.domain).map_err(Error::Service)?;
+        // An object of another domain never leaves the app. The service checks the rest of
+        // the request and names the same error.
+        if h.object >= volume_core::OBJECTS as u64 {
+            return Err(Error::Service(Status::Range));
+        }
+        if volume_core::domain_of(h.object as usize) != self.domain {
+            return Err(Error::Service(Status::Access));
+        }
         let message = Outgoing::new(upload::TAG, &request).map_err(|_| Error::InvalidRequest)?;
         let mut queued = false;
         for _ in 0..self.budget {
@@ -252,6 +276,10 @@ impl<T: Transport> VolumeSession<T> {
         if !queued {
             return Err(self.interrupted(Delivery::NotEnqueued, None));
         }
+        let deadline = match self.transport.reply_deadline(STORAGE_REPLY_TICKS) {
+            Ok(deadline) => deadline,
+            Err(e) => return Err(self.interrupted(Delivery::Enqueued, Some(e))),
+        };
         for _ in 0..self.budget {
             match self.transport.receive(self.receive) {
                 Ok(message) => {
@@ -313,8 +341,12 @@ impl<T: Transport> VolumeSession<T> {
                     return Ok((reply, body));
                 }
                 Err(e) if e.is_again() => {
-                    if let Err(e) = self.transport.yield_now() {
-                        return Err(self.interrupted(Delivery::Enqueued, Some(e)));
+                    let changes = !reads(h.operation);
+                    let waited = wait_storage(&mut self.transport, self.receive, deadline, changes);
+                    match waited {
+                        Ok(true) => {}
+                        Ok(false) => break,
+                        Err(e) => return Err(self.interrupted(Delivery::Enqueued, Some(e))),
                     }
                 }
                 Err(e) => return Err(self.interrupted(Delivery::Enqueued, Some(e))),
@@ -901,6 +933,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     fn stage(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         self.available()?;
         self.idle()?;
+        self.read_stored(object, expected)
+    }
+
+    fn read_stored(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         let stat = self.session.stat(object)?;
         if expected.is_some_and(|revision| stat.revision != revision) {
             return Err(Error::Conflict);
@@ -942,6 +978,81 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.buffers.original[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.place(object, stat, stat.length);
+    }
+
+    /// Replace the draft with the stored version of the same document, but only
+    /// when `accept` takes its bytes. Otherwise, and after an error, the draft
+    /// stays with its old revision and its conflict.
+    pub fn read_new<A, R>(
+        &mut self,
+        accept: impl FnOnce(&[u8]) -> Result<A, R>,
+    ) -> Result<Result<A, R>, Error> {
+        let object = self.loaded.ok_or(Error::NotLoaded)?.object;
+        #[cfg(feature = "projects")]
+        if self.routes(object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stat = self.stage(object, None)?;
+        let accepted = accept(&self.buffers.staging[..stat.length]);
+        if accepted.is_ok() {
+            self.place_staged(object, &stat);
+        }
+        Ok(accepted)
+    }
+
+    /// Go on over a new endpoint pair. The draft stays, and so does the unknown
+    /// result of its last save, until `settle`.
+    pub fn reconnect(&mut self, session: VolumeSession<T>) {
+        let _ = self.close();
+        self.session = session;
+        self.forget_history();
+        self.uncertain &= self.loaded.is_some();
+    }
+
+    /// Read the stored document again and compare it with the draft. After
+    /// `Ok` the draft is clean when these bytes are stored, under the name that
+    /// the draft gave them if it changed the name, and dirty when the
+    /// loaded revision is still the stored one. Any other content is a
+    /// Conflict. Writes nothing and never changes the draft. Only for the lost
+    /// result of a save: it says nothing about a lost delete or restore.
+    pub fn settle(&mut self) -> Result<(), Error> {
+        self.idle()?;
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stored = match self.read_stored(loaded.object, None) {
+            // The draft fits, so this is not the draft.
+            Err(Error::ContentTooLarge) => None,
+            stat => Some(stat?),
+        };
+        self.uncertain = false;
+        match stored {
+            Some(stat)
+                if self.buffers.staging[..stat.length] == self.buffers.draft[..loaded.length]
+                    && (!self.renamed()
+                        || stat.name[..stat.name_length] == loaded.name[..loaded.name_length]) =>
+            {
+                self.buffers.original.copy_from_slice(self.buffers.draft);
+                self.place(loaded.object, &stat, stat.length);
+                Ok(())
+            }
+            // The volume can issue a revision twice: after a restart from its
+            // older table copy, or on a new volume. The bytes decide.
+            Some(stat)
+                if stat.revision == loaded.revision
+                    && self.buffers.staging[..stat.length]
+                        == self.buffers.original[..loaded.original_length] =>
+            {
+                self.conflict = false;
+                Ok(())
+            }
+            _ => {
+                self.conflict = true;
+                Err(Error::Conflict)
+            }
+        }
     }
 
     /// Read the version that another writer stored while the draft stays as it

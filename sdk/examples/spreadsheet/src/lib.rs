@@ -8,8 +8,12 @@ mod locale;
 use locale::localized;
 
 use alloc::{collections::TryReserveError, string::String, vec::Vec};
-use core::fmt;
-use nieuw_os_calculator::decimal::{self, Evaluation, Kind};
+use core::fmt::{self, Write};
+pub use nieuw_os_calculator::decimal;
+use nieuw_os_calculator::{
+    decimal::{Evaluation, Kind},
+    model::Notice,
+};
 
 pub const MAX_COLUMNS: usize = 16;
 pub const MAX_ROWS: usize = 256;
@@ -64,6 +68,8 @@ pub enum CellError {
     Cycle,
     UnknownName,
     InvalidReference,
+    /// The formula holds [`GONE`].
+    Gone,
     AmbiguousComma,
     Text,
     NoNumbers,
@@ -107,20 +113,22 @@ impl fmt::Display for CellError {
                 "cell reference outside A1:P256",
                 "celverwijzing buiten A1:P256",
             ),
-            Self::AmbiguousComma => localized(
-                "ambiguous comma; put ; between arguments",
-                "dubbelzinnige komma; zet ; tussen argumenten",
+            Self::Gone => localized(
+                "reference to a cell that is gone",
+                "verwijzing naar een cel die weg is",
             ),
+            Self::AmbiguousComma => {
+                localized("ambiguous comma; use ;", "onduidelijke komma; gebruik ;")
+            }
             Self::Text => localized(
                 "text where a number is needed",
                 "tekst waar een getal nodig is",
             ),
             Self::NoNumbers => localized("no numbers", "geen getallen"),
-            Self::TooMuchWork => localized(
-                "the sheet needs too much calculation",
-                "het werkblad vraagt te veel rekenwerk",
-            ),
-            Self::Arithmetic(kind) => decimal::Error { kind, position: 0 }.label(),
+            Self::TooMuchWork => localized("too much calculation", "te veel rekenwerk"),
+            Self::Arithmetic(kind) => {
+                Notice::Arithmetic(decimal::Error { kind, position: 0 }).label()
+            }
         })
     }
 }
@@ -169,6 +177,152 @@ pub enum Value<'a> {
 pub enum Cell<'a> {
     Text(&'a str),
     Input(&'a str),
+}
+
+/// Stands in a formula for a reference to a cell that is no longer in the sheet.
+pub const GONE: &str = "#REF!";
+
+/// A row or column that is inserted before a place, or deleted at a place.
+/// Places count from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shift {
+    InsertRow(usize),
+    DeleteRow(usize),
+    InsertColumn(usize),
+    DeleteColumn(usize),
+}
+
+impl Shift {
+    /// Where the cells from place `first` to `last` are afterwards, if any is left.
+    /// Only empty cells can leave the sheet at its end, so a range just ends there.
+    fn ends(self, first: usize, last: usize) -> Option<(usize, usize)> {
+        let (at, limit) = match self {
+            Self::DeleteRow(at) | Self::DeleteColumn(at) => {
+                return (first != at || last != at).then(|| {
+                    (
+                        first - usize::from(first > at),
+                        last - usize::from(last >= at),
+                    )
+                });
+            }
+            Self::InsertRow(at) => (at, MAX_ROWS),
+            Self::InsertColumn(at) => (at, MAX_COLUMNS),
+        };
+        let first = first + usize::from(first >= at);
+        let last = last + usize::from(last >= at);
+        (first < limit).then_some((first, last.min(limit - 1)))
+    }
+}
+
+/// Writes `formula` to `out` with its references moved along with `shift`, and
+/// says whether that changed anything; if not, `out` is empty and `formula` still
+/// holds. All other bytes stay as typed. This goes by
+/// the words of a formula, so it also works in one with a spelling mistake.
+/// `out` allocates nothing if it held the result for this formula before.
+pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<bool, Error> {
+    out.clear();
+    // The two bytes of `A1` can become the five of `#REF!`; nothing grows more.
+    out.try_reserve(3 * formula.len())?;
+    let rows = matches!(shift, Shift::InsertRow(_) | Shift::DeleteRow(_));
+    let place = |at: Address| if rows { at.row() - 1 } else { at.column() };
+    let mut copied = 0;
+    let mut at = formula.find('=').map_or(0, |at| at + 1);
+    while let Some(next) = formula[at..].chars().next() {
+        let rest = &formula[at..];
+        if !at_name(rest) {
+            at += match next {
+                '"' => rest[1..].find('"').map_or(rest.len(), |length| length + 2),
+                // The name of another sheet, from another program.
+                '\'' => rest.find("'!").map_or(1, |length| length + 1),
+                // `1E5` is a number of another program, and `E5` in it no cell.
+                '0'..='9' | '.' => {
+                    let exponent = word(&rest[1..]);
+                    let number = exponent
+                        .strip_prefix(['e', 'E'])
+                        .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit()));
+                    1 + if number { exponent.len() } else { 0 }
+                }
+                _ => next.len_utf8(),
+            };
+            continue;
+        }
+        let first = (at, word(rest));
+        at += first.1.len();
+        let Ok(a) = reference(first.1) else {
+            continue;
+        };
+        let (mut last, mut b) = (first, a);
+        let second = formula[at..].trim_start().strip_prefix(':');
+        if let Some(rest) = second.map(str::trim_start).filter(|rest| at_name(rest)) {
+            if let Ok(address) = reference(word(rest)) {
+                (last, b) = ((formula.len() - rest.len(), word(rest)), address);
+                at = last.0 + last.1.len();
+            }
+        }
+        // Cells of another sheet do not move, nor does its name.
+        if formula[..first.0].ends_with('!') || formula[at..].starts_with('!') {
+            continue;
+        }
+        let (p, q) = (place(a), place(b));
+        let Some((low, high)) = shift.ends(p.min(q), p.max(q)) else {
+            out.push_str(&formula[copied..first.0]);
+            out.push_str(GONE);
+            copied = at;
+            continue;
+        };
+        let (new_p, new_q) = if p <= q { (low, high) } else { (high, low) };
+        for ((start, name), old, new) in [(first, p, new_p), (last, q, new_q)] {
+            // One reference is both ends, and is written once.
+            if new == old || start < copied {
+                continue;
+            }
+            let row = start + name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+            let column = start + usize::from(name.starts_with('$'));
+            // Never fails: the space is there.
+            let _ = if rows {
+                out.push_str(&formula[copied..row]);
+                copied = start + name.len();
+                write!(out, "{}", new + 1)
+            } else {
+                out.push_str(&formula[copied..column]);
+                copied = column + 1;
+                let upper = formula.as_bytes()[column].is_ascii_uppercase();
+                let first = if upper { b'A' } else { b'a' };
+                out.write_char(char::from(first + new as u8))
+            };
+        }
+    }
+    if copied == 0 {
+        return Ok(false);
+    }
+    out.push_str(&formula[copied..]);
+    if out.len() > MAX_INPUT {
+        return Err(Error::InputLimit);
+    }
+    Ok(true)
+}
+
+/// Whether a name or a reference starts here.
+fn at_name(rest: &str) -> bool {
+    rest.starts_with(|c: char| c.is_alphabetic() || c == '$')
+}
+
+fn word(rest: &str) -> &str {
+    let length = rest
+        .find(|c: char| !(c.is_alphanumeric() || matches!(c, '$' | '.' | '_')))
+        .unwrap_or(rest.len());
+    &rest[..length]
+}
+
+fn reference(name: &str) -> Result<Address, CellError> {
+    let name = name.strip_prefix('$').unwrap_or(name);
+    let row = name.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    let column = &name[..name.len() - row.len()];
+    let row = row.strip_prefix('$').unwrap_or(row);
+    if column.is_empty() || row.is_empty() || !row.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(CellError::UnknownName);
+    }
+    Address::from_parts(column, row).ok_or(CellError::InvalidReference)
 }
 
 const ZERO: Evaluation = Evaluation {
@@ -229,6 +383,16 @@ impl Iterator for Range {
         self.next += 1;
         Some(Address(at as u16))
     }
+}
+
+/// The number that is typed in a cell, or why it is wrong. `None` is any other text.
+pub fn typed_number(input: &str) -> Option<Result<Evaluation, decimal::Error>> {
+    let trimmed = input.trim();
+    let number = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    let mark = |b| matches!(b, b'.' | b',');
+    let digit = |b: u8| b.is_ascii_digit();
+    let typed = number.bytes().any(digit) && number.bytes().all(|b| digit(b) || mark(b));
+    typed.then(|| decimal::evaluate(trimmed))
 }
 
 /// A formula cell in calculation, and the cells to calculate before it resumes.
@@ -315,16 +479,11 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Calculation<'a, F> {
         if trimmed.starts_with('=') {
             return None;
         }
-        let number = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-        if !number.bytes().any(|b| b.is_ascii_digit())
-            || !number
-                .bytes()
-                .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b','))
-        {
+        let Some(number) = typed_number(input) else {
             return Some(Ok(Value::Text(input)));
-        }
+        };
         let start = input.len() - input.trim_start().len();
-        Some(match decimal::evaluate(trimmed) {
+        Some(match number {
             Ok(number) => Ok(Value::Number(number)),
             Err(error) => Err(failure(
                 at,
@@ -576,6 +735,9 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Formula<'_, 'a, F> {
                 Ok(Ok(Value::Text(&rest[..length])))
             }
             Some(b'0'..=b'9' | b'.' | b',') => self.literal(),
+            Some(b'#') if self.text[self.at..].starts_with(GONE) => {
+                Err(self.stop(CellError::Gone, self.at))
+            }
             _ if self.at_name() => self.name(),
             _ => Err(self.syntax()),
         }
@@ -671,16 +833,13 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Formula<'_, 'a, F> {
     }
 
     fn at_name(&self) -> bool {
-        self.text[self.at..].starts_with(|c: char| c.is_alphabetic() || c == '$')
+        at_name(&self.text[self.at..])
     }
 
     fn word(&mut self) -> &'a str {
-        let rest = &self.text[self.at..];
-        let length = rest
-            .find(|c: char| !(c.is_alphanumeric() || matches!(c, '$' | '.' | '_')))
-            .unwrap_or(rest.len());
-        self.at += length;
-        &rest[..length]
+        let word = word(&self.text[self.at..]);
+        self.at += word.len();
+        word
     }
 
     fn name(&mut self) -> Result<Operand<'a>, Stop> {
@@ -697,15 +856,7 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Formula<'_, 'a, F> {
     }
 
     fn reference(&self, start: usize, name: &str) -> Result<Address, Stop> {
-        let name = name.strip_prefix('$').unwrap_or(name);
-        let row = name.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-        let column = &name[..name.len() - row.len()];
-        let row = row.strip_prefix('$').unwrap_or(row);
-        if column.is_empty() || row.is_empty() || !row.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(self.stop(CellError::UnknownName, start));
-        }
-        Address::from_parts(column, row)
-            .ok_or_else(|| self.stop(CellError::InvalidReference, start))
+        reference(name).map_err(|kind| self.stop(kind, start))
     }
 
     /// An argument that is exactly one reference or range; otherwise takes nothing.

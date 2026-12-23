@@ -14,6 +14,7 @@ class SessionStopTest(unittest.TestCase):
     def test_verdict(self):
         self.assertIsNone(stop.evaluate("no-disk", CLEAN, 0, 1))
         self.assertIsNone(stop.evaluate("write-fail", REFUSED, 0, 2))
+        self.assertIsNone(stop.evaluate("write-fail", REFUSED, 0, 3))
         for case, log, raw_exit, requests in (
                 ("no-disk", REFUSED, 0, 1), ("no-disk", CLEAN, None, 9), ("no-disk", CLEAN, 33, 1),
                 ("no-disk", CLEAN.split(b"\n", 1)[1], 0, 1), ("no-disk", CLEAN + CLEAN[:19], 0, 1),
