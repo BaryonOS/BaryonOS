@@ -1072,6 +1072,7 @@ tar() { echo extracted; exit 99; }
             prefix + "net-settings-fault/window-session-net-settings-write-fail-report.json",
             prefix + "normal/window-session-net-settings-unavailable-report.json",
             prefix + "normal/window-session-net-settings-full-report.json",
+            prefix + "normal/session-stop-no-disk.json", prefix + "normal/session-stop-write-fail.json",
             prefix + "evidence/image-sbom-digest.txt", prefix + "evidence/bundle-sbom-digest.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})

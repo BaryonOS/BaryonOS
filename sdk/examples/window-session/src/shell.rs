@@ -19,6 +19,7 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
 use nieuw_os_graphics::tokens::{contrast, dark, light};
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_settings_core::Settings as Record;
 use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
@@ -376,6 +377,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
     notice: TextBuf<96>,
+    /// When the warning about lost changes became visible.
+    warned: Option<u64>,
     quantum: Option<TextBuf<96>>,
     quantum_pending: bool,
     quantum_retired: bool,
@@ -456,6 +459,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pressed_key: None,
             repeat_at: None,
             notice: TextBuf::new(),
+            warned: None,
             quantum: None,
             quantum_pending: false,
             quantum_retired: false,
@@ -1350,10 +1354,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.open(Page::Session);
         self.notice.set(UI.app_stop_timeout);
     }
+    fn warns(&self) -> bool {
+        self.page == Page::Session && self.notice.as_str() == UI.storage_unconfirmed
+    }
+    /// Everything that was drawn is on the screen. On a black screen the time to read the
+    /// warning starts again.
+    pub(crate) fn warning_painted(&mut self, now: u64, visible: bool) {
+        self.warned = (visible && self.warns()).then(|| self.warned.unwrap_or(now));
+    }
     /// `state` is the kernel's: 1 every write was confirmed, 2 one was not and will not
-    /// be, anything else a request still runs. After 2 the second request goes on.
+    /// be, anything else a request still runs. After 2 a second request goes on, once the
+    /// warning was visible for a second, so that a double click does not skip it.
     pub(crate) fn storage_allows_stop(&mut self, state: u64) -> bool {
-        let known = self.page == Page::Session && self.notice.as_str() == UI.storage_unconfirmed;
+        if !self.warns() {
+            self.warned = None;
+        }
+        let known = self
+            .warned
+            .is_some_and(|since| self.service_now.saturating_sub(since) >= MONOTONIC_HZ);
         let refusal = match state {
             1 => None,
             2 if known => None,
@@ -2563,7 +2581,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
         if self.pressed_key != Some(Key::Backspace) || self.caret == 0 {
             return false;
         }

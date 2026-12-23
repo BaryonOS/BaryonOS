@@ -4542,10 +4542,20 @@ fn finish(s: &mut State) -> ! {
 pub(super) fn broker_tick(s: &State) {
     advance(s);
 }
+/// 0: a disk request runs. 1: the disk confirmed every write and flush, or there was no
+/// disk. 2: it did not, or the disk failed, and nothing in this boot will change that.
+/// A failed read changes nothing that is stored.
 #[cfg(feature = "native-system")]
-/// No disk request runs. An absent or lost disk runs none.
-pub(super) fn disks_idle() -> bool {
-    runtime().lanes.iter().all(Lane::idle)
+pub(super) fn storage_state() -> u64 {
+    let r = runtime();
+    let runs = |lane: &Lane| lane.resetting || lane.policy.phase() == Phase::Published;
+    let failed =
+        r.publications[1..] != r.completions[1..] || r.lanes.iter().any(|lane| lane.quarantined);
+    match (r.lanes.iter().any(runs), failed) {
+        (true, _) => 0,
+        (false, false) => 1,
+        (false, true) => 2,
+    }
 }
 #[cfg(feature = "native-system")]
 pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {

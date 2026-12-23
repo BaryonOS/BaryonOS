@@ -172,21 +172,28 @@ byte 936 of that compositor's private WINCOMP1 page:
 | Value | Meaning | Request to shut down or restart |
 |---|---|---|
 | 0 | A disk request runs | Refused with the storage notice; the same request can succeed later |
-| 1 | The disk confirmed every write and flush, or there was none | Goes on |
-| 2 | A write or flush was not confirmed, and no request runs | The first request shows that changes may be lost. While that notice stands, the next one goes on |
+| 1 | The disk confirmed every write and flush, or there is no disk | Goes on |
+| 2 | A write or flush was not confirmed, or the disk failed, and no request runs | The first request shows that changes may be lost. The next one goes on when that warning was visible for a second |
 
-An absent or lost disk runs no request, so it does not hold the session open.
-A failed read changes nothing on the disk and does not count here. Esc returns
-to work and withdraws the answer. The observation conveys no authority, and a
-later fault can overtake it.
+A disk that is absent or failed runs no request, so it does not hold the session
+open. A failed read changes nothing on the disk and does not count here. Esc
+returns to work and withdraws the answer, and on a black screen the second
+starts again. The observation conveys no authority, and a later fault can
+overtake it: the serial record is then the only report.
+
+A volume service that cannot open its volume keeps running and answers every
+request at once with the reason. Word 192 is then 9 and word 232 holds the
+reason. Before 23 December 2026 it did not answer, so Files waited for its first
+list and did not react to a request to close.
 
 After the apps have closed, the kernel still requires that no broker request
-runs. When a request of this boot was not confirmed, the product reports
-`WINDOW:FAIL:DISK_REQUEST` and powers off. Probe and session-route builds keep
+runs. When a request of this boot was not confirmed or a disk failed, the
+product reports `WINDOW:FAIL:DISK_REQUEST` and powers off. Probe and session-route builds keep
 the strict check and end in `BROKERS_NOT_IDLE`.
 
-`tools/run_session_stop.py` shuts the product image down with F10, once without
-a data disk and once with a disk that refuses every write.
+`tools/run_session_stop.py` shuts the product image down with F10: without a data
+disk one request is enough, and with a disk that refuses every write two are
+needed. No native case makes a disk fail completely while the system runs.
 
 The next record describes the behaviour before 23 December 2026, when a value
 other than 1 kept the session open.

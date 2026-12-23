@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Shut down the product session from the keyboard while its data disk is absent or refuses writes.
 
-After a refused write the first request shows a notice and the second one goes on. The kernel
-reports the refused write, so no gate can take such a stop for a clean one."""
+Without a disk the first request stops the session. After a refused write the first one shows
+a warning and the second one goes on. The kernel reports the refused write, so no gate can take
+such a stop for a clean one."""
 from __future__ import annotations
 
 import argparse
@@ -17,6 +18,7 @@ import uuid
 
 from common import BUILD, sha256, source_hash
 from run_fpu import private_path, publish_json
+from run_graphics import ppm
 from run_net_link import LinkControl
 from run_settings import MOTION_KEYS
 import run_window_session_net as net
@@ -26,11 +28,13 @@ DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
 REFUSING = ("if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=report,file.driver=blkdebug,"
             "file.image.driver=file,file.image.filename=volume.img,"
             "file.inject-error.0.event=write_aio,file.inject-error.0.errno=5")
-# The failure records that a passing run must contain.
-CASES = {"no-disk": [], "write-fail": [b"WINDOW:FAIL:DISK_REQUEST"]}
+# How often F10 is needed, and the failure records that a passing run must contain.
+CASES = {"no-disk": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
 READY = b"WINDOW:INITMASK:00000000000000000031\n"
+STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
-RETRY_S = 10
+# The warning counts as read after it was on the screen for a second.
+READ_S = 5
 
 
 def command_for(case: str, qemu: Path) -> list[str]:
@@ -45,19 +49,27 @@ def command_for(case: str, qemu: Path) -> list[str]:
 
 def evaluate(case: str, serial: bytes, raw_exit: int | None, requests: int) -> str | None:
     """The first difference from an ordered stop, or None."""
+    needed, records = CASES[case]
     failures = [found.group() for found in net.FAILURE.finditer(serial)]
-    if failures != CASES[case]:
-        return f"failure records {failures}, expected {CASES[case]}"
+    if failures != records:
+        return f"failure records {failures}, expected {records}"
     lines = serial.split(b"\n")
     if raw_exit != 0 or lines.count(b"WINDOW:CLEANUP:PASS") != 1 or lines.count(b"POWER:S5:WRITE") != 1:
         return f"no ordered power-off after {requests} requests (raw QEMU exit {raw_exit})"
-    if case == "write-fail" and requests < 2:
-        return "the session stopped without showing that a change may be lost"
+    if requests != needed:
+        return f"the session stopped after {requests} requests, expected {needed}"
     return None
 
 
+def desktop_open(picture: bytes) -> bool:
+    """The middle of the taskbar shows text; before the desktop opens, nothing is there."""
+    width, height, pixels = ppm(picture)
+    return any(max(pixels[(row * width + width * 2 // 5) * 3:(row * width + width // 2) * 3]) > 150
+               for row in range(height * 95 // 100, height * 99 // 100))
+
+
 def drive(case: str, directory: Path, process, deadline: float) -> int:
-    """Press the keys of the case; return how often F10 was needed."""
+    """Press the keys of the case; return how often F10 was pressed before the session stopped."""
     def serial() -> bytes:
         path = directory / "serial.txt"
         return net.normalise_serial(path.read_bytes()) if path.exists() else b""
@@ -73,10 +85,15 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
         qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
         time.sleep(0.2)
 
+    def desktop() -> bool:
+        path = directory / "screen.ppm"
+        qmp.command("screendump", {"filename": path.name})
+        return desktop_open(path.read_bytes())
+
     qmp, private = LinkControl._connect(directory, process, deadline)
     try:
-        if not wait(lambda: READY in serial(), deadline):
-            raise RuntimeError("the session did not become ready")
+        if not wait(lambda: READY in serial() and desktop(), deadline):
+            raise RuntimeError("the desktop did not open")
         if case == "write-fail":
             # The desktop shows the stored settings once, and again when the change is refused.
             for count, keys in ((2, MOTION_KEYS), (3, ("esc",))):
@@ -84,12 +101,13 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
                     raise RuntimeError("the refused change was not shown")
                 for key in keys:
                     press(key)
-        requests = 0
-        while process.poll() is None and time.monotonic() < deadline:
+        for request in range(1, CASES[case][0] + 1):
             press("f10")
-            requests += 1
-            wait(lambda: False, min(deadline, time.monotonic() + RETRY_S))
-        return requests
+            last = request == CASES[case][0]
+            if wait(lambda: STOPS in serial(), deadline if last else time.monotonic() + READ_S):
+                break
+        wait(lambda: False, deadline)
+        return request
     finally:
         qmp.close()
         os.close(private)

@@ -1418,6 +1418,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vgamem2-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-unavailable-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-full-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/session-stop-no-disk.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/session-stop-write-fail.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
@@ -1438,6 +1440,7 @@ jobs:
             build/window-session-ci/normal/window-session-net-vgamem2-report.json
             build/window-session-ci/normal/window-session-net-settings-unavailable-report.json
             build/window-session-ci/normal/window-session-net-settings-full-report.json
+            build/window-session-ci/normal/session-stop-*.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
             build/window-session-ci/normal/run/*/serial.txt

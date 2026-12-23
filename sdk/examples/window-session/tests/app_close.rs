@@ -460,11 +460,25 @@ fn an_unconfirmed_write_asks_once_and_then_lets_the_session_stop() {
     // A settings service that does not answer must not take the place of the notice.
     scene.shell.settings_tick(100);
     assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
+    // A double click asks twice before the warning is on the screen, or just after.
+    let at = |scene: &mut Scene, now, painted| {
+        scene.shell.set_time(now);
+        if painted {
+            scene.question_painted(now);
+        }
+        scene.prepare_session_stop(2).unwrap()
+    };
+    assert!(!at(&mut scene, 100, false));
+    assert!(!at(&mut scene, 1000, true));
+    assert!(!at(&mut scene, 1099, true));
     // Going back withdraws the answer, and so does a request that still runs.
     scene.shell.open(Page::Desktop);
-    assert!(!scene.prepare_session_stop(2).unwrap());
+    assert!(!at(&mut scene, 1200, false));
+    assert!(!at(&mut scene, 1200, true));
     assert!(!scene.prepare_session_stop(0).unwrap());
-    assert!(!scene.prepare_session_stop(2).unwrap());
+    assert!(!at(&mut scene, 1300, false));
+    assert!(!at(&mut scene, 1300, true));
+    scene.shell.set_time(1400);
     // The key that asked first can ask again on this page. Holding it down cannot.
     for (action, command) in [
         (KeyAction::Repeat, Command::None),

@@ -1481,12 +1481,7 @@ pub(super) fn poll(s: &mut State) {
         if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
             && word(s, COMP, 472) == 1
         {
-            // 0: a request runs. 1: the disk confirmed every write and flush. 2: it did
-            // not and will not; the user decides. A failed read changes nothing stored.
-            let (submitted, completed, _) = m5::broker_summary();
-            let confirmed = submitted[1..] == completed[1..];
-            let idle = u64::from(m5::disks_idle());
-            put(s, COMP, 936, idle * (2 - u64::from(confirmed)));
+            put(s, COMP, 936, m5::storage_state());
         }
         // REL-05 section 9.1, HEALTH-LIST-2: every service has reported ready and
         // none is being recovered, the first frame is drawn, the volume serves.
@@ -1603,10 +1598,11 @@ pub(super) fn poll(s: &mut State) {
     let (_, _, entropy_idle) = keyring::broker_summary();
     let (submitted, completed, block_idle) = m5::broker_summary();
     if APP_ENDS_SURVIVABLE {
-        // The user decided about an absent or failed disk (word 936), so the machine
-        // still stops. Every runner takes this record for a failure.
-        require(entropy_idle && m5::disks_idle(), b"BROKERS_NOT_IDLE");
-        if submitted != completed {
+        // A failed disk does not keep the machine on: the compositor told the user (word
+        // 936), unless it failed after that. Every runner takes this record for a failure.
+        let storage = m5::storage_state();
+        require(entropy_idle && storage != 0, b"BROKERS_NOT_IDLE");
+        if storage != 1 || submitted != completed {
             serial::write(b"WINDOW:FAIL:DISK_REQUEST\n");
         }
     } else {
