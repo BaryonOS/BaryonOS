@@ -497,6 +497,69 @@ pub fn decode_supply_secret(header: &Header, body: &[u8]) -> Result<HeldSecret, 
     Ok(HeldSecret(held))
 }
 
+/// The one opening of a Key Service instance behind sign-in (B01-KEYRING-LOCK
+/// U3): one message of one sender decides, right or wrong. Another attempt needs
+/// a new instance, so nobody can try secrets or states against a running one.
+pub struct Opening {
+    sender: u64,
+    spent: bool,
+}
+
+impl Opening {
+    pub const fn new(sender: u64) -> Self {
+        Self {
+            sender,
+            spent: false,
+        }
+    }
+
+    /// `None` for another sender: no reply, and the opening stays available.
+    /// The secret comes back only if the instance may serve from now on.
+    /// `SUPPLY_SECRET` is the first use: it commits an empty key state and
+    /// freezes the instance, which then never serves. Both replies carry the
+    /// generation, which the sender needs as the minimum of the next opening.
+    #[allow(clippy::too_many_arguments)]
+    pub fn receive(
+        &mut self,
+        sender: u64,
+        header: &Header,
+        body: &[u8],
+        service: &mut Service,
+        source: &mut impl EntropySource,
+        volume: &[u8; VOLUME_ID],
+        store: &mut impl KeyStateStore,
+    ) -> Option<([u8; SIZE], Option<HeldSecret>)> {
+        if sender != self.sender {
+            return None;
+        }
+        let refused = (reply(header, Status::Invalid, &[]), None);
+        if core::mem::replace(&mut self.spent, true) {
+            return Some(refused);
+        }
+        Some(match header.op {
+            SUPPLY_SECRET => match decode_supply_secret(header, body) {
+                Ok(first) => match service.freeze_for_lock(volume, first.secret(), store, source) {
+                    Ok(info) => (reply(header, Status::Ok, &encode_snapshot_info(info)), None),
+                    Err(error) => (reply(header, durable_status(error), &[]), None),
+                },
+                Err(_) => refused,
+            },
+            RESTORE_PERSISTENT if body.starts_with(volume) => {
+                let answer = dispatch_persistent(service, source, header, body);
+                let opened =
+                    Header::decode(&answer).is_some_and(|sent| sent.status == Status::Ok.code());
+                let held = opened.then(|| {
+                    let mut secret = Zeroizing::new([0u8; SECRET_BYTES]);
+                    secret.copy_from_slice(&body[VOLUME_ID..VOLUME_ID + SECRET_BYTES]);
+                    HeldSecret(secret)
+                });
+                (answer, held)
+            }
+            _ => refused,
+        })
+    }
+}
+
 /// Commit request to init: the request id is the generation (never 0).
 pub fn commit_request(generation: u64, blob: &[u8; PERSISTENT_BLOB]) -> Option<[u8; SIZE]> {
     if generation == 0 {
@@ -1023,5 +1086,137 @@ mod relay_tests {
             Status::Invalid.code()
         );
         assert_eq!(store.calls, 1);
+    }
+
+    const OPENER: u64 = 41;
+
+    fn commits(outcome: Result<(), StoreError>) -> Script {
+        Script {
+            outcomes: [outcome; 4],
+            calls: 0,
+            generations: [0; 4],
+        }
+    }
+
+    /// The stored state of an earlier instance with one key, at generation 1.
+    fn stored(volume: &[u8; VOLUME_ID]) -> [u8; PERSISTENT_BLOB] {
+        let (mut service, mut source) = ready();
+        service.generate(0, &mut source).unwrap();
+        let mut blob = [0u8; PERSISTENT_BLOB];
+        let info = service
+            .export_persistent(volume, &SECRET, &mut source, &mut blob)
+            .unwrap();
+        assert_eq!(info.generation, 1);
+        blob
+    }
+
+    /// One message to `opening`: the reply status and whether the secret came back.
+    fn open(
+        opening: &mut Opening,
+        sender: u64,
+        service: &mut Service,
+        message: &[u8; SIZE],
+        store: &mut Script,
+    ) -> Option<(i32, bool)> {
+        let header = Header::decode(message).unwrap();
+        let body = &message[HEADER..HEADER + usize::from(header.length)];
+        let mut source = Entropy(0x0dd_ba11);
+        let (answer, held) =
+            opening.receive(sender, &header, body, service, &mut source, &VOLUME, store)?;
+        if let Some(held) = &held {
+            assert_eq!(held.secret(), &SECRET);
+        }
+        Some((Header::decode(&answer).unwrap().status, held.is_some()))
+    }
+
+    fn restore(secret: &[u8; SECRET_BYTES], minimum: u64) -> [u8; SIZE] {
+        restore_persistent_request(5, &VOLUME, secret, minimum, &stored(&VOLUME)).unwrap()
+    }
+
+    #[test]
+    fn opening_takes_one_message_of_one_sender() {
+        let (mut service, _) = ready();
+        let mut store = commits(Ok(()));
+        let mut opening = Opening::new(OPENER);
+        let good = restore(&SECRET, 1);
+        // Another sender gets no answer and does not use the opening up.
+        assert_eq!(
+            open(&mut opening, OPENER + 1, &mut service, &good, &mut store),
+            None
+        );
+        assert_eq!(service.snapshot_info().generation, 0);
+        assert_eq!(
+            open(&mut opening, OPENER, &mut service, &good, &mut store),
+            Some((0, true))
+        );
+        assert_eq!(service.snapshot_info().generation, 1);
+        // An open instance takes no second opening and gives no state away.
+        let export = export_persistent_request(6, &VOLUME, &SECRET).unwrap();
+        for again in [good, supply_secret_request(7, &SECRET), export] {
+            assert_eq!(
+                open(&mut opening, OPENER, &mut service, &again, &mut store),
+                Some((Status::Invalid.code(), false))
+            );
+        }
+        assert_eq!(store.calls, 0);
+        // It serves, and the commits go on after the generation of the state.
+        let mut source = Entropy(0x0dd_ba11);
+        let made = call(&mut service, &mut source, &mut store, GENERATE, 0);
+        assert_eq!((made.status, store.generations[0]), (0, 2));
+    }
+
+    #[test]
+    fn a_refused_opening_ends_the_instance() {
+        let mut damaged = restore(&SECRET, 1);
+        damaged[HEADER + RESTORE_PERSISTENT_BODY - 1] ^= 1;
+        let other = *b"other-volume-id!";
+        let foreign = restore_persistent_request(5, &other, &SECRET, 1, &stored(&other)).unwrap();
+        for wrong in [
+            restore(&[0x11; SECRET_BYTES], 1),
+            damaged,
+            foreign,
+            // A state older than the last known one, or without a known floor.
+            restore(&SECRET, 2),
+            restore(&SECRET, 0),
+            export_persistent_request(6, &VOLUME, &SECRET).unwrap(),
+            request(GENERATE, 0, 7, &[]).unwrap(),
+            request(SUPPLY_SECRET, 0, 8, &SECRET[1..]).unwrap(),
+        ] {
+            let (mut service, _) = ready();
+            let mut store = commits(Ok(()));
+            let mut opening = Opening::new(OPENER);
+            for message in [
+                wrong,
+                restore(&SECRET, 1),
+                supply_secret_request(9, &SECRET),
+            ] {
+                let (status, held) =
+                    open(&mut opening, OPENER, &mut service, &message, &mut store).unwrap();
+                assert!(status != 0 && !held);
+            }
+            assert_eq!((service.snapshot_info().generation, store.calls), (0, 0));
+        }
+    }
+
+    #[test]
+    fn first_use_commits_an_empty_state_and_never_serves() {
+        for (outcome, answer) in [
+            (Ok(()), Status::Ok),
+            (Err(StoreError::Failed), Status::NotReady),
+            (Err(StoreError::Unknown), Status::Degraded),
+        ] {
+            let (mut service, mut source) = ready();
+            let mut store = commits(outcome);
+            let mut opening = Opening::new(OPENER);
+            let supply = supply_secret_request(9, &SECRET);
+            assert_eq!(
+                open(&mut opening, OPENER, &mut service, &supply, &mut store),
+                Some((answer.code(), false))
+            );
+            assert_eq!((store.calls, store.generations[0]), (1, 1));
+            let refused = call(&mut service, &mut source, &mut store, GENERATE, 0);
+            assert_ne!(refused.status, Status::Ok.code());
+            assert_eq!(store.calls, 1);
+        }
     }
 }

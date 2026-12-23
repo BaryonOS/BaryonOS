@@ -254,18 +254,20 @@ Key Service instance holds a secret.
 **Lock.** The person, the idle time or init asks. Apps lose input at the
 request, not at the end, and the lock never waits for the service: init calls
 `0x92`, the kernel ends the Key Service instance, scrubs it and advances its
-lock epoch. The kernel answers -8 while a message of the Key Service is pending;
+lock epoch. The kernel answers -8 while a request for random bytes is under way;
 init then calls again on its next turns, and apps stay without input meanwhile.
+It discards an unread message of the Key Service and does not wait for its reader.
 The adapter sends AUTH1 `LOCK`. The service asks init for the same lock; init
-answers -14, already locked, as done, because a failure there would leave the
-service at `Unavailable` for the rest of the boot. During a pending `VERIFY` or
-`ACTIVATE` the service answers `LOCK` and `CANCEL` with `BUSY` today; until the
-service accepts `LOCK` while it waits (Builder), the adapter sends `LOCK` when the
-pending reply has arrived or its 30 seconds are over, and drops that reply.
+calls `0x92` again, which succeeds without an instance, because a failure there
+would leave the service at `Unavailable` for the rest of the boot. During a
+pending `VERIFY` or `ACTIVATE` the service answers `LOCK` and `CANCEL` with
+`BUSY` today; until the service accepts `LOCK` while it waits (Builder), the
+adapter sends `LOCK` when the pending reply has arrived or its 30 seconds are
+over, and drops that reply.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
-fresh Key Service instance from the service table. Today a lock is final until
-the machine restarts.
+fresh Key Service instance from the service table, and a later lock ends that
+instance too. Until this is built, a lock is final until the machine restarts.
 
 ## 6. Order of work
 

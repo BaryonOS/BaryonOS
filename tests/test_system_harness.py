@@ -1454,13 +1454,13 @@ BOOT_LINES = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
 
 
 # B01-LOCK: the values of the first passing native power-lock run.
-LOCK_VALUES = dict(LOCK_COUNT=1, LOCK_REFUSALS=6, LOCK_STACK_SCRUBS=1, LOCK_STACK_RESIDUE=0,
+LOCK_VALUES = dict(LOCK_COUNT=3, LOCK_REFUSALS=4, LOCK_STACK_SCRUBS=3, LOCK_STACK_RESIDUE=0,
                    LOCK_CANARY_BEFORE=6, LOCK_CANARY_AFTER=0, LOCK_ENTROPY_OBJECTS_BEFORE=1,
                    LOCK_ENTROPY_OBJECTS_AFTER=0, LOCK_FRAMES_ZEROED=65, LOCK_GRANT_HOLDS=724,
                    LOCK_APP_SEND=10, LOCK_APP_RECEIVE=8)
 
 
-def lock_transcript(locked=("SYSTEM:LOCK:LOCKED",), admin=(6, 4), **changes):
+def lock_transcript(locked=("SYSTEM:LOCK:LOCKED",) * 3, admin=(6, 4), **changes):
     """power-lock in the kernel's order: LOCKED during the run, the LOCK
     evidence after BROKERS, then CLEANUP and the S5 tail."""
     values = {key: value for key, value in {**LOCK_VALUES, **changes}.items() if value is not None}
@@ -1479,10 +1479,10 @@ def lock_red_transcript(reason, locked=1, extra=()):
 class PowerLockHarnessTests(unittest.TestCase):
     def test_power_lock_passes_with_exact_evidence(self):
         found = evaluate("power-lock", lock_transcript(), 0, False)
-        self.assertEqual((found["LOCK_COUNT"], found["LOCK_CANARY_AFTER"], found["ADMIN_REQUESTS"]), (1, 0, 6))
+        self.assertEqual((found["LOCK_COUNT"], found["LOCK_CANARY_AFTER"], found["ADMIN_REQUESTS"]), (3, 0, 6))
 
     def test_power_lock_refuses_weaker_evidence(self):
-        for change in (dict(LOCK_CANARY_AFTER=1), dict(LOCK_CANARY_BEFORE=0), dict(LOCK_STACK_SCRUBS=0),
+        for change in (dict(LOCK_CANARY_AFTER=1), dict(LOCK_CANARY_BEFORE=0), dict(LOCK_STACK_SCRUBS=2),
                        dict(LOCK_STACK_RESIDUE=8), dict(LOCK_REFUSALS=5), dict(LOCK_COUNT=2),
                        dict(LOCK_ENTROPY_OBJECTS_AFTER=1), dict(LOCK_FRAMES_ZEROED=None),
                        dict(LOCK_GRANT_HOLDS=0), dict(LOCK_APP_SEND=0), dict(LOCK_APP_RECEIVE=0),
@@ -1490,11 +1490,11 @@ class PowerLockHarnessTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 evaluate("power-lock", lock_transcript(**change), 0, False)
 
-    def test_power_lock_needs_one_locked_marker_in_order(self):
-        for locked in ((), ("SYSTEM:LOCK:LOCKED",) * 2):
+    def test_power_lock_needs_a_locked_marker_for_each_lock_in_order(self):
+        for locked in ((), ("SYSTEM:LOCK:LOCKED",) * 2, ("SYSTEM:LOCK:LOCKED",) * 4):
             with self.subTest(locked=locked), self.assertRaises(ValueError):
                 evaluate("power-lock", lock_transcript(locked=locked), 0, False)
-        late = lock_transcript(locked=()).replace("SYSTEM:BROKERS:PASS\n",
+        late = lock_transcript(locked=("SYSTEM:LOCK:LOCKED",) * 2).replace("SYSTEM:BROKERS:PASS\n",
                                                   "SYSTEM:BROKERS:PASS\nSYSTEM:LOCK:LOCKED\n", 1)
         with self.assertRaises(ValueError):
             evaluate("power-lock", late, 0, False)
