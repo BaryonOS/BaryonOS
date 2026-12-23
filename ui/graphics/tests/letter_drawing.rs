@@ -59,6 +59,7 @@ fn text_follows_the_chosen_letter_set() {
         Font::new(Size::Title, Weight::Semibold, false),
         Font::display(true),
         Font::clock(200),
+        Font::name(28),
     ];
     let built_in = |text| fonts.map(|font| picture(text, font));
     let latin = "Bewaar 09:41 \u{e9}";
@@ -100,7 +101,11 @@ fn text_follows_the_chosen_letter_set() {
     assert_eq!(draw_letters(&broken, "other"), Err(Fault::Checksum));
     assert_eq!(draw_letters(&broken, "none"), Err(Fault::Missing));
     assert!(built_in("Запис") == shown);
+    draw_letters(&file, "greek").unwrap();
+    let greek = built_in("Άνοιγμα");
+    draw_letters(&file, "cyrillic").unwrap();
     assert_eq!(draw_letters(&broken, "greek"), Ok(()));
+    assert!(built_in("Άνοιγμα") == greek);
 
     draw_built_in();
     assert!(built_in(latin) == before);

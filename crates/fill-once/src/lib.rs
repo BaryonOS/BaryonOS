@@ -105,7 +105,7 @@ mod tests {
                     .collect();
                 writers
                     .into_iter()
-                    .filter_map(|w| w.join().ok())
+                    .map(|w| w.join().unwrap())
                     .filter(|won| *won)
                     .count()
             });
