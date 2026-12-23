@@ -27,9 +27,9 @@ class EnduranceSeriesTests(unittest.TestCase):
     def test_ten_runs_in_a_row_by_hand_from_main_with_read_rights(self):
         self.assertEqual(set(WORKFLOW["on"]), {"workflow_dispatch"})
         self.assertEqual(WORKFLOW["concurrency"], {"group": "endurance-series", "cancel-in-progress": "false"})
-        self.assertEqual(list(JOBS), [f"endurance-{n}" for n in range(1, 11)])
+        self.assertEqual(list(JOBS), [*(f"endurance-{n}" for n in range(1, 11)), "endurance-compare"])
         self.assertEqual(JOBS["endurance-1"]["if"], "github.ref == 'refs/heads/main'")
-        for number, (name, job) in enumerate(JOBS.items(), 1):
+        for number, (name, job) in enumerate(list(JOBS.items())[:10], 1):
             self.assertEqual(job.get("needs"), f"endurance-{number - 1}" if number > 1 else None)
             self.assertEqual(job["env"], {"RUN": str(number), "PREVIOUS": str(number - 1)})
             self.assertEqual(job["permissions"], {"actions": "read", "contents": "read"})
@@ -38,6 +38,15 @@ class EnduranceSeriesTests(unittest.TestCase):
         for step in JOBS["endurance-1"]["steps"]:
             self.assertNotIn("${{", step.get("run", ""))
             self.assertNotIn("continue-on-error", step)
+
+    def test_the_last_job_compares_the_reports_of_run_10_and_run_1(self):
+        job = JOBS["endurance-compare"]
+        self.assertEqual(job["needs"], "endurance-10")
+        self.assertNotIn("if", job)
+        self.assertEqual(job["permissions"], {"actions": "read", "contents": "read"})
+        taken = {step["with"]["path"]: step["with"]["pattern"] for step in job["steps"] if "pattern" in step.get("with", {})}
+        self.assertEqual(taken, {"first": "endurance-report-1-attempt-*", "last": "endurance-report-10-attempt-*"})
+        self.assertEqual(job["steps"][-1]["run"], "python3 -B -u tools/run_endurance.py --compare first last")
 
     @unittest.skipUnless(shutil.which("jq"), "needs jq")
     def test_only_a_run_without_any_result_may_be_repeated(self):

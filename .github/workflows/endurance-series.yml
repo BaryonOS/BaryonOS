@@ -235,3 +235,34 @@ jobs:
       RUN: '10'
       PREVIOUS: '9'
     steps: *run
+
+  endurance-compare:
+    name: endurance-compare
+    needs: endurance-10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Take the report of run 1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: endurance-report-1-attempt-*
+          path: first
+          merge-multiple: true
+      - name: Take the report of run 10
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: endurance-report-10-attempt-*
+          path: last
+          merge-multiple: true
+      - name: Compare run 10 with run 1
+        # Reads finished reports only, so this job may be repeated.
+        run: python3 -B -u tools/run_endurance.py --compare first last
