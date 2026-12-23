@@ -1113,7 +1113,7 @@ tar() { echo extracted; exit 99; }
                        env={**env, "RUNNER_TEMP": str(workspace), "GITHUB_OUTPUT": str(listed)})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env, self.action_outputs(listed))
         missing = prefix + "normal/manifest.json"
-        projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end", "projects-files")
+        projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
                     for name in ("manifest.json", f"test-window-session-{case}-report.json")}
         with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
             import run_window_session_net as net_runner
@@ -2928,19 +2928,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             self.assertIn(report, upload["with"]["required-paths"])
 
     def test_project_keys_run_in_the_shorter_packaging_leg(self):
-        """#1529: the Projects TEST profiles boot in the scale 2 leg and keep their reports."""
+        """#1529: both Projects TEST profiles boot in the scale 2 leg and keep their reports."""
         steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
         step = next(step for step in steps if step.get("name", "").startswith("Project keys through power cuts"))
         self.assertEqual(step["if"], "${{ success() && matrix.scale == 2 }}")
         self.assertNotIn("continue-on-error", step)
         self.assertIn("set -eo pipefail", step["run"])
-        self.assertIn("for case in projects projects-end projects-files; do", step["run"])
+        self.assertIn("for case in projects projects-end; do", step["run"])
         self.assertIn('tools/build.py --kernel-feature "test-window-session-$case"', step["run"])
-        self.assertIn("runner=run_window_projects.py\n", step["run"])
-        self.assertIn('if [ "$case" = projects-files ]; then runner=run_window_files_projects.py; fi', step["run"])
-        self.assertIn('python3 -B -u "tools/$runner"', step["run"])
+        self.assertIn("tools/run_window_projects.py", step["run"])
         upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
-        for case in ("projects", "projects-end", "projects-files"):
+        for case in ("projects", "projects-end"):
             report = f"build/window-session-ci/{case}/test-window-session-{case}-report.json"
             self.assertIn(report, upload["with"]["path"])
             self.assertIn(report, upload["with"]["required-paths"])
@@ -3681,6 +3679,23 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertIn(required, lines)
         self.assertNotIn(KVM_TWIN_JOB, self.jobs["normal-and-package"]["needs"])
 
+    def test_protected_files_have_their_own_job(self):
+        """#1539: the case keeps its report, a hung start ends within the job and no other job waits."""
+        job = self.jobs["window-files-projects"]
+        self.assert_gated_root(job)
+        self.assertNotIn("continue-on-error", json.dumps(job))
+        steps = {step.get("name"): step for step in job["steps"]}
+        run = steps["Protected files in Files (TEST profile)"]["run"]
+        self.assertIn("set -eo pipefail", run)
+        self.assertIn("tools/build.py --kernel-feature test-window-session-projects-files", run)
+        self.assertIn("tools/run_window_files_projects.py", run)
+        seconds = int(re.search(r"--timeout (\d+)", run).group(1))
+        self.assertGreaterEqual(int(job["timeout-minutes"]), 2 * seconds // 60 + WINDOW_SETUP_MINUTES)
+        report = "projects-files/test-window-session-projects-files-report.json"
+        upload = steps["Preserve compact evidence and report archive availability"]["with"]
+        self.assertIn(report, upload["required-paths"])
+        self.assertNotIn("window-files-projects", self.jobs["normal-and-package"]["needs"])
+
     def test_six_proof_artifacts_keep_unique_names(self):
         names = []
         for job in self.jobs.values():
@@ -3703,8 +3718,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_layout_is_host_native_readonly_and_packaging(self):
         self.assertEqual(set(self.jobs), {GATE_JOB, "host-checks", "native-window-session",
-                                          "native-window-session-kvm", "readonly-compile",
-                                          "normal-and-package"})
+                                          "native-window-session-kvm", "window-files-projects",
+                                          "readonly-compile", "normal-and-package"})
         self.assertNotIn("actions/download-artifact", self.text)
         self.assertNotIn("actions/upload-artifact", self.text)
 
@@ -5268,7 +5283,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
         # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
         # reproducibility (#1262) adds its two builds and compare below the gate.
-        self.assertEqual(len(below_any), 43)
+        # native-window-session#window-files-projects (#1539) runs beside the packaging, below the gate.
+        self.assertEqual(len(below_any), 44)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
