@@ -359,8 +359,7 @@ fn long_profile_names_do_not_escape_the_row_or_survive_sign_in() {
     let pixels = backing();
     for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
-        scene.shell =
-            Shell::with_services(false, UnavailableBroker, UnavailableEnrolment, &SHORT);
+        scene.shell = Shell::with_services(false, UnavailableBroker, UnavailableEnrolment, &SHORT);
         scene.shell.lock();
         scene.shell.open(Page::Users);
         let short = reference(&scene, &pixels);

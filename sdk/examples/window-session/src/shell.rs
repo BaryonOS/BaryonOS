@@ -4955,6 +4955,47 @@ mod profile_input_tests {
         }
     }
 
+    /// `tests/screen_matrix.rs` has no account service, so it never sees the form.
+    #[test]
+    fn every_text_of_the_form_is_whole_and_readable() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+            for theme in [
+                settings::Theme::Dark,
+                settings::Theme::Light,
+                settings::Theme::Contrast,
+            ] {
+                let mut shell = entry();
+                shell.settings.set_theme(theme);
+                assert!(shell.sign_in_form());
+                for notice in [
+                    "",
+                    UI.wrong_password,
+                    UI.sign_in_chip_removed,
+                    UI.caps_lock_on,
+                ] {
+                    shell.notice.set(notice);
+                    let all = Rect::new(0, 0, w, h);
+                    let mut pixels = std::vec![0; (w * h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(all, &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    assert!(texts.iter().any(|t| t.text == UI.password));
+                    for t in texts {
+                        assert!(
+                            t.lost == 0 && t.contrast >= 450,
+                            "{w}x{h}@{s} {theme:?} {:?}: lost {} contrast {}",
+                            t.text,
+                            t.lost,
+                            t.contrast
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn every_line_of_the_form_fits_beside_its_symbol() {
         let shell = entry();
