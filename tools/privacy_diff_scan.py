@@ -80,8 +80,9 @@ FILE_RULES = ("key-file", "generated-binary")
 KEY_FILE = re.compile(r"(?i)\.(?:der|pem|key|p8|pk8|p12|pfx)$|(?:^|/)\.env(?:\.[^/]*)?$")
 BUILD_SUFFIX = re.compile(r"\.(?:o|rlib|rmeta|a|so)$")
 GENERIC_USERS = {"public", "default", "shared", "all users", "username", "user", "name", "me", "you", "example"}
-# Rust code that reads a field with this name; the field access holds no value itself.
-RUST_SERIAL_FIELD = re.compile(r"(?:[a-z_][a-z0-9_]*\.)+serial(?:_number)?")
+# Rust code that reads a field with this name, up to the end of the expression: a value may follow a
+# comparison. No digits, so a serial number in lower case is not taken for a field name.
+RUST_SERIAL_FIELD = re.compile(r"(?:[a-z_]+\.)+serial(?:_number)?(?=\s*(?:[;,)}]|$))")
 PLACEHOLDER = re.compile(r"^(?:[xX0]+|0+|[xX]+|(?i:redacted|example|placeholder|none|null|unknown|test|dummy|n/?a))$")
 
 
@@ -324,7 +325,7 @@ def scan_line(path: str, text: str, entries: list[dict], denylist: list[str],
             if rule == "serial-field" and match.span(1) in python_names:
                 continue
             if rule == "serial-field" and path.endswith(".rs") and text[match.start(1) - 1] not in "\"'" \
-                    and RUST_SERIAL_FIELD.fullmatch(value):
+                    and (read := RUST_SERIAL_FIELD.match(text, match.start(1))) and read.end() == match.end(1):
                 continue
             # The allowlist names its reviewed CIDRs on cidr lines only; its other lines are scanned in full.
             if rule == "private-ip" and path == ALLOWLIST and re.fullmatch(r"\s*cidr\s*=\s*\"[^\"#]*\"\s*", text):

@@ -88,7 +88,11 @@ class RustSerialFields(unittest.TestCase):
                      f"// {self.NAME}: {low}", f'{self.NAME}: "{low}.serial"', f"{self.NAME}: {self.VALUE}.serial",
                      f"{self.NAME}: self.{low}", f"{self.NAME}: disk.serial.{low}", f"{self.NAME}: disk.serial-{low}",
                      f'{self.NAME}: self.identity.serial, // {self.NAME}: {self.VALUE}',
-                     f'({self.NAME}: found.serial, id_{self.NAME}: "{self.VALUE}")'):
+                     f'({self.NAME}: found.serial, id_{self.NAME}: "{self.VALUE}")',
+                     f'let same_{self.NAME} = disk.serial == "{self.VALUE}";', f"// {self.NAME}: disk.serial = {self.VALUE}",
+                     f"// {self.NAME}: disk.serial: {self.VALUE}", f"// {self.NAME}: disk.serial {self.VALUE}",
+                     f"// {self.NAME}: {low}.serial", f"{self.NAME}: disk0.serial,",
+                     f'{self.NAME}: a.serial, b.{self.NAME}: "{self.VALUE}"'):
             with self.subTest(text=text):
                 self.assertEqual(rules(text, "drivers/nvme/src/lib.rs"), ["serial-field"])
 
