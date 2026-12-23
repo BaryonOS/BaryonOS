@@ -177,8 +177,8 @@ Longer runs receive the same wrapping factor through binary exponentiation.
 That complete arbitrary-state fallback is separately cold/noinline, so it
 is not copied into every hot-path word operation. Invalid fully zeroed
 tables are still examined by the complete fallback. The fixed maximum
-stream contains 74575 words: 1 lastPID, 16×(2+256×4) processes/slots,
-1024×12 nodes, 64×(8+16×44) endpoints/queues, 4×9 block,
+stream contains 97359 words: 1 lastPID, 16×(2+256×4) processes/slots,
+1024×12 nodes, 96×(8+16×44) endpoints/queues, 4×9 block,
 8×7 launch, 16×9 process and 11×6 console/entropy/network/POWER words.
 The local usize zero counter cannot overflow under these fixed bounds.
 
@@ -200,7 +200,7 @@ Alongside all 47 existing core tests, five active test groups were added:
 - All 320 wire bytes × 8 individual bits × 5 initial hash values, plus 256
   fully mixed messages; forbidden sender/reserved values, cap fields beyond
   count, large len/count values and every trailing payload byte still participate.
-- Exact zero-run factors around 0/1/40/64/65 and up to the 74575 words of a
+- Exact zero-run factors around 0/1/40/64/65 and up to the 97359 words of a
   fully zeroed engine, plus 10000 mixed zero/nonzero words.
 - Actual registrations, full/wrapped queues, EAGAIN equality, cap transfer/revoke,
   all object classes, reported process death, close and exit. After the

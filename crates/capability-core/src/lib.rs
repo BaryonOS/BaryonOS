@@ -15,7 +15,7 @@ pub const MESSAGE_SIZE: usize = 320;
 pub const MAX_PROCESSES: usize = 16;
 pub const MAX_SLOTS: usize = 256;
 pub const MAX_NODES: usize = 1024;
-pub const MAX_ENDPOINTS: usize = 64;
+pub const MAX_ENDPOINTS: usize = 96;
 pub const MAX_BLOCK_DEVICES: usize = 4;
 pub const BLOCK_READ: u64 = 1;
 pub const BLOCK_WRITE: u64 = 32;
@@ -152,7 +152,9 @@ pub const PROCESS_RUNNING: u8 = 1;
 pub const PROCESS_EXITED: u8 = 2;
 pub const PROCESS_FAULTED: u8 = 3;
 pub const PROCESS_KILLED: u8 = 4;
-pub const MAX_OWNED_ENDPOINTS: usize = 4;
+pub const MAX_OWNED_ENDPOINTS: usize = 6;
+// Every process can use its whole share, so none can fill the table for the others.
+const _: () = assert!(MAX_PROCESSES * MAX_OWNED_ENDPOINTS <= MAX_ENDPOINTS);
 pub const QUEUE_CAPACITY: usize = 16;
 pub const MAX_DEPTH: u8 = 8;
 
@@ -2752,7 +2754,7 @@ impl Engine {
         e.len -= 1;
     }
     fn maintain(&mut self) {
-        // At most 64 endpoints, 4096 local slots and 1024 queue positions. All
+        // At most 96 endpoints, 4096 local slots and 1536 queue positions. All
         // authority is revoked first; no user-visible partial transaction exists.
         for ep in 0..MAX_ENDPOINTS {
             if !self.endpoints[ep].live {

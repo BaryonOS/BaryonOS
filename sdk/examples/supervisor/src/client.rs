@@ -233,13 +233,14 @@ fn denied_checks(reply_root: Handle) -> (u64, u64) {
     if kernel_code(native::status(ChildProcess::from_handle(bogus))) == EBADHANDLE {
         matched += 1;
     }
+    // The client has one endpoint already; a process may own six.
     let mut created = 0;
-    for _ in 0..3 {
+    for _ in 0..5 {
         if native::endpoint_create().is_ok() {
             created += 1;
         }
     }
-    if created == 3 {
+    if created == 5 {
         matched += 1;
     }
     if kernel_code(native::endpoint_create()) == EQUOTA {

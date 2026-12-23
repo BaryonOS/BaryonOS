@@ -5,10 +5,8 @@
 use super::*;
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-#[cfg(feature = "native-window-session-keystate")]
-compile_error!("the volume service has no endpoint left for document apps and the key state");
-// The project service needs two endpoints of the volume service as well, so its TEST profiles
-// have no document apps (window_session.rs) until one process may own more than four.
+// The project TEST profiles have no document apps yet (window_session.rs): both manifests fill
+// the same start words of init for its link to the volume service.
 
 /// The document apps in the order in which the volume service numbers them, as
 /// places in `APPS`: Sheets. The image viewer cannot open a document yet.
