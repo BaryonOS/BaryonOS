@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "8544d1a13a1fc87e0a2c6b9661d17e181cff738c",
+  "source_commit": "47e72fbdc80754578d0ca8e633ef535690ead090",
   "assessment_basis": "parent_commit",
   "branch": "builder/key-gates",
   "task": "Key and project services only between a sign-in and the next lock",
