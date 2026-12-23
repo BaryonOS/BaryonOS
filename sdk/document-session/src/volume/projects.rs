@@ -74,6 +74,54 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn attach_projects(&mut self, client: Client<T>) {
         self.projects = Some(client);
     }
+    /// The project service was started again, for example after a lock, so every
+    /// handle of the old one is void. The open project keeps its draft and the
+    /// next save continues only on the version that the draft is based on. A
+    /// save that was running ends here. When the old service was already asked
+    /// to store it, the stored version decides if that happened.
+    pub fn replace_projects(&mut self, client: Client<T>) -> Result<(), Error> {
+        self.projects = Some(client);
+        let Some(loaded) = self.loaded.filter(|l| self.routes(l.object)) else {
+            return Ok(());
+        };
+        self.unsure |= self.upload.take().is_some_and(|u| u.token != PUT);
+        if !self.unsure {
+            return Ok(());
+        }
+        let settled = self.settle(&loaded);
+        self.buffers.staging.fill(0);
+        settled
+    }
+    #[inline(never)]
+    fn settle(&mut self, loaded: &Loaded) -> Result<(), Error> {
+        let entry = self.client()?.list(loaded.object).map_err(refused)?;
+        let mut same = false;
+        if let Some(e) = entry.filter(|e| e.revision != loaded.revision) {
+            if e.state != state::TRASH && shown(&e) == (loaded.name, loaded.name_length) {
+                self.open_revision(loaded.object, e.revision)?;
+                let staging = &mut *self.buffers.staging;
+                let client = self.projects.as_mut().ok_or(Error::ProjectsUnavailable)?;
+                let length = client.read(part::MARKDOWN, staging).map_err(refused)?;
+                same = staging[..length] == self.buffers.draft[..loaded.length];
+            }
+            if same {
+                self.stored(e.revision, loaded.length);
+            } else {
+                self.client()?.close();
+                self.conflict = true;
+            }
+        }
+        self.unsure = false;
+        Ok(())
+    }
+    /// The draft is what `revision` holds.
+    fn stored(&mut self, revision: u64, total: usize) {
+        self.buffers.original.copy_from_slice(self.buffers.draft);
+        if let Some(l) = self.loaded.as_mut() {
+            (l.original_name, l.original_name_length) = (l.name, l.name_length);
+            (l.revision, l.original_length, l.created) = (revision, total, false);
+        }
+    }
     pub(super) fn routes(&self, object: u64) -> bool {
         self.projects.is_some() && (FIRST..FIRST + PER_DOMAIN as u64).contains(&object)
     }
@@ -467,10 +515,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             }
             _ => {
                 if let Some(revision) = client.committed().map_err(refused)? {
-                    self.buffers.original.copy_from_slice(self.buffers.draft);
-                    let l = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
-                    (l.original_name, l.original_name_length) = (l.name, l.name_length);
-                    (l.revision, l.original_length, l.created) = (revision, total, false);
+                    self.stored(revision, total);
                     self.upload = None;
                     return Ok(SaveProgress::Saved { revision });
                 }

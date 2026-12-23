@@ -1,6 +1,6 @@
 use crate::apps::MAX_APPS;
 use nieuw_os_display_client::DisplaySource;
-use nieuw_os_sdk_runtime::{Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{peer::Peer, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,22 +45,33 @@ pub struct AssistLink {
     pub broker: u64,
 }
 const ASSIST_AT: usize = SETTINGS_AT + 32;
-/// Link with the project service, boot-page bytes 720..744. Either all three
-/// words are zero (no service, so no questions) or all are set.
+/// Link with the project service, boot-page bytes 720..744. Word 728 zero: no
+/// service in this image, so no questions, and the other two are zero as well.
 ///  - 720: send handle to the service (`byuf_client::wire`, only ANSWER)
 ///  - 728: receive handle of this compositor's one endpoint for service
 ///    messages. With a settings service that is the endpoint of word 680.
 ///  - 736: project-service PID; only its questions are accepted
+///
+/// The service ends at a lock and another starts at the unlock. Bytes 1000..1024
+/// say who it is now (`Peer`); 720 and 736 count only while 1000 is zero.
 #[derive(Clone, Copy)]
 pub struct ProjectsLink {
-    pub send: SendEndpoint,
     pub reply: ReceiveEndpoint,
-    pub pid: u64,
+    pub service: Peer,
+}
+impl ProjectsLink {
+    /// `word` reads the page as it is now.
+    pub fn service(word: impl Fn(u64) -> u64) -> Peer {
+        let start = [PROJECTS_AT + 16, PROJECTS_AT].map(|at| word(at as u64));
+        Peer::read(word, start)
+    }
 }
 const PROJECTS_AT: usize = ASSIST_AT + 16;
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
+/// The first word of `Peer`.
+const PEER: usize = 1000 / 8;
 #[derive(Clone, Copy)]
 pub struct Bootstrap {
     pub generation: u64,
@@ -125,7 +136,8 @@ impl Bootstrap {
                 .iter()
                 .any(|v| *v != 0)
             || words[TAIL..PROJECTS_AT / 8].iter().any(|v| *v != 0)
-            || words[PROJECTS_AT / 8 + 3..].iter().any(|v| *v != 0)
+            || words[PROJECTS_AT / 8 + 3..PEER].iter().any(|v| *v != 0)
+            || w(PROJECTS_AT + 8) == 0 && words[PEER..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -190,11 +202,15 @@ impl Bootstrap {
         let assist = None;
         let projects = match [PROJECTS_AT, PROJECTS_AT + 8, PROJECTS_AT + 16].map(w) {
             [0, 0, 0] => None,
-            [send, reply, pid] if pid != 0 => Some(ProjectsLink {
-                send: SendEndpoint::from_handle(handle(send)?),
-                reply: ReceiveEndpoint::from_handle(handle(reply)?),
-                pid,
-            }),
+            [send, reply, pid] if (send == 0) == (pid == 0) => {
+                if send != 0 {
+                    handle(send)?;
+                }
+                Some(ProjectsLink {
+                    reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                    service: ProjectsLink::service(|at| w(at as usize)),
+                })
+            }
             _ => return Err(Invalid),
         };
         let b = Self {
@@ -226,7 +242,7 @@ impl Bootstrap {
         for pid in [
             b.settings.map(|link| link.pid),
             b.assist.map(|link| link.broker),
-            b.projects.map(|link| link.pid),
+            (b.projects.map(|link| link.service.pid())).filter(|pid| *pid != 0),
         ]
         .into_iter()
         .flatten()
@@ -260,7 +276,7 @@ impl Bootstrap {
             w(SETTINGS_AT),
             w(SETTINGS_AT + 8),
             w(ASSIST_AT),
-            w(PROJECTS_AT),
+            (b.projects.and_then(|link| link.service.send())).map_or(0, |to| to.handle().raw()),
             w(PROJECTS_AT + 8),
         ]);
         for index in 0..app_count {

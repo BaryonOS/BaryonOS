@@ -2146,8 +2146,11 @@ fn the_channel_to_the_project_service_is_complete_or_absent() {
         Bootstrap::read(|at| w[at as usize / 8])
     };
     let p = read(77, RECEIVE, SEND).unwrap().projects.unwrap();
-    assert_eq!((p.pid, p.receive.handle().raw()), (77, RECEIVE));
-    assert_eq!(p.send.handle().raw(), SEND);
+    assert_eq!((p.service.pid(), p.receive.handle().raw()), (77, RECEIVE));
+    assert_eq!(p.service.send().unwrap().handle().raw(), SEND);
+    // The place without a service: before the first unlock, or during a lock.
+    let p = read(0, RECEIVE, 0).unwrap().projects.unwrap();
+    assert_eq!((p.service.pid(), p.service.send()), (0, None));
     let w = startup();
     for (pid, receive, send) in [
         (0, RECEIVE, SEND),

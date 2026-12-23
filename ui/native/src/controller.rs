@@ -400,6 +400,33 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.protected = true;
     }
 
+    /// The project service was started again. An open text stays, a question
+    /// that the old one asked is over, and the list is read again.
+    pub fn replace_projects(&mut self, client: byuf_client::Client<T>) -> Result<(), Error> {
+        let saving = self.document.is_saving();
+        let settled = self.document.replace_projects(client);
+        self.workspace.protected = true;
+        let ended = saving && !self.document.is_saving();
+        if ended {
+            self.back_after_save = false;
+            self.app_close = AppClose::None;
+        }
+        let asked = self.asking.take().is_some();
+        if let Err(error) = settled {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        if self.screen == Screen::Material && !self.document.is_saving() {
+            return self.refresh();
+        }
+        if self.document.is_project() && !self.document.is_saving() {
+            self.update_edit_status();
+        }
+        if asked {
+            self.status = Status::Failed(Error::Storage(StorageError::NotAllowed));
+        }
+        self.invalidate()
+    }
+
     fn invalidate(&mut self) -> Result<(), Error> {
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.

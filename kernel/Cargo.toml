@@ -197,6 +197,9 @@ native-window-session-hidpi = ["native-window-session"]
 # K extra app slots (#614), integrated beside the resident network service.
 # The current image viewer embeds a TEST input and is not a packaged product.
 native-window-session-apps = ["native-window-session-net", "native-window-session-keylock"]
+# Document apps (TEST only): one fixture in the place of Files and of two document
+# apps; init closes the volume while the first app still sends.
+test-window-session-documents = ["native-window-session-apps"]
 # Two local job actors wait for an explicit request through init.
 native-window-session-qsim = ["native-window-session-apps"]
 native-window-session-hidpi-probe = ["native-window-session-probe", "native-window-session-hidpi"]

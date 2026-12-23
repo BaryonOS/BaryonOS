@@ -17,7 +17,7 @@ mod input;
 mod lifecycle;
 
 use bootstrap::{
-    presentation::{open, Channels},
+    presentation::{end_turn, open, Channels},
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
@@ -224,12 +224,16 @@ pub extern "C" fn viewer_main() -> ! {
             }
         }
         // At most four input offers per turn, like the calculator slot.
+        let mut input_empty = false;
         for _ in 0..4 {
             if paused || lost {
                 break;
             }
             let offer = match input.peek() {
-                Ok(Peek::Empty) => break,
+                Ok(Peek::Empty) => {
+                    input_empty = true;
+                    break;
+                }
                 Ok(Peek::Offer(offer)) => offer,
                 Err(
                     nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
@@ -331,7 +335,7 @@ pub extern "C" fn viewer_main() -> ! {
             support::put(at, value);
         }
         support::put(400, u64::from(ready));
-        native::yield_now().unwrap_or_else(|_| fail(97));
+        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
     }
 }
 
