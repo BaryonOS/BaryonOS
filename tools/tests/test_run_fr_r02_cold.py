@@ -261,9 +261,20 @@ class ColdStartRunner(unittest.TestCase):
             self.command = spawn.call_args.args[0]
             return result
 
+    def test_apps_f10_requires_key_erasure_before_cleanup_and_poweroff(self):
+        lock = b"SYSTEM:LOCK:LOCKED\n"
+        cleanup = (b"WINDOW:LIVE_PROCESSES:00000000000000000000\n"
+                   b"WINDOW:LIVE_HANDLES:00000000000000000000\n"
+                   b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n")
+        stop = b"POWER:S5:WRITE\n"
+        self.assertTrue(self.boot(feature=cold.NET, apps=True, tail=lock + cleanup + stop)["passed"])
+        for bad in (cleanup, lock, lock * 2 + cleanup, cleanup + lock,
+                    lock + cleanup.replace(b"00000000\n", b"00000001\n")):
+            with self.subTest(events=bad):
+                self.assertFalse(self.boot(feature=cold.NET, apps=True, tail=bad + stop)["passed"])
+
     def test_network_boot_creates_private_user_and_network_namespaces(self):
         self.assertTrue(self.boot(feature=cold.NET)["passed"])
-        self.assertTrue(self.boot(feature=cold.NET, apps=True)["passed"])
         self.assertEqual(self.command[:6], ["unshare", "--user", "--map-root-user", "--net", "--", "taskset"])
         self.assertTrue(self.boot()["passed"])
         self.assertEqual(self.command[0], "taskset")

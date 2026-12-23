@@ -668,7 +668,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
     # Report the guest failure even if startup never produced an init snapshot.
     if failure := FAILURE.search(serial):
         return False, failure.group().decode(errors="replace")
-    if feature == FEATURES[0] and not apps_ready(serial):
+    if feature in FEATURES and not apps_ready(serial):
         return False, "missing complete eight-role window init snapshot"
     serial = normalise_serial(serial)
     # Every product case boots the same image on the same volume disk.

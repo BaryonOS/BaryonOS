@@ -54,6 +54,8 @@ def evaluate(case: str, serial: bytes, raw_exit: int | None, requests: int) -> s
     if failures != records:
         return f"failure records {failures}, expected {records}"
     lines = serial.split(b"\n")
+    if lines.count(b"SYSTEM:LOCK:LOCKED") != 1:
+        return "the keys were not erased once before the stop"
     if raw_exit != 0 or lines.count(b"WINDOW:CLEANUP:PASS") != 1 or lines.count(b"POWER:S5:WRITE") != 1:
         return f"no ordered power-off after {requests} requests (raw QEMU exit {raw_exit})"
     if requests != needed:
