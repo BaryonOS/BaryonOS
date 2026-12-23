@@ -78,6 +78,8 @@ pub struct Client {
     discover_seconds: Option<u16>,
     timeout_at: u64,
     offer: Option<dhcp::Reply>,
+    /// Address of an earlier lease that is asked for without an offer.
+    previous: Option<[u8; 4]>,
     lease: Option<Lease>,
     sent: bool,
 }
@@ -99,6 +101,7 @@ impl Client {
             discover_seconds: None,
             timeout_at: now,
             offer: None,
+            previous: None,
             lease: None,
             sent: false,
         })
@@ -107,6 +110,18 @@ impl Client {
     /// XID must come from the caller's authorized entropy source. Reusing an
     /// old XID after restart can admit delayed replies; no RNG is hidden here.
     pub fn start(&mut self, xid: u32, now: u64, timeout: u64) -> Result<(), Error> {
+        self.start_with(xid, now, timeout, None)
+    }
+
+    /// With the address of an earlier lease this is the INIT-REBOOT exchange:
+    /// a request without an offer, which any server may accept or refuse.
+    pub fn start_with(
+        &mut self,
+        xid: u32,
+        now: u64,
+        timeout: u64,
+        previous: Option<[u8; 4]>,
+    ) -> Result<(), Error> {
         self.check_time(now)?;
         if !matches!(
             self.phase,
@@ -118,7 +133,15 @@ impl Client {
             return Err(Error::InvalidTimeout);
         }
         let deadline = now.checked_add(timeout).ok_or(Error::ClockOverflow)?;
-        self.clear(Phase::Selecting);
+        if previous.is_some_and(|address| !unicast_ipv4(address)) {
+            return Err(Error::WrongAddress);
+        }
+        self.clear(if previous.is_some() {
+            Phase::Requesting
+        } else {
+            Phase::Selecting
+        });
+        self.previous = previous;
         self.identity.transaction_id = xid;
         self.last_now = now;
         self.started_at = now;
@@ -136,6 +159,7 @@ impl Client {
     fn clear(&mut self, phase: Phase) {
         self.phase = phase;
         self.offer = None;
+        self.previous = None;
         self.lease = None;
         self.request_at = None;
         self.discover_seconds = None;
@@ -194,6 +218,11 @@ impl Client {
                 [0; 4],
                 BROADCAST,
                 dhcp::build_discover(output, id.transaction_id, id.mac, elapsed),
+            ),
+            Phase::Requesting if let Some(address) = self.previous => (
+                [0; 4],
+                BROADCAST,
+                dhcp::build_reboot_request(output, id.transaction_id, id.mac, elapsed, address),
             ),
             Phase::Requesting => {
                 let offer = self.offer.ok_or(Error::InvalidState)?;
@@ -262,6 +291,8 @@ impl Client {
             reply.offered_address
         } else if let Some(lease) = self.lease {
             lease.address
+        } else if let Some(address) = self.previous {
+            address
         } else {
             self.offer.ok_or(Error::InvalidState)?.offered_address
         };
@@ -294,6 +325,7 @@ impl Client {
             .lease
             .map(|lease| lease.server)
             .or(self.offer.map(|offer| offer.server_identifier))
+            .or(self.previous.map(|_| reply.server_identifier))
             .ok_or(Error::InvalidState)?;
         if self.phase != Phase::Rebinding && reply.server_identifier != expected_server {
             return Err(Error::WrongServer);

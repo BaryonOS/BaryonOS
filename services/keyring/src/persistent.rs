@@ -24,7 +24,7 @@ pub const PERSISTENT_SUITE: u16 = 1;
 pub const PERSISTENT_HEADER: usize = 32;
 pub const PERSISTENT_PLAIN: usize = KEY_BYTES + 8 + DOMAINS * 4;
 pub const PERSISTENT_BLOB: usize = PERSISTENT_HEADER + NONCE_BYTES + PERSISTENT_PLAIN + TAG_BYTES;
-const WRAP_INFO: &[u8] = b"nieuw-os persistent key-state v1";
+const WRAP_INFO: &[u8] = b"baryon-os persistent key-state v1";
 
 /// What a storage adapter reports for one durable key-state write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

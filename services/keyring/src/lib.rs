@@ -63,11 +63,11 @@ pub const RESEED_INTERVAL: u32 = 64;
 pub const RECOVERY_PLAIN: usize = KEY_BYTES + DOMAINS * 2;
 pub const RECOVERY_BLOB: usize = NONCE_BYTES + RECOVERY_PLAIN + TAG_BYTES;
 
-const SEED_SALT: &[u8] = b"nieuw-os keyring seed v1";
+const SEED_SALT: &[u8] = b"baryon-os keyring seed v1";
 const SEED_INFO: &[u8] = b"drbg";
-const KEY_INFO: &[u8] = b"nieuw-os key v1";
-const RECOVERY_INFO: &[u8] = b"nieuw-os recovery v1";
-const SEAL_AAD: &[u8] = b"nieuw-os seal v1";
+const KEY_INFO: &[u8] = b"baryon-os key v1";
+const RECOVERY_INFO: &[u8] = b"baryon-os recovery v1";
+const SEAL_AAD: &[u8] = b"baryon-os seal v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -164,21 +164,21 @@ impl Drop for Drbg {
 
 fn derive_key(master: &[u8; KEY_BYTES], domain: u8, index: u8) -> [u8; KEY_BYTES] {
     let hk = Hkdf::<Sha256>::from_prk(master).expect("32-byte PRK");
-    let mut info = [0u8; 17];
-    info[..15].copy_from_slice(KEY_INFO);
-    info[15] = domain;
-    info[16] = index;
+    let mut info = [0u8; KEY_INFO.len() + 2];
+    info[..KEY_INFO.len()].copy_from_slice(KEY_INFO);
+    info[KEY_INFO.len()] = domain;
+    info[KEY_INFO.len() + 1] = index;
     let mut key = [0u8; KEY_BYTES];
     hk.expand(&info, &mut key)
         .expect("32 bytes is a valid HKDF output length");
     key
 }
 
-fn seal_aad(domain: u8, index: u8) -> [u8; 18] {
-    let mut aad = [0u8; 18];
-    aad[..16].copy_from_slice(SEAL_AAD);
-    aad[16] = domain;
-    aad[17] = index;
+fn seal_aad(domain: u8, index: u8) -> [u8; SEAL_AAD.len() + 2] {
+    let mut aad = [0u8; SEAL_AAD.len() + 2];
+    aad[..SEAL_AAD.len()].copy_from_slice(SEAL_AAD);
+    aad[SEAL_AAD.len()] = domain;
+    aad[SEAL_AAD.len() + 1] = index;
     aad
 }
 
