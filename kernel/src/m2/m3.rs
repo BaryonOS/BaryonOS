@@ -176,7 +176,8 @@ compile_error!("the H03 audio bootstrap is a separate TEST fixture");
     feature = "test-session-principal",
     feature = "native-task-grant-volume",
     feature = "native-system-nas-probe",
-    feature = "test-window-session-assist"
+    feature = "test-window-session-assist",
+    feature = "test-window-session-sign-in"
 ))]
 mod session;
 #[cfg(all(
@@ -2144,6 +2145,8 @@ impl State {
         #[cfg(feature = "native-auth-signal")]
         if code == 0 {
             self.auth.lock();
+            #[cfg(feature = "test-window-session-sign-in")]
+            window_session::sign_in::epoch(self);
         }
         code
     }
@@ -2873,7 +2876,8 @@ fn event(source: *const u64) -> *const u64 {
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
-            feature = "test-window-session-assist"
+            feature = "test-window-session-assist",
+            feature = "test-window-session-sign-in"
         ))]
         let supervisor_call = supervisor_call
             || matches!(number, 0xd0..=0xd4)
@@ -2885,7 +2889,8 @@ fn event(source: *const u64) -> *const u64 {
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
-            feature = "test-window-session-assist"
+            feature = "test-window-session-assist",
+            feature = "test-window-session-sign-in"
         ))]
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(

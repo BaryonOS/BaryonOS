@@ -16,6 +16,8 @@ hid-probe = ["native"]
 auth-principal = ["native", "dep:auth-core", "dep:keyring-core"]
 # TEST only: AUTH enrols with public entropy and unlocks over syscall 0x94.
 auth-tpm-test = ["auth-principal", "dep:nieuw-os-tpm-crb"]
+# The desktop opens only after a sign-in with this service (TEST profile).
+sign-in = ["auth-principal", "test-window-session-issue"]
 # U04 S3 TEST leaf: decode of the boot-page assist link (words 704/712), on its
 # own so the host tests can enable it; product compositors never set it.
 assist-link = []

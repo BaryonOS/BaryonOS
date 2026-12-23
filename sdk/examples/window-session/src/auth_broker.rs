@@ -1,0 +1,404 @@
+//! The screen's side of a sign-in: `AuthBroker` and `ProfileEnrolment` over AUTH1
+//! messages, as docs/implementation/SIGN-IN-CONTRACT.md section 3 lists them.
+//!
+//! One request runs at a time. After a lock, a timeout or a withdrawal only LOCK is sent
+//! until the service says that it is locked, so nothing of before can open a session.
+use crate::{
+    session::{
+        AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply, BrokerTicket,
+        RetryPolicy,
+    },
+    shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell},
+};
+use auth_core::wire::{self, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
+use core::cell::RefCell;
+use zeroize::Zeroizing;
+
+/// Before a request that found the service busy goes again.
+const AGAIN_MS: u64 = 100;
+/// The state in which the service has stopped until a restart.
+const STOPPED: u8 = auth_core::State::Unavailable as u8;
+const NOBODY: AccountId = match AccountId::new(u64::MAX) {
+    Some(id) => id,
+    None => panic!(),
+};
+
+pub type Bytes = Zeroizing<[u8; SIZE]>;
+/// The messages of the present service process only.
+pub trait Channel {
+    /// Another value: another process, or 0 for none.
+    fn peer(&mut self) -> u64;
+    /// `false`: the queue is full.
+    fn send(&mut self, message: &[u8; SIZE]) -> bool;
+    fn receive(&mut self) -> Option<Bytes>;
+}
+
+#[derive(Clone, Copy)]
+enum Ask {
+    Verify(AuthRequest),
+    Activate(AuthRequest),
+    Enrol,
+    Confirm,
+    List,
+    Lock,
+}
+struct Pending {
+    ask: Ask,
+    id: u64,
+    message: Bytes,
+    sent: bool,
+    /// Not before this moment.
+    from: u64,
+}
+#[derive(Clone, Copy)]
+struct Entry {
+    id: AccountId,
+    name: [u8; MAX_NAME],
+    length: usize,
+}
+struct Desk<C> {
+    channel: C,
+    peer: u64,
+    now: u64,
+    last: u64,
+    pending: Option<Pending>,
+    /// The person asked for the list while something else ran.
+    list: bool,
+    /// The service has a password or a recovery key of a new account.
+    enrolling: bool,
+    stopped: bool,
+    accounts: [Option<Entry>; MAX_ACCOUNTS],
+    listed: usize,
+}
+
+/// What [`Broker::pump`] has for the shell.
+enum Answer {
+    Broker(BrokerReply),
+    Key(Bytes, usize),
+    Created(AccountId),
+    Failed(EnrolFailure),
+    Accounts(Option<RetryPolicy>),
+    Unread,
+}
+
+pub struct Broker<C>(RefCell<Desk<C>>);
+impl<C: Channel> Broker<C> {
+    pub const fn new(channel: C) -> Self {
+        Self(RefCell::new(Desk {
+            channel,
+            peer: 0,
+            now: 0,
+            last: 0,
+            pending: None,
+            list: false,
+            enrolling: false,
+            stopped: false,
+            accounts: [None; MAX_ACCOUNTS],
+            listed: 0,
+        }))
+    }
+
+    /// Once per turn of the compositor. Returns whether the shell changed.
+    pub fn pump<B: AuthBroker, E: ProfileEnrolment>(
+        &self,
+        now_ms: u64,
+        shell: &mut Shell<B, E>,
+    ) -> bool {
+        let mut changed = false;
+        loop {
+            // The shell calls the broker again from an answer, so nothing is borrowed then.
+            let answer = self.0.borrow_mut().turn(now_ms);
+            changed |= match answer {
+                None => return changed,
+                Some(Answer::Broker(reply)) => shell.broker_reply(reply),
+                // Bytes that are no text are no key either: the shell refuses the reply.
+                Some(Answer::Key(text, length)) => shell.enrolment_reply(EnrolReply::Key(
+                    core::str::from_utf8(&text[..length]).unwrap_or(""),
+                )),
+                Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
+                Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
+                Some(Answer::Unread) => shell.accounts_reply(None),
+                Some(Answer::Accounts(retry)) => {
+                    let (accounts, count) = {
+                        let desk = self.0.borrow();
+                        (desk.accounts, desk.listed)
+                    };
+                    // Every place below `count` is filled; the others are not shown.
+                    let list = accounts.each_ref().map(|entry| {
+                        let (id, name) = entry.as_ref().map_or((NOBODY, ""), |entry| {
+                            let name = core::str::from_utf8(&entry.name[..entry.length]);
+                            (entry.id, name.unwrap_or(""))
+                        });
+                        ListedAccount { id, name, retry }
+                    });
+                    shell.accounts_reply(Some(&list[..count]))
+                }
+            };
+        }
+    }
+}
+
+impl<C: Channel> Desk<C> {
+    fn ask(&mut self, ask: Ask, message: impl FnOnce(u64) -> Option<[u8; SIZE]>) -> bool {
+        self.last += 1;
+        let Some(message) = message(self.last).map(Zeroizing::new) else {
+            return false;
+        };
+        self.pending = Some(Pending {
+            ask,
+            id: self.last,
+            message,
+            sent: false,
+            from: 0,
+        });
+        true
+    }
+
+    /// Whatever ran is over for the screen; the service must end it as well.
+    fn withdraw(&mut self) {
+        self.list |= matches!(&self.pending, Some(Pending { ask: Ask::List, .. }));
+        self.enrolling = false;
+        self.ask(Ask::Lock, |id| {
+            wire::request(wire::LOCK, id, &(Reason::User as u64).to_le_bytes())
+        });
+    }
+
+    fn ask_list(&mut self) {
+        let start = self.listed as u64;
+        self.ask(Ask::List, |id| {
+            wire::request(wire::LIST, id, &start.to_le_bytes())
+        });
+    }
+
+    fn turn(&mut self, now: u64) -> Option<Answer> {
+        self.now = now;
+        let peer = self.channel.peer();
+        if peer != self.peer {
+            // Init completed a lock before the kernel started the new process.
+            (self.peer, self.stopped) = (peer, false);
+            let enrolling = core::mem::take(&mut self.enrolling);
+            match self.pending.take().map(|pending| pending.ask) {
+                Some(Ask::Verify(request) | Ask::Activate(request)) => {
+                    return Some(Answer::Broker(BrokerReply::denied(
+                        request,
+                        AuthFailure::ServiceFailure,
+                    )))
+                }
+                Some(Ask::List) => self.list = true,
+                _ if enrolling => return Some(Answer::Failed(EnrolFailure::Rejected)),
+                _ => {}
+            }
+        }
+        while let Some(bytes) = self.channel.receive() {
+            let Some((op, id, status, snapshot, extra)) = wire::decode_reply(&bytes) else {
+                continue;
+            };
+            let Some(pending) = self.pending.take_if(|pending| {
+                pending.sent && pending.id == id && pending.message[0] == op & !wire::REPLY
+            }) else {
+                continue;
+            };
+            self.stopped |= snapshot.state == STOPPED;
+            let retry = (snapshot.retry_after_ms != 0)
+                .then(|| RetryPolicy::new(now.saturating_add(snapshot.retry_after_ms)));
+            let answer = self.answer(pending, status, retry, extra);
+            if answer.is_some() {
+                return answer;
+            }
+        }
+        if self.pending.is_none() && core::mem::take(&mut self.list) {
+            (self.accounts, self.listed) = ([None; MAX_ACCOUNTS], 0);
+            self.ask_list();
+        }
+        if let Some(pending) = &mut self.pending {
+            if !pending.sent && now >= pending.from && peer != 0 {
+                pending.sent = self.channel.send(&pending.message);
+            }
+        }
+        None
+    }
+
+    fn again(&mut self, mut pending: Pending) -> Option<Answer> {
+        (pending.sent, pending.from) = (false, self.now.saturating_add(AGAIN_MS));
+        self.pending = Some(pending);
+        None
+    }
+
+    fn answer(
+        &mut self,
+        pending: Pending,
+        status: i32,
+        retry: Option<RetryPolicy>,
+        extra: &[u8],
+    ) -> Option<Answer> {
+        let denied = |request, failure| Some(Answer::Broker(BrokerReply::denied(request, failure)));
+        let failure = match status {
+            wire::DENIED => AuthFailure::Denied,
+            wire::THROTTLED => {
+                AuthFailure::TemporarilyLocked(retry.unwrap_or(RetryPolicy::new(self.now)))
+            }
+            wire::UNAVAILABLE => AuthFailure::Unavailable,
+            _ => AuthFailure::ServiceFailure,
+        };
+        match (pending.ask, status) {
+            (Ask::Verify(_) | Ask::Enrol | Ask::Confirm | Ask::List, wire::BUSY) => {
+                self.again(pending)
+            }
+            (Ask::Verify(request), wire::GRANTED) => {
+                let ticket = extra.try_into().ok().map(Zeroizing::new);
+                match ticket.map(|bytes| BrokerTicket::from_broker(*bytes)) {
+                    Some(Ok(ticket)) => Some(Answer::Broker(BrokerReply::granted(request, ticket))),
+                    _ => denied(request, AuthFailure::InvalidReply),
+                }
+            }
+            (Ask::Activate(request), wire::GRANTED) => {
+                Some(Answer::Broker(BrokerReply::opened(request)))
+            }
+            (Ask::Verify(request) | Ask::Activate(request), _) => denied(request, failure),
+            (Ask::Enrol, wire::GRANTED) => {
+                let mut text = Zeroizing::new([0; SIZE]);
+                text[..extra.len()].copy_from_slice(extra);
+                Some(Answer::Key(text, extra.len()))
+            }
+            (Ask::Enrol, _) => {
+                self.enrolling = false;
+                Some(Answer::Failed(if status == wire::UNAVAILABLE {
+                    EnrolFailure::Unavailable
+                } else {
+                    EnrolFailure::Rejected
+                }))
+            }
+            (Ask::Confirm, wire::INVALID) if matches!(extra, [1..=8]) => {
+                Some(Answer::Failed(EnrolFailure::Group(extra[0])))
+            }
+            (Ask::Confirm, _) => {
+                self.enrolling = false;
+                let account = extra.try_into().ok().map(u64::from_le_bytes);
+                Some(match account.and_then(AccountId::new) {
+                    Some(id) if status == wire::GRANTED => Answer::Created(id),
+                    _ => Answer::Failed(EnrolFailure::Rejected),
+                })
+            }
+            (Ask::List, wire::GRANTED) => match self.page(extra) {
+                Some(true) => Some(Answer::Accounts(retry)),
+                Some(false) => {
+                    self.ask_list();
+                    None
+                }
+                None => Some(Answer::Unread),
+            },
+            (Ask::List, _) => Some(Answer::Unread),
+            // It is locked, or it has stopped.
+            (Ask::Lock, wire::GRANTED | wire::UNAVAILABLE) => None,
+            (Ask::Lock, _) => self.again(pending),
+        }
+    }
+
+    /// Takes one page of the list. `Some(true)`: it was the last one.
+    fn page(&mut self, extra: &[u8]) -> Option<bool> {
+        let (head, entries) = extra.split_first_chunk::<8>()?;
+        let (total, count) = (usize::from(head[0]), usize::from(head[1]));
+        if total > MAX_ACCOUNTS
+            || entries.len() != count * ENTRY
+            || self.listed + count > total
+            || (count == 0 && self.listed != total)
+        {
+            return None;
+        }
+        for entry in entries.chunks_exact(ENTRY) {
+            let (id, rest) = entry.split_first_chunk::<8>()?;
+            let (&length, name) = rest.split_first()?;
+            let length = usize::from(length);
+            core::str::from_utf8(name.get(..length)?).ok()?;
+            self.accounts[self.listed] = Some(Entry {
+                id: AccountId::new(u64::from_le_bytes(*id))?,
+                name: name.try_into().ok()?,
+                length,
+            });
+            self.listed += 1;
+        }
+        Some(self.listed == total)
+    }
+
+    /// Whether a new request can start. A list that is being read starts again after it.
+    fn free(&mut self) -> bool {
+        if matches!(&self.pending, Some(Pending { ask: Ask::List, .. })) {
+            self.pending = None;
+            self.list = true;
+        }
+        self.pending.is_none() && self.peer != 0 && !self.stopped
+    }
+}
+
+fn asked<E>(asked: bool, or: E) -> Result<(), E> {
+    asked.then_some(()).ok_or(or)
+}
+
+impl<C: Channel> AuthBroker for &Broker<C> {
+    fn method_available(&self, _: AccountId, method: AuthMethod) -> bool {
+        method == AuthMethod::Password && !self.0.borrow().stopped
+    }
+    fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure> {
+        let mut desk = self.0.borrow_mut();
+        if desk.stopped {
+            return Err(AuthFailure::Unavailable);
+        }
+        let account = request.account().get();
+        let sent = request.method() == AuthMethod::Password
+            && desk.free()
+            && desk.ask(Ask::Verify(request), |id| {
+                wire::verify(id, account, Method::Password, password)
+            });
+        asked(sent, AuthFailure::ServiceFailure)
+    }
+    fn activate(&mut self, request: AuthRequest, ticket: &BrokerTicket) -> Result<(), AuthFailure> {
+        let mut desk = self.0.borrow_mut();
+        let sent = desk.free()
+            && desk.ask(Ask::Activate(request), |id| {
+                wire::request(wire::ACTIVATE, id, ticket.as_bytes())
+            });
+        asked(sent, AuthFailure::ServiceFailure)
+    }
+    fn activate_waits(&self) -> bool {
+        true
+    }
+    fn list_accounts(&mut self) -> Result<(), AuthFailure> {
+        let mut desk = self.0.borrow_mut();
+        // An answer to an older request is not the answer to this one.
+        if matches!(&desk.pending, Some(Pending { ask: Ask::List, .. })) {
+            desk.pending = None;
+        }
+        desk.list = true;
+        Ok(())
+    }
+    fn lock(&mut self) {
+        self.0.borrow_mut().withdraw();
+    }
+}
+
+impl<C: Channel> ProfileEnrolment for &Broker<C> {
+    fn available(&self) -> bool {
+        let desk = self.0.borrow();
+        desk.peer != 0 && !desk.stopped
+    }
+    fn begin(&mut self, name: &str, secret: &[u8]) -> Result<(), EnrolFailure> {
+        let mut desk = self.0.borrow_mut();
+        let sent =
+            desk.free() && desk.ask(Ask::Enrol, |id| wire::enrol(id, name.as_bytes(), secret));
+        desk.enrolling |= sent;
+        asked(sent, EnrolFailure::Unavailable)
+    }
+    fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
+        let mut desk = self.0.borrow_mut();
+        let sent = desk.enrolling
+            && desk.free()
+            && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
+        asked(sent, EnrolFailure::Rejected)
+    }
+    fn abandon(&mut self) {
+        let mut desk = self.0.borrow_mut();
+        if desk.enrolling {
+            desk.withdraw();
+        }
+    }
+}

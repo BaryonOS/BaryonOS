@@ -1,0 +1,238 @@
+//! The links of the sign-in service with the screen, init and the settings service,
+//! and its restart. TEST only: the profile that makes accounts on a disposable TPM.
+//!
+//! AUTH gets entropy, three receive handles of its own and one send handle to each of
+//! the three. It never holds the right to open a session: only init does, and the
+//! kernel compares the lock epoch of the sign-in in the same step.
+//!
+//! Every process here can close its own handles or fill its table. The function that
+//! notices it returns an error: the service then stays away and nobody signs in.
+use super::*;
+
+/// AUTH words (`auth.rs`). The place words are number, process and send handle.
+const ENTROPY: u64 = 48;
+/// The state of this boot for the approvals: 1 is closed, 0 is unknown.
+/// shortcut: a constant of this TEST profile; the product needs the value that the
+/// loader measured.
+const BRANCH: u64 = 56;
+const FROM_SCREEN: u64 = 64;
+const SCREEN: u64 = 72;
+const FROM_INIT: u64 = 96;
+const TO_INIT: u64 = 104;
+const INIT_PID: u64 = 112;
+const FROM_STORE: u64 = 120;
+const TO_STORE: u64 = 128;
+const STORE_PID: u64 = 136;
+const AUTH_LINK: u64 = 144;
+/// Compositor words: the place of AUTH and the receive handle for its replies.
+const COMP_AUTH: u64 = 856;
+const COMP_REPLY: u64 = 880;
+/// Init words: the place of AUTH, the receive handle for its requests, the right to
+/// open sessions and the lock epoch.
+const INIT_AUTH: u64 = 776;
+const INIT_RECEIVE: u64 = 800;
+const INIT_ISSUE: u64 = 808;
+const INIT_EPOCH: u64 = 816;
+/// Settings words: receive, send, AUTH and the number of the link, which comes last.
+const STORE_RECEIVE: u64 = 88;
+const STORE_SEND: u64 = 96;
+const STORE_AUTH: u64 = 104;
+const STORE_LINK: u64 = 112;
+
+struct Link {
+    /// `SEND | TRANSFER` of init on the endpoint for requests of AUTH.
+    init: u64,
+    /// The same of the compositor on its endpoint for service messages, and its
+    /// receive handle there.
+    comp: u64,
+    comp_receive: u64,
+    /// The same of AUTH on its endpoint for the screen, for a new compositor.
+    screen: u64,
+    /// Process and handle of each end that another process than AUTH holds. A new AUTH
+    /// closes them, and the settings service then loses the unread requests of the old one.
+    held: [(u64, u64); 4],
+    /// The handle of AUTH to the compositor.
+    to_screen: u64,
+    /// The lock epoch in which the last session was opened.
+    opened: u64,
+}
+static mut LINK: Link = Link {
+    init: 0,
+    comp: 0,
+    comp_receive: 0,
+    screen: 0,
+    held: [(0, 0); 4],
+    to_screen: 0,
+    opened: 0,
+};
+fn linked() -> &'static mut Link {
+    // SAFETY: KERNEL held, IF=0, nonreentrant manifest, restart and syscall paths; no
+    // borrow survives scheduling.
+    unsafe { &mut *ptr::addr_of_mut!(LINK) }
+}
+fn alive(s: &State, slot: usize) -> bool {
+    s.processes[slot].status != Status::Dead
+}
+
+/// Once per boot, after the first display group and before the service table.
+pub(super) fn manifest(s: &mut State) {
+    let init = s.processes[INIT].pid;
+    let e = m4::engine();
+    let root = e.create_endpoint(init).unwrap();
+    let receive = e.derive(init, root, RECV).unwrap();
+    linked().init = e
+        .derive(init, root, SEND | capability_core::TRANSFER)
+        .unwrap();
+    e.close(init, root).unwrap();
+    let issue = e.create_session_issue(init).unwrap();
+    super::super::session::set_issuer(INIT, init);
+    put(s, INIT, INIT_RECEIVE, receive);
+    put(s, INIT, INIT_ISSUE, issue);
+    epoch(s);
+    start(s, 1).unwrap();
+}
+
+/// For init, to refuse an old sign-in early. The decision is that of [`current`].
+pub(in crate::m2::m3) fn epoch(s: &State) {
+    if alive(s, INIT) {
+        put(s, INIT, INIT_EPOCH, s.auth.epoch());
+    }
+}
+
+/// Whether a sign-in that began in `epoch` can still open its session.
+pub(in crate::m2::m3) fn current(s: &State, epoch: u64) -> bool {
+    epoch != 0 && epoch == s.auth.epoch()
+}
+pub(in crate::m2::m3) fn opened(s: &State) {
+    linked().opened = s.auth.epoch();
+}
+
+/// A new AUTH takes the session for locked, so a LOCK comes first.
+pub(super) fn ready(s: &State) -> Result<(), i64> {
+    if current(s, linked().opened) {
+        return Err(-9);
+    }
+    Ok(())
+}
+
+/// An endpoint of `owner`: its receive handle and its right to pass on send handles.
+fn ingress(e: &mut Engine, owner: u64) -> Result<(u64, u64), Error> {
+    let root = e.create_endpoint(owner)?;
+    let receive = e.derive(owner, root, RECV)?;
+    let grant = e.derive(owner, root, SEND | capability_core::TRANSFER)?;
+    e.close(owner, root)?;
+    Ok((receive, grant))
+}
+
+/// Everything of the fresh process in `AUTH_SLOT`; the rest of an error is undone by the
+/// end of that process, and by the next start.
+pub(super) fn start(s: &mut State, number: u64) -> Result<(), i64> {
+    connect(s, number).map_err(|error| error.code())
+}
+fn connect(s: &State, number: u64) -> Result<(), Error> {
+    let [auth, init, comp, store] =
+        [AUTH_SLOT, INIT, COMP, settings::SLOT].map(|slot| s.processes[slot].pid);
+    let e = m4::engine();
+    for (pid, handle) in core::mem::replace(&mut linked().held, [(0, 0); 4]) {
+        if handle != 0 {
+            // Refused when that process ended or closed it.
+            let _ = e.close(pid, handle);
+        }
+    }
+    (linked().to_screen, linked().screen) = (0, 0);
+    let entropy = e.create_entropy(auth)?;
+    let (from_screen, grant) = ingress(e, auth)?;
+    linked().screen = grant;
+
+    let (from_init, answer) = ingress(e, auth)?;
+    let to_auth = e.bootstrap_delegate(auth, answer, init, SEND)?;
+    e.close(auth, answer)?;
+    linked().held[0] = (init, to_auth);
+    let to_init = e.bootstrap_delegate(init, linked().init, auth, SEND)?;
+    for (at, value) in [
+        (ENTROPY, entropy),
+        (BRANCH, 1),
+        (FROM_SCREEN, from_screen),
+        (FROM_INIT, from_init),
+        (TO_INIT, to_init),
+        (INIT_PID, init),
+    ] {
+        put(s, AUTH_SLOT, at, value);
+    }
+    place_at(s, INIT, INIT_AUTH, auth, to_auth);
+
+    // Without the settings service the words stay 0: AUTH reports that it cannot read.
+    if alive(s, settings::SLOT) {
+        let (from_store, answer) = ingress(e, auth)?;
+        let to_auth = e.bootstrap_delegate(auth, answer, store, SEND)?;
+        e.close(auth, answer)?;
+        linked().held[1] = (store, to_auth);
+        let (receive, grant) = ingress(e, store)?;
+        linked().held[2] = (store, receive);
+        let to_store = e.bootstrap_delegate(store, grant, auth, SEND)?;
+        e.close(store, grant)?;
+        for (at, value) in [
+            (FROM_STORE, from_store),
+            (TO_STORE, to_store),
+            (STORE_PID, store),
+            (AUTH_LINK, number),
+        ] {
+            put(s, AUTH_SLOT, at, value);
+        }
+        for (at, value) in [
+            (STORE_RECEIVE, receive),
+            (STORE_SEND, to_auth),
+            (STORE_AUTH, auth),
+            (STORE_LINK, number),
+        ] {
+            put(s, settings::SLOT, at, value);
+        }
+        settings::least_privilege(e, store, &[receive, to_auth]);
+        settings::least_privilege(e, auth, &[from_store, to_store]);
+    }
+    settings::least_privilege(e, auth, &[from_screen, from_init, to_init]);
+    if alive(s, COMP) && linked().comp != 0 {
+        connect_screen(s, auth, comp)?;
+    }
+    Ok(())
+}
+
+/// Lets the present AUTH and the present compositor find each other.
+fn connect_screen(s: &State, auth: u64, comp: u64) -> Result<(), Error> {
+    let e = m4::engine();
+    let to_auth = e.bootstrap_delegate(auth, linked().screen, comp, SEND)?;
+    linked().held[3] = (comp, to_auth);
+    let to_screen = e.bootstrap_delegate(comp, linked().comp, auth, SEND)?;
+    linked().to_screen = to_screen;
+    settings::least_privilege(e, comp, &[to_auth, linked().comp_receive]);
+    settings::least_privilege(e, auth, &[to_screen]);
+    place_at(s, COMP, COMP_AUTH, auth, to_auth);
+    place_at(s, AUTH_SLOT, SCREEN, comp, to_screen);
+    Ok(())
+}
+
+/// For a fresh compositor. `answers` is its endpoint for the messages of all services.
+/// AUTH can close its own handles; then this compositor finds no service.
+pub(super) fn link(s: &State, comp: u64, answers: u64) {
+    let e = m4::engine();
+    let transfer = SEND | capability_core::TRANSFER;
+    linked().comp = e.derive(comp, answers, transfer).unwrap();
+    linked().comp_receive = e.derive(comp, answers, RECV).unwrap();
+    put(s, COMP, COMP_REPLY, linked().comp_receive);
+    if alive(s, AUTH_SLOT) && linked().screen != 0 {
+        let auth = s.processes[AUTH_SLOT].pid;
+        if connect_screen(s, auth, comp).is_err() {
+            serial::write(b"WINDOW:SIGN_IN:NO_SCREEN\n");
+        }
+    }
+}
+
+/// The display group is replaced: no message goes to the one that ended.
+pub(super) fn unlink(s: &State) {
+    if alive(s, AUTH_SLOT) {
+        let old = core::mem::take(&mut linked().to_screen);
+        let _ = m4::engine().close(s.processes[AUTH_SLOT].pid, old);
+        place_at(s, AUTH_SLOT, SCREEN, 0, 0);
+    }
+    linked().held[3] = (0, 0);
+}

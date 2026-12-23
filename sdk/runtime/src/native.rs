@@ -654,6 +654,20 @@ pub fn session_set_state(issue: u64, key: u64, state: u64) -> Result<u64, Error>
     call(0xD3, [issue, key, state, 0, 0, 0])
 }
 
+/// [`session_open`] of the sign-in profile: the kernel opens only while `epoch`, in which
+/// the sign-in began, is still the lock epoch.
+pub fn session_open_in(issue: u64, user: u64, epoch: u64) -> Result<u64, Error> {
+    match call(0xD2, [issue, user, epoch, 0, 0, 0])? {
+        0 => Err(Error::InvalidReturn),
+        key => Ok(key),
+    }
+}
+
+/// The same for a locked session: makes `key` active.
+pub fn session_unlock_in(issue: u64, key: u64, epoch: u64) -> Result<u64, Error> {
+    call(0xD3, [issue, key, 1, epoch, 0, 0])
+}
+
 /// Retire `key`; returns the number of bound processes the kernel ended.
 pub fn session_retire(issue: u64, key: u64) -> Result<u64, Error> {
     call(0xD4, [issue, key, 0, 0, 0, 0])

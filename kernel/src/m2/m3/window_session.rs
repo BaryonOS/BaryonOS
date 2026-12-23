@@ -48,6 +48,9 @@ mod keys;
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+#[cfg(feature = "test-window-session-sign-in")]
+#[path = "window_sign_in.rs"]
+pub(super) mod sign_in;
 /// The project service, which a LOCK ends too, and what follows every LOCK.
 #[cfg(feature = "test-window-session-projects")]
 pub(super) const PROJECTS: usize = projects::SLOT;
@@ -393,12 +396,19 @@ const PLACE: u64 = 1000;
 /// The receiver reads number, words and number, and takes only an equal even pair.
 #[cfg(feature = "test-window-session-projects")]
 fn place(s: &State, slot: usize, pid: u64, send: u64) {
-    let changing = word(s, slot, PLACE) | 1;
-    put(s, slot, PLACE, changing);
-    put(s, slot, PLACE + 8, pid);
-    put(s, slot, PLACE + 16, send);
+    place_at(s, slot, PLACE, pid, send);
+}
+#[cfg(any(
+    feature = "test-window-session-projects",
+    feature = "test-window-session-sign-in"
+))]
+fn place_at(s: &State, slot: usize, at: u64, pid: u64, send: u64) {
+    let changing = word(s, slot, at) | 1;
+    put(s, slot, at, changing);
+    put(s, slot, at + 8, pid);
+    put(s, slot, at + 16, send);
     // Wrapping: the process can write its own page.
-    put(s, slot, PLACE, changing.wrapping_add(1));
+    put(s, slot, at, changing.wrapping_add(1));
 }
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn process_elf(slot: usize) -> &'static [u8] {
@@ -787,6 +797,8 @@ pub(super) fn manifest(s: &mut State) {
     construct_group(s);
     #[cfg(feature = "native-window-session-net")]
     net::start(s, net::EPOCH).unwrap();
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::manifest(s);
     services::manifest(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
     if EXTRA_APPS + SETTINGS_LINK > 0 {
@@ -973,6 +985,8 @@ fn construct_group(s: &State) {
         settings::link(s, comp, answers, r.generation);
         #[cfg(feature = "test-window-session-projects")]
         projects::link(s, comp, answers, r.generation);
+        #[cfg(feature = "test-window-session-sign-in")]
+        sign_in::link(s, comp, answers);
         e.close(comp, answers).unwrap();
     }
     #[cfg(feature = "test-window-session-assist")]
@@ -1153,6 +1167,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     settings::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::unlink(s);
     close_recorded(e, init, r.compositor_control);
     close_recorded(e, init, r.compositor_process);
     for role in GROUP {
@@ -1330,8 +1346,11 @@ fn end_group(s: &mut State) {
     }
 }
 fn survivable_fault(slot: usize) -> bool {
-    // TEST: the sign-in service ends between the gates.
-    #[cfg(feature = "test-window-session-key-gates")]
+    // TEST: the sign-in service ends between the gates, or is replaced.
+    #[cfg(any(
+        feature = "test-window-session-key-gates",
+        feature = "test-window-session-sign-in"
+    ))]
     if slot == AUTH_SLOT {
         return true;
     }

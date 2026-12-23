@@ -10,7 +10,8 @@
 //! Identity source: [`PrincipalBroker`] is the only caller of the binding
 //! path, for the `AuthRequest` that `SessionFlow` gave to `AuthBroker::activate`
 //! after a granted reply: at once, or in [`PrincipalBroker::opened`] for a service
-//! that answers later. The user id is that request's account. No public function takes a user id, key or PID, so an
+//! that answers later. [`Principal::sign_in`] is the other way in, for a request that the
+//! kernel stamped with the process of the authentication service. The user id is that request's account. No other public function takes a user id, key or PID, so an
 //! app-supplied identity has no route to `session_open`.
 //!
 //! Issuer (K, 3 December 2026): window-init (INIT, the launcher) is the single
@@ -53,6 +54,8 @@ pub trait SessionCalls {
     fn open(&mut self, user: u64) -> Result<u64, Refusal>;
     fn set_state(&mut self, key: u64, state: u64) -> Result<u64, Refusal>;
     fn retire(&mut self, key: u64) -> Result<u64, Refusal>;
+    /// The lock epoch of the sign-in that the next `open` or unlock belongs to.
+    fn epoch(&mut self, _epoch: u64) {}
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -138,6 +141,25 @@ impl<K: SessionCalls> Principal<K> {
             retiring: false,
         });
         Ok(key)
+    }
+
+    /// For the authentication service in its own process. `sender` is the process that
+    /// the kernel stamped on the request and `service` the one that the kernel started.
+    /// `epoch` is that of the sign-in: the kernel refuses it after a lock.
+    pub fn sign_in(
+        &mut self,
+        sender: u64,
+        service: u64,
+        user: AccountId,
+        epoch: u64,
+    ) -> Result<u64, Error> {
+        if service == 0 || sender != service {
+            return Err(Error::NoSession);
+        }
+        // So that the kernel is asked for this epoch, also for the same person.
+        self.lock()?;
+        self.kernel.epoch(epoch);
+        self.bind(user)
     }
 
     /// Lock the active session; its key and generation stay valid.
@@ -357,16 +379,29 @@ pub mod native {
 
     pub struct Kernel {
         pub issue: u64,
+        #[cfg(feature = "sign-in")]
+        pub epoch: u64,
     }
     impl SessionCalls for Kernel {
         fn open(&mut self, user: u64) -> Result<u64, Refusal> {
+            #[cfg(feature = "sign-in")]
+            return native::session_open_in(self.issue, user, self.epoch).map_err(refusal);
+            #[cfg(not(feature = "sign-in"))]
             native::session_open(self.issue, user).map_err(refusal)
         }
         fn set_state(&mut self, key: u64, state: u64) -> Result<u64, Refusal> {
+            #[cfg(feature = "sign-in")]
+            if state == super::ACTIVE {
+                return native::session_unlock_in(self.issue, key, self.epoch).map_err(refusal);
+            }
             native::session_set_state(self.issue, key, state).map_err(refusal)
         }
         fn retire(&mut self, key: u64) -> Result<u64, Refusal> {
             native::session_retire(self.issue, key).map_err(refusal)
+        }
+        #[cfg(feature = "sign-in")]
+        fn epoch(&mut self, epoch: u64) {
+            self.epoch = epoch;
         }
     }
     fn refusal(error: Error) -> Refusal {

@@ -402,6 +402,9 @@ native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 test-window-session-assist = ["native-window-session-keylock"]
 # TEST only: AUTH is launched with the enrolment right of syscall 0x94.
 test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
+# TEST only: the desktop behind a sign-in. AUTH has the enrolment right, so that it can
+# make the first account on a disposable TPM. No key opens with it.
+test-window-session-sign-in = ["native-window-session-net", "native-window-session-auth", "native-auth-tpm"]
 # The two gates of an unlock (window_keys.rs): the Key Service and the project
 # service run only between an unlock and the next LOCK. TEST only while the project
 # profile is: its key state still has a public secret.

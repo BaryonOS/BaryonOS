@@ -38,6 +38,16 @@ impl Refusal {
 /// Init to compositor only: the session is open. Without it a new display stays locked.
 /// The last eight bytes are the number of the session; it is 0 without sign-in.
 pub const SESSION_OPEN: [u8; 9] = [18, 0, 0, 0, 0, 0, 0, 0, 0];
+/// The lock epoch in which init opened the session, from a [`SESSION_OPEN`] with sign-in.
+pub fn session_opened(payload: &[u8]) -> Option<u64> {
+    let (&[18], epoch) = payload.split_first_chunk::<1>()? else {
+        return None;
+    };
+    let epoch = u64::from_le_bytes(epoch.try_into().ok()?);
+    (epoch != 0).then_some(epoch)
+}
+/// Init to compositor only: a lock is complete, whoever asked for it.
+pub const SESSION_LOCKED: [u8; 1] = [19];
 pub const CONTROL_TICKS: u64 = 200;
 
 /// Decode only the current compositor's bounded request in an ordinary session.
