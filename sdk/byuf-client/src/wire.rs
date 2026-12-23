@@ -20,9 +20,11 @@ pub mod op {
     /// only renames: that version replaces the current one, and the older
     /// versions stay.
     pub const SAVE: u8 = 4;
-    /// `part`, `offset` -> `total` and data. Start at offset 0.
+    /// `part`, `offset` -> `total` and data. Start at offset 0. `version` = 0,
+    /// or the content revision of an older version.
     pub const READ: u8 = 5;
-    /// data = one whole word in any case -> `total` is 1 when found, else 0.
+    /// data = a piece of text -> `total` is 1 when the stored text contains it,
+    /// compared in lower case, else 0. The project need not be open.
     pub const SEARCH: u8 = 6;
     /// `version` = content revision the user chose -> new `handle`, `revision`.
     /// Needs a matching ASK that the user allowed. Any attempt uses that up.
@@ -63,10 +65,12 @@ pub mod op {
     /// question `total` no longer stands. `object`, `revision`, `version` and
     /// `offset` = how many saves that version lies back. data = the
     /// authenticated name, or nothing when it could not be verified. The same
-    /// number may come again and is the same question.
+    /// number may come again and is the same question. The service sends no other
+    /// one before the shell has confirmed this one.
     pub const QUESTION: u8 = 21;
     /// Shell to service, without a reply: `total` = number of the question,
-    /// `part` = its `outcome`.
+    /// `part` = its `outcome`. `WAITING` only confirms that the shell has read
+    /// one QUESTION, and is due for each of them.
     pub const ANSWER: u8 = 22;
 }
 /// What the user is asked to allow.
@@ -82,6 +86,8 @@ pub mod outcome {
     pub const REFUSED: u8 = 2;
     /// Not answered, already used, or no longer about the current version.
     pub const WITHDRAWN: u8 = 3;
+    /// Refused without asking the user, after too many questions in a row.
+    pub const LATER: u8 = 4;
 }
 /// What LIST found.
 pub mod state {
@@ -185,8 +191,8 @@ fn fields(op: u8) -> Option<u8> {
         op::PUT => HANDLE | PART | RANGE | BODY,
         op::SAVE => HANDLE | BODY,
         op::CLOSE => HANDLE,
-        op::READ => HANDLE | PART | RANGE,
-        op::SEARCH => HANDLE | BODY,
+        op::READ => HANDLE | PART | RANGE | VERSION,
+        op::SEARCH => OBJECT | BODY,
         op::RESTORE => HANDLE | VERSION,
         op::LOCK => 0,
         op::RECOVER => OBJECT | REVISION | VERSION,

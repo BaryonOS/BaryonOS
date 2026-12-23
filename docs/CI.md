@@ -39,6 +39,7 @@ execution result.
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here |
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
+| Merge group in which no changed file can affect the Rust scan | `Analyze (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
 | Copilot setup changed | Targeted setup check; after merging, the configuration becomes the Copilot development environment |
 | A gate workflow is re-run, or a listed catalogue workflow finishes, for a PR from this repository | At the start and completion of a watched gate re-run, `merge-hold-recheck.yml` invalidates older passing (`success`, `neutral` or `skipped`) evidence, even while another gate is open. An older active hold is cancelled, followed by exact run identity and force-cancelled if necessary; a passing completion race is re-run. A confirmed blocking hold is retried only after no gate run remains open. Initial starts are skipped and `main` activities are filtered. A `merge-hold` failure with only "Pending:" lines is expected and needs no code fix; act only on "Failed:" lines. If it is still failed once every gate has finished, re-run it by hand (`gh run rerun <run id> --failed`) ([Waiting and Re-check](CI-CONTRACT.md#enforcement-phase-3)) |
@@ -77,9 +78,11 @@ Superseded PR runs are cancelled through the existing concurrency groups.
 The SMP workflow also protects the running main run; this does not guarantee
 that every queued intermediate commit is executed separately.
 
-The component matrix was reduced from 16 to **14 jobs**, with at most four
-running concurrently so that the matrix does not occupy all capacity needed
-by the other gates. `ui/native` is already checked in full in
+The component matrix was reduced from 16 to 14 jobs at that time and has 20
+today. They all start at once, for pull requests, merge groups and `main`:
+until 22 December 2026 at most four ran at the same time, and with busy
+runners each round of these short jobs then waited for a runner again.
+`ui/native` is already checked in full in
 `native-display-input.yml`. `artifact-store-core` has its own workflow, now
 also with the scalar freestanding build flags from the former matrix entry.
 No component test or native test case was removed for this change.
@@ -259,6 +262,13 @@ resolved and the branch had to be up to date. The required number of
 approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
+
+GitHub applies the rule on review conversations when a pull request enters
+the merge queue, not afterwards. `merge-hold` therefore reads the
+conversations of the pull request of a merge group again, after all other
+gates have finished, and fails when one is open. The review bot needs about
+five minutes after a pull request is marked ready: wait for its check, answer
+and resolve its remarks, and only then queue.
 
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the

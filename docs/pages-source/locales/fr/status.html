@@ -1,0 +1,45 @@
+<!-- source: a183cd04 status: ai-verified -->
+<div class="wrap standalone-layout">
+  <article class="guide-topic section-divider" aria-labelledby="guide-title">
+    <h2>Baryon OS est-il prêt à être installé ?</h2>
+    <p><strong>Non.</strong> Baryon OS est un logiciel en phase active de recherche et de développement. Il n’existe ni version de production publiée et prise en charge, ni programme d’installation pour ordinateur personnel, ni profil matériel accepté pour un usage quotidien. Le mode d’exécution documenté est une machine virtuelle QEMU isolée.</p>
+
+    <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
+      <span class="roadmap-heading"><strong>Progression acceptée de la feuille de route</strong><span>Ouvrir l’état lié aux sources <span aria-hidden="true">↗</span></span></span>
+      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Points d’acceptation pondérés de la feuille de route de Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
+    </a>
+    <p>La feuille de route fixe n’attribue des points que lorsqu’un critère complet dispose des preuves qu’il exige. Elle n’est ni un calendrier, ni un pourcentage de sécurité, ni une prévision de la date de publication.</p>
+
+    <h2>Qu’est-ce qui a été démontré ?</h2>
+    <ul class="status-facts">
+      <li><strong>Fondation indépendante</strong><span>Un chargeur et un noyau Rust propres au projet, avec des travaux natifs sur les processus, les capacités et les services.</span></li>
+      <li><strong>Parcours natifs dans QEMU</strong><span>Certains comportements du stockage, du réseau, de l’interface utilisateur, du SDK et de la récupération disposent de preuves liées aux sources, obtenues dans le système invité.</span></li>
+      <li><strong>Simulateur quantique</strong><span>Un simulateur logiciel natif de circuits quantiques dans QEMU, avec une acceptation délimitée ; ni QPU physique, ni affirmation d’une accélération.</span></li>
+    </ul>
+    <p>Ces affirmations décrivent des parcours acceptés séparément, tous mesurés dans la machine virtuelle QEMU. Elles ne signifient pas que tous les composants forment une seule image système complète et prise en charge.</p>
+
+    <h2>Qu’est-ce qui est conçu mais pas encore démontré ?</h2>
+    <ul class="status-facts">
+      <li><strong>Orientation du produit</strong><span>Un bureau familier, le modèle de données Matériau, une autorité explicite accordée aux applications et une expérience connectée qui donne la priorité au local ; pas encore démontrés de bout en bout.</span></li>
+      <li><strong>Axes de recherche</strong><span>L’IA locale et le transport post-quantique font l’objet de travaux côté hôte ou partiels ; leur acceptation native reste un point ouvert.</span></li>
+    </ul>
+
+    <h2>Que reste-t-il à accomplir avant un usage quotidien ?</h2>
+    <p>Les points ouverts comprennent la prise en charge du matériel physique, des tâches de bureau accessibles de bout en bout, les applications du quotidien, l’installation native d’applications, le stockage chiffré sur plusieurs appareils, l’acceptation de l’IA locale, la récupération complète exigée pour publier une version, l’endurance, l’évaluation par des utilisateurs et un circuit de distribution pouvant être maintenu. La matrice de publication contraignante conserve des scénarios normaux et des scénarios d’échec pour chaque tâche du produit.</p>
+
+    <h2>Comment vérifier une affirmation sur l’état du projet ?</h2>
+    <p>Utilisez les critères fixes pour l’acceptation formelle, le compte rendu de l’état du projet pour l’intégration actuelle et les comptes rendus de vérification pour les preuves liées aux sources. Une compilation réussie, une capture d’écran de prototype ou un test côté hôte répond à une question plus étroite qu’une exécution native dans QEMU, un essai sur du matériel physique ou une évaluation par des personnes.</p>
+    <div class="guide-links">
+      <a href="/docs/progress/">Fonctionnement de la feuille de route <span aria-hidden="true">→</span></a>
+      <a href="/docs/testing/">Tests et preuves <span aria-hidden="true">→</span></a>
+      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">État actuel du projet <span aria-hidden="true">↗</span></a>
+      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Matrice d’acceptation pour la publication <span aria-hidden="true">↗</span></a>
+    </div>
+  </article>
+  <aside class="standalone-aside" aria-label="Étapes suivantes après l’état du projet">
+    <h2>Choisir l’étape suivante</h2>
+    <p>Lisez le guide d’adéquation avant de décider de suivre le projet ou de faire part de vos retours. Compiler ou exécuter Baryon OS nécessite une licence écrite du propriétaire du projet.</p>
+    <a class="button button-primary" href="/docs/fit/">Est-il fait pour moi ? <span aria-hidden="true">→</span></a>
+    <a class="button button-secondary" href="/docs/try/">La version de développement <span aria-hidden="true">→</span></a>
+  </aside>
+</div>
