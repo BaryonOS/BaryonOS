@@ -39,9 +39,10 @@ static ALLOCATOR: UserAllocator = UserAllocator::new();
 // export while it grows (at most 384 KiB), a second table when a new version of
 // the file is read (256 KiB), or a calculation (240 KiB). An insert or a delete
 // rewrites formulas in place: longer ones stay within the 256 KiB of the table, and
-// a refused one keeps no memory. So at most 976 KiB; the
-// most that tests/document.rs measures is 848 KiB. Move to heap_grow when the
-// profile has it.
+// a refused one keeps no memory. Cells that grew keep that memory after an undo:
+// 13 KiB was measured, and no more than the history remembers (32 KiB). So at most
+// 1008 KiB; the most that tests/document.rs measures is 848 KiB. Move to heap_grow
+// when the profile has it.
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 
 core::arch::global_asm!(
@@ -260,11 +261,12 @@ pub extern "C" fn table_main() -> ! {
                                 }
                             }
                         }
+                        Event::Cancel(_) => editor.cancel_input(),
                         _ => {}
                     }
                 }
-                // Focus/lifecycle cancellation: the editor keeps no pointer
-                // or held-modifier state to cancel, and the draft stays open.
+                // The editor keeps no pointer state, and the draft stays open. The
+                // cancel itself comes as an event.
                 Ok(AckOutcome::Superseded) => {}
                 Err(
                     nieuw_os_input_client::Error::Interrupted { protocol: None, .. }

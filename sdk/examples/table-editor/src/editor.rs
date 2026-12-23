@@ -11,7 +11,7 @@ use core::{cell::RefCell, fmt::Write};
 use nieuw_os_spreadsheet::{
     move_references, Address, Cell, Error as FormulaError, Shift, MAX_INPUT,
 };
-use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+use ui_core::{accented, us_accent, us_character, KeyAction, KeyboardEvent, PhysicalKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -110,6 +110,10 @@ pub struct Editor {
     column: usize,
     draft: Option<String>,
     caret: usize,
+    /// Held for the next character, as in the text editor of Files.
+    accent: Option<u8>,
+    /// Repeats of a key that held or dropped an accent do nothing.
+    spent: Option<PhysicalKey>,
     refusal: Option<Refusal>,
     history: History,
     unrecorded: bool,
@@ -149,6 +153,8 @@ impl Editor {
             column: 0,
             draft: None,
             caret: 0,
+            accent: None,
+            spent: None,
             refusal: None,
             history: History::default(),
             unrecorded: false,
@@ -455,15 +461,35 @@ impl Editor {
         {
             return;
         }
-        let m = event.modifiers;
+        let (key, m) = (event.key, event.modifiers);
+        if event.action == KeyAction::Press {
+            self.spent = None;
+        } else if self.spent == Some(key) {
+            return;
+        }
+        let accent = match key {
+            PhysicalKey::LeftShift | PhysicalKey::RightShift => None,
+            _ => self.accent.take(),
+        };
+        let held = us_accent(key, m).filter(|_| self.table.rows() > 0);
+        if held.is_some()
+            || accent.is_some() && matches!(key, PhysicalKey::Escape | PhysicalKey::Backspace)
+        {
+            self.accent = held;
+            self.spent = Some(key);
+            return;
+        }
         let (shift, control, alt) = (m.shift(), m.control(), m.alt() || m.super_key());
+        let mut typed = [0; 2];
+        let typed = us_character(key, shift, m.caps_lock)
+            .map_or("", |byte| accented(accent, byte, &mut typed));
         let result = if self.draft.is_some() {
             if control || alt {
                 return;
             }
-            self.editing_key(event.key, shift)
+            self.editing_key(key, shift, typed)
         } else {
-            self.navigation_key(event.key, shift, control, alt)
+            self.navigation_key(key, shift, control, alt, typed)
         };
         match result {
             Ok(Change::None) if self.refusal.is_none() => return,
@@ -483,7 +509,17 @@ impl Editor {
         self.generation += 1;
     }
 
-    fn editing_key(&mut self, key: PhysicalKey, shift: bool) -> Result<Change, Refusal> {
+    /// The person did something else than type the next character.
+    pub fn drop_accent(&mut self) {
+        self.accent = None;
+    }
+
+    fn editing_key(
+        &mut self,
+        key: PhysicalKey,
+        shift: bool,
+        typed: &str,
+    ) -> Result<Change, Refusal> {
         match key {
             PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
                 let text = self.draft.take().unwrap_or_default();
@@ -541,21 +577,18 @@ impl Editor {
                 draft.remove(self.caret);
                 Ok(Change::View)
             }
+            _ if typed.is_empty() => Ok(Change::None),
             _ => {
                 let limit = self.table.limits.field_bytes;
                 let Some(draft) = self.draft.as_mut() else {
                     return Ok(Change::None);
                 };
-                match character(key, shift) {
-                    Some(_) if draft.len() >= limit => Err(Refusal::Table(Error::FieldLimit)),
-                    Some(byte) => {
-                        let ch = char::from(byte);
-                        draft.insert(self.caret, ch);
-                        self.caret += ch.len_utf8();
-                        Ok(Change::View)
-                    }
-                    None => Ok(Change::None),
+                if draft.len() + typed.len() > limit {
+                    return Err(Refusal::Table(Error::FieldLimit));
                 }
+                draft.insert_str(self.caret, typed);
+                self.caret += typed.len();
+                Ok(Change::View)
             }
         }
     }
@@ -566,6 +599,7 @@ impl Editor {
         shift: bool,
         control: bool,
         alt: bool,
+        typed: &str,
     ) -> Result<Change, Refusal> {
         use PhysicalKey::*;
         let (rows, columns) = (self.table.rows(), self.table.columns());
@@ -636,17 +670,10 @@ impl Editor {
             }
             (Z, redo, true, false) => return self.replay(redo),
             (Y, false, true, false) => return self.replay(true),
-            (key, shift, false, false) if rows > 0 => {
-                return match character(key, shift) {
-                    Some(byte) => {
-                        let first = [byte];
-                        let first = core::str::from_utf8(&first).unwrap_or("");
-                        self.draft = Some(draft(self.table.limits.field_bytes, first)?);
-                        self.caret = first.len();
-                        Ok(Change::View)
-                    }
-                    None => Ok(Change::None),
-                };
+            (_, _, false, false) if rows > 0 && !typed.is_empty() => {
+                self.draft = Some(draft(self.table.limits.field_bytes, typed)?);
+                self.caret = typed.len();
+                return Ok(Change::View);
             }
             _ => return Ok(Change::None),
         }
@@ -736,50 +763,4 @@ fn draft(limit: usize, initial: &str) -> Result<String, Refusal> {
         .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
     draft.push_str(initial);
     Ok(draft)
-}
-
-/// US-layout input subset; unsupported diagnostic-font glyphs use its fallback.
-fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
-    use PhysicalKey::*;
-    const LETTERS: [PhysicalKey; 26] = [
-        A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
-    ];
-    const DIGITS: [PhysicalKey; 10] = [
-        Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
-    ];
-    if let Some(at) = LETTERS.iter().position(|k| *k == key) {
-        let base = if shift { b'A' } else { b'a' };
-        return Some(base + at as u8);
-    }
-    if let Some(at) = DIGITS.iter().position(|k| *k == key) {
-        return Some(if shift {
-            b")!@#$%^&*("[at]
-        } else {
-            b'0' + at as u8
-        });
-    }
-    if shift {
-        return match key {
-            Space => Some(b' '),
-            Comma => Some(b'<'),
-            Period => Some(b'>'),
-            Slash => Some(b'?'),
-            Minus => Some(b'_'),
-            Equal => Some(b'+'),
-            Semicolon => Some(b':'),
-            Quote => Some(b'"'),
-            _ => None,
-        };
-    }
-    match key {
-        Space => Some(b' '),
-        Minus => Some(b'-'),
-        Period => Some(b'.'),
-        Comma => Some(b','),
-        Slash => Some(b'/'),
-        Equal => Some(b'='),
-        Semicolon => Some(b';'),
-        Quote => Some(b'\''),
-        _ => None,
-    }
 }

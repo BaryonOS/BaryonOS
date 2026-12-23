@@ -100,21 +100,32 @@ const CUT: Glyph = {
     }
     picture
 };
+/// The accented letters that the text of these tests has.
+const ACCENTED: &str = "ÉË";
 /// The character with this picture, a letter as its capital.
 fn character(picture: Glyph) -> Option<char> {
     if picture == CUT {
         return Some('…');
     }
+    let accented = |ch: &char| {
+        let rows = ui_core::picture(*ch).unwrap();
+        picture == core::array::from_fn(|at| at % 6 < 5 && rows[at / 6] >> (4 - at % 6) & 1 == 1)
+    };
     (b' '..=b'~')
         .find(|byte| glyph(*byte) == picture)
         .map(char::from)
+        .or_else(|| ACCENTED.chars().find(accented))
 }
 /// `text` as `read` gives it back. Independent of the font: only the case of a
-/// letter is lost, and what is not ASCII is a question mark.
+/// letter is lost, and what the font does not have is a question mark.
 fn drawn(text: &str) -> String {
     text.chars()
-        .map(|ch| if ch.is_ascii() { ch } else { '?' })
-        .map(|ch| ch.to_ascii_uppercase())
+        .flat_map(char::to_uppercase)
+        .map(|ch| match ch {
+            ' '..='~' => ch,
+            _ if ACCENTED.contains(ch) => ch,
+            _ => '?',
+        })
         .collect()
 }
 

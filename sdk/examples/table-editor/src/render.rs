@@ -29,9 +29,8 @@ const ADVANCE: u32 = 6;
 /// Glyphs in a cell.
 const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
 
-/// The last place of a cell that does not show all of its text. The font table has
-/// a spare picture here, and [`glyph`] never gives this byte, so no typed
-/// character looks like it.
+/// The last place of a cell that does not show all of its text. [`glyph`] never
+/// gives this byte, so no typed character looks like it.
 const CUT: u8 = 0x7f;
 /// Three dots, two rows high.
 const CUT_PICTURE: [u8; 7] = [0, 0, 0, 0, 0, 21, 21];
@@ -56,7 +55,7 @@ impl<const N: usize> Line<N> {
 impl<const N: usize> Write for Line<N> {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
         for (byte, ch) in self.bytes[self.length..].iter_mut().zip(text.chars()) {
-            *byte = glyph(ch) as u8;
+            *byte = glyph(ch);
             self.length += 1;
         }
         Ok(())
@@ -211,11 +210,11 @@ pub fn reason(refusal: Refusal, l: &Labels) -> &'static str {
     }
 }
 
-fn glyph(ch: char) -> char {
-    if ch.is_ascii_graphic() || ch == ' ' {
-        ch
-    } else {
-        '?'
+/// Latin-1, of which `?` replaces every character that the font does not have.
+fn glyph(ch: char) -> u8 {
+    match u8::try_from(ch) {
+        Ok(byte) if ui_core::picture(ch).is_some() => byte,
+        _ => b'?',
     }
 }
 
@@ -231,50 +230,20 @@ fn column_label(column: usize, bytes: &mut [u8; 2]) -> &str {
     core::str::from_utf8(&bytes[start..]).unwrap_or("?")
 }
 
-/// Rows of the 5x7 glyphs for printable ASCII, read back from `ui_core::Canvas`
-/// (its glyph table is private) so the shell uses the project font unchanged.
-struct Font([[u8; 7]; 96]);
-impl Font {
-    fn new() -> Self {
-        let mut rows = [[0u8; 7]; 96];
-        for (index, glyph) in rows.iter_mut().enumerate() {
-            let mut bytes = [0u8; 5 * 7 * 4];
-            let geometry = ui_core::Geometry::new(5, 7, 5, bytes.len(), ui_core::PixelFormat::Rgb);
-            let Ok(mut canvas) = geometry.and_then(|g| ui_core::Canvas::new(&mut bytes, g)) else {
-                continue;
-            };
-            canvas.text(
-                0,
-                0,
-                &[0x20 + index as u8],
-                ui_core::Color::new(255, 0, 0),
-                1,
-            );
-            for (at, pixel) in bytes.as_chunks::<4>().0.iter().enumerate() {
-                if pixel[0] != 0 {
-                    glyph[at / 5] |= 1 << (4 - at % 5);
-                }
-            }
-        }
-        rows[usize::from(CUT - 0x20)] = CUT_PICTURE;
-        Self(rows)
+/// Whether `text` drawn at the origin covers (`x`, `y`) relative to it.
+fn ink(text: &[u8], x: i64, y: i64) -> bool {
+    if x < 0 || !(0..7).contains(&y) || x % ADVANCE as i64 > 4 {
+        return false;
     }
-    /// Whether `text` drawn at the origin covers (`x`, `y`) relative to it.
-    fn ink(&self, text: &[u8], x: i64, y: i64) -> bool {
-        if x < 0 || !(0..7).contains(&y) {
-            return false;
-        }
-        let (index, column) = ((x / ADVANCE as i64) as usize, x % ADVANCE as i64);
-        let Some(byte) = text.get(index) else {
-            return false;
-        };
-        let byte = if (0x20..0x80).contains(byte) {
-            *byte
-        } else {
-            b'?'
-        };
-        column < 5 && self.0[usize::from(byte - 0x20)][y as usize] >> (4 - column) & 1 == 1
-    }
+    let Some(byte) = text.get((x / ADVANCE as i64) as usize) else {
+        return false;
+    };
+    let rows = match *byte {
+        CUT => CUT_PICTURE,
+        byte => ui_core::picture(byte.into())
+            .unwrap_or_else(|| ui_core::picture('?').unwrap_or_default()),
+    };
+    rows[y as usize] >> (4 - x % ADVANCE as i64) & 1 == 1
 }
 
 /// One rendered state: all per-frame text is formatted once, then sampled per pixel.
@@ -282,7 +251,6 @@ pub struct Frame<'a> {
     editor: &'a Editor,
     /// None if memory ran out: every cell then shows its own text.
     results: Option<Vec<Shown>>,
-    font: Font,
     scale: u32,
     gutter: u32,
     rows_visible: usize,
@@ -352,7 +320,7 @@ impl<'a> Frame<'a> {
                 let (before, after) = draft.split_at(editor.draft_caret());
                 let _ = write!(status, "{place}{} > ", row + 1);
                 // Keep the address fixed and pan the draft by whole glyphs.
-                // This diagnostic font has one fallback per non-ASCII scalar.
+                // Every character takes one place, also when `?` replaces it.
                 let cells = ((width.saturating_sub(4) / ADVANCE) as usize)
                     .min(status.bytes.len())
                     .saturating_sub(status.length);
@@ -364,7 +332,7 @@ impl<'a> Frame<'a> {
                     .chain(after.chars())
                     .take(cells)
                 {
-                    status.write_char(glyph(ch)).ok();
+                    status.write_char(ch).ok();
                 }
                 Ok(())
             }
@@ -398,7 +366,6 @@ impl<'a> Frame<'a> {
         Self {
             editor,
             results,
-            font: Font::new(),
             scale,
             gutter,
             rows_visible,
@@ -414,8 +381,7 @@ impl<'a> Frame<'a> {
     pub fn pixel(&self, x: u32, y: u32) -> u32 {
         let (x, y) = (x / self.scale, y / self.scale);
         let text = |line: &[u8], left: u32, top: u32| {
-            self.font
-                .ink(line, x as i64 - left as i64, y as i64 - top as i64)
+            ink(line, x as i64 - left as i64, y as i64 - top as i64)
         };
         if y < LINE {
             return if text(self.title.as_bytes(), 4, 3) {

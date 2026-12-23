@@ -74,3 +74,45 @@ pub fn glyph(byte: u8) -> [u8; 7] {
         _ => [14, 17, 1, 2, 4, 0, 4],
     }
 }
+
+/// Capitals of five rows, which leave two rows for an accent.
+const LOW: [(char, [u8; 5]); 7] = [
+    ('a', [14, 17, 31, 17, 17]),
+    ('e', [31, 16, 30, 16, 31]),
+    ('i', [14, 4, 4, 4, 14]),
+    ('n', [17, 25, 21, 19, 17]),
+    ('o', [14, 17, 17, 17, 14]),
+    ('u', [17, 17, 17, 17, 14]),
+    ('y', [17, 10, 4, 4, 4]),
+];
+/// The two rows of an accent, and its letters with the plain letter after each.
+const ACCENTS: [([u8; 2], &str); 6] = [
+    ([8, 4], "àaèeìiòoùu"),
+    ([2, 4], "áaéeíióoúuýy"),
+    ([4, 10], "âaêeîiôoûu"),
+    ([10, 0], "äaëeïiöoüuÿy"),
+    ([13, 22], "ãañnõo"),
+    ([14, 10], "åa"),
+];
+
+/// The picture of a printable ASCII or accented Latin-1 letter; none for any other
+/// character. A lowercase letter looks like its capital, as in `glyph`.
+pub fn picture(character: char) -> Option<[u8; 7]> {
+    if matches!(character, ' '..='~') {
+        return Some(glyph(character as u8));
+    }
+    if !matches!(character, '\u{c0}'..='\u{ff}') {
+        return None;
+    }
+    let letter = character.to_lowercase().next()?;
+    if letter == 'ç' {
+        return Some([14, 17, 16, 17, 14, 4, 8]);
+    }
+    let ([a, b], plain) = ACCENTS.iter().find_map(|(accent, letters)| {
+        let mut letters = letters.chars();
+        letters.find(|other| *other == letter)?;
+        Some((*accent, letters.next()?))
+    })?;
+    let (_, [c, d, e, f, g]) = *LOW.iter().find(|(low, _)| *low == plain)?;
+    Some([a, b, c, d, e, f, g])
+}

@@ -679,7 +679,7 @@ fn narrow_draft_tracks_the_caret_at_both_scales() {
 fn committed_cell_displays_one_glyph_per_scalar_at_both_scales() {
     let mut actual = Editor::sample().unwrap();
     let mut fallback = Editor::sample().unwrap();
-    actual.set(0, 0, "Aé界🦀Z").unwrap();
+    actual.set(0, 0, "Aß界🦀Z").unwrap();
     fallback.set(0, 0, "A???Z").unwrap();
     for scale in [1, 2] {
         let a = Frame::new(&actual, 320 * scale, 484 * scale, scale);
@@ -695,7 +695,110 @@ fn committed_cell_displays_one_glyph_per_scalar_at_both_scales() {
             }
         }
     }
-    assert_eq!(actual.table().cell(0, 0), Some("Aé界🦀Z"));
+    assert_eq!(actual.table().cell(0, 0), Some("Aß界🦀Z"));
+}
+
+/// Right Alt with `'` or `"`, and then `keys`.
+fn accent(editor: &mut Editor, left_shift: bool, then: &[PhysicalKey]) {
+    let modifiers = KeyboardModifiers {
+        right_alt: true,
+        left_shift,
+        ..KeyboardModifiers::default()
+    };
+    press(editor, RightAlt, modifiers);
+    press(editor, Quote, modifiers);
+    keys(editor, then);
+}
+
+fn repeat(editor: &mut Editor, key: PhysicalKey) {
+    editor.key(KeyboardEvent {
+        key,
+        action: KeyAction::Repeat,
+        modifiers: KeyboardModifiers::default(),
+    });
+}
+
+#[test]
+fn accents_are_typed_as_in_the_text_editor_of_files() {
+    let mut editor = Editor::sample().unwrap();
+    // The first character opens the cell, as any other does.
+    accent(&mut editor, false, &[E]);
+    assert_eq!((editor.draft(), editor.draft_caret()), (Some("é"), 2));
+    accent(&mut editor, true, &[LeftShift]);
+    press(&mut editor, O, shift());
+    accent(&mut editor, false, &[Q]);
+    accent(&mut editor, true, &[Space]);
+    assert_eq!(editor.draft(), Some("éÖ'q\""));
+    keys(&mut editor, &[Backspace, Backspace, Backspace, Backspace]);
+    assert_eq!(editor.draft(), Some("é"));
+    // Escape and Backspace drop only the accent, also when they are held.
+    for key in [Escape, Backspace] {
+        accent(&mut editor, false, &[key]);
+        repeat(&mut editor, key);
+        assert_eq!(editor.draft(), Some("é"));
+        keys(&mut editor, &[A, Backspace]);
+        assert_eq!(editor.draft(), Some("é"));
+    }
+    accent(&mut editor, false, &[]);
+    repeat(&mut editor, Quote);
+    keys(&mut editor, &[I, Enter]);
+    assert_eq!(editor.table().cell(0, 0), Some("éí"));
+    // Any other key ends the accent; without a table there is nothing to type in.
+    accent(&mut editor, false, &[Right, Left, E]);
+    assert_eq!(editor.draft(), Some("e"));
+    keys(&mut editor, &[Escape]);
+    accent(&mut editor, false, &[]);
+    editor.drop_accent();
+    keys(&mut editor, &[E]);
+    assert_eq!(editor.draft(), Some("e"));
+    let mut empty = Editor::new(Table::import(b"", Limits::default()).unwrap(), vec![]).unwrap();
+    accent(&mut empty, false, &[Insert, E]);
+    assert_eq!(empty.draft(), Some("e"));
+}
+
+#[test]
+fn the_cell_limit_counts_bytes_and_caps_lock_counts() {
+    let mut editor = Editor::sample().unwrap();
+    editor.set(0, 0, &"x".repeat(255)).unwrap();
+    keys(&mut editor, &[F2]);
+    for second in [E, Q] {
+        accent(&mut editor, false, &[second]);
+        assert_eq!(editor.refusal(), Some(Refusal::Table(Error::FieldLimit)));
+        assert_eq!(editor.draft().map(str::len), Some(255));
+    }
+    keys(&mut editor, &[Backspace]);
+    accent(&mut editor, false, &[E]);
+    assert_eq!(
+        (editor.refusal(), editor.draft().map(str::len)),
+        (None, Some(256))
+    );
+    keys(&mut editor, &[Escape]);
+    let caps_lock = KeyboardModifiers {
+        caps_lock: true,
+        ..KeyboardModifiers::default()
+    };
+    press(&mut editor, A, caps_lock);
+    press(&mut editor, Digit1, caps_lock);
+    press(&mut editor, LeftBracket, caps_lock);
+    assert_eq!(editor.draft(), Some("A1["));
+}
+
+#[test]
+fn an_accented_letter_is_drawn_and_another_character_replaced() {
+    let line = |text: &str| {
+        let mut editor = Editor::sample().unwrap();
+        editor.set(1, 0, text).unwrap();
+        let frame = Frame::new(&editor, 320, 484, 1);
+        // The cell A2, without the lines around it.
+        (0..11 * 71)
+            .map(|at| frame.pixel(25 + at % 71, 49 + at / 71))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(line("é"), line("É"));
+    for other in ["e", "?", "è", "ë"] {
+        assert!(line("é") != line(other), "{other}");
+    }
+    assert!(line("€ß") == line("??"));
 }
 
 #[test]

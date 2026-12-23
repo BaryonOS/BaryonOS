@@ -109,8 +109,11 @@ Arrow keys move one cell. Home and End select the first and last column
 of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
 Ctrl+End select the first and last cell. Typing or Enter/F2 opens a draft.
 In a draft, Left, Right, Home and End move the caret. Backspace and Delete
-remove the preceding and following Unicode scalar respectively. The 5×7
-font displays unsupported characters as question marks without changing
+remove the preceding and following Unicode scalar respectively. Right Alt with
+`'` or `"` and then a vowel gives an accented letter, with the code of the text
+editor of Files (`ui_core::us_accent` and `ui_core::accented`); the limit of a
+cell counts bytes. The 5×7 font has printable ASCII and the accented letters of
+Latin-1, and displays other characters as question marks without changing
 the underlying text. Enter commits the draft and Escape cancels it.
 Outside a draft, Delete clears a cell. Insert adds a row
 below, Shift+Insert a text column to the right; Ctrl+Delete deletes the row,

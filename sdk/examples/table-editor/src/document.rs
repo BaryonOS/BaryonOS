@@ -345,7 +345,13 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    /// The keyboard went to another window, or keys were lost.
+    pub fn cancel_input(&mut self) {
+        self.cells.drop_accent();
+    }
+
     fn save(&mut self) {
+        self.cells.drop_accent();
         self.changes += 1;
         if self.is_conflicted() {
             return self.question(Ask::Conflict);
@@ -424,6 +430,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Only for something the person just did. A question that comes up while
     /// they type could take a key as the choice that loses the cells.
     fn question(&mut self, ask: Ask) {
+        self.cells.drop_accent();
         self.ask = Some(ask);
         self.focus = Action::Keep;
     }
