@@ -120,7 +120,10 @@ comparison before a restore.
 | Use stored | The draft is dropped for good; the stored text opens. The screen says so before the choice. |
 | Back | Nothing changes. The draft stays open and unsaved. |
 
-- Back has the first focus, so Enter by accident decides nothing.
+- Back has the first focus, so Enter by accident decides nothing. The first
+  click after the question opened is ignored where the pointer already was,
+  because it can be the second half of a double click.
+- Each choice carries its result as a description in the semantic tree.
 - Every choice applies to the version that was shown. When the file changed
   again in the meantime, the service refuses once more and the app asks again
   with the new text.
@@ -261,6 +264,6 @@ calls, counted as above, is 63,144 bytes of the 65,528 that the stack has.
 The choice after a save conflict did not fit in what was left: the app was
 5,391 bytes too large. Shared checks in the volume session, one table for the
 status texts and one builder for the semantic nodes brought it to
-175,289 bytes, which leaves 4,935. The app itself moved from the stack to static
+175,426 bytes, which leaves 4,798. The app itself moved from the stack to static
 memory, so the deepest path went from 64,304 to 54,496 bytes. The build with the
-second writer for the native case measures 176,889 bytes.
+second writer for the native case measures 177,026 bytes.
