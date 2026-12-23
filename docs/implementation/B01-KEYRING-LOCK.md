@@ -232,10 +232,12 @@ and the ADR text exists.
   LOCK, and the window between the two is open question O5. The kernel cannot
   observe that window, so the guarantee belongs to init's sequence (H, C4
   step 2): until O5 is decided and its mechanism (a freeze from before the
-  export through LOCK, or write-ahead) exists, no non-TEST profile issues
-  LOCK, and a TEST profile that does claims no durability for a key-state
-  change after the export. B's LOCK path (C4 step 1) adds no ring-3 caller of
-  LOCK.
+  export through LOCK, or write-ahead) exists, no non-TEST profile with durable
+  key state issues LOCK, and a TEST profile that does claims no durability for a
+  key-state change after the export. The window session does issue LOCK outside
+  TEST profiles: at shutdown its init calls 0x92 as its last act, after the apps
+  and the compositor have stopped. The Key Service of that profile has no KEY1
+  client and stores no key state, so that LOCK can lose none.
 - **LOCKED-AWAKE.** If SUSPEND refuses after a successful LOCK (-8 or -16),
   or the system does not sleep, the system runs without a Key Service:
   - every KEY1 and RANDOM request fails;
