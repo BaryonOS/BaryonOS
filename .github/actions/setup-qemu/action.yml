@@ -200,8 +200,8 @@ runs:
         bin=/opt/baryon-emulators/bin
         . "$PINS"
         cmp "$PINS" /opt/baryon-emulators/pins.env
-        "$bin/qemu-system-x86_64" --version | grep -F "version $QEMU"
-        "$bin/swtpm" --version | grep -F "version $SWTPM"
+        "$bin/qemu-system-x86_64" --version | grep -Fw "version $QEMU"
+        "$bin/swtpm" --version | grep -Fw "version $SWTPM"
         echo "$bin" >> "$GITHUB_PATH"
         {
           echo "Emulators first in PATH, built from the pinned sources; cache: ${CACHED:-false}"
