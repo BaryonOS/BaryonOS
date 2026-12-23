@@ -1061,6 +1061,8 @@ pub fn classify(slot: u64, index: u64, sector: &[u8; SECTOR]) -> SectorState {
 pub struct SlotScan {
     pub states: [SectorState; TABLE_SECTORS_USIZE],
     pub format_marker: bool,
+    /// The header is sealed and names a table version above the last one known here.
+    pub newer: bool,
     /// Generation of a completely valid copy.
     pub valid: Option<u64>,
     /// Table version of that valid copy (`choose` keeps the format sticky).
@@ -1076,7 +1078,7 @@ impl SlotScan {
         scratch: &mut Table,
     ) -> Result<Self, Status> {
         let mut states = [SectorState::Zero; TABLE_SECTORS_USIZE];
-        let mut format_marker = false;
+        let (mut format_marker, mut newer) = (false, false);
         let mut copy = TABLE_SECTORS;
         for index in 0..TABLE_SECTORS {
             let bytes = sector(index)?;
@@ -1085,6 +1087,10 @@ impl SlotScan {
                 copy = copy_sectors(get16(&bytes, 8));
             }
             states[index as usize] = classify(slot, index, &bytes);
+            if index == 0 {
+                newer =
+                    matches!(states[0], SectorState::Valid(..)) && get16(&bytes, 8) > VERSION_V7;
+            }
         }
         // A v4 or v5 copy is one write attempt over its base and extensions. An
         // extension sector of another (or no) attempt makes the copy torn,
@@ -1105,6 +1111,7 @@ impl SlotScan {
         let mut scan = Self {
             states,
             format_marker,
+            newer,
             valid: None,
             format: 0,
         };
@@ -1170,6 +1177,11 @@ impl SlotScan {
 /// Decide which copy (if any) holds the durable table. `None` = empty volume.
 pub fn choose(slots: [SlotScan; 2]) -> Result<Option<u64>, Status> {
     let [zero, one] = slots;
+    // Also next to a copy that is known: that one is older, and using it would hide the
+    // changes since.
+    if zero.newer || one.newer {
+        return Err(Status::Newer);
+    }
     match (zero.valid, one.valid) {
         (Some(a), Some(b)) => {
             if a.min(b).checked_add(1) == Some(a.max(b)) {

@@ -117,6 +117,9 @@ pub enum Status {
     /// other data that is not ours; every request is refused and nothing is
     /// written. Distinct from Access (no permission).
     Foreign = -29,
+    /// A newer release wrote the volume. It is not damaged: nothing is written, repaired
+    /// or made again.
+    Newer = -35,
 }
 
 impl Status {
@@ -140,6 +143,7 @@ impl Status {
             -24 => Self::Quarantined,
             -26 => Self::RemountRefused,
             -29 => Self::Foreign,
+            -35 => Self::Newer,
             _ => Self::Protocol,
         }
     }
