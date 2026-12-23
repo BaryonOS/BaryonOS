@@ -4,6 +4,11 @@
 //! caller supplies what a read-only inventory found and carries out the
 //! [`Request`]s; what stands on the screen during the work is only what the
 //! writer reported.
+//!
+//! A display that is replaced starts this module anew, so it cannot know whether
+//! an earlier one consented. Therefore init answers `Refused` only when no right
+//! was given in this start, and the service answers `Look` during and after the
+//! work with the state of that work, never with a list of drives.
 use install_plan::{
     plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, Refusal,
 };
