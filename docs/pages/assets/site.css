@@ -510,7 +510,7 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
   .nav-list a, .language-menu summary { font-size: .875rem; }
   .nav-list a { white-space: normal; }
 }
-@container header (max-width: 11rem) {
+@container header (max-width: 13rem) {
   .header-inner { grid-template-columns: minmax(0,1fr); }
   .header-inner:has(.brand-name) .language-menu { grid-area: auto; justify-self: start; }
   .header-inner:has(.brand-name) .language-menu ul { inset: 100% auto auto 0; }

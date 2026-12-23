@@ -2,6 +2,7 @@
 <p>The first release is planned to ship the project's own set of applications through signed distribution managed by the project. General installation of apps from other developers is a later step.</p>
 <p>The release requirements include a text editor, an image viewer, a PDF reader, a browser, audio and video players, a calculator, a screenshot tool, a table tool and a presentation tool. The release scope also requires mail, calendar and contacts, and a creative application with a video and audio timeline.</p>
 <p><strong class="status-mark" data-status="planned">Status: planned as a complete set.</strong> Editing a document and using a calculator have been demonstrated in a virtual machine. The release requirements for the full set remain open.</p>
+<p>The calculator now works out a rounded result again with exact fractions, so 1 ÷ 3 × 3 gives 1. When an answer has more than nine decimals, it also shows the exact fraction if that fits. It does not provide text to a screen reader yet.</p>
 
 <h2>What is the .byuf format?</h2>
 <p>Baryon Universal Format, with the file extension <code>.byuf</code>, is the project's own file format for documents and projects. A project is one file that holds several parts, such as text, an image and a search index. The content of the parts is encrypted. The header that identifies the format can be read without a key.</p>

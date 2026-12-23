@@ -62,7 +62,7 @@
             <details>
               <summary><span class="visually-hidden">Language: </span>English</summary>
               <ul>
-                <li><a href="/docs/recovery/" lang="en" hreflang="en" aria-current="true">✓ English</a></li>
+                <li><a href="/docs/recovery/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
                 <li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
                 <li><a href="/de/docs/recovery/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
                 <li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
@@ -92,7 +92,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>What should happen when a system service fails?</h2>
         <p>In the design, a failed system service is replaced on its own while the rest of the system keeps working. A full restart is the last resort. The project owner accepted this as a basic property of the architecture on 22 December 2026.</p>
-        <p><strong class="status-mark" data-status="planned">Status: planned.</strong> The rules below are binding for the design. The shared recovery mechanism they describe is not built yet.</p>
+        <p><strong class="status-mark" data-status="planned">Status: planned as a whole.</strong> The rules below are binding for the design. A first part of the shared mechanism exists for the network and display services. The other system services do not use it yet.</p>
 
         <h2>Which rules are fixed?</h2>
         <ul>
@@ -107,6 +107,16 @@
         <h2>What if the desktop does not start?</h2>
         <p>The planned recovery environment is separate from the desktop, its services, its settings and the user's storage volume. It is designed to open that volume read-only and to ask for confirmation before it writes, restores or erases anything. Installation and accessible recovery on supported hardware remain open work.</p>
 
+        <h2>What is being tested?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> These parts passed tests with deliberately caused failures in a virtual machine. They do not count as accepted roadmap results yet.</p>
+        <ul>
+          <li><strong>Network service.</strong> A failed network service was replaced while the desktop session continued. When the limit on attempts was reached, the network stayed off and the session continued offline.</li>
+          <li><strong>Automatic restart.</strong> After a fatal failure or a system that stopped responding, the machine restarted by itself. When the same system image kept failing, the loader started the recovery image, or stopped if there was none.</li>
+          <li><strong>Failure log.</strong> The system keeps a log of service and session failures that remains after a restart. It has at most 40 entries. An entry contains no content, file name, address or identity of the device or user, and nothing is sent from the device.</li>
+          <li><strong>Applications that do not respond.</strong> Such an application no longer holds up the replacement of the display service or the start of a session.</li>
+        </ul>
+        <p>There are known limits. No screen shows, exports or erases the log yet. Failures of applications and updates are not recorded, and a failure followed by a loss of power can be missing from the log. The system does not yet tell the user that an application has stopped responding.</p>
+
         <h2>What has been demonstrated?</h2>
         <p>Separate parts have passed their acceptance checks in a virtual machine:</p>
         <ul>
@@ -119,6 +129,8 @@
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Service recovery decision <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Automatic restart decision <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Failure log decision <span aria-hidden="true">↗</span></a>
           <a href="/docs/storage/">Storage, sync and NAS <span aria-hidden="true">→</span></a>
           <a href="/docs/packages/">Packages and updates <span aria-hidden="true">→</span></a>
           <a href="/docs/progress/">Roadmap and evidence <span aria-hidden="true">→</span></a>
@@ -157,7 +169,7 @@
       </div>
       <div id="languages">
         <h2>Language</h2>
-        <a href="/docs/recovery/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/docs/recovery/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
         <a href="/nl/docs/recovery/" lang="nl" hreflang="nl">Nederlands</a>
         <a href="/de/docs/recovery/" lang="de" hreflang="de">Deutsch</a>
         <a href="/fr/docs/recovery/" lang="fr" hreflang="fr">Français</a>

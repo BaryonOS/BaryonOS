@@ -17,6 +17,13 @@
     </ul>
     <p>These statements describe separately accepted paths, all measured in the QEMU virtual machine. They do not mean that all components form one complete, supported system image.</p>
 
+    <h2>What is being tested?</h2>
+    <ul class="status-facts">
+      <li><strong>Recovery after a failure</strong><span>Replacement of a failed network service, automatic restart with a limit, and a failure log that remains after a restart. Tested with deliberately caused failures in a virtual machine.</span></li>
+      <li><strong>Sign-in keys</strong><span>Libraries for a security chip and for storing sign-in records, tested on a development computer. They are not connected to a running system, and Baryon OS cannot sign a user in yet.</span></li>
+    </ul>
+    <p>These parts are experimental and do not count as accepted roadmap results. <a href="/docs/recovery/">Recovery and reliability</a> and <a href="/docs/profiles/">Profiles and accessibility</a> describe their limits.</p>
+
     <h2>What is designed but not yet demonstrated?</h2>
     <ul class="status-facts">
       <li><strong>Product direction</strong><span>A familiar desktop, the Material data model, explicit app authority and a connected local-first experience; not yet demonstrated end to end.</span></li>
@@ -24,7 +31,7 @@
     </ul>
 
     <h2>What remains open before daily use?</h2>
-    <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
+    <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, sign-in, safe installation of the system, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
 
     <h2>How should a status claim be checked?</h2>
     <p>Use the fixed criteria for formal acceptance, the project-state record for current integration and the verification records for source-bound evidence. A green build, prototype screenshot or host-side test answers a narrower question than a native QEMU run, physical-hardware trial or human evaluation.</p>
