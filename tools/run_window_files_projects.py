@@ -559,7 +559,10 @@ def disturbed(start, report: dict) -> None:
         files.keys("ctrl+g")
         files.asks("export")
         files.until("the service ended", lambda: projects.ENDED in files.serial())
+        ended = time.monotonic()
         frame = files.says("lost")
+        # Files looks whether the service is there; the wait for an answer is 30 s.
+        expect("Files saw the end in time", time.monotonic() - ended < 10, True)
         expect("text after the fault", line(frame), first)
         image = files.stop()
     expect("revisions after the restore", revisions(image), [1, 3, 0])
