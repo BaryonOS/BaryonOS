@@ -15,6 +15,14 @@ fn wide(text: &str, unit: fn(u16) -> [u8; 2]) -> Vec<u8> {
     text.encode_utf16().flat_map(unit).collect()
 }
 
+fn lossy(unreadable: usize, missing: usize, first: Option<char>) -> Error {
+    Error::Lossy {
+        unreadable,
+        missing,
+        first,
+    }
+}
+
 /// Numbers that are the same in every run.
 struct Numbers(u64);
 impl Numbers {
@@ -45,6 +53,14 @@ fn the_encoding_is_found_and_a_guess_is_named() {
         ("één nul: \0".as_bytes(), UTF8, false),
         (b"\x80 \xe9\r\n\x81", Encoding::Western, false),
         (b"a\0b\0\xe9", Encoding::Western, false),
+        // A mark before something else: Western text, and UTF-32.
+        (
+            b"\xef\xbb\xbf\xe9t\xe9",
+            Encoding::Utf8 { mark: true },
+            false,
+        ),
+        (b"\xff\xfeA\0\0\0", LE, false),
+        (b"\xfe\xff\0A\0", Encoding::Utf16Be { mark: true }, false),
     ] {
         assert_eq!(detect(bytes), (encoding, sure), "{bytes:?}");
         assert_eq!(save(&open(bytes)), bytes);
@@ -103,10 +119,10 @@ fn a_change_keeps_the_endings_of_the_other_lines() {
 fn two_line_breaks_never_become_one() {
     let mut document = open(b"a\rb\nc");
     document.edit(2..3, "").unwrap();
-    assert_eq!(document.text(), "a\r\n\nc");
+    assert_eq!(document.text(), "a\r\r\nc");
     let mut document = open(b"a\n\n\rb");
     document.edit(4..4, "\n").unwrap();
-    assert_eq!(document.text(), "a\n\n\r\n\nb");
+    assert_eq!(document.text(), "a\n\n\r\r\nb");
     let mut document = open(b"a\r\rb\n");
     document.edit(4..4, "\n").unwrap();
     assert_eq!(document.text(), "a\r\rb\r\n\n");
@@ -151,9 +167,16 @@ fn any_edit_changes_only_its_own_lines_and_can_be_taken_back() {
         assert_eq!(simple(&new), expected, "{old:?} {at:?} {with:?}");
         // The start and the end of the file are the same bytes.
         assert!(new.starts_with(&old[..at[0]]) && new.ends_with(&old[at[1]..]));
-        let again = document.undo(change).unwrap();
+        // The other line endings are the same ones; only a deletion may join two.
+        let ends = |text: &str| lines(text).filter_map(|(_, end)| end).collect::<Vec<_>>();
+        let (before, after, all) = (ends(&old[..at[0]]), ends(&old[at[1]..]), ends(&new));
+        assert!(all.starts_with(&before), "{old:?} {at:?} {with:?}");
+        let joined =
+            with.is_empty() && old[..at[0]].ends_with('\r') && old[at[1]..].starts_with('\n');
+        assert!(joined || all.ends_with(&after), "{old:?} {at:?} {with:?}");
+        let again = document.undo(&change).unwrap();
         assert_eq!(save(&document), old.as_bytes());
-        document.undo(again).unwrap();
+        document.undo(&again).unwrap();
         assert_eq!(document.text(), new);
     }
 }
@@ -162,7 +185,7 @@ fn any_edit_changes_only_its_own_lines_and_can_be_taken_back() {
 fn a_missing_character_stops_the_save_and_is_named() {
     let document = open("€ é 日 本".as_bytes());
     let western = |losses| document.save(Encoding::Western, losses);
-    assert_eq!(western(Losses::Refuse), Err(Error::Missing('日')));
+    assert_eq!(western(Losses::Refuse), Err(lossy(0, 2, Some('日'))));
     assert_eq!(western(Losses::Accept).unwrap(), b"\x80 \xe9 ? ?");
     let marked = document
         .save(Encoding::Utf16Be { mark: true }, Losses::Refuse)
@@ -181,17 +204,14 @@ fn unreadable_bytes_are_counted_and_not_lost_without_a_yes() {
         (2, "a\u{fffd}b\u{fffd}\r\n\u{fffd}")
     );
     assert_eq!(save(&document), bytes);
-    assert_eq!(document.save(LE, Losses::Refuse), Err(Error::Unreadable(2)));
+    assert_eq!(document.save(LE, Losses::Refuse), Err(lossy(2, 0, None)));
     let change = document.edit(0..1, "A").unwrap();
-    assert_eq!(
-        document.save(UTF8, Losses::Refuse),
-        Err(Error::Unreadable(2))
-    );
+    assert_eq!(document.save(UTF8, Losses::Refuse), Err(lossy(2, 0, None)));
     assert_eq!(
         document.save(UTF8, Losses::Accept).unwrap(),
         document.text().as_bytes()
     );
-    document.undo(change).unwrap();
+    document.undo(&change).unwrap();
     assert_eq!(save(&document), bytes);
     // Half a character at the end, and half of a pair.
     for bytes in [&b"\0A\0"[..], b"\xd8\0\0A"] {
@@ -210,11 +230,70 @@ fn one_ending_for_the_whole_file_can_be_taken_back() {
         (save(&document), document.ending()),
         (b"a\rb\rc\rd".to_vec(), (Ending::Cr, false))
     );
-    document.undo(change).unwrap();
+    document.undo(&change).unwrap();
     assert_eq!(save(&document), b"a\r\nb\nc\rd");
     let mut document = open(b"a");
     let change = document.set_ending(Ending::CrLf).unwrap();
     assert_eq!(document.ending(), (Ending::CrLf, false));
-    document.undo(change).unwrap();
+    document.undo(&change).unwrap();
     assert_eq!(document.ending(), (Ending::Lf, false));
+}
+
+#[test]
+fn a_damaged_file_follows_its_text_and_not_its_history() {
+    let bytes = b"a\xffbc";
+    let mut document = Document::open(bytes, UTF8, Ending::Lf).unwrap();
+    // A change that changes nothing.
+    document.edit(0..1, "a").unwrap();
+    assert_eq!(save(&document), bytes);
+    // Taken back in the wrong order: the later text is still there.
+    let first = document.edit(0..1, "A").unwrap();
+    document.edit(6..6, "new").unwrap();
+    document.undo(&first).unwrap();
+    assert_eq!(document.text(), "a\u{fffd}bcnew");
+    assert_eq!(document.save(UTF8, Losses::Refuse), Err(lossy(1, 0, None)));
+    // Without the unreadable place there is nothing to lose.
+    document.edit(1..4, "").unwrap();
+    assert_eq!(
+        (document.unreadable(), save(&document)),
+        (0, b"abcnew".to_vec())
+    );
+    // Other endings are a change too.
+    let mut document = Document::open(b"\xff\n", UTF8, Ending::Lf).unwrap();
+    document.set_ending(Ending::Cr).unwrap();
+    assert_eq!(document.save(UTF8, Losses::Refuse), Err(lossy(1, 0, None)));
+    // Shorter than the mark it is saved with.
+    let document = Document::open(b"\xff", UTF8, Ending::Lf).unwrap();
+    let marked = Encoding::Utf8 { mark: true };
+    assert_eq!(
+        document.save(marked, Losses::Refuse),
+        Err(lossy(1, 0, None))
+    );
+    // One question names everything.
+    let document = Document::open("é日本\u{fffd}".as_bytes(), UTF8, Ending::Lf).unwrap();
+    assert_eq!(
+        document.save(Encoding::Western, Losses::Refuse),
+        Err(lossy(0, 3, Some('日')))
+    );
+    let document = Document::open(b"\xc3\xa9\xe6\x97\xa5\xff", UTF8, Ending::Lf).unwrap();
+    assert_eq!(
+        document.save(Encoding::Western, Losses::Refuse),
+        Err(lossy(1, 1, Some('日')))
+    );
+}
+
+#[test]
+fn an_emptied_file_keeps_its_ending() {
+    let mut document = open(b"one\r\ntwo\r\n");
+    document.edit(0..10, "").unwrap();
+    document.edit(0..0, "x\ny\n").unwrap();
+    assert_eq!(save(&document), b"x\r\ny\r\n");
+}
+
+#[test]
+fn a_change_outside_the_text_is_refused() {
+    let mut document = open(b"abc");
+    let change = document.edit(3..3, "def").unwrap();
+    document.edit(0..5, "").unwrap();
+    assert_eq!(document.undo(&change).unwrap_err(), Error::Range);
 }

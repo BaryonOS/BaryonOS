@@ -37,17 +37,21 @@ pub enum Error {
     Memory,
     /// The range is outside the text, or cuts a character or a line ending in two.
     Range,
-    /// Saving would change this many places whose bytes were unreadable.
-    Unreadable(usize),
-    /// This character does not exist in the encoding.
-    Missing(char),
+    /// Saving would replace all of this. Nothing was written.
+    Lossy {
+        /// Places whose bytes were unreadable.
+        unreadable: usize,
+        /// Characters that the encoding does not have, and the first of them.
+        missing: usize,
+        first: Option<char>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Losses {
     /// Stop before anything is lost.
     Refuse,
-    /// Write a replacement. Only after the person agreed.
+    /// Write replacements. Only after the person agreed to what [`Error::Lossy`] says.
     Accept,
 }
 
@@ -75,17 +79,26 @@ fn western_byte(character: char) -> Option<u8> {
     }
 }
 
+/// Two bytes for each unit, half characters as `None`.
+fn wide(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> impl Iterator<Item = Option<char>> + '_ {
+    let (pairs, half) = bytes.as_chunks();
+    char::decode_utf16(pairs.iter().map(move |&pair| unit(pair)))
+        .map(Result::ok)
+        .chain((!half.is_empty()).then_some(None))
+}
+
 /// The encoding, and whether that is certain. A guess must be shown as one.
 pub fn detect(bytes: &[u8]) -> (Encoding, bool) {
-    match bytes {
-        [0xef, 0xbb, 0xbf, ..] => return (Encoding::Utf8 { mark: true }, true),
-        [0xff, 0xfe, ..] => return (Encoding::Utf16Le { mark: true }, true),
-        [0xfe, 0xff, ..] => return (Encoding::Utf16Be { mark: true }, true),
-        _ => {}
-    }
+    // Text has no NUL; UTF-32 and other data do.
+    let clean = |unit| wide(bytes, unit).all(|c| c.is_some_and(|c| c != '\0'));
     let utf8 = core::str::from_utf8(bytes).is_ok();
-    if utf8 && !bytes.contains(&0) {
-        return (Encoding::Utf8 { mark: false }, true);
+    let sure = utf8 && !bytes.contains(&0);
+    match bytes {
+        [0xef, 0xbb, 0xbf, ..] => return (Encoding::Utf8 { mark: true }, sure),
+        [0xff, 0xfe, ..] => return (Encoding::Utf16Le { mark: true }, clean(u16::from_le_bytes)),
+        [0xfe, 0xff, ..] => return (Encoding::Utf16Be { mark: true }, clean(u16::from_be_bytes)),
+        _ if sure => return (Encoding::Utf8 { mark: false }, true),
+        _ => {}
     }
     // Text in UTF-16 has many characters whose high byte is zero.
     let zeros = |first| {
@@ -145,14 +158,9 @@ fn decode(bytes: &[u8], encoding: Encoding) -> Result<(String, usize), Error> {
                 Encoding::Utf16Le { .. } => u16::from_le_bytes,
                 _ => u16::from_be_bytes,
             };
-            let (pairs, half) = bytes[if mark { 2 } else { 0 }..].as_chunks();
-            for character in char::decode_utf16(pairs.iter().map(|&pair| unit(pair))) {
-                unreadable += usize::from(character.is_err());
+            for character in wide(&bytes[if mark { 2 } else { 0 }..], unit) {
+                unreadable += usize::from(character.is_none());
                 push_char(&mut text, character.unwrap_or(REPLACEMENT))?;
-            }
-            if !half.is_empty() {
-                push_char(&mut text, REPLACEMENT)?;
-                unreadable += 1;
             }
         }
         Encoding::Western => {
@@ -164,7 +172,8 @@ fn decode(bytes: &[u8], encoding: Encoding) -> Result<(String, usize), Error> {
     Ok((text, unreadable))
 }
 
-fn encode(text: &str, encoding: Encoding, losses: Losses) -> Result<Vec<u8>, Error> {
+/// A character that the encoding does not have becomes `?`.
+fn encode(text: &str, encoding: Encoding) -> Result<Vec<u8>, Error> {
     let mut out = Vec::new();
     let size = match encoding {
         Encoding::Utf8 { mark } => text.len() + 3 * usize::from(mark),
@@ -190,13 +199,10 @@ fn encode(text: &str, encoding: Encoding, losses: Losses) -> Result<Vec<u8>, Err
             }
         }
         Encoding::Western => {
-            for character in text.chars() {
-                out.push(match (western_byte(character), losses) {
-                    (Some(byte), _) => byte,
-                    (None, Losses::Accept) => b'?',
-                    (None, Losses::Refuse) => return Err(Error::Missing(character)),
-                });
-            }
+            out.extend(
+                text.chars()
+                    .map(|character| western_byte(character).unwrap_or(b'?')),
+            );
         }
     }
     Ok(out)
@@ -248,7 +254,6 @@ pub struct Change {
     at: Range<usize>,
     text: String,
     ending: Ending,
-    original: bool,
 }
 
 #[derive(Debug)]
@@ -259,8 +264,6 @@ pub struct Document {
     unreadable: usize,
     /// The bytes of a file with unreadable places; other files follow from the text.
     bytes: Vec<u8>,
-    /// The text is the one that was read.
-    original: bool,
 }
 
 impl Document {
@@ -281,14 +284,15 @@ impl Document {
         };
         let (text, unreadable) = decode(bytes, encoding)?;
         let bytes = copy(if unreadable > 0 { bytes } else { &[] })?;
-        Ok(Self {
+        let mut document = Self {
             text,
             encoding,
             ending,
             unreadable,
             bytes,
-            original: true,
-        })
+        };
+        document.ending = document.ending().0;
+        Ok(document)
     }
 
     pub fn text(&self) -> &str {
@@ -300,8 +304,12 @@ impl Document {
     }
 
     /// The number of places that could not be read; each is shown as U+FFFD.
+    /// A real U+FFFD in the same file can keep the number too high, never too low.
     pub fn unreadable(&self) -> usize {
-        self.unreadable
+        match self.unreadable {
+            0 => 0,
+            count => count.min(self.text.matches(REPLACEMENT).count()),
+        }
     }
 
     /// The most used ending, for new lines, and whether the file also has others.
@@ -319,7 +327,7 @@ impl Document {
         )
     }
 
-    /// Replace a part of the text. Every line break in `with` becomes the most used ending.
+    /// Replace a part of the text. Line breaks in `with` become the most used ending.
     pub fn edit(&mut self, at: Range<usize>, with: &str) -> Result<Change, Error> {
         let bytes = self.text.as_bytes();
         let inside_ending = |at: usize| at > 0 && bytes.get(at - 1..=at) == Some(b"\r\n");
@@ -328,7 +336,8 @@ impl Document {
         }
         let breaks = with.contains(['\r', '\n']); // counting reads the whole text
         let mut new = with_ending(with, if breaks { self.ending().0 } else { self.ending })?;
-        // CR and LF that come together would become one line break: then CR becomes CR LF.
+        // CR and LF that come together would become one line break. Then one of them becomes
+        // CR LF: a new one, or the one after the deleted part.
         let next = self.text[at.end..].starts_with('\n');
         if new.ends_with('\r') && next {
             push(&mut new, "\n")?;
@@ -337,17 +346,17 @@ impl Document {
             && (new.starts_with('\n') || new.is_empty() && next)
         {
             new.try_reserve(1).map_err(|_| Error::Memory)?;
-            new.insert(0, '\n');
+            new.insert(0, '\r');
         }
-        self.replace(at, &new, false)
+        self.replace(at, &new)
     }
 
-    /// Take back the last change. The result takes back the undo.
-    pub fn undo(&mut self, change: Change) -> Result<Change, Error> {
+    /// Take back the last change that was not yet taken back. The result takes back the undo.
+    pub fn undo(&mut self, change: &Change) -> Result<Change, Error> {
         if self.text.get(change.at.clone()).is_none() {
             return Err(Error::Range);
         }
-        let undone = self.replace(change.at, &change.text, change.original)?;
+        let undone = self.replace(change.at.clone(), &change.text)?;
         self.ending = change.ending;
         Ok(undone)
     }
@@ -355,12 +364,12 @@ impl Document {
     /// Give every line the same ending; also the ending for new lines.
     pub fn set_ending(&mut self, ending: Ending) -> Result<Change, Error> {
         let new = with_ending(&self.text, ending)?;
-        let change = self.replace(0..self.text.len(), &new, self.original && new == self.text)?;
+        let change = self.replace(0..self.text.len(), &new)?;
         self.ending = ending;
         Ok(change)
     }
 
-    fn replace(&mut self, at: Range<usize>, with: &str, original: bool) -> Result<Change, Error> {
+    fn replace(&mut self, at: Range<usize>, with: &str) -> Result<Change, Error> {
         let mut text = String::new();
         push(&mut text, &self.text[at.clone()])?;
         self.text
@@ -368,26 +377,38 @@ impl Document {
             .map_err(|_| Error::Memory)?;
         self.text.replace_range(at.clone(), with);
         let at = at.start..at.start + with.len();
-        let change = Change {
+        Ok(Change {
             at,
             text,
             ending: self.ending,
-            original: self.original,
-        };
-        self.original = original;
-        Ok(change)
+        })
     }
 
     /// The bytes to write. Nothing about the document changes.
     pub fn save(&self, encoding: Encoding, losses: Losses) -> Result<Vec<u8>, Error> {
-        if self.unreadable > 0 {
-            if self.original && encoding == self.encoding {
-                return copy(&self.bytes);
-            }
-            if losses == Losses::Refuse {
-                return Err(Error::Unreadable(self.unreadable));
+        let unreadable = self.unreadable();
+        if unreadable > 0
+            && encoding == self.encoding
+            && decode(&self.bytes, encoding)?.0 == self.text
+        {
+            return copy(&self.bytes);
+        }
+        if losses == Losses::Refuse {
+            let mut lost = self.text.chars().filter(|&character| {
+                encoding == Encoding::Western
+                    && western_byte(character).is_none()
+                    && (unreadable == 0 || character != REPLACEMENT)
+            });
+            let first = lost.next();
+            let missing = usize::from(first.is_some()) + lost.count();
+            if unreadable + missing > 0 {
+                return Err(Error::Lossy {
+                    unreadable,
+                    missing,
+                    first,
+                });
             }
         }
-        encode(&self.text, encoding, losses)
+        encode(&self.text, encoding)
     }
 }
