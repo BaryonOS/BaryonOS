@@ -54,6 +54,14 @@ without the group. The kernel holds the fixed service table and the limits for
 services and group; see
 [ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md).
 
+An ended app starts again through the same call with phase `a2=3` and its old process
+handle. Init asks; the image and the rights stay those of the fixed table. The kernel
+refuses a living app, another caller and a call while the display is replaced, and it
+answers "again" until the old process is cleaned up. Calculator, Photos and Diagnostics
+can start again. Files and Sheets cannot yet: the volume service knows only the process
+of the first start. Nothing asks for this phase yet, and a locked session does not stop
+it yet; both belong to issue #1758.
+
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;
 see [ADR-INCIDENT-LOG-20261222](../decisions/ADR-INCIDENT-LOG-20261222.md).

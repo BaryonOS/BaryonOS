@@ -17,9 +17,10 @@ const ENDPOINTS: usize = 3;
 const NODES: usize = 16;
 
 /// Files and Sheets hold a link with the volume service, and that service knows only the
-/// process of the start. They cannot open a document again yet, so they do not start.
+/// process of the start. They cannot open a document again yet, so they do not start. The
+/// test image with the assist broker uses `STARTED` on the page of the compositor itself.
 fn reopens(place: usize) -> bool {
-    matches!(place, 1 | 2 | 4)
+    matches!(place, 1 | 2 | 4) && !cfg!(feature = "test-window-session-assist")
 }
 
 /// Caller checked: a live init that has not finished the session.
