@@ -46,7 +46,8 @@ struct Extra {
     language: [u8; 2],
 }
 
-const CAPACITY: usize = 16;
+/// Enough for typing ahead: 32 keystrokes while an app is busy. Overflow drops them all.
+pub const CAPACITY: usize = 64;
 #[derive(Clone, Copy)]
 struct Item {
     sequence: u64,
@@ -539,6 +540,29 @@ mod tests {
             word(&q.handle(42, &req(Operation::Focus, 2, 0)).unwrap(), 24),
             Error::WrongRole as u64
         );
+    }
+    #[test]
+    fn a_line_typed_while_an_app_is_busy_arrives_whole() {
+        let key = |action| {
+            Event::Key(ui_core::KeyboardEvent {
+                key: ui_core::PhysicalKey::A,
+                action,
+                modifiers: ui_core::KeyboardModifiers::default(),
+            })
+        };
+        let typed: std::vec::Vec<_> = (0..32)
+            .flat_map(|_| {
+                [
+                    key(ui_core::KeyAction::Press),
+                    key(ui_core::KeyAction::Release),
+                ]
+            })
+            .collect();
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        for &event in &typed {
+            q.push(event).unwrap();
+        }
+        assert_eq!(events(&q), typed);
     }
     fn events(q: &Queue) -> std::vec::Vec<Event> {
         (0..q.length)
