@@ -1,0 +1,1489 @@
+{
+ "format": 1,
+ "locale": "en",
+ "name": "English",
+ "messages": {
+  "calc_empty": {
+   "text": "Enter a calculation."
+  },
+  "calc_syntax": {
+   "text": "Check the calculation."
+  },
+  "calc_zero": {
+   "text": "Cannot divide by zero."
+  },
+  "calc_range": {
+   "text": "Out of range. Up to 10 digits before the decimal point."
+  },
+  "calc_too_long": {
+   "text": "Maximum 256 characters. Your input is kept."
+  },
+  "calc_nesting": {
+   "text": "At most 32 levels. Input preserved."
+  },
+  "calc_invalid": {
+   "text": "Use digits, + - * / ( ), and a comma or dot."
+  },
+  "calc_limit": {
+   "text": "Maximum 256 characters."
+  },
+  "calc_lost": {
+   "text": "Input connection lost."
+  },
+  "calc_paste": {
+   "text": "Paste numbers and + - * / ( ) only."
+  },
+  "calc_digits": {
+   "text": "Max. 10 digits before the decimal point."
+  },
+  "calc_depth": {
+   "text": "At most 32 nested levels."
+  },
+  "calc_character": {
+   "text": "This character is not allowed here."
+  },
+  "previous_result": {
+   "text": "Previous result"
+  },
+  "delete": {
+   "text": "Del"
+  },
+  "copy_hint": {
+   "text": "Ctrl+C to copy the result"
+  },
+  "select_hint": {
+   "text": "Select result · Ctrl+R"
+  },
+  "rounded": {
+   "text": "Rounded to 9 decimal places."
+  },
+  "next": {
+   "text": "Down for next or current input"
+  },
+  "previous": {
+   "text": "Up for previous calculation"
+  },
+  "undo": {
+   "text": "Undo · Ctrl+Z"
+  },
+  "redo": {
+   "text": "Redo · Ctrl+Y"
+  },
+  "undo_redo": {
+   "text": "Ctrl+Z Undo · Ctrl+Y Redo"
+  },
+  "clipboard_copied": {
+   "text": "Text copied."
+  },
+  "clipboard_empty": {
+   "text": "Clipboard is empty."
+  },
+  "clipboard_selection": {
+   "text": "Select text first."
+  },
+  "clipboard_too_long": {
+   "text": "Selection too large for the clipboard."
+  },
+  "clipboard_unavailable": {
+   "text": "Copy or paste failed. Try again."
+  },
+  "esc_back": {
+   "text": "Back · Esc"
+  },
+  "search_compact": {
+   "text": "Name/content"
+  },
+  "fs_readonly_device": {
+   "text": "Read-only on this device."
+  },
+  "fs_document_opened": {
+   "text": "Document opened."
+  },
+  "fs_unsaved_changes": {
+   "text": "Unsaved changes.",
+   "critical": true
+  },
+  "fs_saving": {
+   "text": "Saving…"
+  },
+  "fs_saved_device": {
+   "text": "Saved to this device."
+  },
+  "fs_renamed_pending_save": {
+   "text": "Renamed. Save to keep the change."
+  },
+  "fs_restored_revision": {
+   "text": "Earlier content saved as a new revision.",
+   "critical": true
+  },
+  "fs_restore_refresh_failed": {
+   "text": "Restore saved, but reload failed. Do not edit this old view.",
+   "critical": true
+  },
+  "fs_needs_save": {
+   "text": "Save your changes first, or keep editing."
+  },
+  "fs_preview_unavailable": {
+   "text": "No full text preview. Nothing was restored.",
+   "critical": true
+  },
+  "fs_search_names_only": {
+   "text": "Content search failed. Only names were checked."
+  },
+  "fs_cancelled": {
+   "text": "Save cancelled. Your text stays open."
+  },
+  "fs_input_lost": {
+   "text": "Input lost. Your text stays open.",
+   "context": "The keyboard or pointer stream was interrupted; typed text is kept",
+   "critical": true
+  },
+  "fs_clipboard_too_long": {
+   "text": "This selection does not fit the clipboard yet."
+  },
+  "fs_clipboard_unavailable": {
+   "text": "Copy or paste interrupted. Try again."
+  },
+  "fs_protected_project": {
+   "text": "Files cannot open or restore this project yet.",
+   "critical": true
+  },
+  "fs_protected": {
+   "text": "Protected files"
+  },
+  "fs_protected_title": {
+   "text": "Protected"
+  },
+  "fs_protected_unavailable": {
+   "text": "Protected files are unavailable. Other files still work.",
+   "critical": true
+  },
+  "fs_protected_read_only": {
+   "text": "This device cannot save protected files yet. Text stays open.",
+   "critical": true
+  },
+  "fs_protected_full": {
+   "text": "No room for a protected file. Empty its Recently deleted.",
+   "critical": true
+  },
+  "fs_protected_damaged": {
+   "text": "This protected file is damaged. It was not opened.",
+   "critical": true
+  },
+  "fs_name_too_long": {
+   "text": "This name is too long."
+  },
+  "fs_invalid_utf8": {
+   "text": "This file is not valid UTF-8 text."
+  },
+  "fs_no_free_object": {
+   "text": "No space for a new document."
+  },
+  "fs_readonly_change_denied": {
+   "text": "Read-only. Changes are not allowed.",
+   "critical": true
+  },
+  "fs_content_too_large": {
+   "text": "Text does not fit in available space."
+  },
+  "fs_conflict": {
+   "text": "There is a new version. Your text stays open.",
+   "critical": true
+  },
+  "fs_storage_uncertain": {
+   "text": "Save uncertain. Text stays open.",
+   "critical": true
+  },
+  "fs_storage_closed": {
+   "text": "Storage connection lost. Text stays open.",
+   "critical": true
+  },
+  "fs_busy": {
+   "text": "Saving. Text stays open."
+  },
+  "fs_access_denied": {
+   "text": "No permission for this document. Nothing changed.",
+   "critical": true
+  },
+  "fs_foreign_device": {
+   "text": "This disk already holds other data. Nothing changed.",
+   "critical": true
+  },
+  "fs_full": {
+   "text": "Storage full. Not saved. Your text stays open.",
+   "critical": true
+  },
+  "fs_quota": {
+   "text": "Your quota is full. Nothing saved. Your text stays open.",
+   "critical": true
+  },
+  "fs_io_failed": {
+   "text": "Read or save failed. Nothing confirmed.",
+   "critical": true
+  },
+  "fs_failed": {
+   "text": "Action failed. Your text stays open.",
+   "critical": true
+  },
+  "fs_restored_compact": {
+   "text": "Restored as a new revision.",
+   "critical": true
+  },
+  "fs_restore_refresh_failed_compact": {
+   "text": "Restored. Reopen before editing.",
+   "critical": true
+  },
+  "fs_renamed_pending_save_compact": {
+   "text": "Renamed. Save to keep it."
+  },
+  "fs_needs_save_compact": {
+   "text": "Save first, or keep editing."
+  },
+  "fs_assignment_failed_compact": {
+   "text": "Not moved. Reopen and organize.",
+   "critical": true
+  },
+  "fs_preview_unavailable_compact": {
+   "text": "No preview. Nothing restored.",
+   "critical": true
+  },
+  "fs_search_names_only_compact": {
+   "text": "Content search failed. Retry."
+  },
+  "fs_cancelled_compact": {
+   "text": "Save stopped. Text stays open."
+  },
+  "fs_input_lost_compact": {
+   "text": "Input lost. Text open.",
+   "context": "The keyboard or pointer stream was interrupted; typed text is kept",
+   "critical": true
+  },
+  "fs_clipboard_too_long_compact": {
+   "text": "Selection too large for clipboard."
+  },
+  "fs_clipboard_unavailable_compact": {
+   "text": "Clipboard error. Try again."
+  },
+  "fs_protected_project_compact": {
+   "text": "Project not supported yet.",
+   "critical": true
+  },
+  "fs_protected_unavailable_compact": {
+   "text": "Protected files unavailable.",
+   "critical": true
+  },
+  "fs_protected_read_only_compact": {
+   "text": "Cannot save protected files yet.",
+   "critical": true
+  },
+  "fs_protected_full_compact": {
+   "text": "Full. Empty Recently deleted.",
+   "critical": true
+  },
+  "fs_protected_damaged_compact": {
+   "text": "Damaged. File not opened.",
+   "critical": true
+  },
+  "fs_invalid_utf8_compact": {
+   "text": "Not valid UTF-8 text."
+  },
+  "fs_no_free_object_compact": {
+   "text": "No space for new document."
+  },
+  "fs_readonly_change_denied_compact": {
+   "text": "Read-only. Cannot change.",
+   "critical": true
+  },
+  "fs_content_too_large_compact": {
+   "text": "Text does not fit in space."
+  },
+  "fs_conflict_compact": {
+   "text": "New version. Your text stays open.",
+   "critical": true
+  },
+  "fs_storage_closed_compact": {
+   "text": "Storage disconnected. Text open.",
+   "critical": true
+  },
+  "fs_full_compact": {
+   "text": "Storage full. Text not saved.",
+   "critical": true
+  },
+  "fs_quota_compact": {
+   "text": "Quota reached. Text not saved.",
+   "critical": true
+  },
+  "fs_io_failed_compact": {
+   "text": "I/O error. Nothing confirmed.",
+   "critical": true
+  },
+  "fs_access_denied_compact": {
+   "text": "No permission. Nothing changed.",
+   "critical": true
+  },
+  "fs_foreign_device_compact": {
+   "text": "Disk not empty. Nothing changed."
+  },
+  "fs_failed_compact": {
+   "text": "Failed. Your text stays open.",
+   "critical": true
+  },
+  "desktop": {
+   "text": "Desktop"
+  },
+  "windows": {
+   "text": "Windows"
+  },
+  "sign_out": {
+   "text": "Sign out"
+  },
+  "files": {
+   "text": "Files"
+  },
+  "projects": {
+   "text": "Projects"
+  },
+  "menu": {
+   "text": "Menu"
+  },
+  "search": {
+   "text": "Search"
+  },
+  "documents": {
+   "text": "Documents"
+  },
+  "new": {
+   "text": "New"
+  },
+  "new_document": {
+   "text": "New document"
+  },
+  "editor_back": {
+   "text": "Back"
+  },
+  "editor_read": {
+   "text": "Read"
+  },
+  "editor_write": {
+   "text": "Write"
+  },
+  "editor_read_f4": {
+   "text": "Read · F4"
+  },
+  "editor_write_f4": {
+   "text": "Write · F4"
+  },
+  "editor_cancel": {
+   "text": "Cancel"
+  },
+  "editor_save": {
+   "text": "Save"
+  },
+  "editor_cancel_save": {
+   "text": "Cancel save"
+  },
+  "editor_rename": {
+   "text": "Rename"
+  },
+  "editor_organize": {
+   "text": "Organize"
+  },
+  "editor_history": {
+   "text": "History"
+  },
+  "editor_rename_hint": {
+   "text": "Rename · F2"
+  },
+  "editor_history_hint": {
+   "text": "Version history · Alt+H"
+  },
+  "editor_actions": {
+   "text": "Document actions"
+  },
+  "editor_open_actions": {
+   "text": "Open document actions"
+  },
+  "editor_document": {
+   "text": "Document"
+  },
+  "editor_name": {
+   "text": "Document name"
+  },
+  "editor_name_taken": {
+   "text": "Name in use. Choose another"
+  },
+  "editor_select_all": {
+   "text": "Select all"
+  },
+  "editor_on_device": {
+   "text": "On this device"
+  },
+  "editor_read_mode": {
+   "text": "Reading mode"
+  },
+  "editor_edit_mode": {
+   "text": "Read and edit"
+  },
+  "editor_read_only": {
+   "text": "Read only"
+  },
+  "editor_revision": {
+   "text": "Revision"
+  },
+  "editor_discard": {
+   "text": "Discard changes",
+   "critical": true
+  },
+  "editor_unsaved": {
+   "text": "Unsaved changes",
+   "critical": true
+  },
+  "editor_close_app": {
+   "text": "Close app"
+  },
+  "editor_save_or_discard": {
+   "text": "Save or discard your changes.",
+   "critical": true
+  },
+  "editor_save_or_return": {
+   "text": "Save your changes or go back."
+  },
+  "fs_unreadable_name": {
+   "text": "Unreadable name"
+  },
+  "fs_item": {
+   "text": "Document · On this device"
+  },
+  "fs_view_versions": {
+   "text": "View versions"
+  },
+  "fs_no_matches": {
+   "text": "No results"
+  },
+  "fs_change_query": {
+   "text": "Change or clear your search."
+  },
+  "fs_change_query_short": {
+   "text": "Change your search."
+  },
+  "fs_create_short": {
+   "text": "Create your first document."
+  },
+  "fs_recent": {
+   "text": "Recently deleted"
+  },
+  "fs_recent_short": {
+   "text": "Deleted"
+  },
+  "fs_recent_hint": {
+   "text": "Recently deleted · Alt+R"
+  },
+  "fs_deleted_empty": {
+   "text": "No recently deleted files."
+  },
+  "fs_restore": {
+   "text": "Restore",
+   "critical": true
+  },
+  "fs_purge": {
+   "text": "Delete permanently",
+   "critical": true
+  },
+  "fs_purge_short": {
+   "text": "Delete forever",
+   "critical": true
+  },
+  "fs_erase": {
+   "text": "Erase",
+   "critical": true
+  },
+  "fs_delete": {
+   "text": "Delete",
+   "critical": true
+  },
+  "fs_moved_to_deleted": {
+   "text": "Moved to Recently deleted.",
+   "critical": true
+  },
+  "fs_undeleted": {
+   "text": "Restored.",
+   "critical": true
+  },
+  "fs_purge_refresh_failed": {
+   "text": "Deleted. Refresh failed.",
+   "context": "The file was permanently deleted; only refreshing the list failed",
+   "critical": true
+  },
+  "fs_purged": {
+   "text": "Permanently deleted.",
+   "critical": true
+  },
+  "fs_deleted_help": {
+   "text": "Enter restores. Shift+Delete asks to erase.",
+   "critical": true
+  },
+  "fs_purge_title": {
+   "text": "Delete permanently?",
+   "critical": true
+  },
+  "fs_purge_warning": {
+   "text": "Removes all versions. Traces can stay on disk.",
+   "context": "In the dialog Delete permanently?: all versions go, but recoverable traces can remain on the disk",
+   "critical": true
+  },
+  "fs_refresh": {
+   "text": "Refresh"
+  },
+  "fs_previous": {
+   "text": "Previous files"
+  },
+  "fs_next": {
+   "text": "Next files"
+  },
+  "editor_previous": {
+   "text": "Previous version"
+  },
+  "editor_earlier": {
+   "text": "Earlier version"
+  },
+  "editor_content": {
+   "text": "Earlier content"
+  },
+  "editor_all": {
+   "text": "All documents"
+  },
+  "editor_return": {
+   "text": "Back without changes"
+  },
+  "editor_restore": {
+   "text": "Restore as new version",
+   "critical": true
+  },
+  "editor_apply_name": {
+   "text": "Apply name"
+  },
+  "editor_apply": {
+   "text": "Apply"
+  },
+  "editor_rename_title": {
+   "text": "Name your document"
+  },
+  "editor_rename_help": {
+   "text": "The name is saved with the text."
+  },
+  "editor_versions": {
+   "text": "Version history"
+  },
+  "editor_restore_help": {
+   "text": "Restoring saves the earlier text as a new revision.",
+   "critical": true
+  },
+  "editor_no_preview": {
+   "text": "Full preview unavailable. Nothing was restored.",
+   "critical": true
+  },
+  "editor_lines": {
+   "text": "Lines"
+  },
+  "editor_of": {
+   "text": "of"
+  },
+  "editor_truncated": {
+   "text": "Partial preview"
+  },
+  "search_files": {
+   "text": "Search by name or content"
+  },
+  "search_hint": {
+   "text": "Search by name or content · Ctrl+F"
+  },
+  "device": {
+   "text": "This device"
+  },
+  "ready": {
+   "text": "Your files on this device."
+  },
+  "empty": {
+   "text": "No documents yet"
+  },
+  "create_first": {
+   "text": "Create a document to get started."
+  },
+  "load_failed": {
+   "text": "Could not load your files."
+  },
+  "loading": {
+   "text": "Loading your files…"
+  },
+  "choose_project": {
+   "text": "Choose a project"
+  },
+  "back_files": {
+   "text": "Back to Files"
+  },
+  "move_project": {
+   "text": "Add to project · Ctrl+G"
+  },
+  "project_name": {
+   "text": "Project name"
+  },
+  "new_project": {
+   "text": "New project"
+  },
+  "no_project": {
+   "text": "No project"
+  },
+  "save_project": {
+   "text": "Save in project"
+  },
+  "saved_project": {
+   "text": "Document saved in the project."
+  },
+  "assignment_failed": {
+   "text": "Project saved. Document unchanged. Reopen it before trying again.",
+   "critical": true
+  },
+  "pick_project": {
+   "text": "Choose a project or name a new one."
+  },
+  "organize": {
+   "text": "Organize files"
+  },
+  "browse": {
+   "text": "View all files, unassigned documents or a project."
+  },
+  "empty_files": {
+   "text": "No documents yet. Create one in Files."
+  },
+  "open_files": {
+   "text": "Open Files to load your library."
+  },
+  "search_prompt": {
+   "text": "Search…"
+  },
+  "desktop_title": {
+   "text": "Baryon OS · Desktop"
+  },
+  "resume_desktop": {
+   "text": "Continue where you left off"
+  },
+  "vm_guest": {
+   "text": "Guest · VM test"
+  },
+  "device_documents": {
+   "text": "Documents on this device"
+  },
+  "library": {
+   "text": "Your library"
+  },
+  "open_action": {
+   "text": "Open"
+  },
+  "storage_error": {
+   "text": "Storage error"
+  },
+  "no_space": {
+   "text": "No space"
+  },
+  "failed": {
+   "text": "Failed."
+  },
+  "no_matching_documents": {
+   "text": "No documents match this search."
+  },
+  "empty_short": {
+   "text": "Empty"
+  },
+  "open_app": {
+   "text": "Open app"
+  },
+  "document_ready": {
+   "text": "Document ready"
+  },
+  "no_app_found": {
+   "text": "No app found"
+  },
+  "short_weekdays": {
+   "text": "Mon Tue Wed Thu Fri Sat Sun",
+   "context": "Seven words separated by spaces, in this order"
+  },
+  "short_months": {
+   "text": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
+   "context": "Twelve words separated by spaces, January first"
+  },
+  "minimized": {
+   "text": "Minimized"
+  },
+  "not_installed": {
+   "text": "This app is not in this image."
+  },
+  "not_responding": {
+   "text": "Window not responding"
+  },
+  "window_unavailable": {
+   "text": "Window unavailable"
+  },
+  "switch_unavailable": {
+   "text": "Unavailable"
+  },
+  "switch_selected": {
+   "text": "Selected"
+  },
+  "switch_open": {
+   "text": "Open window"
+  },
+  "switch_hint": {
+   "text": "Tab to select · Release Alt or press Enter · Esc to cancel"
+  },
+  "windows_hint": {
+   "text": "Tab to select · Enter to open · Esc to cancel"
+  },
+  "no_windows": {
+   "text": "No windows open."
+  },
+  "dismiss_notice": {
+   "text": "Dismiss"
+  },
+  "no_notifications": {
+   "text": "No notifications"
+  },
+  "notice_hint": {
+   "text": "Tab to select · Delete to dismiss · Esc to close"
+  },
+  "minimize_window": {
+   "text": "Minimize"
+  },
+  "arrange_windows": {
+   "text": "Arrange windows"
+  },
+  "show_windows": {
+   "text": "Show all windows"
+  },
+  "focus_window": {
+   "text": "Focus this window"
+  },
+  "close_window": {
+   "text": "Close · Alt+F4"
+  },
+  "move_window": {
+   "text": "Move · Alt+F7"
+  },
+  "resume_work": {
+   "text": "OPEN WINDOWS"
+  },
+  "find_window": {
+   "text": "Search open windows"
+  },
+  "no_matching_window": {
+   "text": "No matching windows"
+  },
+  "enter_key": {
+   "text": "Enter"
+  },
+  "choose_window": {
+   "text": "Arrow keys to select · Enter to open"
+  },
+  "internet_unverified": {
+   "text": "Internet access has not been verified."
+  },
+  "closed": {
+   "text": "This app is closed."
+  },
+  "theme_changed": {
+   "text": "Appearance changed for this session."
+  },
+  "rights_error": {
+   "text": "Cannot retrieve permissions right now.",
+   "critical": true
+  },
+  "recovery_error": {
+   "text": "Recovery settings are currently unavailable.",
+   "critical": true
+  },
+  "lock_welcome": {
+   "text": "Welcome"
+  },
+  "clock_utc": {
+   "text": "System time · UTC"
+  },
+  "clock_missing": {
+   "text": "Date and time not available yet"
+  },
+  "locked": {
+   "text": "Locked"
+  },
+  "long_weekdays": {
+   "text": "Monday Tuesday Wednesday Thursday Friday Saturday Sunday",
+   "context": "Seven words separated by spaces, in this order"
+  },
+  "long_months": {
+   "text": "January February March April May June July August September October November December",
+   "context": "Twelve words separated by spaces, January first"
+  },
+  "select_user": {
+   "text": "Who is signing in?"
+  },
+  "sign_in": {
+   "text": "Sign in"
+  },
+  "session": {
+   "text": "Session"
+  },
+  "pick_local_profile": {
+   "text": "Pick a profile on this device."
+  },
+  "guest_no_keys": {
+   "text": "Public VM guest · no personal keys",
+   "critical": true
+  },
+  "local_profile": {
+   "text": "Local profile on this device"
+  },
+  "no_account_service": {
+   "text": "No account service yet. Do not enter a password.",
+   "critical": true
+  },
+  "public_session": {
+   "text": "Public VM test session"
+  },
+  "guest_entry": {
+   "text": "VM guest · public test session"
+  },
+  "no_linked_user": {
+   "text": "Local user · not linked yet"
+  },
+  "new_profile": {
+   "text": "New profile"
+  },
+  "back_to_lock": {
+   "text": "Back to lock screen"
+  },
+  "open_guest": {
+   "text": "Open test session"
+  },
+  "password": {
+   "text": "Password"
+  },
+  "fingerprint_missing": {
+   "text": "Fingerprint · no sensor available"
+  },
+  "fido_missing": {
+   "text": "FIDO2 key · service unavailable",
+   "critical": true
+  },
+  "sign_in_unavailable": {
+   "text": "Sign-in is unavailable right now.",
+   "critical": true
+  },
+  "checking": {
+   "text": "Checking…"
+  },
+  "wrong_password": {
+   "text": "Incorrect password",
+   "critical": true
+  },
+  "sign_in_timeout": {
+   "text": "That took too long. Try again."
+  },
+  "enter_password": {
+   "text": "Enter your password.",
+   "critical": true
+  },
+  "method_unavailable": {
+   "text": "Unavailable. Your session stays locked.",
+   "critical": true
+  },
+  "retry_prefix": {
+   "text": "Too many attempts. Try again in ",
+   "critical": true,
+   "context": "Followed by a number of seconds and then retry_suffix"
+  },
+  "retry_suffix": {
+   "text": " s.",
+   "critical": true,
+   "context": "Follows retry_prefix and a number of seconds; s is the unit"
+  },
+  "device_storage": {
+   "text": "Storage: on this device"
+  },
+  "language_input": {
+   "text": "Language: English · keyboard and mouse"
+  },
+  "setup_language": {
+   "text": "Language and input"
+  },
+  "profile_name": {
+   "text": "Profile name"
+  },
+  "setup_storage": {
+   "text": "Storage"
+  },
+  "summary": {
+   "text": "Summary"
+  },
+  "create_here": {
+   "text": "Create a local profile on this device."
+  },
+  "change_language_later": {
+   "text": "Change the language later in Settings."
+  },
+  "name_prompt": {
+   "text": "Choose a name for this profile."
+  },
+  "choose_password": {
+   "text": "Choose a password and confirm it.",
+   "critical": true
+  },
+  "no_vendor": {
+   "text": "No vendor account needed."
+  },
+  "verify_choices": {
+   "text": "Check the choices and create the profile."
+  },
+  "enter_profile_name": {
+   "text": "Enter a profile name."
+  },
+  "set_password": {
+   "text": "Enter a password.",
+   "critical": true
+  },
+  "password_mismatch": {
+   "text": "Passwords do not match",
+   "critical": true
+  },
+  "profile_prefix": {
+   "text": "Profile name: ",
+   "context": "Followed by the name of the profile"
+  },
+  "profile_created": {
+   "text": "Profile created. Sign in.",
+   "critical": true
+  },
+  "setup_unavailable": {
+   "text": "Profile creation is unavailable in this build."
+  },
+  "setup_failed": {
+   "text": "Could not create the profile.",
+   "critical": true
+  },
+  "setup_next": {
+   "text": "Next"
+  },
+  "confirm_password": {
+   "text": "Confirm password"
+  },
+  "create_profile": {
+   "text": "Create profile"
+  },
+  "permission_example": {
+   "text": "Example request. No access will be granted.",
+   "critical": true
+  },
+  "broker_missing": {
+   "text": "Grant access · service unavailable",
+   "critical": true
+  },
+  "animations_off": {
+   "text": "This view has no animations."
+  },
+  "service_missing": {
+   "text": "The system service is unavailable."
+  },
+  "settings_defaulted": {
+   "text": "No saved settings found. Defaults are in use."
+  },
+  "reset_settings": {
+   "text": "Restore defaults"
+  },
+  "undo_reset": {
+   "text": "Undo reset"
+  },
+  "settings_already_default": {
+   "text": "Defaults already in use."
+  },
+  "settings_reset": {
+   "text": "Defaults restored."
+  },
+  "settings_restored": {
+   "text": "Previous settings restored."
+  },
+  "settings_not_saved": {
+   "text": "The setting could not be saved."
+  },
+  "welcome": {
+   "text": "Welcome to Baryon OS"
+  },
+  "product": {
+   "text": "Baryon OS"
+  },
+  "settings": {
+   "text": "Settings"
+  },
+  "orbit": {
+   "text": "Orbit, dock"
+  },
+  "haven": {
+   "text": "Haven"
+  },
+  "calculator": {
+   "text": "Calculator"
+  },
+  "photos": {
+   "text": "Photos"
+  },
+  "sheets": {
+   "text": "Spreadsheets"
+  },
+  "diagnostics": {
+   "text": "Diagnostics"
+  },
+  "tools": {
+   "text": "Tools"
+  },
+  "downloads": {
+   "text": "Downloads"
+  },
+  "move_hint": {
+   "text": "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel"
+  },
+  "move_hint_short": {
+   "text": "Move · Enter to keep · Esc to cancel"
+  },
+  "quantum_run": {
+   "text": "Run local quantum simulation"
+  },
+  "quantum_running": {
+   "text": "Quantum simulation started"
+  },
+  "quantum_busy": {
+   "text": "Quantum simulation already running"
+  },
+  "quantum_result": {
+   "text": "Simulation"
+  },
+  "quantum_failed": {
+   "text": "Simulation unavailable"
+  },
+  "launcher_hint": {
+   "text": "Choose an app or type to search."
+  },
+  "search_empty": {
+   "text": "No matches. Try a different name."
+  },
+  "cover_screen": {
+   "text": "Cover screen"
+  },
+  "cover_preview": {
+   "text": "Cover screen · VM preview"
+  },
+  "back_desktop": {
+   "text": "Back to Desktop"
+  },
+  "open_desktop": {
+   "text": "Opening Desktop"
+  },
+  "desktop_ready": {
+   "text": "Your local desktop will appear."
+  },
+  "search_detail": {
+   "text": "Apps, settings and actions"
+  },
+  "search_apps": {
+   "text": "Search apps, settings or actions"
+  },
+  "open_documents": {
+   "text": "Open documents"
+  },
+  "files_access": {
+   "text": "File access"
+  },
+  "app_files": {
+   "text": "App · Files"
+  },
+  "selected_file": {
+   "text": "Files · Selected document"
+  },
+  "read_action": {
+   "text": "Read · This device",
+   "critical": true
+  },
+  "once": {
+   "text": "This action only · Revocable",
+   "critical": true
+  },
+  "network_unavailable": {
+   "text": "Network unavailable"
+  },
+  "network_down": {
+   "text": "No network"
+  },
+  "network_wait": {
+   "text": "Getting an address"
+  },
+  "network_up": {
+   "text": "Network connected"
+  },
+  "notifications": {
+   "text": "Notifications · Alt+N"
+  },
+  "clipboard_cleared": {
+   "text": "Clipboard cleared"
+  },
+  "clipboard_copy": {
+   "text": "Text copied"
+  },
+  "paste_offered": {
+   "text": "Paste offered"
+  },
+  "no_copy": {
+   "text": "No copied text"
+  },
+  "clipboard_cancelled": {
+   "text": "Clipboard action expired"
+  },
+  "switch_window": {
+   "text": "SWITCH WINDOW"
+  },
+  "system_notifications": {
+   "text": "System notifications"
+  },
+  "clipboard_title": {
+   "text": "Clipboard · This device"
+  },
+  "system": {
+   "text": "System"
+  },
+  "settings_device": {
+   "text": "Device"
+  },
+  "settings_connections": {
+   "text": "Connections and data"
+  },
+  "settings_workspace": {
+   "text": "Workspace"
+  },
+  "settings_maintenance": {
+   "text": "Maintenance"
+  },
+  "devices": {
+   "text": "Devices"
+  },
+  "internet": {
+   "text": "Network and internet"
+  },
+  "display": {
+   "text": "Display"
+  },
+  "users": {
+   "text": "Users"
+  },
+  "storage": {
+   "text": "Storage and NAS"
+  },
+  "time_language": {
+   "text": "Time and language"
+  },
+  "accessibility": {
+   "text": "Accessibility"
+  },
+  "privacy": {
+   "text": "Privacy and security"
+  },
+  "find_settings": {
+   "text": "Search settings"
+  },
+  "about": {
+   "text": "About Baryon OS"
+  },
+  "about_alias": {
+   "text": "About BaryonOS"
+  },
+  "dark": {
+   "text": "Settings · Dark"
+  },
+  "light": {
+   "text": "Settings · Light"
+  },
+  "contrast": {
+   "text": "Settings · High contrast"
+  },
+  "reduce_on": {
+   "text": "Reduce motion · On"
+  },
+  "reduce": {
+   "text": "Reduce motion · Off"
+  },
+  "pointer_standard": {
+   "text": "Pointer size · Standard"
+  },
+  "pointer_large": {
+   "text": "Pointer size · Large"
+  },
+  "pointer_extra_large": {
+   "text": "Pointer size · Extra large"
+  },
+  "keep_pointer_on": {
+   "text": "Keep pointer visible · On"
+  },
+  "keep_pointer": {
+   "text": "Keep pointer visible · Off"
+  },
+  "primary_left": {
+   "text": "Primary mouse button · Left"
+  },
+  "primary_right": {
+   "text": "Primary mouse button · Right"
+  },
+  "blank_never": {
+   "text": "Blank screen · Never"
+  },
+  "blank_1": {
+   "text": "Blank screen · After 1 minute"
+  },
+  "blank_5": {
+   "text": "Blank screen · After 5 minutes"
+  },
+  "blank_15": {
+   "text": "Blank screen · After 15 minutes"
+  },
+  "blank_60": {
+   "text": "Blank screen · After 60 minutes"
+  },
+  "lock_1": {
+   "text": "Automatic lock · After 1 minute"
+  },
+  "lock_5": {
+   "text": "Automatic lock · After 5 minutes"
+  },
+  "lock_15": {
+   "text": "Automatic lock · After 15 minutes"
+  },
+  "lock_60": {
+   "text": "Automatic lock · After 60 minutes"
+  },
+  "pointer_changed": {
+   "text": "Pointer setting changed."
+  },
+  "permissions": {
+   "text": "View permissions"
+  },
+  "recovery": {
+   "text": "Recovery settings"
+  },
+  "lock": {
+   "text": "Lock screen"
+  },
+  "switch_user": {
+   "text": "Switch user"
+  },
+  "unavailable": {
+   "text": "App unavailable"
+  },
+  "shutdown": {
+   "text": "Shut down"
+  },
+  "restart": {
+   "text": "Restart"
+  },
+  "storage_not_ready": {
+   "text": "Storage not ready. Esc to return."
+  },
+  "app_stop_timeout": {
+   "text": "App did not close. Esc to return."
+  },
+  "close": {
+   "text": "Close"
+  },
+  "choose_category": {
+   "text": "Choose a category or change the search."
+  },
+  "session_controls": {
+   "text": "Controls for this session."
+  },
+  "display_scope": {
+   "text": "Light and high contrast apply to the desktop and supported apps."
+  },
+  "apps_scope": {
+   "text": "Apps included in this boot image."
+  },
+  "profile_scope": {
+   "text": "Only the account service can open profiles.",
+   "critical": true
+  },
+  "storage_scope": {
+   "text": "Open your documents in Files."
+  },
+  "temporary": {
+   "text": "These choices are lost after restart.",
+   "critical": true
+  },
+  "saved": {
+   "text": "These choices are kept after restart."
+  },
+  "no_access": {
+   "text": "Access information is unavailable.",
+   "critical": true
+  },
+  "identity": {
+   "text": "Baryon OS · Orbital v2 · Native Rust"
+  },
+  "no_settings": {
+   "text": "These settings are unavailable."
+  },
+  "unsaved": {
+   "text": "Not saved after restart.",
+   "critical": true
+  },
+  "no_results": {
+   "text": "No settings found."
+  },
+  "language": {
+   "text": "Language · English"
+  },
+  "input": {
+   "text": "Keyboard and mouse"
+  },
+  "guest_warning": {
+   "text": "VM preview · Screen controls do not secure an account",
+   "critical": true
+  },
+  "search_actions": {
+   "text": "Search & actions"
+  },
+  "on_screen_keyboard": {
+   "text": "On-screen keyboard"
+  },
+  "system_keyboard": {
+   "text": "System keyboard"
+  },
+  "space": {
+   "text": "Space"
+  },
+  "hide_keyboard": {
+   "text": "Hide keyboard"
+  },
+  "move_left": {
+   "text": "Move left"
+  },
+  "move_right": {
+   "text": "Move right"
+  },
+  "shift": {
+   "text": "Shift"
+  },
+  "backspace": {
+   "text": "Backspace"
+  },
+  "keyboard_letters": {
+   "text": "Letters"
+  },
+  "keyboard_numbers": {
+   "text": "Numbers"
+  },
+  "keyboard_symbols": {
+   "text": "Symbols"
+  },
+  "power": {
+   "text": "Power"
+  },
+  "fs_answer_question": {
+   "text": "Answer the question on the screen.",
+   "context": "Status line in Files while a permission question is open on the trusted screen",
+   "critical": true
+  },
+  "fs_not_allowed": {
+   "text": "Not allowed. Nothing changed.",
+   "context": "Status line: the person or the system refused the action",
+   "critical": true
+  },
+  "editor_export": {
+   "text": "Export",
+   "context": "Button in the text editor: save a copy without protection"
+  },
+  "editor_export_hint": {
+   "text": "Export unprotected copy · Ctrl+G",
+   "context": "Tooltip of that button with its keyboard shortcut; Ctrl+G stays as it is",
+   "critical": true
+  },
+  "fs_damaged_not_searched": {
+   "text": "A damaged file was not searched.",
+   "context": "Status line after a search: one file was damaged, so its contents were not searched",
+   "critical": true
+  },
+  "fs_ask_later": {
+   "text": "Asked too often. Try again in a few minutes.",
+   "context": "Status line: Files asked for permission too often, so the system does not ask now",
+   "critical": true
+  },
+  "fs_damaged_not_searched_compact": {
+   "text": "A damaged file was not searched.",
+   "context": "Same, on one narrow line",
+   "critical": true
+  },
+  "fs_ask_later_compact": {
+   "text": "Asked too often. Try again later.",
+   "context": "Same, on one narrow line",
+   "critical": true
+  },
+  "ask_restore": {
+   "text": "Restore an older version?",
+   "context": "Heading of a trusted system question; the app Files wants to put back an older version of a protected file",
+   "critical": true
+  },
+  "ask_recover": {
+   "text": "Recover a damaged file?",
+   "context": "Heading of the question: read an older version because the newest is damaged",
+   "critical": true
+  },
+  "ask_export": {
+   "text": "Export without protection?",
+   "context": "Heading of the question: write a copy without protection",
+   "critical": true
+  },
+  "ask_detail": {
+   "text": "Files asks for your permission, for this one action.",
+   "context": "Under the heading. Files is the name of the app (use the app name of this language)",
+   "critical": true
+  },
+  "ask_unverified": {
+   "text": "Protected file · name not verified",
+   "context": "Shown in place of the file name when the system could not verify the name",
+   "critical": true
+  },
+  "ask_restore_effect": {
+   "text": "The current version stays available as an older one.",
+   "context": "What the person's yes does: nothing is lost",
+   "critical": true
+  },
+  "ask_recover_effect": {
+   "text": "The newest version cannot be read.",
+   "context": "Why the question is asked",
+   "critical": true
+  },
+  "ask_export_effect": {
+   "text": "Anyone who gets the copy can read it.",
+   "context": "Warning about the copy",
+   "critical": true
+  },
+  "ask_export_original": {
+   "text": "The protected file does not change.",
+   "context": "Reassurance about the original file",
+   "critical": true
+  },
+  "ask_allow_restore": {
+   "text": "Restore this version",
+   "context": "Button that says yes: put this older version back",
+   "critical": true
+  },
+  "ask_allow_recover": {
+   "text": "Recover this version",
+   "context": "Button that says yes: recover this version",
+   "critical": true
+  },
+  "ask_allow_export": {
+   "text": "Export without protection",
+   "context": "Button that says yes",
+   "critical": true
+  }
+ }
+}
