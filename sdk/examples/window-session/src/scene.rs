@@ -2422,8 +2422,21 @@ impl Scene {
     pub fn pointer_role(&self) -> cursor::Role {
         self.pointer_role
     }
-    /// Damage only when the drawn role changes: the old and new bounds. A
-    /// return to `default` applies at once; an app role waits until earlier
+    /// The role over everything that is not the body of the focused app: a
+    /// window that is moved, a text field of the shell, or a wait.
+    pub fn own_pointer_role(&self) -> cursor::Role {
+        if self.shell.blocks_apps() {
+            let (x, y) = self.pointer;
+            self.shell
+                .pointer_role((x, y), self.width, self.height, self.scale)
+        } else if self.drag.is_some() {
+            cursor::Role::Grabbing
+        } else {
+            cursor::Role::Default
+        }
+    }
+    /// Damage only when the drawn role changes: the old and new bounds. A role
+    /// of the compositor and a return to `default` apply at once; an app role waits until earlier
     /// damage is painted, so alternating requests cannot starve other
     /// damage (one drawn change per drained repaint).
     pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
@@ -2443,7 +2456,8 @@ impl Scene {
         // A pending repaint may defer the new app's role, never prolong the old app's.
         let previous_owner = self.pointer_owner;
         self.pointer_owner = self.focused;
-        let role = if role == cursor::Role::Default || !damage.has_pending() {
+        let own = self.pointer_recipient().is_none();
+        let role = if own || role == cursor::Role::Default || !damage.has_pending() {
             role
         } else if previous_owner != self.focused {
             cursor::Role::Default

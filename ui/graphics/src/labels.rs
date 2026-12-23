@@ -358,6 +358,12 @@ catalog! {
     network_down: "No network", "Geen netwerk";
     network_wait: "Getting an address", "Adres verkrijgen";
     network_up: "Network connected", "Netwerk verbonden";
+    network_starting: "The network service is starting.", "De netwerkdienst start.";
+    network_stopped: "The network service stopped. Restart the computer to use the network.", "De netwerkdienst is gestopt. Start de computer opnieuw op om het netwerk te gebruiken.";
+    network_no_adapter: "No working network adapter found.", "Geen werkende netwerkadapter gevonden.";
+    network_no_cable: "The network cable is not connected.", "De netwerkkabel is niet aangesloten.";
+    network_name_server: "Name server", "Naamserver";
+    network_time_left: "Address valid for", "Adres geldig voor";
     notifications: "Notifications · Alt+N", "Meldingen · Alt+N";
     clipboard_cleared: "Clipboard cleared", "Klembord leeg";
     clipboard_copy: "Text copied", "Tekst gekopieerd";

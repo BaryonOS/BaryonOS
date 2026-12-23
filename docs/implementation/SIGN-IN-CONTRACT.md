@@ -192,10 +192,10 @@ Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin.
 
 **One account for now.** The wire has room for 8 accounts, listed 5 at a time.
-The TPM protector has one epoch index for the device, and a second enrolment
-would replace it: the first account would then open only with its recovery key.
-Until each account has its own index (Builder), the service refuses an enrolment
-when any record of an account exists, and the screen offers no way to add one.
+Each account has its own epoch index in the TPM, so a second enrolment leaves the
+first account able to open with its own password. The record store has room for one
+account. Until it has more, the service must refuse an enrolment when any record of an
+account exists, and the screen offers no way to add one.
 
 Every state has a name and a role for assistive technology, works with the
 keyboard alone, and announces a change once. The field reports that characters
@@ -210,8 +210,8 @@ copy the recovery key before the account exists
 
 The service starts it only when it has read both places of the record store and
 found them empty. A place that cannot be read is answered as a failure of the
-list, never as an empty list, because an enrolment replaces the epoch index of
-the device.
+list, never as an empty list: the epoch index of an account whose records were not
+read would look free, and an enrolment would replace it.
 
 1. The screen sends a name and a password. The service keeps both in memory,
    makes the recovery key and answers with it as text: 32 symbols in 8 groups
@@ -336,8 +336,7 @@ table counts only a replacement after the Key Service itself failed.
 - The UI workstream can start now, against `AuthBroker` with a test broker that
   returns each value of section 3. Nothing in the screen waits for Builder.
 - Builder: record store, the TPM call, the service loop and the adapter, a Key
-  Service instance per unlock, the start at the screen, an epoch index per
-  account.
+  Service instance per unlock, the start at the screen.
 - A step is accepted natively only: a wrong password never opens the desktop,
   a restart of the service leaves the session locked, a restarted screen starts
   locked and opens the desktop only on the word of init, and keys

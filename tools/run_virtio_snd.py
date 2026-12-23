@@ -2,7 +2,7 @@
 """H03-T3a QEMU runner: kernel-only virtio-snd PCM output fixture.
 
 One case per disposable guest. The kernel (native-virtio-snd-probe or a test-snd-*
-variant) plays a fixed stereo S16 48 kHz pattern through QEMU 8.2
+variant) plays a fixed stereo S16 48 kHz pattern through QEMU
 `virtio-sound-pci` at 00:08.0 into a WAV audiodev. `-icount shift=0,sleep=off`
 puts the guest TSC, the PIT and QEMU's audio timer on one virtual clock.
 
@@ -61,7 +61,8 @@ FEATURE = {
 MAX_TIMEOUT = 240
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_WAV = 16 * 1024 * 1024
-QEMU_SERIES = "QEMU emulator version 8.2."
+# The series whose sound device passed every case below.
+QEMU_SERIES = tuple(f"QEMU emulator version {series}." for series in ("8.2", "11.2"))
 MACHINE = "pc-q35-8.2"
 FIXTURE_FRAMES = 48_000
 PERIOD_FRAMES = 480
@@ -485,7 +486,7 @@ def run_fixture(case: str, timeout: int, *, broker_case=None, check_broker=None)
     version = subprocess.run([qemu, "--version"], env=env, capture_output=True, text=True,
                              timeout=30, check=True).stdout.strip()
     if not version.startswith(QEMU_SERIES):
-        raise RuntimeError(f"fixture pinned to QEMU 8.2 virtio-sound-pci behaviour, found {version!r}")
+        raise RuntimeError(f"fixture pinned to the QEMU series that it was tried with, found {version!r}")
     code, variables = firmware()
     run_dir = BUILD / "run" / f"snd-{label}-{uuid.uuid4().hex[:10]}"
     run_dir.mkdir(parents=True)
@@ -517,7 +518,7 @@ def run_fixture(case: str, timeout: int, *, broker_case=None, check_broker=None)
                   stdout_bytes=len(out), stderr_bytes=len(err), **stats,
                   output_truncated=max(stats["stdout_drained_bytes"], stats["stderr_drained_bytes"]) > MAX_OUTPUT,
                   scope=("Broker PCM admission and teardown only. No audible playback claim." if broker_case else
-                         "QEMU 8.2 TCG -icount emulator WAV output of a kernel-only fixture; "
+                         "QEMU TCG -icount emulator WAV output of a kernel-only fixture; "
                         "no syscall, capability, ring-3 broker, audible/physical playback, "
                         "latency or DMA-isolation claim"),
                   stdout=stdout, stderr=stderr, passed=False)

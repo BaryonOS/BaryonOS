@@ -57,6 +57,9 @@ impl Boot {
         }
     }
 }
+#[cfg(feature = "installer-test")]
+#[path = "installer_test.rs"]
+mod installer_test;
 fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
@@ -215,8 +218,11 @@ fn run() -> ! {
     let mut boot = read();
     #[cfg(feature = "project-keys")]
     let mut projects = projects::Projects::start();
+    #[cfg(feature = "installer-test")]
+    let mut install = installer_test::Test::default();
     #[cfg(feature = "document-apps")]
-    let mut documents = documents();
+    // An installer start (word 752) has no volume service to link to.
+    let mut documents = (support::word(752) == 0).then(documents);
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -253,6 +259,8 @@ fn run() -> ! {
         None
     };
     loop {
+        #[cfg(feature = "installer-test")]
+        install.step(tick().wrapping_sub(start));
         // TEST only: the kernel sets this word while AUTH has a key in the
         // TPM. A busy broker refuses; the next pass asks again.
         #[cfg(feature = "auth-tpm-test")]
@@ -399,11 +407,14 @@ fn run() -> ! {
         // Also for an app that never reported ready. A display replacement waits for
         // no other service (recovery contract), so the right ends after it.
         #[cfg(feature = "document-apps")]
-        if !recovering {
+        if let Some(documents) = documents.as_mut().filter(|_| !recovering) {
             documents.end_rights(gone, tick());
         }
         #[cfg(feature = "test-document-close")]
-        if documents.ended() != 0 && support::word(728) == 0 {
+        if let Some(documents) = documents
+            .as_mut()
+            .filter(|documents| documents.ended() != 0 && support::word(728) == 0)
+        {
             // For the kernel's report: the ended rights, how closing went and
             // how long both exchanges took. In between the kernel reads how many
             // saves were dropped, because closing drops them too.
@@ -607,7 +618,9 @@ fn run() -> ! {
                         fail(6)
                     }
                     #[cfg(feature = "document-apps")]
-                    documents.close();
+                    if let Some(documents) = &mut documents {
+                        documents.close();
+                    }
                     lock_before_exit();
                     support::put(504, 1);
                     native::exit(0);
