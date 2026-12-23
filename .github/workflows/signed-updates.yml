@@ -277,6 +277,8 @@ jobs:
           persist-credentials: false
       - name: Pinned QEMU 10.2.1 and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          emulators: '' # Built for Ubuntu 24.04 only.
       - name: Pinned Python
         uses: ./.github/actions/setup-python
         with:

@@ -2,7 +2,7 @@
 
 **Status:** decided by the project owner on 23 December 2026: every tool, QEMU by name, is used in
 its newest stable version by default ([#494](https://github.com/BaryonOS/BaryonOS/issues/494)). This
-record adds the build and the opt-in; each gate changes over in a later, reviewed pull request.
+record adds the build; the gates on Ubuntu 24.04 changed over together in #1745.
 It extends ADR-CI-QEMU-BUNDLE-20261111, whose packages keep supplying the firmware.
 
 ## Context
@@ -19,7 +19,7 @@ Ubuntu package of them exists for these machines, so they are built from the ups
   the hash of the build script and of the pin file. Pull requests and merge rounds can read the
   cache of `main`; the reverse is not possible, so a pull request cannot supply the emulator of
   another change. A run every six hours repairs an eviction.
-- A gate opts in with the input `emulators` of `setup-qemu`. Without a cached build the job builds
+- The input `emulators` of `setup-qemu` names the pin file; its default is the newest one. Without a cached build the job builds
   the same sources itself and says so in a warning: slower, never another version.
 - The binaries are not published as a release or package. A published copy would need the licence
   texts and the complete sources beside it.
@@ -48,19 +48,19 @@ The two options clear registers at the end of a function and give variables a fi
 protect a host against a hostile guest. Here the guest is our own test system and the host a machine
 that is thrown away after the job.
 
+**All gates.** The checks of #1745 ran every hosted native gate on Ubuntu 24.04 with the chosen build.
+All passed except `native-xhci`, whose sound fixture accepted only QEMU 8.2 by name. Its oracle, the
+recorded samples byte for byte, passes with 11.2 in all five cases. The native jobs together took 211
+minutes; those of #1742, with the packages, took 219. The difference is within the usual spread.
+
 ## Limits
 
 - The build packages of the machine are not pinned; the version and hash of each binary are in the
   environment record of the job. Two builds are not compared byte for byte.
-- The gates that were not in those rounds keep the Ubuntu packages until they have passed too.
 - The build is for Ubuntu 24.04 and the action refuses another system. `b04-secure-boot-test` runs on
-  26.04 with QEMU 10.2.1 and needs its own build before it can change over.
+  26.04 with QEMU 10.2.1 and needs its own build before it can change over. The manual SMP jobs and
+  one reproducibility build on 26.04 stay behind for the same reason.
 - The machine type stays `pc-q35-8.2`. QEMU 11.2 calls that type deprecated, so it changes separately.
-- The twelve jobs above used the default build. The chosen build has run the scale-2 window gate,
-  `native-rtc`, `b03-signed-desktop`, `b03-product-boot` and `b03-native-update`
-  ([51372499964](https://github.com/BaryonOS/BaryonOS/actions/runs/51372499964),
-  [51372506623](https://github.com/BaryonOS/BaryonOS/actions/runs/51372506623)). Every other gate is
-  tried again with it when it changes over.
 - A result with one emulator is no evidence for the other. A real difference is a finding to solve.
 
-**Rollback:** leaving out the input `emulators` brings the packages back, for each gate on its own.
+**Rollback:** `emulators: ''` brings the packages back for one gate, an empty default for all.
