@@ -683,3 +683,40 @@ fn an_app_gets_the_release_of_a_key_it_saw_pressed() {
     desk.arrow(PhysicalKey::Left);
     desk.follow(0);
 }
+
+#[test]
+fn the_board_for_an_app_draws_only_what_it_marks() {
+    use nieuw_os_window_session::{keyboard::Key, scene::sem1};
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.scene.shell.open(Page::Desktop);
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    desk.scene.settle_board(false, &mut desk.damage);
+    desk.repaint();
+    let mut nodes = [ui_core::semantics::Node::default(); sem1::MAX_SHELL_NODES];
+    let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+    let button = nodes[..count].iter().find(|n| n.id == sem1::KEYBOARD);
+    let at = button.unwrap().bounds;
+    let tap = |desk: &mut Desk, x: u32, y: u32| {
+        for held in [true, false] {
+            let scene = &mut desk.scene;
+            let before = (false, scene.shell.hidden, scene.shell_bounds());
+            let effect = scene.shell.mouse((x, y), held, held, 1280, 720, 1);
+            if effect.changed {
+                match scene.shell.pressed_key_bounds(1280, 720, 1) {
+                    Some(key) => desk.damage.mark(key),
+                    None => scene.mark_shell_damage(before, &mut desk.damage),
+                }
+            }
+            scene.update_pointer(x, y, &mut desk.damage);
+            scene.settle_board(false, &mut desk.damage);
+            desk.repaint();
+        }
+    };
+    tap(&mut desk, at.x + 4, at.y + 4);
+    for key in [Key::Text('a'), Key::Shift, Key::Numbers, Key::Hide] {
+        let board = desk.scene.shell.keyboard(1280, 720, 1).unwrap();
+        let (_, cap) = board.keys().find(|(k, _)| *k == key).unwrap();
+        tap(&mut desk, cap.x as u32 + 9, cap.y as u32 + 9);
+    }
+    assert!(desk.scene.shell.keyboard(1280, 720, 1).is_none());
+}

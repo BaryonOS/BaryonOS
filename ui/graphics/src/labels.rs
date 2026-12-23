@@ -781,6 +781,7 @@ catalog! {
     settings_updates: "Updates", "Updates";
     ins_shutting_down: "Shutting down. If this screen stays, hold the power button until the computer is off.", "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.";
     ins_no_shutdown: "The computer did not shut down. Try again.", "De computer is niet afgesloten. Probeer het opnieuw.";
+    app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
 }
 
 /// The words of the current language. Read them again for every frame.

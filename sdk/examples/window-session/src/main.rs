@@ -820,6 +820,9 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Type(key, shift) => {
+                        scene.type_into_front(key, shift, queues);
+                    }
                     ShellCommand::RunQuantum => {
                         if Outgoing::new(CONTROL, &[quantum::RUN])
                             .and_then(|message| native::send(boot.registry, &message))
@@ -1040,7 +1043,11 @@ fn run() -> ! {
             }
         }
         if scene.shell.repeat_backspace(turn_now) {
-            damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
+            if scene.shell.blocks_apps() {
+                damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
+            } else {
+                scene.repeat_into_front(PhysicalKey::Backspace, queues);
+            }
         }
         let mut changed = false;
         if let Some(link) = boot.settings {
@@ -1484,6 +1491,7 @@ fn run() -> ! {
                 );
             }
         }
+        scene.settle_board(app_pointer_capture.is_some(), &mut damage);
         scene.compact(backing);
         if let Some(request) = scene.take_size_request(|i| {
             surfaces
@@ -1506,6 +1514,12 @@ fn run() -> ! {
             None => scene.own_pointer_role(),
         };
         scene.set_pointer_role(role, &mut damage);
+        let focused = scene.focused;
+        if scene.set_app_is_busy(
+            close_requests.app_is_busy(&queues[focused], pending[focused].is_some()),
+        ) {
+            damage.mark(scene.clipboard_notice_bounds());
+        }
         if scene.set_clipboard_notice(clipboard.notice()) {
             damage.mark(scene.clipboard_notice_bounds());
             if scene.notifications_are_open() {
