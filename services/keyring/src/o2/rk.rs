@@ -46,6 +46,11 @@ impl RecoveryKey {
         &self.0
     }
 
+    /// Erases it in place, before the end of its owner.
+    pub fn wipe(&mut self) {
+        self.0.zeroize();
+    }
+
     /// `XXXX-XXXX-…` for the trusted display surface only.
     pub fn encode(&self) -> Zeroizing<[u8; TEXT_BYTES]> {
         let mut coded = Zeroizing::new([0u8; CODED]);
@@ -127,7 +132,7 @@ impl RecoveryKey {
 
 impl Drop for RecoveryKey {
     fn drop(&mut self) {
-        self.0.zeroize();
+        self.wipe();
     }
 }
 
