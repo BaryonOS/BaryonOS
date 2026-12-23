@@ -24,7 +24,7 @@
   <li><strong>Failure log.</strong> The system keeps a log of service and session failures that remains after a restart. It has at most 40 entries. An entry records times and the length of the session. It contains no content, file name, address or identity of the device or user, and nothing is sent from the device.</li>
   <li><strong>Applications that do not respond.</strong> Such an application no longer holds up the replacement of the display service or the start of a session.</li>
 </ul>
-<p>There are known limits. A system service that keeps running but no longer responds is not replaced yet. No screen shows, exports or erases the log yet. Failures of applications and updates are not recorded. A failure that stops the machine can be missing from the log if the power is then lost. The system does not yet tell the user that an application has stopped responding. The restart limit and the detection of a system that has stopped responding have not been tested on physical hardware, where they may not work.</p>
+<p>There are known limits. A system service that keeps running but no longer responds is not replaced yet. No screen shows, exports or erases the log yet. Failures of applications and updates are not recorded. If the settings service itself fails, later failures in that session are not recorded. A failure that stops the machine can be missing from the log if the power is then lost. The system does not yet tell the user that an application has stopped responding. The restart limit and the detection of a system that has stopped responding have not been tested on physical hardware, where they may not work.</p>
 
 <h2>What has been demonstrated?</h2>
 <p>Separate parts have passed their acceptance checks in a virtual machine:</p>

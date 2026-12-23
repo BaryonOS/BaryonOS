@@ -103,12 +103,12 @@
         <p>Des composants natifs de session et d’interface utilisateur existent, mais le premier démarrage complet, l’authentification, la séparation des clés entre plusieurs utilisateurs et l’acceptation de l’accessibilité native restent des points ouverts. Des prototypes dans un navigateur peuvent tester des idées d’interaction ; ils ne démontrent ni l’application des règles par le noyau ni le comportement des technologies d’assistance dans le système d’exploitation natif.</p>
 
         <h2>Où en est l’ouverture de session ?</h2>
-        <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Baryon OS ne peut pas encore ouvrir de session pour un utilisateur. Des parties de la base existent sous forme de bibliothèques, testées sur un ordinateur de développement :</p>
+        <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Baryon OS ne peut pas encore ouvrir de session pour un utilisateur. Des parties de la base existent et ont été testées séparément :</p>
         <ul>
-          <li><strong>Puce de sécurité.</strong> Ce code crée une clé d’ouverture de session et la déverrouille au moyen d’une puce de sécurité (TPM). Une clé de récupération distincte ouvre la même clé de compte sans la puce. Les tests ont utilisé une version logicielle de la puce, et non une puce physique.</li>
-          <li><strong>Stockage des enregistrements de données d’ouverture de session.</strong> Ce code remplace un ensemble d’enregistrements en une seule étape. Les enregistrements contiennent des clés chiffrées, et non un secret lisible.</li>
+          <li><strong>Puce de sécurité.</strong> Ce code crée une clé de compte et la déverrouille au moyen d’une puce de sécurité (TPM). Une clé de récupération distincte ouvre la même clé de compte sans la puce. La création et le déverrouillage de la clé ont été testés dans une version de test, dans une machine virtuelle. La clé de récupération n’a été testée que sur un ordinateur de développement. Tous les tests ont utilisé une version logicielle de la puce, et non une puce physique.</li>
+          <li><strong>Stockage des enregistrements de données d’ouverture de session.</strong> Ce code remplace un ensemble d’enregistrements en une seule étape. Les enregistrements contiennent des clés chiffrées, et non un secret lisible. Le code n’a été testé que sur un ordinateur de développement.</li>
         </ul>
-        <p>Ces parties ne sont pas reliées à un système en cours d’exécution. L’écran d’ouverture de session, la liaison entre les parties et les tests avec des puces physiques restent des points ouverts.</p>
+        <p>Le système normal n’utilise pas encore ces parties. L’écran d’ouverture de session, la liaison entre les parties et les tests avec des puces physiques restent des points ouverts.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Conception des profils et des utilisateurs <span aria-hidden="true">↗</span></a>

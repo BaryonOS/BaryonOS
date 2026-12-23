@@ -1,4 +1,4 @@
-<!-- source: 40aca74a status: ai-verified -->
+<!-- source: 6f59605a status: ai-verified -->
 <h2>¿Qué debería ocurrir cuando falla un servicio del sistema?</h2>
 <p>En el diseño, un servicio del sistema que ha fallado se reemplaza por separado mientras el resto del sistema sigue funcionando. Un reinicio completo es el último recurso. El propietario del proyecto aceptó esto como propiedad básica de la arquitectura el 22 de diciembre de 2026.</p>
 <p><strong class="status-mark" data-status="planned">Estado: previsto en su conjunto.</strong> Las reglas siguientes son vinculantes para el diseño. Existe una primera parte del mecanismo compartido. Abarca el servicio de red, y el servicio de pantalla junto con los dos servicios que gestionan la entrada. Los demás servicios del sistema aún no lo tienen.</p>
@@ -25,7 +25,7 @@
   <li><strong>Registro de fallos.</strong> El sistema mantiene un registro de los fallos de servicios y sesiones que se conserva tras un reinicio. El registro tiene como máximo 40 entradas. Una entrada anota marcas de tiempo y la duración de la sesión. No contiene ningún contenido, nombre de archivo, dirección ni identidad del dispositivo o del usuario, y no se envía nada desde el dispositivo.</li>
   <li><strong>Aplicaciones que no responden.</strong> Una aplicación así ya no retrasa el reemplazo del servicio de pantalla ni el inicio de una sesión.</li>
 </ul>
-<p>Hay límites conocidos. Un servicio del sistema que sigue en ejecución pero ya no responde todavía no se reemplaza. Ninguna pantalla muestra, exporta ni borra todavía el registro. Los fallos de aplicaciones y de actualizaciones no se registran. Un fallo que detiene la máquina puede faltar en el registro si después se corta la alimentación. El sistema todavía no avisa al usuario de que una aplicación ha dejado de responder. El límite de reinicios y la detección de un sistema que ha dejado de responder no se han probado en hardware físico, donde es posible que no funcionen.</p>
+<p>Hay límites conocidos. Todavía no se reemplaza un servicio del sistema que sigue en ejecución pero ya no responde. Ninguna pantalla muestra, exporta ni borra todavía el registro. Los fallos de aplicaciones y de actualizaciones no se registran. Si falla el propio servicio de ajustes, los fallos posteriores de esa sesión no se registran. Un fallo que detiene la máquina puede faltar en el registro si después se corta la alimentación. El sistema todavía no avisa al usuario de que una aplicación ha dejado de responder. El límite de reinicios y la detección de un sistema que ha dejado de responder no se han probado en hardware físico, donde es posible que no funcionen.</p>
 
 <h2>¿Qué se ha demostrado?</h2>
 <p>Partes separadas han superado sus comprobaciones de aceptación en una máquina virtual:</p>
