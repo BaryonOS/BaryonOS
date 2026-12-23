@@ -14,7 +14,10 @@
 //! - 192: compositor link generation; when it changes (the kernel replaced
 //!   the compositor), words 72, 80 and 184 are read again
 //!
-//! Report words: 8 tick counter, 40 = 1 once serving (0x100 + step on
+//! - 256: incidents that the kernel reported in this session; the last eight
+//!   lie in words 512 + 64 * (number % 8), as `system_journal::Incident` bytes
+//!
+//! Report words: 264 incidents stored, 272 incidents lost, 8 tick counter, 40 = 1 once serving (0x100 + step on
 //! failure; 2 once the TEST-only write fault fired), 240 failing step, 480
 //! requests answered, 488 requests dropped.
 
@@ -27,9 +30,11 @@ use nieuw_os_sdk_runtime::{
     native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
 };
 use nieuw_os_settings_volume_example::{
+    answers,
     proto::{self, Service},
     VolumeMedia,
 };
+use system_journal::Incident;
 use volume_core::{
     client::{Client, Transport},
     wire, Status,
@@ -121,6 +126,10 @@ impl Transport for Native {
                     }
                     let mut body = [0; wire::SIZE];
                     body.copy_from_slice(reply.payload());
+                    // A late answer to a request that already ended in `Unknown`.
+                    if !answers(request, &body) {
+                        continue;
+                    }
                     return Ok(body);
                 }
                 Err(error) if error.is_again() => {
@@ -146,6 +155,15 @@ fn reply(endpoint: SendEndpoint, body: &[u8; proto::SIZE]) {
             _ => return,
         }
     }
+}
+
+/// Incident `number` of this session, as the kernel wrote it.
+fn incident(number: u64) -> Option<Incident> {
+    let mut bytes = [0; system_journal::INCIDENT_BYTES];
+    for (at, part) in bytes.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+        *part = support::word(512 + number % 8 * 64 + at as u64 * 8).to_le_bytes();
+    }
+    Incident::from_bytes(&bytes)
 }
 
 fn endpoint(offset: u64, step: u64) -> Handle {
@@ -174,6 +192,7 @@ fn run() -> ! {
     let mut service = Service::new(VolumeMedia::new(client, domain), compositor);
     let mut from = ReceiveEndpoint::from_handle(endpoint(72, 5));
     let mut to = SendEndpoint::from_handle(endpoint(80, 6));
+    let mut reported = 0;
     support::put(40, 1);
     loop {
         tick();
@@ -203,6 +222,19 @@ fn run() -> ! {
                 }
                 support::put(480, service.served());
                 support::put(488, service.dropped());
+            }
+            // The settings go first: the log only uses time without a request.
+            Err(error) if error.is_again() && support::word(256) > reported => {
+                // The kernel keeps the last eight reports.
+                let number = reported.max(support::word(256).saturating_sub(8));
+                support::put(272, support::word(272) + number - reported);
+                let now = native::wall_clock_utc()
+                    .map_or(0, |clock| u64::try_from(clock.unix_seconds).unwrap_or(0));
+                let stored = incident(number)
+                    .is_some_and(|incident| service.media_mut().append(incident, now).is_ok());
+                let word = if stored { 264 } else { 272 };
+                support::put(word, support::word(word) + 1);
+                reported = number + 1;
             }
             // A rebind closes this endpoint, which ends the wait with an error.
             Err(error) if error.is_again() => {

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "95322ebb85c718498b425d10a6ac7a07edfc8c41",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/late-app",
+  "task": "Session start and display replacement without an app that does not answer (#530)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Init replaces the display group without an app that gives no answer within half a second, and sends that app its messages when it answers. An app that keeps the queue to init full does not hold up the replacement either. The start of a session waits for the display group only; without that group init ends and the machine restarts. A host test walks through the orders of messages between init and one app over three display faults, with the rebind of the app and its answer as one step: a living app gets the display back. Two known limits are in the source, because the rebind carries no generation. Local KVM runs with one app in a loop, from the start or later: the display group and the other app came back. No native run shows a late app that comes back. No recovery-time series was run and no criterion is met by this."
+}

@@ -140,6 +140,10 @@ pub enum Command {
     ZoomIn,
     ZoomOut,
     Pan { x: i32, y: i32 },
+    TurnRight,
+    TurnLeft,
+    MirrorLeftRight,
+    MirrorTopBottom,
     Cancel,
     Close,
 }
@@ -170,7 +174,7 @@ impl Tile {
 pub struct Semantics {
     pub state: State,
     pub status: &'static str,
-    /// Display dimensions after EXIF orientation, not raw decoder dimensions.
+    /// Dimensions as shown, after EXIF orientation and turns, not raw decoder dimensions.
     pub image_size: Option<(usize, usize)>,
     pub zoom: Zoom,
     pub focused: bool,
@@ -179,12 +183,42 @@ pub struct Semantics {
     pub metadata_transforms_applied: bool,
 }
 
+fn turned_right(orientation: Orientation) -> Orientation {
+    use Orientation as O;
+    match orientation {
+        O::Normal => O::Rotate90,
+        O::Rotate90 => O::Rotate180,
+        O::Rotate180 => O::Rotate270,
+        O::Rotate270 => O::Normal,
+        O::MirrorHorizontal => O::Transverse,
+        O::Transverse => O::MirrorVertical,
+        O::MirrorVertical => O::Transpose,
+        O::Transpose => O::MirrorHorizontal,
+    }
+}
+
+fn mirrored_left_right(orientation: Orientation) -> Orientation {
+    use Orientation as O;
+    match orientation {
+        O::Normal => O::MirrorHorizontal,
+        O::MirrorHorizontal => O::Normal,
+        O::Rotate90 => O::Transpose,
+        O::Transpose => O::Rotate90,
+        O::Rotate180 => O::MirrorVertical,
+        O::MirrorVertical => O::Rotate180,
+        O::Rotate270 => O::Transverse,
+        O::Transverse => O::Rotate270,
+    }
+}
+
 pub struct Viewer<'a> {
     geometry: Geometry,
     scale: u32,
     state: State,
     selection: Option<Selection>,
     image: Option<Image<'a>>,
+    /// The EXIF orientation of `image` followed by every turn and mirror on screen.
+    orientation: Orientation,
     generation: u64,
     zoom: Zoom,
     pan_x: u32,
@@ -210,6 +244,7 @@ impl<'a> Viewer<'a> {
             state: State::Empty,
             selection: None,
             image: None,
+            orientation: Orientation::Normal,
             generation: 1,
             zoom: Zoom::Fit,
             pan_x: 0,
@@ -240,8 +275,8 @@ impl<'a> Viewer<'a> {
     }
 
     /// Withdraw old frame acknowledgements and pointer/focus state while the
-    /// native owner retires its channels. Image bytes, selection, zoom and pan
-    /// stay owned by this viewer; this method grants no replacement channels.
+    /// native owner retires its channels. Image bytes, selection, orientation, zoom
+    /// and pan stay owned by this viewer; this method grants no replacement channels.
     pub fn detach_presentation(&mut self) -> Result<(), Error> {
         self.live()?;
         if self.attached {
@@ -411,6 +446,7 @@ impl<'a> Viewer<'a> {
             return self.reject(load, Failure::TooLarge);
         }
         self.changed()?;
+        self.orientation = image.orientation.unwrap_or(Orientation::Normal);
         self.image = Some(image);
         self.state = State::Ready;
         Ok(())
@@ -451,10 +487,7 @@ impl<'a> Viewer<'a> {
                 State::Failed(failure) => failure.label(),
                 State::Closed => localized("Image viewer closed.", "Afbeeldingsviewer gesloten."),
             },
-            image_size: self
-                .image
-                .as_ref()
-                .map(|image| (image.display_width, image.display_height)),
+            image_size: self.image_size(),
             zoom: self.zoom,
             focused: self.focused,
             presented: self.presented,
@@ -465,9 +498,17 @@ impl<'a> Viewer<'a> {
         }
     }
 
+    fn image_size(&self) -> Option<(usize, usize)> {
+        let image = self.image.as_ref()?;
+        Some(
+            self.orientation
+                .display_dimensions(image.width, image.height),
+        )
+    }
+
     fn dimensions(&self) -> Result<(u32, u32), Error> {
-        let image = self.image.as_ref().ok_or(Error::NoImage)?;
-        let (w, h) = (image.display_width as u64, image.display_height as u64);
+        let (w, h) = self.image_size().ok_or(Error::NoImage)?;
+        let (w, h) = (w as u64, h as u64);
         let (vw, vh) = (
             u64::from(self.geometry.assigned.width),
             u64::from(self.geometry.assigned.height),
@@ -528,8 +569,8 @@ impl<'a> Viewer<'a> {
                 let (numerator, denominator) = match self.zoom {
                     Zoom::Percent(percent) => (u64::from(percent), 1),
                     Zoom::Fit => {
-                        let image = self.image.as_ref().ok_or(Error::NoImage)?;
-                        let (w, h) = (image.display_width as u64, image.display_height as u64);
+                        let (w, h) = self.image_size().ok_or(Error::NoImage)?;
+                        let (w, h) = (w as u64, h as u64);
                         let (vw, vh) = (
                             u64::from(self.geometry.assigned.width),
                             u64::from(self.geometry.assigned.height),
@@ -557,7 +598,7 @@ impl<'a> Viewer<'a> {
                     None => return Ok(()),
                 }
             }
-            _ => return Err(Error::Configuration),
+            _ => return self.turn(command),
         };
         if self.zoom != zoom {
             self.changed()?;
@@ -567,6 +608,48 @@ impl<'a> Viewer<'a> {
             self.pan_y = y / 2;
             self.drag = None;
         }
+        Ok(())
+    }
+
+    fn turn(&mut self, command: Command) -> Result<(), Error> {
+        let (max_x, max_y) = self.pan_limits()?;
+        let (x, y) = (self.pan_x, self.pan_y);
+        let right = turned_right(self.orientation);
+        let mirrored = mirrored_left_right(self.orientation);
+        // Per new axis: the pan and limit of the old axis that it shows, and whether
+        // it now runs the other way.
+        let (orientation, x, y) = match command {
+            Command::TurnRight => (right, (y, max_y, true), (x, max_x, false)),
+            Command::TurnLeft => (
+                turned_right(turned_right(right)),
+                (y, max_y, false),
+                (x, max_x, true),
+            ),
+            Command::MirrorLeftRight => (mirrored, (x, max_x, true), (y, max_y, false)),
+            Command::MirrorTopBottom => (
+                turned_right(turned_right(mirrored)),
+                (x, max_x, false),
+                (y, max_y, true),
+            ),
+            _ => return Err(Error::Configuration),
+        };
+        self.changed()?;
+        self.orientation = orientation;
+        let (max_x, max_y) = self.pan_limits()?;
+        // Half the change of the limit keeps the middle of the view in the middle. The
+        // two roundings make a turn and its opposite cancel out to the pixel.
+        let centred = |(pan, old, reversed): (u32, u32, bool), new: u32| {
+            let (pan, old, new) = (i64::from(pan), i64::from(old), i64::from(new));
+            let moved = if reversed {
+                old - pan + (new - old).div_euclid(2)
+            } else {
+                pan + (new - old) / 2
+            };
+            moved.clamp(0, new) as u32
+        };
+        self.pan_x = centred(x, max_x);
+        self.pan_y = centred(y, max_y);
+        self.drag = None;
         Ok(())
     }
 
@@ -612,6 +695,16 @@ impl<'a> Viewer<'a> {
                     PhysicalKey::Right => Some(Command::Pan { x: step, y: 0 }),
                     PhysicalKey::Up => Some(Command::Pan { x: 0, y: -step }),
                     PhysicalKey::Down => Some(Command::Pan { x: 0, y: step }),
+                    // A held key turns or mirrors once, or the result would be chance.
+                    PhysicalKey::R | PhysicalKey::H | PhysicalKey::V
+                        if matches!(key.action, KeyAction::Repeat) =>
+                    {
+                        None
+                    }
+                    PhysicalKey::R if key.modifiers.shift() => Some(Command::TurnLeft),
+                    PhysicalKey::R => Some(Command::TurnRight),
+                    PhysicalKey::H => Some(Command::MirrorLeftRight),
+                    PhysicalKey::V => Some(Command::MirrorTopBottom),
                     _ => None,
                 };
                 if let Some(command) = command {
@@ -682,6 +775,7 @@ impl<'a> Viewer<'a> {
             return Err(Error::Capacity);
         }
         let image = self.image.as_ref().ok_or(Error::NoImage)?;
+        let (image_w, image_h) = self.image_size().ok_or(Error::NoImage)?;
         let (w, h) = self.dimensions()?;
         let (vw, vh) = (
             u32::from(self.geometry.assigned.width),
@@ -696,11 +790,10 @@ impl<'a> Viewer<'a> {
                 let pixel = if x < 0 || y < 0 || x >= i64::from(w) || y >= i64::from(h) {
                     background
                 } else {
-                    let display_x = x as usize * image.display_width / w as usize;
-                    let display_y = y as usize * image.display_height / h as usize;
-                    let (sx, sy) = image
+                    let display_x = x as usize * image_w / w as usize;
+                    let display_y = y as usize * image_h / h as usize;
+                    let (sx, sy) = self
                         .orientation
-                        .unwrap_or(Orientation::Normal)
                         .source_position(display_x, display_y, image.width, image.height)
                         .ok_or(Error::Load(Failure::Corrupt))?;
                     let at = (sy * image.width + sx) * 4;
