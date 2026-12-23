@@ -71,7 +71,7 @@ CLOSED = FEATURE + "-closed"
 FIRST, SECOND = 24, 25
 STATUS = (50, 574, 880, 602)  # x0, y0, x1, y1 of the status line
 TEXT = (60, 344, 880, 372)  # the first line of the editor
-PREVIEW = (110, 296, 830, 324)  # the first line of an older version
+PREVIEW = (470, 418, 830, 442)  # the changed line of an older version, beside the current one
 # Fingerprints of the light pixels in STATUS.
 ASKS = (380, 204, 760, 236)  # the heading of a question
 QUESTIONS = {
@@ -102,7 +102,7 @@ ROWS = (110, 226, 440, 250)  # the first name in the list
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
-OLDER = "cde53aceb4c2550f"  # orchard notes
+OLDER = "26edb64f4d9f8830"  # orchard notes
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
