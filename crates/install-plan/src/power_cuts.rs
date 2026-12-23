@@ -15,6 +15,7 @@ fn ids(seed: u8) -> Ids {
 struct Usb {
     reads_left: usize,
     version: u8,
+    wrong: u8,
 }
 impl Medium for Usb {
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
@@ -24,11 +25,16 @@ impl Medium for Usb {
         for (i, byte) in out.iter_mut().enumerate() {
             *byte = ((first as usize * SECTOR + i) * 7 / 3 % 251) as u8 ^ salt | 1;
         }
+        if (part, first) == (Part::Firmware, 0) {
+            out[82..90].copy_from_slice(b"FAT32   ");
+            out[510..512].copy_from_slice(&[0x55, 0xaa - self.wrong]);
+        }
         Some(out.len())
     }
 }
 fn usb() -> Usb {
     Usb {
+        wrong: 0,
         reads_left: usize::MAX,
         version: 2,
     }
@@ -46,6 +52,8 @@ enum Fault {
     None,
     Refuse,
     Exchange,
+    /// This request still succeeds; the next one has another disk.
+    ExchangeAfter,
     /// The disk says yes and keeps the old content.
     Lie,
 }
@@ -75,13 +83,18 @@ impl Disk {
     }
     fn next(&mut self, request: Request) -> Fault {
         self.log.push(request);
-        if self.log.len() - 1 != self.fault.0 {
-            return Fault::None;
+        if self.log.len() - 1 == self.fault.0 {
+            if matches!(self.fault.1, Fault::Exchange | Fault::ExchangeAfter) {
+                self.name = b"other";
+            }
+            return self.fault.1;
         }
-        if self.fault.1 == Fault::Exchange {
-            self.name = b"other";
+        // The right to use the approved disk ends when that goes away.
+        if self.name == b"vm" {
+            Fault::None
+        } else {
+            Fault::Refuse
         }
-        self.fault.1
     }
     /// Without a flush a disk may have kept any of these writes, and half of one.
     fn cut(&mut self) {
@@ -114,7 +127,7 @@ impl ReadOnlyTarget for Disk {
         Some((id(self.name), (self.bytes.len() / SECTOR) as u64))
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
-        if self.next(Request::Read) == Fault::Refuse {
+        if matches!(self.next(Request::Read), Fault::Refuse | Fault::Exchange) {
             return None;
         }
         assert!(self.pending.is_empty(), "read back what is on the disk");
@@ -127,9 +140,8 @@ impl WritableTarget for &mut Disk {
     fn write(&mut self, first: u64, bytes: &[u8]) -> Option<()> {
         assert!(!bytes.is_empty() && bytes.len() <= CHUNK * SECTOR);
         assert!((first as usize * SECTOR + bytes.len()) <= self.bytes.len());
-        assert_eq!(self.name, b"vm", "a write to another disk");
         let fault = self.next(Request::Write);
-        if fault == Fault::Refuse {
+        if matches!(fault, Fault::Refuse | Fault::Exchange) {
             return None;
         }
         if fault != Fault::Lie {
@@ -139,7 +151,7 @@ impl WritableTarget for &mut Disk {
         Some(())
     }
     fn flush(&mut self) -> Option<()> {
-        if self.next(Request::Flush) == Fault::Refuse {
+        if matches!(self.next(Request::Flush), Fault::Refuse | Fault::Exchange) {
             return None;
         }
         for (at, bytes) in core::mem::take(&mut self.pending) {
@@ -159,23 +171,27 @@ impl ReadOnlyTarget for &mut Disk {
 }
 
 fn kind(bytes: &[u8], medium: &mut Usb) -> Classification {
-    let entry = scan(&mut Disk::new(bytes.to_vec()), medium).unwrap();
-    entry.classification
+    let mut disk = Disk::new(bytes.to_vec());
+    classify(CAPACITY, [0..CAPACITY, 0..0], &mut disk, medium, |_| true).unwrap()
 }
-/// The whole way of the installer: scan, plan, consent, scan again. `after` prepares
-/// the disk between that and the first write.
+/// The way to a disk that may be written: scan, plan, consent, scan again.
+fn approve<'a>(disk: &'a mut Disk, medium: &mut Usb) -> Approved<&'a mut Disk> {
+    let entry = scan(disk, medium).unwrap();
+    let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+    let approved = revalidate_target(&[entry], consent, disk, medium, |_| true).unwrap();
+    approved.target.log.clear();
+    approved
+}
+/// The whole installation. `after` prepares the disk right before the first write.
 fn run(
     disk: &mut Disk,
     seed: u8,
     medium: &mut Usb,
     after: impl FnOnce(&mut Disk),
 ) -> Result<(), Failure> {
-    let entry = scan(disk, medium).unwrap();
-    let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
-    let approved = revalidate_target(&[entry], consent, disk, medium).unwrap();
-    approved.target.log.clear();
+    let approved = approve(disk, medium);
     after(&mut *approved.target);
-    install(approved, medium, ids(seed))
+    install(approved, medium, ids(seed), |_| true).map_err(|stopped| stopped.why)
 }
 fn installed(seed: u8) -> Vec<u8> {
     let mut disk = Disk::blank();
@@ -254,6 +270,12 @@ fn one_byte_that_is_not_ours_makes_the_disk_someone_elses() {
             );
         }
     }
+    // Something in the place of a name counts only behind our own bytes.
+    for (sector, at) in [(1, 56), (2, 16), (2, 144), (2, 272), (CAPACITY - 1, 56)] {
+        let mut bytes = vec![0; CAPACITY as usize * SECTOR];
+        bytes[sector as usize * SECTOR + at..][..16].fill(b'x');
+        assert_eq!(kind(&bytes, &mut usb()), Classification::Unknown);
+    }
     // Another version of the medium does not recognise it either, and an empty disk
     // with a single byte is not ours.
     let mut other = usb();
@@ -269,7 +291,12 @@ fn a_fault_at_every_request_stops_and_the_next_try_succeeds() {
     let mut whole = Disk::blank();
     run(&mut whole, 1, &mut usb(), |_| ()).unwrap();
     for (at, request) in whole.log.iter().enumerate() {
-        for fault in [Fault::Refuse, Fault::Exchange, Fault::Lie] {
+        for fault in [
+            Fault::Refuse,
+            Fault::Exchange,
+            Fault::ExchangeAfter,
+            Fault::Lie,
+        ] {
             if fault == Fault::Lie && *request != Request::Write {
                 continue;
             }
@@ -277,7 +304,9 @@ fn a_fault_at_every_request_stops_and_the_next_try_succeeds() {
             let result = run(&mut disk, 1, &mut usb(), |disk| disk.fault = (at, fault));
             match (fault, result) {
                 (Fault::Refuse, result) => assert_eq!(result, Err(Failure::Disk), "{at}"),
-                (Fault::Exchange, result) => assert_eq!(result, Err(Failure::Changed), "{at}"),
+                (Fault::Exchange | Fault::ExchangeAfter, result) => {
+                    assert_eq!(result, Err(Failure::Changed), "{at}")
+                }
                 // Zeros over zeros: nothing was lost.
                 (_, Ok(())) => assert!(disk.bytes == whole.bytes, "{at}"),
                 (_, result) => assert_eq!(result, Err(Failure::Differs), "{at}"),
@@ -297,11 +326,137 @@ fn a_fault_at_every_request_stops_and_the_next_try_succeeds() {
 }
 
 #[test]
+fn the_caller_hears_the_progress_and_can_stop_until_the_table() {
+    let mut heard = vec![];
+    let mut disk = Disk::blank();
+    let all = |now: Progress| {
+        heard.push(now);
+        now.stage != Stage::Finish
+    };
+    install(approve(&mut disk, &mut usb()), &mut usb(), ids(1), all).unwrap();
+    assert!(disk.bytes == installed(1));
+    for stage in [Stage::Write, Stage::Check, Stage::Finish] {
+        let of_stage: Vec<_> = heard.iter().filter(|now| now.stage == stage).collect();
+        assert!(of_stage.windows(2).all(|two| two[0].done < two[1].done));
+        let last = of_stage.last().unwrap();
+        assert_eq!(last.done, last.total, "{stage:?}");
+    }
+    let before = heard.iter().filter(|now| now.stage != Stage::Finish);
+    for calls in 1..=before.count() {
+        let mut disk = Disk::blank();
+        let mut left = calls;
+        let stop = |_: Progress| {
+            left -= 1;
+            left > 0
+        };
+        let result = install(approve(&mut disk, &mut usb()), &mut usb(), ids(1), stop);
+        let (why, left) = (Failure::Cancelled, Left::Incomplete);
+        assert_eq!(result, Err(Stopped { why, left }));
+        assert_ne!(kind(&disk.bytes, &mut usb()), Classification::Unknown);
+    }
+}
+
+#[test]
+fn content_between_the_ends_is_found_after_the_consent() {
+    // The short look sees both ends to their last byte, and nothing else.
+    let mut disk = Disk::blank();
+    for sector in 0..CAPACITY {
+        let at = sector as usize * SECTOR + 511;
+        disk.bytes[at] = 1;
+        let entry = scan(&mut disk, &mut usb()).unwrap();
+        // 40 sectors stand for the MiB.
+        if !(40..CAPACITY - 40).contains(&sector) {
+            assert_eq!(entry.classification, Classification::Unknown, "{sector}");
+        } else {
+            assert_eq!(entry.classification, Classification::Blank, "{sector}");
+            let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+            let all = |_| true;
+            let found = revalidate_target(&[entry], consent, &mut disk, &mut usb(), all);
+            assert_eq!(found.err(), Some(Failure::NotBlank), "{sector}");
+        }
+        disk.bytes[at] = 0;
+    }
+    assert!(!disk.log.contains(&Request::Write));
+    for capacity in 0..3 * CAPACITY {
+        let [front, back] = ends(capacity);
+        assert!(front.start == 0 && front.end <= back.start && back.end == capacity);
+    }
+}
+
+#[test]
+fn the_complete_reading_tells_its_progress_and_why_it_stopped() {
+    let read = |disk: &mut Disk, stop_at| {
+        let entry = scan(disk, &mut usb()).unwrap();
+        let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+        disk.log.clear();
+        let mut heard = vec![];
+        let go_on = |now: Progress| {
+            assert_eq!((now.stage, now.total), (Stage::Scan, CAPACITY));
+            heard.push(now.done);
+            now.done < stop_at
+        };
+        let why = revalidate_target(&[entry], consent, disk, &mut usb(), go_on).err();
+        (why, heard)
+    };
+    let (why, heard) = read(&mut Disk::blank(), u64::MAX);
+    assert_eq!((why, heard.last()), (None, Some(&CAPACITY)));
+    assert!(heard.windows(2).all(|two| two[0] < two[1]));
+    assert_eq!(read(&mut Disk::blank(), 1).0, Some(Failure::Cancelled));
+    for (fault, why) in [
+        (Fault::Refuse, Failure::Disk),
+        (Fault::Exchange, Failure::Changed),
+        (Fault::ExchangeAfter, Failure::Changed),
+    ] {
+        for at in 0..heard.len() {
+            let mut disk = Disk::blank();
+            let entry = scan(&mut disk, &mut usb()).unwrap();
+            let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+            (disk.fault, disk.log) = ((at, fault), vec![]);
+            let all = |_| true;
+            let found = revalidate_target(&[entry], consent, &mut disk, &mut usb(), all);
+            assert_eq!(found.err(), Some(why), "{at}");
+        }
+    }
+}
+
+#[test]
+fn a_stop_tells_what_is_on_the_disk() {
+    let mut whole = Disk::blank();
+    run(&mut whole, 1, &mut usb(), |_| ()).unwrap();
+    let last_step = whole.log.len() - 3;
+    for at in 0..=whole.log.len() {
+        let mut disk = Disk::blank();
+        let approved = approve(&mut disk, &mut usb());
+        // The last round has a disk that is another one from the start.
+        if at == whole.log.len() {
+            approved.target.name = b"other";
+        }
+        approved.target.fault = (at, Fault::Refuse);
+        let stopped = install(approved, &mut usb(), ids(1), |_| true).unwrap_err();
+        let left = match at {
+            _ if at == whole.log.len() => Left::Unchanged,
+            _ if at >= last_step => Left::Unclear,
+            _ => Left::Incomplete,
+        };
+        assert_eq!(stopped.left, left, "{at}");
+        if left == Left::Unchanged {
+            assert!(!disk.log.contains(&Request::Write));
+        }
+    }
+}
+
+#[test]
 fn a_medium_that_fails_stops_before_the_table() {
     let mut count = usb();
     run(&mut Disk::blank(), 1, &mut count, |_| ()).unwrap();
     let reads = usize::MAX - count.reads_left;
     assert!(reads > 0);
+    // A medium without a firmware volume in its place.
+    let (mut medium, mut disk) = (usb(), Disk::blank());
+    medium.wrong = 1;
+    let result = run(&mut disk, 1, &mut medium, |_| ());
+    assert_eq!(result, Err(Failure::Medium));
+    assert!(!disk.log.contains(&Request::Write));
     for reads_left in 0..reads {
         let mut medium = usb();
         medium.reads_left = reads_left;
@@ -323,6 +478,11 @@ fn a_disk_that_changes_after_the_consent_is_never_written() {
         assert_eq!(result, Err(Failure::Changed));
         assert!(!disk.log.contains(&Request::Write));
     }
+    // Content that appears in the place of the volume is not made into a partition.
+    let mut disk = Disk::blank();
+    let at = (DATA_AT + MIN_DATA_SECTORS) as usize * SECTOR - 1;
+    let result = run(&mut disk, 1, &mut usb(), |disk| disk.bytes[at] = 1);
+    assert_eq!(result, Err(Failure::Differs));
     let mut disk = Disk::blank();
     let result = run(&mut disk, 1, &mut usb(), |disk| {
         disk.bytes.truncate((CAPACITY as usize - 1) * SECTOR)

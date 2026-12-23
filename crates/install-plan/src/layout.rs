@@ -1,9 +1,10 @@
 //! What every sector of an installed disk holds
-//! (docs/decisions/ADR-DISK-LAYOUT-20261222.md): a GUID partition table with the
+//! (issue #1623): a GUID partition table with the
 //! firmware volume, the update store and the data volume. The first two are copies
 //! of the installation medium. Everything else is zero, and the first start makes
 //! the volume in the zeros of the data partition.
-use crate::{Classification, ReadOnlyTarget, CHUNK, SECTOR};
+use crate::{Classification, Failure, ReadOnlyTarget, CHUNK, SECTOR};
+use core::ops::Range;
 
 /// Partitions start and end on a multiple of this many sectors.
 #[cfg(not(test))]
@@ -13,9 +14,9 @@ pub const FIRMWARE_SECTORS: u64 = 64 * ALIGN;
 /// `update_core::STORE_SECTORS`.
 #[cfg(not(test))]
 pub const STORE_SECTORS: u64 = 196_652;
-/// The least that the kernel accepts for the data partition. The volume lies in it.
+/// Smallest data partition: room for a larger volume than the present one.
 #[cfg(not(test))]
-pub const MIN_DATA_SECTORS: u64 = 4096;
+pub const MIN_DATA_SECTORS: u64 = 64 * ALIGN;
 
 // The unit tests cut the power at every write, so they use a small disk.
 #[cfg(test)]
@@ -50,7 +51,8 @@ pub enum Part {
     Store,
 }
 
-/// The medium that this system was started from.
+/// The medium that this system was started from. Both parts must stay the same, also
+/// between two attempts: an interrupted installation is recognised by them.
 pub trait Medium {
     /// Read whole sectors, at most `CHUNK`, from `first` in that part. The exact
     /// byte count, or `None` on error or cancellation.
@@ -75,25 +77,27 @@ impl Ids {
         unique.then_some(Self(ids))
     }
 
-    /// The names that an interrupted installation left, zero where it had none yet.
-    /// Whether they are ours follows from everything around them.
+    /// The names that an interrupted installation left, zero where it had none yet. A
+    /// name counts only behind the 16 bytes that this layout has in front of it.
     fn found<T: ReadOnlyTarget>(target: &mut T, capacity: u64) -> Option<Self> {
-        let mut ids = [[0; 16]; 4];
+        let unnamed = Self([[0; 16]; 4]);
+        let mut ids = unnamed;
         for (header, entries) in [(1, 2), (capacity - 1, capacity - BACK)] {
-            let mut merge = |sector, places: &[(usize, usize)]| {
-                let mut bytes = [0xff; SECTOR];
-                exactly(target.read(sector, &mut bytes), SECTOR)?;
-                for (id, at) in places {
-                    for (id, byte) in ids[*id].iter_mut().zip(&bytes[*at..]) {
-                        *id |= byte;
-                    }
+            for (id, sector, at) in [
+                (0, header, 56),
+                (1, entries, 16),
+                (2, entries, 144),
+                (3, entries, 272),
+            ] {
+                let (mut have, mut want) = ([0xff; SECTOR], [0; SECTOR]);
+                exactly(target.read(sector, &mut have), SECTOR)?;
+                table(capacity, &unnamed, sector, &mut want);
+                if have[at - 16..at] == want[at - 16..at] {
+                    ids.0[id].copy_from_slice(&have[at..at + 16]);
                 }
-                Some(())
-            };
-            merge(header, &[(0, 56)])?;
-            merge(entries, &[(1, 16), (2, 144), (3, 272)])?;
+            }
         }
-        Some(Self(ids))
+        Some(ids)
     }
 }
 
@@ -231,50 +235,64 @@ fn crc32(bytes: impl Iterator<Item = u8>) -> u32 {
     })
 }
 
-/// Read the whole disk. `None`: it could not be read to the end.
+/// The first and the last MiB: every partition table and most file systems show there.
+pub(crate) fn ends(capacity: u64) -> [Range<u64>; 2] {
+    let front = capacity.min(ALIGN);
+    [
+        0..front,
+        front.max(capacity.saturating_sub(ALIGN))..capacity,
+    ]
+}
+
+/// What these sectors say about the disk. `go_on` hears how many were read.
 pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
     capacity: u64,
+    ranges: [Range<u64>; 2],
     target: &mut T,
     medium: &mut M,
-) -> Option<Classification> {
-    let mut ids = None;
-    let (mut have, mut want) = ([0; CHUNK * SECTOR], [0; CHUNK * SECTOR]);
-    let mut first = 0;
+    mut go_on: impl FnMut(u64) -> bool,
+) -> Result<Classification, Failure> {
     if capacity == 0 {
-        return None;
+        return Err(Failure::Disk);
     }
-    while first < capacity {
-        let count = (capacity - first).min(CHUNK as u64);
-        let (have, want) = (
-            &mut have[..count as usize * SECTOR],
-            &mut want[..count as usize * SECTOR],
-        );
-        have.fill(0xff);
-        exactly(target.read(first, have), have.len())?;
-        if have.iter().any(|byte| *byte != 0) {
-            if capacity < MIN_TARGET_SECTORS {
-                return Some(Classification::Unknown);
+    let (mut ids, mut done) = (None, 0);
+    let (mut have, mut want) = ([0; CHUNK * SECTOR], [0; CHUNK * SECTOR]);
+    for range in ranges {
+        for first in range.clone().step_by(CHUNK) {
+            let count = (range.end - first).min(CHUNK as u64);
+            let (have, want) = (
+                &mut have[..count as usize * SECTOR],
+                &mut want[..count as usize * SECTOR],
+            );
+            // A byte that the read does not fill must not pass for zero.
+            have.fill(0xff);
+            exactly(target.read(first, have), have.len()).ok_or(Failure::Disk)?;
+            if have.iter().any(|byte| *byte != 0) {
+                if capacity < MIN_TARGET_SECTORS {
+                    return Ok(Classification::Unknown);
+                }
+                if ids.is_none() {
+                    ids = Some(Ids::found(target, capacity).ok_or(Failure::Disk)?);
+                }
+                let ids = ids.as_ref().ok_or(Failure::Disk)?;
+                content(capacity, ids, medium, first, want).ok_or(Failure::Medium)?;
+                // A power cut leaves each byte old, which was zero, or new.
+                let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
+                // The first header comes last: with it the installation is complete.
+                let header = SECTOR..2 * SECTOR;
+                if !have.iter().zip(&*want).all(ours)
+                    || first == 0 && have[header.clone()] == want[header]
+                {
+                    return Ok(Classification::Unknown);
+                }
             }
-            if ids.is_none() {
-                ids = Some(Ids::found(target, capacity)?);
-            }
-            content(capacity, ids.as_ref()?, medium, first, want)?;
-            // A power cut leaves each byte old, which was zero, or new.
-            if have
-                .iter()
-                .zip(&*want)
-                .any(|(have, want)| *have != 0 && have != want)
-            {
-                return Some(Classification::Unknown);
-            }
-            // The first header comes last: with it the installation is complete.
-            if first == 0 && have[SECTOR..2 * SECTOR] == want[SECTOR..2 * SECTOR] {
-                return Some(Classification::Unknown);
+            done += count;
+            if !go_on(done) {
+                return Err(Failure::Cancelled);
             }
         }
-        first += count;
     }
-    Some(match ids {
+    Ok(match ids {
         None => Classification::Blank,
         Some(_) => Classification::Interrupted,
     })
@@ -282,6 +300,75 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// Written by hand from the UEFI specification and issue #1623, for the small
+    /// layout of these tests. `tools/install_disk.py` reads the real one.
+    #[test]
+    fn the_table_has_the_bytes_of_the_specification() {
+        for (capacity, boot_size) in [(MIN_TARGET_SECTORS + 5, 237_u32), (1 << 33, u32::MAX)] {
+            let names = Ids::from_random(core::array::from_fn(|i| i as u8 + 1)).unwrap();
+            let sector = |at| {
+                let mut out = [0; SECTOR];
+                table(capacity, &names, at, &mut out);
+                out
+            };
+            let long =
+                |bytes: &[u8], at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+            let boot = sector(0);
+            assert!(boot[..446].iter().all(|byte| *byte == 0));
+            assert_eq!(boot[446..454], [0, 0, 2, 0, 0xee, 0xff, 0xff, 0xff]);
+            assert_eq!(boot[454..458], [1, 0, 0, 0]);
+            assert_eq!(boot[458..462], boot_size.to_le_bytes());
+            assert!(boot[462..510].iter().all(|byte| *byte == 0));
+            assert_eq!(boot[510..], [0x55, 0xaa]);
+
+            let last = capacity - 1;
+            let entries = sector(2);
+            assert_eq!(entries, sector(capacity - 33));
+            let sum = crc32(entries.into_iter().chain([0; 31 * SECTOR]));
+            for (at, other, table) in [(1, last, 2), (last, 1, capacity - 33)] {
+                let mut header = sector(at);
+                assert_eq!(header[..16], *b"EFI PART\0\0\x01\0\x5c\0\0\0");
+                assert_eq!([24, 32, 40].map(|i| long(&header, i)), [at, other, 34]);
+                assert_eq!([48, 72].map(|i| long(&header, i)), [capacity - 34, table]);
+                assert_eq!(
+                    header[56..72],
+                    [1, 2, 3, 4, 5, 6, 7, 0x48, 0x89, 10, 11, 12, 13, 14, 15, 16]
+                );
+                assert_eq!(header[80..88], [128, 0, 0, 0, 128, 0, 0, 0]);
+                assert_eq!(header[88..92], sum.to_le_bytes());
+                assert!(header[92..].iter().all(|byte| *byte == 0));
+                let own = core::mem::take(&mut header[16..20].try_into().unwrap());
+                header[16..20].fill(0);
+                assert_eq!(crc32(header[..92].iter().copied()), u32::from_le_bytes(own));
+            }
+
+            let end = (capacity - 33) / 40 * 40 - 1;
+            let kinds: [[u8; 16]; 3] = [
+                *b"\x28\x73\x2a\xc1\x1f\xf8\xd2\x11\xba\x4b\x00\xa0\xc9\x3e\xc9\x3b",
+                *b"\x9b\x28\x1a\x63\xfb\x50\x04\x41\x9a\x79\x1d\x4c\xcc\x86\x7f\xd9",
+                *b"\x63\x84\x34\x15\xc8\xc8\x71\x45\x8d\xb1\x66\x96\x9b\x99\xed\xfd",
+            ];
+            let parts = [
+                (40, 79, "Firmware"),
+                (80, 159, "Update store"),
+                (160, end, "Data"),
+            ];
+            for ((entry, kind), (from, to, name)) in entries.chunks(128).zip(kinds).zip(parts) {
+                assert_eq!(entry[..16], kind);
+                assert_eq!([32, 40, 48].map(|i| long(entry, i)), [from, to, 0]);
+                let letters: Vec<u8> = name.bytes().flat_map(|letter| [letter, 0]).collect();
+                assert_eq!(entry[56..56 + letters.len()], letters);
+                assert!(entry[56 + letters.len()..].iter().all(|byte| *byte == 0));
+            }
+            assert!(entries[384..].iter().all(|byte| *byte == 0));
+            for at in [3, 33, 34, capacity - 34, capacity - 32, capacity - 2] {
+                assert_eq!(sector(at), [0; SECTOR]);
+            }
+        }
+    }
+
     #[test]
     fn the_checksum_is_the_one_of_the_format() {
         assert_eq!(super::crc32(b"123456789".iter().copied()), 0xcbf4_3926);

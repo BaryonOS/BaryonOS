@@ -54,6 +54,12 @@ fn main() {
     let entry = scan(&mut target, &mut medium).unwrap();
     let consent = plan(&[entry], &entry.identity).unwrap().confirm();
     let consent = consent.expect("the image is large enough");
-    let approved = revalidate_target(&[entry], consent, target, &mut medium).unwrap();
-    install(approved, &mut medium, Ids::from_random(random).unwrap()).unwrap();
+    let approved = revalidate_target(&[entry], consent, target, &mut medium, |_| true).unwrap();
+    install(
+        approved,
+        &mut medium,
+        Ids::from_random(random).unwrap(),
+        |_| true,
+    )
+    .unwrap();
 }

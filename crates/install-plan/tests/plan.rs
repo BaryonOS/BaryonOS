@@ -147,6 +147,7 @@ fn identity_is_compared_exactly() {
 fn the_layout_has_the_sizes_of_the_medium_and_room_for_the_volume() {
     assert_eq!(FIRMWARE_SECTORS, 64 * 2048);
     assert_eq!(STORE_SECTORS, 196_652);
+    assert_eq!(MIN_DATA_SECTORS, 64 * 2048);
     // Four reserved sectors before the volume.
     const { assert!(4 + volume_core::VOLUME_SECTORS_V5 <= MIN_DATA_SECTORS) };
     // 1 MiB with the table, 64 and 97 MiB of copies, the data, the second table.
@@ -212,7 +213,7 @@ fn the_consent_holds_only_for_the_same_open_disk_that_is_empty_to_the_last_byte(
             last,
             next: 0,
         };
-        revalidate_target(inventory, consent, reader, &mut NoMedium).is_some()
+        revalidate_target(inventory, consent, reader, &mut NoMedium, |_| true).is_ok()
     };
     assert!(rest > 0);
     assert!(check(&[entry], expected, expected, empty));

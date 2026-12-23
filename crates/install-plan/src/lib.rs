@@ -14,7 +14,7 @@ mod write;
 pub use layout::{
     Ids, Medium, Part, FIRMWARE_SECTORS, MIN_DATA_SECTORS, MIN_TARGET_SECTORS, STORE_SECTORS,
 };
-pub use write::{install, Failure, WritableTarget};
+pub use write::{install, Failure, Left, Progress, Stage, Stopped, WritableTarget};
 
 pub const SECTOR: usize = 512;
 /// Most sectors in one request to a disk or the medium.
@@ -54,11 +54,11 @@ impl DiskIdentity {
 /// scan) and `Corrupt` are distinct states and are never planned as `Blank`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Classification {
-    /// The scan covered the target and every scanned sector was zero.
+    /// Every sector that the scan reads is zero.
     Blank,
-    /// Every byte is zero or what the installation from this medium writes there,
+    /// Each of those bytes is zero or what the installation from this medium writes there,
     /// and the partition table is not complete: a power cut stopped it. The disk
-    /// holds nothing else. Another version of the medium does not recognise it.
+    /// is still free. Another version of the medium does not recognise it.
     Interrupted,
     /// A recognised Baryon OS volume of the given format version.
     BaryonVolume { version: u32 },
@@ -78,16 +78,19 @@ pub struct DiskEntry {
     pub classification: Classification,
 }
 
-/// Read a whole disk and tell whether the system can be installed on it. Any other
-/// content is `Unknown`: this cannot identify its format. Leave that to the volume
-/// detector. `None` when the disk has no identity, or another one after the scan.
+/// A short look for the list of disks: the first and the last MiB. A disk that is
+/// `Blank` or `Interrupted` here can still hold content in between; only the complete
+/// reading of [`revalidate_target`] tells. Any other content is `Unknown`: this cannot
+/// identify its format. Leave that to the volume detector. `None` when the disk has no
+/// identity, or another one after the look.
 pub fn scan<T: ReadOnlyTarget, M: Medium>(target: &mut T, medium: &mut M) -> Option<DiskEntry> {
     let (identity, capacity_sectors) = target.binding()?;
-    let classification = layout::classify(capacity_sectors, target, medium);
+    let ends = layout::ends(capacity_sectors);
+    let found = layout::classify(capacity_sectors, ends, target, medium, |_| true);
     (target.binding()? == (identity, capacity_sectors)).then_some(DiskEntry {
         identity,
         capacity_sectors,
-        classification: classification.unwrap_or(Classification::Unknown),
+        classification: found.unwrap_or(Classification::Unknown),
     })
 }
 
@@ -217,19 +220,34 @@ pub struct Approved<T> {
     entry: DiskEntry,
 }
 
-/// Recheck consent against the current inventory and the actual open handle, with a
-/// fresh scan of that handle. The caller must keep the binding stable through use
-/// and never reopen by path.
+/// Recheck consent against the current inventory and the actual open handle, and read
+/// that disk completely. Nothing is written. The caller must keep the binding stable
+/// through use and never reopen by path. `go_on` is that of [`install`].
 pub fn revalidate_target<T: ReadOnlyTarget, M: Medium>(
     inventory_now: &[DiskEntry],
     confirmation: Confirmation,
     mut target: T,
     medium: &mut M,
-) -> Option<Approved<T>> {
+    mut go_on: impl FnMut(Progress) -> bool,
+) -> Result<Approved<T>, Failure> {
     let entry = confirmation.plan.target;
-    let expected = (entry.identity, entry.capacity_sectors);
-    if !execute_allowed(inventory_now, confirmation) || target.binding()? != expected {
-        return None;
+    let total = entry.capacity_sectors;
+    let expected = Some((entry.identity, total));
+    if !execute_allowed(inventory_now, confirmation) || target.binding() != expected {
+        return Err(Failure::Changed);
     }
-    (scan(&mut target, medium)? == entry).then_some(Approved { target, entry })
+    let found = layout::classify(total, [0..total, 0..0], &mut target, medium, |done| {
+        go_on(Progress {
+            stage: Stage::Scan,
+            done,
+            total,
+        })
+    });
+    if target.binding() != expected {
+        return Err(Failure::Changed);
+    }
+    match found? {
+        Classification::Blank | Classification::Interrupted => Ok(Approved { target, entry }),
+        _ => Err(Failure::NotBlank),
+    }
 }
