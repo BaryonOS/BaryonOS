@@ -1711,7 +1711,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // A covered screen shows first use only while the machine has no account.
         let refused = onboarding(page)
             && !self.setup_preview
-            && (!self.enrolment.available() || self.held && !self.no_account());
+            && (!self.enrolment.available()
+                || self.local_account().is_some()
+                || self.held && !self.no_account());
         let page = match page {
             _ if refused || recovery(page) && self.recovery == Recovery::None => Page::Users,
             // These pages cover the whole session.
@@ -1950,8 +1952,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.page == Page::Unlocking {
                 self.open(Page::Auth);
             }
-            if self.recovery != Recovery::None {
-                // Its ten minutes cannot be counted with this clock.
+            if onboarding(self.page) {
+                // The ten minutes of first use cannot be counted with this clock.
                 self.open(Page::Users);
             }
             self.show_failure(error);
@@ -6916,6 +6918,34 @@ mod profile_input_tests {
             type_first_use(&mut shell, PhysicalKey::Tab);
             assert_eq!(shell.enrolment.begun.len(), 1);
         }
+    }
+
+    #[test]
+    fn a_clock_that_steps_back_ends_every_page_of_first_use() {
+        for page in [Page::Password, Page::Storage, Page::Summary] {
+            let mut shell = first_use();
+            shell.open(Page::Users);
+            shell.open(page);
+            for text in [&mut shell.secret, &mut shell.confirm] {
+                text.write_str("Synthetic").unwrap();
+            }
+            shell.advance_time(2);
+            assert_eq!((shell.page(), shell.held_secret_bytes()), (page, 18));
+            assert!(shell.advance_time(1));
+            assert_eq!((shell.page(), shell.held_secret_bytes()), (Page::Auth, 0));
+        }
+    }
+
+    #[test]
+    fn a_chosen_account_keeps_first_use_closed() {
+        let mut shell = list_shell();
+        assert!(shell.accounts_reply(Some(&[listed(9, "Anna")])));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert!(shell.local_account().is_some());
+        shell.lock();
+        shell.accounts = [const { None }; MAX_LISTED_PROFILES];
+        shell.open(Page::Welcome);
+        assert_eq!(shell.page(), Page::Users);
     }
 
     #[test]
