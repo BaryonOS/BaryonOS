@@ -6803,11 +6803,19 @@ mod profile_input_tests {
                 l.sign_in_chip_removed,
                 l.password_length,
                 l.storage_unconfirmed,
+                l.recovery_making,
+                l.recovery_no_u,
+                l.accounts_unread,
+                &std::format!("{}8{}", l.recovery_wrong_prefix, l.recovery_wrong_suffix),
             ] {
                 assert!(
                     text.len() <= NOTICE && small.measure(text) <= 544 - 56,
                     "{text}"
                 );
+            }
+            let body = Font::new(Size::Body, Weight::Regular, false);
+            for text in [l.recovery_key_why, l.recovery_key_once, l.recovery_copy_why] {
+                assert!(body.measure(text) <= 568 - 56, "{text}");
             }
         }
     }

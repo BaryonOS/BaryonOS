@@ -229,25 +229,29 @@ the device.
    `Rejected` it reads the list again: the account exists when the list shows
    it, and first use starts again only when the service answers that none does.
 
-The shell has a provisional `ProfileEnrolment` with one call, `create`, and
-`EnrolFailure` with `Unavailable` and `Rejected`. The two exchanges replace
-`create` by a call that returns the key text, a call that sends the typed copy,
-and a call that abandons; `EnrolFailure` gains a value that carries the group
-number. The UI workstream writes these in the shell; Builder reviews the
-signatures as the owner of the interface and adds the two AUTH1 messages, which
-do not exist: AUTH1 has one enrolment message today, without a recovery key and
-without a method. What the screen must do: `Unavailable`, say that an account
-cannot be made on this machine now, restart and shut down only; `Rejected`,
-say that the account was not made and read the list again.
+In the shell, `ProfileEnrolment` has `begin` with the name and the password,
+`confirm` with the typed copy and `abandon`. All three only send, because the
+screen keeps drawing while the service works. The answer goes to
+`Shell::enrolment_reply` as `EnrolReply`: the key text, the account, or an
+`EnrolFailure`, which is `Unavailable`, `Rejected` or the number of a group.
+The adapter drops an answer that belongs to a request from before the last
+`abandon`. The screen waits 60 seconds for an answer and 10 minutes for a
+matching copy; a wrong copy does not lengthen those 10 minutes. Builder reviews
+the signatures as the owner of the interface and adds the two AUTH1 messages,
+which do not exist: AUTH1 has one enrolment message today, without a recovery
+key and without a method. What the screen must do: `Unavailable`, say that an
+account cannot be made on this machine now, restart and shut down only;
+`Rejected`, say that the account was not made and read the list again.
 
-`AuthBroker` has no call for the account list, for a lock by the person or for
-withdrawing a request at the service. The list call has three outcomes: the
-accounts, none, or not read, which includes a service that is not ready. With
-the accounts comes a wait that is still running, so that a replaced screen shows
-it without an attempt. The UI workstream adds these to the
-trait, with a default that refuses, so that every existing broker still
-compiles. No call returns or keeps a password. Only the first reply of first
-use carries the recovery key, and nothing stores it.
+`AuthBroker::list_accounts` asks for the accounts and only sends too. The answer
+goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or
+not read, which includes a service that is not ready or silent for 30 seconds.
+With the accounts comes a wait that is still running, so that a replaced screen
+shows it without an attempt. The screen shows at most three accounts.
+`AuthBroker::lock` tells the service that the person locked the screen or left a
+request. A broker without a list answers `Unavailable`, and its `lock` does
+nothing. No call returns or keeps a password. Only the first reply of first use
+carries the recovery key, and nothing stores it.
 
 ## 5. Who calls whom
 
