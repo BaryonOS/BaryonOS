@@ -1019,7 +1019,12 @@ mod acceptance {
                 a.call(s, 0x11, main, 1, 0, -7, 0, 0);
                 a.call(s, 0x10, last as u64, 0, 0, 0, 0, 1);
                 a.call(s, 0x11, main, 1, 0, 0, 0, 64);
-                a.call(s, 0x20, main, MSG, 320, 0, 0, 16u64 << 32);
+                // The third process may send here too, so the last place is for it until
+                // that right is revoked.
+                a.call(s, 0x20, main, MSG, 320, 0, 0, 15u64 << 32);
+                a.call(s, 0x20, main, MSG, 320, -8, 0, 0);
+                a.call(s, 0x12, main, 0, 0, 0, 0, 0);
+                a.call(s, 0x20, main, MSG, 320, 0, 0, 0);
                 a.call(s, 0x20, main, MSG, 320, -8, 0, 0);
                 a.call(s, 0x21, main, OUT, 320, 0, 4, 16u64 << 32);
                 a.call(s, 0x21, main, OUT, 320, -8, 0, 0);
@@ -1184,7 +1189,7 @@ mod acceptance {
                 assert!(
                     e.derive[0] >= 262
                         && e.errors[7] >= 2
-                        && e.errors[8] >= 2
+                        && e.errors[8] >= 3
                         && e.close[0] >= 9
                         && e.send[0] >= 16
                         && e.recv[0] >= 16

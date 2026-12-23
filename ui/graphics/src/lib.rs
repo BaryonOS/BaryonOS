@@ -373,7 +373,6 @@ struct FontRecord {
 #[derive(Clone, Copy)]
 struct Glyph {
     offset: u32,
-    rows: u32,
     left: i16,
     top: i16,
     width: u8,

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "9741473c6d3ffa25624726129951e39b5ce89118",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/viewer-orientation",
+  "task": "Turn and mirror the picture on screen in the image viewer",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The image viewer turns the view by a quarter and mirrors it with the keyboard; the file and the decoded picture do not change. The viewer still shows an embedded picture and is not in the product image, so no criterion changes."
+}
