@@ -584,6 +584,17 @@ catalog! {
     ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.";
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
+    recovery_key: "Your recovery key", "Je herstelsleutel";
+    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "It opens your files when you forget your password. Write it on paper.";
+    recovery_key_once: "Nobody can show this key to you again.", "Nobody can show this key to you again.";
+    recovery_making: "Making your recovery key", "Je herstelsleutel wordt gemaakt";
+    recovery_copy: "Type your recovery key", "Typ je herstelsleutel over";
+    recovery_copy_why: "Type it from your paper. Then you know that you can read it later.", "Typ hem over van je papier. Dan weet je dat je hem later kunt lezen.";
+    recovery_wrong_prefix: "Group ", "Groep ";
+    recovery_wrong_suffix: " is not right yet. Compare it with your paper.", " klopt nog niet. Vergelijk hem met je papier.";
+    recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
+    accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
+    read_again: "Read again", "Opnieuw lezen";
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
