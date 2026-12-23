@@ -31,6 +31,8 @@ pub const BACKUP_SECTORS: u64 = 33;
 /// The whole update store; the loader checks that `update-core` agrees.
 pub const MIN_STORE_SECTORS: u64 = 196_652;
 pub const MIN_DATA_SECTORS: u64 = 4096;
+/// The disk that the kernel drives, 00:05.0, as in [`Disk::Captured`].
+pub const KERNEL_SLOT: u8 = 5 << 3;
 
 /// Sectors of 512 bytes, counted from the start of the disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +73,9 @@ pub fn pci_slot(path: &[u8]) -> Option<u8> {
 /// The record; the state byte is the position in this list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Disk {
-    /// The store is not in a partition: a separate drive for each purpose.
+    /// The store is not in a partition: a separate drive for each purpose. The
+    /// kernel then uses absolute sectors, so the loader gives this answer only
+    /// when neither the disk of the store nor the kernel's disk has a partition.
     Unavailable,
     /// `sectors` is the size of the whole disk, `slot` its PCI device << 3 |
     /// function on bus 0.
@@ -81,7 +85,7 @@ pub enum Disk {
         sectors: u64,
         slot: u8,
     },
-    /// The store is in a partition, but the ranges cannot be trusted.
+    /// The ranges, or the absence of partitions, cannot be trusted.
     Rejected,
 }
 

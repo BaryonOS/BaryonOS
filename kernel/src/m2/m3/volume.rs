@@ -3728,9 +3728,10 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
             && lane.device.as_ref().is_some_and(Device::reset_acknowledged)
         {
             device_access();
+            let before = lane.device.as_ref().unwrap().negotiated();
             // SAFETY: Real reset acknowledgement permits reuse of the same
             // pinned owned RAM pages and permanent validated supervisor MMIO.
-            match unsafe {
+            let initialized = unsafe {
                 Device::initialize_profile(
                     lane.info.unwrap(),
                     lane.mapped,
@@ -3738,7 +3739,14 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                     writable,
                     false,
                 )
-            } {
+            }
+            .and_then(|mut device| {
+                // The grants were made for the disk of before the reset.
+                virtio_blk_driver::negotiated_matches(before, device.negotiated())
+                    .inspect_err(|_| device.begin_reset())
+                    .map(|()| device)
+            });
+            match initialized {
                 Ok(device) => {
                     lane.device = Some(device);
                     lane.policy.reset_completed(true).unwrap();
@@ -4542,6 +4550,10 @@ fn finish(s: &mut State) -> ! {
 pub(super) fn broker_tick(s: &State) {
     advance(s);
 }
+/// The loader looks for partitions on this disk before it allows absolute sectors.
+#[cfg(feature = "native-system")]
+const _: () =
+    assert!(virtio_blk_driver::Function::Primary.slot() == boot_protocol::disk::KERNEL_SLOT);
 /// PCI slot and sectors of the volume device, when there is one that works.
 #[cfg(feature = "native-system")]
 pub(super) fn device() -> Option<(u8, u64)> {

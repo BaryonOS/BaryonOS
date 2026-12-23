@@ -503,10 +503,7 @@ pub(super) fn manifest(s: &mut State) {
     // Issue 1623: on a disk that also holds the update store, both grants lie in
     // the data partition. Without a range that can be trusted there is no grant,
     // so the service reports no storage and no process can reach the disk.
-    #[cfg(feature = "automatic-reset")]
-    let disk = crate::m2::session::disk();
-    #[cfg(not(feature = "automatic-reset"))]
-    let disk = Disk::Unavailable;
+    let disk = crate::m2::disk();
     let start = disk.volume_start(m5::device(), 4 + sectors);
     if disk != Disk::Unavailable {
         serial::write(match (disk, start) {

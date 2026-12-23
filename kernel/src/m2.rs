@@ -31,6 +31,8 @@ mod snd;
 #[cfg(feature = "native-xhci-probe")]
 mod xhci;
 use crate::serial;
+#[cfg(feature = "native-window-session")]
+use boot_protocol::disk::{Disk, DISK_OFFSET, DISK_SIZE};
 use boot_protocol::{BootInfo, MemoryMap, MAP_LIMIT};
 use core::{arch::asm, mem::MaybeUninit, ptr};
 use kernel_core::{Frames, Kind, Owner, Range, PAGE, USER_QUOTA};
@@ -38,6 +40,10 @@ pub const FRAME_COUNT: usize = 65536; // 256-MiB fixed QEMU profile; higher RAM 
 static mut FRAMES: Frames<FRAME_COUNT> = Frames::new();
 static mut INFO: MaybeUninit<BootInfo> = MaybeUninit::uninit();
 static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
+/// What the loader recorded about the disk that it started from. Every kernel that
+/// grants sectors of the volume disk reads it, whatever else it can do.
+#[cfg(feature = "native-window-session")]
+static mut DISK: Disk = Disk::Rejected;
 static mut QUOTA_FRAMES: [u64; USER_QUOTA] = [0; USER_QUOTA];
 #[repr(align(4096))]
 struct Probe([u8; 4096]);
@@ -80,6 +86,11 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
         asm!("mov rsp, {stack}","xor rbp,rbp","call {entry}",stack=in(reg) stack,entry=sym run,options(noreturn));
     }
 }
+#[cfg(feature = "native-window-session")]
+fn disk() -> Disk {
+    // SAFETY: Copies a value that nothing writes after the start of `run`.
+    unsafe { DISK }
+}
 extern "C" fn run() -> ! {
     arch::install();
     // SAFETY: INFO and MAP were initialized once before stack transfer and are
@@ -95,6 +106,14 @@ extern "C" fn run() -> ! {
             &mut *ptr::addr_of_mut!(FRAMES),
         )
     };
+    #[cfg(feature = "native-window-session")]
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has
+    // this extension in bounds; any bytes are a valid array. Nothing else runs
+    // yet, and this is the only write of DISK.
+    unsafe {
+        let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; DISK_SIZE]).read();
+        DISK = Disk::decode(&bytes);
+    }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
     #[cfg(feature = "framebuffer")]
