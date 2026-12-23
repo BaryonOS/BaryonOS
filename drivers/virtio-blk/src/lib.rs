@@ -28,6 +28,10 @@ impl Function {
             Function::Archive => 6 << 11,
         }
     }
+    /// PCI device << 3 | function on bus 0, as the loader records a disk.
+    pub const fn slot(self) -> u8 {
+        (self.bdf() >> 8) as u8
+    }
 }
 #[derive(Clone, Copy)]
 pub struct Discovery {
@@ -40,8 +44,8 @@ fn cfg_read(function: Function, offset: u16) -> u32 {
     let value: u32;
     let bdf = function.bdf();
     // SAFETY: CPL0 single-CPU initialization/transport, one of two closed fixed
-    // PCI functions. No userspace-supplied config address and no access to the
-    // boot ESP's BDF (the harness proves the ESP is on neither fixed slot).
+    // PCI functions. No userspace-supplied config address. The firmware, which
+    // may have started from this disk, no longer drives it after boot services.
     unsafe {
         asm!("out dx,eax",in("dx") 0xcf8u16,in("eax") 0x80000000|bdf|u32::from(offset&0xfc),options(nomem,nostack));
         asm!("in eax,dx",in("dx") 0xcfcu16,out("eax") value,options(nomem,nostack));
@@ -952,6 +956,7 @@ mod tests {
                 Function::Archive => assert_eq!(f.bdf(), 6 << 11),
             }
             assert_eq!(f.bdf() & !(0x1f << 11), 0, "bus 0, function 0 only");
+            assert_eq!(u32::from(f.slot()) << 8, f.bdf());
         }
     }
 }

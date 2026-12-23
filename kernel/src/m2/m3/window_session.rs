@@ -3,6 +3,7 @@
 //! construction and teardown; it never renders, authenticates or restarts from
 //! an observer. All callbacks run on one CPU with IF=0.
 use super::*;
+use boot_protocol::disk::Disk;
 use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
@@ -504,29 +505,53 @@ pub(super) fn manifest(s: &mut State) {
         feature = "test-window-session-readonly",
         feature = "test-window-session-readonly-mode"
     ));
-    let block = e
-        .create_block_device_with_rights(
-            volume,
-            BlockScope {
+    // Volume table v4 adds the system-domain extension (#1198), v5 the project
+    // domain.
+    let sectors = if cfg!(feature = "test-window-session-projects") {
+        3908
+    } else if SETTINGS_LINK == 1 {
+        676
+    } else {
+        580
+    };
+    // Issue 1623: on a disk that also holds the update store, both grants lie in
+    // the data partition. Without a range that can be trusted there is no grant,
+    // so the service reports no storage and no process can reach the disk.
+    let disk = crate::m2::disk();
+    let start = disk.volume_start(m5::device(), 4 + sectors);
+    if disk != Disk::Unavailable {
+        serial::write(match (disk, start) {
+            (_, Some(_)) => b"DISK:CAPTURED\n",
+            // The loader has written its reason.
+            (Disk::Rejected, None) => b"DISK:REJECTED\n",
+            // Another device than the recorded disk, or too few sectors.
+            _ => b"DISK:REJECTED:MISMATCH\n",
+        });
+    }
+    let mut grant = |first, sector_count, rights| {
+        start.map_or(0, |start| {
+            let scope = BlockScope {
                 device: 0,
-                first_sector: 4,
-                // Volume table v4 adds the system-domain extension (#1198),
-                // v5 the project domain.
-                sector_count: if cfg!(feature = "test-window-session-projects") {
-                    3908
-                } else if SETTINGS_LINK == 1 {
-                    676
-                } else {
-                    580
-                },
-            },
-            if readonly {
-                BLOCK_READ
-            } else {
-                BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
-            },
-        )
-        .unwrap();
+                first_sector: start + first,
+                sector_count,
+            };
+            e.create_block_device_with_rights(volume, scope, rights)
+                .unwrap()
+        })
+    };
+    let block = grant(
+        4,
+        sectors,
+        if readonly {
+            BLOCK_READ
+        } else {
+            BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
+        },
+    );
+    // #1209: sectors 0 to 3 of the device or partition lie outside the volume
+    // scope. A separate read-only grant lets the service see a partition table
+    // or file system there and refuse to format; it can never write them.
+    let probe = grant(0, 4, BLOCK_READ);
     #[cfg(any(
         feature = "test-window-session-readonly",
         feature = "test-window-session-readonly-mode"
@@ -537,24 +562,11 @@ pub(super) fn manifest(s: &mut State) {
             && e.check_block(volume, block, BLOCK_FLUSH).is_err(),
         b"READONLY_GRANT",
     );
-    // #1209: device sectors 0 to 3 lie outside the volume scope. A separate
-    // read-only grant lets the service see a partition table or file system
-    // there and refuse to format the device; it can never write them.
-    let probe = e
-        .create_block_device_with_rights(
-            volume,
-            BlockScope {
-                device: 0,
-                first_sector: 0,
-                sector_count: 4,
-            },
-            BLOCK_READ,
-        )
-        .unwrap();
     require(
-        e.check_block(volume, probe, BLOCK_READ).is_ok()
-            && e.check_block(volume, probe, BLOCK_WRITE).is_err()
-            && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
+        start.is_none()
+            || e.check_block(volume, probe, BLOCK_READ).is_ok()
+                && e.check_block(volume, probe, BLOCK_WRITE).is_err()
+                && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
         b"FOREIGN_PROBE_GRANT",
     );
     let entropy = e.create_entropy(key).unwrap();
@@ -1550,7 +1562,9 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, INIT, 424) == 0
                 && word(s, COMP, 472) == 1
                 && word(s, net::NET, net::STARTED) == 1
-                && word(s, VOLUME, 192) == 1;
+                && word(s, VOLUME, 192) == 1
+                // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
+                && word(s, VOLUME, 224) >> 8 & 0xff != 5;
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }
         // #1209: once the volume serves, report the probe outcome once and
