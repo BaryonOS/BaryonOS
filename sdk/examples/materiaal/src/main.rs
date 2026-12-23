@@ -19,7 +19,7 @@ use nieuw_os_materiaal_app::{
     bootstrap::{Bootstrap, Projects},
     idle, App, Evidence, Observation,
 };
-use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, peer::Peer, NativeReplyWait, Outgoing, Received, SendEndpoint};
 use nieuw_os_surface_protocol::client::Session as Surface;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
@@ -280,7 +280,7 @@ pub extern "C" fn materiaal_main() -> ! {
     loop {
         tick();
         if let Some(p) = projects.as_mut().filter(|_| !paused) {
-            let service = Projects::service(support::word);
+            let service = Peer::read(support::word);
             if service != p.service {
                 p.service = service;
                 // A failure is on the screen; the open text stays.

@@ -16,13 +16,13 @@ use nieuw_os_input_core::{
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
-use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, STOP_REFUSED},
     apps::MAX_APPS,
-    boot::{AppEnd, Bootstrap, ProjectsLink, CONTROL},
+    boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
@@ -487,7 +487,7 @@ fn run() -> ! {
     macro_rules! project_service {
         () => {
             if let Some(service) = &mut projects {
-                let now = ProjectsLink::service(support::word);
+                let now = Peer::read(support::word);
                 if now != *service {
                     *service = now;
                     scene.shell.connect_projects(now.pid());

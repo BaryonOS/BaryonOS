@@ -45,28 +45,19 @@ pub struct AssistLink {
     pub broker: u64,
 }
 const ASSIST_AT: usize = SETTINGS_AT + 32;
-/// Link with the project service, boot-page bytes 720..744. Word 728 zero: no
-/// service in this image, so no questions, and the other two are zero as well.
-///  - 720: send handle to the service (`byuf_client::wire`, only ANSWER)
-///  - 728: receive handle of this compositor's one endpoint for service
-///    messages. With a settings service that is the endpoint of word 680.
-///  - 736: project-service PID; only its questions are accepted
+/// Link with the project service. Boot-page word 728 is the receive handle of this
+/// compositor's one endpoint for service messages; with a settings service that is
+/// the endpoint of word 680. Zero: no service in this image, so no questions.
 ///
 /// The service ends at a lock and another starts at the unlock. Bytes 1000..1024
-/// say who it is now (`Peer`); 720 and 736 count only while 1000 is zero.
+/// say who it is now (`Peer`): only its questions are accepted, and only it gets
+/// answers (`byuf_client::wire`, only ANSWER).
 #[derive(Clone, Copy)]
 pub struct ProjectsLink {
     pub reply: ReceiveEndpoint,
     pub service: Peer,
 }
-impl ProjectsLink {
-    /// `word` reads the page as it is now.
-    pub fn service(word: impl Fn(u64) -> u64) -> Peer {
-        let start = [PROJECTS_AT + 16, PROJECTS_AT].map(|at| word(at as u64));
-        Peer::read(word, start)
-    }
-}
-const PROJECTS_AT: usize = ASSIST_AT + 16;
+const PROJECTS_AT: usize = ASSIST_AT + 24;
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
@@ -136,8 +127,8 @@ impl Bootstrap {
                 .iter()
                 .any(|v| *v != 0)
             || words[TAIL..PROJECTS_AT / 8].iter().any(|v| *v != 0)
-            || words[PROJECTS_AT / 8 + 3..PEER].iter().any(|v| *v != 0)
-            || w(PROJECTS_AT + 8) == 0 && words[PEER..].iter().any(|v| *v != 0)
+            || words[PROJECTS_AT / 8 + 1..PEER].iter().any(|v| *v != 0)
+            || w(PROJECTS_AT) == 0 && words[PEER..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -200,18 +191,12 @@ impl Bootstrap {
         };
         #[cfg(not(feature = "assist-link"))]
         let assist = None;
-        let projects = match [PROJECTS_AT, PROJECTS_AT + 8, PROJECTS_AT + 16].map(w) {
-            [0, 0, 0] => None,
-            [send, reply, pid] if (send == 0) == (pid == 0) => {
-                if send != 0 {
-                    handle(send)?;
-                }
-                Some(ProjectsLink {
-                    reply: ReceiveEndpoint::from_handle(handle(reply)?),
-                    service: ProjectsLink::service(|at| w(at as usize)),
-                })
-            }
-            _ => return Err(Invalid),
+        let projects = match w(PROJECTS_AT) {
+            0 => None,
+            reply => Some(ProjectsLink {
+                reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                service: Peer::read(|at| w(at as usize)),
+            }),
         };
         let b = Self {
             generation: w(40),

@@ -416,15 +416,11 @@ N with its own epoch and with the signals of syscall 0x93, so init alone opens n
   ends the Key Service itself, once no random bytes are under way to it.
 - Init's handle on the Key Service has only `OBSERVE`. Init ends it with LOCK.
 
-**Places.** A process that uses a replaceable service keeps its own ingress. Three
-words on its startup page name the service: 1000 a change number, 1008 the process
-(0: nobody) and 1016 the send handle. The number is odd while the kernel writes. A
-reader takes number, words and number, and accepts only an equal even pair. It also
-compares the sender of every message with word 1008. LOCK writes 0 and Gate 2 writes
-the new process. The sign-in service finds the Key Service in the same way at Gate 1.
-The volume service and Files still read their old words once, at their start, and the
-compositor refuses unknown words. So until they read these words, an image with the
-gates gives them no way to the project service.
+**Places.** The volume service, Files and the compositor keep their own ingress and
+learn from three words who the project service is now
+([VOLUME-ENDPOINT-BINDINGS.md](VOLUME-ENDPOINT-BINDINGS.md), 5.3). LOCK writes that
+nobody is there and Gate 2 writes the new process. The sign-in service finds the Key
+Service in the same way at Gate 1.
 
 ## 8. Proposed acceptance cases (native QEMU, labelled)
 

@@ -18,14 +18,10 @@ pub struct Peer {
     there: Option<(u64, SendEndpoint)>,
 }
 impl Peer {
-    /// `start` is the process and the handle that the page names at the start,
-    /// for a kernel that never fills the words above.
-    pub fn read(word: impl Fn(u64) -> u64, start: [u64; 2]) -> Self {
+    /// `word` reads the page as it is now.
+    pub fn read(word: impl Fn(u64) -> u64) -> Self {
         let change = word(CHANGE);
-        let [pid, send] = match change {
-            0 => start,
-            _ => [word(PID), word(SEND)],
-        };
+        let [pid, send] = [PID, SEND].map(&word);
         // Otherwise the words may not belong together. The next look finds
         // another number.
         let whole = change.is_multiple_of(2) && word(CHANGE) == change;

@@ -18,12 +18,6 @@ pub(super) const PROBE_ELF: &[u8] = include_bytes!(env!("NOS_PROJECT_PROBE_ELF")
 const KEY_DOMAIN: u64 = 2;
 /// The request epoch that the service echoes to its client.
 const SERVICE_EPOCH: u64 = 1;
-/// Files keeps its own PID in word 176, so the service has another word there.
-const CLIENT_SERVICE: u64 = if cfg!(feature = "test-window-session-projects-files") {
-    696
-} else {
-    176
-};
 /// Init's report word: 1 making keys, 2 stored or restored, 3 unavailable.
 const KEY_STATE: u64 = 656;
 
@@ -31,11 +25,6 @@ const KEY_STATE: u64 = 656;
 /// its own ingress when the service is replaced, and learns of it by `place`.
 const RECEIVERS: [(usize, usize); 2] = [(VOLUME, 0), (MATERIAL, 1)];
 const SHELL: usize = 2;
-/// shortcut: the receivers read their words once, at their start, and refuse an
-/// ingress without a service; the compositor refuses every word from 744 on. Until
-/// they follow word 1000, a gated image names no ingress at boot and the compositor
-/// gets no place. Delete this with the commit that changes those three readers.
-const PLACES_READ: bool = false;
 
 /// Handles that are not on a startup page or change there.
 struct Link {
@@ -129,10 +118,8 @@ pub(super) fn manifest(s: &State) {
     ] {
         put(s, slot, at, value);
     }
-    if PLACES_READ || !cfg!(feature = "native-key-gates") {
-        put(s, VOLUME, 264, requests);
-        put(s, MATERIAL, 56, projects);
-    }
+    put(s, VOLUME, 264, requests);
+    put(s, MATERIAL, 56, projects);
     // The probe keeps the volume connection of Files, which it never uses.
     let held = [projects, documents, word(s, MATERIAL, 80), linked().own[1]];
     settings::least_privilege(e, files, &held);
@@ -222,16 +209,6 @@ pub(super) fn connect(s: &State) -> [(u64, u64); 3] {
     ] {
         put(s, slot, at, value);
     }
-    // The first words of the volume service and Files, until they read the place.
-    #[cfg(not(feature = "native-key-gates"))]
-    for (slot, at, value) in [
-        (VOLUME, 272, volume_reply),
-        (VOLUME, 280, service),
-        (MATERIAL, 64, request),
-        (MATERIAL, CLIENT_SERVICE, service),
-    ] {
-        put(s, slot, at, value);
-    }
     place(s, VOLUME, service, volume_reply);
     place(s, MATERIAL, service, request);
     put(s, KEY, 160, service);
@@ -259,7 +236,7 @@ pub(super) fn vacate(s: &State) {
             place(s, slot, 0, 0);
         }
     }
-    if PLACES_READ && s.processes[COMP].status != Status::Dead {
+    if s.processes[COMP].status != Status::Dead {
         place(s, COMP, 0, 0);
     }
     (linked().grant, linked().to_shell) = (0, 0);
@@ -278,9 +255,7 @@ pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
     linked().own[SHELL] = e.derive(comp, answers, transfer).unwrap();
     linked().shell_receive = e.derive(comp, answers, RECV).unwrap();
     linked().generation = generation;
-    if PLACES_READ {
-        put(s, COMP, 728, linked().shell_receive);
-    }
+    put(s, COMP, 728, linked().shell_receive);
     // Without a service the fresh compositor page names none (no questions).
     if linked().grant != 0 {
         let _held = connect_shell(s);
@@ -308,12 +283,7 @@ pub(super) fn connect_shell(s: &State) -> (u64, u64) {
     let request = e.bootstrap_delegate(service, grant, comp, SEND).unwrap();
     let to_shell = e.bootstrap_delegate(comp, own, service, SEND).unwrap();
     let receive = linked().shell_receive;
-    for (at, value) in [(720, request), (728, receive), (736, service)] {
-        put(s, COMP, at, value);
-    }
-    if PLACES_READ {
-        place(s, COMP, service, request);
-    }
+    place(s, COMP, service, request);
     for (at, value) in [(80, to_shell), (160, comp), (200, generation)] {
         put(s, SLOT, at, value);
     }
@@ -466,7 +436,7 @@ pub(super) fn disturb(s: &mut State) {
             Some(COMP)
         }
         1 => {
-            let to_service = word(s, COMP, 720);
+            let to_service = word(s, COMP, PLACE + 16);
             require(
                 e.send(service, to_shell, &message(21, 0, 1)).is_ok(),
                 b"PROJECT_WITHDRAW",
@@ -483,7 +453,7 @@ pub(super) fn disturb(s: &mut State) {
         2 => {
             let old = message(22, 1, 1);
             require(
-                e.send(comp, word(s, COMP, 720), &old).is_ok(),
+                e.send(comp, word(s, COMP, PLACE + 16), &old).is_ok(),
                 b"PROJECT_OLD",
             );
             Some(COMP)

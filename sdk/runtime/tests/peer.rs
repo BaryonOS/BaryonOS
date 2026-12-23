@@ -5,7 +5,7 @@ const A: u64 = 21 | (1 << 32);
 const B: u64 = 22 | (1 << 32);
 
 fn read(page: [u64; 3]) -> Peer {
-    Peer::read(|at| page[(at as usize - 1000) / 8], [7, A])
+    Peer::read(|at| page[(at as usize - 1000) / 8])
 }
 fn is(peer: Peer, pid: u64, send: Option<u64>) {
     assert_eq!(peer.pid(), pid);
@@ -14,8 +14,7 @@ fn is(peer: Peer, pid: u64, send: Option<u64>) {
 
 #[test]
 fn a_place_is_filled_emptied_and_filled_again() {
-    is(read([0, 0, 0]), 7, Some(A));
-    is(Peer::read(|_| 0, [0, 0]), 0, None);
+    is(read([0, 0, 0]), 0, None);
     is(read([2, 0, 0]), 0, None);
     is(read([4, 9, B]), 9, Some(B));
     // The same process and handle after a change that nobody saw.
@@ -29,18 +28,15 @@ fn nobody_is_there_while_the_words_change() {
     // The kernel writes in between, after each number of words that was read.
     for reads in 1..4 {
         let count = Cell::new(0);
-        let peer = Peer::read(
-            |at| {
-                let page = if count.get() < reads {
-                    [2, 8, A]
-                } else {
-                    [4, 9, B]
-                };
-                count.set(count.get() + 1);
-                page[(at as usize - 1000) / 8]
-            },
-            [0, 0],
-        );
+        let peer = Peer::read(|at| {
+            let page = if count.get() < reads {
+                [2, 8, A]
+            } else {
+                [4, 9, B]
+            };
+            count.set(count.get() + 1);
+            page[(at as usize - 1000) / 8]
+        });
         is(peer, 0, None);
         assert_ne!(peer, read([2, 8, A]), "the old process is dropped");
         assert_ne!(peer, read([4, 9, B]), "the next look finds the new one");

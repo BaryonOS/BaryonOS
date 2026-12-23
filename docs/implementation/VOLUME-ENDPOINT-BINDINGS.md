@@ -384,17 +384,17 @@ again, and a confirmed save is on the disk already. The epoch is the same number
 at every start of the machine, which is enough while the service starts once
 per start, together with all its clients (5.3).
 
-### 5.3 A client that starts again *[receivers built, kernel side open]*
+### 5.3 A client that starts again *[built for the project service]*
 
 The first client that can start again without a restart of the machine is the
 project service, which ends at every lock and starts again at the unlock. A
 document app can follow the same form. It holds for every client, because each
-one is known only by its ingress and its process number. The volume service,
-Files and the shell read the words below; no kernel changes them yet, so there
-is no native evidence.
+one is known only by its ingress and its process number. The kernel writes the
+words below (`place` in `window_session.rs`); the volume service, Files and the
+shell read them.
 
 1. **Who says so.** Only the kernel, in three words of the startup page of each
-   receiver, which only the kernel can write. No client can announce its own
+   receiver. No other process can write that page. No client can announce its own
    successor, and no request names a process number that authority depends on.
 2. **First the old process ends.** The kernel has ended it, so its number is
    never used again, and has revoked its send right to the service and the
@@ -424,8 +424,7 @@ counts; otherwise the place is empty until the next look. It looks after it
 received a message and before it checks the sender. The kernel writes the words
 before the new process runs, so its first message is never refused. The place
 exists when the ingress is there: word 264 of the volume service, 56 of Files
-and 728 of the shell. While word 1000 is zero, the words of the start (280 and
-272, 696 and 64, 736 and 720) name the process and the handle.
+and 728 of the shell. The sign-in service finds the Key Service in the same way.
 
 A failure at any step leaves the place empty. A second notice for a number that
 is already gone changes nothing. The service itself may start again only with a

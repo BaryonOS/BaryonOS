@@ -11,12 +11,6 @@ pub struct Projects {
     pub service: Peer,
     pub receive: ReceiveEndpoint,
 }
-impl Projects {
-    pub fn service(word: impl Fn(u64) -> u64) -> Peer {
-        let start = [word(696), word(64)];
-        Peer::read(word, start)
-    }
-}
 #[derive(Clone, Copy, Debug)]
 pub struct Bootstrap {
     pub document_epoch: u64,
@@ -67,14 +61,11 @@ impl Bootstrap {
                 return None;
             }
         }
-        let projects = match (word(696), word(56), word(64)) {
-            (0, 0, 0) => None,
-            (pid, receive, send) => {
-                let service = Projects::service(&word);
+        let projects = match word(56) {
+            0 => None,
+            receive => {
+                let service = Peer::read(&word);
                 let to = service.send().map(|send| send.handle().raw());
-                if (pid == 0) != (send == 0) || pid != 0 && Handle::from_raw(send).is_err() {
-                    return None;
-                }
                 if pids.contains(&service.pid()) || raw.contains(&receive) {
                     return None;
                 }

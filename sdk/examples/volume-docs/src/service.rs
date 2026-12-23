@@ -226,24 +226,19 @@ pub extern "C" fn _start() -> ! {
         _ => startup_error(Status::Invalid),
     };
     let device = BlockDevice::from_handle(handle(support::word(48)));
-    // Optional ingresses, each as receive, reply send and client PID; all zero
-    // = absent. The system domain (desktop settings, #1198), then protected
-    // projects, which need the system domain. The project service can end and
-    // start again, so there the ingress alone says that the domain is served.
-    let optional = [[144, 152, 184], [264, 272, 280]].map(|words| words.map(support::word));
-    let ingresses = match optional {
-        [[0, 0, 0], [0, 0, 0]] => 2,
-        [_, [0, 0, 0]] => 3,
-        [[0, 0, 0], _] => startup_error(Status::Invalid),
+    // Optional ingresses; zero = absent. The system domain (desktop settings,
+    // #1198) as receive, reply send and client PID, then protected projects, which
+    // need the system domain. The project service can end and start again, so there
+    // the ingress alone says that the domain is served.
+    let ingresses = match ([144, 152, 184].map(support::word), support::word(264)) {
+        ([0, 0, 0], 0) => 2,
+        (_, 0) => 3,
+        ([0, 0, 0], _) => startup_error(Status::Invalid),
         _ => 4,
     };
     // Absent, the second ingress's words fill the unused entries.
-    let at = |domain: usize, word: usize, second: u64| {
-        if domain < ingresses {
-            optional[domain - 2][word]
-        } else {
-            support::word(second)
-        }
+    let at = |domain: usize, word: u64, second: u64| {
+        support::word(if domain < ingresses { word } else { second })
     };
     // Zero = an image without document apps.
     let app_ingress = support::word(432);
@@ -251,8 +246,8 @@ pub extern "C" fn _start() -> ! {
     let roots = [
         support::word(56),
         support::word(80),
-        at(2, 0, 80),
-        at(3, 0, 80),
+        at(2, 144, 80),
+        at(3, 264, 80),
         second_if_zero(app_ingress),
     ]
     .map(|word| ReceiveEndpoint::from_handle(handle(word)));
@@ -263,7 +258,7 @@ pub extern "C" fn _start() -> ! {
     let replies = [
         SendEndpoint::from_handle(handle(support::word(88))),
         SendEndpoint::from_handle(handle(support::word(72))),
-        SendEndpoint::from_handle(handle(at(2, 1, 72))),
+        SendEndpoint::from_handle(handle(at(2, 152, 72))),
         projects
             .send()
             .unwrap_or(SendEndpoint::from_handle(handle(support::word(72)))),
@@ -271,7 +266,7 @@ pub extern "C" fn _start() -> ! {
     let clients = [
         support::word(160),
         support::word(168),
-        at(2, 2, 168),
+        at(2, 184, 168),
         if ingresses > PROJECT_DOMAIN {
             projects.pid()
         } else {
@@ -395,7 +390,7 @@ pub extern "C" fn _start() -> ! {
 /// The process that owns protected projects now; nobody between a lock and the
 /// unlock.
 fn project_service() -> Peer {
-    Peer::read(support::word, [280, 272].map(support::word))
+    Peer::read(support::word)
 }
 
 struct ServeContext {

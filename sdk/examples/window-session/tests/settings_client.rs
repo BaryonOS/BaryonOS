@@ -836,11 +836,14 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
 }
 
 #[test]
-fn the_project_link_boot_words_are_all_or_nothing() {
+fn the_place_of_the_project_service_is_complete_or_empty() {
     let h = |n: u64| (1 << 32) | n;
-    let with = |settings, projects: [u64; 3]| {
+    let with = |settings, [send, reply, pid]: [u64; 3]| {
         let mut words = startup(settings);
-        words[720 / 8..744 / 8].copy_from_slice(&projects);
+        words[728 / 8] = reply;
+        if (send, pid) != (0, 0) {
+            words[1000 / 8..].copy_from_slice(&[2, pid, send]);
+        }
         Bootstrap::decode(&words)
     };
     let settings = [h(40), h(41), 55, 6];
@@ -852,40 +855,27 @@ fn the_project_link_boot_words_are_all_or_nothing() {
         assert_eq!(b.projects.unwrap().service.pid(), 56);
     }
     for bad in [
-        [h(42), h(43), 0],
-        [0, h(43), 56],
-        [h(42), 0, 56],
+        [h(42), 0, 56],     // no such place
         [h(42), h(43), 2],  // PID of init
         [h(42), h(43), 55], // PID of the settings service
         [h(42), h(43), 11], // PID of the last app
         [h(42), h(42), 56], // send == reply
         [h(42), h(41), 56], // reply handle of the settings service
         [h(42), h(11), 56], // the last app's input reply
-        [42, h(43), 56],    // not a handle
     ] {
         assert!(with(settings, bad).is_err(), "{bad:?}");
     }
-    // The place without a service, and one that a later change names.
-    let nobody = with(settings, [0, h(43), 0]).unwrap().projects.unwrap();
-    assert_eq!((nobody.service.pid(), nobody.service.send()), (0, None));
-    let changed = |projects: [u64; 3], now: [u64; 3]| {
-        let mut words = startup(settings);
-        words[720 / 8..744 / 8].copy_from_slice(&projects);
-        words[1000 / 8..].copy_from_slice(&now);
-        Bootstrap::decode(&words)
-    };
-    let now = changed([0, h(43), 0], [2, 57, h(44)]).unwrap();
-    assert_eq!(now.projects.unwrap().service.pid(), 57);
-    assert!(changed([0; 3], [2, 57, h(44)]).is_err(), "no such place");
-    assert!(
-        changed([0, h(43), 0], [2, 11, h(44)]).is_err(),
-        "the last app"
-    );
-    assert!(
-        changed([0, h(43), 0], [2, 57, h(43)]).is_err(),
-        "send == reply"
-    );
-    for at in [712, 744, 752, 992] {
+    // The place without a service, or with half of its words.
+    for half in [
+        [0, h(43), 0],
+        [h(42), h(43), 0],
+        [0, h(43), 56],
+        [42, h(43), 56],
+    ] {
+        let nobody = with(settings, half).unwrap().projects.unwrap();
+        assert_eq!((nobody.service.pid(), nobody.service.send()), (0, None));
+    }
+    for at in [712, 720, 736, 744, 992] {
         let mut stray = startup(settings);
         stray[at / 8] = 1;
         assert!(Bootstrap::decode(&stray).is_err(), "word {at}");
