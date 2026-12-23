@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import tpm_seed
 
 # Binds both sockets, listens after LISTEN_AFTER seconds, answers one TPM command with success
-# unless the client closes first, and ends on the shutdown command.
+# unless the client closes first or MUTE is set, and ends on the shutdown command.
 STAND_IN = """#!/usr/bin/env python3
 import os, socket, struct, time
 command, control = socket.socket(socket.AF_UNIX), socket.socket(socket.AF_UNIX)
@@ -23,7 +23,7 @@ time.sleep(float(os.environ["LISTEN_AFTER"]))
 command.listen()
 control.listen()
 client, _ = command.accept()
-if sent := client.recv(64):
+if (sent := client.recv(64)) and "MUTE" not in os.environ:
     assert sent == struct.pack(">HIIH", 0x8001, 12, 0x145, 0), sent
     client.sendall(struct.pack(">HII", 0x8001, 10, 0))
 peer, _ = control.accept()
@@ -86,7 +86,8 @@ class SeedServerTests(TestCase):
 
     def test_a_missing_reply_names_the_command_or_the_shutdown(self):
         with mock.patch.object(tpm_seed, "REPLY_SECONDS", 0.3):
-            with self.assertRaisesRegex(TimeoutError, "no reply to NV_Read in 0.3 s"):
+            with mock.patch.dict(os.environ, {"MUTE": "1"}), \
+                    self.assertRaisesRegex(TimeoutError, "no reply to NV_Read in 0.3 s"):
                 with self.server(0) as tpm:
                     tpm.cmd("NV_Read")
             self.started.clear()
