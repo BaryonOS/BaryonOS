@@ -86,6 +86,7 @@ INSTALLS = {
     "cut-second-table": (_cut(2), None, "installed"),
     "foreign-byte": (_foreign, None, "refused"),
     "installed": (_keep, None, "refused"),
+    "smallest": (_empty((DATA + MIN_DATA + 33) * 512), None, "installed"),
     "too-small": (_empty((DATA + MIN_DATA + 32) * 512), None, "refused"),
     "first-write-fails": (_empty(SIZE), FIRST, "failed"),
     "last-write-fails": (_empty(SIZE), DATA - 1, "failed"),
