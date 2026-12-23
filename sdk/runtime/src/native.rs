@@ -425,6 +425,18 @@ pub fn restart_service(image: LaunchImage, old: ChildProcess) -> Result<ChildPro
     .map(ChildProcess::from_handle)
 }
 
+/// ABI 1.11 unreleased window profile: start an app of the kernel's fixed table again
+/// after its process ended. Only the manifest supervisor holds the two grants.
+/// `is_again` means the old process is not down yet; ask later. On success the kernel
+/// consumes the old Process handle and has rewritten the caller's startup page.
+pub fn restart_app(image: LaunchImage, old: ChildProcess) -> Result<ChildProcess, Error> {
+    Handle::from_raw(call(
+        0x53,
+        [image.handle().raw(), old.handle().raw(), 3, 0, 0, 0],
+    )?)
+    .map(ChildProcess::from_handle)
+}
+
 /// ABI 1.11 unreleased window profile: retire only the recorded old app
 /// presentation leaves after the exact current compositor has died. No process
 /// is started and no PID, epoch, storage/control grant or Process cap changes.
