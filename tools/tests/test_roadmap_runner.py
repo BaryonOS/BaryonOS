@@ -2333,7 +2333,8 @@ class RunnerResiduals(unittest.TestCase):
         # Stopped by other means (SIGSTOP, a debugger), a group keeps a forwarded SIGTERM pending forever.
         with tempfile.TemporaryDirectory() as tmp, self.live_state(tmp) as (repo, state, controller):
             run = Path(tmp)
-            argv = self.bounded_loop(run)
+            # One process only: a shell stopped while it starts another one waits in state D, never T (#1638).
+            argv = ["/bin/sh", "-c", f"echo $$ > {run}/child.pid; exec sleep 10"]
             self.launcher_marker(controller, argv)
             launcher, child = self.launch(controller, argv), None
             try:

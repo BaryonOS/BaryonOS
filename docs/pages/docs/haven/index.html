@@ -6,19 +6,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="The planned app store: free apps without an account, no advertising and no access granted by installing.">
   <link rel="canonical" href="https://baryonos.org/docs/haven/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/haven/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/haven/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/docs/haven/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/docs/haven/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/docs/haven/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/docs/haven/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Haven app store · Baryon OS Docs">
   <meta property="og:description" content="The planned app store: free apps without an account, no advertising and no access granted by installing.">
   <meta property="og:url" content="https://baryonos.org/docs/haven/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Haven app store · Baryon OS Docs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Haven app store","item":"https://baryonos.org/docs/haven/"}]}</script>
 </head>
 <body>
@@ -48,6 +58,18 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Language: </span>English</summary>
+              <ul>
+                <li><a href="/docs/haven/" lang="en" hreflang="en" aria-current="true">✓ English</a></li>
+                <li><a href="/nl/docs/haven/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+                <li><a href="/de/docs/haven/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+                <li><a href="/fr/docs/haven/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+                <li><a href="/es/docs/haven/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+              </ul>
+            </details>
+          </li>
         </ul>
       </nav>
     </div>
@@ -70,7 +92,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>What is Haven?</h2>
         <p>Haven is the planned app store and distribution environment of Baryon OS, for the project's own apps and for external developers. It extends the existing package, source, installation, permission and update design. It adds no second package format and no second permission system.</p>
-        <p><strong>Status: planned.</strong> The decision was accepted on 22 December 2026. No native store exists yet, and a browser prototype of the design is not evidence that the store works. Free apps from one managed source come first; external developers, reviews, family functions and purchases follow after the first professional release.</p>
+        <p><strong class="status-mark" data-status="planned">Status: planned.</strong> The decision was accepted on 22 December 2026. No native store exists yet, and a browser prototype of the design is not evidence that the store works. Free apps from one managed source come first; external developers, reviews, family functions and purchases follow after the first professional release.</p>
 
         <h2>Which rules are fixed?</h2>
         <p>The decision fixes these rules for the design:</p>
@@ -86,7 +108,7 @@
         <p>No. The design covers paid apps, purchases that can be restored or refunded, a spending limit and approval of a purchase by an adult in a family. No build handles real money, and no purchase function exists. The decision allows only test money, in an isolated environment and labelled as a test, until legal, financial and privacy reviews have passed and the project owner activates payments.</p>
 
         <h2>What exists today?</h2>
-        <p><strong>Status: experimental.</strong> The repository contains the parts that Haven is meant to reuse, as libraries tested on a development computer:</p>
+        <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> The repository contains the parts that Haven is meant to reuse, as libraries tested on a development computer:</p>
         <ul>
           <li>a package format whose metadata carries two signatures, one classical and one post-quantum;</li>
           <li>a register of app sources and developer keys with rotation and revocation;</li>
@@ -114,6 +136,7 @@
           <li><a href="/docs/design/">Desktop and Material</a></li>
           <li><a href="/docs/profiles/">Profiles and accessibility</a></li>
           <li><a href="/docs/apps/">Apps and permissions</a></li>
+          <li><a href="/docs/byuf/">Applications and .byuf</a></li>
           <li><a href="/docs/haven/" aria-current="page">Haven app store</a></li>
           <li><a href="/docs/storage/">Storage, sync and NAS</a></li>
           <li><a href="/docs/privacy/">Privacy and data control</a></li>
@@ -136,8 +159,17 @@
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
       </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/docs/haven/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/docs/haven/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/docs/haven/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/docs/haven/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/docs/haven/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+      </div>
     </div>
   </footer>
-
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>
