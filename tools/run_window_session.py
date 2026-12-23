@@ -1076,6 +1076,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("users-return", 1)
                 shell_key("ret"); shell_page("guest-return", 2)
                 shell_key("ret"); shell_page("desktop-return", 4)
+                shell_key("f3"); shell_page("search-before-attention", 5)
+                shell_key("ctrl", "alt", "delete")
+                # Well before the idle lock of five minutes, which would hide a chord that does nothing.
+                observe("lock by the attention key", lambda raw: comp(raw).get("SHELL") == 0, timeout_s=60)
+                shell_page("attention", 0)
+                shell_key("ret"); shell_page("users-attention", 1)
+                shell_key("ret"); shell_page("guest-attention", 2)
+                shell_key("ret"); shell_page("desktop-attention", 4)
                 shell_key("compose"); shell_page("shutdown-menu", 7)
                 # Its first row locks. The lock page stops the computer without a sign-in.
                 shell_key("ret"); shell_page("lock-shutdown", 0)

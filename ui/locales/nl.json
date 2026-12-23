@@ -2583,6 +2583,126 @@
    "source": "61386ea2",
    "status": "ai-verified"
   },
+  "sheets_empty": {
+   "text": "Open een .csv-bestand vanuit Bestanden.",
+   "source": "a63127b6",
+   "status": "machine-translated"
+  },
+  "sheets_no_table": {
+   "text": "Geen CSV-tabel. Niet geopend.",
+   "source": "4438bc4a",
+   "status": "machine-translated"
+  },
+  "sheets_reopen": {
+   "text": "Open het opnieuw vanuit Bestanden.",
+   "source": "b91e1dc0",
+   "status": "machine-translated"
+  },
+  "sheets_keep": {
+   "text": "Mijn tekst open houden",
+   "source": "12ffdc75",
+   "status": "machine-translated"
+  },
+  "sheets_error": {
+   "text": "#FOUT",
+   "source": "a48afaeb",
+   "status": "machine-translated"
+  },
+  "sheets_refused": {
+   "text": "Geweigerd",
+   "source": "66b87354",
+   "status": "machine-translated"
+  },
+  "sheets_header_in_use": {
+   "text": "verwijder eerst de rijen",
+   "source": "719a8e5c",
+   "status": "machine-translated"
+  },
+  "sheets_not_a_number": {
+   "text": "geen getal",
+   "source": "1eb0cafb",
+   "status": "machine-translated"
+  },
+  "sheets_number_too_large": {
+   "text": "getal te groot",
+   "source": "c867032f",
+   "status": "machine-translated"
+  },
+  "sheets_row_limit": {
+   "text": "te veel rijen",
+   "source": "13a74732",
+   "status": "machine-translated"
+  },
+  "sheets_column_limit": {
+   "text": "te veel kolommen",
+   "source": "87b0fe12",
+   "status": "machine-translated"
+  },
+  "sheets_cell_too_long": {
+   "text": "tekst in de cel te lang",
+   "source": "2077d47c",
+   "status": "machine-translated"
+  },
+  "sheets_text_limit": {
+   "text": "tabel heeft te veel tekst",
+   "source": "7519be56",
+   "status": "machine-translated"
+  },
+  "sheets_last_column": {
+   "text": "de laatste kolom blijft",
+   "source": "3675bfc8",
+   "status": "machine-translated"
+  },
+  "sheets_too_wide": {
+   "text": "getal te breed voor de cel",
+   "source": "51a10660",
+   "status": "machine-translated"
+  },
+  "sheets_out_of_memory": {
+   "text": "onvoldoende geheugen",
+   "source": "01f16625",
+   "status": "machine-translated"
+  },
+  "sheets_no_undo": {
+   "text": "Deze wijziging kan niet ongedaan worden gemaakt.",
+   "source": "5e4f2af2",
+   "status": "machine-translated"
+  },
+  "sheets_not_allowed": {
+   "text": "niet toegestaan",
+   "source": "a26075ed",
+   "status": "machine-translated"
+  },
+  "sheets_insert_row": {
+   "text": "Rij invoegen",
+   "source": "c8cecf03",
+   "status": "machine-translated"
+  },
+  "sheets_insert_column": {
+   "text": "Kolom invoegen",
+   "source": "e557c20c",
+   "status": "machine-translated"
+  },
+  "sheets_delete_row": {
+   "text": "Rij verwijderen",
+   "source": "5260f6b2",
+   "status": "machine-translated"
+  },
+  "sheets_delete_column": {
+   "text": "Kolom verwijderen",
+   "source": "837dbb2c",
+   "status": "machine-translated"
+  },
+  "sheets_read_new": {
+   "text": "Verwerpen en opnieuw lezen",
+   "source": "d9210bb3",
+   "status": "machine-translated"
+  },
+  "sheets_add_row": {
+   "text": "Lege tabel. Insert voegt een rij toe.",
+   "source": "8003ed7b",
+   "status": "machine-translated"
+  },
   "ins_plan": {
    "text": "Je plan",
    "source": "d9ab76c6",
