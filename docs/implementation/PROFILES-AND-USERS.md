@@ -4,7 +4,8 @@ Date: 30 October 2026. Status: **design; user model decided**
 (ADR-058 in [DECISIONS.md](../DECISIONS.md)). It has been decided that setup,
 sign-in and user management must be recognisable to consumers coming from
 Windows, macOS and Linux. The detailed choices were left to the design;
-§3 records them. No code has yet been written for this plan and nothing has been
+§3 records them. The profile kinds were decided on 23 December 2026
+([below](#profile-kinds)). No code has yet been written for this plan and nothing has been
 tested natively. The desktop itself is described in [DESKTOP-SHELL.md](DESKTOP-SHELL.md).
 Source base: main `c0b7147b`. Progress proposal: **34% → 34%**; this document
 closes no criterion.
@@ -78,8 +79,9 @@ they differ, the chosen variant is stated below.
 
 | Role | May | May not |
 |---|---|---|
-| Administrator (the first account) | Add/remove users, allocate space, wipe a user and their local data, approve system settings and updates | Read content, document names or keys of other users; reset another user's password while retaining their data |
+| Administrator (the first account; several at once are allowed) | Add/remove users, allocate space, wipe a user and their local data, approve system settings and updates; follow a child profile as a parent (who counts as parent: [proposal](#profile-kinds)) | Read content, document names or keys of other users (for the files of a child: undecided, refused until decided); reset another user's password while retaining their data |
 | Standard user | Manage own files, settings, apps and permissions | Change other users or system administration without the administrator password |
+| Child | Use own files and the apps and sites that are open to the child | Open what is closed by default, or see other users' data. Further limits are [proposals](#child-profile) |
 | Guest | Temporary session; everything is wiped on sign-out | Keep anything or see other users |
 
 | Topic | Choice | Familiar from |
@@ -94,6 +96,64 @@ they differ, the chosen variant is stated below.
 | Recovery | Show the recovery key at setup and have it stored; later a second own device. No vendor account, backdoor or escrow | BitLocker/FileVault recovery key |
 | Vendor account | Never mandatory; not silently via the network either | Local account on all three |
 | Sessions | First version one active session; switching = lock and choose another user. The locked session continues to exist and falls under invariant 9. Visibly concurrent work follows later | Fast user switching |
+
+<a id="profile-kinds"></a>
+### Profile kinds
+
+**Project-owner decision of 23 December 2026**, given in the project chat:
+
+- There are three kinds of profile: administrator, user and child.
+- A PC can have several administrators at the same time.
+- An administrator never gets access to the files of a profile that is not a
+  child profile. An administrator can still delete such a profile.
+- Parents can follow what a child does.
+- What is unsuitable for a child, such as unsuitable sites and social media, is
+  closed by default in a child profile.
+- The child profile can be configured.
+
+"Standard user" in this document is the user profile.
+
+**Proposals, not decided.** They fill gaps in the decision and need the
+approval of the project owner before implementation:
+
+| Topic | Proposal |
+|---|---|
+| Parent | A parent is an administrator whom the child profile names as parent. Other administrators cannot follow that child. |
+| Profile type | The kind is set when the profile is made and is shown in Settings > Accounts. An administrator or user profile never becomes a child profile. Otherwise the change would open files that the decision keeps closed. |
+| Deletion | Lock the profile for 30 days before it is erased. The administrator sees its size, never its content. |
+| Administrators | The last administrator cannot be removed. Removing another administrator needs their consent or a notice of seven days. |
+| Growing up | A child profile changes into a user profile with new keys. The parent overview ends and is erased. |
+| Guest | The guest session stays available and off by default. |
+
+<a id="child-profile"></a>
+### Child profile
+
+Decided is that a parent can follow the child and that unsuitable things start
+closed. The table is the proposed form and is not decided either.
+
+| Topic | Proposal |
+|---|---|
+| Parent overview | Shows time per app, visited and refused sites, installed apps and requests. It stays on the device and is readable only by the named parents. |
+| Messages and files | Their content is not shown to a parent by default. |
+| Openness | The child can always see that a parent follows the profile and what the parent sees. |
+| Helplines | Sites and numbers for help stay open and never appear in the overview. |
+| Sites | A young child opens only sites on an allowed list. The list widens with age. A parent can open one site for a chosen time. |
+| Role and limits | A child cannot become an administrator or change the limits. A closed item opens only through a parent. |
+| Hours | Time allowance and allowed hours follow [case 148](PRODUCT-TASKS.md) in a later version. |
+| Apps | An app from a store or another device needs approval by a parent. |
+
+The overview is a separate record that the system policy service writes. It
+gives no key to the files of the child and does not change invariants 1, 5 and
+7 for any other profile. Whether a parent can open the files of a child at all
+is still open. No list of unsuitable sites exists yet; its source, language
+coverage and licence need a choice. A closed site can still be reached on
+another device, and the limits must say so.
+
+### Family folder
+
+Members of one household can share a chosen folder through a local group,
+[case 256](PRODUCT-TASKS.md#connections-browser-and-accounts). Each member
+keeps a private profile. Adding someone to the group never opens a home folder.
 
 ### First start (OOBE: out-of-box experience)
 
@@ -237,7 +297,8 @@ Host tests, a build or an AI review are not acceptance.
 | 4. First start (FR-S01) | Native setup: language/controls, name, password (mandatory), optional PIN, recovery key, storage choice | Steps 0 and 3 | Back/cancel; failure cases (empty or mismatching passwords, setup without password refused); power interruption during setup without a half profile; then start locally |
 | 5. Sign in, lock, switch (FR-S02) | Sign-in screen, locking, switching user | Steps 3 and 4 | Repeated lock/unlock; wrong secret; aborted attempt; input race; increasing delay; PIN refused after cold restart; locked apps receive no input and do not draw over the lock screen; when switching, A's apps draw and read nothing of B (invariant 9); recovery with recovery key: wrong or revoked key, another user's key and interrupted reset give no partial access |
 | 6. Settings and administration (FR-S03) | Per-user settings; owner adds and removes users; guest account on/off | Steps 2–5 | Setting survives cold restart; change and revert; invalid value, full storage and I/O error without false confirmation; wiping by owner without read access; guest data unreadable and cleaned up after sign-out and after crash/power loss |
-| Later | TPM binding on supported hardware, second own device, NAS sync, concurrent sessions, possibly parental controls | Hardware profile, NAS service | Separate contracts |
+| 7. Child profile | Child kind with closed defaults and a way for a parent to follow the child | Steps 3 and 6, FR-N04, browser (FR-A05) | [Cases 149 and 273](PRODUCT-TASKS.md); a child cannot raise its role (proposal), a parent sees no other profile, and restart or a changed clock opens nothing |
+| Later | TPM binding on supported hardware, second own device, NAS sync, concurrent sessions | Hardware profile, NAS service | Separate contracts |
 
 Step 0 can run in parallel with step 2: it touches other files and resolves the
 usability complaints that would otherwise make a sign-in screen unusable.

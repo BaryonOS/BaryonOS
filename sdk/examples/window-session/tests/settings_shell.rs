@@ -1,5 +1,6 @@
 //! Settings through the real Shell routes. Host raster/input/SEM1 evidence;
 //! native execution and persistence acceptance are separate release checks.
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{Canvas, Rect};
 use nieuw_os_window_session::{
     apps::{window_slot, APP_SLOTS, MAX_APPS},
@@ -13,7 +14,7 @@ use ui_core::{
 };
 
 fn expected(en: &'static str, nl: &'static str) -> &'static str {
-    match nieuw_os_graphics::text::labels::UI.language_tag {
+    match UI.language_tag {
         "en" => en,
         "nl" => nl,
         tag => panic!("missing settings labels for {tag}"),
@@ -221,11 +222,7 @@ fn accessibility_actions_are_searchable_in_both_languages() {
             d,
             expected("Pointer size · Standard", "Aanwijzergrootte · Standaard"),
         );
-        focus(
-            &mut shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        );
+        focus(&mut shell, d, expected("Theme · Dark", "Thema · Donker"));
         key(&mut shell, d, Enter);
         assert_eq!(shell.settings().theme(), Theme::Light);
         shell.key(event(Enter, KeyAction::Repeat, false), d.0, d.1, d.2);
@@ -261,11 +258,7 @@ fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() 
         assert_eq!(shell.heading(), expected("Display", "Weergave"));
         assert_eq!(shell.query(), "");
         assert_eq!(shell.control_id(shell.focus()), before);
-        focus(
-            &mut shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        );
+        focus(&mut shell, d, expected("Theme · Dark", "Thema · Donker"));
         let dark = render(&shell, d);
         key(&mut shell, d, PhysicalKey::Enter);
         assert_eq!(shell.settings().theme(), Theme::Light);
@@ -309,12 +302,7 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
     for d in DISPLAYS {
         let mut shell = enter(d);
         click(&mut shell, d, expected("Display", "Weergave"));
-        let b = by_label(
-            &shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        )
-        .bounds;
+        let b = by_label(&shell, d, expected("Theme · Dark", "Thema · Donker")).bounds;
         let p = ((b.x + 10) as u32, (b.y + 10) as u32);
         shell.mouse(p, true, true, d.0, d.1, d.2);
         assert_eq!(shell.settings().theme(), Theme::Dark);
@@ -325,11 +313,7 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
         shell.cancel_pointer();
         shell.mouse(p, false, false, d.0, d.1, d.2);
         assert_eq!(shell.settings().theme(), Theme::Dark);
-        click(
-            &mut shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        );
+        click(&mut shell, d, expected("Theme · Dark", "Thema · Donker"));
         assert_eq!(shell.settings().theme(), Theme::Light);
         assert!(!shell.settings().focus_visible());
         let pointer = render(&shell, d);
@@ -519,7 +503,11 @@ fn actual_scene_semantics_describe_settings_search_focus_and_errors_without_id_c
 #[test]
 fn network_observations_update_the_real_header_and_settings_without_internet_claims() {
     use nieuw_os_graphics::{Font, Size, Weight};
-    use nieuw_os_window_session::network::NetworkStatus;
+    use nieuw_os_window_session::network::{NetworkStatus, State};
+    let without = |state| NetworkStatus {
+        state,
+        ..Default::default()
+    };
     for d in DISPLAYS {
         let mut shell = enter(d);
         assert_eq!(shell.network_status(), NetworkStatus::default());
@@ -530,10 +518,7 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             expected("View permissions", "Toegangsrechten bekijken"),
         );
         let notice = shell.notice().to_string();
-        assert!(shell.set_network_status(NetworkStatus {
-            available: true,
-            ..Default::default()
-        }));
+        assert!(shell.set_network_status(without(State::NoCable)));
         assert_eq!(
             shell.notice(),
             notice,
@@ -544,13 +529,9 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             d,
             expected("Network and internet", "Netwerk en internet"),
         );
-        assert_eq!(shell.detail(), expected("No network", "Geen netwerk"));
+        assert_eq!(shell.detail(), UI.network_no_cable);
         let no_network = render(&shell, d);
-        let obtaining = NetworkStatus {
-            available: true,
-            link_up: true,
-            ..Default::default()
-        };
+        let obtaining = without(State::Waiting);
         let focus = shell.focus();
         assert!(shell.set_network_status(obtaining));
         assert_eq!(shell.focus(), focus);
@@ -562,7 +543,8 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             ipv4: u32::from_be_bytes([10, 0, 2, 15]),
             gateway: u32::from_be_bytes([10, 0, 2, 2]),
             prefix: 24,
-            ..obtaining
+            minutes: 90,
+            ..without(State::Connected)
         };
         assert!(shell.set_network_status(connected));
         assert!(!shell.set_network_status(connected));
@@ -573,12 +555,17 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             "Internet access has not been verified.",
             "Internettoegang is niet vastgesteld."
         )));
-        assert_ne!(no_network, render(&shell, d));
-        assert!(shell.set_network_status(NetworkStatus {
-            available: true,
-            ..Default::default()
-        }));
-        assert_eq!(shell.detail(), expected("No network", "Geen netwerk"));
+        let online = render(&shell, d);
+        assert_ne!(no_network, online);
+        let later = NetworkStatus {
+            minutes: 89,
+            ..connected
+        };
+        assert!(shell.set_network_status(later));
+        assert!(shell.detail().contains(" 1 h 29 min"));
+        assert_ne!(online, render(&shell, d));
+        assert!(shell.set_network_status(without(State::NoCable)));
+        assert_eq!(shell.detail(), UI.network_no_cable);
         assert_eq!(shell.network_status().ipv4, 0);
         assert_eq!(no_network, render(&shell, d));
         assert!(shell.set_network_status(obtaining));
@@ -592,10 +579,7 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             NetworkStatus::default(),
             obtaining,
             connected,
-            NetworkStatus {
-                available: true,
-                ..Default::default()
-            },
+            without(State::NoCable),
         ] {
             assert!(
                 small.measure(status.label()) <= 180 * d.2,
@@ -611,6 +595,14 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             .find(|n| n.role == Role::Dialog)
             .unwrap();
         assert_eq!(panel.description, Some(scene.shell.detail()));
+        // On another page the time that is left changes nothing on the screen.
+        click(
+            &mut scene.shell,
+            d,
+            expected("Accessibility", "Toegankelijkheid"),
+        );
+        assert!(!scene.shell.set_network_status(later));
+        assert_eq!(scene.shell.network_status(), later);
     }
 }
 

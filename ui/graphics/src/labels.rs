@@ -358,6 +358,12 @@ catalog! {
     network_down: "No network", "Geen netwerk";
     network_wait: "Getting an address", "Adres verkrijgen";
     network_up: "Network connected", "Netwerk verbonden";
+    network_starting: "The network service is starting.", "De netwerkdienst start.";
+    network_stopped: "The network service stopped. Restart the computer to use the network.", "De netwerkdienst is gestopt. Start de computer opnieuw op om het netwerk te gebruiken.";
+    network_no_adapter: "No working network adapter found.", "Geen werkende netwerkadapter gevonden.";
+    network_no_cable: "The network cable is not connected.", "De netwerkkabel is niet aangesloten.";
+    network_name_server: "Name server", "Naamserver";
+    network_time_left: "Address valid for", "Adres geldig voor";
     notifications: "Notifications · Alt+N", "Meldingen · Alt+N";
     clipboard_cleared: "Clipboard cleared", "Klembord leeg";
     clipboard_copy: "Text copied", "Tekst gekopieerd";
@@ -383,9 +389,9 @@ catalog! {
     find_settings: "Search settings", "Zoek in Instellingen";
     about: "About Baryon OS", "Over Baryon OS";
     about_alias: "About BaryonOS", "Over BaryonOS";
-    dark: "Settings · Dark", "Instellingen · Donker";
-    light: "Settings · Light", "Instellingen · Licht";
-    contrast: "Settings · High contrast", "Instellingen · Hoog contrast";
+    dark: "Theme · Dark", "Thema · Donker";
+    light: "Theme · Light", "Thema · Licht";
+    contrast: "Theme · High contrast", "Thema · Hoog contrast";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
     pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";
@@ -426,7 +432,6 @@ catalog! {
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
-    unsaved: "Not saved after restart.", "Niet opgeslagen na opnieuw opstarten.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
     language: "Language · English", "Taal · Nederlands";
     input: "Keyboard and mouse", "Toetsenbord en muis";
@@ -516,6 +521,9 @@ catalog! {
     conflict_copy: " (copy)", " (kopie)";
     conflict_both_help: "Your text becomes a new file.", "Je tekst wordt een nieuw bestand.";
     conflict_mine_help: "The stored version moves to the history.", "De versie in het bestand gaat naar de geschiedenis.";
+    private_typing: "Private typing", "Privé typen";
+    app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
+    storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
     ins_plan: "Your plan", "Je plan";
     ins_nothing_written: "Nothing is written before you agree.", "Er wordt niets geschreven voordat je akkoord gaat.";
     ins_place: "Where", "Waar";
@@ -576,6 +584,30 @@ catalog! {
     ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.";
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
+    sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
+    sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
+    sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
+    sheets_keep: "Keep my text open", "Keep my text open";
+    sheets_error: "#ERROR", "#FOUT";
+    sheets_refused: "Refused", "Geweigerd";
+    sheets_header_in_use: "delete the data rows first", "verwijder eerst de rijen";
+    sheets_not_a_number: "not a number", "geen getal";
+    sheets_number_too_large: "number too large", "getal te groot";
+    sheets_row_limit: "row limit reached", "te veel rijen";
+    sheets_column_limit: "column limit reached", "te veel kolommen";
+    sheets_cell_too_long: "cell text too long", "tekst in de cel te lang";
+    sheets_text_limit: "table text limit reached", "tabel heeft te veel tekst";
+    sheets_last_column: "the last column stays", "de laatste kolom blijft";
+    sheets_too_wide: "number too wide for the cell", "getal te breed voor de cel";
+    sheets_out_of_memory: "out of memory", "onvoldoende geheugen";
+    sheets_no_undo: "This change cannot be undone.", "This change cannot be undone.";
+    sheets_not_allowed: "not allowed", "niet toegestaan";
+    sheets_insert_row: "Insert row", "Rij invoegen";
+    sheets_insert_column: "Insert column", "Kolom invoegen";
+    sheets_delete_row: "Delete row", "Rij verwijderen";
+    sheets_delete_column: "Delete column", "Kolom verwijderen";
+    sheets_read_new: "Discard and read new version", "Discard and read new version";
+    sheets_add_row: "Empty table. Insert adds a row.", "Lege tabel. Insert voegt een rij toe.";
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
@@ -584,7 +616,8 @@ catalog! {
 /// The words of the current language. Read them again for every frame.
 pub struct Current;
 pub static UI: Current = Current;
-static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+/// Every language of this image.
+pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);

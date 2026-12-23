@@ -19,6 +19,7 @@ import sys
 import time
 import uuid
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import hw_inventory_image as esp_image
@@ -32,6 +33,7 @@ from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
 from soak_check import soak_check
+from update_disk import HEADER_COPY
 
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
@@ -105,6 +107,16 @@ def without_firmware(path: Path) -> None:
         file.write(bytes(64 * SECTOR))
 
 
+def store_damaged(path: Path) -> None:
+    """The partition of the store is there, but both copies of its header are gone."""
+    installed()(path)
+    first = install_disk.check(path, store_image())["store"][0]
+    with path.open("r+b") as file:
+        for sector in (0, HEADER_COPY):
+            file.seek((first + sector) * SECTOR)
+            file.write(bytes(SECTOR))
+
+
 def empty(path: Path) -> None:
     """Zeroes: a volume service that reached this disk would format it."""
     with path.open("xb") as file:
@@ -164,7 +176,8 @@ CASES = {
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
     "swapped-first": ([("disk", 3, 1, installed()), ("other", VOLUME_SLOT, 0, empty)], "", [MISMATCH], None),
-    "copy-first": ([("other", 3, 0, without_firmware), DISK], "BOOT_DISK", [REJECTED], None),
+    # The loader takes the store of the disk that it was read from.
+    "copy-first": ([("other", 3, 0, without_firmware), DISK], "", [CAPTURED], "disk"),
     "copy-boots": ([("other", 3, 0, installed()), DISK], "", [MISMATCH], None),
     "copy-last": ([DISK, ("other", 9, None, installed())], "", [CAPTURED], "disk"),
     "no-data": refused(retype(2), "DATA_COUNT"),
@@ -179,6 +192,9 @@ CASES = {
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
+    # The store of another disk never stands in for a damaged one on the start disk.
+    "store-damaged": ([("disk", VOLUME_SLOT, 0, store_damaged), ("other", 9, None, installed())],
+                      "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
     "no-volume": (SPLIT, "", [], None),
     "separate": ([("volume", VOLUME_SLOT, None, volume), *SPLIT], "", [], "volume"),
 }
@@ -317,7 +333,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         if reason == "NO_STORE":
             machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
         else:
-            machine.until(lambda: cold.product_ready(machine.kernel()))
+            machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
         if reason != "NO_STORE":
             result["acks"] = machine.save(number, bool(target))
@@ -363,6 +379,7 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--jobs", type=int, default=1, help="cases side by side; each has its own machine and files")
     args = parser.parse_args()
     frozen = source_hash()
     qemu = shutil.which("qemu-system-x86_64", path=environment()["PATH"])
@@ -371,8 +388,8 @@ def main() -> int:
     release = json.loads((rpb.OUT / "desktop-release.json").read_text(encoding="utf-8"))
     if release["passed"] is not True or release["source_sha256"] != frozen:
         raise ValueError("no passed release case of this source")
-    failed = False
-    for case in args.case or CASES:
+
+    def attempt(case: str) -> bool:
         directory = rpb.OUT / f"layout-{case}-{uuid.uuid4().hex[:8]}"
         directory.mkdir()
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
@@ -383,10 +400,12 @@ def main() -> int:
             report["passed"] = True
         except Exception as error:
             report["error"] = report_error(error)
-        failed |= not report["passed"]
         (rpb.OUT / f"layout-{case}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"layout {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
-    return int(failed)
+        return report["passed"]
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        return int(not all(list(pool.map(attempt, args.case or CASES))))
 
 
 if __name__ == "__main__":

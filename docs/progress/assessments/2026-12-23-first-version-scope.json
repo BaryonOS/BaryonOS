@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "a20b05d4b06c45b957bf578b1c6102c563d5bb71",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/first-version-scope-17980430977988",
+  "task": "Record the owner decisions on VPN, games, remote control, NAS order and profile kinds.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The first complete PC version now also requires a VPN, third-party games in three steps and remote control of an own PC, which carry no points in the current register. The NAS functions follow in a later version; criteria P01 to P04 stay open with unchanged points. No criterion, weight or evidence changed."
+}

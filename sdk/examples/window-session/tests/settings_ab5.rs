@@ -1,7 +1,7 @@
 //! Orbitaal settings token and native raster contracts. The old illustrative
 //! permission matrix is deliberately absent: a product cannot display grants
 //! or recovery material that no trusted service supplied.
-use nieuw_os_graphics::{tokens, Canvas, Rect};
+use nieuw_os_graphics::{tokens, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_window_session::settings::{self, colors, Settings, Target, Theme, View, THEMES};
 
 fn luminance(c: u32) -> f64 {
@@ -546,6 +546,59 @@ fn horizon_navigation_keeps_category_ids_and_uses_space_for_group_headings() {
                 assert!(b.y as u32 + b.height <= area.height);
                 if h >= 676 && [1, 4, 9, 10].contains(&i) {
                     assert!(b.y - prev.y - prev.height as i32 >= 28 * scale as i32);
+                }
+            }
+        }
+    }
+}
+
+/// A long language: the explanation takes the lines it needs, and the rows
+/// make room instead of being drawn over.
+#[test]
+fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
+    let long = "Het netwerk is niet beschikbaar. ".repeat(12);
+    for (w, h) in [(800, 456), (960, 690)] {
+        for scale in [1, 2] {
+            let area = Rect::new(0, 0, w * scale, h * scale);
+            for category in 0..11 {
+                let mut state = Settings::default();
+                state.select(category);
+                for (query, network_detail) in [("", "Netwerk"), ("", long.as_str()), ("a", "")] {
+                    let view = View {
+                        query,
+                        focus: 0,
+                        reduced_motion: true,
+                        pointer: (settings::PointerSize::Standard, false),
+                        app_count: 8,
+                        network_detail,
+                        persistent: true,
+                    };
+                    let [detail, note] = state.text_bounds(area, scale, view);
+                    let end = |b: Rect| b.y + b.height as i32;
+                    let display = category == 3 && query.is_empty();
+                    assert_eq!(note.height > 0, display, "{category}");
+                    assert!(!display || note.y > end(detail) - 1);
+                    let text = end(detail).max(end(note));
+                    if category == 2 && network_detail.len() > 100 {
+                        assert!(detail.height > 4 * 16 * scale, "{detail:?}");
+                    }
+                    let controls = state.controls(area, scale, view);
+                    for control in controls.into_iter().flatten() {
+                        let b = control.bounds;
+                        assert!(
+                            b.y + b.height as i32 <= area.height as i32,
+                            "{category} {b:?}"
+                        );
+                        if control.target == Target::Back {
+                            let font = Font::new(Size::Body, Weight::Regular, scale == 2);
+                            assert!(b.width >= 118 * scale);
+                            assert!(font.measure(control.label) + 44 * scale <= b.width);
+                            assert_eq!(b.x + b.width as i32, (area.width - 12 * scale) as i32);
+                        } else if b.x > detail.x - 1 {
+                            assert!(b.y >= text + 12 * scale as i32, "{category} {b:?}");
+                            assert!(b.y >= 144 * scale as i32);
+                        }
+                    }
                 }
             }
         }

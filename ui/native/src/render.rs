@@ -1014,7 +1014,9 @@ impl<'a> Frame<'a> {
                 );
                 paint.button(
                     layout.recently_deleted,
-                    if layout.recently_deleted.width >= 168 {
+                    if paint.measure(ui.fs_recent, Size::Body, Weight::Semibold) + 16
+                        <= layout.recently_deleted.width
+                    {
                         ui.fs_recent
                     } else {
                         ui.fs_recent_short
@@ -1533,7 +1535,7 @@ impl<'a> Frame<'a> {
                     .soft_shadow(
                         GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
                         8 * viewport.scale().factor(),
-                        p.text,
+                        theme::SHADOW,
                         52,
                     )
                     .map_err(|_| Error::Tile)?;
@@ -3864,15 +3866,24 @@ impl Paint<'_> {
                         self.stroke(panel, glass_edge, 22);
                         self.small((w - eyebrow_w) / 2, card.y - 92, eyebrow, private);
                         self.title_color((w - title_w) / 2, card.y - 66, title, ink);
+                        let text = self.measure(UI.vm_guest, Size::Small, Weight::Regular);
+                        let width = (text + 47).max(142).min(w.saturating_sub(64));
                         let badge = Rect {
-                            x: w.saturating_sub(174),
+                            x: w.saturating_sub(32 + width),
                             y: 20,
-                            width: 142,
+                            width,
                             height: 36,
                         };
                         self.glass(badge, glass, 176, 18);
                         self.orb(badge.x + 14, badge.y + 13, 10, private);
-                        self.small(badge.x + 34, badge.y + 11, UI.vm_guest, shell_muted);
+                        self.elided(
+                            badge.x + 34,
+                            badge.y + 11,
+                            UI.vm_guest,
+                            width - 47,
+                            (Size::Small, Weight::Regular),
+                            shell_muted,
+                        );
                     }
                 } else {
                     let panel_width = w.saturating_sub(48).min(620);

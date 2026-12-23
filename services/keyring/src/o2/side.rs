@@ -4,7 +4,7 @@
 //! is an empty slot), then the records without gaps. What follows is zero.
 //! Empty means no bytes at all: an absent object. A stored side has a record.
 //!
-//! No checksum: the volume checks object contents, and `O2STATE01` carries
+//! No checksum: the volume checks object contents, and `O2STATE02` carries
 //! the digests of the other three records.
 
 use super::{recovery::RCV_BYTES, sets::Slots, O2Error};
@@ -13,7 +13,7 @@ const MAGIC: &[u8; 6] = b"O2SIDE";
 const VERSION: u16 = 1;
 const HEADER: usize = MAGIC.len() + 2 + 4 * 2;
 /// The largest encoding of each record, in slot order.
-const RECORDS: [usize; 4] = [753, 926, 573, RCV_BYTES];
+const RECORDS: [usize; 4] = [786, 926, 573, RCV_BYTES];
 /// The largest packed side.
 pub const SIDE_MAX: usize = HEADER + RECORDS[0] + RECORDS[1] + RECORDS[2] + RECORDS[3];
 const _: () = assert!(SIDE_MAX <= 4096);

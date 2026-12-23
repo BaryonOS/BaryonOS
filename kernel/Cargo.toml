@@ -147,6 +147,10 @@ native-window-session-probe = ["native-window-session"]
 native-window-session-net = ["native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset"]
 # The product restarts itself after a failure (ADR-AUTOMATIC-RESET-20261222).
 automatic-reset = ["acpi-s5-core"]
+# Issue 1623: an installation medium starts the installer instead of the desktop.
+native-window-session-installer = ["native-window-session-net"]
+# TEST: a probe in the place of the installer, and init asks for one known disk.
+test-window-session-installer = ["native-window-session-installer"]
 # TEST: the session fails on its own, each start in another way.
 test-window-session-net-failure = ["native-window-session-net"]
 # ADR-SERVICE-RECOVERY-20261222 (TEST only): one process ends or hangs at a tick

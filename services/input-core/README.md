@@ -59,6 +59,11 @@ backslash/non-US hash aliases are coalesced, and simultaneous aliases are reject
 Repeat timing, layouts, LED control, extra mouse buttons and wheels remain outside
 this boot profile. No xHCI, DMA containment or physical-device support is implied.
 
+## Touch
+
+`touch` and `gesture` hold the shared [touch contract](../../docs/implementation/TOUCH-INPUT.md).
+The service does not accept touch from a source yet.
+
 Sources: USB-IF. (2001). *Device class definition for human interface devices
 (HID), version 1.11*, Appendix B. https://www.usb.org/sites/default/files/documents/hid1_11.pdf
 USB-IF. (2022). *HID usage tables, version 1.3*, Keyboard/Keypad page.

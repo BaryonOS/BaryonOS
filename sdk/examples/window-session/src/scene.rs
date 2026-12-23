@@ -111,6 +111,13 @@ const WORK_ALIASES: [&[&str]; WINDOWS] = [
 ];
 /// Veld text on the trusted header (Orbitaal panel); contrast is covered by tests.
 pub const HEADER_TEXT: u32 = theme::ORBITAAL_DARK.muted;
+/// Ctrl+Alt+Delete, the secure attention sequence.
+fn attention_key(event: Event) -> bool {
+    matches!(event, Event::Key(key) if key.action != KeyAction::Release
+        && matches!(key.key, PhysicalKey::Delete | PhysicalKey::KeypadDecimal)
+        && key.modifiers.control()
+        && key.modifiers.alt())
+}
 /// Keys that always reach the trusted shell or the outer native routes.
 /// Shift+F10 remains the application context-menu chord.
 pub fn trusted_shell_key(key: KeyboardEvent) -> bool {
@@ -1800,6 +1807,17 @@ impl Scene {
         self.shell.cancel_pointer();
     }
 
+    /// Pointer position and buttons for the serial log. Over the board of a
+    /// password they would tell which keys were pressed, so there are none.
+    pub fn reported_pointer(&self, buttons: u64) -> [u64; 3] {
+        let board = self.shell.keyboard(self.width, self.height, self.scale);
+        if self.shell.tells_a_letter() || board.is_some_and(|board| board.is_private()) {
+            [0; 3]
+        } else {
+            [self.pointer.0.into(), self.pointer.1.into(), buttons]
+        }
+    }
+
     /// The keyboard moves the trusted footer and spans the whole viewport width.
     pub fn shell_bounds(&self) -> Rect {
         if self
@@ -1813,6 +1831,22 @@ impl Scene {
         }
     }
 
+    /// Mark what a change of the shell can have altered: [`Self::shell_damage`],
+    /// and on the pages before the desktop also the corner with the power controls.
+    pub fn mark_shell_damage<const N: usize>(
+        &self,
+        (was_blocked, was_hidden, previous_panel): (bool, [bool; N], Rect),
+        damage: &mut Damage,
+    ) {
+        damage.mark(self.shell_damage(was_blocked, was_hidden, previous_panel));
+        if self.shell.entry_page() {
+            damage.mark(crate::shell::power_area(
+                self.width,
+                self.height,
+                self.scale,
+            ));
+        }
+    }
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
@@ -1844,19 +1878,30 @@ impl Scene {
         if !self.shell.finish_unlock() {
             return false;
         }
+        self.uncovered();
+        true
+    }
+
+    /// The desktop shows for the first time after a lock.
+    fn uncovered(&mut self) {
         // A clean exit under the lock could not open Search at close time.
         // Leave minimized peers hidden and preserve the retired-app fallback.
         if self.shell.closed[self.focused] {
             self.shell.open(crate::shell::Page::Search);
         }
-        true
+        // The page said that a sign-in shows why the computer stayed on. Only
+        // Files asks a question, as in `prepare_session_stop`.
+        let asks = core::mem::take(&mut self.shell.asks);
+        if asks && !self.shell.closed[0] && !self.is_retired(0) {
+            self.shell.open(crate::shell::Page::Desktop);
+            let _ = self.select(0);
+        }
     }
     /// As `Shell::release`, with the same way to Search as `finish_unlock`.
     pub fn release(&mut self) -> bool {
         let released = self.shell.release();
-        let desktop = self.shell.page() == crate::shell::Page::Desktop;
-        if released && desktop && self.shell.closed[self.focused] {
-            self.shell.open(crate::shell::Page::Search);
+        if released && self.shell.page() == crate::shell::Page::Desktop {
+            self.uncovered();
         }
         released
     }
@@ -1967,7 +2012,7 @@ impl Scene {
 
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
-        (self.shell.ended()
+        (self.shell.entry_page()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2015,6 +2060,17 @@ impl Scene {
         {
             return Ok(false);
         }
+        self.lock(damage, owners, queues, clipboard)?;
+        Ok(true)
+    }
+
+    fn lock(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
         self.shell.lock();
         self.drain_after_lock = true;
         self.revoke_cover_input(damage, owners, queues, clipboard)?;
@@ -2022,7 +2078,7 @@ impl Scene {
         self.revoked_keys = u128::MAX;
         self.discard_button_tail = true;
         damage.mark(Rect::new(0, 0, self.width, self.height));
-        Ok(true)
+        Ok(())
     }
 
     /// Apply the lock boundary before even the session gate sees the offer.
@@ -2071,12 +2127,21 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<AckDecision, Invalid> {
-        if self.lock_if_idle(now, damage, owners, queues, clipboard)? {
+        let [capture, hover] = owners;
+        if self.lock_if_idle(now, damage, [&mut *capture, &mut *hover], queues, clipboard)? {
             return Ok(AckDecision::Locked);
         }
-        let Some(event) = event else {
+        let Some(mut event) = event else {
             return Ok(AckDecision::Ignored);
         };
+        let mut moved = false;
+        if let Event::Mouse { input, x, y } = &mut event {
+            moved = input.dx != 0 || input.dy != 0;
+            let press = input.buttons.bits() & input.changed.bits() != 0;
+            if self.shell.pointed(*x, *y, press) {
+                (input.dx, input.dy) = (0, 0);
+            }
+        }
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
                 self.revoked_keys &= !(1u128 << key.key as u8);
@@ -2091,7 +2156,7 @@ impl Scene {
                         return Ok(AckDecision::Ignored);
                     }
                 }
-                input.dx != 0 || input.dy != 0 || input.changed.bits() != 0
+                moved || input.changed.bits() != 0
             }
             Event::Key(_) | Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => {
                 false
@@ -2104,9 +2169,18 @@ impl Scene {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
             // Dimmed content stays readable, so that press acts normally.
-            if blanked && self.absorb_waking_press(event) {
+            if blanked && !attention_key(event) && self.absorb_waking_press(event) {
                 return Ok(AckDecision::Ignored);
             }
+        }
+        // Before every page, overlay and app, so none of them can hold it back.
+        if attention_key(event) {
+            use crate::shell::Page;
+            if matches!(self.shell.page(), Page::Lock | Page::Installer) || self.shell.ended() {
+                return Ok(AckDecision::Ignored);
+            }
+            self.lock(damage, [capture, hover], queues, clipboard)?;
+            return Ok(AckDecision::Locked);
         }
         Ok(AckDecision::Forward(event))
     }
@@ -2211,14 +2285,23 @@ impl Scene {
     }
 
     /// Init can report a failed stop after the user has locked the desktop.
-    pub fn stop_timed_out(
+    /// `declined`: an app answered that it asks something first. On the desktop
+    /// that question is visible and needs no notice.
+    pub fn stop_refused(
         &mut self,
+        declined: bool,
         damage: &mut Damage,
         owners: [&mut Option<usize>; 2],
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
-        if !self.session_stop_visible() && self.shell.page() != crate::shell::Page::Installer {
+        // The person signs in at this moment.
+        if self.shell.page() == crate::shell::Page::Unlocking {
+            self.shell.asks = true;
+            return Ok(false);
+        }
+        let installer = self.shell.page() == crate::shell::Page::Installer;
+        if !installer && (!self.session_stop_visible() || declined && !self.shell.entry_page()) {
             return Ok(false);
         }
         let was_blocked = self.shell.blocks_apps();
@@ -2269,7 +2352,7 @@ impl Scene {
             return Ok(false);
         }
         // Without a sign-in the desktop stays covered, also for this.
-        if !self.shell.ended() && !self.is_retired(0) && !self.shell.closed[0] {
+        if !self.shell.entry_page() && !self.is_retired(0) && !self.shell.closed[0] {
             self.select(0)?;
             if self.shell.blocks_apps() {
                 self.shell.open(Page::Desktop);
@@ -2347,7 +2430,8 @@ impl Scene {
     /// pointer movement to, recomputed so that focus, cover and overlay
     /// changes apply without a pointer move.
     pub fn pointer_recipient(&self) -> Option<usize> {
-        let blocked = self.close_press.is_some()
+        let blocked = self.shell.tells_a_letter()
+            || self.close_press.is_some()
             || self.drag.is_some()
             || self.overlay_pointer
             || self.switcher_mouse_capture
@@ -2361,8 +2445,21 @@ impl Scene {
     pub fn pointer_role(&self) -> cursor::Role {
         self.pointer_role
     }
-    /// Damage only when the drawn role changes: the old and new bounds. A
-    /// return to `default` applies at once; an app role waits until earlier
+    /// The role over everything that is not the body of the focused app: a
+    /// window that is moved, a text field of the shell, or a wait.
+    pub fn own_pointer_role(&self) -> cursor::Role {
+        if self.shell.blocks_apps() {
+            let (x, y) = self.pointer;
+            self.shell
+                .pointer_role((x, y), self.width, self.height, self.scale)
+        } else if self.drag.is_some() {
+            cursor::Role::Grabbing
+        } else {
+            cursor::Role::Default
+        }
+    }
+    /// Damage only when the drawn role changes: the old and new bounds. A role
+    /// of the compositor and a return to `default` apply at once; an app role waits until earlier
     /// damage is painted, so alternating requests cannot starve other
     /// damage (one drawn change per drained repaint).
     pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
@@ -2382,7 +2479,8 @@ impl Scene {
         // A pending repaint may defer the new app's role, never prolong the old app's.
         let previous_owner = self.pointer_owner;
         self.pointer_owner = self.focused;
-        let role = if role == cursor::Role::Default || !damage.has_pending() {
+        let own = self.pointer_recipient().is_none();
+        let role = if own || role == cursor::Role::Default || !damage.has_pending() {
             role
         } else if previous_owner != self.focused {
             cursor::Role::Default
@@ -2592,15 +2690,19 @@ impl Scene {
                         return Ok(None);
                     }
                     // Only app-local coordinates may cross the compositor boundary.
-                    let hit = !self.retired[index]
+                    let hit = !self.shell.tells_a_letter()
+                        && !self.retired[index]
                         && self.windows[index].body.contains(x as i32, y as i32);
                     return Ok(hit.then_some(index));
                 }
             }
             return Ok(None);
         }
+        // After a password the app would learn which letter was typed last.
         let b = self.windows[self.focused].body;
-        let hit = self.focused_visible() && b.contains(x as i32, y as i32);
+        let hit = !self.shell.tells_a_letter()
+            && self.focused_visible()
+            && b.contains(x as i32, y as i32);
         Ok(hit.then_some(self.focused))
     }
 
