@@ -2119,18 +2119,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Inställningar · Mörkt",
-   "source": "74795198",
+   "text": "Tema · Mörkt",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Inställningar · Ljust",
-   "source": "a3530f13",
+   "text": "Tema · Ljust",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Inställningar · Hög kontrast",
-   "source": "6d012bb4",
+   "text": "Tema · Hög kontrast",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2336,11 +2336,6 @@
   "no_settings": {
    "text": "Inställningarna är inte tillgängliga.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Sparas inte efter omstart.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

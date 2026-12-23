@@ -2119,18 +2119,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Sätted · Tume",
-   "source": "74795198",
+   "text": "Teema · Tume",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Sätted · Hele",
-   "source": "a3530f13",
+   "text": "Teema · Hele",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Sätted · Suur kontrastsus",
-   "source": "6d012bb4",
+   "text": "Teema · Suur kontrastsus",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2336,11 +2336,6 @@
   "no_settings": {
    "text": "Need sätted pole saadaval.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Pärast taaskäivitust ei säili.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {
