@@ -55,6 +55,10 @@ pub enum Symbol {
     Always, // altijd
     Camera, // camera
     Microphone, // microfoon
+    Password, // password
+    Visible, // visible
+    Hidden, // hidden
+    Keyboard, // keyboard
     EmptyFiles,
 }
 

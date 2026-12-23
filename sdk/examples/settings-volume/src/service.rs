@@ -26,7 +26,9 @@ compile_error!("settings-service is only for the Baryon OS x86_64-unknown-none t
 
 mod support;
 
-use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
+};
 use nieuw_os_settings_volume_example::{
     answers,
     proto::{self, Service},
@@ -38,7 +40,15 @@ use volume_core::{
     wire, Status,
 };
 
-const LIMIT: usize = 400_000;
+/// In 100 Hz ticks. The volume answers only after it has read every sector of a blank
+/// disk: 30 to 40 s on a slow emulated machine. The desktop waits for a shorter time and
+/// then shows a notice.
+const LIMIT: u64 = 6000;
+/// Passes of a wait that ends after `LIMIT`.
+fn passes() -> impl Iterator<Item = ()> {
+    let end = native::monotonic_ticks().map_or(0, |now| now.saturating_add(LIMIT));
+    core::iter::from_fn(move || (native::monotonic_ticks().ok()? < end).then_some(()))
+}
 
 /// TEST-only write fault (#1198): the first COMMIT while serving fails with
 /// `Io` before it is sent, after BEGIN and APPEND staged the upload, as the
@@ -83,7 +93,7 @@ impl Transport for Native {
         fault::fire(request)?;
         let message = Outgoing::new(wire::TAG, request).map_err(|_| Status::Protocol)?;
         let mut sent = false;
-        for _ in 0..LIMIT {
+        for _ in passes() {
             tick();
             match native::send(self.send, &message) {
                 Ok(()) => {
@@ -99,7 +109,7 @@ impl Transport for Native {
         if !sent {
             return Err(Status::Timeout);
         }
-        for _ in 0..LIMIT {
+        for _ in passes() {
             tick();
             match native::receive(self.receive) {
                 Ok(reply) => {
@@ -136,7 +146,7 @@ fn reply(endpoint: SendEndpoint, body: &[u8; proto::SIZE]) {
     let Ok(message) = Outgoing::new(proto::TAG, body) else {
         return;
     };
-    for _ in 0..LIMIT {
+    for _ in passes() {
         match native::send(endpoint, &message) {
             Err(error) if error.is_again() => {
                 let _ = native::yield_now();
@@ -226,8 +236,12 @@ fn run() -> ! {
                 support::put(word, support::word(word) + 1);
                 reported = number + 1;
             }
+            // A rebind closes this endpoint, which ends the wait with an error.
             Err(error) if error.is_again() => {
-                let _ = native::yield_now();
+                let next = native::monotonic_ticks().map_or(0, |now| now.saturating_add(1));
+                if native::ipc_wait(&[WaitCondition::receive(from)], next).is_err() {
+                    let _ = native::yield_now();
+                }
             }
             // The old channel was closed by a rebind after the check above.
             Err(_) if support::word(192) != link => {}

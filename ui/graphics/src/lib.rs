@@ -15,6 +15,8 @@ mod atlas;
 pub mod cursor;
 mod cursor_geometry;
 pub mod icon;
+pub mod language;
+pub mod letters;
 pub mod mark;
 mod mark_geometry;
 pub mod text;

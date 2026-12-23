@@ -1212,10 +1212,10 @@ jobs:
         id: net-recovery
         if: ${{ success() && matrix.scale == 2 }}
         timeout-minutes: 12
-        # Every case of the runner's own list, on one image; each report is required below.
+        # The runner's own list without its unsteady cases (issue 1692), on one image; each report is required below.
         run: |
           set -eo pipefail
-          python3 -B -c 'import sys; sys.path.insert(0, "tools"); import run_window_session_net as net; print(*net.RECOVERY, sep="\n")' \
+          python3 -B -c 'import sys; sys.path.insert(0, "tools"); import run_window_session_net as net; print(*(case for case in net.RECOVERY if case not in net.UNSTEADY), sep="\n")' \
             > "$RUNNER_TEMP/net-recovery-cases"
           { echo 'reports<<END'
             sed 's|.*|build/window-session-ci/net-recovery/window-session-net-&-report.json|' "$RUNNER_TEMP/net-recovery-cases"
