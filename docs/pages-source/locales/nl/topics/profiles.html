@@ -1,4 +1,4 @@
-<!-- source: 7b9fcaf4 status: ai-verified -->
+<!-- source: ca5ebde7 status: ai-verified -->
 <h2>Hoe hoort de eerste start eruit te zien?</h2>
 <p>Het ontwerp vraagt om een herkenbare lokale configuratie: taal, toetsenbord, optioneel netwerk, een lokaal account, herstelmateriaal, een optionele pincode, een opslagkeuze en een korte rondleiding. Een account bij een leverancier is niet verplicht. Een onderbroken configuratie mag geen half aangemaakte identiteit of sleutels achterlaten.</p>
 
@@ -10,6 +10,14 @@
 
 <h2>Wat is geïmplementeerd?</h2>
 <p>Er bestaan native onderdelen voor sessies en de gebruikersinterface, maar de volledige eerste start, authenticatie, scheiding van sleutels tussen gebruikers en acceptatie van native toegankelijkheid staan nog open. Met browserprototypes kunnen interactie-ideeën worden getest; ze tonen geen handhaving door de kernel en geen werking van hulptechnologie in het native besturingssysteem aan.</p>
+
+<h2>Hoe ver is het aanmelden?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> Baryon OS kan een gebruiker nog niet aanmelden. Delen van het fundament bestaan als bibliotheken, getest op een ontwikkelcomputer:</p>
+<ul>
+  <li><strong>Beveiligingschip.</strong> Deze code maakt een aanmeldsleutel en ontgrendelt die via een beveiligingschip (TPM). Een afzonderlijke herstelsleutel opent dezelfde accountsleutel zonder de chip. De tests gebruikten een softwareversie van de chip, geen fysieke chip.</li>
+  <li><strong>Opslag van records met aanmeldgegevens.</strong> Deze code vervangt een set records in één stap. De records bevatten versleutelde sleutels, geen leesbaar geheim.</li>
+</ul>
+<p>Deze onderdelen zijn niet verbonden met een draaiend systeem. Het aanmeldscherm, de verbinding tussen de onderdelen en tests met fysieke chips staan nog open.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Ontwerp voor profielen en gebruikers <span aria-hidden="true">↗</span></a>

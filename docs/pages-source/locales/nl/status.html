@@ -1,4 +1,4 @@
-<!-- source: a183cd04 status: ai-verified -->
+<!-- source: 12ace2f5 status: ai-verified -->
 <div class="wrap standalone-layout">
   <article class="guide-topic section-divider" aria-labelledby="guide-title">
     <h2>Is Baryon OS klaar voor installatie?</h2>
@@ -18,6 +18,13 @@
     </ul>
     <p>Deze uitspraken beschrijven afzonderlijk geaccepteerde paden, allemaal gemeten in de virtuele QEMU-machine. Ze betekenen niet dat alle componenten samen één volledig, ondersteund systeemimage vormen.</p>
 
+    <h2>Wat wordt er getest?</h2>
+    <ul class="status-facts">
+      <li><strong>Herstel na een storing</strong><span>Vervanging van een uitgevallen netwerkdienst, automatisch opnieuw opstarten met een limiet, en een storingslogboek dat na een herstart bewaard blijft. Getest met opzettelijk veroorzaakte storingen in een virtuele machine.</span></li>
+      <li><strong>Aanmeldsleutels</strong><span>Bibliotheken voor een beveiligingschip en voor het opslaan van records met aanmeldgegevens, getest op een ontwikkelcomputer. Ze zijn niet verbonden met een draaiend systeem, en Baryon OS kan een gebruiker nog niet aanmelden.</span></li>
+    </ul>
+    <p>Deze onderdelen zijn experimenteel en tellen niet mee als geaccepteerde resultaten op de roadmap. <a href="/docs/recovery/">Herstel en betrouwbaarheid</a> en <a href="/docs/profiles/">Profielen en toegankelijkheid</a> beschrijven hun beperkingen.</p>
+
     <h2>Wat is ontworpen maar nog niet aangetoond?</h2>
     <ul class="status-facts">
       <li><strong>Productrichting</strong><span>Een vertrouwd bureaublad, het gegevensmodel Materiaal, expliciete bevoegdheden voor apps en een verbonden ervaring volgens ‘lokaal eerst’; nog niet van begin tot eind aangetoond.</span></li>
@@ -25,7 +32,7 @@
     </ul>
 
     <h2>Wat staat nog open vóór dagelijks gebruik?</h2>
-    <p>Openstaand werk omvat ondersteuning voor fysieke hardware, toegankelijke bureaubladtaken van begin tot eind, alledaagse apps, native installatie van apps, versleutelde opslag op meerdere apparaten, acceptatie van lokale AI, volledig herstel zoals vereist voor een release, langdurige belasting, evaluatie door gebruikers en een onderhoudbare distributieroute. De bindende releasematrix bevat voor elke producttaak zowel normale scenario's als foutscenario's.</p>
+    <p>Openstaand werk omvat ondersteuning voor fysieke hardware, toegankelijke bureaubladtaken van begin tot eind, alledaagse apps, aanmelden, veilige installatie van het systeem, native installatie van apps, versleutelde opslag op meerdere apparaten, acceptatie van lokale AI, volledig herstel zoals vereist voor een release, langdurige belasting, evaluatie door gebruikers en een onderhoudbare distributieroute. De bindende releasematrix bevat voor elke producttaak zowel normale scenario's als foutscenario's.</p>
 
     <h2>Hoe hoort een statusclaim te worden gecontroleerd?</h2>
     <p>Gebruik de vaste criteria voor formele acceptatie, het projectstatusdocument voor de huidige integratie en de verificatieverslagen voor brongebonden bewijs. Een groene build, een schermafbeelding van een prototype of een test aan de hostkant beantwoordt een beperktere vraag dan een native QEMU-run, een proef op fysieke hardware of een evaluatie door mensen.</p>

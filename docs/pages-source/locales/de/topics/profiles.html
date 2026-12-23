@@ -1,4 +1,4 @@
-<!-- source: 7b9fcaf4 status: ai-verified -->
+<!-- source: ca5ebde7 status: ai-verified -->
 <h2>Wie sollte der erste Start aussehen?</h2>
 <p>Der Entwurf sieht eine wiedererkennbare lokale Einrichtung vor: Sprache, Tastatur, optionales Netzwerk, ein lokales Konto, Wiederherstellungsdaten, optionale PIN, Wahl des Speichers und eine kurze Tour. Ein Herstellerkonto ist nicht verpflichtend. Eine unterbrochene Einrichtung darf keine halb angelegte Identität und keine halb erzeugten Schlüssel hinterlassen.</p>
 
@@ -10,6 +10,14 @@
 
 <h2>Was ist implementiert?</h2>
 <p>Native Sitzungs- und UI-Komponenten sind vorhanden, aber der vollständige erste Start, die Authentifizierung, die Trennung der Schlüssel mehrerer Benutzer und die native Abnahme der Barrierefreiheit sind weiterhin offen. Browser-Prototypen können Interaktionsideen testen; sie belegen weder die Durchsetzung durch den Kernel noch das Verhalten assistiver Technologien im nativen Betriebssystem.</p>
+
+<h2>Wie weit ist die Anmeldung?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Baryon OS kann noch keinen Benutzer anmelden. Teile der Grundlage sind als Bibliotheken vorhanden, die auf einem Entwicklungsrechner getestet wurden:</p>
+<ul>
+  <li><strong>Sicherheitschip.</strong> Dieser Code erzeugt einen Anmeldeschlüssel und entsperrt ihn über einen Sicherheitschip (TPM). Ein separater Wiederherstellungsschlüssel öffnet denselben Kontoschlüssel ohne den Chip. Die Tests verwendeten eine Softwareversion des Chips, keinen physischen Chip.</li>
+  <li><strong>Speicherung von Anmeldedatensätzen.</strong> Dieser Code ersetzt einen Satz von Datensätzen in einem Schritt. Die Datensätze enthalten verschlüsselte Schlüssel, kein lesbares Geheimnis.</li>
+</ul>
+<p>Diese Teile sind nicht mit einem laufenden System verbunden. Der Anmeldebildschirm, die Verbindung zwischen den Teilen und Tests mit physischen Chips sind weiterhin offen.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Entwurf für Profile und Benutzer <span aria-hidden="true">↗</span></a>

@@ -1,7 +1,7 @@
-<!-- source: 58e7c4d4 status: ai-verified -->
+<!-- source: 40aca74a status: ai-verified -->
 <h2>Que devrait-il se passer lorsqu’un service système est défaillant ?</h2>
 <p>Dans la conception, un service système défaillant est remplacé individuellement pendant que le reste du système continue de fonctionner. Un redémarrage complet est le dernier recours. Le propriétaire du projet a accepté ce principe comme propriété fondamentale de l’architecture le 22 décembre 2026.</p>
-<p><strong class="status-mark" data-status="planned">État : prévu.</strong> Les règles ci-dessous sont contraignantes pour la conception. Le mécanisme de récupération commun qu’elles décrivent n’est pas encore construit.</p>
+<p><strong class="status-mark" data-status="planned">État : prévu dans son ensemble.</strong> Les règles ci-dessous sont contraignantes pour la conception. Une première partie du mécanisme commun existe. Elle couvre le service réseau, ainsi que le service d’affichage avec les deux services qui gèrent la saisie. Les autres services système n’en disposent pas encore.</p>
 
 <h2>Quelles règles sont fixées ?</h2>
 <ul>
@@ -16,6 +16,17 @@
 <h2>Et si le bureau ne démarre pas ?</h2>
 <p>L’environnement de récupération prévu est séparé du bureau, de ses services, de ses paramètres et du volume de stockage de l’utilisateur. Il est conçu pour ouvrir ce volume en lecture seule et pour demander une confirmation avant d’écrire, de restaurer ou d’effacer quoi que ce soit. L’installation et une récupération accessible sur du matériel pris en charge restent des points ouverts.</p>
 
+<h2>Qu’est-ce qui est en cours de test ?</h2>
+<p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Ces parties ont réussi des tests avec des défaillances provoquées délibérément dans une machine virtuelle. Elles ne comptent pas encore comme des résultats acceptés de la feuille de route.</p>
+<ul>
+  <li><strong>Service réseau.</strong> Un service réseau qui avait pris fin en raison d’une panne a été remplacé pendant que la session de bureau continuait. Une fois la limite du nombre de tentatives atteinte, le réseau est resté désactivé et la session a continué hors ligne.</li>
+  <li><strong>Affichage et saisie.</strong> Lorsque l’un des deux services de saisie a pris fin, il a été remplacé en même temps que le service d’affichage. Les applications en cours d’exécution ont continué.</li>
+  <li><strong>Redémarrage automatique.</strong> Après une défaillance fatale ou lorsque le système ne répondait plus, la machine a redémarré d’elle-même. Lorsque la même image système continuait d’échouer, le chargeur a démarré une seconde image de test, signée séparément, depuis l’emplacement de récupération. Sans une telle image, la machine est restée arrêtée après la défaillance suivante. L’image de test était un bureau ordinaire, et non l’environnement de récupération prévu.</li>
+  <li><strong>Journal des défaillances.</strong> Le système tient un journal des défaillances de services et de sessions, qui est conservé après un redémarrage. Le journal compte au plus 40 entrées. Une entrée consigne des horodatages et la durée de la session. Elle ne contient ni contenu, ni nom de fichier, ni adresse, ni identité de l’appareil ou de l’utilisateur, et rien n’est envoyé depuis l’appareil.</li>
+  <li><strong>Applications qui ne répondent pas.</strong> Une telle application ne retarde plus le remplacement du service d’affichage ni le démarrage d’une session.</li>
+</ul>
+<p>Il existe des limites connues. Un service système qui continue de s’exécuter mais ne répond plus n’est pas encore remplacé. Aucun écran n’affiche, n’exporte ni n’efface encore le journal. Les défaillances des applications et des mises à jour ne sont pas consignées. Une défaillance qui arrête la machine peut manquer dans le journal si l’alimentation est ensuite coupée. Le système n’indique pas encore à l’utilisateur qu’une application ne répond plus. La limite de redémarrages et la détection d’un système qui ne répond plus n’ont pas été testées sur du matériel physique, où il est possible qu’elles ne fonctionnent pas.</p>
+
 <h2>Qu’est-ce qui a été démontré ?</h2>
 <p>Des parties distinctes ont satisfait à leurs contrôles d’acceptation dans une machine virtuelle :</p>
 <ul>
@@ -28,6 +39,8 @@
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Décision sur la récupération des services <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Décision sur le redémarrage automatique <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Décision sur le journal des défaillances (proposée) <span aria-hidden="true">↗</span></a>
   <a href="/docs/storage/">Stockage, synchronisation et NAS <span aria-hidden="true">→</span></a>
   <a href="/docs/packages/">Paquets et mises à jour <span aria-hidden="true">→</span></a>
   <a href="/docs/progress/">Feuille de route et preuves <span aria-hidden="true">→</span></a>
