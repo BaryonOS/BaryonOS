@@ -323,11 +323,18 @@ Syscall `0x94 AUTH_TPM(op, pointer, length, 0, phase, 0)` runs one operation
 for the kernel-pinned AUTH process, in profiles with `native-auth-tpm`; the
 product has none. Phase 0 submits the request and phase 1 collects the reply,
 both with the fixed length of the operation. The result is 0, the positive
-response code of a TPM that refused, or a negative kernel error: -5 not AUTH or
-no enrolment right, -7 busy, -8 not finished, -9 TPM unavailable or 10 s over
-(the operation can have taken effect), -11 length. The end of the AUTH process
-or a LOCK discards the operation and wipes its data at once; the kernel looks at
-the TPM once per tick until its objects are flushed. The kernel grants the enrolment right
+response code of a TPM that refused, or a negative kernel error: -1 no such
+operation, phase or argument, or a request that no TPM can take, -3 a buffer that
+the caller may not use, -4 nothing
+to collect, -5 not AUTH or no enrolment right, -7 busy, -8 not finished, -9 TPM
+unavailable, 10 s over (the operation can have taken effect) or an update trial
+that goes first, -11 length. The end of the AUTH process
+or a LOCK discards the operation. The kernel wipes its own copy of the request and
+the reply at once. The bytes of a command that is under way stay in the shared
+buffer until the TPM has answered or the command is cancelled, and after a hang
+until a restart, as described above for quarantine. That command can still take
+effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
+tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
 the TEST profile `test-window-session-auth-tpm`.
 
