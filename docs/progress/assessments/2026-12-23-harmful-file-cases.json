@@ -5,5 +5,5 @@
   "branch": "claude/harmful-file-cases-1798046045",
   "task": "Add product cases for isolated reading of received files, withdrawn apps and a local recognition list.",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Cases 409 to 413 are planned work: 409 and 410 in Base, 411 and 412 Option, 413 Later. None is implemented and none holds up the first installable image. No criterion, weight or evidence changed."
+  "summary": "49/100 unchanged. Cases 409 to 413 are planned work: 409 in Base, 411 and 412 Option, 410 and 413 Later. None is implemented and none holds up the first installable image. No criterion, weight or evidence changed."
 }
