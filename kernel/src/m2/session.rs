@@ -15,6 +15,7 @@ use core::{
     sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicU8, Ordering::Relaxed},
 };
 use kernel_core::Frames;
+use system_journal::{FaultClass, Incident, RestartOutcome};
 
 /// The loader reserved the page and counted this start.
 static ADOPTED: AtomicBool = AtomicBool::new(false);
@@ -26,6 +27,9 @@ static RESTARTS: AtomicU8 = AtomicU8::new(0);
 static TOTAL: AtomicU8 = AtomicU8::new(0);
 static IMAGE: AtomicU64 = AtomicU64::new(0);
 static SECOND: AtomicU64 = AtomicU64::new(0);
+/// Seconds and code of the previous session, unless the user ended it.
+static PREVIOUS: [AtomicU64; 5] = [const { AtomicU64::new(NONE) }; 5];
+const NONE: u64 = u64::MAX;
 /// First port of the running ICH9 TCO timer, or 0.
 static WATCHDOG: AtomicU16 = AtomicU16::new(0);
 /// The port of the watchdog while a failure must leave the machine stopped.
@@ -52,12 +56,24 @@ pub fn adopt(info: &BootInfo) {
     TOTAL.store(handoff.current.total, Relaxed);
     IMAGE.store(handoff.current.image, Relaxed);
     ADOPTED.store(true, Relaxed);
+    if let Some((state, seconds, code)) = handoff.previous {
+        if state != State::Ordered {
+            PREVIOUS[0].store(seconds.into(), Relaxed);
+            for (to, from) in PREVIOUS[1..].iter().zip(code.as_words()) {
+                to.store(from, Relaxed);
+            }
+        }
+    }
     // A hang must not restart a machine that a failure may not restart.
     if handoff.current.exhausted() {
         WITHHELD.store(handoff.watchdog, Relaxed);
     } else if handoff.watchdog != 0 {
         WATCHDOG.store(handoff.watchdog, Relaxed);
         watch(SLOW_START);
+    }
+    if handoff.watchdog == 0 {
+        // A failure still restarts the machine; a complete hang does not.
+        serial::write(b"SESSION:NO_WATCHDOG\n");
     }
     let mut line = Line::new();
     line.push(b"SESSION:RESTARTS=")
@@ -128,6 +144,38 @@ fn fail_for_test() {
         3 => unsafe { asm!("cli", "2: jmp 2b", options(noreturn)) },
         _ => serial::fail(b"TEST_FAILURE"),
     }
+}
+
+pub fn image() -> u64 {
+    IMAGE.load(Relaxed)
+}
+
+/// How the previous session ended, unless the user ended it. A session without
+/// a code just stopped: a hang, the watchdog or the reset button.
+pub fn previous() -> Option<Incident> {
+    let seconds = u32::try_from(PREVIOUS[0].load(Relaxed)).ok()?;
+    let mut code = [0; 32];
+    for (to, from) in code.as_chunks_mut::<8>().0.iter_mut().zip(&PREVIOUS[1..]) {
+        *to = from.load(Relaxed).to_le_bytes();
+    }
+    Some(Incident {
+        fault: if code[0] == 0 {
+            FaultClass::Timeout
+        } else {
+            FaultClass::KernelPanic
+        },
+        service: None,
+        restart: RestartOutcome::Restarted(TOTAL.load(Relaxed).into()),
+        seconds,
+        // Unknown when the loader chose another image: the handoff does not
+        // name the one that failed.
+        image: if RESTARTS.load(Relaxed) == 0 {
+            0
+        } else {
+            image()
+        },
+        code,
+    })
 }
 
 fn current(state: State, code: Code) -> Record {

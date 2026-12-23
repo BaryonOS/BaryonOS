@@ -60,6 +60,13 @@ impl Code {
         let end = self.0.iter().position(|b| *b == 0).unwrap_or(CODE_SIZE);
         &self.0[..end]
     }
+    pub fn as_words(&self) -> [u64; CODE_SIZE / 8] {
+        let mut words = [0; CODE_SIZE / 8];
+        for (word, bytes) in words.iter_mut().zip(self.0.as_chunks::<8>().0) {
+            *word = u64::from_le_bytes(*bytes);
+        }
+        words
+    }
     fn from_bytes(bytes: [u8; CODE_SIZE]) -> Option<Self> {
         let code = Self(bytes);
         (Self::new(code.as_bytes()) == code).then_some(code)

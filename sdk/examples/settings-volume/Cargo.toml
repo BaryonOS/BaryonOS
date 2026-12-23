@@ -15,6 +15,7 @@ path = "src/lib.rs"
 
 [dependencies]
 nieuw-os-settings-core = { path = "../../settings-core" }
+system-journal = { path = "../../../crates/system-journal" }
 volume-core = { path = "../../../services/volume" }
 nieuw-os-sdk-runtime = { path = "../../runtime", optional = true }
 
