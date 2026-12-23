@@ -86,9 +86,9 @@ struct LockState {
     /// ends as well, as soon as no random bytes are under way to it.
     #[cfg(feature = "native-key-gates")]
     revoked: bool,
-    /// Since when a scrub waits because no process is ready to run, and the longest wait.
+    /// Ticks that a scrub waits because no process is ready to run, and the most so far.
     #[cfg(feature = "native-key-gates")]
-    idle: (Option<u64>, u64),
+    idle: (u64, u64),
     log: [i64; 8],
     logged: usize,
     dropped: u64,
@@ -127,7 +127,7 @@ static mut LOCK_STATE: LockState = LockState {
     #[cfg(feature = "native-key-gates")]
     revoked: false,
     #[cfg(feature = "native-key-gates")]
-    idle: (None, 0),
+    idle: (0, 0),
     log: [0; 8],
     logged: 0,
     dropped: 0,
@@ -356,16 +356,19 @@ pub(crate) fn revoke() {
 /// Every event: the LOCK that `revoke` asked for. It waits as a LOCK of init does.
 #[cfg(feature = "native-key-gates")]
 pub(crate) fn settle(s: &mut State) {
-    if state().revoked && quiet() {
-        teardown(s);
-    }
     // An idle kernel keeps the scrub for the next return to ring 3, because its own
-    // loop is on that stack. Init waits one tick at a time, so it soon comes.
+    // loop is on that stack. Init waits one tick at a time, so it soon comes. A scrub
+    // that an earlier call asked for is only still there after an idle tick.
     let st = state();
-    st.idle.0 = (scrub_result().2 != 0).then(|| st.idle.0.unwrap_or(s.ticks));
-    if let Some(since) = st.idle.0 {
-        st.idle.1 = st.idle.1.max(s.ticks.saturating_sub(since));
-        require(st.idle.1 <= SCRUB_TICKS, b"LOCK_SCRUB_LATE");
+    st.idle.0 = if scrub_result().2 != 0 {
+        st.idle.0 + 1
+    } else {
+        0
+    };
+    st.idle.1 = st.idle.1.max(st.idle.0);
+    require(st.idle.0 <= SCRUB_TICKS, b"LOCK_SCRUB_LATE");
+    if st.revoked && quiet() {
+        teardown(s);
     }
 }
 /// The longest that a scrub waited for a process that is ready, in ticks.

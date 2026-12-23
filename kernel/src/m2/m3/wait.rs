@@ -181,6 +181,15 @@ fn register(state: &mut super::State, slot: usize, args: [u64; 6]) -> Result<Opt
     Ok(result)
 }
 
+/// TEST only: no process that waits now is due at the next tick.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) fn delay(state: &mut super::State) {
+    let next = state.ticks + 2;
+    for waiting in state.processes.iter_mut().filter_map(|p| p.wait.as_mut()) {
+        waiting.deadline = waiting.deadline.max(next);
+    }
+}
+
 #[cfg(not(test))]
 pub(super) fn refresh(state: &mut super::State) {
     for slot in 0..state.amount {
