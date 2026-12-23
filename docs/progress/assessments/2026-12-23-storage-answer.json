@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "b28ffadab7adf84d991040a41d40e8f54030bf3a",
+  "source_commit": "68e98590f20424c063d568091847d26b33a7ca15",
   "assessment_basis": "parent_commit",
   "branch": "claude/storage-answer",
   "task": "Storage service (#1734): without a right to a disk the service answers every request at once instead of falling silent, so Files names the reason and the desktop powers off on a slow computer",
