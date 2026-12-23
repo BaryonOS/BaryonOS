@@ -936,6 +936,32 @@ trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
         self.assertEqual(rows["net#native"]["filter_hidden_inputs"], [])
 
 
+class UnrelatedPartTests(TestCase):
+    """ADR-CI-PR-SELECTION-20261223: a pull request may skip the tests of a part it does not change;
+    the merge queue runs them, and any other path still starts them."""
+
+    SPEC = {"paths_ignore": "@nonnative", "unrelated": ["desktop"]}
+    POLICY = {"inert": ["docs/**"], "core_only": ["LICENSE"], "always_full": ["Cargo.lock"],
+              "unrelated": {"desktop": ["ui/**"]}}
+
+    def plan(self, event, *changed):
+        workflow = {"path": ".github/workflows/smp.yml", "events": ["pull_request", "merge_group"],
+                    "trigger": {"pull_request": self.SPEC}}
+        planner = ci_impact.Planner.__new__(ci_impact.Planner)
+        planner.event, planner.filter_uncertain = event, False
+        return (planner.blocked({"workflow": workflow}, list(changed), self.POLICY),
+                ci_impact.pull_request_filter_blocked({"workflow": [workflow]}, list(changed), self.POLICY))
+
+    def test_only_the_pull_request_skips(self):
+        self.assertEqual(self.plan("pull_request", "ui/a.rs", "docs/a.md"), (True, []))
+        self.assertEqual(self.plan("merge_group", "ui/a.rs", "docs/a.md"), (False, []))
+        for other in ("kernel/a.rs", "Cargo.lock", "new-part/a.rs", ".github/workflows/smp.yml"):
+            with self.subTest(path=other):
+                self.assertEqual(self.plan("pull_request", "ui/a.rs", other), (False, []))
+        # Control: documentation alone is still skipped in both places.
+        self.assertEqual(self.plan("pull_request", "docs/a.md"), (True, [".github/workflows/smp.yml"]))
+
+
 # A catalogue that narrows merge_group, with rwa workflows that run on the queue commit.
 MERGE_GROUP_SELECT = CATALOGUE.replace('merge_group = "full"', 'merge_group = "select"', 1).replace(
     'path = ".github/workflows/net.yml"\nowner = "ci-owner"\ngranularity = "job"\n'
@@ -1292,6 +1318,25 @@ class CatalogueValidationTests(TestCase):
                      .get("paths_ignore") == "@nonnative"]
         self.assertTrue(nonnative)
         self.assertTrue(all(planner.blocked(x, changed, catalogue["policy"]) for x in nonnative))
+
+    def test_unrelated_sets_are_named_and_only_on_a_pull_request_that_the_queue_repeats(self):
+        def leaves(sets=None, events=("pull_request", "merge_group", "push"), event="pull_request", **spec):
+            catalogue = valid_catalogue()
+            catalogue["policy"]["unrelated"] = {"desktop": ["ui/**"]} if sets is None else sets
+            workflow = catalogue["workflow"][1]
+            workflow["events"] = list(events)
+            workflow["trigger"] = {event: {"paths_ignore": "@metadata", "unrelated": ["desktop"]} | spec}
+            return catalogue
+
+        self.assertEqual(ci_impact.validate(leaves()), [])
+        only = "unrelated only on pull_request with @metadata or @nonnative"
+        self.assertProblem(leaves(events=("pull_request", "push")), only)
+        self.assertProblem(leaves(event="push"), only)
+        self.assertProblem(leaves(paths_ignore=["docs/**"]), only)
+        self.assertProblem(leaves(unrelated=["other"]), "unrelated must list sets of policy.unrelated")
+        self.assertProblem(leaves(sets={"desktop": ["!ui/**"]}), "policy.unrelated.desktop: ")
+        for central in ("tools/**", ".github/**", "Cargo.lock"):
+            self.assertProblem(leaves(sets={"desktop": [central]}), "policy.unrelated.desktop overlaps always_full")
 
     def test_nonnative_needs_a_pull_request_trigger_with_a_main_metadata_backstop(self):
         # #494 phase 5 C2 (N6).

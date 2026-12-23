@@ -82,11 +82,11 @@ DEEPEN_STEPS = (64, 256, 1024, 4096)
 GIT_TIMEOUT = 120
 
 TOP_KEYS = {"schema_version", "revision", "policy", "input_sets", "crate_escape", "workflow"}
-POLICY_KEYS = {"mode", "always_full", "inert", "core_only", "events", "budgets"}
+POLICY_KEYS = {"mode", "always_full", "inert", "core_only", "unrelated", "events", "budgets"}
 BUDGET_KEYS = ("pull_request_wait_minutes", "merge_group_wait_minutes")
 MAX_WAIT_MINUTES = 80  # below the 90-minute merge-hold job timeout
 WORKFLOW_KEYS = {"path", "owner", "granularity", "events", "obligation", "trigger", "job"}
-TRIGGER_KEYS = {"types", "branches", "paths", "paths_ignore"}
+TRIGGER_KEYS = {"types", "branches", "paths", "paths_ignore", "unrelated"}
 JOB_KEYS = {"id", "name", "class", "activation", "condition", "needs", "timeout_minutes",
             "max_parallel", "cargo", "input_sets", "inputs", "evidence", "ruleset_required", "variant"}
 VARIANT_KEYS = {"id", "check_name", "matrix", "dynamic", "cargo", "input_sets", "inputs", "evidence"}
@@ -138,6 +138,13 @@ def trigger_globs(value, policy):
     return value
 
 
+def unrelated_globs(spec, policy):
+    """Paths of parts this workflow does not build: its pull_request filter skips them too, and the
+    merge queue does not (ADR-CI-PR-SELECTION-20261223)."""
+    sets = policy.get("unrelated", {})
+    return [pattern for name in spec.get("unrelated", []) for pattern in sets.get(name, [])]
+
+
 def nonnative_overlaps(policy):
     """core_only and always_full patterns of which one names a path the other matches.
 
@@ -159,7 +166,8 @@ def first_match(patterns, path):
 
 def pull_request_filter_blocked(catalogue, changed, policy):
     """The workflows whose own pull_request path filter certainly keeps them from starting for
-    this diff (merge_group select plans, ADR-CI-MERGE-GROUP-SELECT-20261126).
+    this diff (merge_group select plans, ADR-CI-MERGE-GROUP-SELECT-20261126). Its `unrelated` sets
+    do not count here: the queue still runs what only a pull request may skip.
 
     Any doubt leaves a workflow out, so merge-hold still awaits and judges it: no pull_request
     trigger, no path filter, a negated pattern, or no or too many changed paths.
@@ -537,6 +545,14 @@ def validate(catalogue):
         add(f"policy.mode must be one of {', '.join(POLICY_MODES)}")
     for key in ("always_full", "inert", "core_only"):
         globs(f"policy.{key}", policy.get(key), required=True)
+    unrelated = policy.get("unrelated", {})
+    if not isinstance(unrelated, dict):
+        add("policy.unrelated must be a table")
+        unrelated = {}
+    for name in sorted(unrelated):
+        globs(f"policy.unrelated.{name}", unrelated[name], required=True)
+        for overlap in nonnative_overlaps({**policy, "core_only": unrelated[name]}):
+            add(f"policy.unrelated.{name} overlaps always_full: {overlap}")
     if isinstance(policy.get("always_full"), list):
         for pattern in REQUIRED_ALWAYS_FULL:
             if pattern not in policy["always_full"]:
@@ -664,6 +680,14 @@ def validate(catalogue):
                         or ("branches" in push and "main" not in (push["branches"] or [])):
                     add(f"{where}: trigger.{event}: {NONNATIVE} only on pull_request, with a push "
                         f"trigger on main filtered by {METADATA}")
+            if "unrelated" in spec:
+                known = policy.get("unrelated") if isinstance(policy.get("unrelated"), dict) else {}
+                if event != "pull_request" or "merge_group" not in wf_events \
+                        or spec.get("paths_ignore") not in (METADATA, NONNATIVE):
+                    add(f"{where}: trigger.{event}: unrelated only on pull_request with {METADATA} or "
+                        f"{NONNATIVE}, in a workflow that also runs on merge_group")
+                if not _list_of_str(spec["unrelated"]) or set(spec["unrelated"]) - set(known):
+                    add(f"{where}: trigger.{event}.unrelated must list sets of policy.unrelated")
             if "paths" in spec and "paths_ignore" in spec:
                 add(f"{where}: trigger.{event} has both paths and paths_ignore")
         jobs = workflow.get("job")
@@ -1339,6 +1363,9 @@ class Planner:
                 # A fallback before classification leaves no hits: then every changed
                 # non-metadata path counts as a possibly hidden input, so the row fails closed.
                 hidden = hits if self.classified else [(None, path) for path in changed]
+                if self.classified:  # a part the workflow does not build is no hidden input
+                    skip = unrelated_globs(execution["workflow"].get("trigger", {}).get(self.event, {}), policy)
+                    hidden = [hit for hit in hidden if not first_match(skip, hit[1])]
                 row["filter_hidden_inputs"] = sorted(
                     {path for _, path in hidden if not first_match(policy.get("inert", []), path)}
                 ) if row["blocked_by_filter"] is True else []
@@ -1395,7 +1422,7 @@ class Planner:
             return None  # unknown: GitHub's filter result is not defined for this diff
         if "paths" in spec:
             return not any(first_match(spec["paths"], path) for path in changed)
-        ignore = trigger_globs(spec["paths_ignore"], policy)
+        ignore = trigger_globs(spec["paths_ignore"], policy) + unrelated_globs(spec, policy)
         return all(first_match(ignore, path) for path in changed)
 
 
@@ -1562,7 +1589,8 @@ def workflow_problems(workflows, catalogue):
                       "paths": spec.get("paths"), "paths_ignore": spec.get("paths-ignore")}
             recorded = dict(entry.get("trigger", {}).get(event, {}))
             if recorded.get("paths_ignore") in (METADATA, NONNATIVE):
-                recorded["paths_ignore"] = trigger_globs(recorded["paths_ignore"], policy)
+                recorded["paths_ignore"] = trigger_globs(recorded["paths_ignore"], policy) \
+                    + unrelated_globs(recorded, policy)
             for key in ("types", "branches", "paths", "paths_ignore"):
                 if _norm(actual[key]) != _norm(recorded.get(key)):
                     add(f"trigger-mismatch: {path}: {event}.{key}: catalogue={recorded.get(key)!r} "
