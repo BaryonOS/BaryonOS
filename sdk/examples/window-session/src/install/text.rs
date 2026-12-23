@@ -2,7 +2,7 @@
 //!
 //! shortcut: English only and in this file, until the texts of the open
 //! changes to `ui/locales` are on main; then they move there like all others.
-use super::{Part, Reason, Why};
+use super::{Failure, Reason, Stage, Why};
 use core::fmt::{self, Write};
 
 pub const PLAN: &str = "Your plan";
@@ -15,7 +15,6 @@ pub const CHANGE: &str = "Change";
 pub const WHERE: &str = "Where?";
 pub const LOOKING: &str = "Looking at the drives in this device.";
 pub const NO_DRIVES: &str = "No drive was found.";
-pub const MORE_DRIVES: &str = "There are more drives than can be shown here.";
 pub const EMPTY: &str = "Seems empty";
 pub const INTERRUPTED: &str = "Installing was stopped here before.";
 pub const READ_FIRST: &str =
@@ -34,20 +33,18 @@ pub const TO_PLAN: &str = "Look at the plan again";
 pub const UNCHANGED: &str = "Nothing was written to this drive.";
 pub const INCOMPLETE: &str = "BaryonOS is not complete on this drive.";
 pub const NO_FILES: &str = "No files of yours were on it.";
-pub const UNCLEAR: &str =
-    "It is not certain that BaryonOS is complete on this drive. Look at the drive again.";
+pub const UNCLEAR: &str = "It is not certain what is on this drive now. Look at the drives again.";
 pub const COMPLETE: &str = "BaryonOS is installed";
 pub const TAKE_OUT: &str = "Take the installation drive out. Then restart.";
 pub const RESTART: &str = "Restart";
 
 pub fn why(why: Why) -> Line {
     let text = match why {
-        Why::Reading => "This drive is still being read.",
         Why::Medium => "BaryonOS starts from this drive now.",
-        Why::NotEmpty => "This drive is not empty. Nothing is written to it.",
-        Why::Unreadable => {
-            "This drive could not be read completely. It may hold files, so nothing is written to it."
+        Why::NotEmpty => {
+            "This drive is not empty, or a part of it cannot be read. Nothing is written to it."
         }
+        Why::Unreadable => "This drive does not answer. Nothing is written to it.",
         Why::TooSmall => {
             // Rounded up: a drive of this size is large enough.
             let need = (install_plan::MIN_TARGET_SECTORS * 512).div_ceil(1_000_000);
@@ -59,38 +56,46 @@ pub fn why(why: Why) -> Line {
     };
     Line::of(format_args!("{text}"))
 }
-pub fn part(part: Part) -> &'static str {
+pub fn part(part: Stage) -> &'static str {
     match part {
-        Part::Compare => "Read the whole drive",
-        Part::Write => "Write the system",
-        Part::Verify => "Check what was written",
-        Part::Finish => "Make the start ready",
+        Stage::Scan => "Read the whole drive",
+        Stage::Write => "Write the system",
+        Stage::Check => "Check what was written",
+        Stage::Finish => "Make the start ready",
     }
 }
 /// The title and what happened.
 pub fn reason(reason: Reason) -> (&'static str, &'static str) {
     match reason {
-        Reason::DriveChanged => (
+        Reason::Writer(Failure::Changed) => (
             "The drive is not the same any more",
             "It was changed or replaced after you agreed.",
         ),
-        Reason::DriveNotEmpty => (
+        Reason::Writer(Failure::NotBlank) => (
             "Something is on this drive",
             "It was found when the whole drive was read.",
         ),
-        Reason::MediumUnreadable => (
+        Reason::Writer(Failure::Medium) => (
             "The installation drive cannot be read",
             "A part of it is damaged or it was taken out.",
         ),
-        Reason::DriveErrors => (
+        Reason::Writer(Failure::Disk) => (
             "The drive in this device gives errors",
             "It could not keep what was written.",
         ),
-        Reason::DriveDiffers => (
+        Reason::Writer(Failure::Differs) => (
             "The drive in this device gives errors",
             "It returned something else than what was written.",
         ),
-        Reason::Person => ("You stopped installing", ""),
+        Reason::Writer(Failure::Cancelled) => ("You stopped installing", ""),
+        Reason::Refused => (
+            "Installing did not start",
+            "The system did not allow writing to this drive.",
+        ),
+        Reason::NoAnswer => (
+            "There is no answer",
+            "The part of the system that installs does not say what it does.",
+        ),
     }
 }
 

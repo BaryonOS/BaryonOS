@@ -1,7 +1,7 @@
 //! One layout for the picture, the pointer and assistive technology.
 use super::{
     text::{self, Amount, Line},
-    After, Control, Installer, Part, Reason, Screen,
+    Control, Failure, Installer, Left, Progress, Reason, Screen, STAGES,
 };
 use nieuw_os_graphics::{
     theme::{self, Palette},
@@ -202,17 +202,18 @@ impl View<'_> {
         match self.installer.screen() {
             Screen::Plan => self.plan(&mut c),
             Screen::Where => self.place(&mut c),
-            Screen::Working { part, done, total } => {
+            Screen::Working(Progress { stage, done, total }) => {
                 c.title(text::INSTALLING);
                 if total > 0 {
-                    c.put(Kind::Progress { done, total }, BAR * s, text::part(part));
+                    c.put(Kind::Progress { done, total }, BAR * s, text::part(stage));
                     c.gap(SPACE_2);
                     let line = Line::of(format_args!("{} / {}", Amount(done), Amount(total)));
                     c.text(false, false, line.as_str());
                 }
                 c.gap(SPACE_2);
-                for each in Part::ALL {
-                    c.put(Kind::Step(each.cmp(&part)), 32 * s, text::part(each));
+                let now = STAGES.iter().position(|each| *each == stage).unwrap_or(0);
+                for (index, each) in STAGES.into_iter().enumerate() {
+                    c.put(Kind::Step(index.cmp(&now)), 32 * s, text::part(each));
                 }
                 c.gap(SPACE_3);
                 if self.installer.stopping() {
@@ -225,19 +226,19 @@ impl View<'_> {
                     }
                 }
             }
-            Screen::Stopped { reason, after } => {
+            Screen::Stopped { reason, left } => {
                 let (title, what) = text::reason(reason);
                 c.title(title);
                 c.text(false, true, what);
                 c.gap(SPACE_2);
-                let now = match after {
-                    After::Unchanged => text::UNCHANGED,
-                    After::Incomplete => text::INCOMPLETE,
-                    After::Unclear => text::UNCLEAR,
+                let now = match left {
+                    Left::Unchanged => text::UNCHANGED,
+                    Left::Incomplete => text::INCOMPLETE,
+                    Left::Unclear => text::UNCLEAR,
                 };
                 c.text(true, true, now);
                 // The whole drive was read before the first write. Another drive was not.
-                if after == After::Incomplete && reason != Reason::DriveChanged {
+                if left == Left::Incomplete && reason != Reason::Writer(Failure::Changed) {
                     c.text(false, true, text::NO_FILES);
                 }
                 c.gap(SPACE_6);
@@ -283,8 +284,6 @@ impl View<'_> {
             c.text(false, true, text::LOOKING);
         } else if self.installer.drives().next().is_none() {
             c.text(false, true, text::NO_DRIVES);
-        } else if self.installer.more() {
-            c.text(false, true, text::MORE_DRIVES);
         } else {
             c.text(false, false, text::NOTHING_WRITTEN);
         }

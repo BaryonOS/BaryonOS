@@ -4,148 +4,67 @@
 //! caller supplies what a read-only inventory found and carries out the
 //! [`Request`]s; what stands on the screen during the work is only what the
 //! writer reported.
-use install_plan::{plan, Classification, Confirmation, DiskEntry, Refusal};
+use install_plan::{
+    plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, Refusal,
+};
+pub use install_plan::{
+    wire::{Drive, Message, Name},
+    Failure, Left, Progress, Stage, Stopped,
+};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
 pub mod render;
 pub mod text;
 
-/// Drives that the inventory can show.
-pub const MAX_DRIVES: usize = 16;
-
-/// One drive of the inventory.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Drive {
-    pub name: Name,
-    pub capacity_sectors: u64,
-    /// `None` while the drive is still being read.
-    pub entry: Option<DiskEntry>,
-    /// The installer itself started from this drive.
-    pub medium: bool,
-}
-
-/// A short name for a person, such as "Internal drive". Never an identity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Name {
-    len: u8,
-    bytes: [u8; Self::MAX],
-}
-impl Name {
-    /// So that the longest name fits on the start button of the smallest screen.
-    pub const MAX: usize = 24;
-    /// `None` for an empty or long name, one with a control character, or one that
-    /// ends in a number: that place is for the number of drives with one name.
-    pub fn new(name: &str) -> Option<Self> {
-        if name.trim() != name
-            || name.is_empty()
-            || name.len() > Self::MAX
-            || name.chars().any(char::is_control)
-            || name.ends_with(char::is_numeric)
-        {
-            return None;
-        }
-        let mut bytes = [0; Self::MAX];
-        bytes[..name.len()].copy_from_slice(name.as_bytes());
-        Some(Self {
-            len: name.len() as u8,
-            bytes,
-        })
-    }
-    pub fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or_default()
-    }
-}
+const MAX_DRIVES: usize = MAX_DISKS as usize;
+/// Without an answer for this long, the screen says that it does not know.
+const ANSWER: u64 = 5 * MONOTONIC_HZ;
 
 /// Why a drive cannot be chosen. Such a drive has no control at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
-    Reading,
     Medium,
+    /// Other content, or the look at it failed: the writer does not tell which.
     NotEmpty,
+    /// It has no identity of its own, or it does not read at all.
     Unreadable,
     TooSmall,
     /// Another drive has the same identity.
     Twice,
 }
-impl Drive {
-    fn refusal(&self) -> Option<Why> {
-        if self.medium {
-            return Some(Why::Medium);
-        }
-        let Some(entry) = self.entry else {
-            return Some(Why::Reading);
-        };
-        match plan(&[entry], &entry.identity)?.action() {
-            install_plan::Action::FormatBlank => None,
-            install_plan::Action::Refuse(Refusal::TooSmall) => Some(Why::TooSmall),
-            install_plan::Action::Refuse(Refusal::NotBlank)
-                if entry.classification == Classification::Unknown =>
-            {
-                Some(Why::Unreadable)
-            }
-            install_plan::Action::Refuse(Refusal::NotBlank) => Some(Why::NotEmpty),
-        }
+fn refusal(drive: &Drive) -> Option<Why> {
+    if drive.medium {
+        return Some(Why::Medium);
+    }
+    let Some(entry) = drive.entry else {
+        return Some(Why::Unreadable);
+    };
+    match plan(&[entry], &entry.identity)?.action() {
+        Action::FormatBlank => None,
+        Action::Refuse(Refusal::TooSmall) => Some(Why::TooSmall),
+        Action::Refuse(Refusal::NotBlank) => Some(Why::NotEmpty),
     }
 }
 
-/// The parts of the work, in their order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Part {
-    /// Read the whole drive, before anything is written. The list of drives comes
-    /// from a short look only.
-    Compare,
-    Write,
-    Verify,
-    /// A few last writes. This part cannot be stopped.
-    Finish,
-}
-impl Part {
-    pub const ALL: [Self; 4] = [Self::Compare, Self::Write, Self::Verify, Self::Finish];
-}
+/// The parts of the work, in their order. The last cannot be stopped.
+pub const STAGES: [Stage; 4] = [Stage::Scan, Stage::Write, Stage::Check, Stage::Finish];
+
 /// Why the work ended before it was complete.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
-    DriveChanged,
-    /// The whole drive was read, and something is on it.
-    DriveNotEmpty,
-    MediumUnreadable,
-    DriveErrors,
-    /// The drive returns something else than what was written.
-    DriveDiffers,
-    Person,
-}
-/// What is on the drive after the work ended early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum After {
-    /// Nothing was written.
-    Unchanged,
-    Incomplete,
-    /// Only a new look at the drive can tell.
-    Unclear,
-}
-/// What the writer says about the work. The screen adds nothing to it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Report {
-    /// `done` of `total` sectors of this part; `total` 0 when it has no amount.
-    Working {
-        part: Part,
-        done: u64,
-        total: u64,
-    },
-    Stopped {
-        reason: Reason,
-        after: After,
-    },
-    Complete,
+    Writer(Failure),
+    /// The system gave no right to write.
+    Refused,
+    NoAnswer,
 }
 
 /// What the caller has to do now.
 #[derive(Debug)]
 pub enum Request {
-    /// Read the inventory again and pass it to [`Installer::set_drives`].
+    /// Ask the service for a new list.
     Look,
-    /// The person agreed to exactly this plan. Compare the drive again first.
+    /// The person agreed to exactly this plan. It goes to init, not to the service.
     Install(Confirmation),
     Stop,
     Restart,
@@ -155,8 +74,12 @@ pub enum Request {
 pub enum Screen {
     Plan,
     Where,
-    Working { part: Part, done: u64, total: u64 },
-    Stopped { reason: Reason, after: After },
+    /// `total` is 0 while the amount is not known.
+    Working(Progress),
+    Stopped {
+        reason: Reason,
+        left: Left,
+    },
     Complete,
 }
 /// Something the person can activate. What cannot be done now is not there.
@@ -177,18 +100,20 @@ pub enum Control {
 
 pub struct Installer {
     drives: [Option<Drive>; MAX_DRIVES],
-    /// Another drive of the whole inventory has the same identity.
-    twice: [bool; MAX_DRIVES],
-    /// The inventory was read at least once.
+    /// The list these drives are of, and how many it has.
+    list: Option<(u32, u8)>,
+    /// The list is complete. Before that no drive of it is shown.
     looked: bool,
-    /// More drives than fit in the inventory.
-    more: bool,
     chosen: Option<DiskEntry>,
     /// The chosen drive changed or went away since the choice.
     lost: bool,
     screen: Screen,
     /// The person asked to stop; the writer has not answered yet.
     stopping: bool,
+    /// The person agreed and no end of that work was reported.
+    agreed: bool,
+    /// When the person agreed, until the first answer.
+    waiting: Option<u64>,
     /// First drive on the screen, and how many fit. The drawing sets the last.
     first: usize,
     fits: usize,
@@ -207,13 +132,14 @@ impl Installer {
     pub const fn new() -> Self {
         Self {
             drives: [None; MAX_DRIVES],
-            twice: [false; MAX_DRIVES],
+            list: None,
             looked: false,
-            more: false,
             chosen: None,
             lost: false,
             screen: Screen::Plan,
             stopping: false,
+            agreed: false,
+            waiting: None,
             first: 0,
             fits: 1,
             focus: None,
@@ -227,10 +153,6 @@ impl Installer {
     }
     pub fn looked(&self) -> bool {
         self.looked
-    }
-    /// Drives that did not fit in the inventory; the screen says so.
-    pub fn more(&self) -> bool {
-        self.more
     }
     pub fn lost(&self) -> bool {
         self.lost
@@ -249,7 +171,7 @@ impl Installer {
         self.generation
     }
     pub fn drives(&self) -> impl Iterator<Item = &Drive> {
-        self.drives.iter().flatten()
+        self.drives.iter().flatten().filter(|_| self.looked)
     }
     /// The drives on this page, with their index.
     pub fn page(&self) -> impl Iterator<Item = (usize, &Drive)> {
@@ -258,9 +180,11 @@ impl Installer {
     /// Why the drive at `index` has no button; `None` when it has one.
     pub fn refusal(&self, index: usize) -> Option<Why> {
         let drive = self.drives().nth(index)?;
-        drive
-            .refusal()
-            .or_else(|| self.twice[index].then_some(Why::Twice))
+        refusal(drive).or_else(|| {
+            let own = drive.entry?.identity;
+            let same = |other: &&Drive| other.entry.is_some_and(|entry| entry.identity == own);
+            (self.drives().filter(same).count() > 1).then_some(Why::Twice)
+        })
     }
     /// An installation from this medium was stopped on the drive at `index`.
     pub fn interrupted(&self, index: usize) -> bool {
@@ -285,18 +209,22 @@ impl Installer {
             .then(|| 1 + self.drives().enumerate().take(index).filter(same).count())
     }
 
-    /// Replace the inventory. A choice stays only while the same drive, with
-    /// the same size and content, is there exactly once.
-    pub fn set_drives(&mut self, drives: &[Drive]) {
-        self.drives = core::array::from_fn(|index| drives.get(index).copied());
-        self.twice = core::array::from_fn(|index| {
-            let identity = |drive: &Drive| drive.entry.map(|entry| entry.identity);
-            drives
-                .get(index)
-                .and_then(identity)
-                .is_some_and(|own| drives.iter().filter(|d| identity(d) == Some(own)).count() > 1)
-        });
-        self.more = drives.len() > MAX_DRIVES;
+    /// One drive of a list. It counts when the whole list is there.
+    fn listed(&mut self, list: (u32, u8), drive: Option<(u8, Drive)>) {
+        if self.list != Some(list) {
+            self.forget();
+            self.list = Some(list);
+        }
+        if let Some((index, drive)) = drive {
+            self.drives[usize::from(index)] = Some(drive);
+        }
+        if self.looked || self.drives.iter().flatten().count() == usize::from(list.1) {
+            self.complete();
+        }
+    }
+    /// A choice stays only while the same drive, with the same size and content,
+    /// is there exactly once.
+    fn complete(&mut self) {
         self.looked = true;
         let index = self.chosen().map(|(index, _)| index);
         if self.chosen.is_some() && index.is_none_or(|index| self.refusal(index).is_some()) {
@@ -313,8 +241,10 @@ impl Installer {
     }
     fn forget(&mut self) {
         self.looked = false;
-        self.more = false;
+        self.list = None;
         self.drives = [None; MAX_DRIVES];
+        self.unseen();
+        self.changed();
     }
     pub(crate) fn fits(&self) -> usize {
         self.fits
@@ -328,30 +258,66 @@ impl Installer {
             self.changed();
         }
     }
-    /// What the writer says now. Only a running installation has reports.
-    pub fn report(&mut self, report: Report) {
-        if !matches!(self.screen, Screen::Working { .. }) {
-            return;
-        }
-        let next = match report {
-            Report::Working { part, done, total } => Screen::Working {
-                part,
-                done: done.min(total),
-                total,
-            },
-            Report::Stopped { reason, after } => Screen::Stopped { reason, after },
-            Report::Complete => Screen::Complete,
-        };
-        if next != self.screen {
-            if matches!(next, Screen::Working { .. }) {
-                self.screen = next;
-                self.changed();
-            } else {
-                self.chosen = None;
-                self.stopping = false;
-                self.open(next, None);
+    /// What the service says. It is not trusted to say that nothing was written
+    /// before it answered: only init knows that, see [`Self::refused`].
+    pub fn hear(&mut self, message: Message) {
+        match message {
+            Message::Drive(place, drive) if self.choosing() => {
+                self.listed((place.list, place.total), Some((place.index, drive)));
             }
+            Message::NoDrives(list) if self.choosing() => self.listed((list, 0), None),
+            // Also when the person already looked at something else: this is now
+            // happening to the drive.
+            Message::Working(progress) if self.agreed => {
+                self.waiting = None;
+                let next = Screen::Working(Progress {
+                    done: progress.done.min(progress.total),
+                    ..progress
+                });
+                if !matches!(self.screen, Screen::Working(_)) {
+                    self.open(next, None);
+                } else if next != self.screen {
+                    self.screen = next;
+                    self.changed();
+                }
+            }
+            Message::Stopped(Stopped { why, left }) if self.agreed => {
+                self.end(Reason::Writer(why), left);
+            }
+            Message::Complete if self.agreed => self.close(Screen::Complete),
+            _ => {}
         }
+    }
+    /// Init is certain that the right to write was never given.
+    pub fn refused(&mut self) {
+        if self.waiting.is_some() {
+            self.end(Reason::Refused, Left::Unchanged);
+        }
+    }
+    /// Silence does not tell what is on the drive.
+    pub fn tick(&mut self, now: u64) {
+        if self
+            .waiting
+            .is_some_and(|since| now.saturating_sub(since) >= ANSWER)
+        {
+            self.end(Reason::NoAnswer, Left::Unclear);
+            // The work may still turn out to have begun.
+            self.agreed = true;
+        }
+    }
+    fn end(&mut self, reason: Reason, left: Left) {
+        self.close(Screen::Stopped { reason, left });
+    }
+    fn close(&mut self, screen: Screen) {
+        self.agreed = false;
+        self.waiting = None;
+        self.chosen = None;
+        self.stopping = false;
+        self.open(screen, None);
+    }
+    /// During the work and at its end the drives are not on the screen.
+    fn choosing(&self) -> bool {
+        matches!(self.screen, Screen::Plan | Screen::Where)
     }
 
     /// The controls of this screen, in the order of Tab.
@@ -364,8 +330,8 @@ impl Installer {
                 }
             }
             Screen::Where => {
-                for (index, drive) in self.page() {
-                    if drive.entry.is_some() && self.refusal(index).is_none() {
+                for (index, _) in self.page() {
+                    if self.refusal(index).is_none() {
                         each(Control::Drive(index));
                     }
                 }
@@ -378,8 +344,8 @@ impl Installer {
                 each(Control::Look);
                 each(Control::Back);
             }
-            Screen::Working { part, .. } => {
-                if !self.stopping && part != Part::Finish {
+            Screen::Working(progress) => {
+                if !self.stopping && progress.stage != Stage::Finish {
                     each(Control::Stop);
                 }
             }
@@ -533,13 +499,15 @@ impl Installer {
                 }
                 let consent = plan(&entries[..count], &self.chosen?.identity)?.confirm()?;
                 self.open(
-                    Screen::Working {
-                        part: Part::Compare,
+                    Screen::Working(Progress {
+                        stage: Stage::Scan,
                         done: 0,
                         total: 0,
-                    },
+                    }),
                     None,
                 );
+                self.agreed = true;
+                self.waiting = Some(now);
                 Some(Request::Install(consent))
             }
             Control::Look => {
