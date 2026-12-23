@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "6d2a99d9705e9bc9b613a6e4b257b1b9bda957ea",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/services-sleep",
+  "task": "Let the resident network and settings services sleep until the next tick when they have no work, and end waits for a device by time.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Without work the two services together use about 20 of 1000 ticks of processor time where they used about 780, measured in one virtual machine. Waits for the disk and for random data end with the kernel's own time limit and no longer after a number of polls. Other services still poll. No criterion gained evidence."
+}

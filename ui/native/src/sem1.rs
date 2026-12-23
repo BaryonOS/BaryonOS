@@ -65,6 +65,8 @@ pub fn id(id: SemanticId) -> u32 {
         S::FormConfirm => tag(27, 0),
         S::FormCancel => tag(28, 0),
         S::RestoreHistory => tag(29, 0),
+        S::KeepMine => tag(43, 0),
+        S::UseStored => tag(44, 0),
         S::HistoryPreview => tag(30, 0),
         S::Status => tag(31, 0),
         #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
