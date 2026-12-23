@@ -611,6 +611,7 @@ const MAX: usize = if cfg!(feature = "native-smp-m3-load") {
 } else {
     16
 };
+const _: () = assert!(MAX <= kernel_core::turns::MAX_SLOTS);
 /// R3-6: stable arena keys; slot reuse occurs only after all active CPUs leave.
 #[cfg(feature = "native-smp-m3")]
 static ASPACE: [lock::IrqLock<()>; MAX] = {
@@ -814,6 +815,8 @@ struct State {
     /// Single-CPU mirror of `cpu_quantum`: timer generation of the last real selection.
     #[cfg(not(feature = "native-smp-m3"))]
     quantum: sched::Quantum,
+    #[cfg(not(feature = "native-smp-m3"))]
+    turns: kernel_core::turns::Turns,
     #[cfg(feature = "native-smp-m3-migrate")]
     migration_stage: u8,
     #[cfg(feature = "native-smp-m3-migrate")]
@@ -1196,6 +1199,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         }
         #[cfg(not(feature = "native-smp-m3"))]
         ptr::addr_of_mut!((*state).quantum).write(sched::Quantum::new());
+        #[cfg(not(feature = "native-smp-m3"))]
+        ptr::addr_of_mut!((*state).turns).write(kernel_core::turns::Turns::NEW);
         #[cfg(feature = "native-smp-m3-migrate")]
         {
             ptr::addr_of_mut!((*state).migration_stage).write(0);
@@ -1240,6 +1245,10 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
 impl State {
     fn setup(&mut self) {
         self.current = MAX;
+        #[cfg(not(feature = "native-smp-m3"))]
+        {
+            self.turns = kernel_core::turns::Turns::NEW;
+        }
         self.ticks = 0;
         self.selections = 0;
         self.fault = false;
@@ -1855,19 +1864,17 @@ impl State {
                     && self.processes[slot].status == Status::Ready
                     && self.quantum.can_continue(self.schedule_events())
             });
-            #[cfg(not(feature = "native-smp-m3"))]
-            let start = if let Some(slot) = candidate {
-                slot
-            } else if self.current < self.amount {
-                (self.current + 1) % self.amount
-            } else {
-                0
-            };
-            for _offset in 0..self.amount {
+            for _ in 0..self.amount {
                 #[cfg(not(feature = "native-smp-m3"))]
-                let slot = (start + _offset) % self.amount;
+                let continuing = candidate.is_some();
                 #[cfg(not(feature = "native-smp-m3"))]
-                let continuing = candidate == Some(slot);
+                let Some(slot) = candidate.or_else(|| {
+                    let processes = &self.processes;
+                    self.turns
+                        .next(clock(), self.amount, |slot| processes[slot].status == Status::Ready)
+                }) else {
+                    break;
+                };
                 #[cfg(feature = "native-smp-m3")]
                 let (slot, continuing) = {
                     let candidate = continuation.take().filter(|&slot| {
@@ -1994,6 +2001,7 @@ impl State {
                         && !cfg!(feature = "native-ai-job")
                         && !cfg!(feature = "native-memory")
                         && !cfg!(feature = "native-smp-m3")
+                        && !cfg!(feature = "test-m3-syscall-spin")
                         && mode() == 0
                         && self.round < 2
                         && !self.fault
@@ -2648,6 +2656,8 @@ fn event(source: *const u64) -> *const u64 {
             state.ticks + 1
         };
         state.timer_interrupts += 1;
+        #[cfg(not(feature = "native-smp-m3"))]
+        state.turns.tick(begin);
         #[cfg(feature = "native-window-session")]
         {
             state.processes[current].cpu_ticks += 1;
@@ -3185,17 +3195,33 @@ fn event(source: *const u64) -> *const u64 {
         for p in &state.processes[..state.amount] {
             assert_eq!(read_word(p.physical(DATA + 16)), p.pattern);
         }
-        if state.ticks >= 64 {
+        // In the spin case the poller takes a part of the time, so four turns for each of the
+        // others need more ticks.
+        if state.ticks
+            >= if cfg!(feature = "test-m3-syscall-spin") {
+                128
+            } else {
+                64
+            }
+        {
             assert!(state.processes[..16]
                 .iter()
                 .all(|p| p.selected >= 4 && read_word(p.physical(DATA + 8)) > 0));
             if cfg!(feature = "test-m3-syscall-spin") {
-                // Slot 0's ordinary syscalls must continue it inside its quantum.
-                assert!(state.syscall_calls > 2 * state.selections);
                 // Slot 1's again (-8) results must each end its turn, so its
                 // loop count cannot outrun its genuine selections.
                 let poller = &state.processes[1];
                 assert!(read_word(poller.physical(DATA + 8)) <= poller.selected + 1);
+                // It goes before the processes that compute, up to the limit. In a plain
+                // rotation it would have a fifteenth of their turns. Now and then it has its
+                // turn among them, and after that the limit counts again.
+                let computing = state.selections - poller.selected;
+                let limit = 2 * (u64::from(kernel_core::turns::FRONT) + 1);
+                assert!(poller.selected > computing / 4);
+                assert!(poller.selected <= (computing + 1) * limit);
+                // Slot 0's ordinary syscalls must continue it inside its quantum.
+                let calls = state.syscall_calls - poller.selected;
+                assert!(calls > 2 * state.processes[0].selected);
                 serial::write(b"M3:SYSCALL_SPIN:PASS\n");
             }
             state.complete_round();

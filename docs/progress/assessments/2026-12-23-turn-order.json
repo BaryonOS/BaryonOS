@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "b19edaea82a1d17507a57cd7691a7612518d72e6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/turn-rule",
+  "task": "Kernel (#530): a process that waits for others goes before one that computes, so that one app in a loop does not slow down the whole desktop (ADR-TURN-ORDER-20261223)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The choice of the next process on the single-CPU scheduler is a separate, tested part of kernel-core. Measurements of the final version are still running. The evidence is from QEMU with KVM only; no criterion is complete because of it."
+}

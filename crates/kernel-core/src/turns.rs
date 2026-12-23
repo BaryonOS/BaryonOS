@@ -1,0 +1,274 @@
+//! Whose turn it is on one processor. Of the processes that are ready, those that wait for
+//! others most of the time go before those that compute. The time that a process used
+//! decides which of the two it is, however it divides that time over its turns.
+
+/// Slots that one `Turns` can hold.
+pub const MAX_SLOTS: usize = 32;
+/// Most turns in a row that go before a ready process that counts as computing.
+pub const FRONT: u8 = 64;
+
+/// Times are values of one counter that runs at a steady speed.
+#[derive(Clone, Copy, Debug)]
+pub struct Turns {
+    /// The number of the last turn of each process.
+    last: [u64; MAX_SLOTS],
+    /// Time that each process used, less one tick for each time it counted as computing.
+    used: [i64; MAX_SLOTS],
+    /// One bit for each process that counts as computing, until its next turn.
+    computing: u32,
+    /// Turns in a row that went before a ready process that counts as computing.
+    front: u8,
+    turns: u64,
+    running: Option<usize>,
+    /// When the running process was last charged for its time.
+    charged: u64,
+    /// When the first process ran since the last tick, or later after idle time.
+    start: u64,
+}
+
+impl Turns {
+    /// Every process starts as one that computes.
+    pub const NEW: Self = Self {
+        last: [0; MAX_SLOTS],
+        used: [0; MAX_SLOTS],
+        computing: u32::MAX,
+        front: 0,
+        turns: 0,
+        running: None,
+        charged: 0,
+        start: 0,
+    };
+
+    fn charge(&mut self, now: u64) {
+        if let Some(slot) = self.running {
+            self.used[slot] += now.saturating_sub(self.charged) as i64;
+        }
+        self.charged = now;
+    }
+
+    /// A tick of the clock, which ends the turn. A process that used more than half of the
+    /// time between two ticks counts as computing. The rest of its time counts later, and
+    /// not before its next turn, so that it waits once for each tick that leaves its sum.
+    pub fn tick(&mut self, now: u64) {
+        self.charge(now);
+        // No process pays for the time until the next one runs.
+        self.running = None;
+        let whole = now.saturating_sub(self.start) as i64;
+        for (slot, used) in self.used.iter_mut().enumerate() {
+            if self.computing >> slot & 1 == 0 && *used * 2 > whole {
+                *used -= whole;
+                self.computing |= 1 << slot;
+            }
+        }
+    }
+
+    /// The process that runs next, or none when no process is ready. Within each group the
+    /// process whose last turn is the longest ago goes first.
+    pub fn next(&mut self, now: u64, slots: usize, ready: impl Fn(usize) -> bool) -> Option<usize> {
+        if self.running.is_none() {
+            self.start = now;
+        }
+        self.charge(now);
+        let oldest = |group: u32| {
+            (0..slots)
+                .filter(|&slot| ready(slot) && self.computing >> slot & 1 == group)
+                .min_by_key(|&slot| self.last[slot])
+        };
+        self.running = match (oldest(0), oldest(1)) {
+            (Some(slot), Some(_)) if self.front < FRONT => {
+                self.front += 1;
+                Some(slot)
+            }
+            (first, computing) => {
+                self.front = 0;
+                computing.or(first)
+            }
+        };
+        if let Some(slot) = self.running {
+            self.turns += 1;
+            self.last[slot] = self.turns;
+            self.computing &= !(1 << slot);
+        }
+        self.running
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TICK: u64 = 10_000;
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum End {
+        GiveUp,
+        /// Not ready before the next tick.
+        Wait,
+        Compute,
+    }
+
+    /// Runs processes for `ticks` ticks and returns the time that each of them got. `plan`
+    /// gives a process the time until the tick and gets the length of its next step.
+    fn shares<const N: usize>(
+        ticks: u64,
+        mut plan: impl FnMut(usize, u64) -> (u64, End),
+    ) -> [u64; N] {
+        let mut turns = Turns::NEW;
+        let mut got = [0; N];
+        let mut ready = [true; N];
+        let mut now = 0;
+        for tick in 1..=ticks {
+            let end = tick * TICK;
+            while now < end {
+                // The kernel needs time to choose as well.
+                now += 2;
+                let Some(slot) = turns.next(now, N, |slot| ready[slot]) else {
+                    now = end;
+                    break;
+                };
+                while now < end {
+                    let (time, action) = plan(slot, end - now);
+                    let time = time.min(end - now);
+                    got[slot] += time;
+                    now += time;
+                    if now < end && action != End::Compute {
+                        ready[slot] = action != End::Wait;
+                        break;
+                    }
+                }
+            }
+            turns.tick(now);
+            ready = [true; N];
+        }
+        got
+    }
+
+    /// The same numbers on every run.
+    fn random() -> impl FnMut(u64) -> u64 {
+        let mut seed = 1_u64;
+        move |below| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) % below
+        }
+    }
+
+    #[test]
+    fn processes_that_compute_take_turns_in_order() {
+        let mut turns = Turns::NEW;
+        let mut random = random();
+        // The counter runs long before the first process does, and also in idle time.
+        for start in [1 << 40, 1 << 50] {
+            let mut now = start;
+            for turn in 0..500 {
+                // The computer below can stop for a while, and ticks can come in a row.
+                now += [2, 6_000, 30_000][random(3) as usize];
+                assert_eq!(turns.next(now, 5, |_| true), Some(turn % 5));
+                now += [1, TICK, 3 * TICK][random(3) as usize];
+                turns.tick(now);
+            }
+            assert_eq!(turns.next(now, 5, |_| false), None);
+        }
+    }
+
+    /// A group that takes turns in using half a tick unseen would gain time otherwise.
+    #[test]
+    fn a_process_counts_as_computing_once_for_each_tick_of_its_time() {
+        let mut turns = Turns::NEW;
+        let mut random = random();
+        let mut open = 0;
+        for tick in 0..10_000 {
+            let now = tick * TICK;
+            let time = random(TICK + 1);
+            assert_eq!(turns.next(now, 2, |slot| slot == 0), Some(0));
+            turns.next(now + time, 2, |slot| slot == 1);
+            turns.tick(now + TICK);
+            open += time as i64 - TICK as i64 * i64::from(turns.computing & 1);
+            assert!(open.unsigned_abs() <= TICK / 2, "{open}");
+        }
+    }
+
+    /// A late tick makes the next interval shorter, so that a rest of just under half counts.
+    #[test]
+    fn a_process_that_waits_for_its_turn_pays_for_no_second_one() {
+        let mut turns = Turns::NEW;
+        turns.next(0, 2, |slot| slot == 0);
+        turns.next(TICK / 2 - 100, 2, |slot| slot == 1);
+        turns.tick(TICK);
+        turns.next(TICK, 2, |slot| slot == 0);
+        turns.tick(2 * TICK);
+        for tick in 0..3 {
+            turns.next(2 * TICK + tick * TICK / 2, 2, |slot| slot == 1);
+            turns.tick(2 * TICK + (tick + 1) * TICK / 2);
+            assert_eq!(turns.used[0], TICK as i64 / 2 - 100);
+        }
+    }
+
+    #[test]
+    fn a_process_that_waits_for_others_goes_first_and_no_more_than_the_limit() {
+        let mut turns = Turns::NEW;
+        let mut row = 0;
+        // Slot 0 computes. Slots 1 and 2 ask for something and get no answer yet.
+        for turn in 0..10_000 {
+            match turns.next(turn, 3, |_| true).unwrap() {
+                0 => {
+                    // At the start the other two count as computing for one turn.
+                    assert!(turn < 200 || row == FRONT);
+                    row = 0;
+                    // As after a tick that came in this turn.
+                    turns.computing |= 1;
+                }
+                _ => row += 1,
+            }
+        }
+    }
+
+    #[test]
+    fn short_steps_leave_almost_all_the_time() {
+        let [computing, ..] = shares::<3>(300, |slot, left| match slot {
+            0 => (left, End::Compute),
+            _ => (3, End::GiveUp),
+        });
+        assert!(computing > 300 * TICK * 95 / 100, "{computing}");
+    }
+
+    /// Slot 0 tries to get more time than the others, which all compute.
+    #[test]
+    fn giving_up_a_turn_just_before_the_tick_gains_nothing() {
+        for (margin, action) in [(20, End::GiveUp), (260, End::GiveUp), (20, End::Wait)] {
+            let got = shares::<8>(800, |slot, left| match slot {
+                0 if left > margin => (left - margin, End::Compute),
+                0 => (1, action),
+                _ => (left, End::Compute),
+            });
+            let equal = got.iter().sum::<u64>() / 8;
+            for time in got {
+                assert!(time > equal * 9 / 10 && time < equal * 11 / 10, "{got:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_mix_of_processes_leaves_time_to_those_that_compute() {
+        let mut random = random();
+        for _ in 0..500 {
+            let others = 1 + random(7) as usize;
+            let mut plans = [[(0, End::Compute); 4]; 8];
+            for step in plans.iter_mut().flatten() {
+                let length = [3, 150, 1_500, 4_900, 5_100, 9_970][random(6) as usize];
+                let end = [End::GiveUp, End::Wait, End::Compute][random(3) as usize];
+                *step = (length, end);
+            }
+            let mut at = [0; 8];
+            let got = shares::<8>(400, |slot, left| {
+                if slot >= others {
+                    return (left, End::Compute);
+                }
+                at[slot] += 1;
+                plans[slot][at[slot] % 4]
+            });
+            for time in &got[others..] {
+                assert!(*time > 400 * TICK / 8 / 2, "{others} {plans:?} {got:?}");
+            }
+        }
+    }
+}
