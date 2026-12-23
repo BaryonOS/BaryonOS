@@ -782,7 +782,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
 
-    /// Explicit public VM profile only. This does not revoke document caps or
+    /// Only for host tests of the preview screens. This does not revoke document caps or
     /// protect data; secure login requires an independent native session broker.
     #[cfg(not(target_os = "none"))]
     pub fn enable_vm_desktop(&mut self) -> Result<(), Error> {
