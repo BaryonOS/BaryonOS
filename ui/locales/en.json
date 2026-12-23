@@ -1929,6 +1929,21 @@
    "context": "Below the title Installing did not start",
    "critical": true
   },
+  "ins_gone": {
+   "text": "Installing cannot go on",
+   "context": "Title: the part of the system that installs has ended",
+   "critical": true
+  },
+  "ins_gone_what": {
+   "text": "The part of the system that installs has stopped.",
+   "context": "Below the title Installing cannot go on",
+   "critical": true
+  },
+  "ins_none_written": {
+   "text": "Nothing was written to a drive.",
+   "context": "No drive has to be chosen yet",
+   "critical": true
+  },
   "ins_silent": {
    "text": "There is no answer",
    "context": "Title: the installation does not report anything",
