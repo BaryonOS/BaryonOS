@@ -629,6 +629,9 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// the selection and unsaved changes stay as they are.
     pub fn set_language(&mut self, tag: Option<&str>) -> Result<(), Error> {
         if nieuw_os_graphics::text::labels::set_language(tag) {
+            if self.screen == Screen::History {
+                self.compare(self.workspace.comparison.top);
+            }
             self.invalidate()?;
         }
         Ok(())

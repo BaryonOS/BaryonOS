@@ -90,6 +90,16 @@ fn check() {
     while !ui.advance_save().unwrap() {}
     let saved = String::from_utf8(host.borrow_mut().bytes(0)).unwrap();
     assert!(saved.contains("Not saved yet. "), "{saved}");
+
+    // An open comparison looks as if it was opened in this language.
+    ui.open(0).unwrap();
+    ui.begin_history().unwrap();
+    ui.select_history(1).unwrap();
+    there_and_back(&mut ui, &host);
+    ui.set_language(Some(next_language())).unwrap();
+    let changed = pixels(&ui);
+    ui.select_history(1).unwrap();
+    assert!(changed == pixels(&ui));
 }
 
 #[test]
