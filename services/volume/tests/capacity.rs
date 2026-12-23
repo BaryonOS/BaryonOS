@@ -130,7 +130,7 @@ impl Transport for &mut Volume {
 }
 impl Volume {
     /// `None` when the disk holds something that is not a volume of ours.
-    fn open(disk: Sparse) -> Result<Option<Self>, (Status, Sparse)> {
+    fn open(disk: Sparse) -> Result<Option<Self>, Box<(Status, Sparse)>> {
         let sectors = disk.sectors;
         let mut volume = Self {
             service: Box::new(Service::new(3, Table::EMPTY, false)),
@@ -140,7 +140,7 @@ impl Volume {
         match volume.service.mount_or_refuse(&mut volume.disk, sectors) {
             Ok(false) => Ok(Some(volume)),
             Ok(true) => Ok(None),
-            Err(status) => Err((status, volume.disk)),
+            Err(status) => Err(Box::new((status, volume.disk))),
         }
     }
     fn client(&mut self) -> Client<&mut Self> {
@@ -222,7 +222,7 @@ fn open(disk: Sparse) -> Volume {
     match Volume::open(disk) {
         Ok(Some(volume)) => volume,
         Ok(None) => panic!("our own volume was refused"),
-        Err((status, _)) => panic!("the volume does not open: {status:?}"),
+        Err(refusal) => panic!("the volume does not open: {:?}", refusal.0),
     }
 }
 /// A normal end: everything that was written reached the disk.
@@ -409,7 +409,7 @@ fn a_first_start_is_quick_and_refuses_foreign_data() {
         let after = match Volume::open(disk) {
             Ok(Some(_)) => panic!("sector {sector} with foreign data is taken over"),
             Ok(None) => continue,
-            Err((_, disk)) => disk,
+            Err(refusal) => refusal.1,
         };
         assert_eq!(after.changes, 0, "sector {sector}: a refused disk changed");
     }
@@ -597,7 +597,7 @@ fn an_old_volume_opens_without_loss() {
                     let done = volume.save(DOCUMENTS - 1, 1, SMALL).is_ok();
                     (volume.disk, done)
                 }
-                Err((_, disk)) => (disk, false),
+                Err(refusal) => (refusal.1, false),
             };
             for image in disk.cuts() {
                 let mut after = open(image);
