@@ -1210,6 +1210,186 @@ fn a_document_opens_in_an_app_only_as_it_is_stored() {
     });
 }
 
+/// New endpoints after the old pair closed, as init hands them out.
+fn renewed(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
+    let h = &mut *host.borrow_mut();
+    h.fault = Fault::None;
+    let send = h
+        .engine
+        .bootstrap_delegate(2, h.request_root, 1, SEND)
+        .unwrap();
+    let receive = h.engine.create_endpoint(1).unwrap();
+    h.reply_send = h.engine.bootstrap_delegate(1, receive, 2, SEND).unwrap();
+    VolumeSession::new(
+        Port(Rc::clone(host)),
+        EPOCH,
+        2,
+        0,
+        SendEndpoint::from_handle(Handle::from_raw(send).unwrap()),
+        ReceiveEndpoint::from_handle(Handle::from_raw(receive).unwrap()),
+        4,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_lost_save_result_is_settled_only_by_the_stored_bytes() {
+    run(|| {
+        // `first` again is a newer version with the loaded bytes.
+        for other in [
+            None,
+            Some(b"from Files".as_slice()),
+            Some(b"first"),
+            Some(&[b'x'; 1025]),
+        ] {
+            library_case(EditMode::ReadWrite, |host, e| {
+                e.replace_contents(b"mine").unwrap();
+                host.borrow_mut().fault = Fault::DropCommit;
+                assert!(e.save().is_err());
+                assert_eq!(e.settle(), Err(Error::Closed));
+                assert!(e.is_uncertain());
+                if let Some(content) = other {
+                    host.borrow_mut().seed(0, content);
+                }
+                e.reconnect(renewed(host));
+                assert!(e.is_uncertain() && e.is_dirty());
+                assert_eq!(e.save(), Err(Error::Uncertain));
+                let result = e.settle();
+                assert!(!e.is_uncertain());
+                assert_eq!(e.draft().unwrap().contents, b"mine");
+                if other.is_some() {
+                    assert_eq!(result, Err(Error::Conflict));
+                    assert!(e.is_dirty() && e.is_conflicted());
+                    assert_eq!(e.save(), Err(Error::Conflict));
+                } else {
+                    assert_eq!(result, Ok(()));
+                    assert!(!e.is_dirty());
+                    assert_eq!(e.draft().unwrap().loaded_revision, 2);
+                }
+                let h = host.borrow();
+                let commits = h.requests.iter().filter(|r| r.operation == wire::COMMIT);
+                assert_eq!(commits.count(), 1);
+            });
+        }
+    });
+}
+
+#[test]
+fn settling_keeps_a_new_name_that_was_not_stored() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.rename_draft(b"new.txt").unwrap();
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().name, b"new.txt");
+            host.borrow_mut().fault = Fault::DropCommit;
+            assert!(e.save().is_err());
+            e.reconnect(renewed(host));
+            assert_eq!(e.settle(), Ok(()));
+            assert!(!e.is_dirty());
+            assert_eq!(e.draft().unwrap().name, b"new.txt");
+        });
+    });
+}
+
+#[test]
+fn new_endpoints_forget_the_version_read_over_the_old_ones() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"other");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            e.view_stored().unwrap();
+            e.reconnect(renewed(host));
+            assert_eq!(e.keep_draft(), Err(Error::InvalidRequest));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+        });
+    });
+}
+
+#[test]
+fn an_equal_revision_with_other_bytes_is_a_conflict() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let stamps = |e: &mut DocumentSession<'_, Port>| {
+                let stat = e.metadata().unwrap();
+                (stat.revision, stat.created)
+            };
+            let first = stamps(e);
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"other");
+            // `created` counts commits, so it is equal here too.
+            assert_eq!(stamps(e), first);
+            assert_eq!(e.settle(), Err(Error::Conflict));
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            // The loaded version is back, so nothing is in the way of a save.
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"first");
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty() && !e.is_conflicted());
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+        });
+    });
+}
+
+#[test]
+fn settling_an_unsaved_draft_does_not_call_it_saved() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |_, e| {
+            e.replace_contents(b"mine").unwrap();
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            e.begin_save().unwrap();
+            assert_eq!(e.settle(), Err(Error::Busy));
+            e.cancel_save().unwrap();
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+        });
+    });
+}
+
+#[test]
+fn a_refused_new_version_leaves_the_draft_and_its_conflict() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"from Files");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            let refused = e.read_new(|bytes| Err::<(), _>(bytes.to_vec()));
+            assert_eq!(refused, Ok(Err(b"from Files".to_vec())));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            assert_eq!(e.draft().unwrap().loaded_revision, 1);
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.read_new(|_| Ok::<_, ()>(7)), Ok(Ok(7)));
+            assert_eq!(e.draft().unwrap().contents, b"from Files");
+            assert!(!e.is_dirty() && !e.is_conflicted());
+        });
+    });
+}
+
+#[test]
+fn an_ended_right_reads_nothing_more() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            assert_eq!(e.open_in_app(0, 0, 1, true), Ok(()));
+            let app = || {
+                let h = &mut *host.borrow_mut();
+                let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, 0), &[]);
+                let binding = Binding::Object(0);
+                let reply = h.service.handle_bound(0, binding, &stat, &mut h.disk);
+                wire::header(&reply).status
+            };
+            assert_eq!(app(), 0);
+            assert_eq!(e.end_in_app(0), Ok(()));
+            assert_ne!(app(), 0);
+        });
+    });
+}
+
 #[test]
 fn closed_documents_change_without_touching_the_open_one() {
     run(|| {

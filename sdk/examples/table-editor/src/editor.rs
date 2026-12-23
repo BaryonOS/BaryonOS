@@ -1,15 +1,23 @@
 //! Keyboard table editing on top of [`Table`]: a cursor, a draft cell, typed
 //! columns and explicit refusals. Row 0 is the literal header row and is always
 //! text. Column kinds are app state only; the CSV file does not store them yet.
-use crate::{Error, Limits, Table};
+use crate::{
+    history::{texts, History, Step, Text},
+    render::Results,
+    reserve, Error, Limits, Row, Table,
+};
 use alloc::{string::String, vec::Vec};
-use core::fmt::Write;
-use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+use core::{cell::RefCell, fmt::Write};
+use nieuw_os_spreadsheet::{
+    move_references, typed_number, Address, Cell, Error as FormulaError, Shift, MAX_INPUT,
+};
+use ui_core::{accented, us_accent, us_character, KeyAction, KeyboardEvent, PhysicalKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Text,
-    /// Decimal with at most two fraction digits, stored canonically as `-?d+.dd`.
+    /// Decimal with at most two fraction digits, stored canonically as `-?d+.dd`,
+    /// or a formula, stored as typed.
     Number,
 }
 
@@ -41,8 +49,8 @@ pub enum Refusal {
 pub const NATIVE_LIMITS: Limits = Limits {
     input_bytes: 64 * 1024,
     output_bytes: 128 * 1024,
-    text_bytes: 32 * 1024,
-    field_bytes: 32,
+    text_bytes: 64 * 1024,
+    field_bytes: MAX_INPUT,
     rows: 256,
     columns: 16,
 };
@@ -86,14 +94,31 @@ pub fn format_number(hundredths: i64, out: &mut impl Write) -> core::fmt::Result
     write!(out, "{sign}{}.{:02}", magnitude / 100, magnitude % 100)
 }
 
+/// The same rule as the engine: a leading `'` is no space, so it makes text.
+fn is_formula(text: &str) -> bool {
+    text.trim_start().starts_with('=')
+}
+
 pub struct Editor {
     table: Table,
     kinds: Vec<Kind>,
+    /// An opened file: every cell below the header row can hold a formula.
+    document: bool,
+    /// Of this table only: another file comes with another `Editor`.
+    pub(crate) results: RefCell<Results>,
     row: usize,
     column: usize,
     draft: Option<String>,
     caret: usize,
+    /// First row and column in view at the last click; see `render::first`.
+    view: (usize, usize),
+    /// Held for the next character, as in the text editor of Files.
+    accent: Option<u8>,
+    /// Repeats of a key that held or dropped an accent do nothing.
+    spent: Option<PhysicalKey>,
     refusal: Option<Refusal>,
+    history: History,
+    unrecorded: bool,
     generation: u64,
     edits: u64,
     refusals: u64,
@@ -108,7 +133,7 @@ impl Editor {
         for row in 1..table.rows() {
             for (column, kind) in kinds.iter().enumerate() {
                 let text = table.cell(row, column).unwrap_or("");
-                if *kind == Kind::Number && !text.is_empty() {
+                if *kind == Kind::Number && !text.is_empty() && !is_formula(text) {
                     let value = parse_number(text)?;
                     let digits = text.strip_prefix('-').unwrap_or(text);
                     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
@@ -124,14 +149,35 @@ impl Editor {
         Ok(Self {
             table,
             kinds,
+            document: false,
+            results: RefCell::default(),
             row: 0,
             column: 0,
             draft: None,
             caret: 0,
+            view: (0, 0),
+            accent: None,
+            spent: None,
             refusal: None,
+            history: History::default(),
+            unrecorded: false,
             generation: 1,
             edits: 0,
             refusals: 0,
+        })
+    }
+
+    /// An opened file. `Kind::Text` keeps every cell as it was typed; a number
+    /// would be rewritten.
+    pub fn document(table: Table) -> Result<Self, Refusal> {
+        let mut kinds = Vec::new();
+        kinds
+            .try_reserve_exact(table.columns())
+            .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+        kinds.resize(table.columns(), Kind::Text);
+        Ok(Self {
+            document: true,
+            ..Self::new(table, kinds)?
         })
     }
 
@@ -160,15 +206,211 @@ impl Editor {
     pub fn refusal(&self) -> Option<Refusal> {
         self.refusal
     }
+    /// The last change did not fit in the history, so nothing can be undone. Shown
+    /// until the next action.
+    pub fn is_unrecorded(&self) -> bool {
+        self.unrecorded
+    }
     /// Starts at 1 and changes with every visible change.
     pub fn generation(&self) -> u64 {
         self.generation
     }
+    /// Counts every stored change of the table.
     pub fn edits(&self) -> u64 {
         self.edits
     }
     pub fn refusals(&self) -> u64 {
         self.refusals
+    }
+
+    /// What the formula engine may read in a cell. Empty outside the table.
+    pub fn input(&self, at: Address) -> Cell<'_> {
+        let (row, column) = (at.row() - 1, at.column());
+        let text = self.table.cell(row, column).unwrap_or("");
+        if self.is_input(row, column) {
+            Cell::Input(text)
+        } else {
+            Cell::Text(text)
+        }
+    }
+
+    /// Whether a cell can have a number or a formula.
+    fn is_input(&self, row: usize, column: usize) -> bool {
+        row > 0 && (self.document || self.kind(column) == Some(Kind::Number))
+    }
+
+    /// Whether the text of a cell is a number, also where cells do not calculate.
+    pub fn is_number(&self, row: usize, column: usize) -> bool {
+        let text = self.table.cell(row, column).unwrap_or("");
+        self.is_input(row, column) && matches!(typed_number(text), Some(Ok(_)))
+    }
+
+    /// Whether a cell shows a result instead of its own text.
+    pub fn has_formula(&self, at: Address) -> bool {
+        matches!(self.input(at), Cell::Input(text) if is_formula(text))
+    }
+
+    /// The formula in a cell with its references moved, in `out`. False if there
+    /// is none or it stays the same.
+    fn moved(
+        &self,
+        row: usize,
+        column: usize,
+        shift: Shift,
+        out: &mut String,
+    ) -> Result<bool, Error> {
+        match Address::new(column, row + 1).map(|at| (at, self.input(at))) {
+            Some((at, Cell::Input(text))) if self.has_formula(at) => {
+                move_references(text, shift, out).map_err(|error| match error {
+                    FormulaError::InputLimit => Error::FieldLimit,
+                    _ => Error::OutOfMemory,
+                })
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// The only place that inserts or deletes a row or a column. The references in
+    /// all formulas move along, but not for a new last row or column: it takes the
+    /// place of empty space that formulas may already refer to. The
+    /// cursor goes to the new row or column. A refusal changes no cell and no history.
+    fn apply(&mut self, shift: Shift) -> Result<(), Error> {
+        let mut formula = String::new();
+        let mut text_bytes = 0;
+        let last = [
+            Shift::InsertRow(self.table.rows()),
+            Shift::InsertColumn(self.table.columns()),
+        ]
+        .contains(&shift);
+        let deleted =
+            |row, column| [Shift::DeleteRow(row), Shift::DeleteColumn(column)].contains(&shift);
+        for row in 0..self.table.rows() {
+            for column in 0..self.table.columns() {
+                if deleted(row, column) {
+                    continue;
+                }
+                let changed = !last && self.moved(row, column, shift, &mut formula)?;
+                let text = &self.table.rows[row].cells[column].text;
+                let length = if changed { formula.len() } else { text.len() };
+                if changed && length > self.table.limits.field_bytes {
+                    return Err(Error::FieldLimit);
+                }
+                text_bytes += length;
+            }
+        }
+        if text_bytes > self.table.limits.text_bytes {
+            return Err(Error::TextLimit);
+        }
+        self.table.check(shift)?;
+        // Only now the cells grow: they keep that memory, also after a refusal.
+        for row in 0..self.table.rows() {
+            for column in 0..self.table.columns() {
+                if !last && !deleted(row, column) && self.moved(row, column, shift, &mut formula)? {
+                    let text = &mut self.table.rows[row].cells[column].text;
+                    text.try_reserve_exact(formula.len().saturating_sub(text.len()))
+                        .map_err(|_| Error::OutOfMemory)?;
+                }
+            }
+        }
+        let mut step = Step::new(Some(shift), self.cursor());
+        match shift {
+            Shift::InsertRow(at) => {
+                let first = self.table.columns() == 0;
+                self.kinds
+                    .try_reserve(usize::from(first))
+                    .map_err(|_| Error::OutOfMemory)?;
+                self.table.insert_row(at)?;
+                if first {
+                    self.kinds.push(Kind::Text);
+                }
+                step.first = first;
+                self.row = at;
+            }
+            Shift::InsertColumn(at) => {
+                self.kinds.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
+                self.table.insert_column(at)?;
+                self.kinds.insert(at, Kind::Text);
+                self.column = at;
+            }
+            _ => {}
+        }
+        // From here on nothing fails: every limit is checked and all memory is there.
+        self.history.open();
+        for (row, line) in self.table.rows.iter().enumerate() {
+            for (column, cell) in line.cells.iter().enumerate() {
+                if deleted(row, column) {
+                    self.history.add(Text {
+                        row,
+                        column,
+                        deleted: true,
+                        quoted: cell.quoted,
+                        text: &cell.text,
+                    });
+                }
+            }
+        }
+        match shift {
+            Shift::DeleteRow(at) => {
+                step.crlf = self.table.rows[at].crlf;
+                self.table.delete_row(at)?;
+                self.row = self.row.min(self.table.rows().saturating_sub(1));
+            }
+            Shift::DeleteColumn(at) => {
+                self.table.delete_column(at)?;
+                step.kind = self.kinds.remove(at);
+                self.column = self.column.min(self.table.columns().saturating_sub(1));
+            }
+            _ => {}
+        }
+        for row in 0..self.table.rows() {
+            for column in 0..self.table.columns() {
+                if !last && self.moved(row, column, shift, &mut formula) == Ok(true) {
+                    let text = &mut self.table.rows[row].cells[column].text;
+                    self.history.add(Text {
+                        row,
+                        column,
+                        deleted: false,
+                        quoted: false,
+                        text,
+                    });
+                    text.clear();
+                    text.push_str(&formula);
+                }
+            }
+        }
+        self.table.text_bytes = text_bytes;
+        self.unrecorded = !self.history.close(step);
+        Ok(())
+    }
+
+    /// Undo the last change, or do the last undone one again. A refusal changes
+    /// nothing.
+    fn replay(&mut self, redo: bool) -> Result<Change, Refusal> {
+        let Some((step, bytes)) = self.history.next(redo) else {
+            return Ok(Change::None);
+        };
+        let cursor = self.cursor();
+        (self.row, self.column) = step.cursor;
+        let result = match step.shift {
+            None => texts(bytes)
+                .nth(usize::from(redo))
+                .ok_or(Error::CellOutOfBounds)
+                .and_then(|cell| self.table.replace_cell(cell.row, cell.column, cell.text))
+                .map(drop),
+            Some(shift) if redo => {
+                self.history.replaying = true;
+                let result = self.apply(shift);
+                self.history.replaying = false;
+                result
+            }
+            Some(shift) => revert(&mut self.table, &mut self.kinds, shift, step, bytes),
+        };
+        if let Err(error) = result {
+            (self.row, self.column) = cursor;
+            return Err(Refusal::Table(error));
+        }
+        self.history.passed(redo);
+        Ok(Change::Content)
     }
 
     pub fn value(&self, row: usize, column: usize) -> Option<Value<'_>> {
@@ -185,6 +427,7 @@ impl Editor {
     /// Commit `text` to a cell through its column type. A refusal changes nothing.
     pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
         if matches!(self.commit_cell(row, column, text)?, Change::Content) {
+            self.edits += 1;
             self.generation += 1;
         }
         Ok(())
@@ -195,7 +438,7 @@ impl Editor {
             .kind(column)
             .ok_or(Refusal::Table(Error::CellOutOfBounds))?;
         let mut canonical = String::new();
-        let text = if row > 0 && kind == Kind::Number && !text.is_empty() {
+        let text = if row > 0 && kind == Kind::Number && !text.is_empty() && !is_formula(text) {
             let _ = format_number(parse_number(text)?, &mut canonical);
             canonical.as_str()
         } else {
@@ -205,9 +448,21 @@ impl Editor {
         if self.table.cell(row, column) == Some(text) {
             return Ok(Change::View);
         }
-        self.table
-            .set_cell(row, column, text)
+        let old = self
+            .table
+            .replace_cell(row, column, text)
             .map_err(Refusal::Table)?;
+        self.history.open();
+        for text in [&old, text] {
+            self.history.add(Text {
+                row,
+                column,
+                deleted: false,
+                quoted: false,
+                text,
+            });
+        }
+        self.unrecorded = !self.history.close(Step::new(None, self.cursor()));
         Ok(Change::Content)
     }
 
@@ -220,19 +475,42 @@ impl Editor {
         {
             return;
         }
-        let m = event.modifiers;
+        let (key, m) = (event.key, event.modifiers);
+        if event.action == KeyAction::Press {
+            self.spent = None;
+        } else if self.spent == Some(key) {
+            return;
+        }
+        let accent = match key {
+            PhysicalKey::LeftShift | PhysicalKey::RightShift => None,
+            _ => self.accent.take(),
+        };
+        let held = us_accent(key, m).filter(|_| self.table.rows() > 0);
+        if held.is_some()
+            || accent.is_some() && matches!(key, PhysicalKey::Escape | PhysicalKey::Backspace)
+        {
+            self.accent = held;
+            self.spent = Some(key);
+            return;
+        }
         let (shift, control, alt) = (m.shift(), m.control(), m.alt() || m.super_key());
+        let mut typed = [0; 2];
+        let typed = us_character(key, shift, m.caps_lock)
+            .map_or("", |byte| accented(accent, byte, &mut typed));
         let result = if self.draft.is_some() {
             if control || alt {
                 return;
             }
-            self.editing_key(event.key, shift)
+            self.editing_key(key, shift, typed)
         } else {
-            self.navigation_key(event.key, shift, control, alt)
+            self.navigation_key(key, shift, control, alt, typed)
         };
         match result {
             Ok(Change::None) if self.refusal.is_none() => return,
-            Ok(Change::None | Change::View) => self.refusal = None,
+            Ok(Change::None | Change::View) => {
+                self.refusal = None;
+                self.unrecorded = false;
+            }
             Ok(Change::Content) => {
                 self.refusal = None;
                 self.edits += 1;
@@ -245,7 +523,59 @@ impl Editor {
         self.generation += 1;
     }
 
-    fn editing_key(&mut self, key: PhysicalKey, shift: bool) -> Result<Change, Refusal> {
+    /// Whether the open cell has another text than the table.
+    pub fn is_typed(&self) -> bool {
+        self.draft.is_some() && self.draft() != self.table.cell(self.row, self.column)
+    }
+
+    pub fn view(&self) -> (usize, usize) {
+        self.view
+    }
+
+    /// A click on a cell, with the first row and column that the person saw. An open
+    /// cell is kept first, as with Enter; if that is refused, the cursor stays.
+    pub fn select(&mut self, at: (usize, usize), view: (usize, usize)) {
+        self.accent = None;
+        let notice = self.draft.is_none();
+        if at == self.cursor() && !notice || self.table.cell(at.0, at.1).is_none() {
+            return;
+        }
+        if !notice {
+            self.key(KeyboardEvent {
+                key: PhysicalKey::Enter,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            });
+            if self.draft.is_some() {
+                return;
+            }
+        } else if at == self.cursor() && self.refusal.is_none() && !self.unrecorded {
+            return;
+        }
+        (self.row, self.column) = at;
+        self.view = view;
+        self.refusal = None;
+        // What this click itself could not record is still news.
+        self.unrecorded &= !notice;
+        self.generation += 1;
+    }
+
+    /// Whether an undo, or a redo, has something to do.
+    pub fn can_replay(&self, redo: bool) -> bool {
+        self.history.next(redo).is_some()
+    }
+
+    /// The person did something else than type the next character.
+    pub fn drop_accent(&mut self) {
+        self.accent = None;
+    }
+
+    fn editing_key(
+        &mut self,
+        key: PhysicalKey,
+        shift: bool,
+        typed: &str,
+    ) -> Result<Change, Refusal> {
         match key {
             PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
                 let text = self.draft.take().unwrap_or_default();
@@ -303,21 +633,18 @@ impl Editor {
                 draft.remove(self.caret);
                 Ok(Change::View)
             }
+            _ if typed.is_empty() => Ok(Change::None),
             _ => {
                 let limit = self.table.limits.field_bytes;
                 let Some(draft) = self.draft.as_mut() else {
                     return Ok(Change::None);
                 };
-                match character(key, shift) {
-                    Some(_) if draft.len() >= limit => Err(Refusal::Table(Error::FieldLimit)),
-                    Some(byte) => {
-                        let ch = char::from(byte);
-                        draft.insert(self.caret, ch);
-                        self.caret += ch.len_utf8();
-                        Ok(Change::View)
-                    }
-                    None => Ok(Change::None),
+                if draft.len() + typed.len() > limit {
+                    return Err(Refusal::Table(Error::FieldLimit));
                 }
+                draft.insert_str(self.caret, typed);
+                self.caret += typed.len();
+                Ok(Change::View)
             }
         }
     }
@@ -328,11 +655,11 @@ impl Editor {
         shift: bool,
         control: bool,
         alt: bool,
+        typed: &str,
     ) -> Result<Change, Refusal> {
         use PhysicalKey::*;
         let (rows, columns) = (self.table.rows(), self.table.columns());
         let (row, column) = (self.row, self.column);
-        let table = |result: Result<(), Error>| result.map_err(Refusal::Table);
         match (key, shift, control, alt) {
             (Up, false, false, false) => self.row = row.saturating_sub(1),
             (Down, false, false, false) => self.row = (row + 1).min(rows.saturating_sub(1)),
@@ -371,28 +698,13 @@ impl Editor {
             }
             (Insert, false, false, false) => {
                 let at = if rows == 0 { 0 } else { row + 1 };
-                if columns == 0 {
-                    // Reserve before Table::insert_row can create its first
-                    // column, so allocation failure cannot split the invariant.
-                    self.kinds
-                        .try_reserve(1)
-                        .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
-                }
-                table(self.table.insert_row(at))?;
-                if columns == 0 {
-                    self.kinds.push(Kind::Text);
-                }
-                self.row = at;
+                self.apply(Shift::InsertRow(at)).map_err(Refusal::Table)?;
                 return Ok(Change::Content);
             }
             (Insert, true, false, false) => {
                 let at = if columns == 0 { 0 } else { column + 1 };
-                self.kinds
-                    .try_reserve(1)
-                    .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
-                table(self.table.insert_column(at))?;
-                self.kinds.insert(at, Kind::Text);
-                self.column = at;
+                self.apply(Shift::InsertColumn(at))
+                    .map_err(Refusal::Table)?;
                 return Ok(Change::Content);
             }
             (Delete, false, true, false) => {
@@ -401,32 +713,23 @@ impl Editor {
                 if row == 0 && rows > 1 {
                     return Err(Refusal::HeaderInUse);
                 }
-                table(self.table.delete_row(row))?;
-                self.row = row.min(self.table.rows().saturating_sub(1));
+                self.apply(Shift::DeleteRow(row)).map_err(Refusal::Table)?;
                 return Ok(Change::Content);
             }
             (Delete, true, false, false) => {
-                self.table
-                    .delete_column(column)
+                self.apply(Shift::DeleteColumn(column))
                     .map_err(|error| match error {
                         Error::ColumnLimit => Refusal::LastColumn,
                         other => Refusal::Table(other),
                     })?;
-                self.kinds.remove(column);
-                self.column = column.min(self.table.columns().saturating_sub(1));
                 return Ok(Change::Content);
             }
-            (key, shift, false, false) if rows > 0 => {
-                return match character(key, shift) {
-                    Some(byte) => {
-                        let first = [byte];
-                        let first = core::str::from_utf8(&first).unwrap_or("");
-                        self.draft = Some(draft(self.table.limits.field_bytes, first)?);
-                        self.caret = first.len();
-                        Ok(Change::View)
-                    }
-                    None => Ok(Change::None),
-                };
+            (Z, redo, true, false) => return self.replay(redo),
+            (Y, false, true, false) => return self.replay(true),
+            (_, _, false, false) if rows > 0 && !typed.is_empty() => {
+                self.draft = Some(draft(self.table.limits.field_bytes, typed)?);
+                self.caret = typed.len();
+                return Ok(Change::View);
             }
             _ => return Ok(Change::None),
         }
@@ -438,6 +741,76 @@ impl Editor {
     }
 }
 
+/// Undo an insert or a delete. All memory comes first, so a refusal changes
+/// nothing. The limits need no check: the table was like this before.
+fn revert(
+    table: &mut Table,
+    kinds: &mut Vec<Kind>,
+    shift: Shift,
+    step: Step,
+    bytes: &[u8],
+) -> Result<(), Error> {
+    let mut line = Vec::new();
+    for old in texts(bytes) {
+        if old.deleted {
+            reserve(&mut line, 1)?;
+            line.push(crate::Cell {
+                text: crate::text(old.text, old.text.len())?,
+                quoted: old.quoted,
+            });
+        } else {
+            let text = &mut table.rows[old.row].cells[old.column].text;
+            text.try_reserve_exact(old.text.len().saturating_sub(text.len()))
+                .map_err(|_| Error::OutOfMemory)?;
+        }
+    }
+    match shift {
+        Shift::DeleteRow(_) => reserve(&mut table.rows, 1)?,
+        Shift::DeleteColumn(_) => {
+            reserve(kinds, 1)?;
+            for row in &mut table.rows {
+                reserve(&mut row.cells, 1)?;
+            }
+        }
+        _ => {}
+    }
+    for old in texts(bytes).filter(|old| !old.deleted) {
+        let text = &mut table.rows[old.row].cells[old.column].text;
+        text.clear();
+        text.push_str(old.text);
+    }
+    match shift {
+        Shift::InsertRow(at) => {
+            table.rows.remove(at);
+            if step.first {
+                table.columns = 0;
+                kinds.clear();
+            }
+        }
+        Shift::InsertColumn(at) => {
+            for row in &mut table.rows {
+                row.cells.remove(at);
+            }
+            table.columns -= 1;
+            kinds.remove(at);
+        }
+        Shift::DeleteRow(at) => {
+            let crlf = step.crlf;
+            table.rows.insert(at, Row { cells: line, crlf });
+        }
+        Shift::DeleteColumn(at) => {
+            for (row, cell) in table.rows.iter_mut().zip(line) {
+                row.cells.insert(at, cell);
+            }
+            table.columns += 1;
+            kinds.insert(at, step.kind);
+        }
+    }
+    let cells = table.rows.iter().flat_map(|row| &row.cells);
+    table.text_bytes = cells.map(|cell| cell.text.len()).sum();
+    Ok(())
+}
+
 /// The draft owns its full budget up front, so typing never reallocates.
 fn draft(limit: usize, initial: &str) -> Result<String, Refusal> {
     let mut draft = String::new();
@@ -446,47 +819,4 @@ fn draft(limit: usize, initial: &str) -> Result<String, Refusal> {
         .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
     draft.push_str(initial);
     Ok(draft)
-}
-
-/// US-layout input subset; unsupported diagnostic-font glyphs use its fallback.
-fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
-    use PhysicalKey::*;
-    const LETTERS: [PhysicalKey; 26] = [
-        A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
-    ];
-    const DIGITS: [PhysicalKey; 10] = [
-        Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
-    ];
-    if let Some(at) = LETTERS.iter().position(|k| *k == key) {
-        let base = if shift { b'A' } else { b'a' };
-        return Some(base + at as u8);
-    }
-    if let Some(at) = DIGITS.iter().position(|k| *k == key) {
-        return Some(if shift {
-            b")!@#$%^&*("[at]
-        } else {
-            b'0' + at as u8
-        });
-    }
-    if shift {
-        return match key {
-            Space => Some(b' '),
-            Comma => Some(b'<'),
-            Period => Some(b'>'),
-            Slash => Some(b'?'),
-            Minus => Some(b'_'),
-            Equal => Some(b'+'),
-            Semicolon => Some(b':'),
-            _ => None,
-        };
-    }
-    match key {
-        Space => Some(b' '),
-        Minus => Some(b'-'),
-        Period => Some(b'.'),
-        Comma => Some(b','),
-        Slash => Some(b'/'),
-        Equal => Some(b'='),
-        _ => None,
-    }
 }

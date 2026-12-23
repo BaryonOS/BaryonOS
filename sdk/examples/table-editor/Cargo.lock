@@ -3,7 +3,15 @@
 version = 4
 
 [[package]]
+name = "capability-core"
+version = "0.1.0"
+
+[[package]]
 name = "catalog-core"
+version = "0.1.0"
+
+[[package]]
+name = "fill-once"
 version = "0.1.0"
 
 [[package]]
@@ -13,11 +21,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b23ac50abb8261cb38c6e2a7192d3302e0836dac1628f6a93b82b4fad185897"
 
 [[package]]
+name = "nieuw-os-calculator"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-graphics",
+ "nieuw-os-input-client",
+ "nieuw-os-input-core",
+ "nieuw-os-sdk-runtime",
+ "nieuw-os-surface-protocol",
+ "ui-core",
+]
+
+[[package]]
 name = "nieuw-os-catalog-client"
 version = "0.1.0"
 dependencies = [
  "catalog-core",
  "nieuw-os-sdk-runtime",
+]
+
+[[package]]
+name = "nieuw-os-document-session"
+version = "0.1.0"
+dependencies = [
+ "catalog-core",
+ "nieuw-os-catalog-client",
+ "nieuw-os-sdk-runtime",
+ "volume-core",
+]
+
+[[package]]
+name = "nieuw-os-graphics"
+version = "0.1.0"
+dependencies = [
+ "fill-once",
 ]
 
 [[package]]
@@ -55,6 +92,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nieuw-os-spreadsheet"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-calculator",
+]
+
+[[package]]
 name = "nieuw-os-surface-protocol"
 version = "0.1.0"
 dependencies = [
@@ -66,11 +110,17 @@ dependencies = [
 name = "nieuw-os-table-editor"
 version = "0.1.0"
 dependencies = [
+ "capability-core",
+ "nieuw-os-catalog-client",
+ "nieuw-os-document-session",
+ "nieuw-os-graphics",
  "nieuw-os-heap-allocator",
  "nieuw-os-input-client",
  "nieuw-os-sdk-runtime",
+ "nieuw-os-spreadsheet",
  "nieuw-os-surface-protocol",
  "ui-core",
+ "volume-core",
 ]
 
 [[package]]
@@ -80,6 +130,13 @@ version = "0.1.0"
 [[package]]
 name = "ui-core"
 version = "0.1.0"
+
+[[package]]
+name = "volume-core"
+version = "0.1.0"
+dependencies = [
+ "catalog-core",
+]
 
 [[package]]
 name = "zeroize"
