@@ -212,6 +212,7 @@ pub struct View<'a> {
 impl View<'_> {
     /// A version is shown to decide on. After a file changed, the person first
     /// chooses the version again: a second click must not replace unseen text.
+    #[inline(never)]
     pub(crate) fn can_restore(&self) -> bool {
         self.proposed.is_some() && self.can_save && !self.workspace.choose_again
     }
@@ -1672,6 +1673,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Move a Material row to "Recent verwijderd" (FR-O03). The row's listed
     /// revision is the CAS token: a document changed since listing is a
     /// Conflict, never a silent delete of newer content.
+    #[inline(never)]
     fn delete_object(&mut self, index: usize) -> Result<(), Error> {
         if self.document.is_dirty() {
             self.status = Status::NeedsSave;
@@ -2572,6 +2574,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.end_press();
         self.dismiss_document_menu()
     }
+    #[inline(never)]
     fn dismiss_document_menu(&mut self) -> bool {
         self.menu_pressed = None;
         self.document_menu.take().is_some()

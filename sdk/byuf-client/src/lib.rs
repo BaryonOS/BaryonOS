@@ -310,6 +310,7 @@ impl<T: Transport> Client<T> {
     }
     /// The reply to `op` is missing or malformed. That ends the use of the
     /// service, and a change may or may not have been stored.
+    #[inline(never)]
     fn lost(&mut self, op: u8) -> Error {
         let gone = self.broken();
         match op {
