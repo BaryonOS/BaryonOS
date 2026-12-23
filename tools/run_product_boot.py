@@ -141,7 +141,7 @@ CASES = {
                                      "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
     "enrolled-forged": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
                             enroll="forged", rng=True,
-                            lines=("BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_B, EMPTY_R0, EMPTY_R1,
+                            lines=(EMPTY_B, "BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_R0, EMPTY_R1,
                                    "BOOT:FAIL:TPM_IDENTITY", REQUIRED), boots=False),
     # A recovery image that is not newer than the selected one is refused, so the floor cannot rise.
     "enrolled-install-refused": dict(loader="product", slots=("a",), active="A",

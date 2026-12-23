@@ -395,7 +395,8 @@ first write that is missing. It reads all indices back in one proven session,
 deletes `PENDING`, reads that back too, and only then starts the system. It
 never writes the disk. Any other state with a `PENDING` stops the start with
 `BOOT:REGISTRATION:STOPPED:<n>`: no release and no recovery image starts, and
-`PENDING` stays. Without a `PENDING` the token on the disk counts for nothing.
+`PENDING` stays. The screen says to start the installation medium. Without a
+`PENDING` the token on the disk counts for nothing.
 
 From then on `REGISTERED` names the TPM that must prove itself. A product loader
 no longer reads a signed `ENROLL` file: a file on the start disk never decides
