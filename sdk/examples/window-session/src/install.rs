@@ -34,9 +34,15 @@ pub struct Name {
 impl Name {
     /// So that the longest name fits on the start button of the smallest screen.
     pub const MAX: usize = 24;
-    /// `None` for an empty or long name, or one with a control character.
+    /// `None` for an empty or long name, one with a control character, or one that
+    /// ends in a number: that place is for the number of drives with one name.
     pub fn new(name: &str) -> Option<Self> {
-        if name.trim().is_empty() || name.len() > Self::MAX || name.chars().any(char::is_control) {
+        if name.trim() != name
+            || name.is_empty()
+            || name.len() > Self::MAX
+            || name.chars().any(char::is_control)
+            || name.ends_with(char::is_numeric)
+        {
             return None;
         }
         let mut bytes = [0; Self::MAX];
@@ -171,6 +177,8 @@ pub enum Control {
 
 pub struct Installer {
     drives: [Option<Drive>; MAX_DRIVES],
+    /// Another drive of the whole inventory has the same identity.
+    twice: [bool; MAX_DRIVES],
     /// The inventory was read at least once.
     looked: bool,
     /// More drives than fit in the inventory.
@@ -199,6 +207,7 @@ impl Installer {
     pub const fn new() -> Self {
         Self {
             drives: [None; MAX_DRIVES],
+            twice: [false; MAX_DRIVES],
             looked: false,
             more: false,
             chosen: None,
@@ -249,11 +258,9 @@ impl Installer {
     /// Why the drive at `index` has no button; `None` when it has one.
     pub fn refusal(&self, index: usize) -> Option<Why> {
         let drive = self.drives().nth(index)?;
-        drive.refusal().or_else(|| {
-            let identity = drive.entry?.identity;
-            let same = |other: &&Drive| other.entry.is_some_and(|e| e.identity == identity);
-            (self.drives().filter(same).count() > 1).then_some(Why::Twice)
-        })
+        drive
+            .refusal()
+            .or_else(|| self.twice[index].then_some(Why::Twice))
     }
     /// An installation from this medium was stopped on the drive at `index`.
     pub fn interrupted(&self, index: usize) -> bool {
@@ -282,6 +289,13 @@ impl Installer {
     /// the same size and content, is there exactly once.
     pub fn set_drives(&mut self, drives: &[Drive]) {
         self.drives = core::array::from_fn(|index| drives.get(index).copied());
+        self.twice = core::array::from_fn(|index| {
+            let identity = |drive: &Drive| drive.entry.map(|entry| entry.identity);
+            drives
+                .get(index)
+                .and_then(identity)
+                .is_some_and(|own| drives.iter().filter(|d| identity(d) == Some(own)).count() > 1)
+        });
         self.more = drives.len() > MAX_DRIVES;
         self.looked = true;
         let index = self.chosen().map(|(index, _)| index);
@@ -301,6 +315,9 @@ impl Installer {
         self.looked = false;
         self.more = false;
         self.drives = [None; MAX_DRIVES];
+    }
+    pub(crate) fn fits(&self) -> usize {
+        self.fits
     }
     /// How many drives one page can show.
     pub fn set_fits(&mut self, fits: usize) {

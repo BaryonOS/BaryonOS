@@ -6,7 +6,7 @@ use super::{Part, Reason, Why};
 use core::fmt::{self, Write};
 
 pub const PLAN: &str = "Your plan";
-pub const NOTHING_WRITTEN: &str = "Nothing is written yet";
+pub const NOTHING_WRITTEN: &str = "Nothing is written before you agree.";
 pub const PLACE: &str = "Where";
 pub const NO_PLACE: &str = "Choose the drive for BaryonOS.";
 pub const LOST: &str = "The drive you chose has changed or is gone. Choose again.";
@@ -31,8 +31,9 @@ pub const LEAVE_ON: &str = "Leave the device on and the installation drive in.";
 pub const STOP: &str = "Stop";
 pub const STOPPING: &str = "Stopping. Please wait.";
 pub const TO_PLAN: &str = "Look at the plan again";
-pub const UNCHANGED: &str = "Nothing on this device was changed.";
-pub const INCOMPLETE: &str = "BaryonOS is not complete yet. No files of yours were on this drive.";
+pub const UNCHANGED: &str = "Nothing was written to this drive.";
+pub const INCOMPLETE: &str = "BaryonOS is not complete on this drive.";
+pub const NO_FILES: &str = "No files of yours were on it.";
 pub const UNCLEAR: &str =
     "It is not certain that BaryonOS is complete on this drive. Look at the drive again.";
 pub const COMPLETE: &str = "BaryonOS is installed";

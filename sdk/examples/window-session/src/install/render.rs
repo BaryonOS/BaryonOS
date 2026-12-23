@@ -1,7 +1,7 @@
 //! One layout for the picture, the pointer and assistive technology.
 use super::{
     text::{self, Amount, Line},
-    After, Control, Installer, Part, Screen,
+    After, Control, Installer, Part, Reason, Screen,
 };
 use nieuw_os_graphics::{
     theme::{self, Palette},
@@ -53,11 +53,13 @@ pub struct View<'a> {
     height: u32,
     scale: u32,
 }
-/// `None` for a surface on which the screens do not fit.
+/// `None` for a surface on which the screens do not fit, or for more drives on a
+/// page than [`fits`] on it.
 pub fn view(installer: &Installer, width: u32, height: u32, scale: u32) -> Option<View<'_>> {
     (matches!(scale, 1 | 2)
-        && (480 * scale..=8192).contains(&width)
-        && (400 * scale..=8192).contains(&height))
+        && (600 * scale..=8192).contains(&width)
+        && (440 * scale..=8192).contains(&height)
+        && installer.fits() <= fits(height, scale))
     .then_some(View {
         installer,
         width,
@@ -234,6 +236,10 @@ impl View<'_> {
                     After::Unclear => text::UNCLEAR,
                 };
                 c.text(true, true, now);
+                // The whole drive was read before the first write. Another drive was not.
+                if after == After::Incomplete && reason != Reason::DriveChanged {
+                    c.text(false, true, text::NO_FILES);
+                }
                 c.gap(SPACE_6);
                 c.buttons(&[(Control::ToPlan, true, text::TO_PLAN)]);
             }
@@ -457,6 +463,8 @@ impl View<'_> {
         });
         let mut id = 1;
         self.items(&mut |item| {
+            // Every drive has the same words on its button.
+            let drive;
             id += 1;
             let mut node = Node {
                 id,
@@ -497,6 +505,10 @@ impl View<'_> {
                     node.role = Role::Button;
                     node.actions = Actions::ACTIVATE;
                     node.states = States::ENABLED;
+                    if let Control::Drive(index) = control {
+                        drive = self.drive_name(index, true);
+                        node.description = Some(drive.as_str());
+                    }
                     if self.installer.focus() == Some(control) {
                         node.states = node.states | States::FOCUSED;
                     }

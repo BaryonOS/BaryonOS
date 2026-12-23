@@ -43,7 +43,7 @@ fn mixed() -> Vec<Drive> {
 }
 fn installer(drives: &[Drive]) -> Installer {
     let mut installer = Installer::new();
-    installer.set_fits(16);
+    installer.set_fits(fits(720, 1));
     installer.set_drives(drives);
     installer
 }
@@ -117,6 +117,7 @@ fn working() -> Installer {
 #[test]
 fn only_an_empty_drive_that_is_large_enough_has_a_control() {
     let mut installer = installer(&mixed());
+    installer.set_fits(fits(1440, 1));
     act(&mut installer, Control::ChooseDrive);
     let why: Vec<_> = (0..7).map(|index| installer.refusal(index)).collect();
     assert_eq!(
@@ -162,6 +163,14 @@ fn two_drives_with_one_identity_cannot_be_chosen() {
     assert_eq!(installer.refusal(0), Some(Why::Twice));
     assert_eq!(installer.refusal(1), Some(Why::Twice));
     assert!(!installer.has(Control::Drive(0)));
+    // Also when the other one is beyond what the screen can show.
+    let mut many: Vec<_> = (0..20)
+        .map(|id| drive(id + 1, "Drive", 512 * GB, Classification::Blank))
+        .collect();
+    many[19] = many[0];
+    installer.set_drives(&many);
+    assert_eq!(installer.refusal(0), Some(Why::Twice));
+    assert_eq!(installer.refusal(1), None);
 }
 
 #[test]
@@ -169,6 +178,11 @@ fn the_whole_path_works_with_the_keyboard_only() {
     let mut installer = installer(&mixed());
     tab_to(&mut installer, Control::ChooseDrive);
     assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    // The drive is on the second page.
+    while !installer.has(Control::Drive(6)) {
+        tab_to(&mut installer, Control::Later);
+        assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    }
     tab_to(&mut installer, Control::Drive(6));
     assert!(key(&mut installer, PhysicalKey::Space).is_none());
     assert_eq!(installer.screen(), Screen::Plan);
@@ -237,9 +251,14 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
             (After::Unclear, text::UNCLEAR),
         ] {
             let mut installer = working();
+            act(&mut installer, Control::Stop);
             installer.report(Report::Stopped { reason, after });
             let all = texts(&installer).join(" ");
             assert!(all.starts_with(text::reason(reason).0), "{all}");
+            assert_eq!(
+                all.contains(text::NO_FILES),
+                after == After::Incomplete && reason != Reason::DriveChanged
+            );
             for each in [text::UNCHANGED, text::INCOMPLETE, text::UNCLEAR] {
                 assert_eq!(all.contains(each), each == words, "{all}");
             }
@@ -251,6 +270,11 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
             installer.set_drives(&[blank()]);
             assert_eq!(installer.screen(), Screen::Plan);
             assert!(!installer.has(Control::Install));
+            // The next installation can be stopped again.
+            act(&mut installer, Control::ChooseDrive);
+            act(&mut installer, Control::Drive(0));
+            act(&mut installer, Control::Install);
+            assert!(installer.has(Control::Stop));
         }
     }
 }
@@ -368,6 +392,9 @@ fn a_release_on_another_place_does_nothing() {
     installer.pointer(install, true, false, now);
     assert!(installer.pointer(None, false, true, now).is_none());
     assert!(installer.pointer(install, false, true, now).is_none());
+    let other = Some(Control::ChooseDrive);
+    installer.pointer(other, true, false, now);
+    assert!(installer.pointer(install, false, true, now).is_none());
     installer.pointer(install, true, false, now);
     installer.cancel();
     assert!(installer.pointer(install, false, true, now).is_none());
@@ -466,7 +493,7 @@ fn progress_is_only_what_the_writer_reported() {
 
 #[test]
 fn a_name_is_short_and_has_no_control_characters() {
-    for bad in ["", "  ", "a\nb", "\u{7f}", &"x".repeat(25)] {
+    for bad in ["", "  ", " a", "a\nb", "\u{7f}", "Drive 2", &"x".repeat(25)] {
         assert!(Name::new(bad).is_none(), "{bad:?}");
     }
     assert_eq!(Name::new("Schijf één").unwrap().as_str(), "Schijf één");
@@ -488,6 +515,12 @@ fn every_screen() -> Vec<Installer> {
     let mut place = installer(&drives);
     act(&mut place, Control::ChooseDrive);
     all.push(place);
+    let many: Vec<_> = (0..20)
+        .map(|id| long(id + 1, Classification::Blank))
+        .collect();
+    let mut full = installer(&many);
+    act(&mut full, Control::ChooseDrive);
+    all.push(full);
     let mut second = installer(&drives);
     second.set_fits(1);
     act(&mut second, Control::ChooseDrive);
@@ -528,6 +561,7 @@ fn every_screen() -> Vec<Installer> {
 #[test]
 fn everything_fits_and_every_control_can_be_reached() {
     for (width, height, scale) in [
+        (600, 440, 1),
         (640, 480, 1),
         (800, 500, 1),
         (1280, 720, 1),
@@ -633,4 +667,105 @@ fn draws_every_screen_in_every_theme() {
             assert!(pixels.contains(&palette.text));
         }
     }
+}
+
+#[test]
+fn every_card_names_its_own_drive_and_the_pages_show_each_once() {
+    let names = ["First drive", "Second drive", "Third drive", "Old drive"];
+    let drives: Vec<_> = (0..20)
+        .map(|n| {
+            drive(
+                n + 1,
+                names[n as usize % 4],
+                (n as u64 + 1) * GB,
+                Classification::Blank,
+            )
+        })
+        .collect();
+    let mut installer = installer(&drives);
+    act(&mut installer, Control::ChooseDrive);
+    assert!(texts(&installer).contains(&text::MORE_DRIVES.to_string()));
+    let mut cards = Vec::new();
+    let page = |installer: &Installer, cards: &mut Vec<String>| {
+        view(installer, 1280, 720, 1).unwrap().items(&mut |item| {
+            if item.kind == Kind::Card {
+                cards.push(item.text.to_string());
+            }
+        });
+    };
+    page(&installer, &mut cards);
+    let first = cards.clone();
+    while installer.has(Control::Later) {
+        act(&mut installer, Control::Later);
+        page(&installer, &mut cards);
+    }
+    let expected: Vec<_> = (0..16)
+        .map(|n| format!("{} {}, {} GB", names[n % 4], n / 4 + 1, n + 1))
+        .collect();
+    assert_eq!(cards, expected);
+    while installer.has(Control::Earlier) {
+        act(&mut installer, Control::Earlier);
+    }
+    cards.clear();
+    page(&installer, &mut cards);
+    assert_eq!(cards, first);
+}
+
+#[test]
+fn escape_goes_back_and_a_shortcut_does_nothing() {
+    use ui_core::KeyboardModifiers;
+    let mut installer = planned();
+    tab_to(&mut installer, Control::Install);
+    let now = seen(&mut installer);
+    let shortcut = KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_control: true,
+            ..Default::default()
+        },
+    };
+    assert!(shortcut.modifiers.control());
+    assert!(installer.key(shortcut, now).is_none());
+    assert_eq!(installer.screen(), Screen::Plan);
+    act(&mut installer, Control::ChooseDrive);
+    key(&mut installer, PhysicalKey::Escape);
+    assert_eq!(installer.screen(), Screen::Plan);
+    assert!(installer.has(Control::Install));
+}
+
+#[test]
+fn the_bar_and_the_parts_show_how_far_the_work_is() {
+    let mut installer = working();
+    installer.report(Report::Working {
+        part: Part::Verify,
+        done: 1,
+        total: 4,
+    });
+    let view = view(&installer, 1280, 720, 1).unwrap();
+    let mut pixels = vec![0; 1280 * 720];
+    let screen = Rect::new(0, 0, 1280, 720);
+    let palette = theme::ORBITAAL_CONTRAST;
+    view.draw(&mut Canvas::new(screen, &mut pixels).unwrap(), palette);
+    let mut bar = Rect::default();
+    view.items(&mut |item| {
+        if matches!(item.kind, Kind::Progress { .. }) {
+            bar = item.bounds;
+        }
+    });
+    let row = (bar.y as u32 + bar.height / 2) * 1280 + bar.x as u32;
+    let row = &pixels[row as usize..][..bar.width as usize];
+    let filled = row.iter().filter(|p| **p == palette.accent).count();
+    assert!(
+        filled.abs_diff(row.len() / 4) <= 2,
+        "{filled} of {}",
+        row.len()
+    );
+    let mut told = Vec::new();
+    view.semantics(&mut |node| {
+        if let Some(text) = node.description {
+            told.push(text.to_string());
+        }
+    });
+    assert_eq!(told, ["Done", "Done", "Now", "Still to come"]);
 }
