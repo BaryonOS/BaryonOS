@@ -4,8 +4,8 @@
 //! Independent of it are the answers of the TPM with their HMACs, and that the
 //! TPM accepted these commands: it is the judge of the key, the order of the
 //! nonces, the trailing zeros and the policy rule.
+use crate::{cp_hash, ek_name, name, salt, AuthValue, Key};
 use nieuw_os_tpm_crb::codec::Trailer;
-use tpm_session::{cp_hash, ek_name, name, salt, AuthValue, SessionKey};
 
 const NO_AUTH: AuthValue = [0; 32];
 const VALUE: [u8; 64] = [0x5c; 64];
@@ -22,7 +22,7 @@ fn array<const N: usize>(bytes: &[u8]) -> [u8; N] {
 
 #[test]
 fn the_tpm_and_this_crate_agree() {
-    let lines: Vec<Vec<u8>> = include_str!("sessions.txt")
+    let lines: Vec<Vec<u8>> = include_str!("../tests/sessions.txt")
         .lines()
         .map(|l| {
             let digit = |i: usize| u8::from_str_radix(&l[i..i + 2], 16).unwrap();
@@ -40,7 +40,7 @@ fn the_tpm_and_this_crate_agree() {
         assert_eq!(command[at + 36..at + 68], point.1);
         assert_eq!(usize::from(command[at + 68]), policy);
         let mut nonce_tpm: [u8; 32] = array(&answer[16..]);
-        let key = SessionKey::new(&salt, &nonce_tpm, &array(&command[20..]));
+        let key = Key::new(&salt, &nonce_tpm, &array(&command[20..]));
 
         for _ in 0..calls {
             let (command, answer) = exchanges.next().unwrap();

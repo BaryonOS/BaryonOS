@@ -70,7 +70,10 @@ pub const EK_PUBLIC: usize = 122;
 /// Session attributes of an audited read: continueSession | audit.
 pub const AUDIT_SESSION: u8 = 0x81;
 /// `auditExclusive`, which only the TPM sets, in a response.
-const AUDIT_EXCLUSIVE: u8 = 0x02;
+pub const AUDIT_EXCLUSIVE: u8 = 0x02;
+/// The first parameter of the command, or of the answer, is encrypted.
+pub const DECRYPT: u8 = 0x20;
+pub const ENCRYPT: u8 = 0x40;
 /// O2 epoch counter (#1060 @afcee9a3: K C5 with B's NO_DA amendment, K GO
 /// #1080 c7584774170): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA. The
 /// index authValue stays empty and writes stay policy-only (K's condition).

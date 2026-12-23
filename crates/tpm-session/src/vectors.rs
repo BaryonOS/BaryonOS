@@ -2,8 +2,8 @@
 //! with this crate: `pkeyutl -derive`, `kdf SSKDF` (KDFe), `kdf KBKDF` (KDFa),
 //! `mac HMAC`. The EK is the one of `transcript.txt`; every secret is a public
 //! TEST value.
+use crate::{cp_hash, ek_name, salt, AuthValue, Error, Key};
 use nieuw_os_tpm_crb::codec::Trailer;
-use tpm_session::{cp_hash, ek_name, salt, AuthValue, Error, SessionKey};
 
 const SECRET: [u8; 32] = [0x42; 32];
 const NONCE_TPM: [u8; 32] = [0x51; 32];
@@ -15,13 +15,16 @@ fn hex<const N: usize>(text: &str) -> [u8; N] {
 }
 
 fn ek() -> [u8; 122] {
-    let answer = include_str!("transcript.txt").lines().nth(1).unwrap();
+    let answer = include_str!("../tests/transcript.txt")
+        .lines()
+        .nth(1)
+        .unwrap();
     hex(&answer[40..])
 }
 
-fn key() -> SessionKey {
+fn key() -> Key {
     let salt = salt::<()>(&SECRET, &ek(), &ek_name(&ek())).unwrap().0;
-    SessionKey::new(&salt, &NONCE_TPM, &[0x62; 32])
+    Key::new(&salt, &NONCE_TPM, &[0x62; 32])
 }
 
 /// 29 bytes and three zeros. OpenSSL got the 29 bytes.
@@ -148,4 +151,67 @@ fn the_mask_of_a_parameter() {
     assert_eq!(parameter, hex("eddf2cdcb0aa3a6870e76c8f6ea6afc8f727c19af0e90d9ba5b3056fd5d70077af604d00f8ccb3cfc3bc8e258225613a12a5e9ea6141cfdad0c661c1be09920d52231e5d9a19"));
     key().obfuscate(&auth(), &[0x63; 32], &NONCE_TPM, &mut parameter);
     assert_eq!(parameter, [0; 70]);
+}
+
+/// A turn that is dropped, and an answer that is refused, use up their nonce.
+#[test]
+fn a_nonce_never_comes_back() {
+    let mut session = crate::SessionKey::new(&SECRET, &NONCE_TPM, &[0xff; 32]);
+    let mut masks = std::collections::BTreeSet::new();
+    let mut nonces = std::collections::BTreeSet::new();
+    for round in 0..600 {
+        let mut secret = [0; 32];
+        let turn = session.turn(Some((&auth(), &mut secret)));
+        assert!(nonces.insert(turn.nonce()) && masks.insert(secret));
+        if round % 2 == 0 {
+            let (hmac, sent) = turn.sign(&auth(), &[0; 32], 0x21);
+            assert!(!sent.accept(
+                &auth(),
+                &Trailer {
+                    command_code: CODE,
+                    parameters: &[],
+                    nonce_tpm: &[0x52; 32],
+                    attributes: 0x21,
+                    hmac: &hmac,
+                }
+            ));
+        }
+    }
+}
+
+/// `open` gives the value of the right answer and nothing of any other.
+#[test]
+fn only_an_accepted_answer_is_opened() {
+    let nonce_tpm = [0x52; 32];
+    // The TPM's side of one answer, with the attributes and the size it states.
+    let open = |attributes: u8, asked: u8, size: u8, extra: usize, flip: bool| {
+        let mut session = crate::SessionKey::new(&SECRET, &NONCE_TPM, &[0x62; 32]);
+        let turn = session.turn(None);
+        let caller = turn.nonce();
+        let (_, sent) = turn.sign(&auth(), &[0; 32], asked);
+        let mut parameters = vec![0x33; 34 + extra];
+        parameters[..2].copy_from_slice(&[0, size]);
+        let tpm = Key::new(&SECRET, &NONCE_TPM, &[0x62; 32]);
+        tpm.obfuscate(&auth(), &nonce_tpm, &caller, &mut parameters[2..34]);
+        let rp_hash = crate::sha256(&[&[0; 4], &CODE.to_be_bytes(), &parameters]);
+        let mut hmac = tpm.command(&auth(), &rp_hash, &nonce_tpm, &caller, attributes);
+        hmac[31] ^= u8::from(flip);
+        let answer = Trailer {
+            command_code: CODE,
+            parameters: &parameters,
+            nonce_tpm: &nonce_tpm,
+            attributes,
+            hmac: &hmac,
+        };
+        sent.open::<32>(&auth(), &auth(), &answer)
+            .map(|value| *value)
+    };
+    assert_eq!(open(0x41, 0x41, 32, 0, false), Some([0x33; 32]));
+    assert_eq!(open(0x41, 0x41, 32, 0, true), None);
+    // An answer that was not asked for encrypted, or that says it is not.
+    assert_eq!(open(0x01, 0x01, 32, 0, false), None);
+    assert_eq!(open(0x01, 0x41, 32, 0, false), None);
+    assert_eq!(open(0x41, 0x41, 31, 0, false), None);
+    assert_eq!(open(0x41, 0x41, 32, 1, false), None);
+    assert_eq!(open(0x41, 0x41, 33, 1, false), None);
 }

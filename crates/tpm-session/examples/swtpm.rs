@@ -189,8 +189,6 @@ fn sealed_area(written: bool) -> Vec<u8> {
 struct Live {
     key: SessionKey,
     handle: [u8; 4],
-    nonce_tpm: [u8; 32],
-    count: u8,
 }
 struct Call<'a> {
     code: u32,
@@ -235,33 +233,20 @@ impl Live {
         Ok(Self {
             key: SessionKey::new(&salt, &nonce_tpm, &nonce_caller),
             handle: answer[10..14].try_into().unwrap(),
-            nonce_tpm,
-            count: 0x10,
         })
     }
 
     /// The answer's parameters, or its response code.
     fn call(&mut self, tpm: &mut Tpm, log: &mut String, call: Call<'_>) -> Result<Vec<u8>, String> {
-        self.count += 1;
-        let caller = [self.count; 32];
         let mut parameters = call.parameters;
-        if call.attributes & DECRYPT != 0 {
+        let secret = (call.attributes & DECRYPT != 0).then(|| {
             let end = 2 + usize::from(u16::from_be_bytes([parameters[0], parameters[1]]));
-            self.key.obfuscate(
-                call.mask_auth,
-                &caller,
-                &self.nonce_tpm,
-                &mut parameters[2..end],
-            );
-        }
+            (call.mask_auth, &mut parameters[2..end])
+        });
+        let turn = self.key.turn(secret);
+        let caller = turn.nonce();
         let hash = cp_hash(call.code, call.names, &parameters);
-        let hmac = self.key.command(
-            call.hmac_auth,
-            &hash,
-            &caller,
-            &self.nonce_tpm,
-            call.attributes,
-        );
+        let (hmac, sent) = turn.sign(call.hmac_auth, &hash, call.attributes);
         let mut command = vec![0x80, 2, 0, 0, 0, 0];
         command.extend(call.code.to_be_bytes());
         command.extend(call.handles.iter().flat_map(|h| h.to_be_bytes()));
@@ -280,7 +265,7 @@ impl Live {
             return Err(format!("{:02x?}", &answer[6..size]));
         }
         record(log, &command, &answer[..size]);
-        let (parameters, tail) = answer[14..size].split_at_mut(size - 14 - 69);
+        let (parameters, tail) = answer[14..size].split_at(size - 14 - 69);
         let trailer = Trailer {
             command_code: call.code,
             parameters,
@@ -288,17 +273,12 @@ impl Live {
             attributes: tail[34],
             hmac: tail[37..69].try_into().unwrap(),
         };
-        if !self.key.accepts(call.hmac_auth, &trailer, &caller) {
-            return Err("answer HMAC".into());
-        }
-        self.nonce_tpm = *trailer.nonce_tpm;
         if call.attributes & ENCRYPT != 0 {
-            self.key.obfuscate(
-                call.mask_auth,
-                &self.nonce_tpm,
-                &caller,
-                &mut parameters[2..],
-            );
+            let value = sent.open::<64>(call.hmac_auth, call.mask_auth, &trailer);
+            return Ok([&[0, 64], &value.ok_or("answer")?[..]].concat());
+        }
+        if !sent.accept(call.hmac_auth, &trailer) {
+            return Err("answer HMAC".into());
         }
         Ok(parameters.to_vec())
     }
