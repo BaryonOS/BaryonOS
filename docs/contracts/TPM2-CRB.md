@@ -440,8 +440,8 @@ time. A TPM that does not cancel it either is given up, like for any other
 command.
 
 **Power-off and restart.** After the apps have stopped the session waits for that
-`CLEAR`, without the 200 ms, and ends in the same tick, so nothing uses the TPM
-after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
+`CLEAR`, without the 200 ms, and for the release of the locality. It ends in the
+same tick, so nothing uses the TPM after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
 `ORDERLY`, `LATE`, or `WITHHELD` (after a wrong secret), `ABSENT` and `UNAVAILABLE`,
 which wait for nothing.
 
@@ -460,10 +460,11 @@ does not. Without `STATE` before the suspend the TPM refuses `Startup(STATE)`.
 
 **Test programs.** swtpm 0.10.1 sends `Shutdown` itself before a reset, which hid
 this defect. `tools/run_tpm.py` and `sign_in_swtpm` pass `disable-auto-shutdown`
-when `--print-capabilities` lists it; `tools/tpm_seed.py` sends the command itself,
+when `--print-capabilities` lists it; swtpm gained both in 0.8.0, so an older one
+hides nothing. `tools/tpm_seed.py` sends the command itself,
 because its stop is not that of a guest. `tools/run_window_session.py --auth-tpm`
-cuts the power of a signed-in session at rest in more boots than the TPM allows
-failed attempts. The last boot enters a wrong secret, the right one, rests, enters a
+cuts the power of a signed-in session at rest in four boots; the TPM allows eight
+failed attempts, so its count is exact. The last boot enters a wrong secret, the right one, rests, enters a
 wrong one and powers off: the TPM has counted three attempts, the last for the
 power-off. The TEST fixtures with `native-tpm-crb`
 send none: they give the TPM back after one query and use no such key.

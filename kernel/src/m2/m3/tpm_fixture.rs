@@ -214,7 +214,8 @@ enum Step {
 enum Clear {
     Acquire,
     Command,
-    Release,
+    /// Whether the TPM accepted the command.
+    Release(bool),
 }
 
 struct Runtime {
@@ -480,11 +481,9 @@ fn clear(r: &mut Runtime, ticket: Ticket, stage: Clear, now: u64, deadline: u64)
         Clear::Command => match r.transport.poll(ticket, now) {
             Ok(Poll::Pending) => Ok(Step::Clear(ticket, stage)),
             answer => {
+                let accepted = answer.is_ok();
                 match answer {
-                    Ok(_) => {
-                        r.orderly.accepted();
-                        serial::write(b"TPMCRB:CLEAR\n");
-                    }
+                    Ok(_) => serial::write(b"TPMCRB:CLEAR\n"),
                     // The TPM still works: a sign-in must not end over this.
                     Err(Failure {
                         fault: Fault::Tpm(_) | Fault::Timeout,
@@ -497,11 +496,15 @@ fn clear(r: &mut Runtime, ticket: Ticket, stage: Clear, now: u64, deadline: u64)
                 }
                 r.transport
                     .release(now, deadline)
-                    .map(|ticket| Step::Clear(ticket, Clear::Release))
+                    .map(|ticket| Step::Clear(ticket, Clear::Release(accepted)))
             }
         },
-        Clear::Release => r.transport.poll_released(ticket, now).map(|released| {
+        // At rest only without the locality, so a stop waits for the release too.
+        Clear::Release(accepted) => r.transport.poll_released(ticket, now).map(|released| {
             if released {
+                if accepted {
+                    r.orderly.accepted();
+                }
                 Step::Ready
             } else {
                 Step::Clear(ticket, stage)

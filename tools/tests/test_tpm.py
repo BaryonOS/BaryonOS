@@ -485,12 +485,14 @@ class NativeTpmBackendTests(unittest.TestCase):
             root = Path(temporary)
             binary = root / "swtpm"
             binary.write_bytes(b"test executable identity")
-            for tpm2, flags in ((True, "startup-clear,disable-auto-shutdown"), (False, "startup-clear")):
-                with self.subTest(tpm2=tpm2), patch.object(probe, "ROOT", root), \
+            known = "flags-opt-disable-auto-shutdown"
+            for tpm2, known, flags in ((True, known, "startup-clear,disable-auto-shutdown"),
+                                       (True, "", "startup-clear"), (False, known, "startup-clear")):
+                with self.subTest(tpm2=tpm2, known=known), patch.object(probe, "ROOT", root), \
                         patch.object(probe, "BUILD", root / "build"), \
                         patch.object(probe, "swtpm", return_value=(binary, {})), \
                         patch.object(probe.subprocess, "check_output",
-                                     return_value='{"features":["flags-opt-disable-auto-shutdown"]}'), \
+                                     return_value=known), \
                         patch.object(probe.subprocess, "Popen") as start, \
                         patch.object(Path, "is_socket", return_value=True):
                     start.return_value.poll.return_value = None
