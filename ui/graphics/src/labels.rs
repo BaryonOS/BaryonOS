@@ -612,7 +612,7 @@ static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
 /// The language file, and the languages of it that have been used. Their numbers follow
 /// those of `LANGUAGES`.
 static FILE: FillOnce<Resource<'static>> = FillOnce::new();
-static READ: [FillOnce<Labels>; 24] = [const { FillOnce::new() }; 24];
+static READ: [FillOnce<Labels>; 22] = [const { FillOnce::new() }; 22];
 
 /// Offer the languages of the language file from now on. On a fault, and without a
 /// file, there are the languages of the image only.

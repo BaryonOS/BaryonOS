@@ -22,6 +22,7 @@ use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
 const CAPACITY: usize = 64 * 1024;
+#[repr(align(4096))]
 struct CallerBuffers(UnsafeCell<[[u8; CAPACITY]; 3]>);
 // SAFETY: Single application thread, acquired once in the nonreturning entry.
 // Kernel preemption switches private address spaces and never reenters Rust.
