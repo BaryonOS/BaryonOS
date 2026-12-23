@@ -31,7 +31,7 @@ pub fn put(offset: u64, value: u64) {
 
 /// The length of the language file, or 0 without one.
 const LANGUAGE_FILE_LENGTH: u64 = 992;
-const LANGUAGE_FILE: *const u8 = 0x5000_0000 as *const u8;
+const LANGUAGE_FILE: *const u8 = (0x5_0000usize << 12) as *const u8;
 
 /// Hands the language file to `open`. When `open` refuses it, the length becomes 0,
 /// so that the kernel can see that this app does without the file.
