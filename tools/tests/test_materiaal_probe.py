@@ -34,11 +34,13 @@ def version_snapshots():
 
 
 def conflict_snapshots():
-    values=snapshots("keyboard")[:4]
-    for i,(screen,dirty,saves,errors) in enumerate(((2,1,1,0),(10,1,1,1),(2,0,2,1),(1,0,2,1),(2,0,2,1)),5):
-        values.append(dict(values[3],PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=i*8,INPUT_ACKS=i*8,SCREEN=screen,
-            DRAFT_DIRTY=dirty,DRAFT_BYTES=len(d.MINE),DRAFT_SUM=d.MINE_SUM,SAVE_ACKS=saves,ERRORS=errors))
-        if saves == 2:values[-1].update(SAVED_REVISION=3,SAVED_BYTES=len(d.MINE),SAVED_SUM=d.MINE_SUM)
+    values=snapshots("keyboard")
+    for i,(screen,dirty,saves,errors) in enumerate(((2,1,1,0),(10,1,1,1),(2,0,2,1),(2,0,3,1)),7):
+        values.append(dict(values[5],PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=i*8,INPUT_ACKS=i*8,SCREEN=screen,
+            DRAFT_DIRTY=dirty,SAVE_ACKS=saves,ERRORS=errors))
+        if saves < 3:values[-1].update(DRAFT_BYTES=len(d.OTHER),DRAFT_SUM=d.OTHER_SUM)
+        if saves == 2:values[-1].update(SAVED_REVISION=3,SAVED_BYTES=len(d.OTHER),SAVED_SUM=d.OTHER_SUM)
+        if saves == 3:values[-1].update(SAVED_REVISION=4)
     return values
 
 
@@ -181,9 +183,9 @@ class ConflictOracleTests(unittest.TestCase):
             return d.conflict_oracle(b"")
 
     def test_only_a_disk_with_all_three_texts_passes(self):
-        good=[(3,d.MINE),(2,d.ELSEWHERE),(1,d.TEXT)]
-        self.assertEqual(self.disk(good)["revisions"],[3,2,1])
-        for bad in (good[:1]+good[2:],good[:2],[(2,d.MINE),(1,d.TEXT)],[(3,d.ELSEWHERE),(2,d.MINE),(1,d.TEXT)]):
+        good=[(4,d.TEXT),(3,d.OTHER),(2,d.ELSEWHERE)]
+        self.assertEqual(self.disk(good)["revisions"],[4,3,2])
+        for bad in (good[:1]+good[2:],good[:2],[(3,d.OTHER),(2,d.ELSEWHERE)],[(4,d.TEXT),(3,d.ELSEWHERE),(2,d.OTHER)]):
             with self.subTest(bad=bad),self.assertRaisesRegex(ValueError,"lost a version"):self.disk(bad)
 
 

@@ -57,15 +57,13 @@ PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
           "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened"),
           "versions": ("ready", "opened", "changed", "stored", "dirty", "saved", "compared", "restored",
                        "recompared", "undone", "list", "reopened"),
-          "conflict": ("ready", "editor", "dirty", "saved", "changed", "asked", "kept", "list", "reopened")}
+          "conflict": ("ready", "editor", "dirty", "saved", "list", "reopened", "changed", "asked", "kept", "undone")}
 TEXT = b"baryon os runs"
 TEXT_SUM = volume.fnv(TEXT)
 # The "versions" case types one letter at the start, where a file opens.
 OTHER = b"my " + TEXT
 OTHER_SUM = volume.fnv(OTHER)
-# "conflict": the draft of this person, and what the other session stored.
-MINE = TEXT + b" my"
-MINE_SUM = volume.fnv(MINE)
+# "conflict": the draft is OTHER, and this is what the other session stored.
 ELSEWHERE = b"from elsewhere"
 U64_MAX = (1 << 64) - 1
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -95,7 +93,7 @@ def snapshot_checks(current: dict, previous: dict | None, case: str) -> None:
             and current["TILES"] >= TILES + current["FRAMES"] - 1 and current["SCALE"] == 1
             and current["SCREEN"] in ((1, 2, 6) if case == "versions" else (1, 2, 10) if case == "conflict" else (1, 2, 3, 8, 9) if case in FR_O03_PARENTS else (1, 2, 3)) and current["DRAFT_DIRTY"] in (0, 1)
             and current["INPUT_ACKS"] >= current["KEYS"] + current["MOUSE"]
-            and current["SAVE_ACKS"] in ((0, 1, 2) if case in ("versions", "conflict") else (0, 1)), "Invalid actual frame/counter snapshot")
+            and current["SAVE_ACKS"] in ((0, 1, 2) if case == "versions" else (0, 1, 2, 3) if case == "conflict" else (0, 1)), "Invalid actual frame/counter snapshot")
     # The refused save is the one error of "conflict".
     require(current["ERRORS"] <= (0 if case in WRITABLE_CASES and case != "conflict" else 1),
             "Unexpected app error")
@@ -104,9 +102,10 @@ def snapshot_checks(current: dict, previous: dict | None, case: str) -> None:
         require((current["SAVED_BYTES"], current["SAVED_SUM"], current["SAVED_REVISION"])
                 == ((len(OTHER), OTHER_SUM, 2) if current["SAVE_ACKS"] == 1 else (len(TEXT), TEXT_SUM, 3)),
                 "Wrong actual save response")
-    elif current["SAVE_ACKS"] == 2:
+    elif current["SAVE_ACKS"] >= 2:
         # Revision 2 came from the other session.
-        require((current["SAVED_BYTES"], current["SAVED_SUM"], current["SAVED_REVISION"]) == (len(MINE), MINE_SUM, 3),
+        require((current["SAVED_BYTES"], current["SAVED_SUM"], current["SAVED_REVISION"])
+                == ((len(OTHER), OTHER_SUM, 3) if current["SAVE_ACKS"] == 2 else (len(TEXT), TEXT_SUM, 4)),
                 "Wrong actual save response")
     elif current["SAVE_ACKS"]:
         # The fixed chain is create (1), delete (2), purge (3), create again (4).
@@ -227,11 +226,10 @@ def phase_matches(name: str, value: dict, case: str) -> bool:
             "dirty": (2, 1, 1, False), "saved": (2, 0, 2, False), "compared": (6, 0, 2, False),
             "restored": (2, 0, 2, True), "recompared": (6, 0, 2, True), "undone": (2, 0, 2, False),
             "list": (1, 0, 2, False), "reopened": (2, 0, 2, False)}[name] and (same or other)
-    if case == "conflict" and name in ("changed", "asked", "kept", "list", "reopened"):
-        mine = (value["DRAFT_BYTES"], value["DRAFT_SUM"], value["OBJECT"]) == (len(MINE), MINE_SUM, 0)
-        return mine and (screen, dirty, saves, value["ERRORS"]) == {
-            "changed": (2, 1, 1, 0), "asked": (10, 1, 1, 1), "kept": (2, 0, 2, 1),
-            "list": (1, 0, 2, 1), "reopened": (2, 0, 2, 1)}[name]
+    if case == "conflict" and name in ("changed", "asked", "kept", "undone"):
+        mine = (value["DRAFT_BYTES"], value["DRAFT_SUM"], value["OBJECT"]) == (len(OTHER), OTHER_SUM, 0)
+        return (same if name == "undone" else mine) and (screen, dirty, saves, value["ERRORS"]) == {
+            "changed": (2, 1, 1, 0), "asked": (10, 1, 1, 1), "kept": (2, 0, 2, 1), "undone": (2, 0, 3, 1)}[name]
     if name == "ready":
         return screen == 1 and dirty == saves == 0 and (value["DRAFT_BYTES"], value["DRAFT_SUM"], value["OBJECT"]) == (0, 0, U64_MAX)
     if name == "editor":
@@ -299,15 +297,18 @@ def qmp_groups(directory: Path, case: str) -> list[tuple[str, list[dict]]]:
     if case in WRITABLE_CASES:
         if case in ("keyboard", "conflict"):
             # The question opens with Back in focus; Keep mine is two stops before it.
-            ask = [("changed", [key(c) for c in ("spc", "m", "y")] + [shot("changed")]),
+            # The kernel gate ends a run only with TEXT open again, so the last
+            # step takes the change back with an ordinary save.
+            ask = [("changed", [key(c) for c in ("m", "y", "spc")] + [shot("changed")]),
                    ("asked", [key("ctrl", "s"), shot("asked")]),
-                   ("kept", [key("shift", "tab"), key("shift", "tab"), key("ret"), shot("kept")])]
+                   ("kept", [key("shift", "tab"), key("shift", "tab"), key("ret"), shot("kept")]),
+                   ("undone", [key("backspace") for _ in range(3)] + [key("ctrl", "s"), shot("undone")])]
             groups += [("editor", [key("ret"), shot("editor")]),
                        ("dirty", [key("spc" if c == " " else c) for c in TEXT.decode()] + [shot("dirty")]),
                        ("saved", [key("ctrl", "s"), shot("saved")]),
-                       *(ask if case == "conflict" else ()),
                        ("list", [key("esc"), shot("list")]),
-                       ("reopened", reopen)]
+                       ("reopened", reopen),
+                       *(ask if case == "conflict" else ())]
             return groups + [("close", [key("f12")])]
         # The source-checked ui-core Cursor::new starts at global (0,0). Move
         # without buttons, in bounded relative steps, before a fresh click.
@@ -460,16 +461,16 @@ def disk_oracle(raw: bytes) -> dict:
 
 
 def conflict_oracle(raw: bytes) -> dict:
-    """Neither writer lost anything: the draft is current, both others are history."""
+    """Neither writer lost anything: the kept draft and the other version are history."""
     data = granted_volume(raw)
     table = volume.choose(data)
     item = table["entries"][0]
     kept = [item["current"], *item["history"]]
-    require(item["present"] and [v["revision"] for v in kept] == [3, 2, 1]
-            and [volume.content(data, v) for v in kept] == [MINE, ELSEWHERE, TEXT]
+    require(item["present"] and [v["revision"] for v in kept] == [4, 3, 2]
+            and [volume.content(data, v) for v in kept] == [TEXT, OTHER, ELSEWHERE]
             and all(v["name"] == b"New document" for v in kept), "The conflict lost a version")
     require(all(e == volume.empty_entry() for e in table["entries"][1:]), "Another object/domain changed")
-    return {"object": 0, "revisions": [3, 2, 1], "sha256": [hashlib.sha256(t).hexdigest() for t in (MINE, ELSEWHERE, TEXT)]}
+    return {"object": 0, "revisions": [4, 3, 2], "sha256": [hashlib.sha256(t).hexdigest() for t in (TEXT, OTHER, ELSEWHERE)]}
 
 
 def same_app_region(before: bytes, after: bytes, rectangle: tuple[int, int, int, int]) -> bool:
