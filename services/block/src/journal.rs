@@ -4,7 +4,7 @@ use crate::wire::{checksum_update, get32, get64, put32, put64, FNV_OFFSET};
 pub const SECTOR: usize = 512;
 pub const SLOTS: usize = 4;
 pub const VALUE: usize = 128;
-pub const MAGIC: &[u8; 8] = b"NOSM6A01";
+pub const MAGIC: &[u8; 8] = b"BOSM6A01";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     pub generation: u64,

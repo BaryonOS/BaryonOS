@@ -17,7 +17,7 @@ use nieuw_os_settings_core::{
 use crate::encode;
 
 pub const SIZE: usize = 96;
-pub const TAG: u64 = 0x4e4f_5353_4554_0001;
+pub const TAG: u64 = 0x424f_5353_4554_0001;
 pub const MAGIC: &[u8; 4] = b"SET1";
 pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;

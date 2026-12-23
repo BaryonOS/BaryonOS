@@ -67,6 +67,8 @@ pub const VOLUME_SECTORS_V5: u64 = PROJECT_EXTENSION_START + 2 * EXTENSION_SECTO
 const _: () = assert!(DATA_START + PROJECT_FIRST as u64 * CHUNK_SECTORS == VOLUME_SECTORS_V4);
 pub const DOMAINS: usize = 4;
 pub const PER_DOMAIN: usize = 8;
+/// Document apps; each holds at most one grant on one document.
+pub const DOCUMENT_APPS: usize = 2;
 pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
 pub const MAX_CHUNKS: usize = 16;
 pub const MAX_LENGTH: usize = MAX_CHUNKS * CHUNK;

@@ -22,7 +22,7 @@ pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
 const BODY_LEN: usize = SLOT_LEN - 32;
-const MAGIC: &[u8; 8] = b"NOSSET01";
+const MAGIC: &[u8; 8] = b"BOSSET01";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Theme {

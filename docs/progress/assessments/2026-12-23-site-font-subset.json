@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "73d08122ce7006dfbdc9730d0e4d59405981d0ff",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Serve a Latin WOFF2 subset of the website font instead of the complete TrueType file.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Delivery of the visitor site only. No product behaviour changed and no criterion accepted."
+}

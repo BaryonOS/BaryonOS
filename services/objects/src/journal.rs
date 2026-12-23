@@ -6,7 +6,7 @@ pub const SECTOR: usize = 512;
 pub const SLOTS: usize = 32;
 pub const OBJECTS: usize = 4;
 pub const VALUE: usize = 128;
-pub const MAGIC: &[u8; 8] = b"NOSM6B01";
+pub const MAGIC: &[u8; 8] = b"BOSM6B01";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {

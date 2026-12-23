@@ -1,6 +1,6 @@
 //! Catalog copy codec, validator and mount rule (spec 2.6).
 //!
-//! Layout of one 2048-byte copy, little-endian: magic `NOSDST\0\x01` (0..8),
+//! Layout of one 2048-byte copy, little-endian: magic `BOSDST\0\x01` (0..8),
 //! version u16 = 1 (8..10), sealed-entry count u8 <= 16 (10), five zero bytes
 //! (11..16), destination ID (16..32), sequence u64 != 0 (32..40), next entry
 //! ID (40..48), `next_free` (48..56), formatted sector count (56..64), then 16
@@ -17,7 +17,7 @@ pub const COPY: usize = 2048;
 pub const COPY_SECTORS: u64 = 4;
 /// Catalog area read at mount: both copies plus the reserved sectors 8-15.
 pub const AREA_SECTORS: usize = 16;
-pub const MAGIC: [u8; 8] = *b"NOSDST\x00\x01";
+pub const MAGIC: [u8; 8] = *b"BOSDST\x00\x01";
 pub const VERSION: u16 = 1;
 pub const RECORD: usize = 80;
 pub const RECORDS_AT: usize = 64;

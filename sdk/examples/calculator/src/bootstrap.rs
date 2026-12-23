@@ -190,6 +190,7 @@ mod tests {
 pub mod presentation {
     use super::{Bootstrap, OpenStep};
     use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
+    use nieuw_os_sdk_runtime::{native, supports_ipc_wait, Error, ReceiveEndpoint, WaitCondition};
     use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 
     pub struct Channels {
@@ -239,5 +240,18 @@ pub mod presentation {
             surface,
             geometry,
         })
+    }
+
+    /// End one turn of a format app. A `quiet` turn found no input and has a
+    /// complete frame on screen: it sleeps until init speaks or the next clock
+    /// tick, because input has no wake-up of its own (see `idle.rs`).
+    pub fn end_turn(quiet: bool, control: ReceiveEndpoint) -> Result<(), Error> {
+        if !quiet || !supports_ipc_wait(native::abi_info()?) {
+            return native::yield_now();
+        }
+        let next = native::monotonic_ticks()?
+            .checked_add(1)
+            .ok_or(Error::InvalidReturn)?;
+        native::ipc_wait(&[WaitCondition::receive(control)], next).map(drop)
     }
 }
