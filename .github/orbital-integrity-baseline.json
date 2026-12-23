@@ -51,7 +51,7 @@
       "sdk/examples/update/src/support.rs": 1,
       "sdk/examples/volume-docs/src/app.rs": 1,
       "sdk/examples/volume-docs/src/support.rs": 1,
-      "sdk/examples/window-session/src/network.rs": 5,
+      "sdk/examples/window-session/src/network.rs": 4,
       "sdk/examples/window-session/src/orbit.rs": 2,
       "sdk/examples/window-session/src/principal_tests.rs": 1,
       "sdk/examples/window-session/src/scene.rs": 6,

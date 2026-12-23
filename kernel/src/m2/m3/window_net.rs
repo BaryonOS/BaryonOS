@@ -22,6 +22,9 @@ const LINK_EPOCH: u64 = 712;
 /// To the service: the address of the one it replaces, or 0. A request only;
 /// the DHCP server and the conflict probe decide whether it is used.
 const PREVIOUS: u64 = 720;
+/// From the service: its first name server and the tick when the lease ends.
+const NAME_SERVER: u64 = 728;
+const EXPIRES: u64 = 736;
 /// The address that the service last held on a running device, or 0 once
 /// its link generation was no longer the current one.
 static mut LEASED: u32 = 0;
@@ -121,10 +124,15 @@ pub(super) fn poll(s: &mut State) {
             *record() = Some(DOWN);
             print(&DOWN);
         }
-        publish_shell(s, DOWN);
+        publish_shell(s);
         return;
     }
     if !word(s, SEQUENCE).is_multiple_of(2) {
+        // Half-written words are not shown. A state that shows none of them still is, so a
+        // service that never completes its report cannot keep an expired address on the screen.
+        if state(s) != CONNECTED {
+            publish_shell(s);
+        }
         return;
     }
     let mut next = Record {
@@ -155,7 +163,7 @@ pub(super) fn poll(s: &mut State) {
         *record() = Some(next);
         print(&next);
     }
-    publish_shell(s, next);
+    publish_shell(s);
 }
 
 // The destination is the current kernel-owned compositor slot, not a PID or
@@ -163,8 +171,38 @@ pub(super) fn poll(s: &mut State) {
 // IPC endpoint, raw NIC capability or path back into the network service.
 const SHELL_STATUS: u64 = 832;
 const SHELL_SEQUENCE: u64 = SHELL_STATUS + 8;
-static mut PUBLISHED: (u64, u64, Option<Record>) = (0, 0, None);
-fn publish_shell(s: &State, mut status: Record) {
+/// The state of the connection and, with a lease, what the page Network shows.
+type Shown = [u64; 6];
+static mut PUBLISHED: (u64, u64, Option<Shown>) = (0, 0, None);
+/// Why there is no connection, or `CONNECTED` for a lease on the current link. The numbers
+/// are those of `State` in sdk/examples/window-session/src/network.rs. Only the kernel can tell a
+/// disconnected cable from an adapter or a service that stopped.
+const WAITING: u64 = 5;
+const CONNECTED: u64 = 6;
+/// The compositor's report of the state that it shows.
+const SHELL_SHOWN: u64 = 944;
+static mut SHOWN: u64 = 0;
+fn state(s: &State) -> u64 {
+    let link_epoch = network::usable_link_epoch();
+    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || word(s, STARTED) != 1 {
+        1 + u64::from(services::off(NET))
+    } else if network::link_exhausted() {
+        2
+    } else if !network::online() {
+        3
+    } else if network::cable_out() {
+        4
+    } else if link_epoch.is_none()
+        || current().ipv4 == 0
+        || (PROFILE == 3
+            && (link_epoch != Some(word(s, LINK_EPOCH)) || word(s, EXPIRES) <= s.ticks))
+    {
+        WAITING
+    } else {
+        CONNECTED
+    }
+}
+fn publish_shell(s: &State) {
     // Bootstrap::decode requires reserved words to be zero. Word 472 is set
     // only after the compositor has validated and copied its whole startup
     // record; replacement processes must perform the same handshake.
@@ -173,23 +211,34 @@ fn publish_shell(s: &State, mut status: Record) {
     {
         return;
     }
-    // The existing serial NIC record describes the device lifetime. The
-    // shell's word 848 describes a usable link, so a carrier-down edge must
-    // clear the displayed lease even before the service withdraws it. This
-    // derived value also participates in the publication cache: carrier-up
-    // with an address still pending is a visible transition in its own right.
-    let link_epoch = network::usable_link_epoch();
-    status.nic &= link_epoch.is_some();
-    if !status.nic || (PROFILE == 3 && link_epoch != Some(word(s, LINK_EPOCH))) {
-        status.ipv4 = 0;
-        status.gateway = 0;
-        status.prefix = 0;
+    let seen = super::word(s, COMP, SHELL_SHOWN);
+    // SAFETY: as for PUBLISHED.
+    if seen <= CONNECTED && seen != unsafe { ptr::addr_of!(SHOWN).read() } {
+        // SAFETY: as for PUBLISHED.
+        unsafe { ptr::addr_of_mut!(SHOWN).write(seen) };
+        print_number(b"NET:SHOWN:", seen);
     }
+    // The serial record above describes the device lifetime. The shell shows a usable
+    // link, so a carrier-down edge clears its lease before the service withdraws it.
+    let state = state(s);
+    let lease = current();
+    let shown = if state == CONNECTED {
+        [
+            state,
+            u64::from(lease.ipv4),
+            u64::from(lease.gateway),
+            u64::from(lease.prefix),
+            u64::from(word(s, NAME_SERVER) as u32),
+            word(s, EXPIRES),
+        ]
+    } else {
+        [state, 0, 0, 0, 0, 0]
+    };
     let pid = s.processes[COMP].pid;
     // SAFETY: This callback holds KERNEL with IF=0 on the single-core window
     // profile. The value is copied, no reference survives or aliases a write.
     let (previous_pid, previous_sequence, previous) = unsafe { ptr::addr_of!(PUBLISHED).read() };
-    if previous_pid == pid && previous == Some(status) {
+    if previous_pid == pid && previous == Some(shown) {
         return;
     }
     let sequence = if previous_pid == pid {
@@ -201,25 +250,17 @@ fn publish_shell(s: &State, mut status: Record) {
         return;
     };
     super::put(s, COMP, SHELL_SEQUENCE, next - 1);
-    for (index, value) in [
-        u64::from_le_bytes(*b"BARYNET1"),
-        next - 1,
-        u64::from(status.nic),
-        u64::from(status.ipv4),
-        u64::from(status.gateway),
-        u64::from(status.prefix),
-        status.leases,
-        status.withdrawals,
-    ]
-    .into_iter()
-    .enumerate()
+    for (index, value) in [u64::from_le_bytes(*b"BARYNET2"), next - 1]
+        .into_iter()
+        .chain(shown)
+        .enumerate()
     {
         super::put(s, COMP, SHELL_STATUS + index as u64 * 8, value);
     }
     super::put(s, COMP, SHELL_SEQUENCE, next);
     // SAFETY: Same exclusive callback and value-only publication as above.
     unsafe {
-        ptr::addr_of_mut!(PUBLISHED).write((pid, next, Some(status)));
+        ptr::addr_of_mut!(PUBLISHED).write((pid, next, Some(shown)));
     }
 }
 fn print(r: &Record) {
