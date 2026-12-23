@@ -439,7 +439,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     app_count: usize,
     settings: Settings,
     network: NetworkStatus,
-    network_detail: TextBuf<160>,
+    network_detail: TextBuf<256>,
     pub reduced_motion: bool,
     /// Stored pointer size and keep-pointer-visible; defaults until the
     /// settings service answers.
@@ -1044,28 +1044,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.network == status {
             return false;
         }
+        // Only the page Network shows the time that is left.
+        let page = matches!(self.page, Page::Settings) && self.settings.category() == 2;
+        let shown = NetworkStatus {
+            minutes: self.network.minutes,
+            ..status
+        };
+        let changed = page || self.network != shown;
         self.network = status;
         self.network_detail.clear();
-        let _ = self.network_detail.write_str(status.label());
-        if status.available && status.link_up && status.ipv4 != 0 {
-            let ip = status.ipv4.to_be_bytes();
-            let gateway = status.gateway.to_be_bytes();
-            let _ = write!(
-                self.network_detail,
-                " · IPv4 {}.{}.{}.{}/{} · Gateway {}.{}.{}.{}. {}",
-                ip[0],
-                ip[1],
-                ip[2],
-                ip[3],
-                status.prefix,
-                gateway[0],
-                gateway[1],
-                gateway[2],
-                gateway[3],
-                UI.internet_unverified
-            );
-        }
-        true
+        let _ = status.describe(&mut self.network_detail);
+        changed
     }
     pub const fn network_status(&self) -> NetworkStatus {
         self.network
