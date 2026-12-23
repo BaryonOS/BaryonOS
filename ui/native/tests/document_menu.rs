@@ -927,6 +927,7 @@ fn unsaved_text_and_an_ended_app_give_no_notice_and_files_keeps_its_library() {
         activate(ui, SemanticId::DocumentMenu);
         activate(ui, SemanticId::OpenInSheets);
         assert_eq!(ui.view().status, Status::SheetsClosed);
+        assert!(!ui.view().sheets);
         assert_eq!(ui.take_handover(), None);
         assert!(ui.view().list_loaded && ui.view().contents.is_some());
     });
