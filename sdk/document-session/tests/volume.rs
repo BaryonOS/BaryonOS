@@ -1235,7 +1235,13 @@ fn renewed(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
 #[test]
 fn a_lost_save_result_is_settled_only_by_the_stored_bytes() {
     run(|| {
-        for other in [None, Some(b"from Files".as_slice()), Some(&[b'x'; 1025])] {
+        // `first` again is a newer version with the loaded bytes.
+        for other in [
+            None,
+            Some(b"from Files".as_slice()),
+            Some(b"first"),
+            Some(&[b'x'; 1025]),
+        ] {
             library_case(EditMode::ReadWrite, |host, e| {
                 e.replace_contents(b"mine").unwrap();
                 host.borrow_mut().fault = Fault::DropCommit;
