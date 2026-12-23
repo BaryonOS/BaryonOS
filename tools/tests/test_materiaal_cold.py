@@ -1146,7 +1146,7 @@ class ProductBundleTests(unittest.TestCase):
                 oracle.assert_not_called()
                 last = report["boots"][0]["stages"][-1]
                 self.assertEqual(last["stage"], stage)
-                run = self.root / "build/product-cold" / Path(report["run_directory"]).name
+                run = self.root / "build/run" / Path(report["run_directory"]).name
                 self.assertEqual((run / "failed-screen.png").read_bytes(), b"PNG of " + (run / last["file"]).read_bytes())
                 self.assertFalse(any([k["data"] for k in r["request"]["arguments"]["keys"]] == ["ctrl", "s"]
                                      for r in controls[0].trace if r["request"]["execute"] == "send-key"))
