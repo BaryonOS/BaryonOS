@@ -203,6 +203,10 @@ impl Volume {
     fn largest(&mut self) -> Result<usize, Status> {
         Err(Status::NoSys)
     }
+    /// Whether the last change can be missing, from the service. Today no request answers this.
+    fn change_may_be_missing(&mut self) -> Result<bool, Status> {
+        Err(Status::NoSys)
+    }
     /// The free bytes that a person sees. Today no request answers this.
     fn free(&mut self) -> Result<u64, Status> {
         Err(Status::NoSys)
@@ -424,6 +428,38 @@ fn a_first_start_is_quick_and_refuses_foreign_data() {
         same(&mut restart(volume), &Expected::from([(0, (1, SMALL))]));
     }
     assert!(size_of::<Service>() <= 512 * 1024);
+}
+
+/// A confirmed save can be lost to damage of the newest table. The volume then opens with the
+/// older text and says so, until the next save.
+#[test]
+fn a_lost_change_is_reported() {
+    let mut volume = blank();
+    volume.save(0, 1, SMALL).unwrap();
+    let before = restart(volume).disk;
+    let mut volume = open(before.clone());
+    volume.save(0, 2, SMALL).unwrap();
+    let last = restart(volume).disk;
+    let mut lost = 0;
+    for (sector, data) in &last.durable {
+        if before.durable.get(sector) == Some(data) {
+            continue;
+        }
+        let mut disk = last.clone();
+        disk.durable.get_mut(sector).unwrap()[60] ^= 1;
+        let Ok(Some(mut after)) = Volume::open(disk) else {
+            continue;
+        };
+        if after.load(0) != Ok(text(0, 1, SMALL)) {
+            continue;
+        }
+        lost += 1;
+        assert_eq!(after.change_may_be_missing(), Ok(true), "sector {sector}");
+        after.save(0, 3, SMALL).unwrap();
+        assert_eq!(restart(after).change_may_be_missing(), Ok(false));
+    }
+    assert!(lost > 0, "no damage brought the older text back");
+    assert_eq!(open(last).change_may_be_missing(), Ok(false));
 }
 
 /// What each of the first documents shows: the number of its own text, or nothing. Any other
