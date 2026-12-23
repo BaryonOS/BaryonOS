@@ -109,9 +109,10 @@ def without_firmware(path: Path) -> None:
 def store_damaged(path: Path) -> None:
     """The partition of the store is there, but both copies of its header are gone."""
     installed()(path)
+    first = install_disk.check(path, store_image())["store"][0]
     with path.open("r+b") as file:
         for sector in (0, HEADER_COPY):
-            file.seek((install_disk.STORE + sector) * SECTOR)
+            file.seek((first + sector) * SECTOR)
             file.write(bytes(SECTOR))
 
 
