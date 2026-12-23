@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Fail on muutunud. Kontrolli erinevusi ja vali versioon uuesti.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Seda versiooni enam ei säilitata. Vali versioon.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Teksti täielik eelvaade puudub. Midagi ei taastatud.",
    "source": "654d18e9",
@@ -361,6 +371,16 @@
   "fs_assignment_failed_compact": {
    "text": "Ei teisaldatud. Ava uuesti ja korrasta.",
    "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_compared_again_compact": {
+   "text": "Fail on muutunud. Vali uuesti.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Versiooni enam ei säilitata.",
+   "source": "d4a64218",
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
@@ -813,11 +833,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Varasem sisu",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Kõik dokumendid",
    "source": "68a6651b",
@@ -859,8 +874,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Taastamine salvestab varasema teksti uue redaktsioonina.",
-   "source": "00253f1d",
+   "text": "Taastab teksti ja nime. Säilitab kaks varasemat versiooni.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,19 +883,99 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Read",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Võrdlus",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Praegune",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Pakutud",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Rida",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Muutmata",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Muudetud",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Erinevad ainult tühikud või realõpud",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Pole selle versiooni kohta teada",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Nimi",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Ainult praeguses versioonis",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Ainult pakutud versioonis",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Tekstis pole erinevusi",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Erinevusi:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Praegune fail pole tekstina loetav",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Kogu tekst",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(tühi rida)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Eelmised read",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Järgmised read",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
    "text": "/",
    "source": "28391d3b",
-   "status": "ai-verified"
-  },
-  "editor_truncated": {
-   "text": "Osaline eelvaade",
-   "source": "f8be2372",
    "status": "ai-verified"
   },
   "search_files": {

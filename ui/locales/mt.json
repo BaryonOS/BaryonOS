@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Il-fajl inbidel. Iċċekkja d-differenzi u erġa' agħżel verżjoni.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Dik il-verżjoni m'għadhiex tinżamm. Agħżel verżjoni.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "L-ebda preview sħiħ tat-test. Ma ġie rrestawrat xejn.",
    "source": "654d18e9",
@@ -361,6 +371,16 @@
   "fs_assignment_failed_compact": {
    "text": "Mhux imċaqlaq. Erġa' iftaħ u rranġa",
    "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_compared_again_compact": {
+   "text": "Il-fajl inbidel. Erġa' agħżel.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Il-verżjoni m'għadhiex tinżamm.",
+   "source": "d4a64218",
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
@@ -813,11 +833,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Kontenut ta' qabel",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Id-dokumenti kollha",
    "source": "68a6651b",
@@ -859,8 +874,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Ir-restawr jissejvja t-test ta' qabel bħala reviżjoni ġdida.",
-   "source": "00253f1d",
+   "text": "Jirrestawra t-test u l-isem. Iżomm żewġ verżjonijiet ta' qabel.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,19 +883,99 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Linji",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Tqabbil",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Attwali",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Proposta",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Linja",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Mingħajr tibdil",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "B'tibdil",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Differenza biss fi spazji jew fi tmiem il-linji",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Mhux magħruf għal din il-verżjoni",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Isem",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Fl-attwali biss",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Fil-proposta biss",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "L-ebda differenza fit-test",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Differenzi:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Il-fajl attwali ma jistax jinqara bħala test",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "It-test kollu",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(linja vojta)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Linji preċedenti",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Linji li jmiss",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
    "text": "minn",
    "source": "28391d3b",
-   "status": "ai-verified"
-  },
-  "editor_truncated": {
-   "text": "Preview parzjali",
-   "source": "f8be2372",
    "status": "ai-verified"
   },
   "search_files": {

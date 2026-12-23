@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Datoteka se je spremenila. Preglejte razlike in znova izberite različico.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Ta različica se ne hrani več. Izberite različico.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Ni celotnega predogleda besedila. Nič ni bilo obnovljeno.",
    "source": "654d18e9",
@@ -361,6 +371,16 @@
   "fs_assignment_failed_compact": {
    "text": "Ni dodan. Znova odprite, razvrstite.",
    "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_compared_again_compact": {
+   "text": "Datoteka se je spremenila. Izberite znova.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Različica se ne hrani več.",
+   "source": "d4a64218",
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
@@ -813,11 +833,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Starejša vsebina",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Vsi dokumenti",
    "source": "68a6651b",
@@ -859,8 +874,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Obnovitev shrani starejše besedilo kot novo revizijo.",
-   "source": "00253f1d",
+   "text": "Obnovi besedilo in ime. Hrani dve starejši različici.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,19 +883,99 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Vrstice",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Primerjava",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Trenutna",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Predlagana",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Vrstica",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Brez sprememb",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Spremenjeno",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Razlikujejo se samo presledki ali konci vrstic",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Ni znano za to različico",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Ime",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Samo v trenutni",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Samo v predlagani",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "V besedilu ni razlik",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Razlike:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Trenutne datoteke ni mogoče prebrati kot besedilo",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Celotno besedilo",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(prazna vrstica)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Prejšnje vrstice",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Naslednje vrstice",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
    "text": "od",
    "source": "28391d3b",
-   "status": "ai-verified"
-  },
-  "editor_truncated": {
-   "text": "Delni predogled",
-   "source": "f8be2372",
    "status": "ai-verified"
   },
   "search_files": {

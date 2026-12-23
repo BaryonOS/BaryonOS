@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Το αρχείο άλλαξε. Δείτε τις διαφορές και επιλέξτε ξανά έκδοση.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Αυτή η έκδοση δεν διατηρείται πλέον. Επιλέξτε έκδοση.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Δεν υπάρχει πλήρης προεπισκόπηση κειμένου. Δεν έγινε επαναφορά.",
    "source": "654d18e9",
@@ -361,6 +371,16 @@
   "fs_assignment_failed_compact": {
    "text": "Δεν μπήκε. Ξανανοίξτε, οργανώστε.",
    "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_compared_again_compact": {
+   "text": "Το αρχείο άλλαξε. Επιλέξτε ξανά.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Η έκδοση δεν διατηρείται πλέον.",
+   "source": "d4a64218",
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
@@ -813,11 +833,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Παλαιότερο περιεχόμενο",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Όλα τα έγγραφα",
    "source": "68a6651b",
@@ -859,8 +874,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Η επαναφορά αποθηκεύει το παλαιότερο κείμενο ως νέα αναθεώρηση.",
-   "source": "00253f1d",
+   "text": "Επαναφέρει κείμενο και όνομα. Διατηρεί δύο παλαιότερες εκδόσεις.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,19 +883,99 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Γραμμές",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Σύγκριση",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Τρέχουσα",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Προτεινόμενη",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Γραμμή",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Χωρίς αλλαγή",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Άλλαξε",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Διαφέρουν μόνο κενά ή τέλη γραμμών",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Άγνωστο για αυτή την έκδοση",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Όνομα",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Μόνο στην τρέχουσα",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Μόνο στην προτεινόμενη",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Καμία διαφορά στο κείμενο",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Διαφορές:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Το τρέχον αρχείο δεν διαβάζεται ως κείμενο",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Ολόκληρο το κείμενο",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(κενή γραμμή)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Προηγούμενες γραμμές",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Επόμενες γραμμές",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
    "text": "από",
    "source": "28391d3b",
-   "status": "ai-verified"
-  },
-  "editor_truncated": {
-   "text": "Μερική προεπισκόπηση",
-   "source": "f8be2372",
    "status": "ai-verified"
   },
   "search_files": {

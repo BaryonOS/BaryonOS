@@ -186,7 +186,7 @@ catalog! {
     editor_rename_title: "Name your document", "Een naam voor je document";
     editor_rename_help: "The name is saved with the text.", "De naam wordt samen met je tekst opgeslagen.";
     editor_versions: "Version history", "Versiegeschiedenis";
-    editor_restore_help: "Restores text and name. Keeps two earlier versions.", "Restores text and name. Keeps two earlier versions.";
+    editor_restore_help: "Restores text and name. Keeps two earlier versions.", "Herstelt tekst en naam. Bewaart twee eerdere versies.";
     editor_no_preview: "Full preview unavailable. Nothing was restored.", "Geen volledige tekstpreview beschikbaar. Er is niets hersteld.";
     editor_of: "of", "van";
     search_files: "Search by name or content", "Zoek op naam of inhoud";
@@ -478,10 +478,10 @@ catalog! {
     sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Sign-in is unavailable. The security chip does not respond.";
     sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Sign-in is unavailable. The security chip is missing.";
     password_length: "Use 8 to 128 characters.", "Use 8 to 128 characters.";
-    fs_compared_again: "The file changed. Check the differences and choose a version again.", "The file changed. Check the differences and choose a version again.";
-    fs_version_gone: "That version is no longer kept. Choose a version.", "That version is no longer kept. Choose a version.";
-    fs_compared_again_compact: "File changed. Choose again.", "File changed. Choose again.";
-    fs_version_gone_compact: "Version no longer kept.", "Version no longer kept.";
+    fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
+    fs_version_gone: "That version is no longer kept. Choose a version.", "Die versie wordt niet meer bewaard. Kies een versie.";
+    fs_compared_again_compact: "File changed. Choose again.", "Bestand gewijzigd. Kies opnieuw.";
+    fs_version_gone_compact: "Version no longer kept.", "Versie niet meer bewaard.";
     compare: "Comparison", "Vergelijking";
     compare_current: "Current", "Huidig";
     compare_proposed: "Proposed", "Voorstel";
@@ -491,11 +491,9 @@ catalog! {
     compare_spacing: "Only spaces or line ends differ", "Alleen spaties of regeleinden verschillen";
     compare_unknown: "Not known for this version", "Niet bekend voor deze versie";
     compare_name: "Name", "Naam";
-    compare_only_current: "Only in current", "Alleen in huidig";
+    compare_only_current: "Only in current", "Alleen in huidige versie";
     compare_only_proposed: "Only in proposed", "Alleen in voorstel";
     compare_none: "No differences in the text", "Geen verschillen in de tekst";
-    compare_one: "difference", "verschil";
-    compare_more: "differences", "verschillen";
     compare_unreadable: "The current file is not readable as text", "Het huidige bestand is niet leesbaar als tekst";
     compare_whole: "Whole text", "Hele tekst";
     compare_empty: "(empty line)", "(lege regel)";
@@ -516,6 +514,7 @@ catalog! {
     conflict_copy: " (copy)", " (kopie)";
     conflict_both_help: "Your text becomes a new file.", "Your text becomes a new file.";
     conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
+    compare_count: "Differences:", "Verschillen:";
 }
 
 #[cfg(feature = "locale-nl")]

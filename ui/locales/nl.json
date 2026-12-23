@@ -201,12 +201,12 @@
   "fs_compared_again": {
    "text": "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.",
    "source": "f687dc0d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_version_gone": {
    "text": "Die versie wordt niet meer bewaard. Kies een versie.",
    "source": "2a764912",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable": {
    "text": "Geen volledige tekstpreview beschikbaar; er is niets hersteld.",
@@ -391,12 +391,12 @@
   "fs_compared_again_compact": {
    "text": "Bestand gewijzigd. Kies opnieuw.",
    "source": "9af995ee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_version_gone_compact": {
    "text": "Versie niet meer bewaard.",
    "source": "d4a64218",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
    "text": "Geen preview; niets hersteld.",
@@ -904,9 +904,9 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Zet tekst en naam terug. Bewaart twee eerdere versies.",
+   "text": "Herstelt tekst en naam. Bewaart twee eerdere versies.",
    "source": "920ff032",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_no_preview": {
    "text": "Geen volledige tekstpreview beschikbaar. Er is niets hersteld.",
@@ -916,97 +916,92 @@
   "compare": {
    "text": "Vergelijking",
    "source": "57152733",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_current": {
    "text": "Huidig",
    "source": "e0d1b682",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_proposed": {
    "text": "Voorstel",
    "source": "9b0c660b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_line": {
    "text": "Regel",
    "source": "d7852cd0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_same": {
    "text": "Ongewijzigd",
    "source": "88b6f742",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_changed": {
    "text": "Gewijzigd",
    "source": "2a6141e4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_spacing": {
    "text": "Alleen spaties of regeleinden verschillen",
    "source": "81484c10",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_unknown": {
    "text": "Niet bekend voor deze versie",
    "source": "bbfbbc1a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_name": {
    "text": "Naam",
    "source": "dcd1d522",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_only_current": {
-   "text": "Alleen in huidig",
+   "text": "Alleen in huidige versie",
    "source": "0ab1e8bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_only_proposed": {
    "text": "Alleen in voorstel",
    "source": "47b2e110",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_none": {
    "text": "Geen verschillen in de tekst",
    "source": "8d71078a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
-  "compare_one": {
-   "text": "verschil",
-   "source": "69ea741e",
-   "status": "machine-translated"
-  },
-  "compare_more": {
-   "text": "verschillen",
-   "source": "936fbcc6",
-   "status": "machine-translated"
+  "compare_count": {
+   "text": "Verschillen:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
   },
   "compare_unreadable": {
    "text": "Het huidige bestand is niet leesbaar als tekst",
    "source": "af9958de",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_whole": {
    "text": "Hele tekst",
    "source": "19f28d17",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_empty": {
    "text": "(lege regel)",
    "source": "016cc1bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_previous": {
    "text": "Vorige regels",
    "source": "62bc7dbc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_next": {
    "text": "Volgende regels",
    "source": "8ec46438",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_of": {
    "text": "van",
