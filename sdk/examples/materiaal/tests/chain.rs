@@ -3820,3 +3820,12 @@ app_close_scenario!(
     app_close_lost_commit_reply_never_authorizes_exit,
     LostCommitReply
 );
+
+#[test]
+fn only_a_stop_without_unsaved_work_shortens_a_read() {
+    use nieuw_os_materiaal_app::read_wait_end;
+    assert_eq!(read_wait_end(3000, true, 500, false), 600);
+    assert_eq!(read_wait_end(550, true, 500, false), 550);
+    assert_eq!(read_wait_end(3000, true, 500, true), 3000);
+    assert_eq!(read_wait_end(3000, false, 500, false), 3000);
+}

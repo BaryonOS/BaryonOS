@@ -384,7 +384,8 @@ impl<T: Transport> Client<T> {
         let Ok(deadline) = self.transport.reply_deadline(STORAGE_REPLY_TICKS) else {
             return Err(self.lost(h.op));
         };
-        let changes = !matches!(h.op, op::LIST | op::READ | op::SEARCH);
+        // The answer to CLOSE is not used.
+        let changes = !matches!(h.op, op::LIST | op::READ | op::SEARCH | op::CLOSE);
         for _ in 0..self.budget {
             if let Some(reply) = self.answer(&h, out) {
                 return reply;

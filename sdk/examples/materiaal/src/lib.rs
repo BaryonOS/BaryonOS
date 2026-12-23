@@ -18,6 +18,17 @@ use nieuw_os_surface_protocol::{
 };
 use ui_core::semantics::Actions;
 
+/// When a wait for the answer to a read ends. Without unsaved work a request to stop leaves
+/// all reads together one more second, before init gives up (`CONTROL_TICKS`, 200). An
+/// interrupted read closes the storage connection, and unsaved work still needs that.
+pub fn read_wait_end(deadline: u64, stop: bool, stop_seen: u64, unsaved: bool) -> u64 {
+    if stop && !unsaved {
+        deadline.min(stop_seen.saturating_add(100))
+    } else {
+        deadline
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Evidence {
     pub ready: bool,

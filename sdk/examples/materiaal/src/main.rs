@@ -11,7 +11,7 @@ use core::{
     arch::global_asm,
     cell::UnsafeCell,
     mem::MaybeUninit,
-    sync::atomic::{AtomicU64, Ordering::Relaxed},
+    sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed},
 };
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
@@ -29,6 +29,10 @@ use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
+/// Init asks Files to stop.
+const STOP: u8 = 5;
+/// The word that says whether Files holds unsaved work, published after every step.
+const UNSAVED: u64 = 512;
 const CAPACITY: usize = 64 * 1024;
 struct CallerBuffers(UnsafeCell<[[u8; CAPACITY]; 3]>);
 // SAFETY: Single application thread, acquired once in the nonreturning entry.
@@ -46,23 +50,24 @@ static MATERIAAL_DAMAGE: DamageTiles =
 
 type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 
-/// How long reads may still wait for storage, together, once init asks something. It ends
-/// before init gives up on the answer (`app_exit::CONTROL_TICKS`, 200).
-const INIT_WAITS: u64 = 100;
-/// When a read first saw that init asks something; 0: init asks nothing. `control` ends it.
-static INIT_ASKED: AtomicU64 = AtomicU64::new(0);
+/// The request of init that a read found while it waited, until `control` takes it; 0: none.
+static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
+/// When the read found it.
+static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
 
 /// The storage connection of Files. Files answers init only between requests, so a silent
 /// service may not hold it. A change keeps its whole time: its result must become known.
 struct StorageWait {
     wait: NativeReplyWait,
     control: ReceiveEndpoint,
+    init_pid: u64,
 }
 impl StorageWait {
     fn new(config: &Bootstrap, abi: u64) -> Self {
         Self {
             wait: NativeReplyWait::new(abi),
             control: config.control_receive,
+            init_pid: config.init_pid,
         }
     }
 }
@@ -86,19 +91,26 @@ impl Transport for StorageWait {
         self.wait.wait_receive(from, deadline)
     }
     fn wait_read(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
-        let both = [
-            WaitCondition::receive(from),
-            WaitCondition::receive(self.control),
-        ];
-        let ready = native::ipc_wait_until(&both, deadline)?;
-        if ready != 2 {
-            return Ok(ready != 0);
-        }
         if INIT_ASKED.load(Relaxed) == 0 {
-            INIT_ASKED.store(native::monotonic_ticks()?, Relaxed);
+            let both = [
+                WaitCondition::receive(from),
+                WaitCondition::receive(self.control),
+            ];
+            let ready = native::ipc_wait_until(&both, deadline)?;
+            if ready != 2 {
+                return Ok(ready != 0);
+            }
+            let asked = received(self.control, self.init_pid).unwrap_or(0);
+            INIT_ASKED_AT.store(native::monotonic_ticks()?, Relaxed);
+            INIT_ASKED.store(asked, Relaxed);
         }
-        let soon = INIT_ASKED.load(Relaxed).saturating_add(INIT_WAITS);
-        self.wait.wait_receive(from, deadline.min(soon))
+        let end = nieuw_os_materiaal_app::read_wait_end(
+            deadline,
+            INIT_ASKED.load(Relaxed) == STOP,
+            INIT_ASKED_AT.load(Relaxed),
+            support::word(UNSAVED) != 0,
+        );
+        self.wait.wait_receive(from, end)
     }
 }
 // The app takes more than half of the user stack, so it is not on it.
@@ -146,21 +158,26 @@ fn send(to: SendEndpoint, operation: u8) {
     }
     fail(92)
 }
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control_receive) {
+/// The next request of init.
+fn control(config: &Bootstrap) -> Option<u8> {
+    match INIT_ASKED.swap(0, Relaxed) {
+        0 => received(config.control_receive, config.init_pid),
+        asked => Some(asked),
+    }
+}
+fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
+    match native::receive(from) {
         Ok(message) => {
-            INIT_ASKED.store(0, Relaxed);
             if message.cap_count() != 0 {
                 let _ = native::close_received_caps(&message);
                 fail(93);
             }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || message.payload().len() != 1
-            {
-                fail(94);
+            match message.payload() {
+                &[asked] if asked != 0 && message.sender() == init_pid && message.tag() == TAG => {
+                    Some(asked)
+                }
+                _ => fail(94),
             }
-            Some(message)
         }
         Err(e) if e.is_again() => None,
         Err(_) => fail(95),
@@ -228,7 +245,7 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
         (480, e.save_acks),
         (488, e.superseded),
         (504, observation.screen),
-        (512, u64::from(observation.dirty)),
+        (UNSAVED, u64::from(observation.dirty)),
         (520, observation.draft_length),
         (528, observation.draft_checksum),
         (536, observation.object),
@@ -391,7 +408,7 @@ pub extern "C" fn materiaal_main() -> ! {
     for _ in 0..POLL {
         tick();
         if let Some(message) = control(&config) {
-            if message.payload() != [2] {
+            if message != 2 {
                 fail(3);
             }
             go = true;
@@ -442,13 +459,13 @@ pub extern "C" fn materiaal_main() -> ! {
             // STOP is an explicit supervisor request, never an implicit save or
             // discard. A dirty/busy document refuses; all three owners close
             // before DONE. Full OS session/shutdown policy is a separate task.
-            if window_session && message.payload() == [7] && !paused {
+            if window_session && message == 7 && !paused {
                 app.detach_presentation().unwrap_or_else(|_| fail(16));
                 paused = true;
                 send(config.registry_send, 7);
                 continue;
             }
-            if window_session && message.payload() == [8] && paused {
+            if window_session && message == 8 && paused {
                 let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
                 if next.document_send != config.document_send
                     || next.document_receive != config.document_receive
@@ -492,12 +509,12 @@ pub extern "C" fn materiaal_main() -> ! {
                 send(config.registry_send, 8);
                 continue;
             }
-            if message.payload() == [12] {
+            if message == 12 {
                 // control() authenticated init, SYSTEM, one byte and no caps.
                 // Dirty work stays in the ordinary input/save loop. A refused
                 // request is not a supervisor shutdown refusal or an exit.
                 let _ = app.request_app_close();
-            } else if message.payload() == [5] {
+            } else if message == STOP {
                 match app.stop_clean() {
                     Ok(()) => {
                         send(config.registry_send, 3);

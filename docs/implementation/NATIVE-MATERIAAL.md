@@ -234,8 +234,10 @@ just as a local cover change does. Esc returns to the session.
 Files waits at most 30 seconds for one answer of a storage service. While it
 waits for the answer to a read and init asks it to stop, the wait ends after
 one second, so Files still answers init in time. The storage connection then
-stays closed until Files starts again. An unfinished change keeps its whole
-wait, because its result must become known; init then cancels the power intent.
+stays closed until Files starts again. With unsaved work a read keeps its whole
+wait, because that work can only be saved over the same connection. An
+unfinished change keeps its whole wait too, because its result must become
+known. In both cases init cancels the power intent.
 Keys that Files did not take yet go before a power request: the compositor
 drops F10 after 0.2 seconds while such keys wait, without a notice.
 
