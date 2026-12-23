@@ -129,6 +129,8 @@ pub struct Installer {
     screen: Screen,
     /// The person asked to stop; the writer has not answered yet.
     stopping: bool,
+    /// The person asked for a restart, which may already have begun.
+    restarting: bool,
     /// Init could not restart.
     unrestarted: bool,
     /// There are more drives than the list can hold.
@@ -166,6 +168,7 @@ impl Installer {
             lost: false,
             screen: Screen::Plan,
             stopping: false,
+            restarting: false,
             unrestarted: false,
             too_many: false,
             began: false,
@@ -199,6 +202,7 @@ impl Installer {
         self.unrestarted && self.has(Control::Restart)
     }
     pub fn restart_refused(&mut self) {
+        self.restarting = false;
         self.unrestarted = true;
         self.changed();
     }
@@ -386,9 +390,10 @@ impl Installer {
         self.stopping = false;
         self.open(screen, None);
     }
-    /// During the work and at its end the drives are not on the screen.
+    /// During the work and at its end the drives are not on the screen. While a
+    /// restart may begin, no list counts, so that nobody can agree to a write.
     fn choosing(&self) -> bool {
-        matches!(self.screen, Screen::Plan | Screen::Where)
+        !self.restarting && matches!(self.screen, Screen::Plan | Screen::Where)
     }
 
     /// The controls of this screen, in the order of Tab.
@@ -629,7 +634,7 @@ impl Installer {
                 Some(Request::Look)
             }
             Control::Restart => {
-                self.unrestarted = false;
+                (self.restarting, self.unrestarted) = (true, false);
                 self.changed();
                 Some(Request::Restart)
             }
