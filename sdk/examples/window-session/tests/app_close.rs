@@ -285,6 +285,55 @@ fn closed_app_cannot_be_activated_from_the_dock_or_switcher() {
 }
 
 #[test]
+fn after_a_refused_stop_under_lock_the_sign_in_shows_the_question() {
+    // The refusal comes before or during the sign-in, or a new request follows it.
+    for (unlocking, again) in [(false, false), (true, false), (false, true)] {
+        let (mut scene, mut damage) = fresh();
+        scene.minimize(0, &mut damage).unwrap();
+        scene.select(1).unwrap();
+        scene.shell.lock();
+        let mut refuse = |scene: &mut Scene| {
+            scene
+                .stop_refused(
+                    true,
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut [],
+                    &mut nieuw_os_window_session::clipboard::Broker::new(),
+                )
+                .unwrap()
+        };
+        if !unlocking {
+            assert!(refuse(&mut scene));
+        }
+        if again {
+            assert!(scene.prepare_session_stop(1).unwrap());
+        }
+        for _ in 0..3 {
+            scene.shell.key(
+                KeyboardEvent {
+                    key: PhysicalKey::Enter,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers::default(),
+                },
+                scene.width,
+                scene.height,
+                scene.scale,
+            );
+        }
+        assert_eq!(scene.shell.page(), Page::Unlocking);
+        if unlocking {
+            assert!(!refuse(&mut scene));
+        }
+        assert_eq!(scene.focused, 1);
+        assert!(scene.finish_unlock(false, [Some(1); 2]));
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        assert_eq!(scene.focused, usize::from(again));
+        assert!(scene.focused_visible());
+    }
+}
+
+#[test]
 fn closing_the_only_visible_window_under_lock_defers_search_until_unlock() {
     for gone in 0..2 {
         let (mut scene, mut damage) = fresh();
@@ -390,7 +439,8 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
         }
         scene.shell.open(page);
         assert!(!scene
-            .stop_timed_out(
+            .stop_refused(
+                false,
                 &mut damage,
                 [&mut capture, &mut hover],
                 &mut queues,
@@ -399,10 +449,40 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
             .unwrap());
         assert_eq!(scene.shell.page(), page);
     }
+    // These pages say it themselves and stay; no app loses or gets input.
+    for page in [Page::Lock, Page::Users, Page::Auth] {
+        for declined in [false, true] {
+            scene.shell.open(page);
+            assert!(scene
+                .stop_refused(
+                    declined,
+                    &mut damage,
+                    [&mut capture, &mut hover],
+                    &mut queues,
+                    &mut clipboard
+                )
+                .unwrap());
+            assert_eq!(scene.shell.page(), page);
+            assert_eq!(scene.shell.notice(), UI.app_stop_locked);
+        }
+    }
+    assert_eq!((capture, hover, scene.focused), (Some(1), Some(0), 1));
     assert_eq!(queues.each_ref().map(Queue::generation), previous);
     scene.shell.open(Page::Desktop);
+    // Here the question of the app is on the screen.
+    assert!(!scene
+        .stop_refused(
+            true,
+            &mut damage,
+            [&mut capture, &mut hover],
+            &mut queues,
+            &mut clipboard
+        )
+        .unwrap());
+    assert_eq!(scene.shell.page(), Page::Desktop);
     assert!(scene
-        .stop_timed_out(
+        .stop_refused(
+            false,
             &mut damage,
             [&mut capture, &mut hover],
             &mut queues,

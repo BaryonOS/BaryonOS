@@ -1157,9 +1157,10 @@ fn run() -> ! {
                     }
                     continue;
                 }
-                if message.payload() == [STOP_REFUSED] {
+                if let [STOP_REFUSED] | [STOP_REFUSED, 1] = message.payload() {
                     if scene
-                        .stop_timed_out(
+                        .stop_refused(
+                            message.payload().len() == 2,
                             &mut damage,
                             [&mut app_pointer_capture, &mut app_pointer_hover],
                             queues,

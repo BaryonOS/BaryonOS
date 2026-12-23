@@ -366,6 +366,8 @@ enum Choice {
     },
 }
 
+/// How long a notice about a stop covers the countdown of a lockout.
+const STOP_NOTICE_MS: u64 = 10_000;
 pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     flow: SessionFlow,
     broker: B,
@@ -397,6 +399,13 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     quantum_retired: bool,
     /// The notice is the lockout countdown and follows `advance_time`.
     countdown: bool,
+    /// When a notice about a stop was shown on an entry page. It covers the
+    /// countdown for [`STOP_NOTICE_MS`].
+    stop_said: u64,
+    /// The last time that the on-screen keyboard was there.
+    board_at: Option<u64>,
+    /// An app kept the computer on while the page covered its question.
+    pub(crate) asks: bool,
     /// The person asked to see the password of this attempt.
     revealed: bool,
     /// The native scene has no broker yet, so its tests ask for the form.
@@ -489,6 +498,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             quantum_pending: false,
             quantum_retired: false,
             countdown: false,
+            stop_said: 0,
+            board_at: None,
+            asks: false,
             revealed: false,
             #[cfg(test)]
             form_in_test: false,
@@ -821,8 +833,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     fn set_settings_notice(&mut self, text: &str) {
         // The lockout countdown owns the notice while it runs, and the user must be able
-        // to read that a change may be lost before the session stops.
-        if !self.countdown && self.notice.as_str() != UI.storage_unconfirmed {
+        // to read that a change may be lost before the session stops. Before a sign-in
+        // the notice is the only answer to a stop.
+        if !self.countdown
+            && self.notice.as_str() != UI.storage_unconfirmed
+            && !(self.entry_page() && self.stop_notice())
+        {
             self.notice.set(text);
         }
     }
@@ -1195,7 +1211,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Whether the notice is the lockout time, which changes every second.
     pub(crate) fn counting_down(&self) -> bool {
-        self.countdown
+        self.countdown && !self.stop_notice()
+    }
+    /// Whether the notice says why the computer stays on.
+    fn stop_notice(&self) -> bool {
+        [
+            UI.storage_busy,
+            UI.storage_not_ready,
+            UI.storage_unconfirmed,
+            UI.app_stop_timeout,
+            UI.app_stop_locked,
+        ]
+        .contains(&self.notice.as_str())
     }
     /// Text-field semantics of control `index`.
     pub fn field(&self, index: usize) -> Option<Field<'_>> {
@@ -1517,6 +1544,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !self.entry_page() {
             self.open(Page::Session);
         }
+        self.stop_said = self.now_ms;
+        self.asks = self.entry_page();
         self.notice.set(if self.entry_page() && !self.ended() {
             UI.app_stop_locked
         } else {
@@ -1554,21 +1583,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.page != Page::Session && !self.entry_page() {
                 self.open(Page::Session);
             }
+            self.stop_said = self.now_ms;
             self.notice.set(text);
             return false;
         }
-        if (self.page == Page::Session || self.entry_page())
-            && [
-                UI.storage_busy,
-                UI.storage_not_ready,
-                UI.storage_unconfirmed,
-                UI.app_stop_timeout,
-                UI.app_stop_locked,
-            ]
-            .contains(&self.notice.as_str())
-        {
+        if (self.page == Page::Session || self.entry_page()) && self.stop_notice() {
             self.notice.clear();
         }
+        self.asks = false;
         true
     }
     /// A new display does not know whether the session is open. It shows only pages that
@@ -1668,7 +1690,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // Called every turn, but the text changes once a second.
         let before = (self.notice.bytes, self.notice.len);
-        if self.countdown {
+        if self.keyboard.is_some() {
+            self.board_at = Some(self.now_ms);
+        }
+        // A person who asked for a stop reads the answer first.
+        let reading = self.stop_notice()
+            && self.now_ms.saturating_sub(self.stop_said) < STOP_NOTICE_MS
+            && self.flow.retry_policy().is_some();
+        if self.countdown && !reading {
             self.refresh_countdown();
         }
         before != (self.notice.bytes, self.notice.len)
@@ -2836,6 +2865,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .filter(Keyboard::is_private)
                 .and_then(|board| board.key_at(x as i32, y as i32))
                 .is_some_and(|key| matches!(key, Key::Text(_)));
+            // The board lay over these. A tap that was meant for one of its keys
+            // must not stop the computer when the board just went away.
+            let at = |c: &Control| c.bounds.contains(x as i32, y as i32);
+            if self
+                .board_at
+                .is_some_and(|t| self.now_ms.saturating_sub(t) < 1_000)
+                && (self.power_controls(width, height, scale).iter().flatten()).any(at)
+            {
+                self.cancel_pointer();
+                return Effect::take(false, Command::None);
+            }
         }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
@@ -3744,7 +3784,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let notice = self.notice();
         if !notice.is_empty() {
-            let symbol = if self.countdown || notice == UI.checking {
+            let symbol = if self.counting_down() || notice == UI.checking {
                 Symbol::Clock
             } else if notice == UI.sign_in_ready {
                 Symbol::Check
@@ -4879,7 +4919,8 @@ mod profile_input_tests {
         let (mut capture, mut hover) = (None, None);
         let mut clipboard = Broker::new();
         assert!(scene
-            .stop_timed_out(
+            .stop_refused(
+                false,
                 &mut damage,
                 [&mut capture, &mut hover],
                 &mut [],
@@ -4901,6 +4942,55 @@ mod profile_input_tests {
                 .unwrap());
         }
         assert_eq!(scene.shell.notice(), UI.app_stop_timeout);
+    }
+
+    #[test]
+    fn the_answer_to_a_stop_can_be_read_during_a_lockout() {
+        let mut shell = locked_out(60_000);
+        shell.set_time(1_000);
+        shell.advance_time(20_000);
+        assert!(shell.counting_down());
+        // The disk refused a write: the second request counts after a second.
+        assert!(!shell.storage_allows_stop(2));
+        shell.warning_painted(1_000, true);
+        shell.set_time(1_000 + MONOTONIC_HZ);
+        shell.advance_time(21_000);
+        assert_eq!(shell.notice(), UI.storage_unconfirmed);
+        assert!(!shell.counting_down());
+        shell.set_settings_notice(UI.no_settings);
+        assert!(shell.storage_allows_stop(2));
+        shell.app_stop_refused();
+        shell.set_settings_notice(UI.no_settings);
+        assert!(!shell.advance_time(30_999));
+        assert_eq!(shell.notice(), UI.app_stop_locked);
+        // Then the wait shows again, and its end is never late.
+        assert!(shell.advance_time(31_000));
+        assert!(shell.notice().starts_with(UI.retry_prefix));
+        assert!(!shell.storage_allows_stop(0));
+        shell.advance_time(60_000);
+        assert_eq!(shell.notice(), UI.sign_in_ready);
+    }
+
+    #[test]
+    fn a_tap_for_the_board_does_not_stop_the_computer_when_the_board_goes_away() {
+        let size = (800, 500, 1);
+        let mut shell = entry();
+        let power = shell.power_controls(800, 500, 1);
+        shell.activate(34);
+        shell.advance_time(5_000);
+        let board = shell.keyboard(800, 500, 1).unwrap().bounds();
+        assert!(power.iter().flatten().all(|c| board.intersects(c.bounds)));
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        assert!(shell.keyboard(800, 500, 1).is_none());
+        for (now, stops) in [(5_000, false), (5_999, false), (6_000, true)] {
+            shell.advance_time(now);
+            for control in power.iter().flatten() {
+                let at = (control.bounds.x as u32 + 5, control.bounds.y as u32 + 5);
+                shell.mouse(at, true, true, size.0, size.1, size.2);
+                let effect = shell.mouse(at, false, false, size.0, size.1, size.2);
+                assert_eq!(effect.command != Command::None, stops, "{now}");
+            }
+        }
     }
 
     #[test]
@@ -4952,7 +5042,8 @@ mod profile_input_tests {
                 assert!(!scene.prepare_session_stop(2).unwrap());
                 assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
                 assert!(scene
-                    .stop_timed_out(
+                    .stop_refused(
+                        false,
                         &mut Damage::new(w, h).unwrap(),
                         [&mut None, &mut None],
                         &mut [],

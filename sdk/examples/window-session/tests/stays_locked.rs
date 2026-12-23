@@ -576,7 +576,8 @@ impl Screen {
             1 => self.scene.retire_leaf(index, &mut self.damage).unwrap(),
             2 => {
                 self.scene
-                    .stop_timed_out(
+                    .stop_refused(
+                        index == 0,
                         &mut self.damage,
                         none,
                         &mut self.queues,

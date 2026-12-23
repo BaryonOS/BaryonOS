@@ -1822,7 +1822,6 @@ impl Scene {
         }
     }
 
-    /// UTC is also visible in the lock panel, independently of page changes.
     /// Mark what a change of the shell can have altered: [`Self::shell_damage`],
     /// and on the pages before the desktop also the corner with the power controls.
     pub fn mark_shell_damage<const N: usize>(
@@ -1839,6 +1838,7 @@ impl Scene {
             ));
         }
     }
+    /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
             damage.mark(self.clock_bounds());
@@ -1873,6 +1873,13 @@ impl Scene {
         // Leave minimized peers hidden and preserve the retired-app fallback.
         if self.shell.closed[self.focused] {
             self.shell.open(crate::shell::Page::Search);
+        }
+        // The page said that a sign-in shows why the computer stayed on. Only
+        // Files asks a question, as in `prepare_session_stop`.
+        let asks = core::mem::take(&mut self.shell.asks);
+        if asks && !self.shell.closed[0] && !self.is_retired(0) {
+            self.shell.open(crate::shell::Page::Desktop);
+            let _ = self.select(0);
         }
         true
     }
@@ -2222,14 +2229,22 @@ impl Scene {
     }
 
     /// Init can report a failed stop after the user has locked the desktop.
-    pub fn stop_timed_out(
+    /// `declined`: an app answered that it asks something first. On the desktop
+    /// that question is visible and needs no notice.
+    pub fn stop_refused(
         &mut self,
+        declined: bool,
         damage: &mut Damage,
         owners: [&mut Option<usize>; 2],
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
-        if !self.session_stop_visible() {
+        // The person signs in at this moment.
+        if self.shell.page() == crate::shell::Page::Unlocking {
+            self.shell.asks = true;
+            return Ok(false);
+        }
+        if !self.session_stop_visible() || declined && !self.shell.entry_page() {
             return Ok(false);
         }
         let was_blocked = self.shell.blocks_apps();
