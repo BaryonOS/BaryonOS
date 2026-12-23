@@ -500,6 +500,7 @@ mod tests {
     }
     #[test]
     fn every_glyph_row_is_drawn_in_its_place() {
+        const FG: u32 = crate::theme::ORBITAAL_DARK.text;
         for font in [
             Font::new(Size::Body, Weight::Regular, false),
             Font::display(true),
@@ -512,7 +513,7 @@ mod tests {
                 let (w, h) = (240, 240);
                 let mut pixels = std::vec![0; (w * h) as usize];
                 let mut c = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
-                c.text(20, 20, ch.encode_utf8(&mut [0; 4]), font, 0xffffff);
+                c.text(20, 20, ch.encode_utf8(&mut [0; 4]), font, FG);
                 let left = (20 + i32::from(glyph.left) * factor as i32) as u32;
                 let top = (20 + i32::from(glyph.top) * factor as i32) as u32;
                 for (at, &pixel) in pixels.iter().enumerate() {
@@ -527,7 +528,7 @@ mod tests {
                     } else {
                         0
                     };
-                    assert_eq!(pixel & 0xffffff == 0, level == 0, "{ch} at {x},{y}");
+                    assert_eq!(pixel == 0, level == 0, "{ch} at {x},{y}");
                 }
             }
         }
