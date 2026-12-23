@@ -1356,7 +1356,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The notice cuts off a long translation.
     fn warning_set(&self) -> bool {
-        !self.notice.is_empty() && UI.storage_unconfirmed.starts_with(self.notice.as_str())
+        self.notice.len > 0 && UI.storage_unconfirmed.starts_with(self.notice.as_str())
     }
     fn warns(&self) -> bool {
         self.page == Page::Session && self.warning_set()
