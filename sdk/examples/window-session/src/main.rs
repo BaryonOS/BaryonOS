@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, STOP_REFUSED},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -404,8 +404,7 @@ fn run() -> ! {
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
     scene.initialize_backing(backing);
-    #[cfg(feature = "session-preview")]
-    scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
+    scene.shell.hold();
     scene.shell.set_clock(wall_clock());
     if let Some(link) = boot.settings {
         scene
@@ -538,6 +537,14 @@ fn run() -> ! {
         // expiry need fresh samples as IPC can yield to another process.
         let turn_now = tick();
         lock_if_idle!(turn_now);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut app_pointer_capture, &mut app_pointer_hover],
+                queues,
+                &mut clipboard,
+            )
+            .unwrap_or_else(|_| fail(23));
         scene.shell.set_time(turn_now);
         // Sign-in counts in milliseconds: its waits, and the end of a request
         // without an answer. A tick is 10 ms.
@@ -1141,6 +1148,14 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if message.payload() == SESSION_OPEN {
+                    if scene.release() {
+                        #[cfg(feature = "session-preview")]
+                        scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
+                        damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    }
+                    continue;
+                }
                 if message.payload() == [STOP_REFUSED] {
                     if scene
                         .stop_timed_out(

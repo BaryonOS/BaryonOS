@@ -1,4 +1,5 @@
 //! #1041: a clean app exit closes its window instead of showing a fallback.
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_window_session::scene::{Damage, Scene, WindowState, MAX_PIXELS};
 use nieuw_os_window_session::shell::{Command, Page, Shell};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
@@ -434,7 +435,7 @@ fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
         scene.minimize(0, &mut damage).unwrap();
         scene.select(1).unwrap();
         scene.shell.open(page);
-        for status in [0, 2, u64::MAX] {
+        for status in [0, 2, 0, u64::MAX] {
             assert!(!scene.prepare_session_stop(status).unwrap());
             assert_eq!(scene.shell.page(), Page::Session);
             assert!(!scene.shell.notice().is_empty());
@@ -447,6 +448,113 @@ fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
         assert!(scene.focused_visible());
         assert_eq!(scene.focused, 0);
     }
+}
+
+/// A display that replaces another one does not know whether the session was locked.
+#[test]
+fn a_new_display_stays_locked_until_init_opens_the_session() {
+    let covers = |page| {
+        matches!(
+            page,
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking
+        )
+    };
+    let (mut scene, _) = fresh();
+    let shell = &mut scene.shell;
+    shell.hold();
+    for key in [
+        PhysicalKey::Enter,
+        PhysicalKey::Escape,
+        PhysicalKey::Menu,
+        PhysicalKey::Tab,
+        PhysicalKey::Enter,
+        PhysicalKey::F10,
+    ] {
+        let event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: Default::default(),
+        };
+        shell.key(event, 1280, 720, 1);
+        assert!(!shell.finish_unlock());
+        assert!(covers(shell.page()));
+        assert!(shell.blocks_apps());
+    }
+    // A window, a question or a refused stop cannot open it either.
+    for page in [Page::Desktop, Page::Settings, Page::Session] {
+        shell.open(page);
+        assert_eq!(shell.page(), Page::Lock);
+    }
+    // The person can sign in meanwhile. The desktop still waits for init.
+    for page in [Page::Users, Page::Auth, Page::Unlocking] {
+        shell.open(page);
+        assert_eq!(shell.page(), page);
+        assert!(!shell.finish_unlock());
+    }
+    assert!(shell.release());
+    assert_eq!(shell.page(), Page::Desktop);
+    // The user locks. A message that comes twice does not undo that.
+    shell.lock();
+    assert!(!shell.release());
+    assert_eq!(shell.page(), Page::Lock);
+
+    // An app that ended before leaves Search and not an empty desktop.
+    let (mut scene, mut damage) = fresh();
+    scene.shell.hold();
+    for index in 0..2 {
+        scene.close_leaf(index, &mut damage).unwrap();
+    }
+    assert_eq!(scene.shell.page(), Page::Lock);
+    assert!(scene.release());
+    assert_eq!(scene.shell.page(), Page::Search);
+    scene.shell.open(Page::Desktop);
+    assert!(!scene.release());
+}
+
+/// After a write that the disk did not confirm, the user reads so and can still stop.
+#[test]
+fn an_unconfirmed_write_asks_once_and_then_lets_the_session_stop() {
+    let (mut scene, _) = fresh();
+    scene.shell.connect_settings(9, 1, 100, 0);
+    assert!(!scene.prepare_session_stop(2).unwrap());
+    assert_eq!(scene.shell.page(), Page::Session);
+    // A settings service that does not answer must not take the place of the notice.
+    scene.shell.settings_tick(100);
+    assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
+    // A double click asks twice before the warning is on the screen, or just after.
+    let at = |scene: &mut Scene, now, painted| {
+        scene.shell.set_time(now);
+        if painted {
+            scene.question_painted(now);
+        }
+        scene.prepare_session_stop(2).unwrap()
+    };
+    assert!(!at(&mut scene, 100, false));
+    assert!(!at(&mut scene, 1000, true));
+    assert!(!at(&mut scene, 1099, true));
+    // Going back withdraws the answer, and so does a request that still runs.
+    scene.shell.open(Page::Desktop);
+    assert!(!at(&mut scene, 1200, false));
+    assert!(!at(&mut scene, 1200, true));
+    assert!(!scene.prepare_session_stop(0).unwrap());
+    assert!(!at(&mut scene, 1300, false));
+    assert!(!at(&mut scene, 1300, true));
+    scene.shell.set_time(1400);
+    // The key that asked first can ask again on this page. Holding it down cannot.
+    for (action, command) in [
+        (KeyAction::Repeat, Command::None),
+        (KeyAction::Press, Command::Shutdown),
+    ] {
+        let event = KeyboardEvent {
+            key: PhysicalKey::F10,
+            action,
+            modifiers: Default::default(),
+        };
+        assert_eq!(scene.shell.key(event, 1280, 720, 1).command, command);
+    }
+    assert!(scene.prepare_session_stop(2).unwrap());
+    assert!(scene.shell.notice().is_empty());
+    assert_eq!(scene.shell.page(), Page::Desktop);
 }
 
 #[test]

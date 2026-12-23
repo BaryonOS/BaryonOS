@@ -936,6 +936,8 @@ tar() { echo extracted; exit 99; }
                            lambda match: match.group(2) if combination["scale"] == match.group(1) else "", value)
             value = re.sub(r"\$\{\{ steps\.window-proof-paths\.outputs\.([\w-]+) \}\}",
                            lambda match: outputs[match.group(1)], value)
+            # A skipped step has no outputs, as on the first scale.
+            value = value.replace("${{ steps.net-recovery.outputs.reports }}", (outputs or {}).get("reports", ""))
             self.assertNotIn("${{", value)
             inputs[key] = value
         return inputs
@@ -1072,13 +1074,25 @@ tar() { echo extracted; exit 99; }
             prefix + "net-settings-fault/window-session-net-settings-write-fail-report.json",
             prefix + "normal/window-session-net-settings-unavailable-report.json",
             prefix + "normal/window-session-net-settings-full-report.json",
+            prefix + "normal/session-stop-no-disk.json", prefix + "normal/session-stop-write-fail.json",
             prefix + "evidence/image-sbom-digest.txt", prefix + "evidence/bundle-sbom-digest.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
-        inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
+        # The step itself lists the cases of the runner, runs exactly that list, and requires every report.
+        recovery, = [step for step in job["steps"] if step.get("id") == "net-recovery"]
+        listing, rest = recovery["run"].split("export CARGO_NET_OFFLINE", 1)
+        self.assertIn('< "$RUNNER_TEMP/net-recovery-cases"', rest)
+        listed = workspace / "listed.txt"
+        subprocess.run(["bash", "-e", "-c", listing], cwd=ROOT, check=True,
+                       env={**env, "RUNNER_TEMP": str(workspace), "GITHUB_OUTPUT": str(listed)})
+        inputs = self.preserve_inputs(preserve, {"scale": "2"}, env, self.action_outputs(listed))
         missing = prefix + "normal/manifest.json"
         projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
                     for name in ("manifest.json", f"test-window-session-{case}-report.json")}
+        with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import run_window_session_net as net_runner
+        projects |= {f"{prefix}net-recovery/{name}" for name in
+                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY))}
         self.assertEqual(set(inputs["required-paths"].split()),
                          {prefix + "evidence/source.json", missing} | projects)
         for path in projects:
@@ -3704,6 +3718,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 python3() {
     case "$*" in
         *"--case settings-full"*) role=full ;;
+        *tools/run_session_stop.py*) role=stop ;;
         *"--case settings-write-fail"*) role=fault ;;
         *"--kernel-feature test-window-session-net-settings-fault"*) role=build ;;
         *) return 42 ;;
@@ -3713,7 +3728,7 @@ python3() {
     if [[ "$role" == "$FAIL" || ( "$FAIL" == both && "$role" == full ) ]]; then return 19; fi
 }
 '''
-        for fail in ("none", "full", "build", "fault", "both"):
+        for fail in ("none", "full", "stop", "build", "fault", "both"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
@@ -3723,7 +3738,8 @@ python3() {
                 self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
                 if fail == "both":
                     self.assertIn(b"settings-full=19 settings-write-fail=20", result.stdout)
-                self.assertEqual((root / "full").read_text().splitlines(), ["normal", "target", "host"])
+                for role in ("full", "stop"):
+                    self.assertEqual((root / role).read_text().splitlines(), ["normal", "target", "host"])
                 paths = (root / "build").read_text().splitlines()
                 self.assertTrue(all("net-settings-fault" in p for p in paths))
                 if fail == "build":
@@ -5061,8 +5077,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
-        # signed-updates#b03-product-boot runs beside b03-native-update, below the gate.
-        self.assertEqual(len(below_any), 39)
+        # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
+        self.assertEqual(len(below_any), 40)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

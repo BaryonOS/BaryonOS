@@ -55,8 +55,9 @@ the Inter records with the letters that the 24 official languages of the Europea
 Union need. `letters::LetterSet` checks and reads one set; `language::Resource`
 reads a file with several sets and the words of the languages, which
 `tools/language_resource.py` writes. A set or language is checked when it is chosen,
-so damage to one leaves the others usable. No product draws from a set yet
-(issue #1625): text still comes from the compiled atlas.
+so damage to one leaves the others usable. `text::draw_letters` makes all text of the
+program follow one set; on a fault the letters in use stay. No product calls it yet
+(issue #1625), so its text still comes from the compiled atlas.
 
 Run host tests with the existing Rust 1.90 toolchain:
 `cargo +1.90.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml`.

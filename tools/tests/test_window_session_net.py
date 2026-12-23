@@ -339,6 +339,18 @@ class ProductCases(unittest.TestCase):
             self.assertFalse(check(case, early + RELEASED, trace)[0])
         self.assertFalse(check("product-link", serial + RELEASED, trace)[0])
 
+    def test_only_the_first_end_of_a_display_group_counts(self):
+        def lines(*parts):
+            return b"".join(b"WINDOW:%s:%020d\n" % part for part in parts)
+        new = (b"RESTART_GENERATION", 2)
+        for parts, ends in (
+                (((b"FAULT_SLOT", 5), new, (b"FAULT_SLOT", 6), (b"EXIT_SLOT", 5)), [5, 6]),
+                (((b"EXIT_SLOT", 5), (b"FAULT_SLOT", 6)), [5, 6]),
+                (((b"EXIT_SLOT", 5), new, (b"EXIT_SLOT", 5)), [5, 5]),
+                (((b"FAULT_SLOT", 8), (b"EXIT_SLOT", 5)), [8, 5]),
+                (((b"FAULT_SLOT", 4), (b"EXIT_SLOT", 3)), [4, 3])):
+            self.assertEqual(runner.first_ends(lines(*parts)), ends, parts)
+
     def test_the_display_limit_needs_three_replacements_and_the_end_of_init(self):
         replaced = [b"WINDOW:RESTART_GENERATION:%020d\n" % generation for generation in (2, 3, 4)]
         end = b"WINDOW:FAIL:INIT_EXIT\n"

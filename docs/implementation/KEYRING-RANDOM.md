@@ -89,7 +89,7 @@ and data already granted remain the recipient's responsibility.
 ## Existing startup ABI and future native binding
 
 The optional service descriptor is placed exclusively by the integrator:
-word 120=magic/version `NOSRNG01`, 128=RANDOM-RECV, 136=reply-SEND, 144=caller
+word 120=magic/version `BOSRNG01`, 128=RANDOM-RECV, 136=reply-SEND, 144=caller
 PID, 152=RANDOM principal slot 0..3. Zero magic means no descriptor. Current
 keyring and joint manifests do not use these service words; 112 remains the
 existing case word, 160/176 the existing app/service PIDs. An incomplete or

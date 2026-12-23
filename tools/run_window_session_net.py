@@ -581,6 +581,23 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
         raise ValueError(f"unknown TPM option {tpm_option!r}")
 
 
+def first_ends(serial: bytes) -> list[int]:
+    """The slots that ended, without the followers in a display group.
+
+    After the first end of a group its input source or input policy can still run once,
+    find its peer gone and exit, before the kernel replaces the group. A fault always counts.
+    """
+    ends, group_ended = [], False
+    for label, value in re.findall(rb"^WINDOW:(RESTART_GENERATION|FAULT_SLOT|EXIT_SLOT):(\d+)\r?$", serial, re.MULTILINE):
+        slot = int(value)
+        if label == b"RESTART_GENERATION":
+            group_ended = False
+        elif not (group_ended and label == b"EXIT_SLOT" and slot in (5, 6)):
+            ends.append(slot)
+            group_ended = group_ended or slot in (4, 5, 6)
+    return ends
+
+
 def recovery_order(case: str, serial: bytes) -> None:
     """Each end of the service: the record goes to zero, then a new process gets a new lease."""
     plan, services, displays = RECOVERY[case]
@@ -598,8 +615,8 @@ def recovery_order(case: str, serial: bytes) -> None:
     done = (numbers(b"WINDOW:RECOVERIES")[-1:], numbers(b"WINDOW:REBIND_ACKS")[-1:])
     if displays and done != ([displays], [REBOUND[case]]):
         raise ValueError(f"finished display replacements and apps on the last one: {done}")
-    # Only what the plan ends may end by itself; the kernel ends the rest of the group.
-    ended = sorted(numbers(b"WINDOW:FAULT_SLOT") + numbers(b"WINDOW:EXIT_SLOT"))
+    # Only what the plan ends may end first; the kernel ends the rest of the group.
+    ended = sorted(first_ends(serial))
     planned = sorted(int(part.split()[0]) for part in plan.split(";") if int(part.split()[1]) & 7 < 2)
     if displays and ended != planned:
         raise ValueError(f"processes that ended {ended}, expected {planned}")
@@ -628,8 +645,7 @@ def recovery_log(case: str, image: bytes, serial: bytes) -> list[dict]:
     fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
     # The log names the process whose end took each group down: the first of its three.
-    ended = re.findall(rb"^WINDOW:(?:FAULT|EXIT)_SLOT:0*([456])\r?$", serial, re.MULTILINE)
-    names = [{b"5": "Input", b"6": "Policy"}.get(slot, "Compositor") for slot in ended[:RECOVERY[case][2]]]
+    names = [{5: "Input", 6: "Policy"}.get(slot, "Compositor") for slot in first_ends(serial) if slot in (4, 5, 6)]
     # A loop is not stored: its limit is not measured yet (window_silence.rs).
     wanted = [network] * bool(RECOVERY[case][1]) + [
         (name, fault, "Restarted", attempt, 1) for attempt, name in enumerate(names, 1)]

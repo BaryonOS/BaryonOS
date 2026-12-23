@@ -83,7 +83,7 @@ payload; only NotFound may return the already authorized object revision.
 
 ## Journal format
 
-Sector512: magic `NOSM6B01`@0; version u16=1@8; header u16=64@10;
+Sector512: magic `BOSM6B01`@0; version u16=1@8; header u16=64@10;
 flags u32=0@12; sequence u64@16; request-ID u64@24; object u64@32;
 revision u64@40; PUT2/DELETE3 u16@48; length u16@50; reserved0@52–64;
 payload@64–192 with zero tail; padding0@192–504; checksum u64@504.

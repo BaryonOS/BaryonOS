@@ -73,6 +73,9 @@ catalog! {
     fs_busy: "Saving. Text stays open.", "Opslaan loopt al. Je tekst blijft open.";
     fs_access_denied: "No permission for this document. Nothing changed.", "Geen toestemming voor dit document. Er is niets gewijzigd.";
     fs_foreign_device: "This disk already holds other data. Nothing changed.", "Deze schijf bevat al andere gegevens. Er is niets gewijzigd.";
+    fs_no_disk: "No disk found. Files cannot open or save documents.", "No disk found. Files cannot open or save documents.";
+    fs_damaged: "Stored data is damaged. Nothing changed.", "Stored data is damaged. Nothing changed.";
+    fs_restart: "The disk could not be checked after sleep. Restart the computer to use your files.", "The disk could not be checked after sleep. Restart the computer to use your files.";
     fs_full: "Storage full. Not saved. Your text stays open.", "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open.";
     fs_quota: "Your quota is full. Nothing saved. Your text stays open.", "Je opslagruimte is opgebruikt. Niets opgeslagen. Je tekst blijft open.";
     fs_io_failed: "Read or save failed. Nothing confirmed.", "Lezen of opslaan mislukt. Er is niets bevestigd.";
@@ -104,6 +107,9 @@ catalog! {
     fs_io_failed_compact: "I/O error. Nothing confirmed.", "Lees- of opslagfout. Niets bevestigd.";
     fs_access_denied_compact: "No permission. Nothing changed.", "Geen toestemming. Niets gewijzigd.";
     fs_foreign_device_compact: "Disk not empty. Nothing changed.", "Schijf niet leeg. Niets gewijzigd.";
+    fs_no_disk_compact: "No disk found.", "No disk found.";
+    fs_damaged_compact: "Data damaged. Nothing changed.", "Data damaged. Nothing changed.";
+    fs_restart_compact: "Restart to use your files.", "Restart to use your files.";
     fs_failed_compact: "Failed. Your text stays open.", "Mislukt. Je tekst blijft open.";
     desktop: "Desktop", "Bureaublad";
     windows: "Windows", "Vensters";
@@ -495,6 +501,7 @@ catalog! {
     compare_empty: "(empty line)", "(lege regel)";
     compare_previous: "Previous lines", "Vorige regels";
     compare_next: "Next lines", "Volgende regels";
+    storage_unconfirmed: "Changes may be lost. Shut down or restart again to continue.", "Changes may be lost. Shut down or restart again to continue.";
     conflict_choose: "Choose", "Choose";
     conflict_title: "Which version stays?", "Which version stays?";
     conflict_help: "Use stored drops your unsaved text for good.", "Use stored drops your unsaved text for good.";

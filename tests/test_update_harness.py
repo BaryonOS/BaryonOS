@@ -180,7 +180,7 @@ class Layout(unittest.TestCase):
 
     def test_manifest_parse_is_structural_only(self):
         manifest = bytearray(disk.MANIFEST_LEN)
-        manifest[:8] = disk.MANIFEST_MAGIC
+        manifest[:8] = b"BOSMAN01"
         struct.pack_into("<IIIQQ", manifest, 8, 1, 1, 5000, 3, 1)
         manifest[36:68] = b"\x11" * 32
         manifest[84:148] = b"\x22" * 64

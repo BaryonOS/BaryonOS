@@ -346,6 +346,30 @@ gets no storage, network or display right, and its reports go to one receiver.
 The key combination for recovery must also work while that driver is being replaced;
 a second route that does not depend on USB is needed for that.
 
+### Graphics hardware: what must be fixed before the first driver
+
+There is no graphics driver yet. These rules cost nothing now and are expensive to add
+later, because apps and the compositor depend on them (assessed 23 December 2026).
+
+- **An app gets work and memory, not the device.** Its right is a channel with a limit
+  on memory and running time. It never sees registers, command queues or physical
+  addresses. Without that right it draws in memory, as all apps do now.
+- **One address space on the device per app.** Where the hardware cannot separate two
+  apps, they do not run on it at the same time.
+- **Clear before reuse.** Memory and local storage of the device are cleared before
+  another app gets them. Remains of another process could be read on several product
+  lines ([CVE-2023-4969](https://kb.cert.org/vuls/id/446598)).
+- **Work can be ended.** Each job has a deadline. A device reset can also lose the
+  content of other apps, so "surface lost, draw again" is part of the app interface
+  from its first version.
+- **The desktop does not need it.** The compositor can always draw without acceleration.
+- **Apps do not learn the device model** unless the user allows it, because it helps to
+  recognise a computer.
+
+Giving the whole card to one closed environment is not chosen. The compositor and all
+other apps would lose it, and it needs an extra layer of supervision without a
+security gain over the rules above. It remains possible as a test set-up.
+
 ### Before a driver moves
 
 1. The lease model is connected to real mapping, bus mastering and reset for that
