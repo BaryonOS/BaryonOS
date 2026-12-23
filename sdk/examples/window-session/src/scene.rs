@@ -2187,6 +2187,8 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
+        // `revoke_new_cover` must not cancel once more for this cover.
+        self.cover = (self.shell.blocks_apps(), self.shell.signs_in());
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }

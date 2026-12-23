@@ -655,11 +655,9 @@
   "compare_none": {
    "text": "No differences in the text"
   },
-  "compare_one": {
-   "text": "difference"
-  },
-  "compare_more": {
-   "text": "differences"
+  "compare_count": {
+   "text": "Differences:",
+   "context": "Summary, followed by a number: \"Differences: 12\". The colon stays, so that the number needs no plural form."
   },
   "compare_unreadable": {
    "text": "The current file is not readable as text"

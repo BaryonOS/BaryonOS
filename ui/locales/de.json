@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Die Datei wurde geändert. Prüfe die Unterschiede und wähle erneut eine Version.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Diese Version wird nicht mehr aufbewahrt. Wähle eine Version.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Keine vollständige Textvorschau. Nichts wurde wiederhergestellt.",
    "source": "654d18e9",
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Speichern ungewiss. Der Text bleibt geöffnet.",
+   "text": "Speichern ungewiss. Text ist offen.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -304,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Wird gespeichert. Der Text bleibt geöffnet.",
+   "text": "Speichert. Der Text bleibt geöffnet.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Dieser Datenträger enthält bereits andere Daten. Nichts geändert.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Kein Datenträger gefunden. Die App Dateien kann keine Dokumente öffnen oder speichern.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Gespeicherte Daten sind beschädigt. Nichts geändert.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Der Datenträger konnte nach dem Standby nicht geprüft werden. Starte den Computer neu, um deine Dateien zu nutzen.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -344,7 +369,7 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Wiederhergestellt. Vor dem Bearbeiten neu öffnen.",
+   "text": "Wiederhergestellt. Erst neu öffnen.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
@@ -359,17 +384,27 @@
    "status": "ai-verified"
   },
   "fs_assignment_failed_compact": {
-   "text": "Nicht verschoben. Neu öffnen und ordnen.",
+   "text": "Nicht verschoben. Neu öffnen, ordnen",
    "source": "ae31ff41",
    "status": "ai-verified"
   },
+  "fs_compared_again_compact": {
+   "text": "Datei geändert. Wähle erneut.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Version nicht mehr aufbewahrt.",
+   "source": "d4a64218",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable_compact": {
-   "text": "Keine Vorschau. Nichts wiederhergestellt.",
+   "text": "Keine Vorschau. Text unverändert.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Inhaltssuche fehlgeschlagen. Erneut versuchen.",
+   "text": "Inhaltssuche ging nicht. Neu suchen.",
    "source": "eace1062",
    "status": "ai-verified"
   },
@@ -389,7 +424,7 @@
    "status": "ai-verified"
   },
   "fs_clipboard_unavailable_compact": {
-   "text": "Zwischenablage-Fehler. Erneut versuchen.",
+   "text": "Zwischenablage-Fehler. Wiederholen.",
    "source": "4e8fa90e",
    "status": "ai-verified"
   },
@@ -404,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Geschützte Dateien noch nicht speicherbar.",
+   "text": "Geschütztes noch nicht speicherbar.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -454,7 +489,7 @@
    "status": "ai-verified"
   },
   "fs_quota_compact": {
-   "text": "Kontingent voll. Text nicht gespeichert.",
+   "text": "Kontingent voll. Nicht gespeichert.",
    "source": "4b0242f9",
    "status": "ai-verified"
   },
@@ -469,12 +504,27 @@
    "status": "ai-verified"
   },
   "fs_foreign_device_compact": {
-   "text": "Datenträger nicht leer. Nichts geändert.",
+   "text": "Datenträger nicht leer. Unverändert.",
    "source": "949a4e3d",
    "status": "ai-verified"
   },
+  "fs_no_disk_compact": {
+   "text": "Kein Datenträger gefunden.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Daten beschädigt. Nichts geändert.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Neu starten, um Dateien zu nutzen.",
+   "source": "bd21d455",
+   "status": "ai-verified"
+  },
   "fs_failed_compact": {
-   "text": "Fehlgeschlagen. Dein Text bleibt offen.",
+   "text": "Fehlgeschlagen. Text bleibt offen.",
    "source": "40b732c9",
    "status": "ai-verified"
   },
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Früherer Inhalt",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Alle Dokumente",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Beim Wiederherstellen wird der frühere Text als neue Revision gespeichert.",
-   "source": "00253f1d",
+   "text": "Stellt Text und Namen wieder her. Bewahrt zwei frühere Versionen auf.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Zeilen",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Vergleich",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Aktuell",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Vorschlag",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Zeile",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Unverändert",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Geändert",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Nur Leerzeichen oder Zeilenenden sind anders",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Für diese Version nicht bekannt",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Name",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Nur in aktueller Version",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Nur im Vorschlag",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Keine Unterschiede im Text",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Unterschiede:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Die aktuelle Datei ist nicht als Text lesbar",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Gesamter Text",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(leere Zeile)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Vorherige Zeilen",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Nächste Zeilen",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Teilvorschau",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Wählen",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Welche Version bleibt?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "„Datei nutzen“ verwirft deinen ungespeicherten Text endgültig.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "„Datei nutzen“ löscht deinen Text",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Beide behalten",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Dein Text wird zu einer neuen Datei.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Meine behalten",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Die Version in der Datei wird in den Verlauf verschoben.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Datei nutzen",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Deine",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "In der Datei",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Nur in deiner Version",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Nur in der Datei",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Die Datei fehlt oder kann nicht angezeigt werden. Du kannst deinen Text als neue Datei behalten.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (Kopie)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Falsches Passwort",
-   "source": "14b55f3d",
+   "text": "Das Passwort stimmt nicht.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Gib dein Passwort ein.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Zu viele Versuche. Versuch es in ",
-   "source": "021db289",
+   "text": "Bitte warte ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s erneut.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Bitte warte, bevor du es erneut versuchst.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Du kannst es erneut versuchen.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Entsperren",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Anderer Benutzer",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Passwort anzeigen",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Feststelltaste ist aktiv.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Dieses Gerät wurde gestartet",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Abgemeldet",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Noch nicht angemeldet",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Tastatur: Englisch (USA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Anmeldung fehlgeschlagen. Versuch es erneut.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Die Anmeldung ist nicht verfügbar. Der Sicherheitschip reagiert nicht.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Die Anmeldung ist nicht verfügbar. Der Sicherheitschip fehlt.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1411,7 +1676,7 @@
   "change_language_later": {
    "text": "Ändere die Sprache später in den Einstellungen.",
    "source": "81c701c5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Wähle einen Namen für dieses Profil.",
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Gib ein Passwort ein.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Verwende 8 bis 128 Zeichen.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1998,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Änderungen können verloren gehen. Zum Fortfahren die Auswahl wiederholen.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "App wurde nicht beendet. Zurück mit Esc.",
    "source": "13bdf513",
@@ -2154,7 +2429,7 @@
    "status": "ai-verified"
   },
   "fs_answer_question": {
-   "text": "Beantworte die Frage auf dem Bildschirm.",
+   "text": "Beantworte die Frage am Bildschirm.",
    "source": "51cf134b",
    "status": "ai-verified"
   },

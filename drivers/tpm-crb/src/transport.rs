@@ -115,7 +115,7 @@ pub struct Transport<I: Io> {
     deadline: u64,
     cancel_ticks: u64,
     cancel_fault: Fault,
-    expect: Option<(Expectation, codec::Tail)>,
+    expect: Option<(Expectation, codec::Tail, bool)>,
     effect: Effect,
     response: [u8; MAX_RESPONSE],
     /// The leading bytes of the device buffer that can differ from zero.
@@ -433,7 +433,7 @@ impl<I: Io> Transport<I> {
         for (i, chunk) in command.bytes().chunks(IO_CHUNK).enumerate() {
             self.write_buffer(i * IO_CHUNK, chunk)?;
         }
-        self.expect = Some((command.expect, command.sessions));
+        self.expect = Some((command.expect, command.sessions, command.raw));
         self.deadline = deadline;
         self.cancel_ticks = cancel_ticks;
         self.phase = Phase::Executing;
@@ -501,7 +501,7 @@ impl<I: Io> Transport<I> {
         let Some(length) = self.collect(ticket, now, false)? else {
             return Ok(Poll::Pending);
         };
-        let (expect, sessions) = self.expect.ok_or_else(|| self.quarantine(Fault::State))?;
+        let (expect, sessions, _) = self.expect.ok_or_else(|| self.quarantine(Fault::State))?;
         let result = codec::validate(expect, sessions, &self.response[..length]);
         if matches!(
             result,
@@ -532,7 +532,7 @@ impl<I: Io> Transport<I> {
         let Some(length) = self.collect(ticket, now, true)? else {
             return Ok(RawPoll::Pending);
         };
-        let (expect, sessions) = self.expect.ok_or_else(|| self.quarantine(Fault::State))?;
+        let (expect, sessions, _) = self.expect.ok_or_else(|| self.quarantine(Fault::State))?;
         let result = codec::check_raw(expect, sessions, &self.response[..length]);
         if matches!(
             result,
@@ -571,7 +571,7 @@ impl<I: Io> Transport<I> {
     fn collect(&mut self, ticket: Ticket, now: u64, raw: bool) -> Result<Option<usize>, Failure> {
         self.matches(ticket)?;
         if !matches!(self.phase, Phase::Executing | Phase::Cancelling)
-            || self.expect.is_some_and(|(e, _)| codec::raw(e) != raw)
+            || self.expect.is_some_and(|(_, _, r)| r != raw)
         {
             return Err(Self::rejected(Fault::State));
         }

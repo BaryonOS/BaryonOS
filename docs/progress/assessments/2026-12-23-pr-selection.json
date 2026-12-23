@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "14ffe8ff82354a87cb7425d26594ac6e72f9db34",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pr-selection",
+  "task": "Let a pull request skip native tests of parts it does not change; the queue stays complete (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The merge queue tests the same as before; pull requests that change only the desktop start fewer native workflows."
+}
