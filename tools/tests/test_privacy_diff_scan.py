@@ -71,6 +71,27 @@ class Rules(unittest.TestCase):
         self.assertEqual(rules(WIN.replace("\\", "\\\\")), ["windows-user-path"])
 
 
+class RustSerialFields(unittest.TestCase):
+    NAME = "ser" + "ial"
+    VALUE = "AB12" + "CD34" + "EF"
+
+    def test_reading_a_field_passes_in_rust_only(self):
+        for text in (f"let {self.NAME} = self.identity.serial;", f"Disk {{ {self.NAME}: found.serial, size }}",
+                     f"{self.NAME}_number: self.disk.serial_number,"):
+            with self.subTest(text=text):
+                self.assertEqual(rules(text, "drivers/nvme/src/lib.rs"), [])
+                self.assertEqual(rules(text, "docs/disk.md"), ["serial-field"])
+
+    def test_values_in_rust_are_still_found(self):
+        low = self.VALUE.lower()
+        for text in (f'let {self.NAME} = "{self.VALUE}";', f'let {self.NAME} = "{low}";', f"// {self.NAME}: {self.VALUE}",
+                     f"// {self.NAME}: {low}", f'{self.NAME}: "{low}.serial"', f"{self.NAME}: {self.VALUE}.serial",
+                     f"{self.NAME}: self.{low}", f"{self.NAME}: disk.serial.{low}", f"{self.NAME}: disk.serial-{low}",
+                     f'{self.NAME}: self.identity.serial, // {self.NAME}: {self.VALUE}',
+                     f'({self.NAME}: found.serial, id_{self.NAME}: "{self.VALUE}")'):
+            with self.subTest(text=text):
+                self.assertEqual(rules(text, "drivers/nvme/src/lib.rs"), ["serial-field"])
+
 class PythonSerialExpressions(unittest.TestCase):
     PRELUDE = ("MANIFESTS = b'NET:MANIFEST:PASS\\nWINDOW:MANIFEST:PASS\\n'\n"
                "STARTING = record(IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)\n")

@@ -80,6 +80,8 @@ FILE_RULES = ("key-file", "generated-binary")
 KEY_FILE = re.compile(r"(?i)\.(?:der|pem|key|p8|pk8|p12|pfx)$|(?:^|/)\.env(?:\.[^/]*)?$")
 BUILD_SUFFIX = re.compile(r"\.(?:o|rlib|rmeta|a|so)$")
 GENERIC_USERS = {"public", "default", "shared", "all users", "username", "user", "name", "me", "you", "example"}
+# Rust code that reads a field with this name; the field access holds no value itself.
+RUST_SERIAL_FIELD = re.compile(r"(?:[a-z_][a-z0-9_]*\.)+serial(?:_number)?")
 PLACEHOLDER = re.compile(r"^(?:[xX0]+|0+|[xX]+|(?i:redacted|example|placeholder|none|null|unknown|test|dummy|n/?a))$")
 
 
@@ -321,6 +323,9 @@ def scan_line(path: str, text: str, entries: list[dict], denylist: list[str],
             value = match.group(1) if match.groups() else match.group(0)
             if rule == "serial-field" and match.span(1) in python_names:
                 continue
+            if rule == "serial-field" and path.endswith(".rs") and text[match.start(1) - 1] not in "\"'" \
+                    and RUST_SERIAL_FIELD.fullmatch(value):
+                continue
             # The allowlist names its reviewed CIDRs on cidr lines only; its other lines are scanned in full.
             if rule == "private-ip" and path == ALLOWLIST and re.fullmatch(r"\s*cidr\s*=\s*\"[^\"#]*\"\s*", text):
                 continue
@@ -535,7 +540,9 @@ def main(argv=None) -> int:
         print(f"{shown}:{line}: {rule}")
     if findings:
         print(f"privacy scan: {len(findings)} finding(s) in added lines; remove the value or add a reviewed "
-              f"entry with a reason to {ALLOWLIST} when it is not personal", file=sys.stderr)
+              f"entry with a reason to {ALLOWLIST} when it is not personal. The serial number of a test "
+              "disk passes when it starts with NOS-. Every commit is read, so repair the commit itself "
+              "before the push", file=sys.stderr)
         return 1
     print("privacy scan: no findings in added lines")
     return 0
