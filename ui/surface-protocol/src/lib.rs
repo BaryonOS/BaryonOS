@@ -18,6 +18,9 @@ pub const CHUNK: usize = 208;
 pub const TILE_BYTES: usize = 1024;
 pub const MAX_MESSAGE: usize = HEADER + CHUNK;
 pub const REPLY: u16 = 0x8000;
+/// Another window size starts a later epoch on the same endpoints, for the surface
+/// and the input of one app. The kernel counts replaced displays in the low half.
+pub const RESIZE_EPOCH: u64 = 1 << 32;
 pub const MAX_RETAIN_TILES: u32 = 256;
 pub const MAX_TILES: usize = 60 * 135;
 const CHANGED_WORDS: usize = 128;

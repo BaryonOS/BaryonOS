@@ -17,7 +17,7 @@ use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
 use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
 use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+use nieuw_os_surface_protocol::{client::Session as Surface, Geometry, RESIZE_EPOCH};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
@@ -103,7 +103,11 @@ fn control(config: &Bootstrap) -> Option<Received> {
 }
 /// Failure code `code` when it does not open, `code + 1` without a geometry.
 #[inline(never)]
-fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReplyWait>, Geometry) {
+fn open_surface(
+    config: &Bootstrap,
+    abi: u64,
+    code: u64,
+) -> Result<(Surface<NativeReplyWait>, Geometry), u64> {
     let mut surface = Surface::new(
         NativeReplyWait::new(abi),
         config.compositor_pid,
@@ -112,9 +116,9 @@ fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReply
         config.surface_receive,
         POLL,
     )
-    .unwrap_or_else(|_| fail(code));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(code + 1));
-    (surface, geometry)
+    .map_err(|_| code)?;
+    let geometry = surface.geometry().map_err(|_| code + 1)?;
+    Ok((surface, geometry))
 }
 #[inline(never)]
 fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<NativeTransport> {
@@ -236,7 +240,7 @@ fn open_controller(config: &Bootstrap, viewport: Viewport) -> Controller<'static
 /// copies of the controller leave the stack before the first input arrives.
 #[inline(never)]
 fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
-    let (mut surface, geometry) = open_surface(config, abi, 5);
+    let (mut surface, geometry) = open_surface(config, abi, 5).unwrap_or_else(|code| fail(code));
     if WINDOW_PROBE && support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -386,7 +390,8 @@ pub extern "C" fn materiaal_main() -> ! {
                 {
                     fail(18);
                 }
-                let (mut surface, geometry) = open_surface(&next, abi, 19);
+                let (mut surface, geometry) =
+                    open_surface(&next, abi, 19).unwrap_or_else(|code| fail(code));
                 if WINDOW_PROBE && support::word(664) == 1 {
                     let stale = window_probe::stale(&[
                         config.input_send.handle(),
@@ -415,6 +420,20 @@ pub extern "C" fn materiaal_main() -> ! {
                 config = next;
                 paused = false;
                 send(config.registry_send, 8);
+                continue;
+            }
+            // Another window size: the same display and endpoints, a later epoch. A
+            // display that ends meanwhile is replaced through [7] and [8].
+            if window_session && message.payload() == [13] {
+                if !paused && app.release_presentation() {
+                    config.surface_epoch += RESIZE_EPOCH;
+                    config.input_epoch += RESIZE_EPOCH;
+                    if let Ok((surface, geometry)) = open_surface(&config, abi, 19) {
+                        let input = open_input(&config, geometry, 21);
+                        let _ =
+                            app.rebind_presentation(input.with_window_theme(), surface, geometry);
+                    }
+                }
                 continue;
             }
             if message.payload() == [12] {

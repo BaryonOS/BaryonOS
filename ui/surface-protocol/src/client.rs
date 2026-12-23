@@ -224,6 +224,13 @@ impl<T: Transport> Session<T> {
     pub fn retire(&mut self) -> Result<(), RuntimeError> {
         self.close_owner(true)
     }
+    /// Ends this session and leaves both endpoints open, for a session of a later
+    /// epoch on the same pair. Only between requests; a closed session gives none.
+    pub fn release(&mut self) -> bool {
+        let open = !self.closed;
+        self.closed |= open;
+        open
+    }
     fn close_owner(&mut self, externally_retired: bool) -> Result<(), RuntimeError> {
         if self.closed {
             return Ok(());

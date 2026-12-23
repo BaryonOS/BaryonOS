@@ -10,7 +10,7 @@ mod window_probe;
 use nieuw_os_calculator::{app::App, bootstrap::Bootstrap, idle};
 use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
+use nieuw_os_surface_protocol::{client::Session as Surface, Geometry, RESIZE_EPOCH};
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
 core::arch::global_asm!(
@@ -64,6 +64,41 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
+/// Failure code `code` when it does not open, `code + 1` without a geometry.
+#[inline(never)]
+fn open_surface(
+    config: &Bootstrap,
+    code: u64,
+) -> Result<(Surface<NativeTransport>, Geometry), u64> {
+    let mut surface = Surface::new(
+        NativeTransport,
+        config.compositor_pid,
+        config.surface_epoch,
+        config.surface_send,
+        config.surface_receive,
+        POLLS,
+    )
+    .map_err(|_| code)?;
+    let geometry = surface.geometry().map_err(|_| code + 1)?;
+    Ok((surface, geometry))
+}
+#[inline(never)]
+fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<NativeTransport> {
+    Input::new(
+        NativeTransport,
+        Binding {
+            epoch: config.input_epoch,
+            service_pid: config.policy_pid,
+            client_id: config.input_client,
+            width: geometry.width,
+            height: geometry.height,
+            send: config.input_send,
+            receive: config.input_receive,
+        },
+        POLLS,
+    )
+    .unwrap_or_else(|_| fail(code))
+}
 fn done(config: &Bootstrap, supervisor_stop: bool) -> ! {
     if supervisor_stop {
         send(config.registry, 3);
@@ -104,16 +139,7 @@ pub extern "C" fn calculator_main() -> ! {
     if !go {
         fail(4)
     }
-    let mut surface = Surface::new(
-        NativeTransport,
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
+    let (mut surface, geometry) = open_surface(&config, 5).unwrap_or_else(|code| fail(code));
     if support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -127,20 +153,7 @@ pub extern "C" fn calculator_main() -> ! {
         support::put(672, count);
     }
     let window_session = support::word(656) == 1;
-    let input = Input::new(
-        NativeTransport,
-        Binding {
-            epoch: config.input_epoch,
-            service_pid: config.policy_pid,
-            client_id: config.input_client,
-            width: geometry.width,
-            height: geometry.height,
-            send: config.input_send,
-            receive: config.input_receive,
-        },
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(7));
+    let input = open_input(&config, geometry, 7);
     let input = if window_session {
         input.with_window_theme()
     } else {
@@ -222,16 +235,8 @@ pub extern "C" fn calculator_main() -> ! {
                 {
                     fail(15);
                 }
-                let mut surface = Surface::new(
-                    NativeTransport,
-                    next.compositor_pid,
-                    next.surface_epoch,
-                    next.surface_send,
-                    next.surface_receive,
-                    POLLS,
-                )
-                .unwrap_or_else(|_| fail(16));
-                let geometry = surface.geometry().unwrap_or_else(|_| fail(17));
+                let (mut surface, geometry) =
+                    open_surface(&next, 16).unwrap_or_else(|code| fail(code));
                 if support::word(664) == 1 {
                     let stale = window_probe::stale(&[
                         config.input_send.handle(),
@@ -254,25 +259,26 @@ pub extern "C" fn calculator_main() -> ! {
                         .unwrap_or_else(|| fail(98));
                     support::put(672, count);
                 }
-                let input = Input::new(
-                    NativeTransport,
-                    Binding {
-                        epoch: next.input_epoch,
-                        service_pid: next.policy_pid,
-                        client_id: next.input_client,
-                        width: geometry.width,
-                        height: geometry.height,
-                        send: next.input_send,
-                        receive: next.input_receive,
-                    },
-                    POLLS,
-                )
-                .unwrap_or_else(|_| fail(18));
+                let input = open_input(&next, geometry, 18);
                 app.rebind_presentation(input.with_window_theme(), surface, geometry)
                     .unwrap_or_else(|_| fail(19));
                 config = next;
                 paused = false;
                 send(config.registry, 8);
+                continue;
+            }
+            // Another window size: the same display and endpoints, a later epoch. A
+            // display that ends meanwhile is replaced through [7] and [8].
+            if window_session && message.payload() == [13] {
+                if !paused && app.release_presentation() {
+                    config.surface_epoch += RESIZE_EPOCH;
+                    config.input_epoch += RESIZE_EPOCH;
+                    if let Ok((surface, geometry)) = open_surface(&config, 16) {
+                        let input = open_input(&config, geometry, 18);
+                        let _ =
+                            app.rebind_presentation(input.with_window_theme(), surface, geometry);
+                    }
+                }
                 continue;
             }
             if message.payload() == [12] {
