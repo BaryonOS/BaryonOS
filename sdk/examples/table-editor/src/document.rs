@@ -420,9 +420,12 @@ impl<'a, T: Transport> Document<'a, T> {
             revision,
             ..ListEntry::EMPTY
         }) {
+            // Init must know that Sheets needs new endpoints.
+            let closed = session.is_closed();
             return self.empty(Some(match error {
+                _ if closed => Notice::Failed(Error::Closed),
                 Error::ContentTooLarge => Notice::TooLarge,
-                Error::Service(Status::Corrupt) | Error::Protocol { .. } => Notice::Damaged,
+                Error::Service(Status::Corrupt) => Notice::Damaged,
                 Error::Service(Status::Io) => Notice::Failed(error),
                 _ => Notice::Reopen,
             }));

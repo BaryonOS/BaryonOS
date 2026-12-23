@@ -48,6 +48,7 @@ impl Disk for Memory {
 #[derive(Clone, Copy, PartialEq)]
 enum Lose {
     Nothing,
+    ReadReply,
     CommitRequest,
     CommitReply,
 }
@@ -120,6 +121,7 @@ impl Transport for Port {
         let body: [u8; wire::SIZE] = message.data[..wire::SIZE].try_into().unwrap();
         let host = &mut *self.0.borrow_mut();
         let commit = wire::header(&body).operation == wire::COMMIT;
+        let read = wire::header(&body).operation == wire::READ;
         host.sent.push(wire::header(&body).operation);
         if commit && host.lose == Lose::CommitRequest {
             return Ok(());
@@ -128,7 +130,7 @@ impl Transport for Port {
         let reply = host
             .service
             .handle_for_bound(0, 1, app, &body, &mut host.disk);
-        if !(commit && host.lose == Lose::CommitReply) {
+        if !(commit && host.lose == Lose::CommitReply || read && host.lose == Lose::ReadReply) {
             host.replies.push_back(reply);
         }
         Ok(())
@@ -318,6 +320,21 @@ fn only_the_granted_revision_is_opened() {
     sheets.open(FILE, 1, true);
     assert!(!sheets.is_open());
     assert_eq!(sheets.notice(), Some(Notice::Reopen));
+}
+
+#[test]
+fn endpoints_lost_while_opening_are_reported_as_lost() {
+    let (host, mut sheets) = granted(TABLE, true);
+    host.borrow_mut().lose = Lose::ReadReply;
+    sheets.open(FILE, 1, true);
+    assert!(!sheets.is_open());
+    assert_eq!(sheets.notice(), Some(Notice::Failed(Error::Closed)));
+    host.borrow_mut().lose = Lose::Nothing;
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.notice(), None);
 }
 
 #[test]
