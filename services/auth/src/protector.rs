@@ -21,7 +21,8 @@ use keyring_core::{Drbg, KEY_BYTES};
 use nieuw_os_tpm_crb::codec::{
     refusal, Refusal, EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{wrapped, Op, EPOCHS, EPOCH_FIRST, REPLY_MAX, REQUEST_MAX};
+pub use nieuw_os_tpm_crb::o2::Op;
+use nieuw_os_tpm_crb::o2::{wrapped, EPOCHS, EPOCH_FIRST, REPLY_MAX, REQUEST_MAX};
 use zeroize::Zeroizing;
 
 const _: () = assert!(

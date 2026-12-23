@@ -1,0 +1,990 @@
+//! The authentication service with a screen, a disk, an init and a TPM that exist only
+//! here. [`Model`] stands for the TPM, so that every test can run in CI;
+//! `the_same_with_a_software_tpm` repeats the course of a sign-in and the power cuts
+//! with the real commands against a disposable swtpm. Public TEST secrets only.
+#[path = "../src/auth_service.rs"]
+mod auth_service;
+#[path = "../../../../services/auth/examples/swtpm/mod.rs"]
+mod swtpm;
+
+use auth_core::protector::{Fault, Op, Tpm};
+use auth_core::wire::{self, Method, Snapshot, SIZE};
+use auth_core::{delay_secs, State, MAX_DELAY_SECS, OFFER_SECS};
+use auth_service::{AuthService, Machine, Place, Presence, Records, Screen, Session, StoreError};
+use auth_service::{Turn, PLACE_MAX};
+use keyring_core::o2::records::Branch;
+use nieuw_os_tpm_crb::codec::{EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC};
+use nieuw_os_tpm_crb::o2::wrapped;
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::rc::Rc;
+
+const HZ: u64 = 100;
+const SCREEN: u32 = 7;
+const PASSWORD: &[u8] = b"public TEST passphrase";
+const NAME: &[u8] = "Zoë".as_bytes();
+
+/// What a test does while a task runs, at the start of an operation of the TPM.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Event {
+    /// The screen sends LOCK, or CANCEL.
+    Lock,
+    Cancel,
+    /// Init locks by itself.
+    InitLocks,
+    /// The kernel starts another process as the screen.
+    NewScreen,
+}
+
+/// How the disk takes the next write.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Write {
+    Normal,
+    /// Certainly not stored.
+    Refused,
+    /// The answer is lost: the record is stored, or not.
+    Lost(bool),
+    /// No answer ever comes; the record is stored after the service gave up.
+    Silent,
+}
+
+struct World {
+    now: u64,
+    epoch: u64,
+    screen: u32,
+    to_service: VecDeque<(u32, [u8; SIZE])>,
+    to_screen: Vec<[u8; SIZE]>,
+    /// Turns in which the queue to the screen, or to init, is full.
+    screen_full: u64,
+    init_full: u64,
+    opened: Vec<(u64, u64)>,
+    lock_asked: bool,
+    disk: [Option<(u64, Vec<u8>)>; 2],
+    damaged: [bool; 2],
+    /// The disk does not answer, or only with a failure.
+    silent: bool,
+    failing: bool,
+    write: Write,
+    answer: Option<Result<(), StoreError>>,
+    writes: usize,
+    entropy: Option<u64>,
+    branch: Option<Branch>,
+    /// Operations of the TPM since the start, and what happens at one of them.
+    operations: usize,
+    event: Option<(usize, Event)>,
+    /// Steps of the machine, and the one at which the power fails.
+    steps: usize,
+    cut: Option<usize>,
+}
+type Shared = Rc<RefCell<World>>;
+
+/// The power failed.
+struct Cut;
+
+impl World {
+    fn step(&mut self) {
+        self.steps += 1;
+        if self.cut == Some(self.steps) {
+            self.cut = None;
+            resume_unwind(Box::new(Cut));
+        }
+    }
+    fn send(&mut self, message: Option<[u8; SIZE]>) {
+        self.to_service.push_back((self.screen, message.unwrap()));
+    }
+}
+
+struct Front(Shared);
+impl Screen for Front {
+    fn receive(&mut self) -> Option<(u32, [u8; SIZE])> {
+        self.0.borrow_mut().to_service.pop_front()
+    }
+    fn reply(&mut self, message: &[u8; SIZE]) -> bool {
+        let mut world = self.0.borrow_mut();
+        if world.now < world.screen_full {
+            return false;
+        }
+        world.to_screen.push(*message);
+        true
+    }
+}
+struct Disk(Shared);
+impl Records for Disk {
+    fn load(&mut self, places: &mut [Place; 2]) -> Option<Result<(), StoreError>> {
+        let world = self.0.borrow();
+        if world.silent {
+            return None;
+        }
+        if world.failing {
+            return Some(Err(StoreError::Failed));
+        }
+        for (i, place) in places.iter_mut().enumerate() {
+            place.bytes = [0; PLACE_MAX];
+            (place.presence, place.revision) = match &world.disk[i] {
+                None => (Presence::Absent, 0),
+                Some((revision, _)) if world.damaged[i] => (Presence::Damaged, *revision),
+                Some((revision, bytes)) => {
+                    place.bytes[..bytes.len()].copy_from_slice(bytes);
+                    (Presence::Present(bytes.len()), *revision)
+                }
+            };
+        }
+        Some(Ok(()))
+    }
+    fn save(&mut self, place: usize, revision: u64, record: &[u8]) {
+        let mut world = self.0.borrow_mut();
+        // The power can fail before the commit and after it.
+        world.step();
+        let stored = world.disk[place].as_ref().map_or(0, |(at, _)| *at);
+        let write = world.write;
+        let current = revision == stored;
+        if current && matches!(write, Write::Normal | Write::Lost(true) | Write::Silent) {
+            world.disk[place] = Some((revision + 1, record.to_vec()));
+            world.writes += 1;
+        }
+        world.step();
+        world.answer = match write {
+            Write::Normal if current => Some(Ok(())),
+            Write::Normal | Write::Refused => Some(Err(StoreError::Failed)),
+            Write::Lost(_) => Some(Err(StoreError::Unknown)),
+            Write::Silent => None,
+        };
+        if write == Write::Silent {
+            world.silent = true;
+        }
+    }
+    fn saved(&mut self) -> Option<Result<(), StoreError>> {
+        self.0.borrow_mut().answer.take()
+    }
+}
+struct Init(Shared);
+impl Session for Init {
+    fn open(&mut self, account: u64, epoch: u64) -> bool {
+        let mut world = self.0.borrow_mut();
+        if world.now < world.init_full {
+            return false;
+        }
+        world.opened.push((account, epoch));
+        true
+    }
+    fn lock(&mut self) -> bool {
+        let mut world = self.0.borrow_mut();
+        if world.now < world.init_full {
+            return false;
+        }
+        world.lock_asked = true;
+        true
+    }
+}
+struct Clock(Shared);
+impl Machine for Clock {
+    fn wait(&mut self) -> Turn {
+        let mut world = self.0.borrow_mut();
+        world.now += 1;
+        if core::mem::take(&mut world.lock_asked) {
+            world.epoch += 1;
+        }
+        Turn {
+            now: world.now,
+            epoch: world.epoch,
+            screen: world.screen,
+        }
+    }
+    fn entropy(&mut self, out: &mut [u8; 32]) -> bool {
+        let mut world = self.0.borrow_mut();
+        let Some(seed) = &mut world.entropy else {
+            return false;
+        };
+        *seed += 1;
+        out[..8].copy_from_slice(&seed.to_le_bytes());
+        true
+    }
+    fn branch(&mut self) -> Option<Branch> {
+        self.0.borrow().branch
+    }
+}
+
+/// A TPM that a test can restart.
+trait Chip: Tpm {
+    fn power_cut(&mut self);
+}
+/// The rules of `protector` that a TPM keeps, and nothing of its cryptography: a
+/// private area is readable here.
+#[derive(Default)]
+struct Model {
+    made: u8,
+    highest: u64,
+    /// Value and write policy.
+    counters: [Option<(u64, [u8; 32])>; 8],
+}
+const REFUSED: Fault = Fault::Refused(0x18B);
+const AUTH_FAIL: Fault = Fault::Refused(0x98E);
+fn digest(parts: &[&[u8]]) -> [u8; 32] {
+    let mut out = [0; 32];
+    for (i, bytes) in out.chunks_mut(8).enumerate() {
+        let mut hasher = DefaultHasher::new();
+        (i, parts).hash(&mut hasher);
+        bytes.copy_from_slice(&hasher.finish().to_le_bytes());
+    }
+    out
+}
+impl Model {
+    fn wrap(&mut self, reply: &mut [u8], public: usize, private: &[&[u8]]) {
+        self.made += 1;
+        reply[..public].fill(self.made);
+        let private = private.concat();
+        reply[public..][..2].copy_from_slice(&(private.len() as u16).to_le_bytes());
+        reply[public + 2..][..private.len()].copy_from_slice(&private);
+    }
+}
+impl Tpm for Model {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        assert_eq!(
+            (request.len(), reply.len()),
+            (op.request_len(), op.reply_len())
+        );
+        let auth = request.get(..32).unwrap_or_default();
+        let number = usize::from(request.last().copied().unwrap_or(0));
+        match op {
+            Op::Pcrs => reply.fill(0),
+            Op::CreatePak => self.wrap(reply, PAK_PUBLIC, &[auth]),
+            Op::CreateEao => self.wrap(reply, EAO_PUBLIC, &[auth]),
+            Op::DefineEpoch => self.counters[number] = Some((0, auth.try_into().unwrap())),
+            Op::EpochAdvance => {
+                if request[32 + EAO_PUBLIC + 2..][..32] != *auth {
+                    return Err(AUTH_FAIL);
+                }
+                let counter = self.counters[number].as_mut().ok_or(REFUSED)?;
+                self.highest += 1;
+                counter.0 = self.highest;
+            }
+            Op::EpochRead => {
+                let (value, policy) = self.counters[number].ok_or(REFUSED)?;
+                reply[..8].copy_from_slice(&value.to_le_bytes());
+                reply[8..10].copy_from_slice(&[0, 0x0B]);
+                reply[10..].copy_from_slice(&digest(&[&policy, &[number as u8]]));
+            }
+            Op::Seal => {
+                self.wrap(
+                    reply,
+                    SEALED_PUBLIC,
+                    &[auth, &request[32..64], &request[64..]],
+                );
+                reply[wrapped(SEALED_PUBLIC) + 1] = 0x0B;
+            }
+            Op::Approve => {
+                if request[64 + PAK_PUBLIC + 2..][..32] != *auth {
+                    return Err(AUTH_FAIL);
+                }
+                reply[..32].copy_from_slice(&digest(&[auth, &request[32..64]]));
+                reply[32..].fill(1);
+            }
+            Op::Unseal => {
+                let sealed = request.len() - 1 - wrapped(SEALED_PUBLIC);
+                let private = &request[sealed + SEALED_PUBLIC + 2..][..MAX_PRIVATE];
+                let pak = &request[sealed - MAX_PRIVATE..][..32];
+                let bound = u64::from_le_bytes(request[160..168].try_into().unwrap());
+                let (value, _) = self.counters[number].ok_or(REFUSED)?;
+                if value > bound || request[96..128] != digest(&[pak, &request[64..96]]) {
+                    return Err(REFUSED);
+                }
+                if private[..32] != *auth {
+                    return Err(AUTH_FAIL);
+                }
+                reply.copy_from_slice(&private[64..96]);
+            }
+        }
+        Ok(())
+    }
+}
+impl Chip for Model {
+    fn power_cut(&mut self) {}
+}
+impl Chip for swtpm::Swtpm {
+    fn power_cut(&mut self) {
+        self.rest_and_cut();
+    }
+}
+
+/// The TPM of the service: every operation is a step, and a moment for an event.
+struct Wired<'a, T>(&'a mut T, &'a Shared);
+impl<T: Tpm> Tpm for Wired<'_, T> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        let mut world = self.1.borrow_mut();
+        world.step();
+        world.operations += 1;
+        let operation = world.operations;
+        if let Some((_, event)) = world.event.take_if(|(at, _)| *at == operation) {
+            match event {
+                Event::Lock => world.send(lock()),
+                Event::Cancel => world.send(cancel()),
+                Event::InitLocks => world.lock_asked = true,
+                Event::NewScreen => world.screen += 1,
+            }
+        }
+        drop(world);
+        self.0.run(op, request, reply)
+    }
+}
+
+const LOCK_ID: u64 = 4;
+fn lock() -> Option<[u8; SIZE]> {
+    wire::request(wire::LOCK, LOCK_ID, &[1, 0, 0, 0, 0, 0, 0, 0])
+}
+fn cancel() -> Option<[u8; SIZE]> {
+    wire::request(wire::CANCEL, LOCK_ID, &[])
+}
+
+type Service = AuthService<Disk, Front, Init, Clock>;
+struct Computer<T> {
+    world: Shared,
+    service: Service,
+    tpm: T,
+    id: u64,
+}
+#[derive(Clone, Debug, PartialEq)]
+struct Answer {
+    id: u64,
+    status: i32,
+    seen: Snapshot,
+    extra: Vec<u8>,
+}
+fn start(world: &Shared) -> Service {
+    let on = || world.clone();
+    AuthService::new(HZ, Disk(on()), Front(on()), Init(on()), Clock(on()))
+}
+fn new<T: Chip>(tpm: T) -> Computer<T> {
+    let world = Rc::new(RefCell::new(World {
+        // Long after the start of the kernel.
+        now: 1_000_000,
+        epoch: 1,
+        screen: SCREEN,
+        to_service: VecDeque::new(),
+        to_screen: Vec::new(),
+        screen_full: 0,
+        init_full: 0,
+        opened: Vec::new(),
+        lock_asked: false,
+        disk: [None, None],
+        damaged: [false; 2],
+        silent: false,
+        failing: false,
+        write: Write::Normal,
+        answer: None,
+        writes: 0,
+        entropy: Some(0),
+        branch: Some(Branch::Closed),
+        operations: 0,
+        event: None,
+        steps: 0,
+        cut: None,
+    }));
+    Computer {
+        service: start(&world),
+        world,
+        tpm,
+        id: 100,
+    }
+}
+impl<T: Chip> Computer<T> {
+    /// The power goes off and on: only the disk and the TPM keep something.
+    fn restart(&mut self) {
+        self.tpm.power_cut();
+        {
+            let mut world = self.world.borrow_mut();
+            world.to_service.clear();
+            world.to_screen.clear();
+            (world.answer, world.event, world.cut) = (None, None, None);
+            (world.epoch, world.lock_asked) = (1, false);
+        }
+        self.service = start(&self.world);
+    }
+    fn turns(&mut self, count: u64) {
+        for _ in 0..count {
+            self.service.turn(&mut Wired(&mut self.tpm, &self.world));
+        }
+    }
+    /// Everything that the screen got since the last call.
+    fn answers(&mut self) -> Vec<Answer> {
+        let replies = core::mem::take(&mut self.world.borrow_mut().to_screen);
+        let decoded = replies.iter().map(|reply| {
+            let (_, id, status, seen, extra) = wire::decode_reply(reply).expect("a reply");
+            // This service has no Key Service and no public secret.
+            assert_eq!(seen.flags, 0);
+            let extra = extra.to_vec();
+            Answer {
+                id,
+                status,
+                seen,
+                extra,
+            }
+        });
+        decoded.collect()
+    }
+    fn next_id(&mut self) -> u64 {
+        self.id += 1;
+        self.id
+    }
+    /// Sends one request and waits for its answer.
+    fn ask(&mut self, message: Option<[u8; SIZE]>) -> Answer {
+        let id = wire::ids(&message.unwrap()).1;
+        self.world.borrow_mut().send(message);
+        for _ in 0..10 * WAIT {
+            self.turns(1);
+            if let Some(answer) = self.answers().into_iter().find(|answer| answer.id == id) {
+                return answer;
+            }
+        }
+        panic!("no answer");
+    }
+    fn list(&mut self) -> Result<Vec<(u64, Vec<u8>)>, i32> {
+        loop {
+            let id = self.next_id();
+            let Answer { status, extra, .. } = self.ask(wire::request(wire::LIST, id, &[0; 8]));
+            match status {
+                wire::GRANTED => {
+                    let entries = extra[8..].chunks(wire::ENTRY).map(|entry| {
+                        let account = u64::from_le_bytes(entry[..8].try_into().unwrap());
+                        (account, entry[9..9 + usize::from(entry[8])].to_vec())
+                    });
+                    return Ok(entries.collect());
+                }
+                wire::BUSY => {}
+                status => return Err(status),
+            }
+        }
+    }
+    fn enrol(&mut self) -> Answer {
+        let id = self.next_id();
+        self.ask(wire::enrol(id, NAME, PASSWORD))
+    }
+    fn confirm(&mut self, copy: &[u8]) -> Answer {
+        let id = self.next_id();
+        self.ask(wire::confirm(id, copy))
+    }
+    /// First use without a mistake: the account and the symbols of its recovery key.
+    fn first_use(&mut self) -> (u64, Vec<u8>) {
+        assert_eq!(self.list(), Ok(vec![]));
+        let key = self.enrol();
+        assert_eq!((key.status, key.extra.len()), (wire::GRANTED, 39));
+        let made = self.confirm(&key.extra);
+        assert_eq!(made.status, wire::GRANTED);
+        let account = u64::from_le_bytes(made.extra.try_into().unwrap());
+        assert_ne!(account, 0);
+        let mut key = key.extra;
+        key.retain(|symbol| *symbol != b'-');
+        (account, key)
+    }
+    fn verify(&mut self, account: u64, method: Method, secret: &[u8]) -> Answer {
+        let id = self.next_id();
+        self.ask(wire::verify(id, account, method, secret))
+    }
+    fn activate(&mut self, ticket: &[u8]) -> Answer {
+        let id = self.next_id();
+        self.ask(wire::request(wire::ACTIVATE, id, ticket))
+    }
+    /// A sign-in as far as the session; checks what init was told.
+    fn sign_in(&mut self, account: u64, method: Method, secret: &[u8]) {
+        self.world.borrow_mut().opened.clear();
+        let ticket = self.verify(account, method, secret);
+        assert_eq!(ticket.status, wire::GRANTED);
+        assert!(self.world.borrow().opened.is_empty());
+        assert_eq!(self.activate(&ticket.extra).status, wire::GRANTED);
+        let world = self.world.borrow();
+        assert_eq!(world.opened, [(account, world.epoch)]);
+    }
+    fn lock(&mut self) {
+        let epoch = self.world.borrow().epoch;
+        let answer = self.ask(lock());
+        assert_eq!(
+            (answer.status, answer.seen.state),
+            (wire::GRANTED, State::Locked as u8)
+        );
+        // Init really locked, and not only the service.
+        assert_eq!(self.world.borrow().epoch, epoch + 1);
+    }
+    /// The one account, which signs in; or none, and then first use works. Whether
+    /// there was one.
+    fn is_whole(&mut self) -> bool {
+        let accounts = self.list().expect("a list");
+        match accounts[..] {
+            [] => {
+                let (account, _) = self.first_use();
+                self.sign_in(account, Method::Password, PASSWORD);
+                false
+            }
+            [(account, ref name)] => {
+                assert_eq!(name, NAME);
+                self.sign_in(account, Method::Password, PASSWORD);
+                true
+            }
+            _ => panic!("more than one account"),
+        }
+    }
+}
+const WAIT: u64 = 30 * HZ;
+
+/// First use, restarts, sign-in, wrong secrets, the recovery key and the locks.
+fn the_course_of_a_sign_in<T: Chip>(tpm: T) -> Computer<T> {
+    let mut computer = new(tpm);
+    let (account, key) = computer.first_use();
+    assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
+    // First use opens no session.
+    assert!(computer.world.borrow().opened.is_empty());
+    computer.sign_in(account, Method::Password, PASSWORD);
+    computer.lock();
+    computer.sign_in(account, Method::Password, PASSWORD);
+
+    computer.restart();
+    assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
+    for (account, method, secret) in [
+        (account, Method::Password, &b"another passphrase"[..]),
+        (account, Method::LocalPin, PASSWORD),
+        // The right secret for an account that does not exist.
+        (account ^ 1, Method::Password, PASSWORD),
+    ] {
+        let answer = computer.verify(account, method, secret);
+        assert_eq!((answer.status, answer.extra.len()), (wire::DENIED, 0));
+    }
+    assert_eq!(computer.world.borrow().opened.len(), 1);
+    computer.sign_in(account, Method::Password, PASSWORD);
+    computer.lock();
+
+    let before = computer.world.borrow().operations;
+    computer.sign_in(account, Method::Recovery, &key);
+    computer.lock();
+    assert_eq!(computer.world.borrow().operations, before);
+    let mut wrong = key.clone();
+    wrong[0] = if key[0] == b'0' { b'1' } else { b'0' };
+    let answer = computer.verify(account, Method::Recovery, &wrong);
+    assert_eq!((answer.status, answer.seen.failures), (wire::DENIED, 1));
+    computer
+}
+
+/// The power fails at every step of a first use, and the next start is whole.
+fn power_cuts<T: Chip>(tpm: T) -> usize {
+    let mut computer = new(tpm);
+    let mut accounts = 0;
+    for cut in 1.. {
+        computer.world.borrow_mut().disk = [None, None];
+        computer.restart();
+        assert_eq!(computer.list(), Ok(vec![]));
+        let key = computer.enrol().extra;
+        let steps = {
+            let mut world = computer.world.borrow_mut();
+            world.cut = Some(world.steps + cut);
+            world.steps
+        };
+        // Nothing touched the TPM or the disk before the typed copy.
+        let finished = catch_unwind(AssertUnwindSafe(|| computer.confirm(&key)));
+        if let Ok(answer) = finished {
+            assert_eq!(answer.status, wire::GRANTED);
+            assert_eq!(computer.world.borrow().steps - steps, cut - 1);
+            assert_eq!(accounts, 1, "only a cut after the commit left an account");
+            return cut - 1;
+        }
+        computer.restart();
+        accounts += usize::from(computer.is_whole());
+    }
+    unreachable!()
+}
+
+#[test]
+fn an_account_signs_in_after_a_restart_and_with_its_recovery_key() {
+    let mut computer = the_course_of_a_sign_in(Model::default());
+    // The TPM was replaced: only the recovery key is left.
+    computer.tpm = Model::default();
+    let (account, _) = computer.list().unwrap()[0];
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::DENIED);
+}
+
+#[test]
+fn a_power_cut_at_every_step_leaves_a_whole_account_or_none() {
+    assert!(power_cuts(Model::default()) > 15);
+}
+
+#[test]
+#[ignore = "needs swtpm: SWTPM=/usr/bin/swtpm cargo test --test auth_service -- --ignored"]
+fn the_same_with_a_software_tpm() {
+    let binary = std::env::var("SWTPM").expect("the path of swtpm");
+    for (name, course) in [("course", true), ("cuts", false)] {
+        let dir = std::env::temp_dir().join(format!("auth-service-{}-{name}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let tpm = swtpm::Swtpm::start(&binary, &dir);
+        if course {
+            the_course_of_a_sign_in(tpm);
+        } else {
+            power_cuts(tpm);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn a_wrong_password_waits_longer_each_time_also_for_the_right_one() {
+    let mut computer = new(Model::default());
+    let (account, key) = computer.first_use();
+    for failures in 1..=6 {
+        // The recovery key and the password share one count.
+        let (method, wrong) = if failures % 2 == 0 {
+            (Method::Recovery, [b'0'; 32])
+        } else {
+            (Method::Password, [b'x'; 32])
+        };
+        let answer = computer.verify(account, method, &wrong);
+        assert_eq!(
+            (answer.status, answer.seen.failures),
+            (wire::DENIED, failures)
+        );
+        let wait = delay_secs(failures);
+        assert_eq!(answer.seen.retry_after_ms, wait * 1000);
+        if wait != 0 {
+            let before = computer.world.borrow().operations;
+            for (method, right) in [(Method::Password, PASSWORD), (Method::Recovery, &key)] {
+                let early = computer.verify(account, method, right);
+                assert_eq!(early.status, wire::THROTTLED);
+            }
+            assert_eq!(computer.world.borrow().operations, before);
+            computer.world.borrow_mut().now += wait * HZ;
+        }
+    }
+    computer.sign_in(account, Method::Password, PASSWORD);
+}
+
+#[test]
+fn a_typing_error_names_its_group_and_nothing_is_stored_yet() {
+    let mut computer = new(Model::default());
+    computer.list().unwrap();
+    let key = computer.enrol().extra;
+    let mut typed = key.clone();
+    typed[10] = if key[10] == b'0' { b'1' } else { b'0' };
+    let answer = computer.confirm(&typed);
+    assert_eq!(
+        (answer.status, &answer.extra[..]),
+        (wire::INVALID, &[3][..])
+    );
+    assert_eq!(answer.seen.failures, 0);
+    let world = computer.world.borrow();
+    assert_eq!((world.steps, world.writes), (0, 0));
+    drop(world);
+    let loose = String::from_utf8(key).unwrap().to_lowercase();
+    let answer = computer.confirm(loose.replace('-', "  ").as_bytes());
+    assert_eq!(answer.status, wire::GRANTED);
+}
+
+#[test]
+fn a_lock_at_every_step_of_first_use_ends_it() {
+    for event in [
+        Event::Lock,
+        Event::Cancel,
+        Event::InitLocks,
+        Event::NewScreen,
+    ] {
+        for at in 1.. {
+            let mut computer = new(Model::default());
+            computer.list().unwrap();
+            let key = computer.enrol().extra;
+            computer.world.borrow_mut().event = Some((at, event));
+            let id = computer.next_id();
+            computer.world.borrow_mut().send(wire::confirm(id, &key));
+            computer.turns(100);
+            let answers = computer.answers();
+            if computer.world.borrow().event.is_some() {
+                // The enrolment had fewer operations.
+                assert!(at > 10);
+                assert_eq!(answers[0].status, wire::GRANTED);
+                break;
+            }
+            // Not one operation more, and nothing stored.
+            let world = computer.world.borrow();
+            assert_eq!((world.operations, world.writes), (at, 0), "{event:?}");
+            drop(world);
+            let answers: Vec<_> = answers.iter().map(|a| (a.id, a.status)).collect();
+            let expected = match event {
+                Event::Lock | Event::Cancel => vec![(LOCK_ID, wire::GRANTED)],
+                Event::InitLocks => vec![(id, wire::LOCKED)],
+                Event::NewScreen => vec![],
+            };
+            assert_eq!(answers, expected, "{event:?}");
+            // The key of the ended attempt is gone.
+            assert_eq!(computer.confirm(&key).status, wire::LOCKED);
+            assert!(!computer.is_whole());
+        }
+    }
+}
+
+#[test]
+fn a_lock_at_every_step_of_a_check_opens_nothing() {
+    for event in [
+        Event::Lock,
+        Event::Cancel,
+        Event::InitLocks,
+        Event::NewScreen,
+    ] {
+        for (at, secret) in (1..=3).flat_map(|at| [(at, PASSWORD), (at, b"wrong")]) {
+            let mut computer = new(Model::default());
+            let (account, _) = computer.first_use();
+            {
+                let mut world = computer.world.borrow_mut();
+                world.event = Some((world.operations + at, event));
+            }
+            let id = computer.next_id();
+            let verify = wire::verify(id, account, Method::Password, secret);
+            computer.world.borrow_mut().send(verify);
+            computer.turns(100);
+            assert_eq!(computer.world.borrow().event, None);
+            let answers: Vec<_> = computer
+                .answers()
+                .iter()
+                .map(|a| (a.id, a.status))
+                .collect();
+            let expected = match event {
+                Event::Lock | Event::Cancel => vec![(LOCK_ID, wire::GRANTED)],
+                Event::InitLocks => vec![(id, wire::LOCKED)],
+                Event::NewScreen => vec![],
+            };
+            assert_eq!(answers, expected, "{event:?} at {at}");
+            assert!(computer.world.borrow().opened.is_empty());
+            computer.sign_in(account, Method::Password, PASSWORD);
+        }
+    }
+}
+
+#[test]
+fn a_full_queue_loses_no_reply_no_session_and_no_lock() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let full = |computer: &Computer<_>, screen, init| {
+        let mut world = computer.world.borrow_mut();
+        (world.screen_full, world.init_full) = (world.now + screen, world.now + init);
+    };
+    full(&computer, 500, 0);
+    let ticket = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(ticket.status, wire::GRANTED);
+    full(&computer, 0, 500);
+    assert_eq!(computer.activate(&ticket.extra).status, wire::GRANTED);
+    assert_eq!(computer.world.borrow().opened, [(account, 1)]);
+    full(&computer, 0, 500);
+    computer.lock();
+
+    // Both at once, with a question during the check: three answers, in order.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    full(&computer, 500, 0);
+    let ids = [(); 3].map(|()| computer.next_id());
+    let status = |id| wire::request(wire::STATUS, id, &[]);
+    {
+        let mut world = computer.world.borrow_mut();
+        world.send(wire::verify(ids[0], account, Method::Password, PASSWORD));
+        world.send(status(ids[1]));
+        world.send(status(ids[2]));
+    }
+    computer.turns(600);
+    let answers: Vec<_> = computer
+        .answers()
+        .iter()
+        .map(|a| (a.id, a.status))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            (ids[1], wire::BUSY),
+            (ids[0], wire::GRANTED),
+            (ids[2], wire::GRANTED)
+        ]
+    );
+
+    // Init never takes the session: the attempt ends, and through a lock.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+    full(&computer, 0, WAIT + 100);
+    let epoch = computer.world.borrow().epoch;
+    assert_eq!(computer.activate(&ticket).status, wire::LOCKED);
+    let world = computer.world.borrow();
+    assert!(world.opened.is_empty() && world.epoch == epoch + 1);
+}
+
+#[test]
+fn a_recovery_key_never_reaches_the_screen_after_its_first_use_ended() {
+    let mut computer = new(Model::default());
+    computer.list().unwrap();
+    {
+        let mut world = computer.world.borrow_mut();
+        world.screen_full = world.now + 50;
+        world.send(wire::enrol(1, NAME, PASSWORD));
+    }
+    computer.turns(20);
+    computer.world.borrow_mut().lock_asked = true;
+    computer.turns(50);
+    let answers = computer.answers();
+    assert_eq!((answers.len(), answers[0].status), (1, wire::LOCKED));
+    assert!(answers[0].extra.is_empty());
+
+    let key = computer.enrol().extra;
+    computer.world.borrow_mut().now += OFFER_SECS * HZ;
+    assert_eq!(computer.confirm(&key).status, wire::LOCKED);
+    assert!(!computer.is_whole());
+}
+
+#[test]
+fn only_an_empty_disk_leads_to_first_use() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let good = computer.world.borrow().disk[0].clone();
+    let (_, record) = good.clone().unwrap();
+    let with = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut record = record.clone();
+        change(&mut record);
+        Some((1, record))
+    };
+    let unusable = [
+        // A side of a newer release, a damaged header, no records, and half a set.
+        with(&|record| record[6] = 2),
+        with(&|record| record[0] ^= 1),
+        with(&|record| record.clear()),
+        with(&|record| record.truncate(record.len() / 2)),
+        // One byte of the state, and one of the recovery record.
+        with(&|record| record[17] ^= 1),
+        with(&|record| *record.last_mut().unwrap() ^= 1),
+    ];
+    let mut refused = |disk: [Option<(u64, Vec<u8>)>; 2], damaged| {
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.disk, world.damaged) = (disk, damaged);
+        }
+        computer.restart();
+        assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+        assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+        assert_eq!(computer.world.borrow().writes, 1);
+    };
+    for record in unusable {
+        refused([record.clone(), None], [false; 2]);
+        refused([None, record], [false; 2]);
+    }
+    refused([good.clone(), None], [true, false]);
+    refused([None, good.clone()], [false, true]);
+    // The good side beside a damaged one still signs in.
+    computer.world.borrow_mut().disk = [good.clone(), good.clone()];
+    computer.world.borrow_mut().damaged = [false, true];
+    computer.restart();
+    computer.list().unwrap();
+    computer.sign_in(account, Method::Password, PASSWORD);
+
+    // A disk that does not answer yet, and one that fails: the next question reads again.
+    let mut computer = new(Model::default());
+    computer.world.borrow_mut().disk = [good, None];
+    computer.world.borrow_mut().failing = true;
+    assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+    computer.world.borrow_mut().failing = false;
+    assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+    assert_eq!(computer.list().unwrap().len(), 1);
+}
+
+#[test]
+fn an_account_exists_only_when_its_record_was_read_back() {
+    for (write, stored) in [
+        (Write::Refused, false),
+        (Write::Lost(false), false),
+        (Write::Lost(true), true),
+    ] {
+        let mut computer = new(Model::default());
+        computer.list().unwrap();
+        let key = computer.enrol().extra;
+        computer.world.borrow_mut().write = write;
+        let status = computer.confirm(&key).status;
+        assert_eq!(status == wire::GRANTED, stored, "{write:?}");
+        // Never a second write by itself.
+        assert_eq!(computer.world.borrow().writes, usize::from(stored));
+        computer.world.borrow_mut().write = Write::Normal;
+        assert_eq!(computer.is_whole(), stored);
+    }
+    // No answer to the write, then none to the read: nobody can tell.
+    let mut computer = new(Model::default());
+    computer.list().unwrap();
+    let key = computer.enrol().extra;
+    computer.world.borrow_mut().write = Write::Silent;
+    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    assert_eq!(computer.list(), Err(wire::UNAVAILABLE));
+    computer.world.borrow_mut().silent = false;
+    while computer.list().is_err() {}
+    assert!(computer.is_whole());
+    assert_eq!(computer.world.borrow().writes, 1);
+}
+
+#[test]
+fn a_silent_disk_ends_a_check_and_its_late_answer_is_not_used() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let before = computer.world.borrow().operations;
+    computer.world.borrow_mut().silent = true;
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!(computer.world.borrow().operations, before);
+    computer.world.borrow_mut().silent = false;
+    computer.sign_in(account, Method::Password, PASSWORD);
+}
+
+#[test]
+fn no_random_device_or_no_known_boot_makes_no_account() {
+    let mut computer = new(Model::default());
+    computer.list().unwrap();
+    computer.world.borrow_mut().entropy = None;
+    assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
+    computer.world.borrow_mut().entropy = Some(9);
+    let key = computer.enrol().extra;
+    computer.world.borrow_mut().branch = None;
+    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    let key = computer.enrol().extra;
+    computer.world.borrow_mut().branch = Some(Branch::Closed);
+    computer.world.borrow_mut().entropy = None;
+    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    assert_eq!(computer.world.borrow().steps, 0);
+    computer.world.borrow_mut().entropy = Some(20);
+    let (account, _) = computer.first_use();
+
+    // Without a random ticket no session opens either.
+    computer.restart();
+    computer.world.borrow_mut().entropy = None;
+    computer.list().unwrap();
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::DENIED);
+}
+
+#[test]
+fn another_process_gets_no_answer_and_changes_nothing() {
+    let mut computer = new(Model::default());
+    computer.list().unwrap();
+    let key = computer.enrol().extra;
+    {
+        let mut world = computer.world.borrow_mut();
+        for message in [
+            lock(),
+            wire::confirm(2, &key),
+            wire::request(wire::LIST, 3, &[0; 8]),
+        ] {
+            world.to_service.push_back((SCREEN + 1, message.unwrap()));
+        }
+    }
+    computer.turns(10);
+    assert!(computer.answers().is_empty());
+    assert_eq!(computer.confirm(&key).status, wire::GRANTED);
+}
+
+#[test]
+fn guesses_run_out_and_then_only_a_restart_helps() {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let mut last = wire::DENIED;
+    for _ in 0..auth_core::MAX_FAILURES + 1 {
+        computer.world.borrow_mut().now += MAX_DELAY_SECS * HZ;
+        last = computer.verify(account, Method::Password, b"wrong").status;
+    }
+    assert_eq!(last, wire::UNAVAILABLE);
+    computer.restart();
+    computer.list().unwrap();
+    computer.sign_in(account, Method::Password, PASSWORD);
+}

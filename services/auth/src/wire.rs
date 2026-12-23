@@ -17,10 +17,15 @@ pub const VERIFY: u8 = 2;
 pub const ACTIVATE: u8 = 3;
 pub const LOCK: u8 = 4;
 pub const CANCEL: u8 = 5;
-/// FR-S01 (U change C2): atomic profile plus wrapped key, all or nothing.
+/// First use, the first of two messages: name and password in, the text of the
+/// recovery key out. Nothing is stored yet.
 pub const ENROL: u8 = 6;
 /// U change C3: account list, paged because 8 entries exceed one message.
 pub const LIST: u8 = 7;
+/// First use, the second message: the copy of the recovery key that the person typed.
+/// `INVALID` carries the first group that differs, 1 to 8; `LOCKED` means that no
+/// recovery key waits for a copy any more.
+pub const CONFIRM: u8 = 8;
 
 pub const GRANTED: i32 = 0;
 pub const DENIED: i32 = -1;
@@ -41,6 +46,10 @@ pub const SNAPSHOT: usize = 16;
 pub const MAX_NAME: usize = keyring_core::o2::records::NAME_MAX;
 pub const MIN_ENROL_SECRET: usize = 8;
 pub const MAX_ACCOUNTS: usize = 8;
+/// A recovery key in `VERIFY`: its symbols without spaces and hyphens.
+pub const RECOVERY_SECRET: usize = keyring_core::o2::rk::SYMBOLS;
+/// The longest typed copy in `CONFIRM`.
+pub const MAX_COPY: usize = 64;
 /// LIST entry: `account u64 | name_len u8 | name[32]`.
 pub const ENTRY: usize = 8 + 1 + MAX_NAME;
 /// Entries per LIST reply: (BODY - SNAPSHOT - 8) / ENTRY.
@@ -53,6 +62,8 @@ const VERIFY_FIXED: usize = 16;
 pub enum Method {
     Password = 1,
     LocalPin = 2,
+    /// The recovery key of the account; the TPM is not asked.
+    Recovery = 3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +94,9 @@ pub enum Request<'a> {
     },
     List {
         start: u8,
+    },
+    Confirm {
+        copy: &'a [u8],
     },
 }
 
@@ -131,6 +145,10 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
             },
         }),
         (LIST, 8) if zero(&body[1..]) => Some(Request::List { start: body[0] }),
+        // CONFIRM: `len u8 | copy (0..=64)`.
+        (CONFIRM, n) if (1..=1 + MAX_COPY).contains(&n) && n == 1 + usize::from(body[0]) => {
+            Some(Request::Confirm { copy: &body[1..] })
+        }
         // ENROL: `name_len u8 | rsvd[7] | name (1..=32, UTF-8) | secret_len u16 | secret (8..=128)`.
         (ENROL, n) if n > 10 && zero(&body[1..8]) => {
             let name_len = usize::from(body[0]);
@@ -160,6 +178,7 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
             let method = match body[8] {
                 1 => Method::Password,
                 2 => Method::LocalPin,
+                3 if secret_len == RECOVERY_SECRET => Method::Recovery,
                 _ => return None,
             };
             let mut account = [0u8; 8];
@@ -222,6 +241,14 @@ pub fn enrol(request_id: u64, name: &[u8], secret: &[u8]) -> Option<[u8; SIZE]> 
     head[0] = name.len() as u8;
     let len = (secret.len() as u16).to_le_bytes();
     message(ENROL, request_id, 0, &[&head, name, &len, secret])
+}
+
+/// Client CONFIRM request. The caller wipes its own copy.
+pub fn confirm(request_id: u64, copy: &[u8]) -> Option<[u8; SIZE]> {
+    if copy.len() > MAX_COPY {
+        return None;
+    }
+    message(CONFIRM, request_id, 0, &[&[copy.len() as u8], copy])
 }
 
 /// Service reply: snapshot, then the op-specific extra bytes.
