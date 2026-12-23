@@ -2561,317 +2561,317 @@
   "ins_plan": {
    "text": "Je plan",
    "source": "d9ab76c6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_nothing_written": {
    "text": "Er wordt niets geschreven voordat je akkoord gaat.",
    "source": "e185e7f4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_place": {
    "text": "Waar",
    "source": "1daaa38f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_place": {
    "text": "Kies de schijf voor Baryon OS.",
    "source": "f6473699",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_lost": {
    "text": "De gekozen schijf is veranderd of weg. Kies opnieuw.",
    "source": "19908276",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_change": {
    "text": "Wijzigen",
    "source": "c0bf75bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_where": {
    "text": "Waar?",
    "source": "91f45115",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_looking": {
    "text": "De schijven in dit apparaat worden bekeken.",
    "source": "93d965b1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_drives": {
    "text": "Er is geen schijf gevonden.",
    "source": "804c3077",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_too_many": {
    "text": "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.",
    "source": "ff64cd55",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_empty": {
    "text": "Lijkt leeg",
    "source": "4c1c6f02",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_interrupted": {
    "text": "Installeren is hier eerder gestopt.",
    "source": "ceaeeea2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_read_first": {
    "text": "Eerst wordt de hele schijf gelezen. Staat er iets op, dan wordt er niets geschreven.",
    "source": "9f5406ab",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_use": {
    "text": "Deze schijf gebruiken",
    "source": "7c4b2362",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_chosen": {
    "text": "Gekozen",
    "source": "c6da331e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_look": {
    "text": "Opnieuw kijken",
    "source": "d36feef0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_earlier": {
    "text": "Vorige schijven",
    "source": "e478cd57",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_later": {
    "text": "Meer schijven",
    "source": "0765be47",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_installing": {
    "text": "Installeren",
    "source": "8749b169",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_leave_on": {
    "text": "Laat het apparaat aan en de installatieschijf erin.",
    "source": "777bd22b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_stop": {
    "text": "Stoppen",
    "source": "cae7d57b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_stopping": {
    "text": "Bezig met stoppen. Even wachten.",
    "source": "ef70522b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_to_plan": {
    "text": "Het plan weer bekijken",
    "source": "8cfade4e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_unchanged": {
    "text": "Er is niets op deze schijf geschreven.",
    "source": "e5d9adca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_incomplete": {
    "text": "Baryon OS staat niet compleet op deze schijf.",
    "source": "cae5612d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_files": {
    "text": "Er stonden geen bestanden van jou op.",
    "source": "44fb22b0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_unclear": {
    "text": "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.",
    "source": "8d91b857",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_try_again": {
    "text": "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.",
    "source": "d4dde63b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_restart": {
    "text": "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.",
    "source": "072a4891",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_may_start": {
    "text": "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.",
    "source": "d98b5938",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_complete": {
    "text": "Baryon OS is geïnstalleerd",
    "source": "2e9389a1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_take_out": {
    "text": "Haal de installatieschijf eruit. Start daarna opnieuw op.",
    "source": "1b3fde9b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_medium": {
    "text": "Baryon OS start nu vanaf deze schijf.",
    "source": "5ee25197",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_not_empty": {
    "text": "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.",
    "source": "670eb1f9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_unreadable": {
    "text": "Deze schijf reageert niet. Er wordt niets op geschreven.",
    "source": "0dee58a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_small": {
    "text": "Deze schijf is te klein. Nodig:",
    "source": "7f32f349",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_twice": {
    "text": "Deze schijf is niet van een andere te onderscheiden.",
    "source": "18bcf363",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_scan": {
    "text": "De hele schijf lezen",
    "source": "42fc4ebb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_write": {
    "text": "Het systeem schrijven",
    "source": "e93accc5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_check": {
    "text": "Controleren wat is geschreven",
    "source": "84bb2c16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_finish": {
    "text": "Het opstarten klaarzetten",
    "source": "9121ce61",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_changed": {
    "text": "De schijf is niet meer dezelfde",
    "source": "e7533257",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_changed_what": {
    "text": "Hij is veranderd of vervangen nadat je akkoord ging.",
    "source": "35f6714b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_not_blank": {
    "text": "Er staat iets op deze schijf",
    "source": "3d69a399",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_not_blank_what": {
    "text": "Dat bleek bij het lezen van de hele schijf.",
    "source": "eb10d8da",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_medium": {
    "text": "De installatieschijf is niet te lezen",
    "source": "74ecbde0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_medium_what": {
-   "text": "Een deel is beschadigd of hij is eruit gehaald.",
+   "text": "Een deel ervan is beschadigd of de schijf is eruit gehaald.",
    "source": "25ec911c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_errors": {
    "text": "De schijf in dit apparaat geeft fouten",
    "source": "8ec8333f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_errors_what": {
    "text": "Hij kon niet bewaren wat is geschreven.",
    "source": "c10232ff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_differs_what": {
    "text": "Hij gaf iets anders terug dan wat is geschreven.",
    "source": "d39a62f6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_stopped": {
    "text": "Je hebt het installeren gestopt",
    "source": "8535c2b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_refused": {
    "text": "Het installeren is niet begonnen",
    "source": "afb2900a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_refused_what": {
    "text": "Het systeem stond schrijven op deze schijf niet toe.",
    "source": "ce25ae76",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_gone": {
    "text": "Het installeren kan niet doorgaan",
    "source": "c742a0b6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_gone_what": {
    "text": "Het deel van het systeem dat installeert is gestopt.",
    "source": "994fe81d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_none_written": {
-   "text": "Er is niets op een schijf geschreven.",
+   "text": "Er is op geen enkele schijf iets geschreven.",
    "source": "efdd35aa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_silent": {
    "text": "Er komt geen antwoord",
    "source": "1c84f1cb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_silent_what": {
    "text": "Het deel van het systeem dat installeert, meldt niet wat het doet.",
    "source": "c9d380bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_install_on": {
    "text": "Installeren op",
    "source": "dafe51b4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_again_on": {
    "text": "Opnieuw installeren op",
    "source": "718395a6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_done": {
    "text": "Klaar",
    "source": "11a6767d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_now": {
    "text": "Nu bezig",
    "source": "fe18013d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_to_come": {
    "text": "Komt nog",
    "source": "45a3a0a1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   }
  }
 }
