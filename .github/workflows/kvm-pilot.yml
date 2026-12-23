@@ -141,3 +141,13 @@ jobs:
           assert result["accel"].split(",")[0] == os.environ["ACCEL"]
           assert result["passed"] is (result["gate_exit"] == 0)
           PY
+      - name: Keep the last frames
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frames-${{ matrix.fault }}-${{ matrix.accel }}
+          retention-days: 7
+          path: |
+            build/kvm-faults/run/window-*/candidate.ppm
+            build/kvm-faults/run/window-*/clipboard-back.ppm
+            build/kvm-faults/run/window-*/serial.txt

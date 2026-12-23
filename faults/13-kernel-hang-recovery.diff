@@ -1,0 +1,19 @@
+diff --git a/kernel/src/m2/m3/window_session.rs b/kernel/src/m2/m3/window_session.rs
+index 295466861..2fce02e3a 100644
+--- a/kernel/src/m2/m3/window_session.rs
++++ b/kernel/src/m2/m3/window_session.rs
+@@ -1063,10 +1063,10 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64>
+         if s.processes[role].status == Status::Dead {
+             continue;
+         }
+-        let pid = s.processes[role].pid;
+-        m4::engine().process_died(pid, PROCESS_KILLED, 0);
+-        s.processes[role].status = Status::Dying;
+-        s.cleanup(role);
++        // The compositor is gone, so its input services end by themselves.
++        while s.processes[role].status != Status::Dead {
++            core::hint::spin_loop();
++        }
+     }
+     let e = m4::engine();
+     for (i, role) in APPS.into_iter().enumerate() {
