@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Méid · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "FUINNEOGA OSCAILTE",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "D'eochair athshlánaithe",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Pasfhocal dearmadta? Osclaíonn sí do chomhaid. Scríobh ar pháipéar í.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Ní féidir le duine ar bith an eochair seo a thaispeáint duit arís.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Tá d'eochair athshlánaithe á cruthú",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Clóscríobh d'eochair athshlánaithe",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Clóscríobh ó do pháipéar í. Beidh a fhios agat gur féidir í a léamh ar ball.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Níl grúpa ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " ceart fós. Cuir i gcomparáid le do pháipéar é.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "Níl an litir U san eochair. B'fhéidir gur V atá ann.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "Níorbh fhéidir na cuntais ar an ríomhaire seo a léamh.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Léigh arís",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Ar aghaidh",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Bog · Enter: coinnigh · Esc: cealaigh",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Méid · Saigheada 16 px · Shift+saigheada 1 px · Enter: coinnigh · Esc: cealaigh",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Méid · Enter: coinnigh · Esc: cealaigh",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {
