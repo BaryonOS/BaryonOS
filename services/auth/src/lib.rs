@@ -374,8 +374,7 @@ impl Service {
             if unsealed.is_none() || !enrolled {
                 self.fail(now);
             } else {
-                let wait = delay_secs(self.failures.saturating_add(1)) * self.hz;
-                self.retry_at = self.retry_at.max(now.saturating_add(wait));
+                self.delay(now);
             }
             return None;
         };
@@ -391,6 +390,18 @@ impl Service {
         self.ticket = ticket;
         self.expiry = Some(now.saturating_add(TICKET_SECS * self.hz));
         Some(self.reply(op, id, GRANTED, now, &ticket))
+    }
+
+    /// Instead of [`Service::verified`], for a check that was withdrawn before the secret
+    /// was compared: no guess to count, but the next one waits as long.
+    pub fn unchecked(&mut self, now: u64) {
+        self.checking = None;
+        self.delay(now);
+    }
+
+    fn delay(&mut self, now: u64) {
+        let wait = delay_secs(self.failures.saturating_add(1)) * self.hz;
+        self.retry_at = self.retry_at.max(now.saturating_add(wait));
     }
 
     /// Outcome of the unlock chain of `attempt`; [`Step::Drop`] when that attempt was
@@ -496,22 +507,27 @@ impl Service {
         self.stopped() || (self.checking.is_some() && self.state != State::Verifying)
     }
 
-    /// Whether a reply that waited for a full queue still holds. A lock, a deadline or
-    /// another screen can have ended what it grants. If not, it becomes `LOCKED`.
+    /// A reply that waited for a full queue gets the state of now. A lock, a deadline or
+    /// another screen can have ended what it grants: then it becomes `LOCKED`.
     pub fn recheck(&self, now: u64, reply: &mut [u8; SIZE]) {
-        let Some((op, id, GRANTED, ..)) = decode_reply(reply) else {
+        let Some((op, id, status, _, extra)) = decode_reply(reply) else {
             return;
         };
         let holds = match op {
+            _ if status != GRANTED => true,
             ENROL => self.offers(),
             VERIFY => self.state == State::Authenticated,
             ACTIVATE => self.state == State::Unlocked,
             _ => true,
         };
-        if !holds {
-            reply.zeroize();
-            *reply = self.reply(op, id, LOCKED, now, &[]);
-        }
+        let (status, extra) = if holds {
+            (status, extra)
+        } else {
+            (LOCKED, &[][..])
+        };
+        let mut fresh = self.reply(op, id, status, now, extra);
+        reply.copy_from_slice(&fresh);
+        fresh.zeroize();
     }
 
     fn stop_enrolment(&mut self) {

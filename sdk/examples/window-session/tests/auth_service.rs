@@ -1062,6 +1062,9 @@ fn a_lock_during_a_silent_disk_is_answered_at_once() {
             let answers = computer.answers();
             assert_eq!((answers[0].id, answers[0].status), (LOCK_ID, wire::GRANTED));
             assert_eq!(answers.len(), 1);
+            // Nothing was compared, so nothing counts as a wrong password.
+            let status = computer.ask(wire::request(wire::STATUS, 9, &[]));
+            assert_eq!(status.seen.failures, 0);
             computer.world.borrow_mut().silent = false;
             assert_eq!(computer.is_whole(), !first_use);
         }
@@ -1114,6 +1117,39 @@ fn a_lock_that_init_loses_is_never_reported_as_done() {
     );
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!(answer.status, wire::UNAVAILABLE);
+    // The service still asks for it, so the session ends as soon as init works again.
+    computer.world.borrow_mut().init = InitMood::Normal;
+    computer.turns(2 * HZ);
+    assert_eq!(computer.world.borrow().epoch, 2);
+    computer.turns(10 * HZ);
+    assert_eq!(computer.world.borrow().epoch, 2);
+
+    // The same when the queue to init was full all the time.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.sign_in(account, Method::Password, PASSWORD);
+    {
+        let mut world = computer.world.borrow_mut();
+        world.init_full = world.now + 2 * WAIT;
+    }
+    assert_eq!(computer.ask(lock()).status, wire::UNAVAILABLE);
+    assert_eq!(computer.world.borrow().epoch, 1);
+    computer.turns(2 * WAIT);
+    assert_eq!(computer.world.borrow().epoch, 2);
+
+    // The time that init has begins when it takes the request.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.sign_in(account, Method::Password, PASSWORD);
+    {
+        let mut world = computer.world.borrow_mut();
+        world.init_full = world.now + 10;
+        world.send(lock());
+    }
+    computer.turns(2);
+    computer.world.borrow_mut().now += WAIT;
+    computer.turns(5);
+    assert_eq!(computer.answers()[0].status, wire::GRANTED);
 }
 
 #[test]
@@ -1132,6 +1168,20 @@ fn a_reply_that_waited_grants_only_what_still_holds() {
     computer.turns(100);
     let answers = computer.answers();
     assert_eq!((answers.len(), answers[0].status), (1, wire::LOCKED));
+
+    // The state in it is that of the moment at which it leaves.
+    computer.sign_in(account, Method::Password, PASSWORD);
+    {
+        let mut world = computer.world.borrow_mut();
+        world.screen_full = world.now + 100;
+        world.send(wire::request(wire::STATUS, id, &[]));
+    }
+    computer.turns(20);
+    computer.world.borrow_mut().lock_asked = true;
+    computer.turns(100);
+    let answers = computer.answers();
+    assert_eq!((answers.len(), answers[0].status), (1, wire::GRANTED));
+    assert_eq!(answers[0].seen.state, State::Locked as u8);
 
     // A ticket that expired in the queue, without a message in the meantime.
     {

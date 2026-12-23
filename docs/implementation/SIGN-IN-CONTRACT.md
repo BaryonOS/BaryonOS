@@ -313,7 +313,7 @@ accepts `LOCK` and `CANCEL` also during a pending `VERIFY` or `ACTIVATE`: the
 first ends in `Locked` at once, the second asks init for the lock. A late outcome
 of the withdrawn request opens nothing, but a wrong guess still counts. The TPM
 does one check at a time: until that outcome is in, `VERIFY` gets `BUSY`. A right
-guess that was withdrawn changes no counter, and the next `VERIFY` waits as long as
+guess that was withdrawn, or one withdrawn before the comparison, changes no counter, and the next `VERIFY` waits as long as
 after a wrong one. The count of failures in every reply still differs, as after a
 guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
 while another lock runs.
@@ -357,7 +357,9 @@ account and the kept epoch, and no reply says that keys live. Such a sign-in dec
 gets the desktop. **It encrypts no file**, and no text in the product may say so.
 The service sees that a lock is complete by the epoch of the kernel, so init must
 raise that at every lock, also without a Key Service. After 30 seconds without a new
-epoch `LOCK` gets `UNAVAILABLE`, and only a restart of the service helps. `ACTIVATE` gets
+epoch `LOCK` gets `UNAVAILABLE` and nobody signs in until a restart; the service keeps
+asking init for the lock, once a second. Init completes a lock before it starts the
+service again, because a new service takes the session for locked. `ACTIVATE` gets
 `GRANTED` only after init said that it bound the session. A refusal, 30 seconds without an
 answer or another screen end the attempt through a lock, because init can still bind it.
 
