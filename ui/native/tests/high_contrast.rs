@@ -1451,14 +1451,15 @@ fn exercise_other_screens(viewport: Viewport, mut visit: impl FnMut(&str, View<'
 fn every_text_is_whole_and_readable() {
     // Remove an entry with the repair of its issue: #1634, #1635 and #1678.
     let known = [
-        ("faint list dark 320x240", UI.fs_item),
-        ("faint list light 320x240", UI.fs_item),
-        ("faint list contrast 320x240", UI.fs_item),
+        ("faint list dark 640x480", UI.fs_item),
+        ("faint list light 640x480", UI.fs_item),
+        ("faint list contrast 640x480", UI.fs_item),
         ("faint home dark 880x510", UI.resume_desktop),
         ("faint home light 880x510", UI.resume_desktop),
-        ("faint home dark 960x540", UI.resume_desktop),
-        ("faint home light 960x540", UI.resume_desktop),
+        ("faint home dark 1920x1080", UI.resume_desktop),
+        ("faint home light 1920x1080", UI.resume_desktop),
         ("faint History contrast 320x240", UI.editor_no_preview),
+        ("faint History contrast 640x480", UI.editor_no_preview),
     ];
     with_theme_controller(move |ui| {
         ui.system_theme(false, true).unwrap();
@@ -1479,8 +1480,8 @@ fn every_text_is_whole_and_readable() {
                             let fault = if t.lost > 0 { "cut" } else { "faint" };
                             wrong.insert(format!(
                                 "{fault} {name} {theme} {}x{} {}",
-                                viewport.logical_width(),
-                                viewport.logical_height(),
+                                viewport.width(),
+                                viewport.height(),
                                 t.text
                             ));
                         }
