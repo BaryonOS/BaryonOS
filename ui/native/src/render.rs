@@ -173,10 +173,6 @@ impl Layout {
             width: width - 32,
             height: height - 80,
         };
-        let short = height < 360;
-        let form_y = panel.y + if short { 44 } else { 100 };
-        let footer_y = panel.y + panel.height - d::ROW_PITCH;
-        let half = panel.width / 2 - d::PANEL_INSET - d::BUTTON_GAP / 2;
         let mut layout = Self {
             search: Rect {
                 x: content_left,
@@ -209,31 +205,12 @@ impl Layout {
                 height: d::BUTTON_HEIGHT,
             },
             workspace_panel: panel,
-            form_input: Rect {
-                x: panel.x + d::PANEL_INSET,
-                y: form_y,
-                width: panel.width - 2 * d::PANEL_INSET,
-                height: d::FIELD_HEIGHT,
-            },
-            form_confirm: Rect {
-                x: panel.x + d::PANEL_INSET + half + d::BUTTON_GAP,
-                y: footer_y,
-                width: half,
-                height: d::DIALOG_BUTTON_HEIGHT,
-            },
-            form_cancel: Rect {
-                x: panel.x + d::PANEL_INSET,
-                y: footer_y,
-                width: half,
-                height: d::DIALOG_BUTTON_HEIGHT,
-            },
+            // Only a workspace screen shows these: `for_screen` places them.
+            form_input: Rect::default(),
+            form_confirm: Rect::default(),
+            form_cancel: Rect::default(),
             form_restore: Rect::default(),
-            preview: Rect {
-                x: panel.x + d::PANEL_INSET,
-                y: panel.y + 164,
-                width: panel.width - 2 * d::PANEL_INSET,
-                height: panel.height.saturating_sub(232),
-            },
+            preview: Rect::default(),
             new: Rect {
                 x: content_left,
                 y: controls_y,
@@ -796,7 +773,7 @@ impl<'a> Frame<'a> {
     /// status is never clipped below the viewport or elided.
     pub fn status_text(&self) -> &'static str {
         let view = self.view;
-        let full = status_label(view.status);
+        let [full, compact] = *status_labels(view.status);
         let scale = view.viewport.scale();
         let fits = if is_workspace(view.screen) {
             // `Paint::workspace` draws the status as one Small line instead.
@@ -814,7 +791,7 @@ impl<'a> Frame<'a> {
         if fits {
             full
         } else {
-            compact_status_label(self.view.status)
+            compact
         }
     }
     fn status_x(&self) -> u32 {
@@ -1168,6 +1145,8 @@ impl<'a> Frame<'a> {
                                 },
                             );
                         }
+                        let accent = paint.selected(selected, p.accent);
+                        let muted = paint.selected(selected, p.muted);
                         if focused {
                             paint.fill(
                                 Rect {
@@ -1176,7 +1155,7 @@ impl<'a> Frame<'a> {
                                     width: 3,
                                     height: row.height - 24,
                                 },
-                                paint.selected(selected, p.accent),
+                                accent,
                             );
                         }
                         paint.icon(
@@ -1187,14 +1166,10 @@ impl<'a> Frame<'a> {
                                 height: 24,
                             },
                             Icon::Material,
-                            paint.selected(selected, p.accent),
+                            accent,
                             1,
                         );
-                        let name = object
-                            .name
-                            .get(..object.name_length)
-                            .and_then(|b| core::str::from_utf8(b).ok())
-                            .unwrap_or(UI.fs_unreadable_name);
+                        let name = readable(object.name.get(..object.name_length));
                         paint.file_name(
                             row.x + 56,
                             row.y + 6,
@@ -1206,12 +1181,7 @@ impl<'a> Frame<'a> {
                         if paint.measure(name, Size::Body, Weight::Regular)
                             <= row.width.saturating_sub(96)
                         {
-                            paint.small(
-                                row.x + 56,
-                                row.y + 36,
-                                UI.fs_item,
-                                paint.selected(selected, p.muted),
-                            );
+                            paint.small(row.x + 56, row.y + 36, UI.fs_item, muted);
                         }
                         paint.icon(
                             Rect {
@@ -1221,7 +1191,7 @@ impl<'a> Frame<'a> {
                                 height: 16,
                             },
                             Icon::ChevronRight,
-                            paint.selected(selected, p.muted),
+                            muted,
                             1,
                         );
                         if focused {
@@ -1299,7 +1269,7 @@ impl<'a> Frame<'a> {
                         ButtonStyle::Secondary,
                     );
                 }
-                let title = core::str::from_utf8(self.view.title).unwrap_or(UI.fs_unreadable_name);
+                let title = readable(Some(self.view.title));
                 let place = layout.editor_title();
                 paint.file_name(
                     place.x,
@@ -1428,6 +1398,14 @@ impl<'a> Frame<'a> {
                 }
             }
         }
+        let status_ink = if matches!(
+            self.view.status,
+            Status::Failed(_) | Status::CollectionSavedAssignmentFailed
+        ) {
+            paint.colors.danger
+        } else {
+            p.muted
+        };
         let status_x = self.status_x();
         let status_width = viewport.logical_width() - status_x - d::PAD;
         let status_y = self.status_area().y;
@@ -1445,14 +1423,7 @@ impl<'a> Frame<'a> {
             status_y,
             self.status_text(),
             status_width,
-            if matches!(
-                self.view.status,
-                Status::Failed(_) | Status::CollectionSavedAssignmentFailed
-            ) {
-                paint.colors.danger
-            } else {
-                p.muted
-            },
+            status_ink,
         );
         if let Status::Saving { completed, total } = self.view.status {
             let width = if total == 0 {
@@ -1488,7 +1459,11 @@ impl<'a> Frame<'a> {
             );
         }
         if is_workspace(self.view.screen) {
-            paint.workspace(self.view, layout, self.status_text(), self.status_area());
+            paint.workspace(
+                self.view,
+                layout,
+                (self.status_text(), self.status_area(), status_ink),
+            );
         }
         if self.view.screen == Screen::ConfirmClose {
             // Opaque application-local backdrop: no half-obscured controls or
@@ -1500,51 +1475,48 @@ impl<'a> Frame<'a> {
                 blend(p.text, p.background, 24)
             });
             paint.outlined(layout.modal, p.surface, p.border, d::DIALOG_RADIUS);
-            paint.label(
-                layout.modal.x + 16,
-                layout.modal.y + 16,
-                if self.view.app_close_requested {
-                    UI.editor_close_app
-                } else {
-                    UI.editor_unsaved
-                },
-                p.text,
-            );
+            let (title, body) = if self.view.app_close_requested {
+                (UI.editor_close_app, UI.editor_save_or_discard)
+            } else {
+                (UI.editor_unsaved, UI.editor_save_or_return)
+            };
+            paint.label(layout.modal.x + 16, layout.modal.y + 16, title, p.text);
             paint.wrapped(
                 layout.modal.x + 16,
                 layout.modal.y + 48,
-                if self.view.app_close_requested {
-                    UI.editor_save_or_discard
-                } else {
-                    UI.editor_save_or_return
-                },
+                body,
                 layout.modal.width - 32,
                 p.text,
             );
-            paint.shaped(
-                layout.modal_save,
-                UI.editor_save,
-                matches!(self.view.focus, Focus::SaveAndBack),
-                self.view.can_save,
-                ButtonStyle::Primary,
-                d::DIALOG_BUTTON_RADIUS,
-            );
-            paint.shaped(
-                layout.modal_cancel,
-                UI.editor_cancel,
-                matches!(self.view.focus, Focus::KeepEditing),
-                true,
-                ButtonStyle::Secondary,
-                d::DIALOG_BUTTON_RADIUS,
-            );
-            paint.shaped(
-                layout.modal_discard,
-                UI.editor_discard,
-                matches!(self.view.focus, Focus::Discard),
-                true,
-                ButtonStyle::Danger,
-                d::DIALOG_BUTTON_RADIUS,
-            );
+            for (bounds, label, focus, style) in [
+                (
+                    layout.modal_save,
+                    UI.editor_save,
+                    Focus::SaveAndBack,
+                    ButtonStyle::Primary,
+                ),
+                (
+                    layout.modal_cancel,
+                    UI.editor_cancel,
+                    Focus::KeepEditing,
+                    ButtonStyle::Secondary,
+                ),
+                (
+                    layout.modal_discard,
+                    UI.editor_discard,
+                    Focus::Discard,
+                    ButtonStyle::Danger,
+                ),
+            ] {
+                paint.shaped(
+                    bounds,
+                    label,
+                    self.view.focus == focus,
+                    focus != Focus::SaveAndBack || self.view.can_save,
+                    style,
+                    d::DIALOG_BUTTON_RADIUS,
+                );
+            }
         }
         if let Some(menu) = self
             .view
@@ -2599,75 +2571,128 @@ fn menu_label(index: usize, tool: DocumentTool) -> &'static str {
     }
 }
 
-pub fn status_label(status: Status) -> &'static str {
+/// Every text once in read-only data: the full copy, then the compact one.
+fn status_labels(status: Status) -> &'static [&'static str; 2] {
     use nieuw_os_document_session::volume::Error as S;
-    match status {
-        Status::Ready => UI.ready,
-        Status::ReadOnly => UI.fs_readonly_device,
-        Status::Opened => UI.fs_document_opened,
-        Status::Dirty => UI.fs_unsaved_changes,
-        Status::Saving { .. } => UI.fs_saving,
-        Status::Saved { .. } => UI.fs_saved_device,
-        Status::Renamed => UI.fs_renamed_pending_save,
-        Status::Organized { .. } => UI.saved_project,
-        Status::Restored { .. } => UI.fs_restored_revision,
-        Status::RestoreRefreshFailed { .. } => UI.fs_restore_refresh_failed,
-        Status::NeedsSave => UI.fs_needs_save,
-        Status::CollectionSavedAssignmentFailed => UI.assignment_failed,
-        Status::PreviewUnavailable => UI.fs_preview_unavailable,
-        Status::ComparedAgain => UI.fs_compared_again,
-        Status::VersionGone => UI.fs_version_gone,
-        Status::SearchNamesOnly => UI.fs_search_names_only,
-        Status::DamagedNotSearched => UI.fs_damaged_not_searched,
-        Status::Asking => UI.fs_answer_question,
-        Status::Cancelled => UI.fs_cancelled,
-        Status::InputLost => UI.fs_input_lost,
-        Status::ClipboardCopied => UI.clipboard_copied,
-        Status::ClipboardEmpty => UI.clipboard_empty,
-        Status::ClipboardSelection => UI.clipboard_selection,
-        Status::ClipboardTooLong => UI.fs_clipboard_too_long,
-        Status::ClipboardUnavailable => UI.fs_clipboard_unavailable,
-        Status::Failed(UiError::InvalidUtf8) => UI.fs_invalid_utf8,
-        Status::Failed(UiError::Storage(S::ProtectedProject)) => UI.fs_protected_project,
-        Status::Failed(UiError::Storage(S::ProjectsUnavailable)) => UI.fs_protected_unavailable,
-        Status::Failed(UiError::Storage(S::ProjectsReadOnly)) => UI.fs_protected_read_only,
-        Status::Failed(UiError::Storage(S::ProjectsFull)) => UI.fs_protected_full,
-        Status::Failed(UiError::Storage(S::NotAllowed)) => UI.fs_not_allowed,
-        Status::Failed(UiError::Storage(S::AskLater)) => UI.fs_ask_later,
-        Status::Failed(UiError::Storage(S::ProjectDamaged)) => UI.fs_protected_damaged,
-        Status::Failed(UiError::Storage(S::NameTooLong)) => UI.fs_name_too_long,
-        Status::Failed(UiError::NoFreeObject) => UI.fs_no_free_object,
-        Status::Failed(UiError::Storage(S::ReadOnly)) => UI.fs_readonly_change_denied,
-        Status::Failed(UiError::Storage(S::ContentTooLarge)) => UI.fs_content_too_large,
-        Status::Failed(UiError::Storage(S::Conflict)) => UI.fs_conflict,
-        Status::Failed(UiError::Storage(S::Uncertain)) => UI.fs_storage_uncertain,
-        Status::Failed(UiError::Storage(S::Closed)) => UI.fs_storage_closed,
-        Status::Failed(UiError::Storage(S::Busy)) => UI.fs_busy,
+    use volume_core::Status as V;
+    let error = match status {
+        Status::Failed(error) => error,
+        Status::Ready => return &[UI.ready; 2],
+        Status::ReadOnly => return &[UI.fs_readonly_device; 2],
+        Status::Opened => return &[UI.fs_document_opened; 2],
+        Status::Dirty => return &[UI.fs_unsaved_changes; 2],
+        Status::Saving { .. } => return &[UI.fs_saving; 2],
+        Status::Saved { .. } => return &[UI.fs_saved_device; 2],
+        Status::Renamed => {
+            return &[
+                UI.fs_renamed_pending_save,
+                UI.fs_renamed_pending_save_compact,
+            ]
+        }
+        Status::Organized { .. } => return &[UI.saved_project; 2],
+        Status::Restored { .. } => return &[UI.fs_restored_revision, UI.fs_restored_compact],
+        Status::RestoreRefreshFailed { .. } => {
+            return &[
+                UI.fs_restore_refresh_failed,
+                UI.fs_restore_refresh_failed_compact,
+            ]
+        }
+        Status::NeedsSave => return &[UI.fs_needs_save, UI.fs_needs_save_compact],
+        Status::CollectionSavedAssignmentFailed => {
+            return &[UI.assignment_failed, UI.fs_assignment_failed_compact]
+        }
+        Status::PreviewUnavailable => {
+            return &[UI.fs_preview_unavailable, UI.fs_preview_unavailable_compact]
+        }
+        Status::ComparedAgain => return &[UI.fs_compared_again, UI.fs_compared_again_compact],
+        Status::VersionGone => return &[UI.fs_version_gone, UI.fs_version_gone_compact],
+        Status::SearchNamesOnly => {
+            return &[UI.fs_search_names_only, UI.fs_search_names_only_compact]
+        }
+        Status::DamagedNotSearched => {
+            return &[
+                UI.fs_damaged_not_searched,
+                UI.fs_damaged_not_searched_compact,
+            ]
+        }
+        Status::Asking => return &[UI.fs_answer_question; 2],
+        Status::Cancelled => return &[UI.fs_cancelled, UI.fs_cancelled_compact],
+        Status::InputLost => return &[UI.fs_input_lost, UI.fs_input_lost_compact],
+        Status::ClipboardCopied => return &[UI.clipboard_copied; 2],
+        Status::ClipboardEmpty => return &[UI.clipboard_empty; 2],
+        Status::ClipboardSelection => return &[UI.clipboard_selection; 2],
+        Status::ClipboardTooLong => {
+            return &[UI.fs_clipboard_too_long, UI.fs_clipboard_too_long_compact]
+        }
+        Status::ClipboardUnavailable => {
+            return &[
+                UI.fs_clipboard_unavailable,
+                UI.fs_clipboard_unavailable_compact,
+            ]
+        }
+        Status::Deleted => return &[UI.fs_moved_to_deleted; 2],
+        Status::Undeleted => return &[UI.fs_undeleted; 2],
+        Status::Purged => return &[UI.fs_purged; 2],
+        Status::PurgeRefreshFailed => return &[UI.fs_purge_refresh_failed; 2],
+    };
+    let error = match error {
+        UiError::Storage(error) => error,
+        UiError::InvalidUtf8 => return &[UI.fs_invalid_utf8, UI.fs_invalid_utf8_compact],
+        UiError::NoFreeObject => return &[UI.fs_no_free_object, UI.fs_no_free_object_compact],
+        _ => return FAILED,
+    };
+    let service = match error {
+        S::Service(status) => status,
+        S::ProtectedProject => return &[UI.fs_protected_project, UI.fs_protected_project_compact],
+        S::ProjectsUnavailable => {
+            return &[
+                UI.fs_protected_unavailable,
+                UI.fs_protected_unavailable_compact,
+            ]
+        }
+        S::ProjectsReadOnly => {
+            return &[UI.fs_protected_read_only, UI.fs_protected_read_only_compact]
+        }
+        S::ProjectsFull => return &[UI.fs_protected_full, UI.fs_protected_full_compact],
+        S::NotAllowed => return &[UI.fs_not_allowed; 2],
+        S::AskLater => return &[UI.fs_ask_later, UI.fs_ask_later_compact],
+        S::ProjectDamaged => return &[UI.fs_protected_damaged, UI.fs_protected_damaged_compact],
+        S::NameTooLong => return &[UI.fs_name_too_long; 2],
+        S::ReadOnly => {
+            return &[
+                UI.fs_readonly_change_denied,
+                UI.fs_readonly_change_denied_compact,
+            ]
+        }
+        S::ContentTooLarge => return &[UI.fs_content_too_large, UI.fs_content_too_large_compact],
+        S::Conflict => return &[UI.fs_conflict, UI.fs_conflict_compact],
+        S::Uncertain => return &[UI.fs_storage_uncertain; 2],
+        S::Closed => return &[UI.fs_storage_closed, UI.fs_storage_closed_compact],
+        S::Busy => return &[UI.fs_busy; 2],
+        _ => return FAILED,
+    };
+    match service {
         // UX-SR07 copy from UX-MATERIAAL-SAVE-RECOVERY.md.
         // Access is a service refusal (read-only grant, cross-domain object or
         // foreign upload session). It also reaches here from READ, so the copy
         // names the document and that nothing changed, not a failed save.
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Access))) => {
-            UI.fs_access_denied
-        }
+        V::Access => &[UI.fs_access_denied, UI.fs_access_denied_compact],
         // #1209: the device holds a partition table or file system that is
         // not ours; the user has permission, so the copy names the disk.
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Foreign))) => {
-            UI.fs_foreign_device
-        }
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Full))) => UI.fs_full,
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Quota))) => UI.fs_quota,
+        V::Foreign => &[UI.fs_foreign_device, UI.fs_foreign_device_compact],
+        V::Full => &[UI.fs_full, UI.fs_full_compact],
+        V::Quota => &[UI.fs_quota, UI.fs_quota_compact],
         // Io also reaches here from READ (open, metadata), so the copy must not
         // claim a save happened; Full and Quota only arise from writes.
-        Status::Failed(UiError::Storage(S::Service(volume_core::Status::Io))) => UI.fs_io_failed,
-        Status::Failed(_) => FAILED,
-        Status::Deleted => UI.fs_moved_to_deleted,
-        Status::Undeleted => UI.fs_undeleted,
-        Status::Purged => UI.fs_purged,
-        Status::PurgeRefreshFailed => UI.fs_purge_refresh_failed,
+        V::Io => &[UI.fs_io_failed, UI.fs_io_failed_compact],
+        _ => FAILED,
     }
 }
-const FAILED: &str = UI.fs_failed;
+const FAILED: &[&str; 2] = &[UI.fs_failed, UI.fs_failed_compact];
+
+pub fn status_label(status: Status) -> &'static str {
+    status_labels(status)[0]
+}
 
 /// One-line copy for a status rect with no room to wrap (ADR-U-OWNER-20261127),
 /// at most 272 logical px wide (the narrowest status width). It keeps the
@@ -2676,45 +2701,7 @@ const FAILED: &str = UI.fs_failed;
 /// I/O, deny and the generic failure stay distinct (UX-SR07). Labels that already
 /// fit map to themselves.
 pub fn compact_status_label(status: Status) -> &'static str {
-    use nieuw_os_document_session::volume::Error as S;
-    use volume_core::Status as V;
-    match status {
-        Status::Restored { .. } => UI.fs_restored_compact,
-        Status::RestoreRefreshFailed { .. } => UI.fs_restore_refresh_failed_compact,
-        Status::Renamed => UI.fs_renamed_pending_save_compact,
-        Status::NeedsSave => UI.fs_needs_save_compact,
-        Status::CollectionSavedAssignmentFailed => UI.fs_assignment_failed_compact,
-        Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
-        Status::ComparedAgain => UI.fs_compared_again_compact,
-        Status::VersionGone => UI.fs_version_gone_compact,
-        Status::SearchNamesOnly => UI.fs_search_names_only_compact,
-        Status::DamagedNotSearched => UI.fs_damaged_not_searched_compact,
-        Status::Cancelled => UI.fs_cancelled_compact,
-        Status::InputLost => UI.fs_input_lost_compact,
-        Status::ClipboardTooLong => UI.fs_clipboard_too_long_compact,
-        Status::ClipboardUnavailable => UI.fs_clipboard_unavailable_compact,
-        Status::Failed(UiError::InvalidUtf8) => UI.fs_invalid_utf8_compact,
-        Status::Failed(UiError::Storage(S::ProtectedProject)) => UI.fs_protected_project_compact,
-        Status::Failed(UiError::Storage(S::ProjectsUnavailable)) => {
-            UI.fs_protected_unavailable_compact
-        }
-        Status::Failed(UiError::Storage(S::ProjectsReadOnly)) => UI.fs_protected_read_only_compact,
-        Status::Failed(UiError::Storage(S::ProjectsFull)) => UI.fs_protected_full_compact,
-        Status::Failed(UiError::Storage(S::ProjectDamaged)) => UI.fs_protected_damaged_compact,
-        Status::Failed(UiError::Storage(S::AskLater)) => UI.fs_ask_later_compact,
-        Status::Failed(UiError::NoFreeObject) => UI.fs_no_free_object_compact,
-        Status::Failed(UiError::Storage(S::ReadOnly)) => UI.fs_readonly_change_denied_compact,
-        Status::Failed(UiError::Storage(S::ContentTooLarge)) => UI.fs_content_too_large_compact,
-        Status::Failed(UiError::Storage(S::Conflict)) => UI.fs_conflict_compact,
-        Status::Failed(UiError::Storage(S::Closed)) => UI.fs_storage_closed_compact,
-        Status::Failed(UiError::Storage(S::Service(V::Full))) => UI.fs_full_compact,
-        Status::Failed(UiError::Storage(S::Service(V::Quota))) => UI.fs_quota_compact,
-        Status::Failed(UiError::Storage(S::Service(V::Io))) => UI.fs_io_failed_compact,
-        Status::Failed(UiError::Storage(S::Service(V::Access))) => UI.fs_access_denied_compact,
-        Status::Failed(UiError::Storage(S::Service(V::Foreign))) => UI.fs_foreign_device_compact,
-        _ if status_label(status) == FAILED => UI.fs_failed_compact,
-        _ => status_label(status),
-    }
+    status_labels(status)[1]
 }
 enum ButtonStyle {
     Create,
@@ -2776,7 +2763,7 @@ impl Label {
 // A stable prefix distinguishes identical or elided names in the list and confirmation.
 pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) -> Label {
     let mut label = Label::new();
-    let name = core::str::from_utf8(entry.name()).unwrap_or(UI.fs_unreadable_name);
+    let name = readable(Some(entry.name()));
     label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
@@ -3031,7 +3018,7 @@ impl Paint<'_> {
             }
         }
     }
-    fn workspace(&mut self, view: View<'_>, l: &Layout, status: &str, area: Rect) {
+    fn workspace(&mut self, view: View<'_>, l: &Layout, (status, area, ink): (&str, Rect, u32)) {
         let palette = self.colors.palette;
         self.fill(
             Rect {
@@ -3106,12 +3093,15 @@ impl Paint<'_> {
             );
         }
         let workspace = view.workspace;
-        match view.screen {
+        let deleted = workspace.deleted().len();
+        // The full label, the one for a narrow button, and what it does.
+        let confirm = match view.screen {
             Screen::Rename | Screen::Organize => {
+                let rename = view.screen == Screen::Rename;
                 self.field(
                     l.form_input,
                     workspace.form(),
-                    if view.screen == Screen::Rename {
+                    if rename {
                         UI.editor_name
                     } else {
                         UI.project_name
@@ -3119,84 +3109,58 @@ impl Paint<'_> {
                     matches!(view.focus, Focus::FormInput),
                     workspace.form_selected(),
                 );
-                if view.screen == Screen::Organize {
+                if !rename {
                     for i in 0..volume_core::COLLECTIONS {
-                        let collection = workspace.collections()[i];
-                        let name = core::str::from_utf8(collection.name())
-                            .unwrap_or(UI.fs_unreadable_name);
-                        self.shaped(
+                        let name = readable(Some(workspace.collections()[i].name()));
+                        self.choice(
                             l.collection_slot(i),
                             if name.is_empty() { UI.new } else { name },
                             matches!(view.focus, Focus::CollectionSlot(at) if at == i),
-                            true,
-                            if workspace.selected_collection() == i {
-                                ButtonStyle::Primary
-                            } else {
-                                ButtonStyle::Secondary
-                            },
-                            d::ROW_RADIUS,
+                            workspace.selected_collection() == i,
                         );
                     }
                 }
-                let (full_label, compact_label) = if view.screen == Screen::Rename {
+                let (full, short) = if rename {
                     (UI.editor_apply_name, UI.editor_apply)
                 } else {
                     (UI.save_project, UI.editor_save)
                 };
-                let label = if self.measure(full_label, Size::Body, Weight::Semibold)
-                    > l.form_confirm.width.saturating_sub(16)
-                {
-                    compact_label
-                } else {
-                    full_label
-                };
-                self.shaped(
-                    l.form_confirm,
-                    label,
-                    matches!(view.focus, Focus::FormConfirm),
-                    view.can_save && !workspace.form().is_empty(),
-                    ButtonStyle::Primary,
-                    d::DIALOG_BUTTON_RADIUS,
-                );
+                let enabled = view.can_save && !workspace.form().is_empty();
+                Some((full, short, Focus::FormConfirm, enabled))
             }
-            Screen::Filter => {
-                for i in 0..crate::workspace::FILTER_SLOTS {
-                    let Some(label) = workspace.filter_label(i) else {
-                        continue;
-                    };
-                    self.shaped(
-                        l.filter_slot(i),
-                        label,
-                        matches!(view.focus, Focus::FilterSlot(at) if at == i),
-                        true,
-                        if workspace.filter_slot() == Some(i) {
-                            ButtonStyle::Primary
-                        } else {
-                            ButtonStyle::Secondary
-                        },
-                        d::ROW_RADIUS,
-                    );
-                }
-            }
-            Screen::History => {
-                if let Some(stat) = workspace.metadata() {
+            Screen::History | Screen::Conflict => {
+                let conflict = view.screen == Screen::Conflict;
+                if conflict {
+                    for (slot, label, focus, enabled) in [
+                        (1, UI.conflict_mine, Focus::KeepMine, view.can_keep_mine()),
+                        (
+                            2,
+                            UI.conflict_stored,
+                            Focus::UseStored,
+                            view.can_use_stored(),
+                        ),
+                    ] {
+                        self.shaped(
+                            l.history_slot(slot),
+                            label,
+                            view.focus == focus,
+                            enabled,
+                            ButtonStyle::Secondary,
+                            d::ROW_RADIUS,
+                        );
+                    }
+                } else if let Some(stat) = &workspace.metadata {
                     for i in 1..=stat.history_count {
                         let mut label = Label::new();
                         label
                             .text(UI.editor_revision)
                             .text(" ")
                             .number(stat.history[i - 1].revision);
-                        self.shaped(
+                        self.choice(
                             l.history_slot(i),
                             label.as_str(),
                             matches!(view.focus, Focus::HistoryVersion(at) if at == i),
-                            true,
-                            if workspace.selected_history() == i {
-                                ButtonStyle::Primary
-                            } else {
-                                ButtonStyle::Secondary
-                            },
-                            d::ROW_RADIUS,
+                            workspace.selected_history() == i,
                         );
                     }
                 }
@@ -3205,72 +3169,29 @@ impl Paint<'_> {
                 if page.top > 0 || page.more() {
                     self.page_arrows(l, view.focus, page.top, page.lines().len(), page.total);
                 }
-                self.shaped(
-                    l.form_confirm,
-                    UI.editor_restore,
-                    matches!(view.focus, Focus::RestoreHistory),
-                    view.can_restore(),
-                    ButtonStyle::Primary,
-                    d::DIALOG_BUTTON_RADIUS,
-                );
-            }
-            Screen::Conflict => {
-                for (slot, label, focus, enabled) in [
-                    (1, UI.conflict_mine, Focus::KeepMine, view.can_keep_mine()),
+                Some(if conflict {
+                    (UI.conflict_both, UI.conflict_both, Focus::FormConfirm, true)
+                } else {
                     (
-                        2,
-                        UI.conflict_stored,
-                        Focus::UseStored,
-                        view.can_use_stored(),
-                    ),
-                ] {
-                    self.shaped(
-                        l.history_slot(slot),
-                        label,
-                        view.focus == focus,
-                        enabled,
-                        ButtonStyle::Secondary,
-                        d::ROW_RADIUS,
-                    );
-                }
-                self.comparison(view, l);
-                let page = workspace.comparison();
-                if page.top > 0 || page.more() {
-                    self.page_arrows(l, view.focus, page.top, page.lines().len(), page.total);
-                }
-                self.shaped(
-                    l.form_confirm,
-                    UI.conflict_both,
-                    matches!(view.focus, Focus::FormConfirm),
-                    true,
-                    ButtonStyle::Primary,
-                    d::DIALOG_BUTTON_RADIUS,
-                );
+                        UI.editor_restore,
+                        UI.editor_restore,
+                        Focus::RestoreHistory,
+                        view.can_restore(),
+                    )
+                })
             }
             Screen::Deleted => {
                 let scroll = workspace.deleted_scroll();
-                for (i, _) in workspace
-                    .deleted()
-                    .iter()
-                    .enumerate()
-                    .skip(scroll)
-                    .take(l.deleted_rows())
-                {
-                    let title = &workspace.deleted_labels[i];
-                    self.shaped(
+                let rows = l.deleted_rows();
+                for i in scroll..deleted.min(scroll + rows) {
+                    self.choice(
                         l.deleted_slot(i - scroll),
-                        title.as_str(),
+                        workspace.deleted_labels[i].as_str(),
                         matches!(view.focus, Focus::DeletedItem(at) if at == i),
-                        true,
-                        if i == workspace.selected_deleted {
-                            ButtonStyle::Primary
-                        } else {
-                            ButtonStyle::Secondary
-                        },
-                        d::ROW_RADIUS,
+                        i == workspace.selected_deleted,
                     );
                 }
-                if workspace.deleted().is_empty() {
+                if deleted == 0 {
                     let r = l.deleted_slot(0);
                     self.elided(
                         r.x,
@@ -3281,54 +3202,63 @@ impl Paint<'_> {
                         palette.muted,
                     );
                 }
+                let enabled = view.editable && deleted > 0;
                 self.shaped(
                     l.form_restore,
                     UI.fs_restore,
                     matches!(view.focus, Focus::RestoreDeleted),
-                    view.editable && !workspace.deleted().is_empty(),
+                    enabled,
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
                 );
-                let fits = self.measure(UI.fs_purge_short, Size::Body, Weight::Semibold)
-                    <= l.form_confirm.width.saturating_sub(16);
-                self.shaped(
-                    l.form_confirm,
-                    if fits { UI.fs_purge_short } else { UI.fs_erase },
-                    matches!(view.focus, Focus::FormConfirm),
-                    view.editable && !workspace.deleted().is_empty(),
-                    ButtonStyle::Danger,
-                    d::DIALOG_BUTTON_RADIUS,
-                );
-                let rows = l.deleted_rows();
-                if workspace.deleted().len() > rows {
-                    self.page_arrows(l, view.focus, scroll, rows, workspace.deleted().len());
+                if deleted > rows {
+                    self.page_arrows(l, view.focus, scroll, rows, deleted);
                 }
+                Some((UI.fs_purge_short, UI.fs_erase, Focus::FormConfirm, enabled))
             }
             Screen::ConfirmPurge => {
-                let Some(_) = workspace.deleted().get(workspace.selected_deleted) else {
+                if workspace.selected_deleted >= deleted {
                     return;
-                };
-                let title = &workspace.deleted_labels[workspace.selected_deleted];
+                }
                 self.elided(
                     l.form_input.x,
                     l.form_input.y + 10,
-                    title.as_str(),
+                    workspace.deleted_labels[workspace.selected_deleted].as_str(),
                     l.form_input.width,
                     (Size::Body, Weight::Semibold),
                     palette.text,
                 );
-                let fits = self.measure(UI.fs_purge, Size::Body, Weight::Semibold)
-                    <= l.form_confirm.width.saturating_sub(16);
-                self.shaped(
-                    l.form_confirm,
-                    if fits { UI.fs_purge } else { UI.fs_delete },
-                    matches!(view.focus, Focus::FormConfirm),
-                    true,
-                    ButtonStyle::Danger,
-                    d::DIALOG_BUTTON_RADIUS,
-                );
+                Some((UI.fs_purge, UI.fs_delete, Focus::FormConfirm, true))
             }
-            _ => {}
+            _ => {
+                for i in 0..crate::workspace::FILTER_SLOTS {
+                    if let Some(label) = workspace.filter_label(i) {
+                        self.choice(
+                            l.filter_slot(i),
+                            label,
+                            matches!(view.focus, Focus::FilterSlot(at) if at == i),
+                            workspace.filter_slot() == Some(i),
+                        );
+                    }
+                }
+                None
+            }
+        };
+        if let Some((full, short, focus, enabled)) = confirm {
+            let fits = self.measure(full, Size::Body, Weight::Semibold)
+                <= l.form_confirm.width.saturating_sub(16);
+            self.shaped(
+                l.form_confirm,
+                if fits { full } else { short },
+                view.focus == focus,
+                enabled,
+                if matches!(view.screen, Screen::Deleted | Screen::ConfirmPurge) {
+                    ButtonStyle::Danger
+                } else {
+                    ButtonStyle::Primary
+                },
+                d::DIALOG_BUTTON_RADIUS,
+            );
         }
         self.shaped(
             l.form_cancel,
@@ -3348,17 +3278,25 @@ impl Paint<'_> {
             status,
             area.width,
             (Size::Small, Weight::Regular),
-            if matches!(
-                view.status,
-                Status::Failed(_) | Status::CollectionSavedAssignmentFailed
-            ) {
-                self.colors.danger
-            } else {
-                palette.muted
-            },
+            ink,
         );
     }
 
+    /// One row of a list from which the person chooses.
+    fn choice(&mut self, r: Rect, label: &str, focused: bool, chosen: bool) {
+        self.shaped(
+            r,
+            label,
+            focused,
+            true,
+            if chosen {
+                ButtonStyle::Primary
+            } else {
+                ButtonStyle::Secondary
+            },
+            d::ROW_RADIUS,
+        );
+    }
     fn divider(&self) -> u32 {
         self.colors.palette.border
     }
@@ -3440,11 +3378,7 @@ impl Paint<'_> {
             .filter(|_| view.list_loaded && !view.workspace.detail_needs_refresh)
         {
             if let Some(item) = view.objects.get(index) {
-                let name = item
-                    .name
-                    .get(..item.name_length)
-                    .and_then(|b| core::str::from_utf8(b).ok())
-                    .unwrap_or(UI.fs_unreadable_name);
+                let name = readable(item.name.get(..item.name_length));
                 self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
                 let metadata = file_metadata(item.revision);
                 self.fill(
