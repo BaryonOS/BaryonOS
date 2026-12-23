@@ -20,6 +20,8 @@ import run_disk_layouts as layouts
 
 MANIFEST = Path(__file__).resolve().parents[1] / "services/volume/Cargo.toml"
 SECTOR = 512
+# The kernel shows the data partition to the volume service from this sector on.
+HEAD = 4
 # Seconds between the save command and the power cut.
 CUTS = (0.0, 0.02, 0.05, 0.1, 0.2, 0.4)
 
@@ -62,16 +64,18 @@ def run(documents: int, roms: tuple[Path, Path], qemu: str, timeout: int) -> dic
     disk, volume = directory / "disk.img", directory / "volume.img"
     first, sectors = layouts.installed()(disk)
     host("write_for_the_image", volume, documents)
-    if volume.stat().st_size > sectors * SECTOR:
+    first, size = first + HEAD, (sectors - HEAD) * SECTOR
+    content = volume.read_bytes()
+    if any(content[size:]):
         raise ValueError("the volume is larger than the data partition")
     with disk.open("r+b") as target:
         target.seek(first * SECTOR)
-        target.write(volume.read_bytes())
+        target.write(content[:size])
 
     def read_back(edited: str) -> None:
         with disk.open("rb") as source:
             source.seek(first * SECTOR)
-            volume.write_bytes(source.read(sectors * SECTOR))
+            volume.write_bytes(source.read(size))
         host("read_after_the_image", volume, documents, edited)
 
     result = layouts.boot(directory, 2, "one", qemu, timeout)
