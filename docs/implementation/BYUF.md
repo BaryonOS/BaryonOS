@@ -206,6 +206,9 @@ release acceptance retain their separate evidence requirements.
   recovery when that version is whole. A layout or a required record
   that this version does not know is not damage: a newer version may have written
   it. Files then says so, offers no recovery, and the service refuses one.
+  The layout name is read before anything else, so damage further on in such a file
+  does not hide it. The cost: a file whose layout name itself was changed is not
+  offered a recovery either. Search still counts a newer file as damaged.
 - Files offers the export in the place of Organize, because protected files have
   no groups. After a yes it saves the text as a new ordinary document under the
   same name without the suffix. The project stays as it is. The copy has no

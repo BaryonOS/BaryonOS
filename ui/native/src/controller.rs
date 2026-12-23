@@ -1583,7 +1583,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                     Ok(())
                 }
                 // That older version cannot be read either.
-                Err(StorageError::ProjectDamaged | StorageError::ProjectNewer) => self.recover(object, selector + 1),
+                Err(StorageError::ProjectDamaged | StorageError::ProjectNewer) => {
+                    self.recover(object, selector + 1)
+                }
                 Err(StorageError::NotAllowed) => {
                     Err(self.failed(Error::Storage(StorageError::ProjectDamaged)))
                 }
