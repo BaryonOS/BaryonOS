@@ -1,8 +1,9 @@
-//! Init's part of the document apps (ADR-OPEN-DOCUMENT-20261222): it ends the
-//! right of an app that has ended, and closes the volume before the power goes
-//! off. Files gives the rights; init cannot give one.
+//! Init's part of the document apps (ADR-OPEN-DOCUMENT-20261222): it tells the
+//! volume service which of them ended, and whether Files did, and closes the
+//! volume before the power goes off. Files gives the rights; init cannot give one.
 use volume_core::{
     client::{Client, Transport},
+    wire::FILES,
     DOCUMENT_APPS, PER_DOMAIN,
 };
 
@@ -15,23 +16,29 @@ const OWN: u64 = PER_DOMAIN as u64;
 
 pub struct Documents<T: Transport> {
     store: Client<T>,
-    /// For each document app its bit in init's list of apps; 0: no such app.
-    apps: [u8; DOCUMENT_APPS],
+    /// For each document app, and then Files, its bit in init's list of apps; 0:
+    /// no such app.
+    apps: [u8; DOCUMENT_APPS + 1],
     ended: u8,
     retry: u64,
 }
 impl<T: Transport> Documents<T> {
     pub fn new(store: Client<T>, apps: [u8; DOCUMENT_APPS]) -> Self {
+        // Files is the first in init's list.
+        let mut places = [1; DOCUMENT_APPS + 1];
+        places[..FILES].copy_from_slice(&apps);
         Self {
             store,
-            apps,
+            apps: places,
             ended: 0,
             retry: 0,
         }
     }
-    /// End the right of every app in `gone`. A failure is tried again later, so
-    /// a silent service cannot hold up init. Until then the right helps nobody:
-    /// it belongs to a process number that is never used again.
+    /// Report every app in `gone`: the service ends its right, drops its
+    /// unfinished save and gives it no right again. A failure is tried again
+    /// later, so a silent service cannot hold up init. Until then requests that
+    /// the app left in the queue still count, and its unfinished save can keep
+    /// another app waiting.
     pub fn end_rights(&mut self, gone: u8, now: u64) {
         for (app, bit) in self.apps.into_iter().enumerate() {
             if gone & !self.ended & bit == 0 || now < self.retry {
@@ -84,8 +91,8 @@ mod tests {
         // App 0 of the service is init's app 3, app 1 is init's app 2.
         let store = Client::new(Link(service.clone()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 1 << 2]);
-        // Files, the Calculator and an app without documents have no right.
-        d.end_rights(0b1_0011, 10);
+        // The Calculator and an app without documents have no right.
+        d.end_rights(0b1_0010, 10);
         assert!(service.borrow().seen.is_empty());
         service.borrow_mut().silent = true;
         d.end_rights(0b1100, 10);
@@ -106,5 +113,17 @@ mod tests {
             service.borrow().seen,
             [end(0), end(1), (wire::SHUTDOWN, 8, 0)]
         );
+    }
+
+    #[test]
+    fn the_end_of_files_is_reported_once() {
+        let service = Rc::new(RefCell::new(Service::default()));
+        let store = Client::new(Link(service.clone()), 7, 1);
+        let mut d = Documents::new(store, [1 << 3, 0]);
+        for now in 0..3 {
+            d.end_rights(1, now);
+        }
+        let files = (wire::END_GRANT, 8, FILES as u64);
+        assert_eq!((d.ended(), &service.borrow().seen[..]), (1, &[files][..]));
     }
 }
