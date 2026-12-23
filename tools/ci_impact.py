@@ -252,7 +252,7 @@ CONDITION_TOKEN_RE = re.compile(
 SELECT_OUTPUT = "needs.select.outputs."
 # PR B of ADR-CI-MERGE-GROUP-SELECT-20261126: the merge-group gate of a workflow and its wiring.
 GATE_JOB = "merge-group-gate"
-GATE_CONDITION = "${{ github.event_name == 'merge_group' }}"
+GATE_CONDITION = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 
@@ -391,9 +391,10 @@ def gate_wiring(job):
 
     Exactly two forms, each optionally followed by ` && (<own condition>)` inside `${{ }}`.
     A gated root needs the gate alone and has GATE_RUNS: it runs unless the gate succeeded
-    and output run=false, which the gate does only on merge_group for a workflow merge-hold
-    leaves out (merge_hold.merge_group_skip), so the plan models it by its own condition, with
-    no prerequisite. A job below a gated root has `!cancelled()` followed by
+    and output run=false. The gate does that on merge_group only for a workflow merge-hold
+    leaves out (merge_hold.merge_group_skip), and on a push only for jobs the queue passed on
+    the same commit (main_repeat.proof), so the plan models it by its own condition, with no
+    prerequisite. A job below a gated root has `!cancelled()` followed by
     `needs.<id>.result == 'success'` for each of its needs in order, because a skipped or
     failed gate would otherwise skip it through the implicit success() of its whole
     dependency chain; it is modelled by its own condition over its needs.
@@ -821,7 +822,7 @@ def validate(catalogue):
 def gate_problems(name, by_id):
     """The merge-group gate rules of one workflow (PR B, ADR-CI-MERGE-GROUP-SELECT-20261126).
 
-    The gate is operational, automatic, needs nothing and runs only on merge_group. Every job
+    The gate is operational, automatic, needs nothing and runs on merge_group and push. Every job
     below it carries one of the gate_wiring forms, so no prerequisite's skip or failure is ever
     ignored and the plan models it exactly. No core or ruleset-required job may be below it: a
     job skipped by its `if` passes branch protection, so gating a required check would fail open.

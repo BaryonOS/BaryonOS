@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "fb4b6ed8f2f0625c9f052be6e9049afdda355561",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/incident-log",
+  "task": "Keep one lasting log of failures on the volume (#697)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Failures of services and of whole sessions go into one bounded log that survives a restart of the machine. The network, settings and restart cases pass in a virtual machine, and an independent reader checks the log on the disk. There is no screen to read, export or erase the log, and physical devices are open, so no criterion is met by this."
+}
