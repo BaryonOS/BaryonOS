@@ -206,6 +206,17 @@ LEGACY_MILESTONE_DESTINATIONS = {
 }
 
 
+# The one step whose failure may be tolerated outside evidence storage: without its answer the scan runs.
+RUST_SCAN_DECISION = {
+    "name": "Decide whether this merge group needs the Rust scan",
+    "id": "scope",
+    "if": "github.event_name == 'merge_group' && matrix.language == 'rust'",
+    "continue-on-error": "true",
+    "uses": "./.github/actions/merge-group-gate",
+    "with": {"workflow": ".github/workflows/codeql.yml#rust"},
+}
+
+
 class GitHubMilestoneDocumentContractTests(unittest.TestCase):
     """Validate checked-in governance, not the live GitHub metadata state."""
 
@@ -1642,6 +1653,19 @@ python3() {
         self.assertIn(".github/workflows/native-smp.yml", checked)
         self.assertGreaterEqual(len(checked), 21)
 
+    def test_only_a_merge_group_can_leave_out_the_rust_scan_and_doubt_runs_it(self):
+        """ADR-CI-RUST-SCAN-20261222: pull requests, main and the schedule never reach the decision."""
+        job = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]
+        self.assertNotIn("if", job)  # the job always runs and reports, so the required gate cannot hang
+        deciders = [step for step in job["steps"] if step.get("uses") == "./.github/actions/merge-group-gate"]
+        self.assertEqual(deciders, [RUST_SCAN_DECISION])
+        # The scan stops only on an explicit "false"; a failed or skipped decision leaves the output empty.
+        for step in job["steps"]:
+            if "scope" in step.get("if", ""):
+                self.assertIn("steps.scope.outputs.run != 'false'", step["if"])
+        analyses = [step for step in job["steps"] if "codeql-action/analyze@" in step.get("uses", "")]
+        self.assertEqual([step["if"] for step in analyses], ["steps.scope.outputs.run != 'false'"])
+
     def test_codeql_uses_fast_pre_merge_and_extended_main_analysis(self):
         """Keep all languages pre-merge while deferring only extra lower-precision queries."""
         job = self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]
@@ -1654,7 +1678,8 @@ python3() {
         fast, extended = init
         self.assertEqual(
             fast["if"],
-            "github.event_name == 'pull_request' || github.event_name == 'merge_group'",
+            "github.event_name == 'pull_request' || "
+            "(github.event_name == 'merge_group' && steps.scope.outputs.run != 'false')",
         )
         self.assertNotIn("queries", fast["with"])
         self.assertEqual(
@@ -1667,7 +1692,8 @@ python3() {
             self.assertEqual(step["with"]["languages"], "${{ matrix.language }}")
         # Every Rust scan sees the same joined workspace, so alerts do not differ per event.
         join = [step for step in job["steps"] if "codeql_one_workspace.py" in step.get("run", "")]
-        self.assertEqual([step["if"] for step in join], ["matrix.language == 'rust'"])
+        self.assertEqual([step["if"] for step in join],
+                         ["matrix.language == 'rust' && steps.scope.outputs.run != 'false'"])
         self.assertLess(job["steps"].index(join[0]), job["steps"].index(fast))
 
     def test_node_consumers_share_one_exact_runtime(self):
@@ -2744,6 +2770,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             if step.get("continue-on-error", "false") != "false":
                 with self.subTest(path=path, job=job_id, step=step.get("name")):
                     self.assertEqual(step["continue-on-error"], "true")
+                    if (path, job_id) == (".github/workflows/codeql.yml", "analyze"):
+                        self.assertEqual(step, RUST_SCAN_DECISION)  # a failed decision runs the full scan
+                        continue
                     self.assertEqual(path, EVIDENCE_ACTION)
                     self.assertTrue(step.get("uses", "").startswith("actions/upload-artifact@"))
 

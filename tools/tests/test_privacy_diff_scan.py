@@ -63,7 +63,7 @@ class Rules(unittest.TestCase):
         for text in ("/home/agent/x", "/home/claude/x", "/home/runner/work", "/home/<user>/x",
                      "C:\\Users\\Public\\x", "C:\\Users\\%USERNAME%\\x", "/Users/Shared/x",
                      "mac " + ":".join(["52", "54", "00", "12", "34", "56"]), "127.0.0.1:8090", "version 10.0",
-                     "serial=" + "VOL" + "-SYSTEM-TEST", "serial=" + "NOS-" + "B03-STORE", "-serial stdio", "mac " + ":".join(["02", "00", "00", "aa", "bb", "cc"]), ".".join(["10", "0", "2", "15"]) + " slirp guest", "ser" + "ial = tracecase(\"x\")", "serial_number: XXXXXXXX", "192.0.2.15", "an ordinary line"):
+                     "serial=" + "VOL" + "-SYSTEM-TEST", "serial=" + "NOS-" + "B03-STORE", "serial=" + "BOS-" + "B03-STORE", "-serial stdio", "mac " + ":".join(["02", "00", "00", "aa", "bb", "cc"]), ".".join(["10", "0", "2", "15"]) + " slirp guest", "ser" + "ial = tracecase(\"x\")", "serial_number: XXXXXXXX", "192.0.2.15", "an ordinary line"):
             with self.subTest(text=text):
                 self.assertEqual(rules(text), [])
 
@@ -398,6 +398,18 @@ class Diff(unittest.TestCase):
         lines = scan.added_lines("HEAD~1", "HEAD", self.repo)
         self.assertEqual(lines, [("a.txt", 0, "a.txt"), ("a.txt", 2, f"new {MAC}"), ("b.txt", 0, "b.txt"),
                                  ("b.txt", 1, "one"), ("b.txt", 2, "two")])
+
+    def test_a_large_repetitive_change_is_scanned_in_full_between_its_unchanged_ends(self):
+        def write(middle):
+            (self.repo / "a.txt").write_text("\n".join(["first", *middle, "last"]) + "\n", encoding="utf-8")
+            self.git("commit", "-q", "-am", "generated")
+        write(["old", *["0,"] * 1100, "old"])
+        changed = [f"new {MAC}", *["0,"] * 1100, "new"]
+        write(changed)
+        self.assertEqual(scan.added_lines("HEAD~1", "HEAD", self.repo),
+                         [("a.txt", 0, "a.txt"), *(("a.txt", n, text) for n, text in enumerate(changed, 2))])
+        write([f"new {MAC}", *["0,"] * 1100, "again"])
+        self.assertEqual(scan.added_lines("HEAD~1", "HEAD", self.repo), [("a.txt", 0, "a.txt"), ("a.txt", 1103, "again")])
 
     def test_a_moved_file_is_scanned_in_full(self):
         (self.repo / "evidence").mkdir()

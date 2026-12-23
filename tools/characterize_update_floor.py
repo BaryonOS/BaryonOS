@@ -45,7 +45,7 @@ def display_path(path):
 TIMEOUT = 300
 LABEL = ("CHARACTERIZATION ONLY (REL-05): exit 0 means the floor-before-health hazard was "
          "observed. This is not a fix and earns no progress points.")
-FLOOR_VARIABLE = "NieuwOsMinVersion".encode("utf-16-le")
+FLOOR_VARIABLE = "BaryonOsMinVersion".encode("utf-16-le")
 PREFIXES = ("BOOT:", "KERNEL:", "BOOTINFO:", "M1:", "UPDATE:")
 PANIC = "M1:FAIL:KERNEL_PANIC"
 REFUSED = ("BOOT:FLOOR:2", "BOOT:SLOT:A:REJECTED:DOWNGRADE", "BOOT:SLOT:B:VERSION:2")

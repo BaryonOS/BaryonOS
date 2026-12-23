@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "04c8d333c4c074bcc1325de344e8cfc63959b248",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/codeql-rust-unchanged",
+  "task": "Leave the Rust scan out of merge groups in which no changed file can affect it",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The merge gate leaves Analyze (rust) out of a merge group only when every changed file of the whole group is on a short list of kinds that cannot affect it; any doubt runs the scan (ADR-CI-RUST-SCAN-20261222). Pull request, main and scheduled scans are unchanged. No criterion changes; the time saved on hosted merge groups is not measured yet."
+}
