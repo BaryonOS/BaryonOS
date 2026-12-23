@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "5ab28602a908a8c242f73356a424a2bbeca5a8e5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/open-in-app",
+  "task": "Open a table from Files in Sheets, change it, save it and find it again",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A person can open a .csv file from the menu of Files in Sheets, change a cell and save it. A native test in the product image types a table, opens it, saves a changed cell and finds the same cells after a cold start; closing with unsaved cells asks first, and unsaved cells survive a fault of the display group. Sheets still ends when it is closed and its window does not come to the front by itself. QEMU with KVM only, no hardware. No criterion or acceptance requirement changes."
+}
