@@ -1,0 +1,1043 @@
+//! What a person can do on the installer screens, and what stands there.
+use install_plan::{execute_allowed, wire::Place, Classification, DiskEntry, DiskIdentity};
+use nieuw_os_graphics::{text::labels::UI, theme, Canvas, Font, Rect, Size, Weight};
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
+use nieuw_os_window_session::install::{
+    render::{fits, view, Kind},
+    text, Control, Drive, Failure, Installer, Left, Message, Name, Progress, Reason, Request,
+    Screen, Stage, Stopped, Why, STAGES,
+};
+use std::sync::atomic::{AtomicU32, Ordering};
+use ui_core::{semantics, KeyAction, KeyboardEvent, PhysicalKey};
+
+const GB: u64 = 1_000_000_000 / 512;
+
+fn drive(id: u8, name: &str, size: u64, classification: Classification) -> Drive {
+    Drive {
+        name: Name::new(name).unwrap(),
+        capacity_sectors: size,
+        entry: Some(DiskEntry {
+            identity: DiskIdentity::new(&[id; 8]).unwrap(),
+            capacity_sectors: size,
+            classification,
+        }),
+        medium: false,
+    }
+}
+fn blank() -> Drive {
+    drive(1, "Internal drive", 512 * GB, Classification::Blank)
+}
+/// One drive that can be used and every kind that cannot.
+fn mixed() -> Vec<Drive> {
+    let mut medium = drive(2, "USB drive", 16 * GB, Classification::Blank);
+    medium.medium = true;
+    let mut reading = drive(7, "Slow drive", 64 * GB, Classification::Blank);
+    reading.entry = None;
+    vec![
+        medium,
+        drive(3, "Old drive", 256 * GB, Classification::Foreign),
+        drive(4, "Damaged drive", 256 * GB, Classification::Corrupt),
+        drive(5, "Strange drive", 256 * GB, Classification::Unknown),
+        drive(6, "Small drive", 100, Classification::Blank),
+        reading,
+        blank(),
+    ]
+}
+/// As it arrives: through the bytes of the message.
+fn hear(installer: &mut Installer, message: Message) {
+    installer.hear(Message::decode(&message.encode()).unwrap());
+}
+fn place(list: u32, index: usize, total: usize) -> Place {
+    Place {
+        list,
+        index: index as u8,
+        total: total as u8,
+    }
+}
+fn list(installer: &mut Installer, drives: &[Drive]) {
+    static LIST: AtomicU32 = AtomicU32::new(0);
+    let number = LIST.fetch_add(1, Ordering::Relaxed);
+    if drives.is_empty() {
+        hear(installer, Message::NoDrives(number));
+    }
+    for (index, drive) in drives.iter().enumerate() {
+        let place = place(number, index, drives.len());
+        hear(installer, Message::Drive(place, *drive));
+    }
+}
+fn work(installer: &mut Installer, stage: Stage, done: u64, total: u64) {
+    hear(installer, Message::Working(Progress { stage, done, total }));
+}
+fn stop(installer: &mut Installer, why: Failure, left: Left) {
+    hear(installer, Message::Stopped(Stopped { why, left }));
+}
+fn installer(drives: &[Drive]) -> Installer {
+    let mut installer = Installer::new();
+    installer.set_fits(fits(720, 1));
+    list(&mut installer, drives);
+    installer
+}
+/// The screen was visible for a second.
+fn seen(installer: &mut Installer) -> u64 {
+    installer.painted(0, false);
+    installer.painted(SECOND, true);
+    2 * SECOND
+}
+fn act(installer: &mut Installer, control: Control) -> Option<Request> {
+    let now = seen(installer);
+    installer.activate(control, now)
+}
+fn key(installer: &mut Installer, key: PhysicalKey) -> Option<Request> {
+    let now = seen(installer);
+    let event = |action| KeyboardEvent {
+        key,
+        action,
+        modifiers: Default::default(),
+    };
+    let request = installer.key(event(KeyAction::Press), now);
+    assert!(installer.key(event(KeyAction::Release), now).is_none());
+    request
+}
+fn controls(installer: &Installer) -> Vec<Control> {
+    let mut all = Vec::new();
+    installer.controls(|control| all.push(control));
+    all
+}
+/// Press Tab until `control` has the focus.
+fn tab_to(installer: &mut Installer, control: Control) {
+    for _ in 0..32 {
+        if installer.focus() == Some(control) {
+            return;
+        }
+        key(installer, PhysicalKey::Tab);
+    }
+    panic!("{control:?} cannot be reached with Tab");
+}
+/// Click in the middle of `control` as it stands on the screen.
+fn click(installer: &mut Installer, control: Control) -> Option<Request> {
+    let mut at = None;
+    view(installer, 1280, 720, 1).unwrap().items(&mut |item| {
+        if matches!(item.kind, Kind::Button { control: c, .. } if c == control) {
+            let r = item.bounds;
+            at = Some((r.x + r.width as i32 / 2, r.y + r.height as i32 / 2));
+        }
+    });
+    let (x, y) = at.unwrap_or_else(|| panic!("{control:?} is not on the screen"));
+    let hit = view(installer, 1280, 720, 1).unwrap().hit(x, y);
+    assert_eq!(hit, Some(control));
+    let now = seen(installer);
+    assert!(installer.pointer(hit, true, false, now).is_none());
+    installer.pointer(hit, false, true, now)
+}
+fn texts(installer: &Installer) -> Vec<String> {
+    let mut all = Vec::new();
+    view(installer, 1280, 720, 1)
+        .unwrap()
+        .items(&mut |item| all.push(item.text.to_string()));
+    all
+}
+fn working() -> Installer {
+    let mut installer = installer(&[blank()]);
+    act(&mut installer, Control::ChooseDrive);
+    act(&mut installer, Control::Drive(0));
+    assert!(act(&mut installer, Control::Install).is_some());
+    installer
+}
+
+#[test]
+fn only_an_empty_drive_that_is_large_enough_has_a_control() {
+    let mut installer = installer(&mixed());
+    installer.set_fits(fits(1440, 1));
+    act(&mut installer, Control::ChooseDrive);
+    let why: Vec<_> = (0..7).map(|index| installer.refusal(index)).collect();
+    assert_eq!(
+        why,
+        [
+            Some(Why::Medium),
+            Some(Why::NotEmpty),
+            Some(Why::NotEmpty),
+            Some(Why::NotEmpty),
+            Some(Why::TooSmall),
+            Some(Why::Unreadable),
+            None
+        ]
+    );
+    let drives: Vec<_> = controls(&installer)
+        .into_iter()
+        .filter(|control| matches!(control, Control::Drive(_)))
+        .collect();
+    assert_eq!(drives, [Control::Drive(6)]);
+    // Not on the screen either, and a direct call does nothing.
+    let mut buttons = 0;
+    view(&installer, 1280, 1440, 1).unwrap().items(&mut |item| {
+        buttons += usize::from(matches!(
+            item.kind,
+            Kind::Button {
+                control: Control::Drive(_),
+                ..
+            }
+        ));
+    });
+    assert_eq!(buttons, 1);
+    for index in 0..6 {
+        assert!(act(&mut installer, Control::Drive(index)).is_none());
+        assert_eq!(installer.screen(), Screen::Where);
+        assert!(installer.chosen().is_none());
+    }
+}
+
+#[test]
+fn two_drives_with_one_identity_cannot_be_chosen() {
+    let mut installer = installer(&[blank(), blank()]);
+    act(&mut installer, Control::ChooseDrive);
+    assert_eq!(installer.refusal(0), Some(Why::Twice));
+    assert_eq!(installer.refusal(1), Some(Why::Twice));
+    assert!(!installer.has(Control::Drive(0)));
+    // Also when the other one is on another page.
+    let mut many: Vec<_> = (0..20)
+        .map(|id| drive(id + 1, "Drive", 512 * GB, Classification::Blank))
+        .collect();
+    many[19] = many[0];
+    list(&mut installer, &many);
+    assert_eq!(installer.refusal(0), Some(Why::Twice));
+    assert_eq!(installer.refusal(1), None);
+}
+
+#[test]
+fn the_whole_path_works_with_the_keyboard_only() {
+    let mut installer = installer(&mixed());
+    tab_to(&mut installer, Control::ChooseDrive);
+    assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    // The drive is on the second page.
+    while !installer.has(Control::Drive(6)) {
+        tab_to(&mut installer, Control::Later);
+        assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    }
+    tab_to(&mut installer, Control::Drive(6));
+    assert!(key(&mut installer, PhysicalKey::Space).is_none());
+    assert_eq!(installer.screen(), Screen::Plan);
+    tab_to(&mut installer, Control::Install);
+    let Some(Request::Install(consent)) = key(&mut installer, PhysicalKey::Enter) else {
+        panic!("no consent");
+    };
+    assert_eq!(consent.plan().target(), &blank().entry.unwrap());
+    work(&mut installer, Stage::Scan, 0, 1);
+    tab_to(&mut installer, Control::Stop);
+    assert!(matches!(
+        key(&mut installer, PhysicalKey::Enter),
+        Some(Request::Stop)
+    ));
+}
+
+#[test]
+fn the_whole_path_works_with_the_pointer_only() {
+    let mut installer = installer(&[blank()]);
+    assert!(click(&mut installer, Control::ChooseDrive).is_none());
+    assert!(click(&mut installer, Control::Drive(0)).is_none());
+    let Some(Request::Install(consent)) = click(&mut installer, Control::Install) else {
+        panic!("no consent");
+    };
+    assert!(execute_allowed(&[blank().entry.unwrap()], consent));
+    hear(&mut installer, Message::Complete);
+    assert!(matches!(
+        click(&mut installer, Control::Restart),
+        Some(Request::Restart)
+    ));
+}
+
+#[test]
+fn the_start_button_names_the_drive() {
+    let other = drive(9, "Internal drive", 1000 * GB, Classification::Blank);
+    let mut installer = installer(&[blank(), other]);
+    act(&mut installer, Control::ChooseDrive);
+    act(&mut installer, Control::Drive(1));
+    let all = texts(&installer);
+    assert!(
+        all.contains(&format!("{} Internal drive (2)", UI.ins_install_on)),
+        "{all:?}"
+    );
+    assert!(
+        all.contains(&"Internal drive (2), 1 TB".to_string()),
+        "{all:?}"
+    );
+    assert!(all.contains(&UI.ins_nothing_written.to_string()));
+    assert!(all.contains(&UI.ins_read_first.to_string()));
+}
+
+const FAILURES: [Failure; 6] = [
+    Failure::Changed,
+    Failure::NotBlank,
+    Failure::Medium,
+    Failure::Disk,
+    Failure::Differs,
+    Failure::Cancelled,
+];
+
+#[test]
+fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
+    for why in FAILURES {
+        for (left, words) in [
+            (Left::Unchanged, UI.ins_unchanged),
+            (Left::Incomplete, UI.ins_incomplete),
+            (Left::Unclear, UI.ins_may_start),
+        ] {
+            let mut installer = working();
+            act(&mut installer, Control::Stop);
+            stop(&mut installer, why, left);
+            let all = texts(&installer).join(" ");
+            assert!(
+                all.starts_with(text::reason(Reason::Writer(why)).0),
+                "{all}"
+            );
+            assert_eq!(
+                all.contains(UI.ins_no_files),
+                left == Left::Incomplete && why != Failure::Changed
+            );
+            for each in [
+                UI.ins_unchanged,
+                UI.ins_incomplete,
+                UI.ins_unclear,
+                UI.ins_may_start,
+            ] {
+                assert_eq!(all.contains(each), each == words, "{all}");
+            }
+            assert_eq!(all.contains(UI.ins_try_again), left != Left::Unclear);
+            // The right to write is given once in a start.
+            assert_eq!(controls(&installer), [Control::Restart]);
+        }
+    }
+}
+
+#[test]
+fn stop_is_asked_once_and_not_during_the_last_writes() {
+    let mut installer = working();
+    // Before the first report the request would come before the consent.
+    assert!(!installer.has(Control::Stop));
+    for part in STAGES {
+        work(&mut installer, part, 0, 1);
+        assert_eq!(installer.has(Control::Stop), part != Stage::Finish);
+    }
+    let mut installer = working();
+    work(&mut installer, Stage::Scan, 0, 1);
+    assert!(matches!(
+        act(&mut installer, Control::Stop),
+        Some(Request::Stop)
+    ));
+    assert!(act(&mut installer, Control::Stop).is_none());
+    // It ends only when the writer says so.
+    assert!(matches!(installer.screen(), Screen::Working(_)));
+    assert!(texts(&installer).contains(&UI.ins_stopping.to_string()));
+}
+
+#[test]
+fn progress_does_not_take_the_stop_button_away_under_the_pointer() {
+    let mut installer = working();
+    work(&mut installer, Stage::Write, 0, 9);
+    let now = seen(&mut installer);
+    let stop = Some(Control::Stop);
+    installer.pointer(stop, true, false, now);
+    work(&mut installer, Stage::Write, 1, 9);
+    assert!(matches!(
+        installer.pointer(stop, false, true, now),
+        Some(Request::Stop)
+    ));
+}
+
+/// The plan with a drive, not on the screen yet.
+fn planned() -> Installer {
+    let mut installer = installer(&[blank()]);
+    act(&mut installer, Control::ChooseDrive);
+    act(&mut installer, Control::Drive(0));
+    installer
+}
+
+#[test]
+fn consent_counts_only_a_second_after_the_plan_was_visible() {
+    let install = Some(Control::Install);
+    let press = KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Press,
+        modifiers: Default::default(),
+    };
+    let mut installer = planned();
+    // Not on the screen: no press, no key and no move of the focus.
+    installer.pointer(install, true, false, 9 * SECOND);
+    assert!(installer.key(press, 9 * SECOND).is_none());
+    installer.painted(9 * SECOND, false);
+    assert!(installer.activate(Control::Install, 99 * SECOND).is_none());
+    installer.painted(10 * SECOND, true);
+    // The press from before does not count now.
+    assert!(installer
+        .pointer(install, false, true, 12 * SECOND)
+        .is_none());
+    assert_eq!(installer.screen(), Screen::Plan);
+
+    let mut installer = planned();
+    installer.painted(10 * SECOND, true);
+    installer.painted(10 * SECOND + 5, true);
+    assert!(installer
+        .activate(Control::Install, 11 * SECOND - 1)
+        .is_none());
+    assert!(installer.activate(Control::Install, 11 * SECOND).is_some());
+
+    // On a black screen the time to read starts again.
+    let mut installer = planned();
+    installer.painted(10 * SECOND, true);
+    installer.painted(20 * SECOND, false);
+    installer.painted(30 * SECOND, true);
+    assert!(installer.activate(Control::Install, 30 * SECOND).is_none());
+}
+
+#[test]
+fn one_key_never_chooses_and_agrees() {
+    let mut installer = installer(&[blank()]);
+    act(&mut installer, Control::ChooseDrive);
+    tab_to(&mut installer, Control::Drive(0));
+    assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    // The second press opens the choice again; it does not install.
+    assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    assert_eq!(installer.screen(), Screen::Where);
+    act(&mut installer, Control::Back);
+    tab_to(&mut installer, Control::Install);
+    let now = seen(&mut installer);
+    let held = KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Repeat,
+        modifiers: Default::default(),
+    };
+    assert!(installer.key(held, now).is_none());
+    assert_eq!(installer.screen(), Screen::Plan);
+}
+
+#[test]
+fn a_release_on_another_place_does_nothing() {
+    let mut installer = planned();
+    let now = seen(&mut installer);
+    let install = Some(Control::Install);
+    installer.pointer(install, true, false, now);
+    assert!(installer.pointer(None, false, true, now).is_none());
+    assert!(installer.pointer(install, false, true, now).is_none());
+    let other = Some(Control::ChooseDrive);
+    installer.pointer(other, true, false, now);
+    assert!(installer.pointer(install, false, true, now).is_none());
+    installer.pointer(install, true, false, now);
+    installer.cancel();
+    assert!(installer.pointer(install, false, true, now).is_none());
+    assert_eq!(installer.screen(), Screen::Plan);
+}
+
+#[test]
+fn a_new_list_never_puts_another_drive_under_a_press_or_the_focus() {
+    let other = drive(9, "Second drive", 512 * GB, Classification::Blank);
+    let mut installer = installer(&[blank(), other]);
+    act(&mut installer, Control::ChooseDrive);
+    tab_to(&mut installer, Control::Drive(0));
+    let now = seen(&mut installer);
+    let first = Some(Control::Drive(0));
+    installer.pointer(first, true, false, now);
+    list(&mut installer, &[other, blank()]);
+    assert_eq!(installer.focus(), None);
+    let now = seen(&mut installer);
+    assert!(installer.pointer(first, false, true, now).is_none());
+    assert!(installer.chosen().is_none());
+}
+
+#[test]
+fn a_small_drive_is_told_how_much_is_needed() {
+    let need = install_plan::MIN_TARGET_SECTORS * 512;
+    let words = text::why(Why::TooSmall);
+    let number: u64 = words
+        .as_str()
+        .split_whitespace()
+        .find_map(|word| word.parse().ok())
+        .unwrap();
+    // A drive of the size that stands there is large enough.
+    assert!(number * 1_000_000 >= need && (number - 1) * 1_000_000 < need);
+}
+
+#[test]
+fn a_change_of_the_drive_voids_the_choice() {
+    let mut larger = blank();
+    larger.capacity_sectors += 1;
+    larger.entry.as_mut().unwrap().capacity_sectors += 1;
+    let full = drive(1, "Internal drive", 512 * GB, Classification::Foreign);
+    let mut unread = blank();
+    unread.entry = None;
+    for now in [
+        vec![],
+        vec![larger],
+        vec![full],
+        vec![unread],
+        vec![blank(), blank()],
+        vec![drive(8, "Internal drive", 512 * GB, Classification::Blank)],
+    ] {
+        let mut installer = installer(&[blank()]);
+        act(&mut installer, Control::ChooseDrive);
+        act(&mut installer, Control::Drive(0));
+        tab_to(&mut installer, Control::Install);
+        list(&mut installer, &now);
+        assert!(!installer.has(Control::Install), "{now:?}");
+        assert!(act(&mut installer, Control::Install).is_none());
+        assert_ne!(installer.focus(), Some(Control::Install));
+        assert!(texts(&installer).join(" ").contains(UI.ins_lost));
+    }
+    // The same drive at another place in the list stays chosen.
+    let mut installer = installer(&[blank()]);
+    act(&mut installer, Control::ChooseDrive);
+    act(&mut installer, Control::Drive(0));
+    list(&mut installer, &mixed());
+    assert_eq!(installer.chosen().unwrap().0, 6);
+    assert!(installer.has(Control::Install));
+}
+
+#[test]
+fn progress_is_only_what_the_writer_reported() {
+    let mut installer = working();
+    let at = |stage, done, total| Screen::Working(Progress { stage, done, total });
+    assert_eq!(installer.screen(), at(Stage::Scan, 0, 0));
+    // Keys and the pointer move nothing.
+    let before = installer.screen();
+    for each in [PhysicalKey::Tab, PhysicalKey::Escape, PhysicalKey::Down] {
+        key(&mut installer, each);
+    }
+    assert_eq!(installer.screen(), before);
+    work(&mut installer, Stage::Write, 2 * GB, 8 * GB);
+    assert!(texts(&installer).contains(&"2 GB / 8 GB".to_string()));
+}
+
+/// Every screen, with the longest names.
+fn every_screen() -> Vec<Installer> {
+    let long = |id, classification| drive(id, &"W".repeat(Name::MAX), 999 * GB, classification);
+    let drives = [
+        long(1, Classification::Blank),
+        long(2, Classification::Unknown),
+        long(3, Classification::Blank),
+        long(4, Classification::Foreign),
+    ];
+    let mut all = vec![Installer::new(), installer(&drives)];
+    let mut looking = Installer::new();
+    act(&mut looking, Control::ChooseDrive);
+    all.push(looking);
+    let mut place = installer(&drives);
+    act(&mut place, Control::ChooseDrive);
+    all.push(place);
+    let many: Vec<_> = (0..20)
+        .map(|id| long(id + 1, Classification::Blank))
+        .collect();
+    let mut full = installer(&many);
+    act(&mut full, Control::ChooseDrive);
+    all.push(full);
+    let mut second = installer(&drives);
+    second.set_fits(1);
+    act(&mut second, Control::ChooseDrive);
+    act(&mut second, Control::Later);
+    all.push(second);
+    let mut chosen = installer(&drives);
+    act(&mut chosen, Control::ChooseDrive);
+    act(&mut chosen, Control::Drive(2));
+    all.push(chosen);
+    let mut write = working();
+    work(&mut write, Stage::Write, GB, 8 * GB);
+    all.push(write);
+    let mut finish = working();
+    work(&mut finish, Stage::Finish, 0, 6);
+    all.push(finish);
+    for why in FAILURES {
+        let mut stopped = working();
+        stop(&mut stopped, why, Left::Unclear);
+        all.push(stopped);
+    }
+    let mut refused = working();
+    refused.refused();
+    all.push(refused);
+    let mut looking = Installer::new();
+    act(&mut looking, Control::ChooseDrive);
+    looking.restart_refused();
+    all.push(looking);
+    let mut gone = Installer::new();
+    gone.refused();
+    all.push(gone);
+    let mut silent = working();
+    silent.tick(99 * SECOND);
+    all.push(silent);
+    let mut many = Installer::new();
+    act(&mut many, Control::ChooseDrive);
+    hear(&mut many, Message::TooMany(1));
+    all.push(many);
+    let mut complete = working();
+    hear(&mut complete, Message::Complete);
+    complete.restart_refused();
+    all.push(complete);
+    let mut stuck = working();
+    stop(&mut stuck, Failure::Disk, Left::Unclear);
+    stuck.restart_refused();
+    all.push(stuck);
+    all
+}
+
+#[test]
+fn everything_fits_and_every_control_can_be_reached() {
+    for (width, height, scale) in [
+        (600, 440, 1),
+        (640, 480, 1),
+        (800, 500, 1),
+        (1280, 720, 1),
+        (1600, 1000, 2),
+        (2560, 1440, 2),
+    ] {
+        for (index, mut installer) in every_screen().into_iter().enumerate() {
+            installer.set_fits(fits(height, scale));
+            let view = view(&installer, width, height, scale).unwrap();
+            let (mut buttons, mut card) = (Vec::new(), Rect::default());
+            view.items(&mut |item| {
+                let r = item.bounds;
+                let at = format!("screen {index} {width}x{height}: {:?}", item);
+                assert!(r.x >= 0 && r.y >= 0, "{at}");
+                assert!(r.x as u32 + r.width <= width, "{at}");
+                assert!(r.y as u32 + r.height <= height, "{at}");
+                if item.kind == Kind::Card {
+                    card = r;
+                } else if card.contains(r.x, r.y) {
+                    // What begins in a card ends in it.
+                    assert!(card.contains(r.x, r.y + r.height as i32), "{at}");
+                }
+                if let Kind::Button { control, .. } = item.kind {
+                    if matches!(control, Control::Drive(_)) {
+                        assert!(card.contains(r.x, r.y), "{at}");
+                    }
+                    assert!(r.width >= 24 * scale && r.height >= 24 * scale, "{at}");
+                    let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+                    assert!(font.measure(item.text) < r.width, "{at}");
+                    buttons.push((control, r));
+                }
+            });
+            // The screen has exactly the controls of the model.
+            let mut shown: Vec<_> = buttons.iter().map(|b| format!("{:?}", b.0)).collect();
+            let mut model: Vec<_> = controls(&installer)
+                .iter()
+                .map(|c| format!("{c:?}"))
+                .collect();
+            shown.sort();
+            model.sort();
+            assert_eq!(shown, model, "screen {index}");
+            for (n, a) in buttons.iter().enumerate() {
+                assert!(buttons[n + 1..].iter().all(|b| !a.1.intersects(b.1)));
+            }
+        }
+    }
+    assert!(view(&Installer::new(), 320, 240, 1).is_none());
+}
+
+#[test]
+fn assistive_technology_gets_the_same_screen() {
+    for mut installer in every_screen() {
+        key(&mut installer, PhysicalKey::Tab);
+        let has = !controls(&installer).is_empty();
+        let view = view(&installer, 1280, 1440, 1).unwrap();
+        let mut nodes: Vec<semantics::Node<'static>> = Vec::new();
+        view.semantics(&mut |node| {
+            nodes.push(semantics::Node {
+                label: node.label.to_string().leak(),
+                description: node.description.map(|text| &*text.to_string().leak()),
+                id: node.id,
+                parent: node.parent,
+                role: node.role,
+                states: node.states,
+                actions: node.actions,
+                bounds: node.bounds,
+                range: node.range,
+                live: node.live,
+                level: node.level,
+                ..Default::default()
+            });
+        });
+        semantics::validate(&nodes, (1280, 1440)).unwrap();
+        let mut shown = Vec::new();
+        view.items(&mut |item| shown.push(item.text.to_string()));
+        let told: Vec<_> = nodes[1..].iter().map(|node| node.label).collect();
+        assert_eq!(told, shown);
+        // The one node with the focus is the button that Enter activates.
+        let focused: Vec<_> = nodes
+            .iter()
+            .filter(|node| node.states.contains(semantics::States::FOCUSED))
+            .collect();
+        assert_eq!(focused.len(), usize::from(has));
+        assert!(focused
+            .iter()
+            .all(|node| node.actions == semantics::Actions::ACTIVATE));
+    }
+}
+
+#[test]
+fn draws_every_screen_in_every_theme() {
+    let mut pixels = vec![0; 1280 * 720];
+    for installer in every_screen() {
+        for palette in [
+            theme::ORBITAAL_DARK,
+            theme::ORBITAAL_LIGHT,
+            theme::ORBITAAL_CONTRAST,
+        ] {
+            let mut canvas = Canvas::new(Rect::new(0, 0, 1280, 720), &mut pixels).unwrap();
+            view(&installer, 1280, 720, 1)
+                .unwrap()
+                .draw(&mut canvas, palette);
+            assert!(pixels.contains(&palette.text));
+        }
+    }
+}
+
+#[test]
+fn every_card_names_its_own_drive_and_the_pages_show_each_once() {
+    let names = ["First drive", "Second drive", "Third drive", "Old drive"];
+    let drives: Vec<_> = (0..20)
+        .map(|n| {
+            drive(
+                n + 1,
+                names[n as usize % 4],
+                (n as u64 + 1) * GB,
+                Classification::Blank,
+            )
+        })
+        .collect();
+    let mut installer = installer(&drives);
+    act(&mut installer, Control::ChooseDrive);
+    let mut cards = Vec::new();
+    let page = |installer: &Installer, cards: &mut Vec<String>| {
+        view(installer, 1280, 720, 1).unwrap().items(&mut |item| {
+            if item.kind == Kind::Card {
+                cards.push(item.text.to_string());
+            }
+        });
+    };
+    page(&installer, &mut cards);
+    let first = cards.clone();
+    while installer.has(Control::Later) {
+        act(&mut installer, Control::Later);
+        page(&installer, &mut cards);
+    }
+    let expected: Vec<_> = (0..20)
+        .map(|n| format!("{} ({}), {} GB", names[n % 4], n / 4 + 1, n + 1))
+        .collect();
+    assert_eq!(cards, expected);
+    while installer.has(Control::Earlier) {
+        act(&mut installer, Control::Earlier);
+    }
+    cards.clear();
+    page(&installer, &mut cards);
+    assert_eq!(cards, first);
+}
+
+#[test]
+fn escape_goes_back_and_a_shortcut_does_nothing() {
+    use ui_core::KeyboardModifiers;
+    let mut installer = planned();
+    tab_to(&mut installer, Control::Install);
+    let now = seen(&mut installer);
+    let shortcut = KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_control: true,
+            ..Default::default()
+        },
+    };
+    assert!(shortcut.modifiers.control());
+    assert!(installer.key(shortcut, now).is_none());
+    assert_eq!(installer.screen(), Screen::Plan);
+    act(&mut installer, Control::ChooseDrive);
+    key(&mut installer, PhysicalKey::Escape);
+    assert_eq!(installer.screen(), Screen::Plan);
+    assert!(installer.has(Control::Install));
+}
+
+#[test]
+fn the_bar_and_the_parts_show_how_far_the_work_is() {
+    let mut installer = working();
+    work(&mut installer, Stage::Check, 1, 4);
+    let view = view(&installer, 1280, 720, 1).unwrap();
+    let mut pixels = vec![0; 1280 * 720];
+    let screen = Rect::new(0, 0, 1280, 720);
+    let palette = theme::ORBITAAL_CONTRAST;
+    view.draw(&mut Canvas::new(screen, &mut pixels).unwrap(), palette);
+    let mut bar = Rect::default();
+    view.items(&mut |item| {
+        if matches!(item.kind, Kind::Progress { .. }) {
+            bar = item.bounds;
+        }
+    });
+    let row = (bar.y as u32 + bar.height / 2) * 1280 + bar.x as u32;
+    let row = &pixels[row as usize..][..bar.width as usize];
+    let filled = row.iter().filter(|p| **p == palette.accent).count();
+    assert!(
+        filled.abs_diff(row.len() / 4) <= 2,
+        "{filled} of {}",
+        row.len()
+    );
+    let mut told = Vec::new();
+    view.semantics(&mut |node| {
+        if let Some(text) = node.description {
+            told.push(text.to_string());
+        }
+    });
+    assert_eq!(told, [UI.ins_done, UI.ins_done, UI.ins_now, UI.ins_to_come]);
+}
+
+#[test]
+fn a_list_counts_only_when_it_is_complete() {
+    let mut installer = Installer::new();
+    installer.set_fits(2);
+    act(&mut installer, Control::ChooseDrive);
+    let second = drive(9, "Second drive", 512 * GB, Classification::Blank);
+    hear(&mut installer, Message::Drive(place(500, 1, 2), second));
+    hear(&mut installer, Message::Drive(place(500, 1, 2), second));
+    assert!(!installer.looked() && installer.drives().next().is_none());
+    assert_eq!(
+        controls(&installer),
+        [Control::Look, Control::Back, Control::Restart]
+    );
+    // A newer list starts over; the rest of the old one does not complete it.
+    hear(&mut installer, Message::Drive(place(501, 0, 2), blank()));
+    assert!(!installer.looked());
+    hear(&mut installer, Message::Drive(place(501, 1, 2), second));
+    assert!(installer.looked());
+    assert_eq!(installer.drives().count(), 2);
+    act(&mut installer, Control::Drive(1));
+    assert!(installer.has(Control::Install));
+    // While the next list arrives there is nothing to agree to.
+    hear(&mut installer, Message::Drive(place(502, 0, 2), second));
+    assert!(!installer.has(Control::Install));
+    hear(&mut installer, Message::Drive(place(502, 1, 2), blank()));
+    assert_eq!(installer.chosen().unwrap().0, 0);
+}
+
+#[test]
+fn only_a_refusal_before_the_first_answer_says_that_nothing_was_written() {
+    let mut installer = working();
+    installer.refused();
+    let all = texts(&installer).join(" ");
+    assert!(all.contains(text::reason(Reason::Refused).0) && all.contains(UI.ins_unchanged));
+
+    // The service cannot say it, and after its first answer nobody can.
+    let mut installer = working();
+    hear(&mut installer, Message::Refused);
+    assert!(matches!(installer.screen(), Screen::Working(_)));
+    work(&mut installer, Stage::Write, 1, 9);
+    installer.refused();
+    assert!(matches!(installer.screen(), Screen::Working(_)));
+}
+
+#[test]
+fn an_installer_that_ended_before_the_work_never_leaves_a_page_without_a_way_out() {
+    // It never answered, or it ended while the person was choosing.
+    let mut looking = Installer::new();
+    act(&mut looking, Control::ChooseDrive);
+    assert!(matches!(
+        act(&mut looking, Control::Restart),
+        Some(Request::Restart)
+    ));
+    // A restart that may have begun leaves nothing to agree to.
+    list(&mut looking, &[blank()]);
+    assert!(!looking.looked() && looking.drives().next().is_none());
+    looking.restart_refused();
+    assert!(texts(&looking).contains(&UI.ins_no_restart.to_string()));
+    let mut found = Installer::new();
+    act(&mut found, Control::ChooseDrive);
+    act(&mut found, Control::Restart);
+    found.restart_refused();
+    list(&mut found, &[blank()]);
+    assert!(found.has(Control::Drive(0)) && !found.has(Control::Restart));
+    hear(&mut found, Message::TooMany(9));
+    assert!(found.too_many() && !found.has(Control::Restart));
+    // It also ends with the consent under way: init answers both.
+    let mut crossed = working();
+    crossed.refused();
+    assert_eq!(controls(&crossed), [Control::ToPlan]);
+    for mut installer in [Installer::new(), looking, planned(), crossed] {
+        // Only init knows it.
+        hear(&mut installer, Message::Refused);
+        assert!(!texts(&installer).join(" ").contains(UI.ins_none_written));
+        installer.refused();
+        let all = texts(&installer).join(" ");
+        assert!(all.contains(UI.ins_gone) && all.contains(UI.ins_none_written));
+        assert_eq!(controls(&installer), [Control::Restart]);
+        // A late list does not bring the choice back.
+        list(&mut installer, &[blank()]);
+        assert_eq!(controls(&installer), [Control::Restart]);
+    }
+    // After a report of work it does not count, whatever is on the screen.
+    let mut complete = working();
+    hear(&mut complete, Message::Complete);
+    complete.refused();
+    assert_eq!(complete.screen(), Screen::Complete);
+}
+
+#[test]
+fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
+    let silent = || {
+        let mut installer = working();
+        // The person agreed at two seconds.
+        installer.tick(7 * SECOND - 1);
+        assert!(matches!(installer.screen(), Screen::Working(_)));
+        installer.tick(7 * SECOND);
+        let all = texts(&installer).join(" ");
+        assert!(all.contains(UI.ins_unclear) && !all.contains(UI.ins_unchanged));
+        installer
+    };
+    // No answer names a drive, so there is no way to other work before the end.
+    let mut installer = silent();
+    assert_eq!(controls(&installer), [Control::Restart]);
+    work(&mut installer, Stage::Write, 1, 9);
+    assert!(matches!(installer.screen(), Screen::Working(_)));
+    assert!(installer.has(Control::Stop));
+    hear(&mut installer, Message::Complete);
+    assert_eq!(installer.screen(), Screen::Complete);
+
+    let mut installer = silent();
+    stop(&mut installer, Failure::NotBlank, Left::Unchanged);
+    assert!(texts(&installer).join(" ").contains(UI.ins_unchanged));
+
+    let mut installer = silent();
+    installer.refused();
+    assert!(texts(&installer).join(" ").contains(UI.ins_unchanged));
+    assert_eq!(controls(&installer), [Control::ToPlan]);
+
+    // During the work a part may take long. Every report starts the time again.
+    let mut installer = working();
+    for turn in 0..5 {
+        work(&mut installer, Stage::Scan, 1, 9);
+        for second in [0, 119] {
+            installer.tick((10 + turn * 200 + second) * SECOND);
+            assert!(matches!(installer.screen(), Screen::Working(_)));
+        }
+    }
+    installer.tick((10 + 4 * 200 + 120) * SECOND);
+    assert_eq!(controls(&installer), [Control::Restart]);
+    // The right was given, so nobody can say any more that it was not.
+    installer.refused();
+    assert!(texts(&installer).join(" ").contains(UI.ins_unclear));
+}
+
+#[test]
+fn after_the_end_of_the_work_no_report_counts() {
+    let mut installer = working();
+    stop(&mut installer, Failure::Disk, Left::Incomplete);
+    let end = installer.screen();
+    work(&mut installer, Stage::Write, 1, 9);
+    stop(&mut installer, Failure::Disk, Left::Unclear);
+    hear(&mut installer, Message::Complete);
+    installer.refused();
+    installer.tick(9999 * SECOND);
+    assert_eq!(installer.screen(), end);
+}
+
+#[test]
+fn a_service_that_does_not_stop_does_not_keep_the_screen() {
+    let mut installer = working();
+    work(&mut installer, Stage::Write, 0, 9999);
+    let start = seen(&mut installer);
+    installer.tick(start);
+    act(&mut installer, Control::Stop);
+    for second in 0..=120 {
+        assert!(matches!(installer.screen(), Screen::Working(_)));
+        work(&mut installer, Stage::Write, second, 9999);
+        installer.tick(start + second * SECOND);
+    }
+    assert_eq!(controls(&installer), [Control::Restart]);
+    // The next report shows the work again, and it can be stopped again.
+    installer.restart_refused();
+    work(&mut installer, Stage::Write, 500, 9999);
+    assert_eq!(controls(&installer), [Control::Stop]);
+    hear(&mut installer, Message::Complete);
+    assert!(!installer.unrestarted());
+}
+
+/// Init starts a compositor that broke off again. The service works on.
+#[test]
+fn a_page_that_replaces_another_shows_the_work_that_goes_on() {
+    // Even if init was wrong about its end: a report of work always shows.
+    let mut installer = planned();
+    installer.refused();
+    work(&mut installer, Stage::Write, 1, 9);
+    assert_eq!(controls(&installer), [Control::Stop]);
+    hear(&mut installer, Message::Complete);
+    assert_eq!(installer.screen(), Screen::Complete);
+
+    // Init refused a second consent because the first work still goes on.
+    let mut installer = working();
+    installer.refused();
+    work(&mut installer, Stage::Write, 1, 9);
+    assert_eq!(controls(&installer), [Control::Stop]);
+}
+
+#[test]
+fn a_press_does_not_outlast_a_black_screen() {
+    let mut installer = planned();
+    let install = Some(Control::Install);
+    let now = seen(&mut installer);
+    installer.pointer(install, true, false, now + SECOND);
+    installer.painted(now + 2 * SECOND, false);
+    installer.pointer(install, false, true, now + 3 * SECOND);
+    installer.painted(now + 4 * SECOND, true);
+    // The screen is back, and the pointer moves without a button.
+    for up in [false, true] {
+        assert!(installer
+            .pointer(install, false, up, now + 9 * SECOND)
+            .is_none());
+    }
+    // A press that began before the plan could be read does not count either.
+    let mut installer = planned();
+    let now = seen(&mut installer) - SECOND;
+    installer.painted(now, false);
+    installer.painted(now, true);
+    installer.pointer(install, true, false, now + SECOND - 1);
+    assert!(installer
+        .pointer(install, false, true, now + 9 * SECOND)
+        .is_none());
+}
+
+#[test]
+fn progress_alone_does_not_ask_for_a_new_frame_at_once() {
+    let mut installer = working();
+    work(&mut installer, Stage::Write, 1, 9);
+    let first = installer.generation();
+    work(&mut installer, Stage::Write, 2, 9);
+    let second = installer.generation();
+    assert!(first.0 != second.0 && first.1 == second.1);
+    hear(&mut installer, Message::Complete);
+    assert_ne!(installer.generation().1, second.1);
+}
+
+#[test]
+fn a_restart_is_offered_only_when_the_work_has_ended() {
+    let mut ended = working();
+    stop(&mut ended, Failure::Disk, Left::Unclear);
+    assert!(texts(&ended).join(" ").contains(UI.ins_may_start));
+    assert!(matches!(
+        act(&mut ended, Control::Restart),
+        Some(Request::Restart)
+    ));
+    ended.restart_refused();
+    assert!(texts(&ended).contains(&UI.ins_no_restart.to_string()));
+    act(&mut ended, Control::Restart);
+    assert!(!texts(&ended).contains(&UI.ins_no_restart.to_string()));
+    let mut silent = working();
+    silent.tick(99 * SECOND);
+    assert!(texts(&silent).join(" ").contains(UI.ins_unclear));
+    assert_eq!(controls(&silent), [Control::Restart]);
+}
+
+#[test]
+fn too_many_drives_is_not_a_search_without_end() {
+    let mut installer = Installer::new();
+    act(&mut installer, Control::ChooseDrive);
+    assert!(texts(&installer).contains(&UI.ins_looking.to_string()));
+    hear(&mut installer, Message::TooMany(1));
+    let shown = texts(&installer).join(" ");
+    assert!(shown.contains(UI.ins_too_many));
+    assert!(!shown.contains(UI.ins_looking));
+    assert!(matches!(
+        act(&mut installer, Control::Look),
+        Some(Request::Look)
+    ));
+    assert!(texts(&installer).contains(&UI.ins_looking.to_string()));
+}

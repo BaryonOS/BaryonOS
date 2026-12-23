@@ -46,9 +46,9 @@ CHECKED_HOST_PROFILE = {
     "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
     "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
 }
-CARGO_LLVM_COV_VERSION = "0.9.1"
-CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
-CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
+CARGO_LLVM_COV_VERSION = "0.9.4"
+CARGO_LLVM_COV_SHA256 = "d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"
+CARGO_LLVM_COV_TAG_COMMIT = "72dbaf99c6db8ca85e6f85bf01796a679a3f6d23"
 HOST_PYTHON_STEP = "Python syntax and DocumentSession host tests"
 # #494: the step's serial commands before it ran lanes; lanes may only regroup them. tools/tests is
 # split by first letter, and test_host_python_tools_lanes_cover_every_file proves that covers all of it.
@@ -1510,7 +1510,7 @@ python3() {
 
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads,
-        the merge-hold re-check and retired-group cleanup, and the full round on main."""
+        the merge-hold re-check and retired-group cleanup, the full round on main and the tool version issue."""
         for path, workflow in self.workflows.items():
             with self.subTest(path=path):
                 self.assertNotIn("pull_request_target", workflow["on"])
@@ -1554,6 +1554,11 @@ python3() {
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
                     self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
                     self.assertEqual(permissions, {"actions": "write", "contents": "read", "issues": "write"})
+                elif (path, job_id) == (".github/workflows/tool-versions.yml", "compare"):
+                    # Never on a pull request: keeps one issue about outdated tools.
+                    self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
+                    self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+                    self.assertEqual(permissions, {"contents": "read", "issues": "write"})
                 elif (path, job_id) in (
                     (".github/workflows/ci.yml", "upload-coverage-rust"),
                     (".github/workflows/ci.yml", "upload-coverage-python"),
@@ -1569,10 +1574,11 @@ python3() {
                         set(permissions.values()), {"read", "none"}
                     )
 
-    def test_the_site_is_published_by_hand_from_main_by_one_job_that_runs_no_repository_code(self):
+    def test_the_site_is_published_from_main_by_one_job_that_runs_no_repository_code(self):
         """ADR-CI-PAGES-PUBLISH-20261222: rights only in deploy, and only the checked package goes out."""
         workflow = self.workflows[PAGES_PUBLISH]
-        self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+        self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
+        self.assertEqual(workflow["on"]["push"], {"branches": ["main"], "paths": ["docs/pages/**"]})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
         package, deploy, verify = (workflow["jobs"][name] for name in ("package", "deploy", "verify"))
@@ -1652,14 +1658,15 @@ python3() {
         """Every workflow with a push trigger and a concurrency group gives each pushed commit its own group.
 
         GitHub keeps one pending run per group, so a shared main group drops a queued main run even
-        without cancel-in-progress (#494). ci.yml documents that choice for host checks.
+        without cancel-in-progress (#494). ci.yml documents that choice for host checks. The site has one
+        address, so its publications wait for each other, and the newest waiting one holds all the others.
         """
         checked = []
         for path, workflow in self.workflows.items():
             concurrency = workflow.get("concurrency")
             if not isinstance(concurrency, dict) or "push" not in workflow["on"]:
                 continue
-            if path == ".github/workflows/ci.yml":
+            if path in (".github/workflows/ci.yml", PAGES_PUBLISH):
                 continue
             branches = (workflow["on"]["push"] or {}).get("branches", ["main"])
             if "main" not in branches:
@@ -1731,7 +1738,7 @@ python3() {
                 version = inputs["node-version"]
                 self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
                 versions.add(version)
-        self.assertEqual(versions, {"26.15.0"})
+        self.assertEqual(versions, {"26.15.1"})
 
     def test_external_actions_are_pinned_to_full_commits(self):
         """All executable references are immutable or safe checkout-local paths."""
