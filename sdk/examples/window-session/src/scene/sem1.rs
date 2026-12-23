@@ -328,7 +328,6 @@ impl Scene {
                 bounds: rect(panel)?,
                 ..Node::default()
             })?;
-            let body = Font::new(Size::Body, Weight::Regular, s == 2);
             if quantum_status {
                 out.push(Node {
                     id: QUANTUM_STATUS,
@@ -347,12 +346,7 @@ impl Scene {
                         parent: PANEL,
                         role: Role::Text,
                         label,
-                        bounds: rect(Rect::new(
-                            panel.x + 28 * s as i32,
-                            panel.y + (120 + line as i32 * 34) * s as i32,
-                            panel.width - 56 * s,
-                            body.height(),
-                        ))?,
+                        bounds: rect(shell.line_bounds(panel, s, line))?,
                         ..Node::default()
                     })?;
                 }

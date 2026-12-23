@@ -1119,8 +1119,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 UI.device_storage,
                 "",
             ],
+            Page::Settings => {
+                let view = self.settings_view();
+                [self.settings.note(view.query, view.persistent), "", "", ""]
+            }
             _ => ["", "", "", ""],
         }
+    }
+    /// Where information line `index` of panel `p` is drawn.
+    pub fn line_bounds(&self, p: Rect, scale: u32, index: usize) -> Rect {
+        if self.page == Page::Settings {
+            return self.settings.text_bounds(p, scale, self.settings_view())[1];
+        }
+        let s = scale as i32;
+        Rect::new(
+            p.x + 28 * s,
+            p.y + (120 + index as i32 * 34) * s,
+            p.width - 56 * scale,
+            Font::new(Size::Body, Weight::Regular, scale == 2).height(),
+        )
     }
     fn local_account(&self) -> Option<AccountId> {
         match self.flow.selected_account() {
@@ -3312,7 +3329,15 @@ pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
 }
 
 /// Elide only the painted name. Selection and SEM1 retain the complete profile.
-fn entry_label(c: &mut Canvas<'_>, x: i32, y: i32, label: &str, font: Font, ink: u32, width: u32) {
+pub(crate) fn entry_label(
+    c: &mut Canvas<'_>,
+    x: i32,
+    y: i32,
+    label: &str,
+    font: Font,
+    ink: u32,
+    width: u32,
+) {
     if !c.bounds().intersects(Rect::new(x, y, width, font.height())) {
         return;
     }
