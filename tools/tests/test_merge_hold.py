@@ -1036,9 +1036,12 @@ class MergeGroupTests(TestCase):
 
         smaller = plan(False)
         skipped = {**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "skipped")]}
+        template = {**GOOD_JOBS, 2: [job(21, 2, "quality (${{ matrix.leaf }})", "skipped")]}
         for why, jobs, moved, expected, plans in (
                 ("the newer plan leaves the gate out", skipped, (newer, smaller), 0, 2),
+                ("the newer plan leaves the matrix out", template, (newer, smaller), 0, 2),
                 ("the newer plan still expects it", skipped, (newer, plan(True)), 1, 2),
+                ("the newer plan still expects the matrix", template, (newer, plan(True)), 1, 2),
                 ("main has not moved", skipped, (BASE, smaller), 1, 1),
                 ("the newer plan is not for the newer base", skipped, (newer, group_plan()), 1, 2),
                 ("main cannot be read", skipped, None, 1, 1),

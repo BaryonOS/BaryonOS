@@ -19,8 +19,9 @@ ahead of it had finished. A `merge-hold` that ended otherwise proves nothing
 about the entries ahead of it, so those are checked too. The queue merges in
 order, so this group can merge only after those entries; labels and comments
 are therefore read close to this group's merge, not when its own checks end.
-When only skipped gates fail and `main` has landed an entry ahead since the plan was
-made, the plan is made once more from that newer `main` (moved_base_plan).
+When only skipped or missing gates fail and `main` has landed an entry ahead since the plan was
+made, the plan is made once more from that newer `main` (moved_base_plan). Each such
+plan can add SELECTOR_TIMEOUT to the time counted above; the job limit then fails closed.
 A hold added after that final read, until GitHub merges the group, is not seen
 (ADR-MERGE-HOLD-20261113). The 80-minute budget is counted from before the
 plan: the plan, the group's own checks and gate runs and the whole chain ahead
@@ -1451,7 +1452,8 @@ def merge_group_hold(token, repo):
         # A gate that already failed ended the wait: that full report decides, as the final one would.
         passed_gates, pending, failed = early or gate_report(token, repo, None, head_sha, plan, queue_branch=branch)
         # Only skips can come from a newer base than this plan's; the base moves forward, so this ends.
-        if not failed or not all(": skipped in run " in line for line in failed):
+        # GitHub lists a skipped matrix job once, under its template name: its variants are then missing.
+        if not failed or not all(": skipped in run " in line or ": missing from run " in line for line in failed):
             break
         if (moved := moved_base_plan(base_sha, head_sha)) is None:
             break
