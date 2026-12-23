@@ -211,7 +211,7 @@ impl<'a, T: Transport> Document<'a, T> {
         self.changes += 1;
         if !unsaved {
             self.write = write;
-            return self.load(object, Some(revision));
+            return self.load(object, revision);
         }
         if session.draft().is_none_or(|draft| draft.object != object) {
             // The unsaved cells go first. Their right is gone, and the new
@@ -317,11 +317,14 @@ impl<'a, T: Transport> Document<'a, T> {
                 let Some(session) = self.session.as_mut() else {
                     return;
                 };
-                let object = session.draft().map(|draft| draft.object);
-                if let (Some(object), Ok(())) = (object, session.discard_changes()) {
-                    // Until the new version is here, the cells match nothing.
-                    self.sent = u64::MAX;
-                    self.load(object, None);
+                match session.read_new(read) {
+                    Ok(Ok(cells)) => {
+                        self.replace(cells);
+                        self.notice = None;
+                    }
+                    // The cells stay, and saving them stays a conflict.
+                    Ok(Err(notice)) => self.notice = Some(notice),
+                    Err(error) => self.failed(error),
                 }
             }
         }
@@ -406,22 +409,15 @@ impl<'a, T: Transport> Document<'a, T> {
         self.focus = Action::Keep;
     }
 
-    fn load(&mut self, object: u64, revision: Option<u64>) {
+    fn load(&mut self, object: u64, revision: u64) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        let loaded = match revision {
-            Some(revision) => session.open_listed(&ListEntry {
-                object,
-                revision,
-                ..ListEntry::EMPTY
-            }),
-            None => session.open(object),
-        };
-        if let Err(error) = loaded {
-            if self.is_unsaved() {
-                return self.failed(error);
-            }
+        if let Err(error) = session.open_listed(&ListEntry {
+            object,
+            revision,
+            ..ListEntry::EMPTY
+        }) {
             return self.empty(Some(match error {
                 Error::ContentTooLarge => Notice::TooLarge,
                 Error::Service(Status::Corrupt) | Error::Protocol { .. } => Notice::Damaged,

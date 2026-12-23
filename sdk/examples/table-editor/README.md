@@ -153,7 +153,9 @@ that is still being typed. In a question only Tab moves to another choice.
   `NATIVE_LIMITS` is not opened. The title says why, the right ends and nothing
   stays loaded, so nothing can be saved over it.
 - **Conflict.** If Files saved a newer version, nothing is written. The cells
-  stay, and the person keeps them open or reads the new version.
+  stay, and the person keeps them open or reads the new version. A new version
+  that Sheets cannot open replaces nothing: the title says why, the cells stay,
+  and saving them stays a conflict.
 - **Ended right.** This can happen between two parts of a save. The cells stay,
   the stored file is the old version, and the title says to open it again from
   Files. Reopening the same file keeps the cells and their old revision, so a

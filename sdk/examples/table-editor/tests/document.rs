@@ -367,15 +367,32 @@ fn typing_on_in_a_question_loses_no_cell() {
 }
 
 #[test]
-fn a_damaged_new_version_is_not_opened_and_not_saved_over() {
-    let (host, mut sheets) = opened(TABLE);
-    edit(&mut sheets);
-    host.borrow_mut().save(FILE, b"a,b\nc\n");
-    start_save(&mut sheets);
-    sheets.choose(Action::ReadNew);
-    assert_eq!(sheets.notice(), Some(Notice::Damaged));
-    assert!(!sheets.is_open());
-    assert_eq!(host.borrow_mut().stored(), b"a,b\nc\n");
+fn a_new_version_that_does_not_open_leaves_the_cells_and_the_conflict() {
+    let long = [b'x'; 33];
+    for (new, notice) in [
+        (b"a,b\nc\n".as_slice(), Notice::Damaged),
+        (b"a,\xff\n", Notice::NotText),
+        (&long, Notice::TooLarge),
+    ] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, new);
+        for _ in 0..2 {
+            start_save(&mut sheets);
+            assert_eq!(sheets.ask(), Some(Ask::Conflict));
+            sheets.choose(Action::ReadNew);
+            assert_eq!(sheets.notice(), Some(notice));
+            assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+            assert!(sheets.is_open() && sheets.is_unsaved() && !sheets.can_save());
+        }
+        // Not after a new right to that version either.
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.connect(channel(&host)).unwrap();
+        sheets.open(FILE, 2, true);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        assert_eq!(host.borrow().sent(wire::BEGIN), 1);
+        assert_eq!(host.borrow_mut().stored(), new);
+    }
 }
 
 #[test]
@@ -394,13 +411,6 @@ fn cells_stay_when_the_new_version_cannot_be_read() {
     sheets.open(FILE, 2, true);
     assert_eq!(sheets.ask(), Some(Ask::Conflict));
     assert_eq!(host.borrow_mut().stored(), FROM_FILES);
-    sheets.choose(Action::Keep);
-    // Files puts the first content back. The cells still differ from it.
-    host.borrow_mut().save(FILE, TABLE);
-    host.borrow_mut().grant(FILE, 3, true);
-    sheets.open(FILE, 3, true);
-    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
-    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
 }
 
 #[test]

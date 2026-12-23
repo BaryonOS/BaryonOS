@@ -881,12 +881,39 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let stat = self.stage_read(object, expected)?;
         #[cfg(feature = "projects")]
         self.leave_project();
+        self.take(object, &stat);
+        Ok(())
+    }
+
+    /// The staged bytes become the draft.
+    fn take(&mut self, object: u64, stat: &Stat) {
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.buffers.original[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
-        self.place(object, &stat, stat.length);
-        Ok(())
+        self.place(object, stat, stat.length);
+    }
+
+    /// Replace the draft with the stored version of the same document, but only
+    /// when `accept` takes its bytes. Otherwise, and after an error, the draft
+    /// stays with its old revision and its conflict.
+    pub fn read_new<A, R>(
+        &mut self,
+        accept: impl FnOnce(&[u8]) -> Result<A, R>,
+    ) -> Result<Result<A, R>, Error> {
+        self.available()?;
+        self.idle()?;
+        let object = self.loaded.ok_or(Error::NotLoaded)?.object;
+        #[cfg(feature = "projects")]
+        if self.routes(object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stat = self.read_stored(object, None)?;
+        let accepted = accept(&self.buffers.staging[..stat.length]);
+        if accepted.is_ok() {
+            self.take(object, &stat);
+        }
+        Ok(accepted)
     }
 
     /// Go on over a new endpoint pair. The draft stays, and so does the unknown
