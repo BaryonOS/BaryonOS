@@ -616,28 +616,36 @@ impl<'a> Viewer<'a> {
         let (x, y) = (self.pan_x, self.pan_y);
         let right = turned_right(self.orientation);
         let mirrored = mirrored_left_right(self.orientation);
-        // Per new axis: the pan and pan limit of the old axis that it shows.
+        // Per new axis: the pan and limit of the old axis that it shows, and whether
+        // it now runs the other way.
         let (orientation, x, y) = match command {
-            Command::TurnRight => (right, (max_y - y, max_y), (x, max_x)),
+            Command::TurnRight => (right, (y, max_y, true), (x, max_x, false)),
             Command::TurnLeft => (
                 turned_right(turned_right(right)),
-                (y, max_y),
-                (max_x - x, max_x),
+                (y, max_y, false),
+                (x, max_x, true),
             ),
-            Command::MirrorLeftRight => (mirrored, (max_x - x, max_x), (y, max_y)),
+            Command::MirrorLeftRight => (mirrored, (x, max_x, true), (y, max_y, false)),
             Command::MirrorTopBottom => (
                 turned_right(turned_right(mirrored)),
-                (x, max_x),
-                (max_y - y, max_y),
+                (x, max_x, false),
+                (y, max_y, true),
             ),
             _ => return Err(Error::Configuration),
         };
         self.changed()?;
         self.orientation = orientation;
         let (max_x, max_y) = self.pan_limits()?;
-        // Half the change of the limit keeps the middle of the view in the middle.
-        let centred = |(pan, old): (u32, u32), new: u32| {
-            (i64::from(pan) + (i64::from(new) - i64::from(old)) / 2).clamp(0, i64::from(new)) as u32
+        // Half the change of the limit keeps the middle of the view in the middle. The
+        // two roundings make a turn and its opposite cancel out to the pixel.
+        let centred = |(pan, old, reversed): (u32, u32, bool), new: u32| {
+            let (pan, old, new) = (i64::from(pan), i64::from(old), i64::from(new));
+            let moved = if reversed {
+                old - pan + (new - old).div_euclid(2)
+            } else {
+                pan + (new - old) / 2
+            };
+            moved.clamp(0, new) as u32
         };
         self.pan_x = centred(x, max_x);
         self.pan_y = centred(y, max_y);

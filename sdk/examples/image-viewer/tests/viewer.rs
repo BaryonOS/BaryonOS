@@ -961,9 +961,11 @@ fn rebind_clamps_pan_only_when_a_larger_viewport_requires_it() {
 }
 
 type Matrix = Vec<Vec<u32>>;
+/// A key, whether Shift is held, and what it does to the rows.
+type Turn = (PhysicalKey, bool, fn(&Matrix) -> Matrix);
 
 /// Oracle for the four view keys, on rows of pixels and without viewer or codec code.
-const TURNS: [(PhysicalKey, bool, fn(&Matrix) -> Matrix); 4] = [
+const TURNS: [Turn; 4] = [
     (PhysicalKey::R, false, |m| {
         let column = |x: usize| m.iter().rev().map(|row| row[x]).collect();
         (0..m[0].len()).map(column).collect()
@@ -981,7 +983,7 @@ const TURNS: [(PhysicalKey, bool, fn(&Matrix) -> Matrix); 4] = [
 ];
 const MATTE: u32 = 0xabcdef;
 
-fn press(viewer: &mut Viewer, (physical, shift, _): (PhysicalKey, bool, fn(&Matrix) -> Matrix)) {
+fn press(viewer: &mut Viewer, (physical, shift, _): Turn) {
     viewer
         .input(Event::Key(KeyboardEvent {
             key: physical,
