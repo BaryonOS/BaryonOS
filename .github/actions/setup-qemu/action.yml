@@ -9,9 +9,9 @@ inputs:
     default: 'false'
   emulators:
     description: >-
-      Name of a file in tools/ci/emulators: use that QEMU and swtpm instead of those of the packages
+      Name of a file in tools/ci/emulators: that QEMU and swtpm replace those of the packages
       (ADR-CI-EMULATORS-20261223). The firmware stays that of the packages. Empty keeps the packages.
-    default: ''
+    default: qemu-11.2.0
 runs:
   using: composite
   steps:
