@@ -415,6 +415,11 @@ impl Screen {
             screen.key(key, modifiers);
         }
         screen.message(random.below(MESSAGES), random);
+        screen.input(None);
+        if !covered(screen.scene.shell.page()) {
+            // Text that was copied at the last moment.
+            screen.clipboard = Broker::new();
+        }
         match random.below(3) {
             0 => screen.key(PhysicalKey::L, SUPER),
             1 => {
@@ -427,9 +432,10 @@ impl Screen {
         if !covered(screen.scene.shell.page()) {
             screen.cover(|scene| scene.shell.lock());
         }
+        screen.input(None);
         screen
     }
-    /// `main` revokes all input of the apps when the cover comes or goes.
+    /// `main` revokes all input of the apps when an event covers or uncovers the desktop.
     fn cover<T>(&mut self, change: impl FnOnce(&mut Scene) -> T) -> T {
         let before = self.scene.shell.blocks_apps();
         let result = change(&mut self.scene);
@@ -445,8 +451,18 @@ impl Screen {
         }
         result
     }
-    /// The order of `main`. Returns whether an app would get this event.
+    /// The order of `main`; `None` is a new turn. Returns whether an app would get this event.
     fn input(&mut self, event: Option<Event>) -> bool {
+        if event.is_none() {
+            self.scene
+                .revoke_new_cover(
+                    &mut self.damage,
+                    [&mut None, &mut None],
+                    &mut self.queues,
+                    &mut self.clipboard,
+                )
+                .unwrap();
+        }
         let event = event.and_then(|event| self.scene.prepare_input(event));
         if event.is_none() {
             self.scene.input_drained();
@@ -552,12 +568,7 @@ impl Screen {
         let none = [&mut None, &mut None];
         match kind {
             // An app that ended cleanly, and one that failed or hung.
-            // shortcut: `main` does not revoke when this opens Search; call
-            // `close_leaf` without `cover` when it does.
-            0 => {
-                let mut damage = Damage::new(D.0, D.1).unwrap();
-                self.cover(|scene| scene.close_leaf(index, &mut damage).unwrap());
-            }
+            0 => self.scene.close_leaf(index, &mut self.damage).unwrap(),
             1 => self.scene.retire_leaf(index, &mut self.damage).unwrap(),
             2 => {
                 self.scene
@@ -678,4 +689,20 @@ fn nothing_but_the_entry_itself_uncovers_the_screen_or_reaches_an_app() {
         entries += catch_unwind(run).unwrap_or_else(|_| panic!("seed {seed}"));
     }
     assert!(entries > 100, "{entries}");
+}
+
+#[test]
+fn search_that_opens_by_itself_takes_the_input_of_the_apps() {
+    let mut screen = Screen::new(&mut Random(1));
+    screen.scene.shell.open(Page::Desktop);
+    screen.input(None);
+    screen.clipboard = Broker::new();
+    for index in 0..APPS {
+        assert_eq!(screen.scene.shell.page(), Page::Desktop);
+        assert_ne!(screen.clipboard.notice(), Notice::Cleared);
+        screen.scene.close_leaf(index, &mut screen.damage).unwrap();
+        screen.input(None);
+    }
+    assert_eq!(screen.scene.shell.page(), Page::Search);
+    assert_eq!(screen.clipboard.notice(), Notice::Cleared);
 }
