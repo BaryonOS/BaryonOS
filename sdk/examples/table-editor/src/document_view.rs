@@ -400,14 +400,17 @@ impl<'a> View<'a> {
         } else {
             (button::INSET, Size::Body)
         };
+        let font = self.font(size, Weight::Semibold);
         let mut x = rect.x + (inset * scale) as i32;
-        if let Some(symbol) = symbol {
+        // The words matter more: a long one takes the room of the symbol.
+        let whole = 2 * inset + button::ICON + button::GAP;
+        let fits = whole * scale + font.measure(label) <= rect.width;
+        if let Some(symbol) = symbol.filter(|_| fits) {
             let size = button::ICON * scale;
             let y = rect.y + ((rect.height - size) / 2) as i32;
             canvas.symbol(Rect::new(x, y, size, size), symbol, ink);
             x += ((button::ICON + button::GAP) * scale) as i32;
         }
-        let font = self.font(size, Weight::Semibold);
         let y = rect.y + (rect.height.saturating_sub(font.height()) / 2) as i32;
         canvas.text(x, y, label, font, ink);
     }
@@ -564,6 +567,44 @@ mod tests {
                     let text = view.font(size, Weight::Semibold).measure(label);
                     assert!((2 * inset + icon) * scale + text <= rect.width, "{label}");
                 }
+            }
+        }
+    }
+
+    /// The words for Save and Cancel in five languages are this long in the smallest window.
+    #[test]
+    fn a_long_word_takes_the_room_of_the_symbol() {
+        for scale in [1, 2] {
+            let mut view = view(Some(Ask::Close), &[Action::Save, Action::Keep], None, scale);
+            let (_, label) = choice(Action::Keep, view.ask, &UI);
+            let word = view.font(Size::Body, Weight::Semibold).measure(label);
+            let word = 2 * button::INSET * scale + word;
+            let symbol = (button::ICON + button::GAP) * scale;
+            for (room, symbol) in [
+                (word + symbol, true),
+                (word + symbol - 1, false),
+                (word, false),
+            ] {
+                view.focus = Action::Save;
+                let rect = Rect::new(0, 0, room, button::HEIGHT * scale);
+                let mut pixels = std::vec![0; (rect.width * rect.height) as usize];
+                let mut canvas = Canvas::new(rect, &mut pixels).unwrap();
+                view.choice(&mut canvas, rect, Action::Keep);
+                // The columns from `from` to `to`, below the outline.
+                let empty = |from: u32, to: u32| {
+                    let row = |y: u32| (from..to).map(move |x| (y * room + x) as usize);
+                    let middle = 8 * scale..28 * scale;
+                    middle
+                        .flat_map(row)
+                        .all(|at| pixels[at] == pixels[(8 * scale * room + from) as usize])
+                };
+                assert!(empty(room - 8 * scale, room - 2 * scale), "{label} {room}");
+                let gap = (button::INSET + button::ICON) * scale;
+                assert_eq!(
+                    empty(gap + scale, gap + button::GAP * scale - scale),
+                    symbol,
+                    "{room}"
+                );
             }
         }
     }
