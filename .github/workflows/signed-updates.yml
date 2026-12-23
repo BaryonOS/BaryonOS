@@ -160,6 +160,14 @@ jobs:
           set -o pipefail
           mkdir -p build
           python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
+      - name: Sign-in enrolment and unlock on the emulated TPM (#1564)
+        # Here because this job has swtpm; the example prints no secret and panics on a failed check.
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          cargo +1.100.0 run --locked --offline --release -p auth-core --example sign_in_swtpm -- \
+            "$(command -v swtpm)" "$(mktemp -d)" 2>&1 | tee build/sign-in-swtpm.txt
+          grep -qx SIGNIN:PASS build/sign-in-swtpm.txt
       - name: Preserve product boot reports
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -169,6 +177,7 @@ jobs:
           name: b03-product-boot-reports
           path: |
             build/product-boot.txt
+            build/sign-in-swtpm.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
 
