@@ -41,6 +41,9 @@ pub(super) const APP_PROBE: u64 = 824;
 const APP_GO: u64 = 832;
 #[cfg(feature = "test-system-lock")]
 const APP_CODES: [u64; 2] = [840, 848];
+/// Unused part of the app's startup page, for random bytes given while LOCKED.
+#[cfg(feature = "test-system-lock")]
+const APP_BYTES: u64 = 960;
 /// A6: teardown revoked the app's SEND handle to the dead instance (-10), and
 /// no reply is queued for it (-8).
 #[cfg(feature = "test-system-lock")]
@@ -93,6 +96,8 @@ struct Fixture {
     stage: u8,
     holds: u64,
     deadline: u64,
+    /// The app's entropy handle and ticket.
+    other: (u64, u64),
     done: bool,
 }
 static mut LOCK_STATE: LockState = LockState {
@@ -118,6 +123,7 @@ static mut LOCK_STATE: LockState = LockState {
         stage: 0,
         holds: 0,
         deadline: 0,
+        other: (0, 0),
         done: false,
     },
 };
@@ -134,11 +140,15 @@ pub(super) fn locked() -> bool {
 pub(super) fn gone() -> bool {
     state().gone
 }
-/// The entropy broker gives nobody new bytes from the first LOCK call until a
-/// new instance starts. Otherwise a client that keeps the Key Service, and so
-/// the broker, at work could hold every retry of that LOCK off (-8).
-pub(crate) fn asked() -> bool {
-    state().asked
+/// The entropy broker gives a process that LOCK ends no new bytes from the first
+/// LOCK call until a new instance starts. Otherwise a client that keeps the Key
+/// Service at work could hold every retry of that LOCK off (-8).
+pub(crate) fn asked(slot: usize) -> bool {
+    state().asked && reserved(slot)
+}
+/// No random bytes are under way to a process that LOCK ends.
+pub(super) fn quiet() -> bool {
+    keyring::broker_quiet(&state().pids)
 }
 /// The slot of a process that LOCK ends waits for its next instance: `spawn`
 /// gives it to nobody else, or the next LOCK would end a stranger.
@@ -159,8 +169,8 @@ pub(crate) fn started(slot: usize, pid: u64) {
     }
 }
 /// F1 for SUSPEND (KL2, H05-T5d): LOCKED, every requested scrub ran and read
-/// back zero, and the entropy broker holds no bytes. Frame zeroing (`cleanup`'s
-/// owner assert) and an empty queue from the instance hold since LOCK.
+/// back zero, and the entropy broker holds no bytes for the instance. Frame zeroing
+/// (`cleanup`'s owner assert) and an empty queue from it hold since LOCK.
 pub(crate) fn erased() -> bool {
     let (scrubs, residue, pending) = scrub_result();
     let st = state();
@@ -170,7 +180,7 @@ pub(crate) fn erased() -> bool {
         scrubs,
         residue,
         scrub_pending: pending != 0,
-        broker_quiet: keyring::broker_quiet(),
+        broker_quiet: quiet(),
     })
 }
 /// Every event: after a LOCK, LOCKED latches only once `m3_restore` scrubbed the
@@ -201,8 +211,9 @@ pub(super) fn key_word(offset: u64) -> u64 {
 
 /// Syscall 0x92 LOCK(power handle, 0, 0, 0, 0, 0), init only. The reserved
 /// arguments (-1) and the POWER authority (-6, -4) are checked before any
-/// state; then the only retry precondition (-8): no entropy request pending or
-/// answered. The device deadline bounds that wait (`asked`). An unread message
+/// state; then the only retry precondition (-8): no entropy request of a process
+/// that it ends is pending or answered. The device deadline bounds that wait
+/// (`asked`). A request of another process does not count. An unread message
 /// of the instance never delays LOCK, and LOCK without an instance succeeds.
 pub(crate) fn lock(s: &mut State, slot: usize, a: [u64; 6]) -> i64 {
     let code = if a[1..].iter().any(|value| *value != 0) {
@@ -211,7 +222,7 @@ pub(crate) fn lock(s: &mut State, slot: usize, a: [u64; 6]) -> i64 {
         error.code()
     } else {
         state().asked = true;
-        if keyring::broker_quiet() {
+        if quiet() {
             0
         } else {
             -8
@@ -421,12 +432,12 @@ pub(super) fn fixture(s: &mut State) {
                     && live(s),
                 b"LOCK_AUTHORITY",
             );
-            require(keyring::broker_quiet(), b"LOCK_BROKER_BUSY");
+            require(quiet(), b"LOCK_BROKER_BUSY");
             let request = [word(s, KEY, 48), 256, 0, 0, 0, 0];
             let (ticket, _) = keyring::syscall(s, KEY, 0x60, request);
             require(ticket >= 0, b"LOCK_ENTROPY_REQUEST");
             require(
-                lock(s, INIT, grant) == -8 && live(s) && !keyring::broker_quiet(),
+                lock(s, INIT, grant) == -8 && live(s) && !quiet(),
                 b"LOCK_ENTROPY_PENDING",
             );
             state().fixture.deadline = s.ticks + 4096;
@@ -434,7 +445,7 @@ pub(super) fn fixture(s: &mut State) {
         }
         1 => {
             // Answered, then reclaimed after its lease; never latched (-14).
-            if !keyring::broker_quiet() {
+            if !quiet() {
                 require(s.ticks < f.deadline, b"LOCK_BROKER_STUCK");
                 return;
             }
@@ -443,7 +454,7 @@ pub(super) fn fixture(s: &mut State) {
             // the broker could serve it now.
             let request = [word(s, KEY, 48), 256, 0, 0, 0, 0];
             require(
-                keyring::syscall(s, KEY, 0x60, request).0 == -8 && keyring::broker_quiet(),
+                keyring::syscall(s, KEY, 0x60, request).0 == -8 && quiet(),
                 b"LOCK_ENTROPY_GIVEN",
             );
             require(admin_request(s), b"LOCK_CANARY_SEND");
@@ -468,15 +479,33 @@ pub(super) fn fixture(s: &mut State) {
             // LOCK without an instance succeeds and proves its own scrub.
             require(state().locked && erased(), b"LOCK_NOT_ERASED");
             require(supervisor::free_slot(s) != Some(KEY), b"LOCK_SLOT_GIVEN");
+            // Another process still gets random bytes, and its request holds off
+            // neither the next LOCK nor the proof of this one.
+            let entropy = m4::engine().create_entropy(s.processes[APP].pid).unwrap();
+            let request = [entropy, 32, 0, 0, 0, 0];
+            let (code, ticket) = keyring::syscall(s, APP, 0x60, request);
+            require(code == 0 && erased(), b"LOCK_HOLDS_OTHERS");
+            state().fixture.other = (entropy, ticket);
             leave_canary();
             grant_lock(s, grant);
             require(state().canary.0 >= 1, b"LOCK_CANARY_ABSENT");
+            state().fixture.deadline = s.ticks + 4096;
             state().fixture.stage = 4;
         }
         4 => {
             // A12: a new instance gets random bytes again. This one ends on its
             // own and leaves a message that init never reads.
             require(state().locked && erased(), b"LOCK_NOT_ERASED");
+            let (other, ticket) = f.other;
+            let answer = [other, ticket, DATA + APP_BYTES, 32, 0, 0];
+            let (code, length) = keyring::syscall(s, APP, 0x61, answer);
+            if code == -8 {
+                require(s.ticks < f.deadline, b"LOCK_BROKER_STUCK");
+                return;
+            }
+            let given = (0..4).any(|at| word(s, APP, APP_BYTES + at * 8) != 0);
+            require((code, length, given) == (0, 32, true), b"LOCK_HOLDS_OTHERS");
+            m4::engine().close(s.processes[APP].pid, other).unwrap();
             let (ended, entropy) = start_instance(s);
             let request = [entropy, 32, 0, 0, 0, 0];
             require(
@@ -496,7 +525,7 @@ pub(super) fn fixture(s: &mut State) {
         }
         5 => {
             // The request of the ended instance has to leave the broker first.
-            if !keyring::broker_quiet() {
+            if !quiet() {
                 require(s.ticks < f.deadline, b"LOCK_BROKER_STUCK");
                 return;
             }

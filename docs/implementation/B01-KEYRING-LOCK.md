@@ -199,24 +199,23 @@ and the ADR text exists.
   non-delegable POWER object, with the validation order of 0x90 and 0x91: the
   reserved arguments (-1), then the handle (-6 for a wrong type, -4 for a
   forged generation), before any state change.
-- **Precondition.** The entropy broker is idle, with no pending or completed
-  request (this avoids the permanent -14 latch of §2.2). Otherwise LOCK returns
-  **-8** (retry, the same meaning as for SUSPEND) and ends nothing. From that
-  first call until a new instance starts, the broker answers every entropy
-  request of a process with -8. The wait for an idle broker is therefore
-  bounded by the deadline and the lease of one request, and no client can
-  prolong it. A caller that gives up leaves entropy refused, which fails closed.
-  The network service ends when it gets no random data. During that time the
-  kernel refuses its replacement with -8 and counts no attempt; init asks again,
-  and the replacement starts after the next Key Service. That replacement counts,
-  so a lock can use one of the three attempts within ten minutes.
-  **Limit of this rule.** It refuses every process, not only the ones that LOCK
-  ends. The sign-in service has no entropy object today. When it gets one, each
-  unlock needs random bytes for its encrypted TPM session, and a sign-in service
-  that ended must be replaced while the session is locked. Under this rule neither
-  can happen: random bytes return only with a new Key Service, and that one starts
-  only after an unlock. The refusal and the wait must therefore cover only the
-  processes that LOCK ends before the sign-in service gets its entropy object.
+- **Precondition.** The entropy broker has no pending or answered request of a
+  process that this LOCK ends. Otherwise LOCK returns **-8** (retry, the same
+  meaning as for SUSPEND) and ends nothing. From that first call until a new
+  instance starts, the broker answers every new request of those processes with
+  -8. The wait is therefore bounded by the deadline and the lease of one request,
+  and no client can prolong it. A caller that gives up leaves entropy refused for
+  them, which fails closed.
+  Every other process keeps its random bytes, also while the session is LOCKED,
+  and its request holds off neither a LOCK nor the proof of erasure. The sign-in
+  service depends on this: an unlock will need random bytes for its encrypted TPM
+  session, and only the unlock starts the next Key Service. SUSPEND keeps its own
+  condition that the whole broker is idle.
+  A process can also end on its own, or through the end of the sign-in service,
+  while its request is pending. The broker then drops the answer. If the device
+  stays silent until the deadline, the broker stops the device and answers -14 to
+  everybody until the machine restarts (the latch of §2.2). That is accepted: it
+  fails closed, because no unlock succeeds without random bytes.
 - **Repeatable** (23 December 2026; before that, a second LOCK returned -14).
   LOCK also succeeds while LOCKED, and after an instance that ended on its own
   in a profile that survives such an end. There is no instance to end then, but
