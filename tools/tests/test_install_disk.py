@@ -1,0 +1,133 @@
+"""Host-only checks of the installed disk layout: every single deviation is found."""
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import hw_inventory_image as esp
+import install_disk as disk
+
+SIZE = 256 * 1024 * 1024
+TOTAL = SIZE // 512
+
+
+class InstallDiskTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        scratch = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(scratch.cleanup)
+        cls.path = Path(scratch.name) / "target.img"
+        cls.store = b"synthetic store".ljust(disk.STORE_SECTORS * 512, b"\x5a")
+        disk.write(cls.path, cls.store, esp.product_image(b"kernel", b"loader"), SIZE)
+
+    def check(self):
+        return disk.check(self.path, self.store)
+
+    def refused(self, changes, reason):
+        """Apply {offset: bytes}, expect a refusal, and restore the disk."""
+        with self.path.open("r+b") as file:
+            old = {}
+            for at, data in changes.items():
+                file.seek(at)
+                old[at] = file.read(len(data))
+                file.seek(at)
+                file.write(data)
+            file.flush()
+            try:
+                self.assertNotEqual(old, changes)
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.check()
+            finally:
+                for at, data in old.items():
+                    file.seek(at)
+                    file.write(data)
+
+    def table(self, change):
+        """Both tables with changed entries and correct checksums."""
+        with self.path.open("rb") as file:
+            file.seek(512)
+            head = file.read(92)
+            file.seek(1024)
+            entries = bytearray(file.read(disk.TABLE * 512))
+            file.seek(SIZE - 512)
+            backup = file.read(92)
+        change(entries)
+        result = {1024: bytes(entries), SIZE - 512 * (1 + disk.TABLE): bytes(entries)}
+        for at, raw in ((512, bytearray(head)), (SIZE - 512, bytearray(backup))):
+            struct.pack_into("<I", raw, 88, zlib.crc32(entries))
+            raw[16:20] = bytes(4)
+            struct.pack_into("<I", raw, 16, zlib.crc32(raw))
+            result[at] = bytes(raw)
+        return result
+
+    def test_the_written_layout_is_accepted(self):
+        self.assertEqual(self.check(), dict(firmware=(2048, 131072), store=(133120, 198656), data=(331776, 190464)))
+
+    def test_every_structural_change_is_refused(self):
+        def bounds(index, first=0, last=0):
+            def change(entries):
+                at = index * 128 + 32
+                old = struct.unpack_from("<QQ", entries, at)
+                struct.pack_into("<QQ", entries, at, old[0] + first, old[1] + last)
+            return change
+
+        def swap(entries):
+            entries[128:256], entries[256:384] = entries[256:384], entries[128:256]
+
+        def put(at, data):
+            return lambda entries: entries.__setitem__(slice(at, at + len(data)), data)
+
+        layout = "overlap, are out of order or lie outside"
+        for name, change, reason in (
+            ("data overlaps the store", bounds(2, first=-2048), layout),
+            ("store overlaps the firmware volume", bounds(1, first=-2048, last=-2048), layout),
+            ("unaligned", bounds(2, first=1), layout),
+            ("data beyond the table", bounds(2, last=4096), layout),
+            ("data ends before it starts", bounds(2, last=-200000), layout),
+            ("store too small", bounds(1, last=-1), "wrong size"),
+            ("firmware volume too small", bounds(0, last=-1), "wrong size"),
+            ("space left over", bounds(2, last=-2048), "wrong size"),
+            ("other order", swap, "not firmware, store and data"),
+            ("foreign type", put(256, bytes(range(16))), "not firmware, store and data"),
+            ("fourth partition", put(384, b"\x01"), "not firmware, store and data"),
+            ("no GUID", put(128 + 16, bytes(16)), "name of its own"),
+        ):
+            with self.subTest(name):
+                self.refused(self.table(change), reason)
+
+    def test_every_damaged_part_is_refused(self):
+        backup = SIZE - 512
+        for name, changes, reason in (
+            ("boot record", {510: b"\0"}, "protective"),
+            ("second record in the boot sector", {462: b"\x01"}, "protective"),
+            ("protective length", {458: b"\0"}, "protective"),
+            ("primary header", {512 + 56: b"\0\0\0\0"}, "sector 1 has a wrong checksum"),
+            ("primary entries", {1024 + 60: b"\xff"}, "sector 1 has a wrong checksum"),
+            ("backup header", {backup: b"X"}, f"sector {TOTAL - 1} is wrong"),
+            ("backup entries", {backup - 512 * disk.TABLE: b"X"}, f"sector {TOTAL - 1} has a wrong checksum"),
+            ("no tables, as after a cut", {0: bytes(34 * 512)}, "protective"),
+            ("firmware volume", {2048 * 512 + 82: b"X"}, "FAT32"),
+            ("first byte of the store", {133120 * 512: b"X"}, "not the one of the medium"),
+            ("last byte of the store", {(133120 + disk.STORE_SECTORS) * 512 - 1: b"X"}, "not the one of the medium"),
+            ("data volume in use", {(331776 + 4) * 512 - 1: b"X"}, "in use"),
+        ):
+            with self.subTest(name):
+                self.refused(changes, reason)
+
+    def test_two_correct_but_different_tables_are_refused(self):
+        changes = self.table(lambda entries: entries.__setitem__(56 + 1, 0x41))
+        self.refused({at: data for at, data in changes.items() if at < SIZE // 2}, "tables differ")
+
+    def test_the_table_of_another_encoder_is_read(self):
+        """`hw_inventory_image` has its own writer: the table is accepted, the layout is not."""
+        other = self.path.with_name("other.img")
+        other.write_bytes(esp.product_image(b"kernel", b"loader"))
+        with self.assertRaisesRegex(ValueError, "not firmware, store and data"):
+            disk.check(other, self.store)
+
+
+if __name__ == "__main__":
+    unittest.main()

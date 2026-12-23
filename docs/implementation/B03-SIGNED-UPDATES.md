@@ -195,6 +195,21 @@ the version floor must be unchanged afterwards. The desktop has no update servic
 TEST keys sign both images, and the recovery image is the ordinary desktop under the
 recovery role: the restricted recovery environment does not exist.
 
+### Test disks for the installer
+
+The installer of #1209 does not exist yet. `tools/run_install.py` prepares its test: the
+signed desktop starts beside an empty disk, an identical twin, a partitioned disk, a disk
+with unknown data and a disk with a Baryon OS volume. No disk may be written. Each one is
+compared byte for byte afterwards, and the write counter of QEMU is read during the run,
+which also shows a write that was undone. A later installer run names its one target; the
+other disks keep this check.
+
+`tools/install_disk.py` holds the layout of #1623: firmware volume, update store and data
+volume with their fixed types, in this order, with both partition tables. `check` refuses
+every deviation, and `write` makes the same disk without an installer. Neither tool takes a
+device or a path of an existing disk. The start from an installed disk, and a save beside an
+unprepared blank disk, are not tested yet.
+
 ## 7. What B03 does not prove
 
 No firmware/Secure Boot verification of the loader itself (B04), no
