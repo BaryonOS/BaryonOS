@@ -1,6 +1,6 @@
 //! Fixed GUI bootmanifest metadata. It never creates or discovers handles.
 use nieuw_os_sdk_runtime::{Handle, ReceiveEndpoint, SendEndpoint};
-pub const MAGIC: u64 = u64::from_le_bytes(*b"NOSDINI1");
+pub const MAGIC: u64 = u64::from_le_bytes(*b"BOSDINI1");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 #[derive(Clone, Copy, Debug)]

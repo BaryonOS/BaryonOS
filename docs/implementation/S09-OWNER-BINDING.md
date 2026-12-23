@@ -411,7 +411,7 @@ profile is then orphaned exactly when the backup is needed.
   own devices or media.
 - **P04 B6 is separate.** The cross-installation identity is the owner ID,
   re-instated only through this route. The kernel `user_id` is unique only
-  within one installation (A03 6); P04 B6 (a retained NAS `NOSUSER1` record
+  within one installation (A03 6); P04 B6 (a retained NAS `BOSUSER1` record
   matched by `user_id`) stays a P open item.
 - **TEST label.** In every current profile the recovery secret is a public
   TEST constant ([B01-KEYRING-LOCK.md](B01-KEYRING-LOCK.md) 4, F2). Any

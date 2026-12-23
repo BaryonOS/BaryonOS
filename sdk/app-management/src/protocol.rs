@@ -4,7 +4,7 @@ use crate::{PackageIdentity, IDENTITY_LEN, MAX_PACKAGE_LEN};
 use nieuw_os_sdk_runtime::{Received, Rights, MAX_CAPS, MAX_PAYLOAD};
 
 pub const VERSION: u16 = 1;
-pub const TAG: u64 = 0x4e4f_5341_5050_0001;
+pub const TAG: u64 = 0x424f_5341_5050_0001;
 pub const HEADER_LEN: usize = 24;
 pub const MAX_GRANTS: usize = MAX_CAPS;
 pub const GRANT_LEN: usize = 32;

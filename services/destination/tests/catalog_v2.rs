@@ -57,7 +57,7 @@ fn edit(mut bytes: [u8; COPY], offset: usize, replacement: &[u8]) -> [u8; COPY] 
 fn encodes_canonical_layout_and_preserves_opaque_and_unowned_ids() {
     let copy = copy();
     let bytes = copy.encode(SCOPE).unwrap();
-    assert_eq!(&bytes[..10], b"NOSDST\0\x01\x02\0");
+    assert_eq!(&bytes[..10], b"BOSDST\0\x01\x02\0");
     assert_eq!(bytes[1344..1352], 100_i64.to_le_bytes());
     assert_eq!(bytes[1352..1360], 5_u64.to_le_bytes());
     assert_eq!(bytes[1360..1362], [2, 1]);

@@ -20,7 +20,7 @@ Private DATA startup page: 1024 bytes at 0x40020000, all fields u64:
 
 | Byte | Value |
 | --- | --- |
-|32|`u64::from_le_bytes(*b"NOSDINI1")`|
+|32|`u64::from_le_bytes(*b"BOSDINI1")`|
 |40|BootGeneration>0|
 |48|RegistryRECV|
 |56|AppControlSEND|
@@ -100,7 +100,7 @@ and one outstanding STOP; it is not a general transaction service.
 Only `native-system-materiaal-probe` may receive an eighth CPL3 process, PID8.
 This is explicit test orchestration, not a user feature or an extra right
 of an ordinary app. The normal desktop variant remains seven processes.
-Controller metadata: 32`NOSDCTL1`,40BootGeneration,48InitControlSEND,
+Controller metadata: 32`BOSDCTL1`,40BootGeneration,48InitControlSEND,
 56ownReplyRECV,64InitPIDexact1,72SurfaceEpoch,80ownPIDexact8.
 88..399 and 464..1023 are reserved 0.
 
