@@ -67,6 +67,23 @@ mod check {
         let lane = &runtime().lanes[dev];
         (lane.offline == 0).then_some(lane.device.as_ref()?.capacity)
     }
+    /// TEST: past every grant, the driver itself refuses to write the medium.
+    #[cfg(feature = "test-window-session-installer")]
+    pub(in super::super::super) fn medium_refuses_writes() -> bool {
+        let Some(device) = runtime().lanes[1].device.as_mut() else {
+            return false;
+        };
+        let write = Operation::Write {
+            sector: 0,
+            count: 1,
+        };
+        [(write, Some(&[0u8; 512][..])), (Operation::Flush, None)]
+            .into_iter()
+            .all(|(operation, input)| {
+                device.prepare_operation(operation, input, false)
+                    == Err(virtio_core::Error::Unsupported)
+            })
+    }
     /// Ask the target who it is. -8: busy, ask again.
     pub(in super::super::super) fn ask(s: &State, init: u64) -> Result<u64, i64> {
         submit(s, 0, binding(init), Operation::Identity, None)

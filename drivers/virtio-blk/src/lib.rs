@@ -37,6 +37,11 @@ impl Function {
     pub const fn slot(self) -> u8 {
         (self.bdf() >> 8) as u8
     }
+    /// Whether this function may ever get `operation`, whatever the device offers:
+    /// the medium of an installer is only read.
+    pub const fn admits(self, operation: virtio_core::Operation) -> bool {
+        !matches!(self, Function::Boot(_)) || !operation.is_mutating()
+    }
 }
 #[derive(Clone, Copy)]
 pub struct Discovery {
@@ -431,7 +436,9 @@ impl Device {
             if no_flush {
                 offered &= !(1 << 9);
             }
-            let features = if writable {
+            let features = if let Function::Boot(_) = info.function {
+                virtio_core::negotiate_medium_features(offered)?
+            } else if writable {
                 virtio_core::negotiate_writable_features(offered)?
             } else {
                 virtio_core::negotiate_features(offered)?
@@ -580,6 +587,9 @@ impl Device {
         }
         if self.pending || self.prepared {
             return Err(Error::Busy);
+        }
+        if !self.function.admits(operation) {
+            return Err(Error::Unsupported);
         }
         if operation
             .sector()
@@ -997,6 +1007,25 @@ mod tests {
             }
             assert_eq!(f.bdf() & !(0x1f << 11), 0, "bus 0, function 0 only");
             assert_eq!(u32::from(f.slot()) << 8, f.bdf());
+        }
+    }
+    #[test]
+    fn the_medium_is_only_read() {
+        use virtio_core::Operation;
+        let read = Operation::Read {
+            sector: 0,
+            offset: 0,
+            length: 512,
+        };
+        let write = Operation::Write {
+            sector: 0,
+            count: 1,
+        };
+        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
+            let medium = matches!(f, Function::Boot(_));
+            assert!(f.admits(read) && f.admits(Operation::Identity));
+            assert_eq!(f.admits(write), !medium);
+            assert_eq!(f.admits(Operation::Flush), !medium);
         }
     }
 }

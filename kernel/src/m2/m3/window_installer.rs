@@ -126,6 +126,10 @@ mod start {
         } else {
             b"DISK:REJECTED:MISMATCH\n"
         });
+        #[cfg(feature = "test-window-session-installer")]
+        if medium != 0 && install::medium_refuses_writes() {
+            serial::write(b"TEST:INSTALLER_MEDIUM_READ_ONLY\n");
+        }
         let entropy = e.create_entropy(installer).unwrap();
         for (at, value) in [
             (32, 1),

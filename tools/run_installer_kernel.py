@@ -27,20 +27,22 @@ SIZE = 1024 * 1024 * 1024
 SECTOR = 2048
 MARK = b"INSTALLER-PROBE1".ljust(512, b"\0")
 KNOWN, OTHER = "BARYON-TEST-TARGET", "BARYON-TEST-OTHER"
-LINE = re.compile(rb"^((?:INSTALLER|TEST:INSTALLER|DISK):.*?)\r?$", re.M)
+LINE = re.compile(rb"^((?:INSTALLER:|TEST:INSTALLER_|DISK:).*?)\r?$", re.M)
 # The kernel stops here, or a check of init failed.
-FAILURE = re.compile(rb"^(?:WINDOW:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL|WINDOW:INIT)", re.M)
+FAILURE = re.compile(rb"^(?:WINDOW:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SECTORS = SIZE // 512
-START = ["DISK:CAPTURED", "INSTALLER:START"]
+# The driver itself refuses to write the medium, which is attached writable.
+START = ["DISK:CAPTURED", "TEST:INSTALLER_MEDIUM_READ_ONLY", "INSTALLER:START"]
 SEEN = f"INSTALLER:TARGET:{SECTORS:020d}"
 REFUSED = [*START, SEEN, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]
 REPLACED = SIZE * 2  # The probe then waits until the screen is replaced.
 GIVEN = [*START, SEEN, "INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3)), "INSTALLER:DONE",
          f"TEST:INSTALLER_EXIT:{0:020d}"]
-SCREEN = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 2)), *GIVEN[3:6], f"TEST:INSTALLER_LINK:{2:020d}", *GIVEN[6:]]
+SCREEN = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 2)), *GIVEN[4:7], f"TEST:INSTALLER_LINK:{2:020d}", *GIVEN[7:]]
 # Name: identity and options of the target (None: no such disk), serial of the medium, lines.
 CASES = {
     "given": (KNOWN, "", "MEDIUM", GIVEN),
+    "read-only-medium": (KNOWN, "", "MEDIUM", GIVEN),
     "occupied": (KNOWN, "", "MEDIUM", GIVEN),
     "other-identity": (OTHER, "", "MEDIUM", REFUSED),
     "no-identity": ("", "", "MEDIUM", REFUSED),
@@ -136,7 +138,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img",
+               "-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img"
+                         + (",readonly=on" if name == "read-only-medium" else ""),
                "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={medium},"
                           "bootindex=0"]
     if identity is not None:

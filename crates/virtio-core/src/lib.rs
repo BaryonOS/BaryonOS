@@ -315,6 +315,14 @@ pub fn negotiate_features(offered: u64) -> Result<u64, Error> {
     }
     Ok(VERSION_1 | READ_ONLY)
 }
+/// The disk that an installer starts from is an ordinary, often writable one. The
+/// device then stops no write: the driver must refuse every mutating operation.
+pub fn negotiate_medium_features(offered: u64) -> Result<u64, Error> {
+    if offered & VERSION_1 == 0 || offered & ACCESS_PLATFORM != 0 {
+        return Err(Error::Unsupported);
+    }
+    Ok(VERSION_1 | offered & READ_ONLY)
+}
 /// Separate opt-in profile: never silently weakens the readonly M5 contract.
 pub fn negotiate_writable_features(offered: u64) -> Result<u64, Error> {
     if offered & (VERSION_1 | FLUSH) != (VERSION_1 | FLUSH)
