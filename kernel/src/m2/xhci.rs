@@ -483,8 +483,8 @@ fn execute(
                     | u16::from(controller.address.function);
                 if fault.requester != expected
                     || fault.address & !(PAGE - 1) != guard
-                    || !fault.write
-                    || fault.reason != 5
+                    || fault.write == Some(false)
+                    || !fault.denied
                 {
                     return Err(Error::Isolation);
                 }

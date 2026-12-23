@@ -3,6 +3,7 @@
 //! The loader copies only the fixed-size UEFI RSDP into the retained BootInfo
 //! page. Kernel callers provide a physical reader that validates firmware-memory
 //! ownership before mapping each table.
+use crate::ivrs::{Ivrs, Unit};
 use crate::PAGE_SIZE;
 
 pub const HANDOFF_OFFSET: u64 = 192;
@@ -242,6 +243,9 @@ pub struct Discovery {
     pub dmar_host_address_width: u8,
     pub dmar_has_reserved_memory: bool,
     pub dmar_has_other_structures: bool,
+    /// The root names the table of AMD IOMMUs, also when that table is damaged.
+    pub has_ivrs: bool,
+    pub ivrs: Option<Ivrs>,
     pub madt: Madt,
     /// Physical address of the single FADT (`FACP`) root entry, 0 when absent
     /// or duplicated. Only the header signature is checked here; consumers
@@ -260,6 +264,8 @@ impl Discovery {
             dmar_host_address_width: 0,
             dmar_has_reserved_memory: false,
             dmar_has_other_structures: false,
+            has_ivrs: false,
+            ivrs: None,
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
         }
@@ -275,6 +281,7 @@ impl Discovery {
     /// remain mandatory. QEMU 10 reports explicit scopes, not INCLUDE_PCI_ALL.
     pub fn native_dma_unit(&self, device: u8, function: u8) -> Option<DmarUnit> {
         if self.availability != Availability::DiscoveryComplete
+            || self.has_ivrs // Two kinds of IOMMU at once: neither is trusted.
             || self.dmar_count != 1
             || !(39..=52).contains(&self.dmar_host_address_width)
             || self.dmar_has_reserved_memory
@@ -304,6 +311,14 @@ impl Discovery {
         }
     }
 
+    /// The same for an AMD IOMMU, on a computer without the Intel table.
+    pub fn native_amd_unit(&self, device: u8, function: u8) -> Option<&Unit> {
+        if self.availability != Availability::MissingDmar {
+            return None;
+        }
+        self.ivrs.as_ref()?.unit_for(device, function)
+    }
+
     /// In-place equivalent of `empty`: every count gates its array, so no
     /// stale entry stays observable and no large temporary is built.
     fn reset(&mut self, availability: Availability) {
@@ -313,6 +328,8 @@ impl Discovery {
         self.dmar_host_address_width = 0;
         self.dmar_has_reserved_memory = false;
         self.dmar_has_other_structures = false;
+        self.has_ivrs = false;
+        self.ivrs = None;
         self.madt.status = MadtStatus::Missing;
         self.madt.cpu_count = 0;
         self.madt.online_capable = 0;
@@ -457,6 +474,16 @@ fn discover_tables(
                 .map_err(|_| Error::Read)?;
             validate_table(&table[..length], b"DMAR")?;
             parse_dmar(&table[..length], result)?;
+        } else if signature == b"IVRS" {
+            // Damaged, too long or named twice: no AMD IOMMU, other inventory stays.
+            let first = !core::mem::replace(&mut result.has_ivrs, true);
+            result.ivrs = table_length(&header)
+                .ok()
+                .filter(|length| first && *length <= MAX_TABLE_SIZE)
+                .and_then(|length| {
+                    reader.read(address, &mut table[..length]).ok()?;
+                    Ivrs::parse(&table[..length]).ok()
+                });
         } else if signature == b"FACP" {
             // A second FADT is ambiguous: no S5 source, other inventory stays.
             result.fadt = if saw_fadt { 0 } else { address };
@@ -1092,6 +1119,60 @@ mod tests {
         let discovered = discover(&handoff, &mut fixture);
         assert_eq!(discovered.fadt, 0);
         assert_eq!(discovered.mcfg_count, 1);
+    }
+
+    #[test]
+    fn an_amd_iommu_counts_only_alone_and_undamaged() {
+        let (handoff, fixture) = valid_fixture(true);
+        let mut body = [0u8; 12 + 28];
+        body[1] = 48; // physical address width
+        body[12..16].copy_from_slice(&[0x10, 0, 28, 0]);
+        body[16..20].copy_from_slice(&[0x10, 0, 0x40, 0]); // its place on the bus and capability
+        body[20..28].copy_from_slice(&0xfed8_0000u64.to_le_bytes());
+        body[36] = 1; // every device
+        let good = table(b"IVRS", &body);
+        let mut damaged = good.clone();
+        damaged[50] ^= 1;
+        let mut long = good.clone();
+        long[4..8].copy_from_slice(&(MAX_TABLE_SIZE as u32 + 1).to_le_bytes());
+        for (entries, ivrs, amd) in [
+            (&[0x2000u64, 0x4000][..], &good, true),
+            (&[0x4000, 0x2000], &good, true),
+            (&[0x2000, 0x4000], &damaged, false),
+            (&[0x2000, 0x4000], &long, false),
+            (&[0x2000, 0x4000, 0x4000], &good, false),
+            (&[0x2000, 0x4000, 0x4000, 0x4000], &good, false),
+            // The Intel table next to it: neither counts.
+            (&[0x2000, 0x3000, 0x4000], &good, false),
+        ] {
+            let entries: Vec<u8> = entries.iter().flat_map(|e| e.to_le_bytes()).collect();
+            let mut fixture = Fixture {
+                tables: fixture.tables.clone(),
+            };
+            fixture.tables[0].1 = table(b"XSDT", &entries);
+            fixture.tables.push((0x4000, ivrs.clone()));
+            let mut found = discover(&handoff, &mut fixture);
+            assert!(found.has_ivrs);
+            assert_eq!(found.mcfg_count, 1);
+            let unit = found.native_amd_unit(5, 0).map(|unit| unit.register_base);
+            assert_eq!(unit, amd.then_some(0xfed8_0000));
+            assert_eq!(found.native_dma_unit(5, 0), None);
+            found.reset(Availability::MissingDmar);
+            assert_eq!((found.has_ivrs, found.ivrs), (false, None));
+        }
+    }
+
+    #[test]
+    fn an_amd_table_takes_away_the_intel_unit() {
+        let mut result = Discovery::empty(Availability::DiscoveryComplete);
+        parse_dmar(
+            &direct_dma_fixture(&[1, 8, 0, 0, 0, 0, 5, 0], 0, 0),
+            &mut result,
+        )
+        .unwrap();
+        assert!(result.native_dma_unit(5, 0).is_some());
+        result.has_ivrs = true;
+        assert!(result.native_dma_unit(5, 0).is_none());
     }
 
     #[test]

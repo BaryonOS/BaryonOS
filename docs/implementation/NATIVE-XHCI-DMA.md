@@ -1,7 +1,7 @@
 # Native xHCI DMA containment fixture
 
 This opt-in H02 prerequisite exercises the project's kernel against QEMU's
-xHCI and Intel VT-d devices. It is a bounded controller-execution experiment.
+xHCI with an Intel VT-d or an AMD IOMMU. It is a bounded controller-execution experiment.
 Actual USB enumeration and held-key unplug have a separate
 [native HID transport fixture](NATIVE-USB-HID.md). Interrupt delivery, reusable
 native grants, general hotplug and physical acceptance remain open.
@@ -57,6 +57,28 @@ for global invalidation. Tables and DMA pages remain retained until the VM
 exits. Failed initialization or teardown never returns those pages to the
 allocator, disables the IOMMU or retries uncertain hardware state.
 
+## AMD IOMMU
+
+The same domain interface has an AMD form (`kernel/src/m2/iommu/amd.rs`). The firmware
+names one kind: with an `IVRS` table next to the `DMAR` table there is no unit at all.
+The device needs exactly one IOMMU that covers it, and the ID of its requests must be
+its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
+
+- All 256 entries of bus 0 are valid from the start and refuse memory. The other buses
+  lie beyond the size of the table. Interrupts of a function end at its entry, except
+  those of the interrupt controllers and timers that the firmware lists.
+- An IOMMU that already runs, or whose control register has a bit this driver does not
+  know, is refused; nothing is taken over.
+- Each change invalidates the entries and everything else, and waits until the hardware
+  has stored a new number in a page of the kernel.
+- The first event stays in the log. A full log, or an event other than a page fault,
+  fails the transfer.
+- For a page that is not there the hardware does not say whether the access was a read
+  or a write. The refused write then rests on the unchanged guard page.
+
+Not covered: several IOMMUs, a table for more than bus 0, interrupt remapping, memory
+that the firmware reserves for a device, and a physical AMD computer.
+
 ## Acceptance and evidence limits
 
 The dedicated runner `tools/run_xhci.py` defines separate cases:
@@ -68,6 +90,10 @@ The dedicated runner `tools/run_xhci.py` defines separate cases:
   every guard byte must remain unchanged after quiescence.
 - `no-dmar`: the same controller remains unable to enable bus mastering when
   the required firmware inventory is absent.
+
+- `amd-noop` and `amd-fault`: the first two cases on the AMD IOMMU. They need QEMU 11 or
+  later. QEMU 8.2 logs other addresses, and without `dma-remap=on` the emulated IOMMU
+  lets every device through, which `amd-noop` detects. They are not a CI step yet.
 
 Each case must pass its own native serial/exit oracle. Host parser tests and
 cross-compilation do not substitute for these runs. The default smoke oracle

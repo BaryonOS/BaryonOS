@@ -4,11 +4,12 @@
 use crate::acpi::{read_u16, read_u32, read_u64, validate_table, Error};
 use crate::PAGE_SIZE;
 
-pub const MAX_UNITS: usize = 16;
+/// More than one unit is refused for DMA anyway; this keeps the inventory small.
+pub const MAX_UNITS: usize = 8;
 
 const HEADER: usize = 48;
 /// The registers of one IOMMU take at least 16 KiB and start at a multiple of it.
-const REGISTER_BYTES: u64 = 4 * PAGE_SIZE;
+pub const REGISTER_BYTES: u64 = 4 * PAGE_SIZE;
 const ADDRESS_LIMIT: u64 = 1 << 52;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +27,8 @@ pub struct Unit {
     /// their ID: a device, a device without a PCI address, an interrupt controller or a
     /// timer. One device table entry then serves more than one of them.
     shared_bus0: [u64; 4],
+    /// Interrupt controllers and timers.
+    interrupts_bus0: [u64; 4],
     unknown_entries: bool,
 }
 
@@ -38,6 +41,7 @@ const EMPTY: Unit = Unit {
     all: false,
     named_bus0: [0; 4],
     shared_bus0: [0; 4],
+    interrupts_bus0: [0; 4],
     unknown_entries: false,
 };
 
@@ -207,7 +211,11 @@ impl Unit {
                 // An interrupt controller or timer. Its interrupts pass through the entry
                 // of this ID, which can also be that of a function.
                 0x48 if matches!(entry[7], 1 | 2) => {
-                    unit.share(u16::from_le_bytes([entry[5], entry[6]]));
+                    let id = u16::from_le_bytes([entry[5], entry[6]]);
+                    unit.share(id);
+                    if id < 256 {
+                        set(&mut unit.interrupts_bus0, id);
+                    }
                 }
                 _ => unit.unknown_entries = true,
             }
@@ -216,6 +224,11 @@ impl Unit {
             return Err(Error::Ivrs);
         }
         Ok(unit)
+    }
+
+    /// Whether an interrupt controller or a timer uses this ID.
+    pub fn sends_interrupts(&self, id: u16) -> bool {
+        id < 256 && has(&self.interrupts_bus0, id)
     }
 
     fn cover(&mut self, first: u16, last: u16, carried: Option<u16>) {
@@ -510,8 +523,8 @@ mod tests {
             let unit = |n| block(0x10, n, 0x1_0000_0000 + (u64::from(n) << 20), &[]);
             parse(&body(&(0..count).map(unit).collect::<Vec<_>>()))
         };
-        assert_eq!(many(16).unwrap().units().len(), MAX_UNITS);
-        assert_eq!(many(17), Err(Error::Capacity));
+        assert_eq!(many(8).unwrap().units().len(), MAX_UNITS);
+        assert_eq!(many(9), Err(Error::Capacity));
     }
 
     /// No cut and no changed byte makes the reader stop or go on for ever.
