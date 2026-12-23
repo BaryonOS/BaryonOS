@@ -1515,8 +1515,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// Let document app `app` read, and with `write` also save, a stored
     /// document as it is at `revision`. Only the session of Files may do this;
     /// the right replaces the one that the app had. After a refusal the app
-    /// keeps that earlier right. An unknown result closes this session, and
-    /// then the app has no right.
+    /// keeps that earlier right. An unknown result closes this session and
+    /// asks the service to end the right. If that request is lost as well, init
+    /// ends the right when the app stops.
     pub fn open_in_app(
         &mut self,
         app: usize,
