@@ -369,6 +369,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     accounts: &'static [LocalProfile],
     now_ms: u64,
     page: Page,
+    /// Init did not open the session for this display yet: only pages that cover it.
+    held: bool,
     focus: usize,
     query: [u8; 64],
     query_len: usize,
@@ -458,6 +460,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             accounts,
             now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
+            held: false,
             focus: 0,
             query: [0; 64],
             query_len: 0,
@@ -1411,7 +1414,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn open(&mut self, page: Page) {
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
-        let page = if refused { Page::Users } else { page };
+        let page = match page {
+            _ if refused => Page::Users,
+            // These pages cover the whole session.
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking => page,
+            _ if self.held => Page::Lock,
+            page => page,
+        };
         // After the flow ended only a restart helps, so its page stays.
         let page = match page {
             Page::Lock | Page::Users if self.flow.phase() == Phase::Unavailable => Page::Auth,
@@ -1504,6 +1513,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         true
     }
+    /// A new display does not know whether the session is open. It shows only pages that
+    /// cover the session, whatever the user does, until init says so.
+    pub fn hold(&mut self) {
+        self.held = true;
+        self.open(Page::Lock);
+    }
+    /// Init opens the session. Later messages change nothing: a lock of the user stays.
+    /// With an account the person still signs in.
+    pub fn release(&mut self) -> bool {
+        let held = core::mem::take(&mut self.held);
+        if held && self.accounts.is_empty() && self.local_account().is_none() {
+            self.open(Page::Desktop);
+        }
+        held
+    }
     pub fn lock(&mut self) {
         self.broker.lock();
         let _ = self.flow.lock();
@@ -1525,7 +1549,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Uncovers the desktop once the compositor has complete app frames: the
     /// guest fixture directly, a local account only when its session is open.
     pub fn finish_unlock(&mut self) -> bool {
-        if self.page != Page::Unlocking {
+        if self.page != Page::Unlocking || self.held {
             return false;
         }
         if self.local_account().is_some() {
@@ -4448,6 +4472,24 @@ mod profile_input_tests {
             (Page::Auth, UI.sign_in_failed)
         );
         assert!(!shell.finish_unlock());
+    }
+
+    #[test]
+    fn a_new_display_needs_both_the_sign_in_and_init() {
+        let mut shell = entry();
+        shell.hold();
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Lock);
+
+        let (mut shell, request) = opening();
+        shell.hold();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(!shell.finish_unlock());
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
     }
 
     #[test]

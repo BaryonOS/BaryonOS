@@ -15,6 +15,8 @@ pub const APP_ENDED: u8 = 11;
 pub const APP_CLOSE_REQUEST: u8 = 12;
 /// Init to compositor only. The session remains active.
 pub const STOP_REFUSED: u8 = 6;
+/// Init to compositor only: the session is open. Without it a new display stays locked.
+pub const SESSION_OPEN: u8 = 18;
 pub const CONTROL_TICKS: u64 = 200;
 
 /// Decode only the current compositor's bounded request in an ordinary session.
