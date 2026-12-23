@@ -909,9 +909,18 @@ fn product(
             };
             let verified = matches!(tpm, Tpm::Ready(a) if a.identity == Identity::Verified);
             // The extend is outside the proven session, so only an authenticated
-            // read shows that it arrived.
+            // read shows that it arrived. A recovery start also reads it back from a
+            // TPM that did not prove itself, unless PCR 13 was not zero before.
+            let clean = match phase {
+                Phase::Recovery => super::tpm_probe::Tpm::present(fw).ok().flatten(),
+                _ => None,
+            }
+            .filter(|tpm| tpm.pristine().is_ok());
             let extended = !cfg!(feature = "product-tpm-fault-test")
-                && tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok())
+                && match clean {
+                    Some(tpm) => tpm.enter(event, pcr).is_ok(),
+                    None => tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok()),
+                }
                 && (!verified || proven(pcr, None));
             if !extended {
                 plan.extend_failed();

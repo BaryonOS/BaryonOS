@@ -308,9 +308,10 @@ tree (then the whole history of the ref is scanned). Deletions are not scanned. 
 scan flags new key files by name (`key-file`: `.der`, `.pem`, `.key`, `.p8`, `.pk8`, `.p12`, `.pfx`,
 `.env`, `.env.*`), binary DER private keys (`key-material`) and build output (`generated-binary`: ELF,
 Mach-O, PE or ar content, `.o`, `.rlib`, `.rmeta`, `.a`, `.so`, and `.d` below a `target/` directory).
-A reviewed entry in `.github/privacy-allowlist.toml` is the only exception route.
+A reviewed entry in `.github/privacy-allowlist.toml` is the only exception route. Give a test disk a serial
+number that starts with `NOS-`. In a Rust file, reading a field (`self.identity.serial`) is not a finding.
 
-Hooks are per clone and opt-in. Either route enables it:
+Hooks are per clone. Enable this one in every clone; it then covers all its worktrees. Either route does it:
 
 - `git config core.hooksPath tools/git-hooks`. Git then ignores every hook in `.git/hooks`, including
   locally installed post-commit, post-checkout, post-merge or post-rewrite hooks.

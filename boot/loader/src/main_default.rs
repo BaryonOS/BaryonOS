@@ -7,6 +7,8 @@ compile_error!(
 // The HAUTH TEST paths write TPM NV and hierarchy auth; the product loader must never.
 #[cfg(all(feature = "product-boot-test", feature = "tpm-hauth-verify-test"))]
 compile_error!("product-boot-test cannot be combined with any tpm-hauth-*-test feature");
+#[cfg(all(feature = "product-boot-test", feature = "desktop-phase-test"))]
+compile_error!("product-boot-test extends PCR 13 itself, after its decision");
 // The product loader writes no floor; policy ingress raises the policy floor.
 #[cfg(all(feature = "product-boot-test", feature = "policy-ingress-test"))]
 compile_error!("product-boot-test cannot be combined with policy-ingress-test");
@@ -23,7 +25,11 @@ mod watchdog;
 mod signed;
 #[cfg(feature = "tpm-hauth-verify-test")]
 mod tpm_hauth;
-#[cfg(any(feature = "tpm-loader-probe-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-loader-probe-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 mod tpm_probe;
 
 use boot_protocol::{
@@ -708,6 +714,8 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     tpm_probe::probe(&fw);
     #[cfg(feature = "tpm-hauth-verify-test")]
     tpm_hauth::run(&fw);
+    #[cfg(feature = "desktop-phase-test")]
+    tpm_probe::close_phase(&fw);
 
     let (needed, stride) = fw.map_size()?;
     let mut capacity = map_capacity(needed, stride)?;

@@ -16,6 +16,7 @@ zeroize = { version = "1.8.1", default-features = false }
 rand-core-rng = { package = "rand_core", version = "=0.10.1", default-features = false }
 
 [dev-dependencies]
+update-core = { path = "../../crates/update-core" }
 hex-literal = "1.0.0"
 # Byte-for-byte compatibility oracles only, never production crypto paths.
 chacha20-legacy = { package = "chacha20", version = "=0.9.1", default-features = false, features = ["zeroize"] }

@@ -448,6 +448,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
                 else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-phase-test" if kernel_feature == "test-window-session-auth-tpm"
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
                   and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE,
@@ -528,6 +529,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES,
+            installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
         )
@@ -821,8 +823,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         from build_users import inspect_user
         binary = format_apps[format_app]
         app_target = TARGET / f"format-{format_app}"
-        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"),
-                    *(["--test-picture"] if format_app == "image-viewer" else [])],
+        # The product apps start empty; this test slot has no document to open.
+        content = {"image-viewer": ["--test-picture"], "table-editor": ["--sample"]}.get(format_app, [])
+        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"), *content],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
         app_elf.parent.mkdir(parents=True, exist_ok=True)

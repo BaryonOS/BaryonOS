@@ -43,6 +43,15 @@ def known(name: bytes, **changes) -> bytes:
 def filled(variables: bytes) -> bytes:
     """The same variable store with less room left than one more record needs."""
     end = 0x48 + struct.unpack_from("<I", variables, 0x48 + 16)[0]
+    # The firmware frees the room of deleted records at a start, so they go first.
+    start = at = 0x48 + 28
+    live = b""
+    while variables[at:at + 2] == b"\xaa\x55":
+        name, data = struct.unpack_from("<II", variables, at + 36)
+        record = variables[at:at + rpb.VAR_HEADER + name + data + 3 & ~3]
+        live += record if record[2] == rpb.VAR_ADDED else b""
+        at += len(record)
+    variables = variables[:start] + live.ljust(end - start, b"\xff") + variables[end:]
     room = end - len(variables[:end].rstrip(b"\xff")) - 64
     for number in range(100):
         name = f"Filler{number:02}\0".encode("utf-16-le")

@@ -231,6 +231,16 @@ or compositor loss retires the pending notice. The notice respects
 existing covers. Raising a new cover revokes input and clipboard state
 just as a local cover change does. Esc returns to the session.
 
+Files waits at most 30 seconds for one answer of a storage service. While it
+waits for the answer to a read and init asks it to stop, the wait ends after
+one second, so Files still answers init in time. The storage connection then
+stays closed until Files starts again. With unsaved work a read keeps its whole
+wait, because that work can only be saved over the same connection. An
+unfinished change keeps its whole wait too, because its result must become
+known. In both cases init cancels the power intent.
+Keys that Files did not take yet go before a power request: the compositor
+drops F10 after 0.2 seconds while such keys wait, without a notice.
+
 At source `1275c8e5e`, the packaged guest repeated the storage refusal,
 manual retry, cold reopening and clean S5 sequence above. Without fault
 injection it also completed the unsaved-work cases and a guest restart
