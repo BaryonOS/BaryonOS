@@ -22,8 +22,9 @@ pub struct Unit {
     pub segment: u16,
     all: bool,
     named_bus0: [u64; 4],
-    /// Requests of these functions carry the ID of another device, or another device
-    /// uses their ID. One device table entry then serves more than one device.
+    /// Requests of these functions carry the ID of another device, or something else uses
+    /// their ID: a device, a device without a PCI address, an interrupt controller or a
+    /// timer. One device table entry then serves more than one of them.
     shared_bus0: [u64; 4],
     unknown_entries: bool,
 }
@@ -76,7 +77,14 @@ impl Ivrs {
             let (block, next) = rest.split_at_checked(length).ok_or(Error::Ivrs)?;
             rest = next;
             match block[0] {
-                0x10 | 0x11 | 0x40 => result.add(Unit::parse(block)?)?,
+                0x10 | 0x11 | 0x40 => {
+                    let unit = Unit::parse(block)?;
+                    // The registers lie within the addresses that this machine has.
+                    if unit.register_base + REGISTER_BYTES > 1 << result.physical_address_width {
+                        return Err(Error::Ivrs);
+                    }
+                    result.add(unit)?;
+                }
                 0x20..=0x22 => {
                     memory_definition(block)?;
                     result.has_memory_definitions = true;
@@ -154,6 +162,7 @@ impl Unit {
             || unit.register_base == 0
             || !unit.register_base.is_multiple_of(REGISTER_BYTES)
             || unit.register_base > ADDRESS_LIMIT - REGISTER_BYTES
+        // no overflow in `parse`
         {
             return Err(Error::Ivrs);
         }
@@ -163,7 +172,7 @@ impl Unit {
             let length = match kind {
                 0..=0x3f => 4,
                 0x40..=0x7f => 8,
-                // A device without a PCI address; the last bytes are its own name.
+                // A device that ACPI names; the last bytes are its own name.
                 0xf0 => 22 + usize::from(*rest.get(21).ok_or(Error::Ivrs)?),
                 _ => return Err(Error::Ivrs),
             };
@@ -174,7 +183,9 @@ impl Unit {
             }
             let device = u16::from_le_bytes([entry[1], entry[2]]);
             match kind {
-                0 | 0x40 | 0xf0 => {}
+                0 | 0x40 => {}
+                // It has no place on the bus, but its requests carry this ID.
+                0xf0 => unit.share(device),
                 1 => unit.all = true,
                 2 | 0x46 => unit.cover(device, device, None),
                 3 | 0x47 => range = Some((device, None)),
@@ -193,8 +204,11 @@ impl Unit {
                         range = Some((device, carried));
                     }
                 }
-                // An interrupt controller or timer: its requests are interrupts.
-                0x48 if matches!(entry[7], 1 | 2) => {}
+                // An interrupt controller or timer. Its interrupts pass through the entry
+                // of this ID, which can also be that of a function.
+                0x48 if matches!(entry[7], 1 | 2) => {
+                    unit.share(u16::from_le_bytes([entry[5], entry[6]]));
+                }
                 _ => unit.unknown_entries = true,
             }
         }
@@ -211,7 +225,13 @@ impl Unit {
                 set(&mut self.shared_bus0, id);
             }
         }
-        if let Some(id) = carried.filter(|&id| id < 256 && (first, last) != (id, id)) {
+        if let Some(id) = carried.filter(|&id| (first, last) != (id, id)) {
+            self.share(id);
+        }
+    }
+
+    fn share(&mut self, id: u16) {
+        if id < 256 {
             set(&mut self.shared_bus0, id);
         }
     }
@@ -286,6 +306,8 @@ mod tests {
         block[4..6].copy_from_slice(&device.to_le_bytes());
         block[6] = 0x40;
         block[8..16].copy_from_slice(&base.to_le_bytes());
+        // The feature words of the longer blocks are no entries.
+        block[18..].fill(0xff);
         block.extend(entries);
         block
     }
@@ -403,12 +425,74 @@ mod tests {
         ] {
             assert!(entries(unknown).unwrap().unit_for(3, 0).is_none());
         }
-        // A device with a name in place of an address hides nothing.
-        let mut named = all.to_vec();
-        named.extend([0xf0; 1].into_iter().chain([0; 20]).chain([2, b'i', b'd']));
-        assert!(entries(&named).unwrap().unit_for(3, 0).is_some());
+    }
+
+    #[test]
+    fn an_id_that_something_off_the_bus_also_uses_gets_no_unit() {
+        // A device that ACPI names, with the ID of 00:03.0.
+        let mut named = vec![1, 0, 0, 0, 0xf0, 0x18, 0];
+        named.extend([0; 18]);
+        named.extend([2, b'i', b'd']);
+        // An interrupt controller and a timer with the ID of 00:03.0.
+        let controller = |variety| vec![1, 0, 0, 0, 0x48, 0, 0, 0, 0, 0x18, 0, variety];
+        for list in [named.clone(), controller(1), controller(2)] {
+            let table = entries(&list).unwrap();
+            assert!(table.unit_for(3, 0).is_none() && table.unit_for(4, 0).is_some());
+        }
         named.pop();
         assert_eq!(entries(&named), Err(Error::Ivrs));
+    }
+
+    #[test]
+    fn the_long_entries_name_functions_too() {
+        let one = entries(&[0x46, 0x18, 0, 0, 0, 0, 0, 0]).unwrap();
+        assert!(one.unit_for(3, 0).is_some() && one.unit_for(4, 0).is_none());
+        let range = entries(&[0x47, 0x18, 0, 0, 0, 0, 0, 0, 4, 0x1f, 0, 0]).unwrap();
+        assert!(range.unit_for(3, 7).is_some() && range.unit_for(4, 0).is_none());
+    }
+
+    #[test]
+    fn memory_definitions_and_the_address_width_have_limits() {
+        let good = block(0x40, IOMMU, 0xfed8_0000, &[1, 0, 0, 0]);
+        let memory = |kind: u8, size: usize, start: u64, length: u64| {
+            let mut block = vec![0; 32];
+            block[0] = kind;
+            block[2] = size as u8;
+            block[16..24].copy_from_slice(&start.to_le_bytes());
+            block[24..32].copy_from_slice(&length.to_le_bytes());
+            block.resize(size, 0);
+            parse(&body(&[good.clone(), block]))
+        };
+        for kind in 0x20..=0x22 {
+            let table = memory(kind, 32, 0x1000, 0x1000).unwrap();
+            assert!(table.has_memory_definitions && !table.has_other_blocks);
+        }
+        for (size, start, length) in [
+            (28, 0x1000, 0x1000),
+            (36, 0x1000, 0x1000),
+            (32, 0x1000, 0),
+            (32, 0x1000, 0x800),
+            (32, 0x800, 0x1000),
+            (32, 1 << 52, 0x1000),
+            (32, !0xfff, 0x1000),
+        ] {
+            assert_eq!(memory(0x20, size, start, length), Err(Error::Ivrs));
+        }
+        let width = |bits: u8, base| {
+            let mut body = body(&[block(0x10, IOMMU, base, &[])]);
+            body[1] = bits;
+            parse(&body).map(|table| table.physical_address_width)
+        };
+        assert_eq!(width(40, (1 << 40) - REGISTER_BYTES), Ok(40));
+        assert_eq!(width(52, (1 << 52) - REGISTER_BYTES), Ok(52));
+        for (bits, base) in [
+            (40, 1 << 40),
+            (31, 0xfed_8000),
+            (53, 0xfed8_0000),
+            (0, 0xfed8_0000),
+        ] {
+            assert_eq!(width(bits, base), Err(Error::Ivrs));
+        }
     }
 
     #[test]
@@ -417,9 +501,9 @@ mod tests {
             let one = block(0x10, IOMMU, base, &[]);
             assert_eq!(parse(&body(&[one])), Err(Error::Ivrs));
         }
-        for capability in [0, 0x3c, 0x42] {
+        for capability in [0u16, 0x3c, 0x42, 0x100] {
             let mut one = block(0x10, IOMMU, 0xfed8_0000, &[]);
-            one[6] = capability;
+            one[6..8].copy_from_slice(&capability.to_le_bytes());
             assert_eq!(parse(&body(&[one])), Err(Error::Ivrs));
         }
         let many = |count: u16| {
