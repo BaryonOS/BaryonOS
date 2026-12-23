@@ -239,9 +239,9 @@ pub extern "C" fn calculator_main() -> ! {
                 send(config.registry, 7);
                 continue;
             }
-            // [13] is another window size: the same display and endpoints, a later
+            // [19] is another window size: the same display and endpoints, a later
             // epoch. A display that ends meanwhile is replaced through [7] and [8].
-            let resized = message.payload() == [13];
+            let resized = message.payload() == [19];
             if window_session && (resized && !paused || message.payload() == [8] && paused) {
                 let old = config;
                 if resized {

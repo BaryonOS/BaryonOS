@@ -344,8 +344,11 @@ fn run() -> ! {
                 }
                 continue;
             }
-            if let Some(slot) = window_size::accept(index, m.tag(), m.payload(), boot.app_count) {
-                let may = running
+            if let Some((slot, fits)) =
+                window_size::accept(index, m.tag(), m.payload(), boot.app_count)
+            {
+                let may = fits
+                    && running
                     && !recovering
                     && !stopping
                     && gone & (1 << slot) == 0

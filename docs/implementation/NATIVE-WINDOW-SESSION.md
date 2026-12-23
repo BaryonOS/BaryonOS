@@ -75,10 +75,10 @@ moves; the app is asked once, when the person lets go.
 
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
-| `14, slot, width, height` | compositor, init | another size for this window |
-| `13` | init, app | read the new size and draw it |
-| `13` | app, init | the app changed over |
-| `15, slot` | init, compositor | not now: the app ends, recovers or is changing |
+| `20, slot, width, height` | compositor, init | another size for this window |
+| `19` | init, app | read the new size and draw it |
+| `19` | app, init | the app changed over |
+| `21, slot` | init, compositor | no: the size is outside the limits, or the app ends, recovers or is changing |
 
 The endpoints and permissions of the app stay as they are. The app asks its
 surface for its size under an epoch that is `RESIZE_EPOCH` later, and the
