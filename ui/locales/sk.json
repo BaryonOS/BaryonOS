@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "Sieťová služba sa spúšťa.",
+   "source": "ef97bd79",
+   "status": "ai-verified"
+  },
+  "network_stopped": {
+   "text": "Sieťová služba sa zastavila. Ak chcete používať sieť, reštartujte počítač.",
+   "source": "ceccae36",
+   "status": "ai-verified"
+  },
+  "network_no_adapter": {
+   "text": "Nenašiel sa žiadny funkčný sieťový adaptér.",
+   "source": "0ce166e7",
+   "status": "ai-verified"
+  },
+  "network_no_cable": {
+   "text": "Sieťový kábel nie je pripojený.",
+   "source": "3b8b3094",
+   "status": "ai-verified"
+  },
+  "network_name_server": {
+   "text": "Menný server",
+   "source": "94995e4e",
+   "status": "ai-verified"
+  },
+  "network_time_left": {
+   "text": "Adresa platí ešte",
+   "source": "5b762ad5",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Oznámenia · Alt+N",
    "source": "048f0339",
@@ -2278,6 +2308,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "Aplikácia sa nezavrela. Prihláste sa a zistite prečo.",
+   "source": "2d3f5e64",
+   "status": "ai-verified"
+  },
+  "storage_busy": {
+   "text": "Disk je stále zaneprázdnený. Skúste to znova.",
+   "source": "f8624f28",
+   "status": "ai-verified"
+  },
   "close": {
    "text": "Zavrieť",
    "source": "7d9eb7ac",
@@ -2371,6 +2411,11 @@
   "system_keyboard": {
    "text": "Systémová klávesnica",
    "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "private_typing": {
+   "text": "Súkromné písanie",
+   "source": "e6f5a41f",
    "status": "ai-verified"
   },
   "space": {
@@ -2521,6 +2566,441 @@
   "ask_allow_export": {
    "text": "Exportovať bez ochrany",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "sheets_empty": {
+   "text": "Otvorte súbor .csv zo Súborov.",
+   "source": "a63127b6",
+   "status": "ai-verified"
+  },
+  "sheets_no_table": {
+   "text": "Nie je to tabuľka CSV. Neotvorené.",
+   "source": "4438bc4a",
+   "status": "ai-verified"
+  },
+  "sheets_reopen": {
+   "text": "Otvorte ho znova zo Súborov.",
+   "source": "b91e1dc0",
+   "status": "ai-verified"
+  },
+  "sheets_keep": {
+   "text": "Nechať môj text otvorený",
+   "source": "12ffdc75",
+   "status": "ai-verified"
+  },
+  "sheets_error": {
+   "text": "#CHYBA",
+   "source": "a48afaeb",
+   "status": "ai-verified"
+  },
+  "sheets_refused": {
+   "text": "Odmietnuté",
+   "source": "66b87354",
+   "status": "ai-verified"
+  },
+  "sheets_header_in_use": {
+   "text": "najprv odstráňte riadky údajov",
+   "source": "719a8e5c",
+   "status": "ai-verified"
+  },
+  "sheets_not_a_number": {
+   "text": "nie je to číslo",
+   "source": "1eb0cafb",
+   "status": "ai-verified"
+  },
+  "sheets_number_too_large": {
+   "text": "príliš veľké číslo",
+   "source": "c867032f",
+   "status": "ai-verified"
+  },
+  "sheets_row_limit": {
+   "text": "dosiahnutý limit riadkov",
+   "source": "13a74732",
+   "status": "ai-verified"
+  },
+  "sheets_column_limit": {
+   "text": "dosiahnutý limit stĺpcov",
+   "source": "87b0fe12",
+   "status": "ai-verified"
+  },
+  "sheets_cell_too_long": {
+   "text": "príliš dlhý text v bunke",
+   "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheets_text_limit": {
+   "text": "dosiahnutý limit textu tabuľky",
+   "source": "7519be56",
+   "status": "ai-verified"
+  },
+  "sheets_last_column": {
+   "text": "musí zostať jeden stĺpec",
+   "source": "3675bfc8",
+   "status": "ai-verified"
+  },
+  "sheets_too_wide": {
+   "text": "číslo je pre bunku príliš široké",
+   "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_out_of_memory": {
+   "text": "nedostatok pamäte",
+   "source": "01f16625",
+   "status": "ai-verified"
+  },
+  "sheets_no_undo": {
+   "text": "Túto zmenu nie je možné vrátiť späť.",
+   "source": "5e4f2af2",
+   "status": "ai-verified"
+  },
+  "sheets_not_allowed": {
+   "text": "nie je povolené",
+   "source": "a26075ed",
+   "status": "ai-verified"
+  },
+  "sheets_insert_row": {
+   "text": "Vložiť riadok",
+   "source": "c8cecf03",
+   "status": "ai-verified"
+  },
+  "sheets_insert_column": {
+   "text": "Vložiť stĺpec",
+   "source": "e557c20c",
+   "status": "ai-verified"
+  },
+  "sheets_delete_row": {
+   "text": "Odstrániť riadok",
+   "source": "5260f6b2",
+   "status": "ai-verified"
+  },
+  "sheets_delete_column": {
+   "text": "Odstrániť stĺpec",
+   "source": "837dbb2c",
+   "status": "ai-verified"
+  },
+  "sheets_read_new": {
+   "text": "Zahodiť a načítať novú verziu",
+   "source": "d9210bb3",
+   "status": "ai-verified"
+  },
+  "sheets_add_row": {
+   "text": "Prázdna tabuľka. Insert pridá riadok.",
+   "source": "8003ed7b",
+   "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Váš plán",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Nič sa nezapíše, kým nebudete súhlasiť.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Kam",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Vyberte disk pre Baryon OS.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Vybraný disk sa zmenil alebo chýba. Vyberte znova.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Zmeniť",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Kam?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Prezerajú sa disky v tomto zariadení.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Nenašiel sa žiadny disk.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Diskov je príliš veľa na zobrazenie. Niekoľko ich vytiahnite a pozrite znova.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Zdá sa prázdny",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "Inštalácia tu už bola v minulosti zastavená.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Najprv sa prečíta celý disk. Ak na ňom niečo je, nič sa nezapíše.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Použiť tento disk",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Vybrané",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Pozrieť znova",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Predchádzajúce disky",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Ďalšie disky",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Inštalácia",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Nechajte zariadenie zapnuté a inštalačný disk v ňom.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Zastaviť",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Zastavuje sa. Čakajte, prosím.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Znova pozrieť plán",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Na tento disk sa nič nezapísalo.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS nie je na tomto disku úplný.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Neboli na ňom žiadne vaše súbory.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Nie je isté, čo je teraz na tomto disku. Reštartujte a pozrite znova.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Ak to chcete skúsiť znova, reštartujte s vloženým inštalačným diskom.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Reštart sa nezačal. Skúste to znova.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Nie je isté, či je Baryon OS na tomto disku úplný. Vytiahnite inštalačný disk a reštartujte, aby ste to zistili.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Baryon OS je nainštalovaný",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Vytiahnite inštalačný disk. Potom reštartujte.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS je teraz spustený z tohto disku.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "Tento disk nie je prázdny alebo sa jeho časť nedá prečítať. Nič sa naň nezapisuje.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "Tento disk neodpovedá. Nič sa naň nezapisuje.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "Tento disk je príliš malý. Potrebné:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Tento disk sa nedá odlíšiť od iného.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Prečítať celý disk",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Zapísať systém",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Skontrolovať zapísané údaje",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Pripraviť spúšťanie",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Disk už nie je ten istý",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Po vašom súhlase bol zmenený alebo vymenený.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Na tomto disku niečo je",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "Zistilo sa to pri čítaní celého disku.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Inštalačný disk sa nedá prečítať",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Jeho časť je poškodená alebo bol disk vytiahnutý.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Disk v tomto zariadení hlási chyby",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "Nedokázal uchovať, čo sa zapísalo.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "Vrátil niečo iné, ako sa zapísalo.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Zastavili ste inštaláciu",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "Inštalácia sa nezačala",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "Systém nepovolil zápis na tento disk.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_gone": {
+   "text": "Inštalácia nemôže pokračovať",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Časť systému, ktorá inštaluje, sa zastavila.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Na žiadny disk sa nič nezapísalo.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "Žiadna odpoveď",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Časť systému, ktorá inštaluje, nehlási, čo robí.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Inštalovať na",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Znova inštalovať na",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Hotovo",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Teraz",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Ešte čaká",
+   "source": "45a3a0a1",
    "status": "ai-verified"
   },
   "calculator_expression": {
@@ -3226,321 +3706,6 @@
   "settings_updates": {
    "text": "Aktualizácie",
    "source": "22e2bada",
-   "status": "ai-verified"
-  },
-  "ins_plan": {
-   "text": "Váš plán",
-   "source": "d9ab76c6",
-   "status": "ai-verified"
-  },
-  "ins_nothing_written": {
-   "text": "Nič sa nezapíše, kým nebudete súhlasiť.",
-   "source": "e185e7f4",
-   "status": "ai-verified"
-  },
-  "ins_place": {
-   "text": "Kam",
-   "source": "1daaa38f",
-   "status": "ai-verified"
-  },
-  "ins_no_place": {
-   "text": "Vyberte disk pre Baryon OS.",
-   "source": "f6473699",
-   "status": "ai-verified"
-  },
-  "ins_lost": {
-   "text": "Vybraný disk sa zmenil alebo chýba. Vyberte znova.",
-   "source": "19908276",
-   "status": "ai-verified"
-  },
-  "ins_change": {
-   "text": "Zmeniť",
-   "source": "c0bf75bd",
-   "status": "ai-verified"
-  },
-  "ins_where": {
-   "text": "Kam?",
-   "source": "91f45115",
-   "status": "ai-verified"
-  },
-  "ins_looking": {
-   "text": "Prezerajú sa disky v tomto zariadení.",
-   "source": "93d965b1",
-   "status": "ai-verified"
-  },
-  "ins_no_drives": {
-   "text": "Nenašiel sa žiadny disk.",
-   "source": "804c3077",
-   "status": "ai-verified"
-  },
-  "ins_too_many": {
-   "text": "Diskov je príliš veľa na zobrazenie. Niekoľko ich vytiahnite a pozrite znova.",
-   "source": "ff64cd55",
-   "status": "ai-verified"
-  },
-  "ins_empty": {
-   "text": "Zdá sa prázdny",
-   "source": "4c1c6f02",
-   "status": "ai-verified"
-  },
-  "ins_interrupted": {
-   "text": "Inštalácia tu už bola v minulosti zastavená.",
-   "source": "ceaeeea2",
-   "status": "ai-verified"
-  },
-  "ins_read_first": {
-   "text": "Najprv sa prečíta celý disk. Ak na ňom niečo je, nič sa nezapíše.",
-   "source": "9f5406ab",
-   "status": "ai-verified"
-  },
-  "ins_use": {
-   "text": "Použiť tento disk",
-   "source": "7c4b2362",
-   "status": "ai-verified"
-  },
-  "ins_chosen": {
-   "text": "Vybrané",
-   "source": "c6da331e",
-   "status": "ai-verified"
-  },
-  "ins_look": {
-   "text": "Pozrieť znova",
-   "source": "d36feef0",
-   "status": "ai-verified"
-  },
-  "ins_earlier": {
-   "text": "Predchádzajúce disky",
-   "source": "e478cd57",
-   "status": "ai-verified"
-  },
-  "ins_later": {
-   "text": "Ďalšie disky",
-   "source": "0765be47",
-   "status": "ai-verified"
-  },
-  "ins_installing": {
-   "text": "Inštalácia",
-   "source": "8749b169",
-   "status": "ai-verified"
-  },
-  "ins_leave_on": {
-   "text": "Nechajte zariadenie zapnuté a inštalačný disk v ňom.",
-   "source": "777bd22b",
-   "status": "ai-verified"
-  },
-  "ins_stop": {
-   "text": "Zastaviť",
-   "source": "cae7d57b",
-   "status": "ai-verified"
-  },
-  "ins_stopping": {
-   "text": "Zastavuje sa. Čakajte, prosím.",
-   "source": "ef70522b",
-   "status": "ai-verified"
-  },
-  "ins_to_plan": {
-   "text": "Znova pozrieť plán",
-   "source": "8cfade4e",
-   "status": "ai-verified"
-  },
-  "ins_unchanged": {
-   "text": "Na tento disk sa nič nezapísalo.",
-   "source": "e5d9adca",
-   "status": "ai-verified"
-  },
-  "ins_incomplete": {
-   "text": "Baryon OS nie je na tomto disku úplný.",
-   "source": "cae5612d",
-   "status": "ai-verified"
-  },
-  "ins_no_files": {
-   "text": "Neboli na ňom žiadne vaše súbory.",
-   "source": "44fb22b0",
-   "status": "ai-verified"
-  },
-  "ins_unclear": {
-   "text": "Nie je isté, čo je teraz na tomto disku. Reštartujte a pozrite znova.",
-   "source": "8d91b857",
-   "status": "ai-verified"
-  },
-  "ins_try_again": {
-   "text": "Ak to chcete skúsiť znova, reštartujte s vloženým inštalačným diskom.",
-   "source": "d4dde63b",
-   "status": "ai-verified"
-  },
-  "ins_no_restart": {
-   "text": "Reštart sa nezačal. Skúste to znova.",
-   "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Nie je isté, či je Baryon OS na tomto disku úplný. Vytiahnite inštalačný disk a reštartujte, aby ste to zistili.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
-  "ins_complete": {
-   "text": "Baryon OS je nainštalovaný",
-   "source": "2e9389a1",
-   "status": "ai-verified"
-  },
-  "ins_take_out": {
-   "text": "Vytiahnite inštalačný disk. Potom reštartujte.",
-   "source": "1b3fde9b",
-   "status": "ai-verified"
-  },
-  "ins_why_medium": {
-   "text": "Baryon OS je teraz spustený z tohto disku.",
-   "source": "5ee25197",
-   "status": "ai-verified"
-  },
-  "ins_why_not_empty": {
-   "text": "Tento disk nie je prázdny alebo sa jeho časť nedá prečítať. Nič sa naň nezapisuje.",
-   "source": "670eb1f9",
-   "status": "ai-verified"
-  },
-  "ins_why_unreadable": {
-   "text": "Tento disk neodpovedá. Nič sa naň nezapisuje.",
-   "source": "0dee58a2",
-   "status": "ai-verified"
-  },
-  "ins_why_small": {
-   "text": "Tento disk je príliš malý. Potrebné:",
-   "source": "7f32f349",
-   "status": "ai-verified"
-  },
-  "ins_why_twice": {
-   "text": "Tento disk sa nedá odlíšiť od iného.",
-   "source": "18bcf363",
-   "status": "ai-verified"
-  },
-  "ins_part_scan": {
-   "text": "Prečítať celý disk",
-   "source": "42fc4ebb",
-   "status": "ai-verified"
-  },
-  "ins_part_write": {
-   "text": "Zapísať systém",
-   "source": "e93accc5",
-   "status": "ai-verified"
-  },
-  "ins_part_check": {
-   "text": "Skontrolovať zapísané údaje",
-   "source": "84bb2c16",
-   "status": "ai-verified"
-  },
-  "ins_part_finish": {
-   "text": "Pripraviť spúšťanie",
-   "source": "9121ce61",
-   "status": "ai-verified"
-  },
-  "ins_changed": {
-   "text": "Disk už nie je ten istý",
-   "source": "e7533257",
-   "status": "ai-verified"
-  },
-  "ins_changed_what": {
-   "text": "Po vašom súhlase bol zmenený alebo vymenený.",
-   "source": "35f6714b",
-   "status": "ai-verified"
-  },
-  "ins_not_blank": {
-   "text": "Na tomto disku niečo je",
-   "source": "3d69a399",
-   "status": "ai-verified"
-  },
-  "ins_not_blank_what": {
-   "text": "Zistilo sa to pri čítaní celého disku.",
-   "source": "eb10d8da",
-   "status": "ai-verified"
-  },
-  "ins_medium": {
-   "text": "Inštalačný disk sa nedá prečítať",
-   "source": "74ecbde0",
-   "status": "ai-verified"
-  },
-  "ins_medium_what": {
-   "text": "Jeho časť je poškodená alebo bol disk vytiahnutý.",
-   "source": "25ec911c",
-   "status": "ai-verified"
-  },
-  "ins_errors": {
-   "text": "Disk v tomto zariadení hlási chyby",
-   "source": "8ec8333f",
-   "status": "ai-verified"
-  },
-  "ins_errors_what": {
-   "text": "Nedokázal uchovať, čo sa zapísalo.",
-   "source": "c10232ff",
-   "status": "ai-verified"
-  },
-  "ins_differs_what": {
-   "text": "Vrátil niečo iné, ako sa zapísalo.",
-   "source": "d39a62f6",
-   "status": "ai-verified"
-  },
-  "ins_stopped": {
-   "text": "Zastavili ste inštaláciu",
-   "source": "8535c2b2",
-   "status": "ai-verified"
-  },
-  "ins_refused": {
-   "text": "Inštalácia sa nezačala",
-   "source": "afb2900a",
-   "status": "ai-verified"
-  },
-  "ins_refused_what": {
-   "text": "Systém nepovolil zápis na tento disk.",
-   "source": "ce25ae76",
-   "status": "ai-verified"
-  },
-  "ins_gone": {
-   "text": "Inštalácia nemôže pokračovať",
-   "source": "c742a0b6",
-   "status": "ai-verified"
-  },
-  "ins_gone_what": {
-   "text": "Časť systému, ktorá inštaluje, sa zastavila.",
-   "source": "994fe81d",
-   "status": "ai-verified"
-  },
-  "ins_none_written": {
-   "text": "Na žiadny disk sa nič nezapísalo.",
-   "source": "efdd35aa",
-   "status": "ai-verified"
-  },
-  "ins_silent": {
-   "text": "Žiadna odpoveď",
-   "source": "1c84f1cb",
-   "status": "ai-verified"
-  },
-  "ins_silent_what": {
-   "text": "Časť systému, ktorá inštaluje, nehlási, čo robí.",
-   "source": "c9d380bc",
-   "status": "ai-verified"
-  },
-  "ins_install_on": {
-   "text": "Inštalovať na",
-   "source": "dafe51b4",
-   "status": "ai-verified"
-  },
-  "ins_again_on": {
-   "text": "Znova inštalovať na",
-   "source": "718395a6",
-   "status": "ai-verified"
-  },
-  "ins_done": {
-   "text": "Hotovo",
-   "source": "11a6767d",
-   "status": "ai-verified"
-  },
-  "ins_now": {
-   "text": "Teraz",
-   "source": "fe18013d",
-   "status": "ai-verified"
-  },
-  "ins_to_come": {
-   "text": "Ešte čaká",
-   "source": "45a3a0a1",
    "status": "ai-verified"
   }
  }

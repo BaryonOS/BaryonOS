@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "db0b3be98b22e29b1651c33562c679efc9049dcf",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/merge-hold-moved-base",
+  "task": "Judge skipped merge-group gates against main as it is now (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. merge-hold no longer rejects a group whose gate took a newer main than merge-hold did."
+}

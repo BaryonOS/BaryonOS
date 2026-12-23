@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "Η υπηρεσία δικτύου ξεκινά.",
+   "source": "ef97bd79",
+   "status": "ai-verified"
+  },
+  "network_stopped": {
+   "text": "Η υπηρεσία δικτύου σταμάτησε. Επανεκκινήστε τον υπολογιστή για να χρησιμοποιήσετε το δίκτυο.",
+   "source": "ceccae36",
+   "status": "ai-verified"
+  },
+  "network_no_adapter": {
+   "text": "Δεν βρέθηκε προσαρμογέας δικτύου που να λειτουργεί.",
+   "source": "0ce166e7",
+   "status": "ai-verified"
+  },
+  "network_no_cable": {
+   "text": "Το καλώδιο δικτύου δεν είναι συνδεδεμένο.",
+   "source": "3b8b3094",
+   "status": "ai-verified"
+  },
+  "network_name_server": {
+   "text": "Διακομιστής ονομάτων",
+   "source": "94995e4e",
+   "status": "ai-verified"
+  },
+  "network_time_left": {
+   "text": "Η διεύθυνση ισχύει για",
+   "source": "5b762ad5",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Ειδοποιήσεις · Alt+N",
    "source": "048f0339",
@@ -2278,6 +2308,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "Εφαρμογή δεν έκλεισε. Συνδεθείτε για να δείτε γιατί.",
+   "source": "2d3f5e64",
+   "status": "ai-verified"
+  },
+  "storage_busy": {
+   "text": "Ο δίσκος είναι ακόμη απασχολημένος. Δοκιμάστε ξανά.",
+   "source": "f8624f28",
+   "status": "ai-verified"
+  },
   "close": {
    "text": "Κλείσιμο",
    "source": "7d9eb7ac",
@@ -2371,6 +2411,11 @@
   "system_keyboard": {
    "text": "Πληκτρολόγιο συστήματος",
    "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "private_typing": {
+   "text": "Ιδιωτική πληκτρολόγηση",
+   "source": "e6f5a41f",
    "status": "ai-verified"
   },
   "space": {
@@ -2521,6 +2566,441 @@
   "ask_allow_export": {
    "text": "Εξαγωγή χωρίς προστασία",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "sheets_empty": {
+   "text": "Ανοίξτε ένα αρχείο .csv από τα Αρχεία.",
+   "source": "a63127b6",
+   "status": "ai-verified"
+  },
+  "sheets_no_table": {
+   "text": "Δεν είναι πίνακας CSV. Δεν άνοιξε.",
+   "source": "4438bc4a",
+   "status": "ai-verified"
+  },
+  "sheets_reopen": {
+   "text": "Ανοίξτε το ξανά από τα Αρχεία.",
+   "source": "b91e1dc0",
+   "status": "ai-verified"
+  },
+  "sheets_keep": {
+   "text": "Να μείνει το κείμενό μου",
+   "source": "12ffdc75",
+   "status": "ai-verified"
+  },
+  "sheets_error": {
+   "text": "#ΣΦΑΛΜΑ",
+   "source": "a48afaeb",
+   "status": "ai-verified"
+  },
+  "sheets_refused": {
+   "text": "Απορρίφθηκε",
+   "source": "66b87354",
+   "status": "ai-verified"
+  },
+  "sheets_header_in_use": {
+   "text": "σβήστε πρώτα τις γραμμές",
+   "source": "719a8e5c",
+   "status": "ai-verified"
+  },
+  "sheets_not_a_number": {
+   "text": "δεν είναι αριθμός",
+   "source": "1eb0cafb",
+   "status": "ai-verified"
+  },
+  "sheets_number_too_large": {
+   "text": "πολύ μεγάλος αριθμός",
+   "source": "c867032f",
+   "status": "ai-verified"
+  },
+  "sheets_row_limit": {
+   "text": "πάρα πολλές γραμμές",
+   "source": "13a74732",
+   "status": "ai-verified"
+  },
+  "sheets_column_limit": {
+   "text": "πάρα πολλές στήλες",
+   "source": "87b0fe12",
+   "status": "ai-verified"
+  },
+  "sheets_cell_too_long": {
+   "text": "πολύ κείμενο στο κελί",
+   "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheets_text_limit": {
+   "text": "πολύ κείμενο στον πίνακα",
+   "source": "7519be56",
+   "status": "ai-verified"
+  },
+  "sheets_last_column": {
+   "text": "πρέπει να μείνει μία στήλη",
+   "source": "3675bfc8",
+   "status": "ai-verified"
+  },
+  "sheets_too_wide": {
+   "text": "ο αριθμός δεν χωρά στο κελί",
+   "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_out_of_memory": {
+   "text": "δεν επαρκεί η μνήμη",
+   "source": "01f16625",
+   "status": "ai-verified"
+  },
+  "sheets_no_undo": {
+   "text": "Αυτή η αλλαγή δεν μπορεί να αναιρεθεί.",
+   "source": "5e4f2af2",
+   "status": "ai-verified"
+  },
+  "sheets_not_allowed": {
+   "text": "δεν επιτρέπεται",
+   "source": "a26075ed",
+   "status": "ai-verified"
+  },
+  "sheets_insert_row": {
+   "text": "Ένθεση γραμμής",
+   "source": "c8cecf03",
+   "status": "ai-verified"
+  },
+  "sheets_insert_column": {
+   "text": "Ένθεση στήλης",
+   "source": "e557c20c",
+   "status": "ai-verified"
+  },
+  "sheets_delete_row": {
+   "text": "Σβήσιμο γραμμής",
+   "source": "5260f6b2",
+   "status": "ai-verified"
+  },
+  "sheets_delete_column": {
+   "text": "Σβήσιμο στήλης",
+   "source": "837dbb2c",
+   "status": "ai-verified"
+  },
+  "sheets_read_new": {
+   "text": "Απόρριψη, δείτε νέα έκδοση",
+   "source": "d9210bb3",
+   "status": "ai-verified"
+  },
+  "sheets_add_row": {
+   "text": "Κενός πίνακας. Insert για νέα γραμμή.",
+   "source": "8003ed7b",
+   "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Το σχέδιό σας",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Δεν γράφεται τίποτα πριν συμφωνήσετε.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Πού",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Επιλέξτε τον δίσκο για το Baryon OS.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Ο δίσκος που επιλέξατε άλλαξε ή λείπει. Επιλέξτε ξανά.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Αλλαγή",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Πού;",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Γίνεται έλεγχος των δίσκων σε αυτή τη συσκευή.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Δεν βρέθηκε δίσκος.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Οι δίσκοι είναι πάρα πολλοί για να εμφανιστούν. Αφαιρέστε μερικούς και κάντε νέο έλεγχο.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Φαίνεται κενός",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "Η εγκατάσταση είχε διακοπεί εδώ παλαιότερα.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Πρώτα διαβάζεται ολόκληρος ο δίσκος. Αν υπάρχει κάτι σε αυτόν, δεν γράφεται τίποτα.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Χρήση αυτού του δίσκου",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Επιλεγμένος",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Νέος έλεγχος",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Προηγούμενοι δίσκοι",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Περισσότεροι δίσκοι",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Εγκατάσταση σε εξέλιξη",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Αφήστε τη συσκευή ενεργοποιημένη και τον δίσκο εγκατάστασης στη θέση του.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Διακοπή",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Γίνεται διακοπή. Περιμένετε.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Προβολή του σχεδίου ξανά",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Δεν γράφτηκε τίποτα σε αυτόν τον δίσκο.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Το Baryon OS δεν είναι πλήρες σε αυτόν τον δίσκο.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Δεν υπήρχαν δικά σας αρχεία σε αυτόν.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Δεν είναι βέβαιο τι υπάρχει τώρα σε αυτόν τον δίσκο. Επανεκκινήστε για νέο έλεγχο.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Για να δοκιμάσετε ξανά, επανεκκινήστε με τον δίσκο εγκατάστασης στη θέση του.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Η επανεκκίνηση δεν ξεκίνησε. Δοκιμάστε ξανά.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Δεν είναι βέβαιο αν το Baryon OS είναι πλήρες σε αυτόν τον δίσκο. Αφαιρέστε τον δίσκο εγκατάστασης και επανεκκινήστε για να δείτε.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Το Baryon OS εγκαταστάθηκε",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Αφαιρέστε τον δίσκο εγκατάστασης. Έπειτα επανεκκινήστε.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Το Baryon OS εκτελείται τώρα από αυτόν τον δίσκο.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "Αυτός ο δίσκος δεν είναι κενός ή ένα μέρος του δεν μπορεί να διαβαστεί. Δεν γράφεται τίποτα σε αυτόν.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "Αυτός ο δίσκος δεν αποκρίνεται. Δεν γράφεται τίποτα σε αυτόν.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "Αυτός ο δίσκος είναι πολύ μικρός. Απαιτούνται:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Αυτός ο δίσκος δεν μπορεί να διακριθεί από κάποιον άλλον.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Ανάγνωση ολόκληρου του δίσκου",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Εγγραφή του συστήματος",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Έλεγχος όσων γράφτηκαν",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Προετοιμασία της εκκίνησης",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Ο δίσκος δεν είναι πλέον ο ίδιος",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Άλλαξε ή αντικαταστάθηκε αφού συμφωνήσατε.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Υπάρχει κάτι σε αυτόν τον δίσκο",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "Βρέθηκε κατά την ανάγνωση ολόκληρου του δίσκου.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Ο δίσκος εγκατάστασης δεν μπορεί να διαβαστεί",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Ένα μέρος του έχει υποστεί ζημιά ή ο δίσκος αφαιρέθηκε.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Ο δίσκος σε αυτή τη συσκευή παρουσιάζει σφάλματα",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "Δεν μπόρεσε να διατηρήσει όσα γράφτηκαν.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "Επέστρεψε κάτι διαφορετικό από όσα γράφτηκαν.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Διακόψατε την εγκατάσταση",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "Η εγκατάσταση δεν ξεκίνησε",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "Το σύστημα δεν επέτρεψε την εγγραφή σε αυτόν τον δίσκο.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_gone": {
+   "text": "Η εγκατάσταση δεν μπορεί να συνεχιστεί",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Το μέρος του συστήματος που κάνει την εγκατάσταση σταμάτησε.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Δεν γράφτηκε τίποτα σε κανέναν δίσκο.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "Δεν υπάρχει απόκριση",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Το μέρος του συστήματος που κάνει την εγκατάσταση δεν αναφέρει τι κάνει.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Εγκατάσταση σε",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Νέα εγκατάσταση σε",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Ολοκληρώθηκε",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Τώρα",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Απομένει",
+   "source": "45a3a0a1",
    "status": "ai-verified"
   },
   "calculator_expression": {
@@ -3226,321 +3706,6 @@
   "settings_updates": {
    "text": "Ενημερώσεις",
    "source": "22e2bada",
-   "status": "ai-verified"
-  },
-  "ins_plan": {
-   "text": "Το σχέδιό σας",
-   "source": "d9ab76c6",
-   "status": "ai-verified"
-  },
-  "ins_nothing_written": {
-   "text": "Δεν γράφεται τίποτα πριν συμφωνήσετε.",
-   "source": "e185e7f4",
-   "status": "ai-verified"
-  },
-  "ins_place": {
-   "text": "Πού",
-   "source": "1daaa38f",
-   "status": "ai-verified"
-  },
-  "ins_no_place": {
-   "text": "Επιλέξτε τον δίσκο για το Baryon OS.",
-   "source": "f6473699",
-   "status": "ai-verified"
-  },
-  "ins_lost": {
-   "text": "Ο δίσκος που επιλέξατε άλλαξε ή λείπει. Επιλέξτε ξανά.",
-   "source": "19908276",
-   "status": "ai-verified"
-  },
-  "ins_change": {
-   "text": "Αλλαγή",
-   "source": "c0bf75bd",
-   "status": "ai-verified"
-  },
-  "ins_where": {
-   "text": "Πού;",
-   "source": "91f45115",
-   "status": "ai-verified"
-  },
-  "ins_looking": {
-   "text": "Γίνεται έλεγχος των δίσκων σε αυτή τη συσκευή.",
-   "source": "93d965b1",
-   "status": "ai-verified"
-  },
-  "ins_no_drives": {
-   "text": "Δεν βρέθηκε δίσκος.",
-   "source": "804c3077",
-   "status": "ai-verified"
-  },
-  "ins_too_many": {
-   "text": "Οι δίσκοι είναι πάρα πολλοί για να εμφανιστούν. Αφαιρέστε μερικούς και κάντε νέο έλεγχο.",
-   "source": "ff64cd55",
-   "status": "ai-verified"
-  },
-  "ins_empty": {
-   "text": "Φαίνεται κενός",
-   "source": "4c1c6f02",
-   "status": "ai-verified"
-  },
-  "ins_interrupted": {
-   "text": "Η εγκατάσταση είχε διακοπεί εδώ παλαιότερα.",
-   "source": "ceaeeea2",
-   "status": "ai-verified"
-  },
-  "ins_read_first": {
-   "text": "Πρώτα διαβάζεται ολόκληρος ο δίσκος. Αν υπάρχει κάτι σε αυτόν, δεν γράφεται τίποτα.",
-   "source": "9f5406ab",
-   "status": "ai-verified"
-  },
-  "ins_use": {
-   "text": "Χρήση αυτού του δίσκου",
-   "source": "7c4b2362",
-   "status": "ai-verified"
-  },
-  "ins_chosen": {
-   "text": "Επιλεγμένος",
-   "source": "c6da331e",
-   "status": "ai-verified"
-  },
-  "ins_look": {
-   "text": "Νέος έλεγχος",
-   "source": "d36feef0",
-   "status": "ai-verified"
-  },
-  "ins_earlier": {
-   "text": "Προηγούμενοι δίσκοι",
-   "source": "e478cd57",
-   "status": "ai-verified"
-  },
-  "ins_later": {
-   "text": "Περισσότεροι δίσκοι",
-   "source": "0765be47",
-   "status": "ai-verified"
-  },
-  "ins_installing": {
-   "text": "Εγκατάσταση σε εξέλιξη",
-   "source": "8749b169",
-   "status": "ai-verified"
-  },
-  "ins_leave_on": {
-   "text": "Αφήστε τη συσκευή ενεργοποιημένη και τον δίσκο εγκατάστασης στη θέση του.",
-   "source": "777bd22b",
-   "status": "ai-verified"
-  },
-  "ins_stop": {
-   "text": "Διακοπή",
-   "source": "cae7d57b",
-   "status": "ai-verified"
-  },
-  "ins_stopping": {
-   "text": "Γίνεται διακοπή. Περιμένετε.",
-   "source": "ef70522b",
-   "status": "ai-verified"
-  },
-  "ins_to_plan": {
-   "text": "Προβολή του σχεδίου ξανά",
-   "source": "8cfade4e",
-   "status": "ai-verified"
-  },
-  "ins_unchanged": {
-   "text": "Δεν γράφτηκε τίποτα σε αυτόν τον δίσκο.",
-   "source": "e5d9adca",
-   "status": "ai-verified"
-  },
-  "ins_incomplete": {
-   "text": "Το Baryon OS δεν είναι πλήρες σε αυτόν τον δίσκο.",
-   "source": "cae5612d",
-   "status": "ai-verified"
-  },
-  "ins_no_files": {
-   "text": "Δεν υπήρχαν δικά σας αρχεία σε αυτόν.",
-   "source": "44fb22b0",
-   "status": "ai-verified"
-  },
-  "ins_unclear": {
-   "text": "Δεν είναι βέβαιο τι υπάρχει τώρα σε αυτόν τον δίσκο. Επανεκκινήστε για νέο έλεγχο.",
-   "source": "8d91b857",
-   "status": "ai-verified"
-  },
-  "ins_try_again": {
-   "text": "Για να δοκιμάσετε ξανά, επανεκκινήστε με τον δίσκο εγκατάστασης στη θέση του.",
-   "source": "d4dde63b",
-   "status": "ai-verified"
-  },
-  "ins_no_restart": {
-   "text": "Η επανεκκίνηση δεν ξεκίνησε. Δοκιμάστε ξανά.",
-   "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Δεν είναι βέβαιο αν το Baryon OS είναι πλήρες σε αυτόν τον δίσκο. Αφαιρέστε τον δίσκο εγκατάστασης και επανεκκινήστε για να δείτε.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
-  "ins_complete": {
-   "text": "Το Baryon OS εγκαταστάθηκε",
-   "source": "2e9389a1",
-   "status": "ai-verified"
-  },
-  "ins_take_out": {
-   "text": "Αφαιρέστε τον δίσκο εγκατάστασης. Έπειτα επανεκκινήστε.",
-   "source": "1b3fde9b",
-   "status": "ai-verified"
-  },
-  "ins_why_medium": {
-   "text": "Το Baryon OS εκτελείται τώρα από αυτόν τον δίσκο.",
-   "source": "5ee25197",
-   "status": "ai-verified"
-  },
-  "ins_why_not_empty": {
-   "text": "Αυτός ο δίσκος δεν είναι κενός ή ένα μέρος του δεν μπορεί να διαβαστεί. Δεν γράφεται τίποτα σε αυτόν.",
-   "source": "670eb1f9",
-   "status": "ai-verified"
-  },
-  "ins_why_unreadable": {
-   "text": "Αυτός ο δίσκος δεν αποκρίνεται. Δεν γράφεται τίποτα σε αυτόν.",
-   "source": "0dee58a2",
-   "status": "ai-verified"
-  },
-  "ins_why_small": {
-   "text": "Αυτός ο δίσκος είναι πολύ μικρός. Απαιτούνται:",
-   "source": "7f32f349",
-   "status": "ai-verified"
-  },
-  "ins_why_twice": {
-   "text": "Αυτός ο δίσκος δεν μπορεί να διακριθεί από κάποιον άλλον.",
-   "source": "18bcf363",
-   "status": "ai-verified"
-  },
-  "ins_part_scan": {
-   "text": "Ανάγνωση ολόκληρου του δίσκου",
-   "source": "42fc4ebb",
-   "status": "ai-verified"
-  },
-  "ins_part_write": {
-   "text": "Εγγραφή του συστήματος",
-   "source": "e93accc5",
-   "status": "ai-verified"
-  },
-  "ins_part_check": {
-   "text": "Έλεγχος όσων γράφτηκαν",
-   "source": "84bb2c16",
-   "status": "ai-verified"
-  },
-  "ins_part_finish": {
-   "text": "Προετοιμασία της εκκίνησης",
-   "source": "9121ce61",
-   "status": "ai-verified"
-  },
-  "ins_changed": {
-   "text": "Ο δίσκος δεν είναι πλέον ο ίδιος",
-   "source": "e7533257",
-   "status": "ai-verified"
-  },
-  "ins_changed_what": {
-   "text": "Άλλαξε ή αντικαταστάθηκε αφού συμφωνήσατε.",
-   "source": "35f6714b",
-   "status": "ai-verified"
-  },
-  "ins_not_blank": {
-   "text": "Υπάρχει κάτι σε αυτόν τον δίσκο",
-   "source": "3d69a399",
-   "status": "ai-verified"
-  },
-  "ins_not_blank_what": {
-   "text": "Βρέθηκε κατά την ανάγνωση ολόκληρου του δίσκου.",
-   "source": "eb10d8da",
-   "status": "ai-verified"
-  },
-  "ins_medium": {
-   "text": "Ο δίσκος εγκατάστασης δεν μπορεί να διαβαστεί",
-   "source": "74ecbde0",
-   "status": "ai-verified"
-  },
-  "ins_medium_what": {
-   "text": "Ένα μέρος του έχει υποστεί ζημιά ή ο δίσκος αφαιρέθηκε.",
-   "source": "25ec911c",
-   "status": "ai-verified"
-  },
-  "ins_errors": {
-   "text": "Ο δίσκος σε αυτή τη συσκευή παρουσιάζει σφάλματα",
-   "source": "8ec8333f",
-   "status": "ai-verified"
-  },
-  "ins_errors_what": {
-   "text": "Δεν μπόρεσε να διατηρήσει όσα γράφτηκαν.",
-   "source": "c10232ff",
-   "status": "ai-verified"
-  },
-  "ins_differs_what": {
-   "text": "Επέστρεψε κάτι διαφορετικό από όσα γράφτηκαν.",
-   "source": "d39a62f6",
-   "status": "ai-verified"
-  },
-  "ins_stopped": {
-   "text": "Διακόψατε την εγκατάσταση",
-   "source": "8535c2b2",
-   "status": "ai-verified"
-  },
-  "ins_refused": {
-   "text": "Η εγκατάσταση δεν ξεκίνησε",
-   "source": "afb2900a",
-   "status": "ai-verified"
-  },
-  "ins_refused_what": {
-   "text": "Το σύστημα δεν επέτρεψε την εγγραφή σε αυτόν τον δίσκο.",
-   "source": "ce25ae76",
-   "status": "ai-verified"
-  },
-  "ins_gone": {
-   "text": "Η εγκατάσταση δεν μπορεί να συνεχιστεί",
-   "source": "c742a0b6",
-   "status": "ai-verified"
-  },
-  "ins_gone_what": {
-   "text": "Το μέρος του συστήματος που κάνει την εγκατάσταση σταμάτησε.",
-   "source": "994fe81d",
-   "status": "ai-verified"
-  },
-  "ins_none_written": {
-   "text": "Δεν γράφτηκε τίποτα σε κανέναν δίσκο.",
-   "source": "efdd35aa",
-   "status": "ai-verified"
-  },
-  "ins_silent": {
-   "text": "Δεν υπάρχει απόκριση",
-   "source": "1c84f1cb",
-   "status": "ai-verified"
-  },
-  "ins_silent_what": {
-   "text": "Το μέρος του συστήματος που κάνει την εγκατάσταση δεν αναφέρει τι κάνει.",
-   "source": "c9d380bc",
-   "status": "ai-verified"
-  },
-  "ins_install_on": {
-   "text": "Εγκατάσταση σε",
-   "source": "dafe51b4",
-   "status": "ai-verified"
-  },
-  "ins_again_on": {
-   "text": "Νέα εγκατάσταση σε",
-   "source": "718395a6",
-   "status": "ai-verified"
-  },
-  "ins_done": {
-   "text": "Ολοκληρώθηκε",
-   "source": "11a6767d",
-   "status": "ai-verified"
-  },
-  "ins_now": {
-   "text": "Τώρα",
-   "source": "fe18013d",
-   "status": "ai-verified"
-  },
-  "ins_to_come": {
-   "text": "Απομένει",
-   "source": "45a3a0a1",
    "status": "ai-verified"
   }
  }

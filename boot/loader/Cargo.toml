@@ -11,6 +11,9 @@ framebuffer = []
 # Select the versioned SMP Info handoff only for explicit native SMP probes.
 smp-handoff = ["boot-protocol/smp-legacy-wire"]
 desktop-mode = ["framebuffer"]
+# TEST: desktop-mode that also extends PCR 13 as an ordinary product start does,
+# for test-window-session-auth-tpm: an account is only made in that state.
+desktop-phase-test = ["desktop-mode", "dep:nieuw-os-tpm-crb", "dep:update-core"]
 desktop-hidpi = ["framebuffer"]
 desktop-product = ["framebuffer"]
 graphics-g0 = ["framebuffer"]

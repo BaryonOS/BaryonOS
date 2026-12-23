@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "El servicio de red se está iniciando.",
+   "source": "ef97bd79",
+   "status": "ai-verified"
+  },
+  "network_stopped": {
+   "text": "El servicio de red se ha detenido. Reinicia el ordenador para usar la red.",
+   "source": "ceccae36",
+   "status": "ai-verified"
+  },
+  "network_no_adapter": {
+   "text": "No se ha encontrado ningún adaptador de red que funcione.",
+   "source": "0ce166e7",
+   "status": "ai-verified"
+  },
+  "network_no_cable": {
+   "text": "El cable de red no está conectado.",
+   "source": "3b8b3094",
+   "status": "ai-verified"
+  },
+  "network_name_server": {
+   "text": "Servidor de nombres",
+   "source": "94995e4e",
+   "status": "ai-verified"
+  },
+  "network_time_left": {
+   "text": "Dirección válida durante",
+   "source": "5b762ad5",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Notificaciones · Alt+N",
    "source": "048f0339",
@@ -2278,6 +2308,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "Una app no se ha cerrado. Inicia sesión para ver por qué.",
+   "source": "2d3f5e64",
+   "status": "ai-verified"
+  },
+  "storage_busy": {
+   "text": "El disco sigue ocupado. Inténtalo de nuevo.",
+   "source": "f8624f28",
+   "status": "ai-verified"
+  },
   "close": {
    "text": "Cerrar",
    "source": "7d9eb7ac",
@@ -2371,6 +2411,11 @@
   "system_keyboard": {
    "text": "Teclado del sistema",
    "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "private_typing": {
+   "text": "Escritura privada",
+   "source": "e6f5a41f",
    "status": "ai-verified"
   },
   "space": {
@@ -2521,6 +2566,441 @@
   "ask_allow_export": {
    "text": "Exportar sin protección",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "sheets_empty": {
+   "text": "Abre un archivo .csv desde Archivos.",
+   "source": "a63127b6",
+   "status": "ai-verified"
+  },
+  "sheets_no_table": {
+   "text": "No es una tabla CSV. No se ha abierto.",
+   "source": "4438bc4a",
+   "status": "ai-verified"
+  },
+  "sheets_reopen": {
+   "text": "Ábrelo de nuevo desde Archivos.",
+   "source": "b91e1dc0",
+   "status": "ai-verified"
+  },
+  "sheets_keep": {
+   "text": "Mantener mi texto abierto",
+   "source": "12ffdc75",
+   "status": "ai-verified"
+  },
+  "sheets_error": {
+   "text": "#ERROR",
+   "source": "a48afaeb",
+   "status": "ai-verified"
+  },
+  "sheets_refused": {
+   "text": "Rechazado",
+   "source": "66b87354",
+   "status": "ai-verified"
+  },
+  "sheets_header_in_use": {
+   "text": "elimina antes las filas de datos",
+   "source": "719a8e5c",
+   "status": "ai-verified"
+  },
+  "sheets_not_a_number": {
+   "text": "no es un número",
+   "source": "1eb0cafb",
+   "status": "ai-verified"
+  },
+  "sheets_number_too_large": {
+   "text": "número demasiado grande",
+   "source": "c867032f",
+   "status": "ai-verified"
+  },
+  "sheets_row_limit": {
+   "text": "límite de filas alcanzado",
+   "source": "13a74732",
+   "status": "ai-verified"
+  },
+  "sheets_column_limit": {
+   "text": "límite de columnas alcanzado",
+   "source": "87b0fe12",
+   "status": "ai-verified"
+  },
+  "sheets_cell_too_long": {
+   "text": "texto de celda demasiado largo",
+   "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheets_text_limit": {
+   "text": "demasiado texto en la tabla",
+   "source": "7519be56",
+   "status": "ai-verified"
+  },
+  "sheets_last_column": {
+   "text": "debe quedar una columna",
+   "source": "3675bfc8",
+   "status": "ai-verified"
+  },
+  "sheets_too_wide": {
+   "text": "número demasiado ancho para la celda",
+   "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_out_of_memory": {
+   "text": "memoria insuficiente",
+   "source": "01f16625",
+   "status": "ai-verified"
+  },
+  "sheets_no_undo": {
+   "text": "Este cambio no se puede deshacer.",
+   "source": "5e4f2af2",
+   "status": "ai-verified"
+  },
+  "sheets_not_allowed": {
+   "text": "no permitido",
+   "source": "a26075ed",
+   "status": "ai-verified"
+  },
+  "sheets_insert_row": {
+   "text": "Insertar fila",
+   "source": "c8cecf03",
+   "status": "ai-verified"
+  },
+  "sheets_insert_column": {
+   "text": "Insertar columna",
+   "source": "e557c20c",
+   "status": "ai-verified"
+  },
+  "sheets_delete_row": {
+   "text": "Eliminar fila",
+   "source": "5260f6b2",
+   "status": "ai-verified"
+  },
+  "sheets_delete_column": {
+   "text": "Eliminar columna",
+   "source": "837dbb2c",
+   "status": "ai-verified"
+  },
+  "sheets_read_new": {
+   "text": "Descartar, leer versión nueva",
+   "source": "d9210bb3",
+   "status": "ai-verified"
+  },
+  "sheets_add_row": {
+   "text": "Tabla vacía. La tecla Insert añade una fila.",
+   "source": "8003ed7b",
+   "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Tu plan",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "No se escribe nada antes de que aceptes.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Dónde",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Elige el disco para Baryon OS.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "El disco que elegiste ha cambiado o ya no está. Elige otra vez.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Cambiar",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "¿Dónde?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Se están examinando los discos de este dispositivo.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "No se ha encontrado ningún disco.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Hay demasiados discos para mostrarlos. Quita algunos y vuelve a mirar.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Parece vacío",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "La instalación ya se detuvo aquí antes.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Primero se lee todo el disco. Si contiene algo, no se escribe nada.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Usar este disco",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Elegido",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Volver a mirar",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Discos anteriores",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Más discos",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Instalando",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Deja el dispositivo encendido y el disco de instalación puesto.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Detener",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Deteniendo. Espera.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Ver el plan otra vez",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "No se ha escrito nada en este disco.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS no está completo en este disco.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "No contenía ningún archivo tuyo.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "No se sabe con certeza qué hay ahora en este disco. Reinicia para volver a mirar.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Para intentarlo de nuevo, reinicia con el disco de instalación puesto.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "El reinicio no ha comenzado. Inténtalo de nuevo.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "No se sabe con certeza si Baryon OS está completo en este disco. Quita el disco de instalación y reinicia para comprobarlo.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Baryon OS está instalado",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Quita el disco de instalación. Después reinicia.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS funciona ahora desde este disco.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "Este disco no está vacío o una parte no se puede leer. No se escribe nada en él.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "Este disco no responde. No se escribe nada en él.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "Este disco es demasiado pequeño. Se necesitan:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Este disco no se puede distinguir de otro.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Leer todo el disco",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Escribir el sistema",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Comprobar lo escrito",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Preparar el arranque",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "El disco ya no es el mismo",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Se cambió o se sustituyó después de que aceptaras.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Hay algo en este disco",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "Se detectó al leer todo el disco.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "No se puede leer el disco de instalación",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Una parte está dañada o se ha quitado el disco.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "El disco de este dispositivo da errores",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "No pudo conservar lo que se escribió.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "Devolvió algo distinto de lo que se escribió.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Has detenido la instalación",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "La instalación no ha comenzado",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "El sistema no permitió escribir en este disco.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_gone": {
+   "text": "La instalación no puede continuar",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "La parte del sistema que instala se ha detenido.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "No se ha escrito nada en ningún disco.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "No hay respuesta",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "La parte del sistema que instala no informa de lo que hace.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Instalar en",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Instalar de nuevo en",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Hecho",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Ahora",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Pendiente",
+   "source": "45a3a0a1",
    "status": "ai-verified"
   },
   "calculator_expression": {
@@ -3226,321 +3706,6 @@
   "settings_updates": {
    "text": "Actualizaciones",
    "source": "22e2bada",
-   "status": "ai-verified"
-  },
-  "ins_plan": {
-   "text": "Tu plan",
-   "source": "d9ab76c6",
-   "status": "ai-verified"
-  },
-  "ins_nothing_written": {
-   "text": "No se escribe nada antes de que aceptes.",
-   "source": "e185e7f4",
-   "status": "ai-verified"
-  },
-  "ins_place": {
-   "text": "Dónde",
-   "source": "1daaa38f",
-   "status": "ai-verified"
-  },
-  "ins_no_place": {
-   "text": "Elige el disco para Baryon OS.",
-   "source": "f6473699",
-   "status": "ai-verified"
-  },
-  "ins_lost": {
-   "text": "El disco que elegiste ha cambiado o ya no está. Elige otra vez.",
-   "source": "19908276",
-   "status": "ai-verified"
-  },
-  "ins_change": {
-   "text": "Cambiar",
-   "source": "c0bf75bd",
-   "status": "ai-verified"
-  },
-  "ins_where": {
-   "text": "¿Dónde?",
-   "source": "91f45115",
-   "status": "ai-verified"
-  },
-  "ins_looking": {
-   "text": "Se están examinando los discos de este dispositivo.",
-   "source": "93d965b1",
-   "status": "ai-verified"
-  },
-  "ins_no_drives": {
-   "text": "No se ha encontrado ningún disco.",
-   "source": "804c3077",
-   "status": "ai-verified"
-  },
-  "ins_too_many": {
-   "text": "Hay demasiados discos para mostrarlos. Quita algunos y vuelve a mirar.",
-   "source": "ff64cd55",
-   "status": "ai-verified"
-  },
-  "ins_empty": {
-   "text": "Parece vacío",
-   "source": "4c1c6f02",
-   "status": "ai-verified"
-  },
-  "ins_interrupted": {
-   "text": "La instalación ya se detuvo aquí antes.",
-   "source": "ceaeeea2",
-   "status": "ai-verified"
-  },
-  "ins_read_first": {
-   "text": "Primero se lee todo el disco. Si contiene algo, no se escribe nada.",
-   "source": "9f5406ab",
-   "status": "ai-verified"
-  },
-  "ins_use": {
-   "text": "Usar este disco",
-   "source": "7c4b2362",
-   "status": "ai-verified"
-  },
-  "ins_chosen": {
-   "text": "Elegido",
-   "source": "c6da331e",
-   "status": "ai-verified"
-  },
-  "ins_look": {
-   "text": "Volver a mirar",
-   "source": "d36feef0",
-   "status": "ai-verified"
-  },
-  "ins_earlier": {
-   "text": "Discos anteriores",
-   "source": "e478cd57",
-   "status": "ai-verified"
-  },
-  "ins_later": {
-   "text": "Más discos",
-   "source": "0765be47",
-   "status": "ai-verified"
-  },
-  "ins_installing": {
-   "text": "Instalando",
-   "source": "8749b169",
-   "status": "ai-verified"
-  },
-  "ins_leave_on": {
-   "text": "Deja el dispositivo encendido y el disco de instalación puesto.",
-   "source": "777bd22b",
-   "status": "ai-verified"
-  },
-  "ins_stop": {
-   "text": "Detener",
-   "source": "cae7d57b",
-   "status": "ai-verified"
-  },
-  "ins_stopping": {
-   "text": "Deteniendo. Espera.",
-   "source": "ef70522b",
-   "status": "ai-verified"
-  },
-  "ins_to_plan": {
-   "text": "Ver el plan otra vez",
-   "source": "8cfade4e",
-   "status": "ai-verified"
-  },
-  "ins_unchanged": {
-   "text": "No se ha escrito nada en este disco.",
-   "source": "e5d9adca",
-   "status": "ai-verified"
-  },
-  "ins_incomplete": {
-   "text": "Baryon OS no está completo en este disco.",
-   "source": "cae5612d",
-   "status": "ai-verified"
-  },
-  "ins_no_files": {
-   "text": "No contenía ningún archivo tuyo.",
-   "source": "44fb22b0",
-   "status": "ai-verified"
-  },
-  "ins_unclear": {
-   "text": "No se sabe con certeza qué hay ahora en este disco. Reinicia para volver a mirar.",
-   "source": "8d91b857",
-   "status": "ai-verified"
-  },
-  "ins_try_again": {
-   "text": "Para intentarlo de nuevo, reinicia con el disco de instalación puesto.",
-   "source": "d4dde63b",
-   "status": "ai-verified"
-  },
-  "ins_no_restart": {
-   "text": "El reinicio no ha comenzado. Inténtalo de nuevo.",
-   "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "No se sabe con certeza si Baryon OS está completo en este disco. Quita el disco de instalación y reinicia para comprobarlo.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
-  "ins_complete": {
-   "text": "Baryon OS está instalado",
-   "source": "2e9389a1",
-   "status": "ai-verified"
-  },
-  "ins_take_out": {
-   "text": "Quita el disco de instalación. Después reinicia.",
-   "source": "1b3fde9b",
-   "status": "ai-verified"
-  },
-  "ins_why_medium": {
-   "text": "Baryon OS funciona ahora desde este disco.",
-   "source": "5ee25197",
-   "status": "ai-verified"
-  },
-  "ins_why_not_empty": {
-   "text": "Este disco no está vacío o una parte no se puede leer. No se escribe nada en él.",
-   "source": "670eb1f9",
-   "status": "ai-verified"
-  },
-  "ins_why_unreadable": {
-   "text": "Este disco no responde. No se escribe nada en él.",
-   "source": "0dee58a2",
-   "status": "ai-verified"
-  },
-  "ins_why_small": {
-   "text": "Este disco es demasiado pequeño. Se necesitan:",
-   "source": "7f32f349",
-   "status": "ai-verified"
-  },
-  "ins_why_twice": {
-   "text": "Este disco no se puede distinguir de otro.",
-   "source": "18bcf363",
-   "status": "ai-verified"
-  },
-  "ins_part_scan": {
-   "text": "Leer todo el disco",
-   "source": "42fc4ebb",
-   "status": "ai-verified"
-  },
-  "ins_part_write": {
-   "text": "Escribir el sistema",
-   "source": "e93accc5",
-   "status": "ai-verified"
-  },
-  "ins_part_check": {
-   "text": "Comprobar lo escrito",
-   "source": "84bb2c16",
-   "status": "ai-verified"
-  },
-  "ins_part_finish": {
-   "text": "Preparar el arranque",
-   "source": "9121ce61",
-   "status": "ai-verified"
-  },
-  "ins_changed": {
-   "text": "El disco ya no es el mismo",
-   "source": "e7533257",
-   "status": "ai-verified"
-  },
-  "ins_changed_what": {
-   "text": "Se cambió o se sustituyó después de que aceptaras.",
-   "source": "35f6714b",
-   "status": "ai-verified"
-  },
-  "ins_not_blank": {
-   "text": "Hay algo en este disco",
-   "source": "3d69a399",
-   "status": "ai-verified"
-  },
-  "ins_not_blank_what": {
-   "text": "Se detectó al leer todo el disco.",
-   "source": "eb10d8da",
-   "status": "ai-verified"
-  },
-  "ins_medium": {
-   "text": "No se puede leer el disco de instalación",
-   "source": "74ecbde0",
-   "status": "ai-verified"
-  },
-  "ins_medium_what": {
-   "text": "Una parte está dañada o se ha quitado el disco.",
-   "source": "25ec911c",
-   "status": "ai-verified"
-  },
-  "ins_errors": {
-   "text": "El disco de este dispositivo da errores",
-   "source": "8ec8333f",
-   "status": "ai-verified"
-  },
-  "ins_errors_what": {
-   "text": "No pudo conservar lo que se escribió.",
-   "source": "c10232ff",
-   "status": "ai-verified"
-  },
-  "ins_differs_what": {
-   "text": "Devolvió algo distinto de lo que se escribió.",
-   "source": "d39a62f6",
-   "status": "ai-verified"
-  },
-  "ins_stopped": {
-   "text": "Has detenido la instalación",
-   "source": "8535c2b2",
-   "status": "ai-verified"
-  },
-  "ins_refused": {
-   "text": "La instalación no ha comenzado",
-   "source": "afb2900a",
-   "status": "ai-verified"
-  },
-  "ins_refused_what": {
-   "text": "El sistema no permitió escribir en este disco.",
-   "source": "ce25ae76",
-   "status": "ai-verified"
-  },
-  "ins_gone": {
-   "text": "La instalación no puede continuar",
-   "source": "c742a0b6",
-   "status": "ai-verified"
-  },
-  "ins_gone_what": {
-   "text": "La parte del sistema que instala se ha detenido.",
-   "source": "994fe81d",
-   "status": "ai-verified"
-  },
-  "ins_none_written": {
-   "text": "No se ha escrito nada en ningún disco.",
-   "source": "efdd35aa",
-   "status": "ai-verified"
-  },
-  "ins_silent": {
-   "text": "No hay respuesta",
-   "source": "1c84f1cb",
-   "status": "ai-verified"
-  },
-  "ins_silent_what": {
-   "text": "La parte del sistema que instala no informa de lo que hace.",
-   "source": "c9d380bc",
-   "status": "ai-verified"
-  },
-  "ins_install_on": {
-   "text": "Instalar en",
-   "source": "dafe51b4",
-   "status": "ai-verified"
-  },
-  "ins_again_on": {
-   "text": "Instalar de nuevo en",
-   "source": "718395a6",
-   "status": "ai-verified"
-  },
-  "ins_done": {
-   "text": "Hecho",
-   "source": "11a6767d",
-   "status": "ai-verified"
-  },
-  "ins_now": {
-   "text": "Ahora",
-   "source": "fe18013d",
-   "status": "ai-verified"
-  },
-  "ins_to_come": {
-   "text": "Pendiente",
-   "source": "45a3a0a1",
    "status": "ai-verified"
   }
  }

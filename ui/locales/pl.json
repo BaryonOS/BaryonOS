@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "Usługa sieciowa się uruchamia.",
+   "source": "ef97bd79",
+   "status": "ai-verified"
+  },
+  "network_stopped": {
+   "text": "Usługa sieciowa została zatrzymana. Uruchom ponownie komputer, aby korzystać z sieci.",
+   "source": "ceccae36",
+   "status": "ai-verified"
+  },
+  "network_no_adapter": {
+   "text": "Nie znaleziono działającej karty sieciowej.",
+   "source": "0ce166e7",
+   "status": "ai-verified"
+  },
+  "network_no_cable": {
+   "text": "Kabel sieciowy nie jest podłączony.",
+   "source": "3b8b3094",
+   "status": "ai-verified"
+  },
+  "network_name_server": {
+   "text": "Serwer nazw",
+   "source": "94995e4e",
+   "status": "ai-verified"
+  },
+  "network_time_left": {
+   "text": "Adres ważny jeszcze",
+   "source": "5b762ad5",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Powiadomienia · Alt+N",
    "source": "048f0339",
@@ -2278,6 +2308,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "Aplikacja się nie zamknęła. Zaloguj się, aby zobaczyć dlaczego.",
+   "source": "2d3f5e64",
+   "status": "ai-verified"
+  },
+  "storage_busy": {
+   "text": "Dysk jest nadal zajęty. Spróbuj ponownie.",
+   "source": "f8624f28",
+   "status": "ai-verified"
+  },
   "close": {
    "text": "Zamknij",
    "source": "7d9eb7ac",
@@ -2371,6 +2411,11 @@
   "system_keyboard": {
    "text": "Klawiatura systemowa",
    "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "private_typing": {
+   "text": "Prywatne pisanie",
+   "source": "e6f5a41f",
    "status": "ai-verified"
   },
   "space": {
@@ -2521,6 +2566,441 @@
   "ask_allow_export": {
    "text": "Eksportuj bez ochrony",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "sheets_empty": {
+   "text": "Otwórz plik .csv z Plików.",
+   "source": "a63127b6",
+   "status": "ai-verified"
+  },
+  "sheets_no_table": {
+   "text": "To nie jest tabela CSV. Nie otwarto.",
+   "source": "4438bc4a",
+   "status": "ai-verified"
+  },
+  "sheets_reopen": {
+   "text": "Otwórz go ponownie z Plików.",
+   "source": "b91e1dc0",
+   "status": "ai-verified"
+  },
+  "sheets_keep": {
+   "text": "Zostaw mój tekst otwarty",
+   "source": "12ffdc75",
+   "status": "ai-verified"
+  },
+  "sheets_error": {
+   "text": "#BŁĄD",
+   "source": "a48afaeb",
+   "status": "ai-verified"
+  },
+  "sheets_refused": {
+   "text": "Odmowa",
+   "source": "66b87354",
+   "status": "ai-verified"
+  },
+  "sheets_header_in_use": {
+   "text": "najpierw usuń wiersze z danymi",
+   "source": "719a8e5c",
+   "status": "ai-verified"
+  },
+  "sheets_not_a_number": {
+   "text": "to nie jest liczba",
+   "source": "1eb0cafb",
+   "status": "ai-verified"
+  },
+  "sheets_number_too_large": {
+   "text": "liczba jest za duża",
+   "source": "c867032f",
+   "status": "ai-verified"
+  },
+  "sheets_row_limit": {
+   "text": "osiągnięto limit wierszy",
+   "source": "13a74732",
+   "status": "ai-verified"
+  },
+  "sheets_column_limit": {
+   "text": "osiągnięto limit kolumn",
+   "source": "87b0fe12",
+   "status": "ai-verified"
+  },
+  "sheets_cell_too_long": {
+   "text": "tekst w komórce jest za długi",
+   "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheets_text_limit": {
+   "text": "osiągnięto limit tekstu w tabeli",
+   "source": "7519be56",
+   "status": "ai-verified"
+  },
+  "sheets_last_column": {
+   "text": "jedna kolumna musi pozostać",
+   "source": "3675bfc8",
+   "status": "ai-verified"
+  },
+  "sheets_too_wide": {
+   "text": "liczba jest za szeroka dla komórki",
+   "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_out_of_memory": {
+   "text": "za mało pamięci",
+   "source": "01f16625",
+   "status": "ai-verified"
+  },
+  "sheets_no_undo": {
+   "text": "Tej zmiany nie można cofnąć.",
+   "source": "5e4f2af2",
+   "status": "ai-verified"
+  },
+  "sheets_not_allowed": {
+   "text": "niedozwolone",
+   "source": "a26075ed",
+   "status": "ai-verified"
+  },
+  "sheets_insert_row": {
+   "text": "Wstaw wiersz",
+   "source": "c8cecf03",
+   "status": "ai-verified"
+  },
+  "sheets_insert_column": {
+   "text": "Wstaw kolumnę",
+   "source": "e557c20c",
+   "status": "ai-verified"
+  },
+  "sheets_delete_row": {
+   "text": "Usuń wiersz",
+   "source": "5260f6b2",
+   "status": "ai-verified"
+  },
+  "sheets_delete_column": {
+   "text": "Usuń kolumnę",
+   "source": "837dbb2c",
+   "status": "ai-verified"
+  },
+  "sheets_read_new": {
+   "text": "Odrzuć i wczytaj nową wersję",
+   "source": "d9210bb3",
+   "status": "ai-verified"
+  },
+  "sheets_add_row": {
+   "text": "Pusta tabela. Klawisz Insert dodaje wiersz.",
+   "source": "8003ed7b",
+   "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Twój plan",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Nic nie zostanie zapisane, zanim wyrazisz zgodę.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Gdzie",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Wybierz dysk dla Baryon OS.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Wybrany dysk zmienił się lub zniknął. Wybierz ponownie.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Zmień",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Gdzie?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Trwa przeglądanie dysków w tym urządzeniu.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Nie znaleziono dysku.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Dysków jest zbyt wiele, aby je pokazać. Wyjmij kilka i sprawdź ponownie.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Wydaje się pusty",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "Instalacja została tu już kiedyś zatrzymana.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Najpierw odczytywany jest cały dysk. Jeśli coś na nim jest, nic nie zostanie zapisane.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Użyj tego dysku",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Wybrano",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Sprawdź ponownie",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Poprzednie dyski",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Więcej dysków",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Trwa instalacja",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Zostaw urządzenie włączone, a dysk instalacyjny na miejscu.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Zatrzymaj",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Zatrzymywanie. Poczekaj.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Zobacz plan ponownie",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Na tym dysku nic nie zapisano.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS nie jest kompletny na tym dysku.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Nie było na nim Twoich plików.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Nie ma pewności, co jest teraz na tym dysku. Uruchom ponownie, aby sprawdzić jeszcze raz.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Aby spróbować jeszcze raz, uruchom ponownie z włożonym dyskiem instalacyjnym.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Ponowne uruchamianie się nie rozpoczęło. Spróbuj ponownie.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Nie ma pewności, czy Baryon OS jest kompletny na tym dysku. Wyjmij dysk instalacyjny i uruchom ponownie, aby się przekonać.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Baryon OS jest zainstalowany",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Wyjmij dysk instalacyjny. Następnie uruchom ponownie.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS działa teraz z tego dysku.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "Ten dysk nie jest pusty albo nie można odczytać jego części. Nic nie jest na nim zapisywane.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "Ten dysk nie odpowiada. Nic nie jest na nim zapisywane.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "Ten dysk jest za mały. Potrzeba:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Tego dysku nie można odróżnić od innego.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Odczyt całego dysku",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Zapis systemu",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Sprawdzanie zapisanych danych",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Przygotowanie uruchamiania",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Dysk nie jest już ten sam",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Został zmieniony lub wymieniony po wyrażeniu przez Ciebie zgody.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Na tym dysku coś jest",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "Stwierdzono to podczas odczytu całego dysku.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Nie można odczytać dysku instalacyjnego",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Jego część jest uszkodzona albo dysk wyjęto.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Dysk w tym urządzeniu zgłasza błędy",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "Nie zdołał zachować tego, co zapisano.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "Zwrócił coś innego, niż zapisano.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Instalacja zatrzymana przez Ciebie",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "Instalacja się nie rozpoczęła",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "System nie zezwolił na zapis na tym dysku.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_gone": {
+   "text": "Nie można kontynuować instalacji",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Część systemu, która instaluje, zatrzymała się.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Na żadnym dysku nic nie zapisano.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "Brak odpowiedzi",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Część systemu, która instaluje, nie zgłasza, co robi.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Zainstaluj na",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Zainstaluj ponownie na",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Gotowe",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Teraz",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Do wykonania",
+   "source": "45a3a0a1",
    "status": "ai-verified"
   },
   "calculator_expression": {
@@ -3226,321 +3706,6 @@
   "settings_updates": {
    "text": "Aktualizacje",
    "source": "22e2bada",
-   "status": "ai-verified"
-  },
-  "ins_plan": {
-   "text": "Twój plan",
-   "source": "d9ab76c6",
-   "status": "ai-verified"
-  },
-  "ins_nothing_written": {
-   "text": "Nic nie zostanie zapisane, zanim wyrazisz zgodę.",
-   "source": "e185e7f4",
-   "status": "ai-verified"
-  },
-  "ins_place": {
-   "text": "Gdzie",
-   "source": "1daaa38f",
-   "status": "ai-verified"
-  },
-  "ins_no_place": {
-   "text": "Wybierz dysk dla Baryon OS.",
-   "source": "f6473699",
-   "status": "ai-verified"
-  },
-  "ins_lost": {
-   "text": "Wybrany dysk zmienił się lub zniknął. Wybierz ponownie.",
-   "source": "19908276",
-   "status": "ai-verified"
-  },
-  "ins_change": {
-   "text": "Zmień",
-   "source": "c0bf75bd",
-   "status": "ai-verified"
-  },
-  "ins_where": {
-   "text": "Gdzie?",
-   "source": "91f45115",
-   "status": "ai-verified"
-  },
-  "ins_looking": {
-   "text": "Trwa przeglądanie dysków w tym urządzeniu.",
-   "source": "93d965b1",
-   "status": "ai-verified"
-  },
-  "ins_no_drives": {
-   "text": "Nie znaleziono dysku.",
-   "source": "804c3077",
-   "status": "ai-verified"
-  },
-  "ins_too_many": {
-   "text": "Dysków jest zbyt wiele, aby je pokazać. Wyjmij kilka i sprawdź ponownie.",
-   "source": "ff64cd55",
-   "status": "ai-verified"
-  },
-  "ins_empty": {
-   "text": "Wydaje się pusty",
-   "source": "4c1c6f02",
-   "status": "ai-verified"
-  },
-  "ins_interrupted": {
-   "text": "Instalacja została tu już kiedyś zatrzymana.",
-   "source": "ceaeeea2",
-   "status": "ai-verified"
-  },
-  "ins_read_first": {
-   "text": "Najpierw odczytywany jest cały dysk. Jeśli coś na nim jest, nic nie zostanie zapisane.",
-   "source": "9f5406ab",
-   "status": "ai-verified"
-  },
-  "ins_use": {
-   "text": "Użyj tego dysku",
-   "source": "7c4b2362",
-   "status": "ai-verified"
-  },
-  "ins_chosen": {
-   "text": "Wybrano",
-   "source": "c6da331e",
-   "status": "ai-verified"
-  },
-  "ins_look": {
-   "text": "Sprawdź ponownie",
-   "source": "d36feef0",
-   "status": "ai-verified"
-  },
-  "ins_earlier": {
-   "text": "Poprzednie dyski",
-   "source": "e478cd57",
-   "status": "ai-verified"
-  },
-  "ins_later": {
-   "text": "Więcej dysków",
-   "source": "0765be47",
-   "status": "ai-verified"
-  },
-  "ins_installing": {
-   "text": "Trwa instalacja",
-   "source": "8749b169",
-   "status": "ai-verified"
-  },
-  "ins_leave_on": {
-   "text": "Zostaw urządzenie włączone, a dysk instalacyjny na miejscu.",
-   "source": "777bd22b",
-   "status": "ai-verified"
-  },
-  "ins_stop": {
-   "text": "Zatrzymaj",
-   "source": "cae7d57b",
-   "status": "ai-verified"
-  },
-  "ins_stopping": {
-   "text": "Zatrzymywanie. Poczekaj.",
-   "source": "ef70522b",
-   "status": "ai-verified"
-  },
-  "ins_to_plan": {
-   "text": "Zobacz plan ponownie",
-   "source": "8cfade4e",
-   "status": "ai-verified"
-  },
-  "ins_unchanged": {
-   "text": "Na tym dysku nic nie zapisano.",
-   "source": "e5d9adca",
-   "status": "ai-verified"
-  },
-  "ins_incomplete": {
-   "text": "Baryon OS nie jest kompletny na tym dysku.",
-   "source": "cae5612d",
-   "status": "ai-verified"
-  },
-  "ins_no_files": {
-   "text": "Nie było na nim Twoich plików.",
-   "source": "44fb22b0",
-   "status": "ai-verified"
-  },
-  "ins_unclear": {
-   "text": "Nie ma pewności, co jest teraz na tym dysku. Uruchom ponownie, aby sprawdzić jeszcze raz.",
-   "source": "8d91b857",
-   "status": "ai-verified"
-  },
-  "ins_try_again": {
-   "text": "Aby spróbować jeszcze raz, uruchom ponownie z włożonym dyskiem instalacyjnym.",
-   "source": "d4dde63b",
-   "status": "ai-verified"
-  },
-  "ins_no_restart": {
-   "text": "Ponowne uruchamianie się nie rozpoczęło. Spróbuj ponownie.",
-   "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Nie ma pewności, czy Baryon OS jest kompletny na tym dysku. Wyjmij dysk instalacyjny i uruchom ponownie, aby się przekonać.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
-  "ins_complete": {
-   "text": "Baryon OS jest zainstalowany",
-   "source": "2e9389a1",
-   "status": "ai-verified"
-  },
-  "ins_take_out": {
-   "text": "Wyjmij dysk instalacyjny. Następnie uruchom ponownie.",
-   "source": "1b3fde9b",
-   "status": "ai-verified"
-  },
-  "ins_why_medium": {
-   "text": "Baryon OS działa teraz z tego dysku.",
-   "source": "5ee25197",
-   "status": "ai-verified"
-  },
-  "ins_why_not_empty": {
-   "text": "Ten dysk nie jest pusty albo nie można odczytać jego części. Nic nie jest na nim zapisywane.",
-   "source": "670eb1f9",
-   "status": "ai-verified"
-  },
-  "ins_why_unreadable": {
-   "text": "Ten dysk nie odpowiada. Nic nie jest na nim zapisywane.",
-   "source": "0dee58a2",
-   "status": "ai-verified"
-  },
-  "ins_why_small": {
-   "text": "Ten dysk jest za mały. Potrzeba:",
-   "source": "7f32f349",
-   "status": "ai-verified"
-  },
-  "ins_why_twice": {
-   "text": "Tego dysku nie można odróżnić od innego.",
-   "source": "18bcf363",
-   "status": "ai-verified"
-  },
-  "ins_part_scan": {
-   "text": "Odczyt całego dysku",
-   "source": "42fc4ebb",
-   "status": "ai-verified"
-  },
-  "ins_part_write": {
-   "text": "Zapis systemu",
-   "source": "e93accc5",
-   "status": "ai-verified"
-  },
-  "ins_part_check": {
-   "text": "Sprawdzanie zapisanych danych",
-   "source": "84bb2c16",
-   "status": "ai-verified"
-  },
-  "ins_part_finish": {
-   "text": "Przygotowanie uruchamiania",
-   "source": "9121ce61",
-   "status": "ai-verified"
-  },
-  "ins_changed": {
-   "text": "Dysk nie jest już ten sam",
-   "source": "e7533257",
-   "status": "ai-verified"
-  },
-  "ins_changed_what": {
-   "text": "Został zmieniony lub wymieniony po wyrażeniu przez Ciebie zgody.",
-   "source": "35f6714b",
-   "status": "ai-verified"
-  },
-  "ins_not_blank": {
-   "text": "Na tym dysku coś jest",
-   "source": "3d69a399",
-   "status": "ai-verified"
-  },
-  "ins_not_blank_what": {
-   "text": "Stwierdzono to podczas odczytu całego dysku.",
-   "source": "eb10d8da",
-   "status": "ai-verified"
-  },
-  "ins_medium": {
-   "text": "Nie można odczytać dysku instalacyjnego",
-   "source": "74ecbde0",
-   "status": "ai-verified"
-  },
-  "ins_medium_what": {
-   "text": "Jego część jest uszkodzona albo dysk wyjęto.",
-   "source": "25ec911c",
-   "status": "ai-verified"
-  },
-  "ins_errors": {
-   "text": "Dysk w tym urządzeniu zgłasza błędy",
-   "source": "8ec8333f",
-   "status": "ai-verified"
-  },
-  "ins_errors_what": {
-   "text": "Nie zdołał zachować tego, co zapisano.",
-   "source": "c10232ff",
-   "status": "ai-verified"
-  },
-  "ins_differs_what": {
-   "text": "Zwrócił coś innego, niż zapisano.",
-   "source": "d39a62f6",
-   "status": "ai-verified"
-  },
-  "ins_stopped": {
-   "text": "Instalacja zatrzymana przez Ciebie",
-   "source": "8535c2b2",
-   "status": "ai-verified"
-  },
-  "ins_refused": {
-   "text": "Instalacja się nie rozpoczęła",
-   "source": "afb2900a",
-   "status": "ai-verified"
-  },
-  "ins_refused_what": {
-   "text": "System nie zezwolił na zapis na tym dysku.",
-   "source": "ce25ae76",
-   "status": "ai-verified"
-  },
-  "ins_gone": {
-   "text": "Nie można kontynuować instalacji",
-   "source": "c742a0b6",
-   "status": "ai-verified"
-  },
-  "ins_gone_what": {
-   "text": "Część systemu, która instaluje, zatrzymała się.",
-   "source": "994fe81d",
-   "status": "ai-verified"
-  },
-  "ins_none_written": {
-   "text": "Na żadnym dysku nic nie zapisano.",
-   "source": "efdd35aa",
-   "status": "ai-verified"
-  },
-  "ins_silent": {
-   "text": "Brak odpowiedzi",
-   "source": "1c84f1cb",
-   "status": "ai-verified"
-  },
-  "ins_silent_what": {
-   "text": "Część systemu, która instaluje, nie zgłasza, co robi.",
-   "source": "c9d380bc",
-   "status": "ai-verified"
-  },
-  "ins_install_on": {
-   "text": "Zainstaluj na",
-   "source": "dafe51b4",
-   "status": "ai-verified"
-  },
-  "ins_again_on": {
-   "text": "Zainstaluj ponownie na",
-   "source": "718395a6",
-   "status": "ai-verified"
-  },
-  "ins_done": {
-   "text": "Gotowe",
-   "source": "11a6767d",
-   "status": "ai-verified"
-  },
-  "ins_now": {
-   "text": "Teraz",
-   "source": "fe18013d",
-   "status": "ai-verified"
-  },
-  "ins_to_come": {
-   "text": "Do wykonania",
-   "source": "45a3a0a1",
    "status": "ai-verified"
   }
  }
