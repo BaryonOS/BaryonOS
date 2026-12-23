@@ -10,17 +10,29 @@ resolver = "2"
 
 [features]
 host-cli = []
-locale-nl = []
+locale-nl = ["nieuw-os-graphics/locale-nl", "nieuw-os-spreadsheet/locale-nl"]
+# Test profile only: start with the built-in table instead of empty.
+sample = []
 # Native ring-3 shell only (A-FMT-1 format-app slot); the host library is unchanged.
 native = ["dep:nieuw-os-surface-protocol", "dep:nieuw-os-sdk-runtime",
           "dep:nieuw-os-input-client", "dep:nieuw-os-heap-allocator"]
 
 [dependencies]
 ui-core = { path = "../../../crates/ui-core" }
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
+nieuw-os-spreadsheet = { path = "../spreadsheet" }
+nieuw-os-document-session = { path = "../../document-session" }
+nieuw-os-catalog-client = { path = "../../catalog-client" }
+volume-core = { path = "../../../services/volume" }
 nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = ["client"], optional = true }
 nieuw-os-sdk-runtime = { path = "../../runtime", optional = true }
 nieuw-os-input-client = { path = "../../input-client", optional = true }
 nieuw-os-heap-allocator = { path = "../../heap-allocator", optional = true }
+
+[dev-dependencies]
+capability-core = { path = "../../../crates/capability-core" }
+nieuw-os-heap-allocator = { path = "../../heap-allocator" }
+nieuw-os-sdk-runtime = { path = "../../runtime" }
 
 [[bin]]
 name = "table-csv"

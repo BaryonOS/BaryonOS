@@ -167,7 +167,7 @@ impl World {
             }
             Step::Lock => self.to_init.push_back(Request::Lock),
             Step::Drop | Step::Reply(_) => {}
-            Step::Enrol { .. } => unreachable!(),
+            Step::Draw | Step::Enrol { .. } => unreachable!(),
         }
     }
 

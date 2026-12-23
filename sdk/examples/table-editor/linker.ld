@@ -14,7 +14,7 @@ SECTIONS {
   .rodata : ALIGN(4096) { *(.data.rel.ro .data.rel.ro.*) *(.rodata .rodata.*) } :readonly
   ASSERT(SIZEOF(.rodata) <= 0x80000, "readonly exceeds 512 KiB")
   . = 0x40100000;
-  /* Includes the private 512 KiB static table arena (no heap-growth syscall in this profile). */
+  /* Includes the private 1 MiB static table arena (no heap-growth syscall in this profile). */
   .data : ALIGN(4096) { *(.data .data.*) *(.got .got.*) } :data
   .bss (NOLOAD) : ALIGN(4096) { *(.bss .bss.*) *(COMMON) } :data
   ASSERT(. <= 0x40300000, "data/BSS exceeds 2 MiB")
