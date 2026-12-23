@@ -446,6 +446,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
                 else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-phase-test" if kernel_feature == "test-window-session-auth-tpm"
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
                   and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))

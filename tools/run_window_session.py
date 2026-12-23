@@ -672,7 +672,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
                      ASSIST_FEATURE):
         if scale != 1:
             raise ValueError("This session profile requires 100% scale")
-        loader = "desktop-mode"
+        loader = "desktop-phase-test" if feature == AUTH_TPM_FEATURE else "desktop-mode"
     else:
         if feature != expected_feature:
             raise ValueError("Window feature does not match the requested scale")

@@ -67,6 +67,9 @@ request, not as a commit.
 7. **A sign-in needs a TPM that the loader verified.** Every other class starts
    the limited state of ADR-B03-PRODUCT-TPM. A sign-in without a TPM is not
    decided here.
+   An account is made, and opens with its password, only while PCR 13 holds the
+   value of an ordinary start or of a trial start (`Branch::pcr13`). Any other
+   start, also one for recovery or the installer, needs a value of its own there.
 8. **The recovery key is shown once**, at first use, on the screen only. It is
    not spoken unless the person asks, never copied, and never part of a capture
    of the screen: an image that can capture the screen shows no recovery key
