@@ -194,13 +194,15 @@ GRANT: the GRANT discards the old upload, so a COMMIT that was still on its way
 is refused after Sheets has said "not saved".
 
 Keys and clicks go through `key` and `choose`. Ctrl+S saves, also from a cell
-that is still being typed. In a question only Tab moves to another choice.
+that is still being typed. In a question only Tab moves to another choice. A
+question only follows something the person does: one that came up while they type
+could take a key as the choice that loses the cells.
 
 - **Refused files.** Content that is not UTF-8, not a valid table or over
   `NATIVE_LIMITS` is not opened. The title says why, the right ends and nothing
   stays loaded, so nothing can be saved over it.
 - **Conflict.** If Files saved a newer version, nothing is written. The cells
-  stay, and the person keeps them open or reads the new version. A new version
+  stay, and saving asks to keep them open or to read the new version. A new version
   that Sheets cannot open replaces nothing: the title says why, the cells stay,
   and saving them stays a conflict.
 - **Ended right.** This can happen between two parts of a save. The cells stay,
@@ -211,7 +213,9 @@ that is still being typed. In a question only Tab moves to another choice.
   title says that the result is unknown. After a renewed right the stored file is
   read again, and only then Sheets says saved, not saved or conflict.
 - **Close.** Unsaved cells are asked about first. A close during a save waits
-  for its result; new endpoints (`connect`) end that save and drop the close.
+  for its result. If a cell changed during that save, the file stays open. New
+  endpoints (`connect`) end that save and drop the close, and nothing is saved
+  until `open`.
   A close gives the right back, unless the endpoints are lost; then only init
   can end it.
 - **Another file** does not replace unsaved cells. The new right is given back,

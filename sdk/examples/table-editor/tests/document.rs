@@ -321,6 +321,14 @@ fn finish_save(sheets: &mut Sheets) {
         sheets.step();
     }
 }
+/// The title says so at once; the question waits for the person to save.
+fn conflict(sheets: &mut Sheets) {
+    assert_eq!(sheets.notice(), Some(Notice::Conflict));
+    assert_eq!(sheets.ask(), None);
+    assert_eq!(sheets.actions(), [Action::Save]);
+    start_save(sheets);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+}
 /// Row 2, column 2 becomes "7".
 fn edit(sheets: &mut Sheets) {
     use PhysicalKey::*;
@@ -490,6 +498,51 @@ fn typing_on_in_a_question_loses_no_cell() {
 }
 
 #[test]
+fn no_question_comes_up_while_a_person_types() {
+    use PhysicalKey::*;
+    // Files saves a newer version while Sheets sends its own.
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    host.borrow_mut().save(FILE, FROM_FILES);
+    host.borrow_mut().grant(FILE, 2, true);
+    finish_save(&mut sheets);
+    keys(&mut sheets, &[Tab, Digit9, Enter]);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("9"));
+    conflict(&mut sheets);
+
+    // A cell changes during the save that a close waits for.
+    let (_, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.request_close();
+    keys(&mut sheets, &[Digit8, Enter]);
+    finish_save(&mut sheets);
+    keys(&mut sheets, &[Tab, Digit9, Enter]);
+    assert!(sheets.is_open() && sheets.ask().is_none());
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("9"));
+}
+
+#[test]
+fn nothing_is_saved_between_new_endpoints_and_the_file() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    // A volume that lost its newest table gives the same revision again.
+    let (other, _) = granted(FROM_FILES, true);
+    host.swap(&other);
+    sheets.connect(channel(&host)).unwrap();
+    start_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    sheets.open(FILE, 1, true);
+    conflict(&mut sheets);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+}
+
+#[test]
 fn a_new_version_that_does_not_open_leaves_the_cells_and_the_conflict() {
     let long = [b'x'; 257];
     for (new, notice) in [
@@ -512,7 +565,7 @@ fn a_new_version_that_does_not_open_leaves_the_cells_and_the_conflict() {
         host.borrow_mut().grant(FILE, 2, true);
         sheets.connect(channel(&host)).unwrap();
         sheets.open(FILE, 2, true);
-        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        conflict(&mut sheets);
         assert_eq!(host.borrow().sent(wire::BEGIN), 1);
         assert_eq!(host.borrow_mut().stored(), new);
     }
@@ -532,7 +585,7 @@ fn cells_stay_when_the_new_version_cannot_be_read() {
     // The next right does not make the old cells the new version.
     host.borrow_mut().grant(FILE, 2, true);
     sheets.open(FILE, 2, true);
-    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    conflict(&mut sheets);
     assert_eq!(host.borrow_mut().stored(), FROM_FILES);
 }
 
@@ -607,7 +660,7 @@ fn a_right_that_ends_between_saves_shows_in_the_title() {
     host.borrow_mut().save(FILE, FROM_FILES);
     host.borrow_mut().grant(FILE, 2, true);
     sheets.open(FILE, 2, true);
-    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    conflict(&mut sheets);
     assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
     assert_eq!(host.borrow_mut().stored(), FROM_FILES);
 }
@@ -819,7 +872,7 @@ fn a_new_file_with_the_same_number_is_a_conflict() {
     host.borrow_mut().grant(FILE, revision, true);
     sheets.connect(channel(&host)).unwrap();
     sheets.open(FILE, revision, true);
-    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    conflict(&mut sheets);
     assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
     assert!(!sheets.can_save());
     assert_eq!(host.borrow_mut().stored(), FROM_FILES);

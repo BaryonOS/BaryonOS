@@ -158,6 +158,10 @@ impl<'a, T: Transport> Document<'a, T> {
                     .is_some_and(|s| s.is_dirty() || s.is_uncertain() || s.is_conflicted()))
     }
 
+    fn is_conflicted(&self) -> bool {
+        self.is_open() && self.session.as_ref().is_some_and(|s| s.is_conflicted())
+    }
+
     pub fn can_save(&self) -> bool {
         self.is_unsaved()
             && self.write
@@ -183,7 +187,8 @@ impl<'a, T: Transport> Document<'a, T> {
             Some(Ask::Close) if self.can_save() => &[Save, Keep, Discard],
             Some(Ask::Close) => &[Keep, Discard],
             Some(Ask::Conflict) => &[Keep, ReadNew],
-            None if self.can_save() => &[Save],
+            // Saving a conflict asks what to do with it.
+            None if self.can_save() || self.is_conflicted() => &[Save],
             None => &[],
         }
     }
@@ -195,6 +200,11 @@ impl<'a, T: Transport> Document<'a, T> {
         self.closing = false;
         if let Some(old) = self.session.as_mut() {
             old.reconnect(session);
+            if self.phase == Phase::Open && !old.is_uncertain() {
+                // Only `open` finds out whether the old version is still there.
+                self.notice = Some(Notice::Reopen);
+                self.changes += 1;
+            }
         } else {
             let buffers = self.buffers.take().ok_or(Error::InvalidConfiguration)?;
             self.session = Some(DocumentSession::new(session, EditMode::ReadWrite, buffers)?);
@@ -337,7 +347,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     fn save(&mut self) {
         self.changes += 1;
-        if self.session.as_ref().is_some_and(|s| s.is_conflicted()) {
+        if self.is_conflicted() {
             return self.question(Ask::Conflict);
         }
         if !self.can_save() {
@@ -370,15 +380,20 @@ impl<'a, T: Transport> Document<'a, T> {
         }
         match session.begin_save() {
             Ok(()) => self.notice = None,
-            Err(error) => self.failed(error),
+            Err(error) => {
+                self.failed(error);
+                if self.notice == Some(Notice::Conflict) {
+                    self.question(Ask::Conflict);
+                }
+            }
         }
     }
 
     fn saved(&mut self) {
         self.notice = Some(Notice::Saved);
-        if core::mem::take(&mut self.closing) {
-            // Cells can change during the save.
-            self.request_close();
+        // Cells can change during the save. Then the file stays open.
+        if core::mem::take(&mut self.closing) && !self.is_unsaved() {
+            self.empty(None);
         }
     }
 
@@ -404,11 +419,10 @@ impl<'a, T: Transport> Document<'a, T> {
             Error::ContentTooLarge => Notice::TooLarge,
             error => Notice::Failed(error),
         });
-        if error == Error::Conflict {
-            self.question(Ask::Conflict);
-        }
     }
 
+    /// Only for something the person just did. A question that comes up while
+    /// they type could take a key as the choice that loses the cells.
     fn question(&mut self, ask: Ask) {
         self.ask = Some(ask);
         self.focus = Action::Keep;

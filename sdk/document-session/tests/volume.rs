@@ -1292,6 +1292,13 @@ fn an_equal_revision_with_other_bytes_is_a_conflict() {
             assert_eq!(e.settle(), Err(Error::Conflict));
             assert_eq!(e.save(), Err(Error::Conflict));
             assert_eq!(e.draft().unwrap().contents, b"mine");
+            // The loaded version is back, so nothing is in the way of a save.
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"first");
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty() && !e.is_conflicted());
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
         });
     });
 }
