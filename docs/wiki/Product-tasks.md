@@ -2,13 +2,13 @@
 
 The [product task register](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md) contains 299 cases from the original comparison and 24 planned additions of 23 December 2026. The comparison separates 26 checks that reuse existing observations, 194 that refine an outcome and 79 additions. The [scope decision](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-PRODUCT-TASKS-20261220.md) explains which release profile applies. These numbers describe the work, not the number of delivered features.
 
-The profile table counts the original comparison. The additions hold 9 Option and 15 Later cases.
+The profile table counts the original comparison. The additions hold 9 Option and 15 Later cases. Cases 403 to 408 for network folders, a VPN, games and remote control are counted separately; none is implemented.
 
 | Profile | Cases | Example |
 |---|---:|---|
-| Base | 90 | **034** checks that the real suffix of a double-extension file is visible before opening. Revealing hidden names must not expand access. |
+| Base | 91 | **034** checks that the real suffix of a double-extension file is visible before opening. Revealing hidden names must not expand access. |
 | Option | 174 | **254** checks a local reading view with headings, captions and keyboard navigation when that feature is offered. |
-| Later | 35 | **359** limits a paired phone used as a touchpad to pointer input. Keyboard, clipboard and file access stay separate. |
+| Later | 34 | **359** limits a paired phone used as a touchpad to pointer input. Keyboard, clipboard and file access stay separate. |
 
 ## Look up a product case
 

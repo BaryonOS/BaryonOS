@@ -174,7 +174,9 @@ fn documents() -> Documents<link::Volume> {
         EXCHANGE_TICKS,
     ));
     Documents::new(
-        volume_core::client::Client::new(volume, support::word(664), 1),
+        // Protected projects number their requests on this link from 1. A late answer
+        // to one of those can never pass for an answer to one of these.
+        volume_core::client::Client::new(volume, support::word(664), 1 << 32),
         core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
             0 => 0,
             place @ 1..=8 => 1 << (place - 1),
@@ -226,7 +228,7 @@ fn run() -> ! {
     // it always is.
     let mut opened = false;
     let mut stopping = false;
-    let mut refusal_pending = false;
+    let mut refusal = app_exit::Refusal::default();
     let mut restart = false;
     let mut asked_at = 0;
     let mut asked = 0u8;
@@ -257,7 +259,10 @@ fn run() -> ! {
         if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
             support::put(704, 0);
         }
-        opened = opened || send_once(boot.comp, &app_exit::SESSION_OPEN);
+        if !opened && send_once(boot.comp, &app_exit::SESSION_OPEN) {
+            opened = true;
+            refusal.clear();
+        }
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -355,12 +360,13 @@ fn run() -> ! {
                         stopping = false;
                         restart = false;
                         support::put(496, 1);
+                        refusal.declined();
                     }
                     // [10] restarts: the same save/discard/cancel flow as [9].
                     (Some(i), op @ (9 | 10))
                         if i == boot.app_count && running && !recovering && !stopping =>
                     {
-                        refusal_pending = false;
+                        refusal.clear();
                         restart = op == 10;
                         stopping = true;
                         asked = 0;
@@ -430,9 +436,7 @@ fn run() -> ! {
                 ProcessStatus::Running => {
                     // A full queue must not lose the notice. Retry only the
                     // notification, once per pass, for this compositor.
-                    if refusal_pending && send_once(boot.comp, &[app_exit::STOP_REFUSED]) {
-                        refusal_pending = false;
-                    }
+                    refusal.send(|bytes| send_once(boot.comp, bytes));
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
                             send_once(boot.comp, bytes)
@@ -442,7 +446,7 @@ fn run() -> ! {
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
-                    refusal_pending = false;
+                    refusal.clear();
                     if jobs.retire_compositor() {
                         support::put(584, 1);
                         local = None;
@@ -593,7 +597,7 @@ fn run() -> ! {
                     stopping = false;
                     restart = false;
                     support::put(496, 1);
-                    refusal_pending = true;
+                    refusal.timed_out();
                 }
                 Stop::Ask(_) | Stop::Wait => {}
                 Stop::Done => {

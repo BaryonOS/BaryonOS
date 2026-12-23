@@ -32,6 +32,11 @@ const LOWER: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const UPPER: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 const NUMBERS: [&str; 3] = ["1234567890", "-/:;()$&@", "¡¿?!'\"%"];
 const SYMBOLS: [&str; 3] = ["[]{}#%^*+=", "_\\|~<>€£\u{60}", "éëïöüàè"];
+// A password holds only what a physical US keyboard can type, so no key offers
+// another character. The two layouts together, with the bottom row, have every
+// ASCII sign; no layout has one twice.
+const PRIVATE_NUMBERS: [&str; 3] = [NUMBERS[0], NUMBERS[1], "?!'\"%+="];
+const PRIVATE_SYMBOLS: [&str; 3] = [SYMBOLS[0], "_\\|~<>\u{60}&@", "?!'\"$;:"];
 const BOTTOM: &str = ", .";
 
 impl Key {
@@ -57,6 +62,9 @@ pub struct Keyboard {
     scale: u32,
     layout: Layout,
     upper: bool,
+    private: bool,
+    types: bool,
+    sends: bool,
     wide: bool,
     compact: bool,
     rows_height: u32,
@@ -92,10 +100,40 @@ impl Keyboard {
             scale,
             layout,
             upper,
+            private: false,
+            types: true,
+            sends: true,
             wide,
             compact,
             rows_height,
         }
+    }
+
+    /// The board for a secret: only characters that the field accepts, and no
+    /// picture of which character was pressed.
+    pub fn private(self, private: bool) -> Self {
+        Self { private, ..self }
+    }
+
+    /// Whether the field takes characters now, and whether the last key does something.
+    pub fn accepts(self, types: bool, sends: bool) -> Self {
+        Self {
+            types,
+            sends,
+            ..self
+        }
+    }
+
+    pub fn works(&self, key: Key) -> bool {
+        match key {
+            Key::Search => self.sends,
+            Key::Text(_) | Key::Backspace => self.types,
+            _ => true,
+        }
+    }
+
+    pub fn is_private(&self) -> bool {
+        self.private
     }
 
     pub fn bounds(&self) -> Rect {
@@ -139,39 +177,43 @@ impl Keyboard {
             // Without the digit strip, a spacer shares the remaining width.
             (available - 3 * arrow + natural) / 2
         };
-        (0..count).map(move |index| {
-            if index < tools {
-                let (key, start, w) = match index {
-                    0 => (Key::Hide, 5 * scale, arrow),
-                    1 => (Key::Device, device_start, device),
-                    n if n == tools - 2 => (Key::Left, left, share.div_ceil(2) - arrow),
-                    n if n == tools - 1 => (Key::Right, width - 5 * scale - arrow, arrow),
-                    n => {
-                        let start = device_start + device + 16 * scale;
-                        let end = left - 16 * scale;
-                        let area = Rect::new(x + start as i32, y, end - start, bar.height);
-                        return (Key::Text(digit(n - 2)), cell(area, n - 2, n - 1, 10));
-                    }
+        // The insertion point of a secret is always at its end.
+        let first_arrow = if self.private { tools - 2 } else { count };
+        (0..count)
+            .filter(move |index| !(first_arrow..tools).contains(index))
+            .map(move |index| {
+                if index < tools {
+                    let (key, start, w) = match index {
+                        0 => (Key::Hide, 5 * scale, arrow),
+                        1 => (Key::Device, device_start, device),
+                        n if n == tools - 2 => (Key::Left, left, share.div_ceil(2) - arrow),
+                        n if n == tools - 1 => (Key::Right, width - 5 * scale - arrow, arrow),
+                        n => {
+                            let start = device_start + device + 16 * scale;
+                            let end = left - 16 * scale;
+                            let area = Rect::new(x + start as i32, y, end - start, bar.height);
+                            return (Key::Text(digit(n - 2)), cell(area, n - 2, n - 1, 10));
+                        }
+                    };
+                    return (key, Rect::new(x + start as i32, y, w, bar.height));
+                }
+                let n = index - tools;
+                let (row, col) = match n {
+                    0..=9 => (0, n),
+                    10..=18 => (1, n - 10),
+                    19..=27 => (2, n - 19),
+                    _ => (3, n - 28),
                 };
-                return (key, Rect::new(x + start as i32, y, w, bar.height));
-            }
-            let n = index - tools;
-            let (row, col) = match n {
-                0..=9 => (0, n),
-                10..=18 => (1, n - 10),
-                19..=27 => (2, n - 19),
-                _ => (3, n - 28),
-            };
-            let edge = |i: u32| (self.rows_height * i + 2) / 4;
-            let inset = if row == 1 { 32 * scale } else { 0 };
-            let area = Rect::new(
-                x + inset as i32,
-                y + (bar.height + edge(row)) as i32,
-                width - 2 * inset,
-                edge(row + 1) - edge(row),
-            );
-            self.row_key(row, col, area)
-        })
+                let edge = |i: u32| (self.rows_height * i + 2) / 4;
+                let inset = if row == 1 { 32 * scale } else { 0 };
+                let area = Rect::new(
+                    x + inset as i32,
+                    y + (bar.height + edge(row)) as i32,
+                    width - 2 * inset,
+                    edge(row + 1) - edge(row),
+                );
+                self.row_key(row, col, area)
+            })
     }
 
     fn row_key(&self, row: u32, col: u32, area: Rect) -> (Key, Rect) {
@@ -206,6 +248,8 @@ impl Keyboard {
         let letters = match self.layout {
             Layout::Abc if self.upper => UPPER,
             Layout::Abc => LOWER,
+            Layout::Numbers if self.private => PRIVATE_NUMBERS,
+            Layout::Symbols if self.private => PRIVATE_SYMBOLS,
             Layout::Numbers => NUMBERS,
             Layout::Symbols => SYMBOLS,
         };
@@ -292,8 +336,10 @@ impl Keyboard {
             let tool = matches!(key, Key::Hide | Key::Device | Key::Left | Key::Right);
             let digit =
                 self.wide && self.layout == Layout::Abc && matches!(key, Key::Text('0'..='9'));
-            let active =
-                Some(key) == pressed || key == Key::Search || (key == Key::Shift && self.upper);
+            let shown = !(self.private && matches!(key, Key::Text(_) | Key::Device));
+            let active = shown && Some(key) == pressed
+                || (key == Key::Search && self.sends)
+                || (key == Key::Shift && self.upper);
             let label = if active { p.on_focus } else { p.label };
             let (dx, top, bottom) = if digit {
                 (2, 1, 3)
@@ -324,6 +370,8 @@ impl Keyboard {
                 c.stroke_rounded_rect(cap, 8 * s, s, label);
             }
             let (text, size, weight) = match key {
+                Key::Device if self.private => (UI.private_typing, Size::Small, Weight::Regular),
+                Key::Search if self.private => (UI.unlock, Size::Body, Weight::Semibold),
                 Key::Device => (UI.system_keyboard, Size::Small, Weight::Regular),
                 Key::Text(' ') => (UI.space, Size::Body, Weight::Semibold),
                 Key::Text(_) => (
@@ -340,8 +388,18 @@ impl Keyboard {
                 }
             };
             let font = Font::new(size, weight, s == 2);
+            let left = rect.x + (rect.width.saturating_sub(font.measure(text)) / 2) as i32;
+            if self.private && key == Key::Device {
+                let edge = 16 * s;
+                let y = rect.y + ((rect.height - edge) / 2) as i32;
+                c.symbol(
+                    Rect::new(left - (edge + 6 * s) as i32, y, edge, edge),
+                    Icon::Lock.symbol(),
+                    label,
+                );
+            }
             c.text(
-                rect.x + (rect.width.saturating_sub(font.measure(text)) / 2) as i32,
+                left,
                 rect.y + (rect.height.saturating_sub(font.height()) / 2) as i32,
                 text,
                 font,

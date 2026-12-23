@@ -169,7 +169,7 @@ fn m6_writable_objects_do_not_reduce_endpoint_or_separate_block_quota() {
     run(|e| {
         setup(e, 16);
         for pid in 1..=16 {
-            for _ in 0..4 {
+            for _ in 0..MAX_OWNED_ENDPOINTS {
                 e.create_endpoint(pid).unwrap();
             }
         }
@@ -177,7 +177,7 @@ fn m6_writable_objects_do_not_reduce_endpoint_or_separate_block_quota() {
             e.create_block_device_with_rights(1, block_scope(), BLOCK_RIGHTS)
                 .unwrap();
         }
-        assert_eq!(e.stats().endpoints, 64);
+        assert_eq!(e.stats().endpoints, MAX_ENDPOINTS);
         assert_eq!(e.stats().block_objects, 4);
         assert_atomic(e, Error::Quota, |e| {
             e.create_block_device_with_rights(2, block_scope(), BLOCK_RIGHTS)
@@ -753,17 +753,37 @@ fn ks15_slot_node_object_max_generation_retire_without_aba() {
 }
 
 #[test]
+fn one_process_at_its_endpoint_limit_leaves_the_others_their_share() {
+    run(|e| {
+        setup(e, 16);
+        for _ in 0..MAX_OWNED_ENDPOINTS {
+            e.create_endpoint(1).unwrap();
+        }
+        // The seventh is refused although the table has room.
+        assert!(e.available_endpoints() > 0);
+        assert_atomic(e, Error::Quota, |e| e.create_endpoint(1));
+        for pid in 2..=16 {
+            for _ in 0..MAX_OWNED_ENDPOINTS {
+                e.create_endpoint(pid).unwrap();
+            }
+        }
+        assert!(e.check_invariants());
+    });
+}
+#[test]
 fn endpoint_owner_and_global_quotas_recover_after_close() {
     run(|e| {
         setup(e, 16);
         let mut all = Vec::new();
         for pid in 1..=16 {
-            for _ in 0..4 {
+            for _ in 0..MAX_OWNED_ENDPOINTS {
                 all.push((pid, e.create_endpoint(pid).unwrap()));
             }
         }
-        assert_eq!(e.stats().endpoints, 64);
-        assert_atomic(e, Error::Quota, |e| e.create_endpoint(1));
+        assert_eq!(e.stats().endpoints, MAX_ENDPOINTS);
+        for pid in 1..=16 {
+            assert_atomic(e, Error::Quota, |e| e.create_endpoint(pid));
+        }
         for (pid, h) in all {
             e.close(pid, h).unwrap();
         }
@@ -778,7 +798,7 @@ fn closed_object_tombstones_hold_global_capacity_without_retargeting() {
         setup(e, 16);
         let mut foreign = Vec::new();
         for pid in 1..=16 {
-            for _ in 0..4 {
+            for _ in 0..MAX_OWNED_ENDPOINTS {
                 let root = e.create_endpoint(pid).unwrap();
                 foreign.push((pid, e.bootstrap_delegate(pid, root, 16, SEND).unwrap()));
             }
@@ -786,7 +806,7 @@ fn closed_object_tombstones_hold_global_capacity_without_retargeting() {
         e.exit(1).unwrap();
         e.register(17).unwrap();
         // New owner has no objects of its own: this is the global object bound,
-        // not the independent four-object owner limit.
+        // not the independent owner limit.
         assert_atomic(e, Error::Quota, |e| e.create_endpoint(17));
         let old = foreign[0].1;
         assert_atomic(e, Error::Revoked, |e| e.check_endpoint(16, old, SEND));
@@ -907,11 +927,11 @@ fn m5_revoked_queued_block_cap_cancels_complete_mixed_type_message() {
     });
 }
 #[test]
-fn m5_block_quota_is_separate_from_all_64_endpoint_objects() {
+fn m5_block_quota_is_separate_from_all_endpoint_objects() {
     run(|e| {
         setup(e, 16);
         for pid in 1..=16 {
-            for _ in 0..4 {
+            for _ in 0..MAX_OWNED_ENDPOINTS {
                 e.create_endpoint(pid).unwrap();
             }
         }
@@ -919,12 +939,12 @@ fn m5_block_quota_is_separate_from_all_64_endpoint_objects() {
         for h in &mut roots {
             *h = e.create_block_device(1, block_scope()).unwrap();
         }
-        assert_eq!(e.stats().endpoints, 64);
+        assert_eq!(e.stats().endpoints, MAX_ENDPOINTS);
         assert_eq!(e.stats().block_objects, 4);
         assert_atomic(e, Error::Quota, |e| e.create_block_device(2, block_scope()));
         e.close(1, roots[0]).unwrap();
         e.create_block_device(2, block_scope()).unwrap();
-        assert_eq!(e.stats().endpoints, 64);
+        assert_eq!(e.stats().endpoints, MAX_ENDPOINTS);
     });
 }
 #[test]

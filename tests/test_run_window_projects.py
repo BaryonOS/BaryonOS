@@ -43,6 +43,9 @@ class WindowProjects(unittest.TestCase):
         line = "WINDOW:PROJECTS:{}:{:020}\n".format
         serial = "".join(line("KEY_STATE", n) for n in (0, 1, 1, 3)).encode()
         self.assertEqual(gate.outcome(serial)["key_state"], [1, 3])
+        # Init that keeps a key management link differs from every expected outcome.
+        self.assertEqual([gate.outcome(line("ADMIN_HELD", n).encode())["admin_held"] for n in (0, 1)], [[0], [1]])
+        self.assertTrue(all(case["admin_held"] == [0] for case in (gate.works(0), gate.REFUSED, gate.FAULTED)))
         used = lambda project, volume: (line("STACK", project) + line("VOLUME_STACK", volume)).encode()
         self.assertEqual(gate.stack_use(used(48 << 10, 56 << 10)), [48 << 10, 56 << 10])
         for bad in (used((48 << 10) + 1, 1), used(1, (56 << 10) + 1), used(1, 0), line("STACK", 1).encode()):
