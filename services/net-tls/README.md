@@ -199,7 +199,7 @@ gate re-checks version, group, suite, ALPN and peer pin on both sides.
 
 **H2 peer (ADR-N03-PROVIDER-20261125, H3).** The same profile sides also
 handshake over real loopback TCP with an independent peer: Node.js's bundled
-OpenSSL (3.5 or later; CI pins Node 26.15.0 LTS) driven by `tests/openssl_peer.mjs`.
+OpenSSL (3.5 or later; CI pins Node 26.15.1 LTS) driven by `tests/openssl_peer.mjs`.
 Three tests (`h2_*`) cover the profile client against an OpenSSL server, an
 OpenSSL client against the profile server, both mutually pinned with
 X25519MLKEM768 and TLS13_AES_256_GCM_SHA384 checked on both ends, and an

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "4589ba2872ec52bbc6dc6107f4c57c3f2a5e7bea",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/window-shadow",
+  "task": "Look at Files in the three themes in the virtual machine and repair the shadow under windows",
+  "criteria": [
+    "A04",
+    "U04"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files was seen in the dark, light and high-contrast theme in the virtual machine, changed from Settings while it was open; it follows all three. The light theme showed a strip without shadow under each window and at its lower corners. The shadow now continues under the edge of the surface. The pictures are local and this is no accessibility acceptance."
+}

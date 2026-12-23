@@ -144,7 +144,9 @@ impl<'a> Canvas<'a> {
             }
         }
     }
-    /// Bounded distance falloff outside a surface; no backdrop read or blur.
+    /// Bounded distance falloff around a surface; no backdrop read or blur. It
+    /// continues for `spread` under the edge: a surface with round corners, or one
+    /// above the middle of its shadow, does not cover all of `r`.
     pub fn soft_shadow(
         &mut self,
         r: Rect,
@@ -166,9 +168,12 @@ impl<'a> Canvas<'a> {
         let y1 =
             (bottom + i64::from(spread)).min(i64::from(self.rect.y) + i64::from(self.rect.height));
         let extent = i64::from(spread).pow(2);
+        let inset = i64::from(spread);
         for y in y0..y1 {
             for x in x0..x1 {
-                if r.contains(x as i32, y as i32) {
+                if (i64::from(r.x) + inset..right - inset).contains(&x)
+                    && (i64::from(r.y) + inset..bottom - inset).contains(&y)
+                {
                     continue;
                 }
                 let dx = (i64::from(r.x) - x).max(x - right + 1).max(0);

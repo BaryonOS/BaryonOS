@@ -1636,14 +1636,15 @@ evidence = ["tls1-native-bad-time-signature-evidence"]
 path = ".github/workflows/pages-publish.yml"
 owner = "ci-owner"
 granularity = "job"
-events = ["workflow_dispatch"]
+events = ["push", "workflow_dispatch"]
+trigger.push = { branches = ["main"], paths = ["docs/pages/**"] }
 obligation = []
 
 [[workflow.job]]
 id = "package"
 name = "Check and pack the site"
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 timeout_minutes = 10
 evidence = []
 
@@ -1652,7 +1653,7 @@ id = "deploy"
 name = "Publish the packed site"
 needs = ["package"]
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 condition = "github.ref == 'refs/heads/main'"
 timeout_minutes = 15
 evidence = []
@@ -1662,7 +1663,7 @@ id = "verify"
 name = "Compare the live site with the packed site"
 needs = ["package", "deploy"]
 class = "publication"
-activation = "dispatch"
+activation = "push-branch:main"
 timeout_minutes = 15
 evidence = []
 
@@ -1921,6 +1922,21 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 30
 input_sets = ["native"]
 evidence = ["s08-storage-resilience-report"]
+
+[[workflow]]
+path = ".github/workflows/tool-versions.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "schedule"]
+obligation = [{ cite = "docs/DECISIONS.md", anchor = "ADR-VERSION-POLICY-20261117" }]
+
+[[workflow.job]]
+id = "compare"
+class = "operational"
+activation = "schedule"
+condition = "github.ref == 'refs/heads/main'"
+timeout_minutes = 5
+evidence = []
 
 [[workflow]]
 path = ".github/workflows/volume-acceptance.yml"
