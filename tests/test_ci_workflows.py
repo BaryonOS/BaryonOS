@@ -1814,6 +1814,28 @@ python3() {
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v5-"))
 
+    def test_newest_emulators_are_built_only_on_main_and_from_the_pins_of_the_gate(self):
+        """ADR-CI-EMULATORS-20261223: a pull request can read the build of main and never supply one."""
+        workflow = self.workflows[".github/workflows/emulators.yml"]
+        job, = workflow["jobs"].values()
+        self.assertEqual((workflow["permissions"], job.get("permissions")), ({"contents": "read"}, None))
+        self.assertEqual(set(workflow["on"]), {"workflow_dispatch", "schedule", "push"})
+        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+        self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+        save, = [step for step in job["steps"] if step.get("uses", "").startswith("actions/cache@")]
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        self.assertEqual(action["inputs"]["emulators"]["default"], "")
+        restore, = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        self.assertEqual(save["with"]["path"], restore["with"]["path"])
+        pins = "format('tools/ci/emulators/{0}.env', inputs.emulators)"
+        self.assertIn(pins, restore["with"]["key"])
+        self.assertEqual(save["with"]["key"], restore["with"]["key"].replace(pins, "env.PINS"))
+        pinned = (ROOT / job["env"]["PINS"]).read_text(encoding="utf-8")
+        for tool in ("QEMU", "SWTPM", "LIBTPMS"):
+            self.assertRegex(pinned, rf"(?m)^{tool}=\d+(\.\d+)+$")
+            self.assertRegex(pinned, rf"(?m)^{tool}_SHA256=[0-9a-f]{{64}}$")
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
@@ -2304,7 +2326,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         )
         labelled_uses = sum(
             len(labelled_reference.findall((ROOT / path).read_text(encoding="utf-8")))
-            for path in self.workflows
+            for path in (*self.workflows, *self.actions)
         )
         self.assertEqual(labelled_uses, len(references))
 

@@ -618,6 +618,22 @@ timeout_minutes = 30
 evidence = []
 
 [[workflow]]
+path = ".github/workflows/emulators.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "schedule", "push"]
+obligation = [{ cite = "docs/decisions/ADR-CI-EMULATORS-20261223.md", anchor = "keeps the result in the Actions cache" }]
+trigger.push = { branches = ["main"], paths = [".github/workflows/emulators.yml", "tools/ci/build_emulators.sh", "tools/ci/emulators/**"] }
+
+[[workflow.job]]
+id = "build"
+class = "operational"
+activation = "push-branch:main"
+condition = "github.ref == 'refs/heads/main'"
+timeout_minutes = 30
+evidence = []
+
+[[workflow]]
 path = ".github/workflows/entropy-keys.yml"
 owner = "ci-owner"
 granularity = "workflow"
