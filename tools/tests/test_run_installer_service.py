@@ -54,6 +54,14 @@ class PowerCuts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.requests(data)
 
+    def test_a_refused_medium_allows_only_its_own_two_failures(self):
+        for line in (b"WINDOW:FAIL:DISK_REQUEST\r\n", b"WINDOW:EXIT_CODE:00000000000000000005\r\n"):
+            self.assertIsNone(runner.REFUSED.search(line))
+            self.assertIsNotNone(runner.FAILURE.search(line))
+        for line in (b"WINDOW:FAIL:INIT_EXIT\r\n", b"WINDOW:FAIL:DISK_REQUEST_2\r\n", b"KERNEL:PANIC",
+                     b"WINDOW:EXIT_CODE:00000000000000000015\r\n", b"WINDOW:EXIT_CODE:00000000000000000006\r\n"):
+            self.assertIsNotNone(runner.REFUSED.search(line), line)
+
 
 if __name__ == "__main__":
     unittest.main()

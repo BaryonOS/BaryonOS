@@ -36,8 +36,10 @@ PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it. In a restart all end with code 0.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
-# The installer ends with code 5 when the kernel refuses its medium.
-REFUSED = re.compile(FAILURE.pattern.replace(b"0*[1-9]", rb"0*(?:[1-46-9]|[1-9]\d)"), re.M)
+# The installer ends with code 5 when the kernel refuses its medium, and the kernel then reports a
+# failed disk when the session ends.
+REFUSED = re.compile(FAILURE.pattern.replace(b"0*[1-9]", rb"0*(?:[1-46-9]|[1-9]\d)")
+                     .replace(b"(?:FAIL|", rb"(?:FAIL:(?!DISK_REQUEST\r?\n).*\n|"), re.M)
 SEEN = "INSTALLER:TARGET:"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
