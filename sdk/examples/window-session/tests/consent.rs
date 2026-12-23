@@ -1,44 +1,62 @@
 use nieuw_os_window_session::consent::Consent;
 
+fn runs() -> bool {
+    false
+}
+fn ended() -> bool {
+    true
+}
+
 #[test]
 fn a_second_consent_after_the_right_was_given_is_never_refused() {
     let mut consent = Consent::default();
-    assert!(consent.ask(1));
-    assert!(!consent.ask(2));
+    assert!(consent.ask(1, 1));
+    assert!(!consent.ask(2, 1));
     consent.answered(true);
-    assert!(!consent.refused);
+    assert!(!consent.refuse(1, ended));
     // A new screen sends it again and the kernel gives the right only once.
-    assert!(consent.ask(1));
+    assert!(consent.ask(1, 2));
     consent.answered(false);
-    assert!(!consent.refused && consent.asked.is_none());
+    assert!(!consent.refuse(2, ended) && consent.asked.is_none());
 }
 
 #[test]
-fn a_refusal_without_a_right_reaches_the_screen_and_a_later_consent_can_succeed() {
+fn a_refusal_reaches_its_screen_once_and_a_later_consent_can_succeed() {
     let mut consent = Consent::default();
-    assert!(consent.ask(1));
+    assert!(consent.ask(1, 1) && !consent.refuse(1, runs));
     consent.answered(false);
-    assert!(consent.refused);
-    consent.refused = false;
-    assert!(consent.ask(2));
+    assert!(consent.refuse(1, runs));
+    consent.heard(1);
+    assert!(!consent.refuse(1, runs));
+    assert!(consent.ask(2, 1));
     consent.answered(true);
-    assert!(!consent.refused);
+    assert!(!consent.refuse(1, ended));
 }
 
 #[test]
-fn each_screen_hears_once_that_the_installer_ended_without_a_right() {
+fn a_new_screen_does_not_hear_the_refusal_of_an_older_one() {
     let mut consent = Consent::default();
-    assert!(consent.untold(1));
-    // The answer to a consent goes first.
-    assert!(consent.ask(1) && !consent.untold(1));
+    assert!(consent.ask(1, 1));
     consent.answered(false);
-    assert!(!consent.untold(1));
-    consent.refused = false;
-    assert!(consent.untold(1));
-    consent.told(1);
-    assert!(!consent.untold(1) && consent.untold(2));
-    // From the right on, only the installer knows what is on the disk.
-    assert!(consent.ask(1));
-    consent.answered(true);
-    assert!(!consent.untold(2));
+    assert!(!consent.refuse(2, runs));
+    // That the installer ended does concern it, and only once.
+    assert!(consent.refuse(2, ended));
+    consent.heard(2);
+    assert!(!consent.refuse(2, ended));
+    // Its own consent is answered.
+    assert!(consent.ask(1, 2));
+    consent.answered(false);
+    assert!(consent.refuse(2, runs));
+}
+
+#[test]
+fn each_screen_hears_that_the_installer_ended_after_the_answer_to_its_consent() {
+    let mut consent = Consent::default();
+    assert!(consent.ask(1, 1) && !consent.refuse(1, ended));
+    consent.answered(false);
+    for _ in 0..2 {
+        assert!(consent.refuse(1, ended));
+        consent.heard(1);
+    }
+    assert!(!consent.refuse(1, ended) && consent.refuse(2, ended));
 }

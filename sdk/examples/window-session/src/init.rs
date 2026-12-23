@@ -321,7 +321,13 @@ fn run() -> ! {
                 // Only the current screen speaks for the person, and for one disk at a time.
                 match install::Message::decode(m.payload()) {
                     Some(install::Message::Install(disk))
-                        if index == Some(boot.app_count) && consent.ask(disk) => {}
+                        if index == Some(boot.app_count) && consent.ask(disk, boot.generation) =>
+                    {
+                        // No installation starts while the computer is about to stop.
+                        if stopping {
+                            consent.answered(false);
+                        }
+                    }
                     _ => rejected += 1,
                 }
                 continue;
@@ -422,18 +428,16 @@ fn run() -> ! {
             }
         }
         // An installer that ended before it had the right wrote nothing and never will.
-        let gone_installer = installer.is_some_and(|installer| {
-            consent.untold(boot.generation)
-                && !matches!(native::status(installer), Ok(ProcessStatus::Running))
+        let refuse = installer.is_some_and(|installer| {
+            consent.refuse(boot.generation, || {
+                !matches!(native::status(installer), Ok(ProcessStatus::Running))
+            })
         });
-        if consent.refused || gone_installer {
+        if refuse {
             let answer = install::Message::Refused.encode();
             let answer = Outgoing::new(install::TAG, &answer).unwrap_or_else(|_| fail(5));
             if native::send(boot.comp, &answer).is_ok() {
-                consent.refused = false;
-                if gone_installer {
-                    consent.told(boot.generation);
-                }
+                consent.heard(boot.generation);
             }
         }
         for i in 0..boot.app_count {
