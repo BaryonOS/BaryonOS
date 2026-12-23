@@ -107,6 +107,7 @@ impl Disk for Memory {
 #[derive(Clone, Copy, PartialEq)]
 enum Lose {
     Nothing,
+    ReadReply,
     CommitRequest,
     CommitReply,
     /// Nothing is lost: the service refuses the start of a save.
@@ -120,6 +121,8 @@ struct Host {
     /// Every operation that the app sent.
     sent: Vec<u16>,
     lose: Lose,
+    /// The COMMIT that `Lose::CommitRequest` keeps from the service.
+    held: Option<[u8; wire::SIZE]>,
 }
 impl CoreTransport for &mut Host {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
@@ -130,7 +133,10 @@ impl CoreTransport for &mut Host {
 impl Host {
     fn save(&mut self, object: u64, content: &[u8]) -> u64 {
         let mut files = Client::new(self, EPOCH, 100_000);
-        let revision = files.stat(object).map_or(0, |stat| stat.revision);
+        // A deleted file still has a revision.
+        let revision = files
+            .stat(object)
+            .map_or_else(|(_, revision)| revision, |stat| stat.revision);
         let fill = |at: usize, out: &mut [u8]| out.copy_from_slice(&content[at..at + out.len()]);
         files
             .write(object, revision, b"Table.csv", content.len(), fill)
@@ -155,6 +161,22 @@ impl Host {
         h.aux = APP as u64;
         self.send(h, &[]);
     }
+    /// The held COMMIT reaches the service after all.
+    fn deliver(&mut self) -> i32 {
+        let (body, app) = (self.held.unwrap(), Binding::Object(APP));
+        let reply = self
+            .service
+            .handle_for_bound(0, 1, app, &body, &mut self.disk);
+        wire::header(&reply).status
+    }
+    fn remove(&mut self, object: u64) {
+        for operation in [wire::DELETE, wire::PURGE] {
+            let revision = self.service.table().entries[object as usize].revision;
+            let mut h = wire::Header::new(operation, 400_000 + revision, EPOCH, object);
+            h.revision = revision;
+            self.send(h, &[]);
+        }
+    }
     fn stored(&mut self) -> Vec<u8> {
         let mut files = Client::new(self, EPOCH, 300_000);
         let stat = files.stat(FILE).unwrap();
@@ -174,8 +196,10 @@ impl Host {
         let message = Message::decode(message.as_bytes()).unwrap();
         let body: [u8; wire::SIZE] = message.data[..wire::SIZE].try_into().unwrap();
         let commit = wire::header(&body).operation == wire::COMMIT;
+        let read = wire::header(&body).operation == wire::READ;
         self.sent.push(wire::header(&body).operation);
         if commit && self.lose == Lose::CommitRequest {
+            self.held = Some(body);
             return;
         }
         if let (Lose::Refuse(status), wire::BEGIN) = (self.lose, wire::header(&body).operation) {
@@ -188,7 +212,7 @@ impl Host {
         let reply = self
             .service
             .handle_for_bound(0, 1, app, &body, &mut self.disk);
-        if !(commit && self.lose == Lose::CommitReply) {
+        if !(commit && self.lose == Lose::CommitReply || read && self.lose == Lose::ReadReply) {
             self.replies.push_back(reply);
         }
     }
@@ -250,6 +274,7 @@ fn granted(content: &[u8], write: bool) -> (Rc<RefCell<Host>>, Sheets<'static>) 
         replies: VecDeque::new(),
         sent: Vec::new(),
         lose: Lose::Nothing,
+        held: None,
     };
     host.save(FILE, content);
     host.grant(FILE, 1, write);
@@ -360,8 +385,8 @@ fn a_file_that_is_no_table_is_refused_and_never_written() {
     let long = [b'x'; 257];
     let rows = [b'\n'; 257];
     for (content, notice) in [
-        (b"a,b\nc\n".as_slice(), Notice::Damaged),
-        (b"a,\"b\n", Notice::Damaged),
+        (b"a,b\nc\n".as_slice(), Notice::NoTable),
+        (b"a,\"b\n", Notice::NoTable),
         (b"a,\xff\n", Notice::NotText),
         (&long, Notice::TooLarge),
         (&rows, Notice::TooLarge),
@@ -382,12 +407,40 @@ fn a_file_that_is_no_table_is_refused_and_never_written() {
 }
 
 #[test]
+fn only_a_file_with_changed_bytes_on_the_disk_is_called_damaged() {
+    let (host, mut sheets) = granted(TABLE, true);
+    for sector in &mut host.borrow_mut().disk.0 {
+        if sector.starts_with(TABLE) {
+            sector[0] ^= 1;
+        }
+    }
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Damaged));
+    assert!(!sheets.is_open());
+}
+
+#[test]
 fn only_the_granted_revision_is_opened() {
     let (host, mut sheets) = granted(TABLE, true);
     host.borrow_mut().save(FILE, FROM_FILES);
     sheets.open(FILE, 1, true);
     assert!(!sheets.is_open());
     assert_eq!(sheets.notice(), Some(Notice::Reopen));
+}
+
+#[test]
+fn endpoints_lost_while_opening_are_reported_as_lost() {
+    let (host, mut sheets) = granted(TABLE, true);
+    host.borrow_mut().lose = Lose::ReadReply;
+    sheets.open(FILE, 1, true);
+    assert!(!sheets.is_open());
+    assert_eq!(sheets.notice(), Some(Notice::Failed(Error::Closed)));
+    host.borrow_mut().lose = Lose::Nothing;
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.notice(), None);
 }
 
 #[test]
@@ -417,15 +470,52 @@ fn a_conflict_keeps_both_texts_and_asks_which_one() {
 }
 
 #[test]
-fn a_damaged_new_version_is_not_opened_and_not_saved_over() {
-    let (host, mut sheets) = opened(TABLE);
-    edit(&mut sheets);
-    host.borrow_mut().save(FILE, b"a,b\nc\n");
-    start_save(&mut sheets);
-    sheets.choose(Action::ReadNew);
-    assert_eq!(sheets.notice(), Some(Notice::Damaged));
-    assert!(!sheets.is_open());
-    assert_eq!(host.borrow_mut().stored(), b"a,b\nc\n");
+fn typing_on_in_a_question_loses_no_cell() {
+    use PhysicalKey::*;
+    for arrow in [Down, Up] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, FROM_FILES);
+        start_save(&mut sheets);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        keys(&mut sheets, &[arrow, Enter]);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        sheets.request_close();
+        assert_eq!(sheets.ask(), Some(Ask::Close));
+        keys(&mut sheets, &[arrow, Enter]);
+        assert!(sheets.is_open());
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    }
+}
+
+#[test]
+fn a_new_version_that_does_not_open_leaves_the_cells_and_the_conflict() {
+    let long = [b'x'; 257];
+    for (new, notice) in [
+        (b"a,b\nc\n".as_slice(), Notice::NoTable),
+        (b"a,\xff\n", Notice::NotText),
+        (&long, Notice::TooLarge),
+    ] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, new);
+        for _ in 0..2 {
+            start_save(&mut sheets);
+            assert_eq!(sheets.ask(), Some(Ask::Conflict));
+            sheets.choose(Action::ReadNew);
+            assert_eq!(sheets.notice(), Some(notice));
+            assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+            assert!(sheets.is_open() && sheets.is_unsaved() && !sheets.can_save());
+        }
+        // Not after a new right to that version either.
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.connect(channel(&host)).unwrap();
+        sheets.open(FILE, 2, true);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        assert_eq!(host.borrow().sent(wire::BEGIN), 1);
+        assert_eq!(host.borrow_mut().stored(), new);
+    }
 }
 
 #[test]
@@ -444,13 +534,6 @@ fn cells_stay_when_the_new_version_cannot_be_read() {
     sheets.open(FILE, 2, true);
     assert_eq!(sheets.ask(), Some(Ask::Conflict));
     assert_eq!(host.borrow_mut().stored(), FROM_FILES);
-    sheets.choose(Action::Keep);
-    // Files puts the first content back. The cells still differ from it.
-    host.borrow_mut().save(FILE, TABLE);
-    host.borrow_mut().grant(FILE, 3, true);
-    sheets.open(FILE, 3, true);
-    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
-    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
 }
 
 #[test]
@@ -581,6 +664,35 @@ fn an_unknown_save_result_is_read_before_anything_is_said() {
     }
 }
 
+/// Why init renews a right only through a new GRANT of Files.
+#[test]
+fn a_held_commit_is_refused_after_the_new_grant() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().lose = Lose::CommitRequest;
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+    host.borrow_mut().lose = Lose::Nothing;
+    host.borrow_mut().grant(FILE, 1, true);
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    // Sheets said "not saved", and that stays true.
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+    // Nor does it end a later save early.
+    start_save(&mut sheets);
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    sheets.step();
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+}
+
 #[test]
 fn a_lost_connection_does_not_stop_the_next_file() {
     let (host, mut sheets) = opened(TABLE);
@@ -634,7 +746,7 @@ fn closing_ends_the_right_and_asks_first_with_unsaved_cells() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
     sheets.request_close();
-    keys(&mut sheets, &[Down, Space]);
+    keys(&mut sheets, &[Tab, Space]);
     assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
     assert_eq!(host.borrow().sent(wire::BEGIN), 0);
 }
@@ -661,6 +773,43 @@ fn closing_waits_for_the_save_and_stays_open_when_it_fails() {
     finish_save(&mut sheets);
     assert_eq!(sheets.notice(), Some(Notice::Saved));
     assert!(sheets.is_open());
+}
+
+#[test]
+fn new_endpoints_during_a_save_drop_the_close_that_waited_for_it() {
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    sheets.request_close();
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(sheets.is_open());
+}
+
+/// STAT cannot tell the two files apart by `created`: that stamp belongs to the
+/// number and stays. Deleting and saving again only raise the revision.
+#[test]
+fn a_new_file_with_the_same_number_is_a_conflict() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let created = host.borrow().service.table().entries[FILE as usize].created;
+    host.borrow_mut().remove(FILE);
+    let revision = host.borrow_mut().save(FILE, FROM_FILES);
+    let entry = host.borrow().service.table().entries[FILE as usize];
+    assert_eq!((entry.created, entry.revision), (created, revision));
+    host.borrow_mut().grant(FILE, revision, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, revision, true);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert!(!sheets.can_save());
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
 }
 
 #[test]
@@ -769,6 +918,7 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
         Notice::Conflict,
         Notice::Uncertain,
         Notice::NotText,
+        Notice::NoTable,
         Notice::TooLarge,
         Notice::Damaged,
         Notice::Failed(Error::Closed),
@@ -1102,7 +1252,10 @@ fn a_refused_save_keeps_the_cells_and_the_old_file_and_closing_asks_again() {
             host.borrow_mut().lose = Lose::Refuse(status);
             if from_question {
                 sheets.request_close();
-                keys(&mut sheets, &[PhysicalKey::Up, PhysicalKey::Enter]);
+                keys(
+                    &mut sheets,
+                    &[PhysicalKey::Tab, PhysicalKey::Tab, PhysicalKey::Enter],
+                );
             } else {
                 start_save(&mut sheets);
             }

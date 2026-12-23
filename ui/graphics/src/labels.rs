@@ -475,6 +475,7 @@ keyboard_labels! {
 // Files has the other words of Sheets: `fs_*` and `editor_*`.
 keyboard_labels! {
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
+    sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
     sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";

@@ -39,6 +39,7 @@ pub fn words(notice: Notice, l: &Labels) -> &'static str {
         Notice::Conflict => l.fs_conflict_compact,
         Notice::Uncertain => l.fs_storage_uncertain,
         Notice::NotText => l.fs_invalid_utf8_compact,
+        Notice::NoTable => l.sheets_no_table(),
         Notice::TooLarge => l.fs_content_too_large_compact,
         Notice::Damaged => l.fs_protected_damaged_compact,
         Notice::Failed(Error::Closed) => l.fs_storage_closed_compact,
@@ -401,6 +402,7 @@ mod tests {
                 words(Notice::Uncertain, l),
                 words(Notice::Conflict, l),
                 words(Notice::Reopen, l),
+                words(Notice::NoTable, l),
                 words(Notice::TooLarge, l),
                 words(Notice::Failed(Error::Closed), l),
             ] {

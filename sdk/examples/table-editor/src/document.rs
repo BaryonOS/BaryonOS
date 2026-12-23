@@ -34,7 +34,10 @@ pub enum Notice {
     /// The last save may or may not be stored.
     Uncertain,
     NotText,
+    /// Healthy text, but rows or quotes that are no CSV table.
+    NoTable,
     TooLarge,
+    /// The volume cannot vouch for the stored bytes.
     Damaged,
     Failed(Error),
 }
@@ -81,11 +84,11 @@ fn read(bytes: &[u8]) -> Result<Editor, Notice> {
         | TableError::RowLimit
         | TableError::ColumnLimit
         | TableError::OutOfMemory => Notice::TooLarge,
-        _ => Notice::Damaged,
+        _ => Notice::NoTable,
     })?;
     Editor::document(table).map_err(|refusal| match refusal {
         Refusal::Table(TableError::OutOfMemory) => Notice::TooLarge,
-        _ => Notice::Damaged,
+        _ => Notice::NoTable,
     })
 }
 
@@ -188,6 +191,8 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The granted endpoints, or new ones after the old pair closed. `open`
     /// follows, also for a file that is still open here.
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        // A close waits only for the save that ends here.
+        self.closing = false;
         if let Some(old) = self.session.as_mut() {
             old.reconnect(session);
         } else {
@@ -197,8 +202,8 @@ impl<'a, T: Transport> Document<'a, T> {
         Ok(())
     }
 
-    /// Files opened `object` here as it is at `revision`, or init renewed the
-    /// right to the file that is still open here.
+    /// Files opened `object` here as it is at `revision`, or gave the right to
+    /// the file that is still open here again.
     pub fn open(&mut self, object: u64, revision: u64, write: bool) {
         // A new right ends the upload of a running save: its next part fails.
         while self.is_saving() {
@@ -211,7 +216,7 @@ impl<'a, T: Transport> Document<'a, T> {
         self.changes += 1;
         if !unsaved {
             self.write = write;
-            return self.load(object, Some(revision));
+            return self.load(object, revision);
         }
         if session.draft().is_none_or(|draft| draft.object != object) {
             // The unsaved cells go first. Their right is gone, and the new
@@ -275,9 +280,10 @@ impl<'a, T: Transport> Document<'a, T> {
                 _ if !press => return,
                 Enter | KeypadEnter | Space => return self.choose(self.focus),
                 Escape => return self.choose(Action::Keep),
-                Up => at + actions.len() - 1,
                 Tab if m.shift() => at + actions.len() - 1,
-                Down | Tab => at + 1,
+                // Arrows belong to the cells: a person who types on must not
+                // reach a choice that loses text.
+                Tab => at + 1,
                 _ => return,
             };
             self.focus = actions[next % actions.len()];
@@ -316,11 +322,14 @@ impl<'a, T: Transport> Document<'a, T> {
                 let Some(session) = self.session.as_mut() else {
                     return;
                 };
-                let object = session.draft().map(|draft| draft.object);
-                if let (Some(object), Ok(())) = (object, session.discard_changes()) {
-                    // Until the new version is here, the cells match nothing.
-                    self.sent = u64::MAX;
-                    self.load(object, None);
+                match session.read_new(read) {
+                    Ok(Ok(cells)) => {
+                        self.replace(cells);
+                        self.notice = None;
+                    }
+                    // The cells stay, and saving them stays a conflict.
+                    Ok(Err(notice)) => self.notice = Some(notice),
+                    Err(error) => self.failed(error),
                 }
             }
         }
@@ -405,25 +414,21 @@ impl<'a, T: Transport> Document<'a, T> {
         self.focus = Action::Keep;
     }
 
-    fn load(&mut self, object: u64, revision: Option<u64>) {
+    fn load(&mut self, object: u64, revision: u64) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        let loaded = match revision {
-            Some(revision) => session.open_listed(&ListEntry {
-                object,
-                revision,
-                ..ListEntry::EMPTY
-            }),
-            None => session.open(object),
-        };
-        if let Err(error) = loaded {
-            if self.is_unsaved() {
-                return self.failed(error);
-            }
+        if let Err(error) = session.open_listed(&ListEntry {
+            object,
+            revision,
+            ..ListEntry::EMPTY
+        }) {
+            // Init must know that Sheets needs new endpoints.
+            let closed = session.is_closed();
             return self.empty(Some(match error {
+                _ if closed => Notice::Failed(Error::Closed),
                 Error::ContentTooLarge => Notice::TooLarge,
-                Error::Service(Status::Corrupt) | Error::Protocol { .. } => Notice::Damaged,
+                Error::Service(Status::Corrupt) => Notice::Damaged,
                 Error::Service(Status::Io) => Notice::Failed(error),
                 _ => Notice::Reopen,
             }));

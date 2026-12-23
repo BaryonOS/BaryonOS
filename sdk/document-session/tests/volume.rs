@@ -1269,6 +1269,28 @@ fn a_lost_save_result_is_settled_only_by_the_stored_bytes() {
 }
 
 #[test]
+fn an_equal_revision_with_other_bytes_is_a_conflict() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let stamps = |e: &mut DocumentSession<'_, Port>| {
+                let stat = e.metadata().unwrap();
+                (stat.revision, stat.created)
+            };
+            let first = stamps(e);
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"other");
+            // `created` counts commits, so it is equal here too.
+            assert_eq!(stamps(e), first);
+            assert_eq!(e.settle(), Err(Error::Conflict));
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+        });
+    });
+}
+
+#[test]
 fn settling_an_unsaved_draft_does_not_call_it_saved() {
     run(|| {
         library_case(EditMode::ReadWrite, |_, e| {
@@ -1280,6 +1302,25 @@ fn settling_an_unsaved_draft_does_not_call_it_saved() {
             assert_eq!(e.settle(), Err(Error::Busy));
             e.cancel_save().unwrap();
             assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+        });
+    });
+}
+
+#[test]
+fn a_refused_new_version_leaves_the_draft_and_its_conflict() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"from Files");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            let refused = e.read_new(|bytes| Err::<(), _>(bytes.to_vec()));
+            assert_eq!(refused, Ok(Err(b"from Files".to_vec())));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            assert_eq!(e.draft().unwrap().loaded_revision, 1);
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.read_new(|_| Ok::<_, ()>(7)), Ok(Ok(7)));
+            assert_eq!(e.draft().unwrap().contents, b"from Files");
+            assert!(!e.is_dirty() && !e.is_conflicted());
         });
     });
 }
