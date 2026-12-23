@@ -719,15 +719,22 @@ impl Settings {
             title,
             k.text,
         );
-        let detail = if self.category == 2 && view.query.is_empty() {
+        let network = self.category == 2 && view.query.is_empty();
+        let detail = if network {
             view.network_detail
         } else {
             self.detail(view.query, view.persistent)
         };
         wrapped_text(
             c,
-            r(l.nav as i32 + 24, 108, l.width - l.nav - 48, 96),
-            detail,
+            r(
+                l.nav as i32 + 24,
+                108,
+                l.width - l.nav - 48,
+                // This page has nothing else below the text.
+                if network { l.height - 124 } else { 96 },
+            ),
+            detail.split(if network { " · " } else { "\n" }),
             small,
             k.muted,
             4 * scale,
@@ -838,25 +845,34 @@ impl Settings {
 
 /// Wrap observation text at word boundaries without allocation. The whole
 /// value is also the panel's SEM1 description, including all address octets.
-fn wrapped_text(c: &mut Canvas<'_>, area: Rect, mut text: &str, font: Font, ink: u32, gap: u32) {
+fn wrapped_text<'t>(
+    c: &mut Canvas<'_>,
+    area: Rect,
+    lines: impl Iterator<Item = &'t str>,
+    font: Font,
+    ink: u32,
+    gap: u32,
+) {
     let mut y = area.y;
-    while !text.is_empty() && y + font.height() as i32 <= area.y + area.height as i32 {
-        let mut end = text.len();
-        while end > 0 && font.measure(&text[..end]) > area.width {
-            let n = text[..end].chars().next_back().unwrap().len_utf8();
-            end -= n;
-        }
-        if end == 0 {
-            break;
-        }
-        if end < text.len() {
-            if let Some(space) = text[..end].rfind(' ').filter(|space| *space > 0) {
-                end = space;
+    for mut text in lines {
+        while !text.is_empty() && y + font.height() as i32 <= area.y + area.height as i32 {
+            let mut end = text.len();
+            while end > 0 && font.measure(&text[..end]) > area.width {
+                let n = text[..end].chars().next_back().unwrap().len_utf8();
+                end -= n;
             }
+            if end == 0 {
+                break;
+            }
+            if end < text.len() {
+                if let Some(space) = text[..end].rfind(' ').filter(|space| *space > 0) {
+                    end = space;
+                }
+            }
+            c.text(area.x, y, &text[..end], font, ink);
+            text = text[end..].trim_start();
+            y += (font.height() + gap) as i32;
         }
-        c.text(area.x, y, &text[..end], font, ink);
-        text = text[end..].trim_start();
-        y += (font.height() + gap) as i32;
     }
 }
 

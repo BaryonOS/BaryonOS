@@ -1301,6 +1301,26 @@
   "network_up": {
    "text": "Network connected"
   },
+  "network_starting": {
+   "text": "The network service is starting."
+  },
+  "network_stopped": {
+   "text": "The network service stopped. Restart the computer to use the network."
+  },
+  "network_no_adapter": {
+   "text": "No working network adapter found."
+  },
+  "network_no_cable": {
+   "text": "The network cable is not connected."
+  },
+  "network_name_server": {
+   "text": "Name server",
+   "context": "On the page Network, before the address of the server that looks up names."
+  },
+  "network_time_left": {
+   "text": "Address valid for",
+   "context": "On the page Network, before a time such as 23 h 59 min."
+  },
   "notifications": {
    "text": "Notifications · Alt+N"
   },

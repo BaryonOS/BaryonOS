@@ -355,6 +355,9 @@ use lease_report::{RESIDENT_GATEWAY, RESIDENT_PREFIX, RESIDENT_SEQUENCE};
 const RESIDENT_LINK_EPOCH: u64 = 712;
 /// From the kernel: the address of the service that this one replaces, or 0.
 const RESIDENT_PREVIOUS: u64 = 720;
+/// The first name server and the tick when the lease ends, for the page Network only.
+const RESIDENT_NAME_SERVER: u64 = 728;
+const RESIDENT_EXPIRES: u64 = 736;
 /// `Service` has two fixed client slots. The resident manifest issues no
 /// endpoint to or from this process, so no message can ever name these
 /// senders; they only satisfy the library's distinct non-zero rule.
@@ -439,7 +442,7 @@ fn resident() -> ! {
             .map(u32::to_be_bytes),
     };
     let mut reported = None;
-    let mut reported_link_epoch = 0;
+    let mut reported_rest = (0, 0, 0);
     let mut withdrawn = false;
     let mut last_frame = 0;
     support::put(400, 1);
@@ -475,27 +478,39 @@ fn resident() -> ! {
             withdrawn = true;
         }
         bump(408);
-        let lease = service
+        let configuration = service
             .dhcp_configuration(tick)
-            .unwrap_or_else(|_| fail(39))
-            .map(|l| {
-                let gateway = l.routers().first().copied().unwrap_or([0; 4]);
-                (l.address, l.prefix_len, gateway)
-            });
+            .unwrap_or_else(|_| fail(39));
+        let lease = configuration.map(|l| {
+            let gateway = l.routers().first().copied().unwrap_or([0; 4]);
+            (l.address, l.prefix_len, gateway)
+        });
+        let (name_server, expires) = configuration.map_or((0, 0), |l| {
+            (
+                l.dns_servers()
+                    .first()
+                    .map_or(0, |s| u32::from_be_bytes(*s)),
+                l.expires_at
+                    .saturating_mul(nieuw_os_sdk_runtime::clock::MONOTONIC_HZ),
+            )
+        });
         let link_epoch = bridge.link.map_or(0, |(epoch, _)| epoch);
-        if lease != reported || link_epoch != reported_link_epoch {
+        let rest = (link_epoch, name_server, expires);
+        if lease != reported || rest != reported_rest {
             let (address, prefix, gateway) = lease.unwrap_or(([0; 4], 0, [0; 4]));
             bump(RESIDENT_SEQUENCE);
             support::put(584, u64::from(u32::from_be_bytes(address)));
             support::put(RESIDENT_GATEWAY, u64::from(u32::from_be_bytes(gateway)));
             support::put(RESIDENT_PREFIX, u64::from(prefix));
             support::put(RESIDENT_LINK_EPOCH, link_epoch);
+            support::put(RESIDENT_NAME_SERVER, u64::from(name_server));
+            support::put(RESIDENT_EXPIRES, expires);
             if lease != reported {
                 bump(if lease.is_some() { 560 } else { 568 });
             }
             bump(RESIDENT_SEQUENCE);
             reported = lease;
-            reported_link_epoch = link_epoch;
+            reported_rest = rest;
         }
         support::put(600, bridge.dhcp.as_ref().map_or(0, |e| e.draws));
         if bridge.offline {

@@ -549,10 +549,11 @@ fn run() -> ! {
         if scene.shell.advance_time(turn_now.saturating_mul(10)) {
             damage.mark(scene.shell_damage(was.0, was.1, was.2));
         }
-        if let Some(status) = network::read(support::word) {
+        if let Some(status) = network::read(support::word, turn_now) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                support::put(network::REPORT, status.state as u64);
             }
         }
         if turn_now.saturating_sub(clock_tick) >= 6000 {

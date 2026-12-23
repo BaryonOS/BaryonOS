@@ -251,8 +251,9 @@ def control(toggles=(False, True), phase="done") -> dict:
 EVENT = b"NETLINK:EVENT:%s:%020d\n"
 WITHDRAWN = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
 RELEASED = record(LEASES=2, WITHDRAWALS=1)
-CYCLE = (MANIFESTS + SERVED + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
-         + EVENT % (b"UP", 3) + RELEASED)
+SEEN = b"NET:SHOWN:%020d\n"
+CYCLE = (MANIFESTS + SERVED + STARTING + SEEN % 5 + EVENT % (b"UP", 1) + record() + SEEN % 6
+         + EVENT % (b"DOWN", 2) + WITHDRAWN + SEEN % 4 + EVENT % (b"UP", 3) + SEEN % 5 + RELEASED + SEEN % 6)
 NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 
 
@@ -307,7 +308,7 @@ class ProductCases(unittest.TestCase):
             serial = b"".join(self.link_trace(attempts))
             marker = b"NETLINK:EXHAUSTED:%020d\n" % attempts
             offline = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
-            return serial + marker + offline, control([bool(i % 2) for i in range(attempts)])
+            return serial + marker + offline + SEEN % 2, control([bool(i % 2) for i in range(attempts)])
 
         case = "product-link-burst"
         serial, trace = evidence(1300)
@@ -319,6 +320,7 @@ class ProductCases(unittest.TestCase):
         self.assertFalse(check(case, serial.replace(b"NIC:00000000000000000000",
                                                    b"NIC:00000000000000000001"), trace)[0])
         self.assertFalse(check(case, serial + RELEASED, trace)[0])
+        self.assertIn("display", check(case, serial + SEEN % 3, trace)[1])
         self.assertFalse(check(case, serial, control([False, True] * 649))[0])
 
     def test_sustained_link_needs_all_1026_edges_and_the_last_lease(self):
@@ -351,6 +353,15 @@ class ProductCases(unittest.TestCase):
         extra = CYCLE + EVENT % (b"DOWN", 4)
         self.assertFalse(runner.evaluate_product("product-link", extra, control())[0])
 
+    def test_the_display_names_the_reason(self):
+        for case, serial, evidence in (
+                ("product-link", CYCLE.replace(SEEN % 4, b""), control()),
+                ("product-link", CYCLE.replace(SEEN % 4, SEEN % 3), control()),
+                ("product-link", CYCLE + SEEN % 5, control())):
+            passed, error = runner.evaluate_product(case, serial, evidence)
+            self.assertFalse(passed)
+            self.assertIn("display", error)
+
     def test_product_link_requires_the_qmp_cycle(self):
         for evidence in (None, control(phase="wait-release"), control(toggles=(False,)),
                          control(toggles=(False, True, False))):
@@ -376,7 +387,7 @@ class ProductCases(unittest.TestCase):
                     % (2, 1, apps) + stored(incidents))
         display = shown(3, 2, 4, 8)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
-        off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
+        off = start + down + served(2) + served(3) + served(4) + limit + SEEN % 2 + stored(4)
         loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
         hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
         alone = start + shown(1, 1, 4)
@@ -404,7 +415,7 @@ class ProductCases(unittest.TestCase):
                 ("source-fault", start + shown(3, 1, 4, 5)), ("source-and-policy", start + shown(3, 1, 5)), ("start-app-hang", alone),
                 ("source-fault", alone), ("policy-exit", start + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
-                ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
+                ("service-limit", off.replace(limit, b"")), ("service-limit", off.replace(SEEN % 2, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
 
     def test_the_incident_log_reader_refuses_damage(self):

@@ -510,6 +510,12 @@ catalog! {
     conflict_copy: " (copy)", " (kopie)";
     conflict_both_help: "Your text becomes a new file.", "Your text becomes a new file.";
     conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
+    network_starting: "The network service is starting.", "The network service is starting.";
+    network_stopped: "The network service stopped. Restart the computer to use the network.", "The network service stopped. Restart the computer to use the network.";
+    network_no_adapter: "No working network adapter found.", "No working network adapter found.";
+    network_no_cable: "The network cable is not connected.", "The network cable is not connected.";
+    network_name_server: "Name server", "Name server";
+    network_time_left: "Address valid for", "Address valid for";
 }
 
 #[cfg(feature = "locale-nl")]
