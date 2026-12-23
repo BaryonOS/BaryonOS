@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "5762bfc8bd76aa3443b896da7f315613808895d2",
+  "source_commit": "0bb3195a421d7179d160248878f4f379659995d1",
   "assessment_basis": "parent_commit",
   "branch": "claude/shutdown-no-disk",
   "task": "Shutdown (#530): an absent or failed data disk no longer keeps the session open; when changes may be lost the user reads so first and decides (NATIVE-MATERIAAL, storage refusal before session teardown)",
