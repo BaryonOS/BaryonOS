@@ -246,7 +246,9 @@ a forgotten password, a choice of keyboard layout and a PIN.
 the form have both in the corner below, by pointer and by key. The page stays
 where it is, so the desktop is never uncovered for this. An app that does not
 close, for example because it asks about unsaved text, keeps the computer on, and
-the page says that a sign-in shows why. After that sign-in Files is in front. The
+the page says that a sign-in shows why. After that sign-in Files is in front. Init
+does not report such a question yet, only an app that stays silent; until then the
+computer stays on without this notice. The
 answer to a stop stays readable for ten seconds before a wait after wrong
 passwords counts on. While the on-screen keyboard is open, and one second after
 it goes away, the two controls do nothing; the pages of the first use do not have

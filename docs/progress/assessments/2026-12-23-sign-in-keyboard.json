@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "74e45b4dd3a2a1114fda00c5c0b3e60973999372",
+  "source_commit": "09f9af9ea28f328a7047734fa6a5947edad00b3d",
   "assessment_basis": "parent_commit",
   "branch": "claude/sign-in-keyboard",
   "task": "Before a sign-in: type the password with the pointer alone, and restart or shut down.",
