@@ -307,14 +307,15 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
     }
 }
 
-/// The TPM of a task. A lock ends an enrolment before the next operation.
+/// The TPM of a task. Once a lock, a cancel or another screen withdrew the task, no other
+/// operation begins: the outcome would open nothing.
 struct Watched<'a, T, R, S, I, M> {
     tpm: &'a mut T,
     desk: &'a mut Desk<R, S, I, M>,
 }
 impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, I, M> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        if self.desk.service.stopped() {
+        if self.desk.service.withdrawn() {
             return Err(Fault::Unavailable);
         }
         let result = self.tpm.run(op, request, reply);

@@ -19,13 +19,16 @@ pub struct Swtpm {
     pub commands: usize,
     /// Answers this command number as if the power had failed.
     pub cut: Option<usize>,
+    /// The kernel confirms the trial before this command number: it ends the running
+    /// exchange first.
+    pub confirm: Option<usize>,
     orderly: Orderly,
     /// The next starts are the trial of an update.
     pub trial: bool,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
 }
-/// The SHA-256 of `BARYON-TRIAL-OPEN-V1` and `BARYON-TRIAL-CLOSED-V1`.
+/// The SHA-256 of `BARYON-TRIAL-OPEN-V1`, `-CLOSED-V1` and `-SEAL-V1`.
 const DIGEST_OPEN: [u8; 32] = [
     0x91, 0x71, 0xe0, 0xbe, 0xb8, 0x29, 0x64, 0x79, 0x6f, 0xce, 0x19, 0x8e, 0xa6, 0xbe, 0x30, 0x82,
     0x54, 0x2e, 0x47, 0xac, 0x93, 0x41, 0x3b, 0x26, 0x0c, 0xa7, 0x38, 0x02, 0x5b, 0x10, 0x58, 0x7e,
@@ -33,6 +36,10 @@ const DIGEST_OPEN: [u8; 32] = [
 const DIGEST_CLOSED: [u8; 32] = [
     0x04, 0x5f, 0x89, 0x0d, 0x15, 0x9c, 0xf5, 0x79, 0xea, 0xc9, 0x41, 0xeb, 0xf1, 0xa9, 0x7e, 0xd6,
     0x42, 0xa3, 0xc1, 0xa1, 0x86, 0x7e, 0xff, 0xea, 0xa4, 0x17, 0x07, 0x9b, 0x1a, 0x52, 0x21, 0xb2,
+];
+const DIGEST_SEAL: [u8; 32] = [
+    0xcc, 0x80, 0x1f, 0x70, 0xad, 0x6a, 0xa6, 0x5b, 0x1f, 0x61, 0x9d, 0x2f, 0xe3, 0xf5, 0xdc, 0x94,
+    0x73, 0x4e, 0x24, 0x36, 0xfc, 0xa9, 0x44, 0xe9, 0xcb, 0x97, 0xd2, 0xad, 0xf5, 0x17, 0x76, 0xb3,
 ];
 fn connect(path: &Path) -> UnixStream {
     for _ in 0..200 {
@@ -81,6 +88,7 @@ impl Swtpm {
             data,
             commands: 0,
             cut: None,
+            confirm: None,
             orderly: Orderly::new(),
             trial: false,
             now: 0,
@@ -187,7 +195,11 @@ impl Swtpm {
         });
         self.orderly = Orderly::new();
     }
-    /// Another start than the two that an approval can name.
+    /// The kernel's extend at the end of a trial: `Branch::Open` becomes `Confirmed`.
+    pub fn seal_phase(&mut self) {
+        self.extend(&DIGEST_SEAL);
+    }
+    /// Another start than those that an approval can name.
     pub fn extend_phase(&mut self) {
         self.extend(&[0x5A; 32]);
     }
@@ -214,7 +226,13 @@ impl Tpm for Swtpm {
         exchange.request_mut().copy_from_slice(request);
         exchange.start().expect("well-formed request");
         let mut bytes = Zeroizing::new([0; MAX_COMMAND]);
+        let mut sealed = false;
         while let Some(command) = exchange.command(&mut bytes[..]) {
+            if self.confirm.take_if(|at| *at <= self.commands).is_some() {
+                sealed = true;
+                exchange.abort();
+                continue;
+            }
             self.commands += 1;
             if self.cut.is_some_and(|cut| self.commands > cut) {
                 return Err(Fault::Unavailable);
@@ -242,6 +260,10 @@ impl Tpm for Swtpm {
             };
             exchange.accept(answer).expect("protocol");
             response[..].zeroize();
+        }
+        if sealed {
+            self.seal_phase();
+            return Err(Fault::Unavailable);
         }
         let out = exchange
             .outcome()

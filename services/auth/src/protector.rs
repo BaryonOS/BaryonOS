@@ -6,7 +6,7 @@
 //! comes back is `U`, the secret of this account's keys, or nothing.
 //!
 //! TEST limits: a password session on a virtual TPM (item 8), and enrolment
-//! approves the PCR 7 of the running boot, for an ordinary and a trial start. A
+//! approves the PCR 7 of the running boot, for every [`Branch`]. A
 //! trust-state statement (item 3) does not exist yet, so the mark carries sequence 0
 //! and no approval of another PCR 7 can be signed.
 use keyring_core::o2::records::{
@@ -218,7 +218,7 @@ fn free_epoch(taken: &[u32]) -> Option<u8> {
 /// the user typed (item 5). The account gets an epoch index of its own, so the
 /// others keep opening with their own secrets. Nothing is stored: the caller commits the
 /// returned set, and until then the account does not exist. It opens in an ordinary and
-/// in a trial start, but is only made in an ordinary one: a release that is not
+/// in a trial start, before and after the confirmation, but is only made in an ordinary one: a release that is not
 /// confirmed yet makes no lasting records. The new set is not
 /// tried here: the caller unlocks once with it before it reports the account
 /// as created.
@@ -303,8 +303,9 @@ pub fn enrol(
             s,
         })
     };
-    // Always both (item 2): after an update the first start is a trial.
-    let approvals = Approvals::new(&[approve(Branch::Closed)?, approve(Branch::Open)?])?;
+    // Always all (item 2): after an update the first start is a trial.
+    let [closed, open, confirmed] = Branch::ALL.map(&mut approve);
+    let approvals = Approvals::new(&[closed?, open?, confirmed?])?;
 
     let mut set = Set {
         records: [[0; RECORD_MAX]; 4],
@@ -372,6 +373,11 @@ pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
 /// Unlock with the set that `sets::select` chose. A wrong secret costs one of
 /// the TPM's attempts; a state without an approval costs none. The number of
 /// attempts is whatever the TPM has: nothing here sets or checks it.
+///
+/// The kernel confirms a trial at a moment of its own, also during an unlock. It then
+/// ends the running operation, or the TPM refuses the approval. So after such an
+/// answer PCR 13 is read again, and only when it became another [`Branch`] there is one
+/// more attempt. The caller lets `tpm` answer nothing after a lock, which rules that attempt out.
 pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret, Error> {
     let [Some(state), Some(seal), Some(approvals), Some(_)] = *slots else {
         return Err(O2Error::NoSet.into());
@@ -388,6 +394,27 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         return Err(O2Error::Format.into());
     }
     let auth = o2::seal_auth(&seal.salt, secret, state.account)?;
+    let first = pcrs(tpm)?;
+    let error = match attempt(tpm, &state, &seal, &approvals, &auth, first) {
+        Err(error @ (Error::NotApproved | Error::Tpm(Fault::Unavailable))) => error,
+        done => return done,
+    };
+    match pcrs(tpm) {
+        Ok(now) if now.1 != first.1 && Branch::ALL.iter().any(|b| b.pcr13() == now.1) => {
+            attempt(tpm, &state, &seal, &approvals, &auth, now)
+        }
+        _ => Err(error),
+    }
+}
+
+fn attempt(
+    tpm: &mut impl Tpm,
+    state: &State,
+    seal: &Seal,
+    approvals: &Approvals,
+    auth: &Secret,
+    (pcr7, pcr13): ([u8; 32], [u8; 32]),
+) -> Result<Secret, Error> {
     // `State::decode` refused every index out of the range.
     let number = (state.epoch_index - EPOCH_FIRST) as u8;
     let (counter, name) = read_epoch(tpm, number).map_err(|fault| match fault {
@@ -398,7 +425,6 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
     if name != state.epoch_name {
         return Err(Error::TpmChanged);
     }
-    let (pcr7, pcr13) = pcrs(tpm)?;
     let approval = approvals
         .entries()
         .iter()

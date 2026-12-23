@@ -126,11 +126,57 @@ fn main() {
     );
     tpm.forget_tries();
     assert_eq!(enrolment(&mut tpm).err(), Some(Error::NotApproved));
+    // The kernel confirms the trial, and the start goes on.
+    tpm.seal_phase();
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("after the confirmation") == *u);
+    assert_eq!(
+        refused(unlock(&mut tpm, &set.slots(), b"wrong")),
+        Error::WrongSecret
+    );
+    tpm.forget_tries();
+    assert_eq!(enrolment(&mut tpm).err(), Some(Error::NotApproved));
     assert_eq!(epoch(&mut tpm), kept, "nothing was made in the trial start");
+    println!("CHECK a trial start opens before and after its confirmation and makes no account");
+    // A second extend, and the same one in an ordinary start.
+    for trial in [true, false] {
+        if !trial {
+            tpm.trial = false;
+            tpm.rest_and_cut();
+            assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("an ordinary start") == *u);
+        }
+        tpm.seal_phase();
+        assert_eq!(
+            refused(unlock(&mut tpm, &set.slots(), SECRET)),
+            Error::NotApproved
+        );
+    }
+    println!("CHECK a second end of a trial, and one after an ordinary start, are refused");
+
+    // The confirmation at every command of an unlock.
+    tpm.trial = true;
+    tpm.rest_and_cut();
+    let start = tpm.commands;
+    unlock(&mut tpm, &set.slots(), SECRET).expect("a trial start");
+    let total = tpm.commands - start;
+    // The restart after the wrong secret above counted too.
+    tpm.forget_tries();
+    for at in 0..total {
+        tpm.rest_and_cut();
+        tpm.confirm = Some(tpm.commands + at);
+        let out = unlock(&mut tpm, &set.slots(), SECRET);
+        assert_eq!(tpm.confirm, None, "at {at}");
+        if at < 2 {
+            // The two reads of the PCRs: what PCR 13 was is not known.
+            assert_eq!(refused(out), Error::Tpm(Fault::Unavailable), "at {at}");
+        } else {
+            assert!(*out.unwrap_or_else(|error| panic!("at {at}: {error:?}")) == *u);
+        }
+        assert_eq!(tpm.limits()[0], 0, "at {at}");
+        unlock(&mut tpm, &set.slots(), SECRET).expect("the rest of that start");
+    }
+    println!("CHECK a confirmation at each of {total} commands of an unlock");
     tpm.trial = false;
     tpm.rest_and_cut();
-    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("an ordinary start") == *u);
-    println!("CHECK a trial start opens with the secret and makes no account");
 
     let mut record = [0; RECORD_MAX];
     let genuine = Approvals::decode(set.slots()[2].unwrap())

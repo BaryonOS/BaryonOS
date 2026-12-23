@@ -12,6 +12,7 @@ use auth_core::wire::{self, Method, Snapshot, SIZE};
 use auth_core::{delay_secs, State, MAX_DELAY_SECS, OFFER_SECS};
 use auth_service::{AuthService, Machine, Place, Presence, Records, Screen, Session, StoreError};
 use auth_service::{Turn, PLACE_MAX};
+use keyring_core::o2::policy;
 use keyring_core::o2::records::Branch;
 use nieuw_os_tpm_crb::codec::{EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC};
 use nieuw_os_tpm_crb::o2::wrapped;
@@ -281,6 +282,9 @@ struct Model {
     highest: u64,
     /// Not an ordinary start: PCR 13 has another value.
     phase: Option<[u8; 32]>,
+    /// The kernel confirms the trial after this number of operations. `true`: it ends
+    /// the operation that runs then.
+    confirms: Option<(usize, bool)>,
     /// What arrives instead of the answer to `Unseal`.
     lost: Option<Fault>,
     /// Value and write policy.
@@ -288,6 +292,7 @@ struct Model {
 }
 const REFUSED: Fault = Fault::Refused(0x18B);
 const AUTH_FAIL: Fault = Fault::Refused(0x98E);
+const POLICY_FAIL: Fault = Fault::Refused(0x99D);
 fn digest(parts: &[&[u8]]) -> [u8; 32] {
     let mut out = [0; 32];
     for (i, bytes) in out.chunks_mut(8).enumerate() {
@@ -298,6 +303,17 @@ fn digest(parts: &[&[u8]]) -> [u8; 32] {
     out
 }
 impl Model {
+    fn pcr13(&self) -> [u8; 32] {
+        self.phase.unwrap_or(Branch::Closed.pcr13())
+    }
+    /// The value of an epoch index and its name.
+    fn epoch(&self, number: usize) -> Result<(u64, [u8; 34]), Fault> {
+        let (value, policy) = self.counters[number].ok_or(REFUSED)?;
+        let mut name = [0; 34];
+        name[1] = 0x0B;
+        name[2..].copy_from_slice(&digest(&[&policy, &[number as u8]]));
+        Ok((value, name))
+    }
     fn wrap(&mut self, reply: &mut [u8], public: usize, private: &[&[u8]]) {
         self.made += 1;
         reply[..public].fill(self.made);
@@ -312,12 +328,21 @@ impl Tpm for Model {
             (request.len(), reply.len()),
             (op.request_len(), op.reply_len())
         );
+        if let Some((left, stops)) = &mut self.confirms {
+            if *left == 0 {
+                let stops = *stops;
+                (self.phase, self.confirms) = (Some(Branch::Confirmed.pcr13()), None);
+                if stops {
+                    return Err(Fault::Unavailable);
+                }
+            } else {
+                *left -= 1;
+            }
+        }
         let auth = request.get(..32).unwrap_or_default();
         let number = usize::from(request.last().copied().unwrap_or(0));
         match op {
-            Op::Pcrs => {
-                reply[32..].copy_from_slice(&self.phase.unwrap_or(Branch::Closed.pcr13()));
-            }
+            Op::Pcrs => reply[32..].copy_from_slice(&self.pcr13()),
             Op::CreatePak => self.wrap(reply, PAK_PUBLIC, &[auth]),
             Op::CreateEao => self.wrap(reply, EAO_PUBLIC, &[auth]),
             Op::DefineEpoch => self.counters[number] = Some((0, auth.try_into().unwrap())),
@@ -330,10 +355,9 @@ impl Tpm for Model {
                 counter.0 = self.highest;
             }
             Op::EpochRead => {
-                let (value, policy) = self.counters[number].ok_or(REFUSED)?;
+                let (value, name) = self.epoch(number)?;
                 reply[..8].copy_from_slice(&value.to_le_bytes());
-                reply[8..10].copy_from_slice(&[0, 0x0B]);
-                reply[10..].copy_from_slice(&digest(&[&policy, &[number as u8]]));
+                reply[8..].copy_from_slice(&name);
             }
             Op::Seal => {
                 self.wrap(
@@ -355,12 +379,15 @@ impl Tpm for Model {
                 let private = &request[sealed + SEALED_PUBLIC + 2..][..MAX_PRIVATE];
                 let pak = &request[sealed - MAX_PRIVATE..][..32];
                 let bound = u64::from_le_bytes(request[160..168].try_into().unwrap());
-                let (value, _) = self.counters[number].ok_or(REFUSED)?;
+                let (value, name) = self.epoch(number)?;
                 if let Some(fault) = self.lost {
                     return Err(fault);
                 }
                 if value > bound || request[96..128] != digest(&[pak, &request[64..96]]) {
                     return Err(REFUSED);
+                }
+                if request[32..64] != policy::approved(&[0; 32], &self.pcr13(), &name, bound) {
+                    return Err(POLICY_FAIL);
                 }
                 if private[..32] != *auth {
                     return Err(AUTH_FAIL);
@@ -682,14 +709,16 @@ fn an_account_signs_in_after_a_restart_and_with_its_recovery_key() {
 #[test]
 fn a_trial_start_signs_in_and_makes_no_account() {
     let mut computer = new(Model::default());
-    computer.tpm.phase = Some(Branch::Open.pcr13());
     computer.world.borrow_mut().branch = Some(Branch::Open);
     assert_eq!(computer.list(), Ok(vec![]));
-    let answer = computer.enrol();
-    assert_eq!(
-        (answer.status, &answer.extra[..]),
-        (wire::UNAVAILABLE, &[wire::TRIAL_START][..])
-    );
+    for phase in [Branch::Open, Branch::Confirmed] {
+        computer.tpm.phase = Some(phase.pcr13());
+        let answer = computer.enrol();
+        assert_eq!(
+            (answer.status, &answer.extra[..]),
+            (wire::UNAVAILABLE, &[wire::TRIAL_START][..])
+        );
+    }
     assert_eq!(computer.world.borrow().operations, 0);
     // Init is wrong about the start: the TPM is not.
     computer.world.borrow_mut().branch = Some(Branch::Closed);
@@ -704,7 +733,7 @@ fn a_trial_start_signs_in_and_makes_no_account() {
 
     computer.tpm.phase = None;
     let (account, _) = computer.first_use();
-    for phase in [Branch::Open, Branch::Closed] {
+    for phase in [Branch::Open, Branch::Confirmed, Branch::Closed] {
         computer.restart();
         computer.tpm.phase = Some(phase.pcr13());
         computer.world.borrow_mut().branch = Some(phase);
@@ -713,6 +742,91 @@ fn a_trial_start_signs_in_and_makes_no_account() {
         assert_eq!((answer.status, answer.seen.failures), (wire::DENIED, 1));
         computer.world.borrow_mut().now += 100 * HZ;
         computer.sign_in(account, Method::Password, PASSWORD);
+    }
+}
+
+/// An account, and a trial start that the kernel confirms after `after` operations.
+fn in_a_trial(after: usize, stops: bool) -> (Computer<Model>, u64) {
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.restart();
+    computer.tpm.phase = Some(Branch::Open.pcr13());
+    computer.world.borrow_mut().branch = Some(Branch::Open);
+    assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
+    computer.tpm.confirms = Some((after, stops));
+    (computer, account)
+}
+
+/// The person does not see the confirmation, whenever it comes.
+#[test]
+fn a_confirmation_at_every_step_of_a_check_refuses_no_right_password() {
+    // PCR 13, epoch, unseal, epoch, epoch.
+    const STEPS: usize = 5;
+    for (after, stops) in (0..=STEPS).flat_map(|after| [(after, false), (after, true)]) {
+        let (mut computer, account) = in_a_trial(after, stops);
+        if (after, stops) == (0, true) {
+            // Nobody knows what PCR 13 was: the person tries again.
+            let answer = computer.verify(account, Method::Password, PASSWORD);
+            assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+            computer.world.borrow_mut().now += 2 * HZ;
+        }
+        computer.sign_in(account, Method::Password, PASSWORD);
+        assert_eq!(computer.tpm.confirms.is_some(), after == STEPS);
+        // The rest of that start: a lock and an unlock.
+        computer.tpm.confirms = Some((0, false));
+        computer.lock();
+        computer.sign_in(account, Method::Password, PASSWORD);
+
+        if after != 0 && after < 3 {
+            let (mut computer, account) = in_a_trial(after, stops);
+            let answer = computer.verify(account, Method::Password, b"wrong");
+            assert_eq!((answer.status, answer.seen.failures), (wire::DENIED, 1));
+        }
+    }
+}
+
+#[test]
+fn a_check_is_repeated_only_after_a_confirmation_and_not_after_a_lock() {
+    // The unseal is stopped for another reason: PCR 13 is read once more, no attempt.
+    let (mut computer, account) = in_a_trial(100, false);
+    computer.tpm.lost = Some(Fault::Unavailable);
+    let before = computer.world.borrow().operations;
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+    assert_eq!(computer.world.borrow().operations, before + 4);
+
+    // The second attempt fails as well: there is no third one.
+    let (mut computer, account) = in_a_trial(2, true);
+    computer.tpm.lost = Some(Fault::Unavailable);
+    let before = computer.world.borrow().operations;
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+    assert_eq!(computer.world.borrow().operations, before + 6);
+
+    // The confirmation and a lock at the same operation.
+    for event in [
+        Event::Lock,
+        Event::Cancel,
+        Event::InitLocks,
+        Event::NewScreen,
+    ] {
+        for (stops, secret) in [
+            (false, PASSWORD),
+            (true, PASSWORD),
+            (false, b"wrong"),
+            (true, b"wrong"),
+        ] {
+            let (mut computer, account) = in_a_trial(2, stops);
+            let before = computer.world.borrow().operations;
+            computer.world.borrow_mut().event = Some((before + 3, event));
+            let id = computer.next_id();
+            let verify = wire::verify(id, account, Method::Password, secret);
+            computer.world.borrow_mut().send(verify);
+            computer.turns(100);
+            let world = computer.world.borrow();
+            assert_eq!(world.operations, before + 3, "{event:?}");
+            assert!(world.event.is_none() && world.opened.is_empty());
+        }
     }
 }
 

@@ -175,7 +175,8 @@ const OTHER: [[u8; 32]; 2] = [[0; 32], [0x5A; 32]];
 fn an_enrolment_runs_only_in_an_ordinary_start() {
     let mut tpm = Recorder::default();
     let closed = Branch::Closed.pcr13();
-    for value in [OTHER[0], OTHER[1], Branch::Open.pcr13()] {
+    let trial = [Branch::Open, Branch::Confirmed].map(Branch::pcr13);
+    for value in [OTHER, trial].concat() {
         tpm.phases = vec![value];
         assert_eq!(add(&mut tpm, &[]).err(), Some(Error::NotApproved));
         assert_eq!(tpm.asked, [(Op::Pcrs, 0)], "nothing was made");
@@ -186,22 +187,19 @@ fn an_enrolment_runs_only_in_an_ordinary_start() {
     }
 }
 
-/// The first start after an update is a trial: without its approval nobody signs in.
+/// The first start after an update is a trial, which the kernel confirms while it runs:
+/// without an approval of each nobody signs in.
 #[test]
-fn an_enrolment_approves_an_ordinary_and_a_trial_start() {
+fn an_enrolment_approves_every_branch_of_the_running_state() {
     let mut tpm = Recorder::default();
     let set = add(&mut tpm, &[]).unwrap();
     let approvals = Approvals::decode(set.slots()[2].unwrap()).unwrap();
-    let [closed, open] = approvals.entries() else {
-        panic!("{} approvals", approvals.entries().len());
-    };
-    assert_eq!((closed.branch, open.branch), (Branch::Closed, Branch::Open));
-    assert_eq!(
-        (closed.generation, closed.bound, closed.pcr7),
-        (open.generation, open.bound, open.pcr7)
-    );
+    let approvals = approvals.entries();
+    assert!(approvals.iter().map(|a| a.branch).eq(Branch::ALL));
     let name = state(&set).epoch_name;
-    for approval in [closed, open] {
+    for approval in approvals {
+        let same = |a: &Approval| (a.generation, a.bound, a.pcr7);
+        assert_eq!(same(approval), same(&approvals[0]));
         let pcr13 = approval.branch.pcr13();
         let policy = policy::approved(&approval.pcr7, &pcr13, &name, approval.bound);
         assert_eq!(approval.approved_policy, policy);
@@ -220,7 +218,6 @@ fn an_enrolment_approves_an_ordinary_and_a_trial_start() {
 #[test]
 fn an_unlock_takes_only_an_approval_that_names_the_running_phase() {
     let mut tpm = Recorder::default();
-    let (closed, open) = (Branch::Closed, Branch::Open);
     let set = add(&mut tpm, &[]).unwrap();
     let genuine = Approvals::decode(set.slots()[2].unwrap())
         .unwrap()
@@ -241,8 +238,9 @@ fn an_unlock_takes_only_an_approval_that_names_the_running_phase() {
         let error = unlock(&mut tpm, &slots, b"public TEST passphrase").err();
         (error, tpm.asked.iter().any(|(op, _)| *op == Op::Unseal))
     };
-    for (branch, other) in [(closed, open), (open, closed)] {
-        for value in [OTHER[0], OTHER[1], other.pcr13()] {
+    for branch in Branch::ALL {
+        let others = Branch::ALL.into_iter().filter(|other| *other != branch);
+        for value in OTHER.into_iter().chain(others.map(Branch::pcr13)) {
             assert_eq!(open_in(branch, value), (Some(Error::NotApproved), false));
         }
         assert_eq!(open_in(branch, branch.pcr13()), (None, true));

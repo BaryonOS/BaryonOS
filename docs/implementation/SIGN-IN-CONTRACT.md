@@ -67,23 +67,24 @@ request, not as a commit.
 7. **A sign-in needs a TPM that the loader verified.** Every other class starts
    the limited state of ADR-B03-PRODUCT-TPM. A sign-in without a TPM is not
    decided here.
-   An account is made only in an ordinary start, and opens with its password in an
-   ordinary start and in a trial start: PCR 13 then holds the value of that start
-   (`Branch::pcr13`). First use signs the approvals of both, because the first start
-   after an update is a trial. Any other start, also one for recovery or the
-   installer, needs a value of its own there. The loader does not give one yet: it
-   hands a recovery image the value of an ordinary start (`crates/update-core/src/trial.rs`).
-   Until it does, no recovery image may have the TPM call of this service.
-   Whoever later signs an approval for a state signs both branches of that state and
-   stores them in the same write. Approvals of another state stay beside them until the
-   counter revokes them (ADR-O2-RECOVERY-20261210, item 4). The records of an account
-   are one object, so no power cut leaves one branch alone.
-   Limit: after ten seconds of health in a trial start the kernel closes the window for
-   its confirmation and extends PCR 13 again. The sign-in page alone counts as healthy.
-   From then until the next restart the right password is refused, at a sign-in and
-   after a lock, and only the recovery key opens the account, for which the screen has
-   no page yet. This must be solved before a product image has both sign-in and trial
-   starts; the choice is with the integrator (issue 1741).
+   An account is made only in an ordinary start. It opens with its password in an
+   ordinary start and in a trial start, before and after the kernel confirms the
+   trial: PCR 13 then holds one of three values (`Branch::pcr13`). First use signs an
+   approval of each, because the first start after an update is a trial. Any other
+   start, also one for recovery or the installer, needs a value of its own there. The
+   loader does not give one yet: it hands a recovery image the value of an ordinary
+   start (`crates/update-core/src/trial.rs`). Until it does, no recovery image may have
+   the TPM call of this service.
+   Whoever later signs an approval for a state signs all three branches of that state
+   and stores them in the same write. Approvals of another state stay beside them until
+   the counter revokes them (ADR-O2-RECOVERY-20261210, item 4). The records of an
+   account are one object, so no power cut leaves a part of them.
+   The kernel can confirm a trial during a sign-in: it ends the running operation of
+   the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
+   tries once more only when that became another of the three values and nothing
+   withdrew the sign-in. Neither attempt counts as a wrong password without the
+   comparison of the TPM. When the kernel ends the first read of PCR 13, the service
+   cannot know what the value was: the screen gets `LOCKED`, and the person tries again.
 8. **The recovery key is shown once**, at first use, on the screen only. It is
    not spoken unless the person asks, never copied, and never part of a capture
    of the screen: an image that can capture the screen shows no recovery key

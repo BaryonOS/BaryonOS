@@ -16,7 +16,7 @@ const MAGIC: &[u8; 6] = b"O2SIDE";
 const VERSION: u16 = 1;
 const HEADER: usize = MAGIC.len() + 2 + 4 * 2;
 /// The largest encoding of each record, in slot order.
-const RECORDS: [usize; 4] = [786, 926, 573, RCV_BYTES];
+const RECORDS: [usize; 4] = [786, 926, 855, RCV_BYTES];
 /// The largest packed side.
 pub const SIDE_MAX: usize = HEADER + RECORDS[0] + RECORDS[1] + RECORDS[2] + RECORDS[3];
 const _: () = assert!(SIDE_MAX <= 4096);
