@@ -148,7 +148,8 @@ fn ticket() -> BrokerTicket {
     BrokerTicket::from_broker([7; 32]).unwrap()
 }
 
-/// The shell of a person who signed in with the password and then locked.
+/// The shell of a person who signed in with the password and then locked, or the
+/// shell of the new display after the one that showed this failed.
 struct Door {
     shell: Shell<Service>,
     service: Rc<Cell<State>>,
@@ -158,7 +159,7 @@ struct Door {
     number: u32,
 }
 impl Door {
-    fn new(id: u64, listed: bool, waits: bool) -> Self {
+    fn new(id: u64, listed: bool, waits: bool, replaced: bool) -> Self {
         let id = AccountId::new(id).unwrap();
         let service = Rc::new(Cell::new(State {
             up: true,
@@ -170,9 +171,14 @@ impl Door {
         } else {
             &[][..]
         };
-        let broker = Service(id, service.clone());
-        let mut shell = Shell::with_services(false, broker, UnavailableEnrolment, list);
-        shell.connect_projects(PROJECTS);
+        let start = || {
+            let broker = Service(id, service.clone());
+            let mut shell = Shell::with_services(false, broker, UnavailableEnrolment, list);
+            shell.connect_projects(PROJECTS);
+            shell
+        };
+        let mut shell = start();
+        let mut display = start();
         shell.lock();
         let mut door = Self {
             shell,
@@ -183,6 +189,11 @@ impl Door {
         };
         door.sign_in();
         door.shell.lock();
+        if replaced {
+            // The start of `main`: init has not said yet that the session is open.
+            display.hold();
+            door.shell = display;
+        }
         door
     }
     /// Types the password; the answer has not come yet.
@@ -251,7 +262,7 @@ impl Door {
         self.service.set(state);
     }
     /// Everything that can happen to the shell without the password.
-    const STEPS: usize = KEYS.len() + 26;
+    const STEPS: usize = KEYS.len() + 27;
     fn step(&mut self, step: usize) {
         let mut command = Command::None;
         match step.checked_sub(KEYS.len()) {
@@ -297,6 +308,8 @@ impl Door {
                     Some(_) => None,
                 }
             }),
+            // Init says that the session is open: with a sign-in service no permission.
+            Some(25) => _ = self.shell.release(),
             _ => _ = self.shell.quantum_update(&[quantum::AVAILABLE]),
         }
         let page = self.shell.page();
@@ -311,23 +324,28 @@ impl Door {
     }
 }
 /// Account 1 without a list is what the shell chooses by itself.
-const DOORS: [(u64, bool, bool); 4] = [
-    (1, false, false),
-    (1, false, true),
-    (7, true, false),
-    (7, true, true),
+const DOORS: [(u64, bool, bool, bool); 8] = [
+    (1, false, false, false),
+    (1, false, true, false),
+    (7, true, false, false),
+    (7, true, true, false),
+    (1, false, false, true),
+    (1, false, true, true),
+    (7, true, false, true),
+    (7, true, true, true),
 ];
 
 #[test]
 fn every_order_of_a_few_steps_leaves_the_shell_locked() {
     // Three steps with a list and a session that opens later, else two.
-    for ((id, listed, waits), length) in DOORS.into_iter().zip([2, 2, 2, 3]) {
+    let lengths = [2, 2, 2, 3, 2, 2, 2, 3];
+    for ((id, listed, waits, replaced), length) in DOORS.into_iter().zip(lengths) {
         for order in 0..Door::STEPS.pow(length) {
-            let mut door = Door::new(id, listed, waits);
+            let mut door = Door::new(id, listed, waits, replaced);
             let steps = [0, 1, 2].map(|n| order / Door::STEPS.pow(n) % Door::STEPS);
             for (n, step) in steps.into_iter().enumerate().take(length as usize) {
                 let done = catch_unwind(AssertUnwindSafe(|| door.step(step)));
-                assert!(done.is_ok(), "account {id}, steps {:?}", &steps[..=n]);
+                assert!(done.is_ok(), "account {id}, {replaced}, {:?}", &steps[..=n]);
             }
         }
     }
@@ -338,8 +356,8 @@ fn a_long_series_leaves_the_shell_locked_and_the_password_still_opens_it() {
     let mut random = Random(1);
     let mut opened = 0;
     for round in 0..2_000 {
-        let (id, listed, waits) = DOORS[round % 4];
-        let mut door = Door::new(id, listed, waits);
+        let (id, listed, waits, replaced) = DOORS[round % 8];
+        let mut door = Door::new(id, listed, waits, replaced);
         for _ in 0..80 {
             door.step(random.below(Door::STEPS));
         }
@@ -348,6 +366,7 @@ fn a_long_series_leaves_the_shell_locked_and_the_password_still_opens_it() {
         door.shell.advance_time(door.now);
         door.change(|s| (s.up, s.refuse) = (true, None));
         door.shell.lock();
+        door.shell.release();
         if door.shell.page() == Page::Lock {
             door.sign_in();
             opened += 1;
@@ -359,9 +378,9 @@ fn a_long_series_leaves_the_shell_locked_and_the_password_still_opens_it() {
 /// The person typed the right password and then locked: the answer comes too late.
 #[test]
 fn a_lock_during_sign_in_wins_from_every_answer_that_was_on_its_way() {
-    for (id, listed, waits) in DOORS {
+    for (id, listed, waits, replaced) in DOORS {
         for answered in 0..3 {
-            let mut door = Door::new(id, listed, waits);
+            let mut door = Door::new(id, listed, waits, replaced);
             let request = door.submit();
             let answer = |door: &mut Door, n| match n {
                 0 => _ = (door.shell).broker_reply(BrokerReply::granted(request, ticket())),
@@ -394,6 +413,8 @@ struct Screen {
     now: u64,
     number: u32,
     entries: u32,
+    /// Init has not said yet that the session is open.
+    held: bool,
 }
 const APPS: usize = 4;
 const MESSAGES: usize = 11;
@@ -410,6 +431,7 @@ impl Screen {
             now: 1_000,
             number: 0,
             entries: 0,
+            held: false,
         };
         screen.scene.shell.connect_projects(PROJECTS);
         (screen.scene.shell).connect_settings(SETTINGS, 9, 300, screen.now);
@@ -657,6 +679,8 @@ impl Screen {
         if page == Page::Unlocking {
             assert!(person && covered(before), "{before:?}, step {kind}");
             self.entries += 1;
+            // Whoever takes the entry too early waits, also when every app is ready.
+            assert!(!self.held || !self.scene.finish_unlock(false, [Some(u64::MAX); APPS]));
             self.cover(|scene| scene.shell.lock());
         }
         let page = self.scene.shell.page();
@@ -696,6 +720,32 @@ fn nothing_but_the_entry_itself_uncovers_the_screen_or_reaches_an_app() {
     let mut screen = Screen::new(&mut Random(1));
     screen.scene.shell.open(Page::Desktop);
     assert!(screen.picture(&apps[0]) != screen.picture(&apps[1]));
+}
+
+/// Also without a sign-in service a new display shows nothing before init says that
+/// the session is open. Then it opens, as such an image has no password to ask for.
+#[test]
+fn a_new_display_stays_covered_until_init_opens_the_session() {
+    let mut entries = 0;
+    for seed in 0..500 {
+        let mut random = Random(seed);
+        let mut screen = Screen::new(&mut random);
+        screen.scene = Scene::with_apps(D.0, D.1, D.2, &[1; APPS]).unwrap();
+        screen.scene.shell.connect_projects(PROJECTS);
+        screen.scene.shell.hold();
+        screen.held = true;
+        for page in [Page::Desktop, Page::Search] {
+            screen.scene.shell.open(page);
+            assert!(screen.locked(), "{page:?}");
+        }
+        for _ in 0..seed % 40 {
+            screen.step(&mut random);
+        }
+        entries += screen.entries;
+        assert!(screen.cover(Scene::release), "seed {seed}");
+        assert!(seed % 40 != 0 || !screen.locked());
+    }
+    assert!(entries > 20, "{entries}");
 }
 
 /// What the queue of app `n` gives to a request for the next event.
