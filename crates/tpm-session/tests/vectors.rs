@@ -139,7 +139,8 @@ fn only_the_exact_answer_is_accepted() {
     }
 }
 
-/// Two full blocks and six bytes.
+/// Two full blocks and six bytes: KDFa is the KBKDF of OpenSSL in counter mode
+/// with HMAC-SHA-256, a zero byte after the label and the length in 32 bits.
 #[test]
 fn the_mask_of_a_parameter() {
     let mut parameter = [0; 70];

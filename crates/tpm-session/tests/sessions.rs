@@ -1,7 +1,9 @@
 //! Checks a recorded exchange with swtpm 0.10.1 in which commands are
 //! authorized and first parameters are encrypted (made by
-//! `examples/swtpm.rs`). The TPM accepted these commands, so it is the judge of
-//! the key, the order of the nonces, the trailing zeros and the policy rule.
+//! `examples/swtpm.rs`). The HMACs of the commands come from this crate.
+//! Independent of it are the answers of the TPM with their HMACs, and that the
+//! TPM accepted these commands: it is the judge of the key, the order of the
+//! nonces, the trailing zeros and the policy rule.
 use nieuw_os_tpm_crb::codec::Trailer;
 use tpm_session::{cp_hash, ek_name, name, salt, AuthValue, SessionKey};
 

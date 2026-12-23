@@ -415,39 +415,3 @@ where
     let flushed = plain(session.submit, Request::FlushSalted { session: handle });
     result.and_then(|value| flushed.map(|_| value))
 }
-
-#[cfg(test)]
-mod tests {
-    /// Published KDFa values of google/go-tpm (Apache-2.0),
-    /// `tpm2/test/testvectors/kdfa.json` at d88acdb20772: 38_SHA256_552 with an
-    /// empty context, 52_SHA256_936 with a last block that is not full.
-    #[test]
-    fn kdfa_gives_the_published_values() {
-        for (key, label, u, v, result) in [
-            (
-                "e38573d849a5cfc9973f58b4535e42b7c08ef28b1b3e775375b5c66b9644be",
-                &b"STORAGE\0"[..],
-                "00586dccbebc998087e4",
-                "",
-                "968f349b066ed26be3bd4e78333eb5c5b51c26ea376efe5dfaf061a2cf7f5eb82e4fcc2a30736e30f12b48ab17efd10576a4cf33450324b3f20011628df7a07c411f8c0f6c",
-            ),
-            (
-                "ff2d0870fe8b86cbea",
-                b"CFB\0",
-                "f2dd2e3f861541ff",
-                "e3911d492333cc64b838a788e9cf0289f2",
-                "f8b0ab7ea70d1e7a261307bd1cf4565d2323336edd257bc5fcaac584305db17140d036c5e5a442f32b1d838560a22fd5d157eef337fa4378b18d64483037d08a40d75b43031491a64b568311992e53ccf139edc7423319facc9085ef193a3fa511afbd12799825c455d99f8843a65fc47233b00ddb",
-            ),
-        ] {
-            let hex = |s: &str| -> Vec<u8> {
-                (0..s.len())
-                    .step_by(2)
-                    .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
-                    .collect()
-            };
-            let mut out = vec![0; result.len() / 2];
-            super::kdfa(&hex(key), label, [&hex(u), &hex(v)], &mut out);
-            assert_eq!(out, hex(result));
-        }
-    }
-}
