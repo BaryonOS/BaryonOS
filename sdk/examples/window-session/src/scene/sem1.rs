@@ -119,7 +119,11 @@ impl<'a> Out<'_, 'a> {
             self.push(Node {
                 id: KEY + offset,
                 parent: KEYBOARD_TRAY,
-                role: Role::Button,
+                role: if key == Key::Device && board.is_private() {
+                    Role::Text
+                } else {
+                    Role::Button
+                },
                 states: if key == Key::Shift && upper {
                     States::ENABLED | States::SELECTED
                 } else {

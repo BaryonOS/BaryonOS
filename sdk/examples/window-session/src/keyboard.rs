@@ -314,7 +314,7 @@ impl Keyboard {
             let tool = matches!(key, Key::Hide | Key::Device | Key::Left | Key::Right);
             let digit =
                 self.wide && self.layout == Layout::Abc && matches!(key, Key::Text('0'..='9'));
-            let shown = !(self.private && matches!(key, Key::Text(_)));
+            let shown = !(self.private && matches!(key, Key::Text(_) | Key::Device));
             let active = shown && Some(key) == pressed
                 || key == Key::Search
                 || (key == Key::Shift && self.upper);
@@ -366,8 +366,18 @@ impl Keyboard {
                 }
             };
             let font = Font::new(size, weight, s == 2);
+            let left = rect.x + (rect.width.saturating_sub(font.measure(text)) / 2) as i32;
+            if self.private && key == Key::Device {
+                let edge = 16 * s;
+                let y = rect.y + ((rect.height - edge) / 2) as i32;
+                c.symbol(
+                    Rect::new(left - (edge + 6 * s) as i32, y, edge, edge),
+                    Icon::Lock.symbol(),
+                    label,
+                );
+            }
             c.text(
-                rect.x + (rect.width.saturating_sub(font.measure(text)) / 2) as i32,
+                left,
                 rect.y + (rect.height.saturating_sub(font.height()) / 2) as i32,
                 text,
                 font,

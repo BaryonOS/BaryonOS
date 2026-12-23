@@ -2944,6 +2944,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn type_key(&mut self, key: Key) -> Command {
         self.focus = 0;
         match key {
+            // Over a password this place only says "Private typing".
+            Key::Device if self.page != Page::Search => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
             Key::Abc | Key::Numbers | Key::Symbols => {
@@ -5079,6 +5081,7 @@ mod profile_input_tests {
                 press_key(&mut shell, key, size);
             }
             press_key(&mut shell, Key::Backspace, size);
+            press_key(&mut shell, Key::Device, size);
             assert_eq!(shell.flow.password_to_show(), "aBc7~ ");
             // The search field shares the board and must stay empty.
             assert_eq!(shell.query(), "");
