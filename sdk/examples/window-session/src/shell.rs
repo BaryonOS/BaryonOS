@@ -1840,6 +1840,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        if let Some(installer) = &self.installer {
+            return install::render::view(installer, width, height, scale)
+                .map_or(Rect::new(0, 0, width, height), |view| view.panel().0);
+        }
         if self.entry_page() {
             let (w, h) = (width / scale, height / scale);
             let inset = (38 * w).clamp(20_000, 72_000)

@@ -360,7 +360,7 @@ impl View<'_> {
         c.buttons(&now[..count]);
     }
     /// The panel behind everything, and where its content begins.
-    fn panel(&self) -> (Rect, i32) {
+    pub(crate) fn panel(&self) -> (Rect, i32) {
         let s = self.scale;
         let pad = SPACE_6 * s;
         let height = self.content(0, &mut |_| {}) as u32 + 2 * pad;

@@ -158,7 +158,7 @@ impl Installer {
             waiting: None,
             first: 0,
             fits: 1,
-            focus: None,
+            focus: Some(Control::ChooseDrive),
             pressed: None,
             seen: None,
             generation: 1,

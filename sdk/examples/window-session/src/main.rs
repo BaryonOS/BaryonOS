@@ -28,7 +28,7 @@ use nieuw_os_window_session::{
     },
     idle::{CompositorState, Idle, NativeIdle},
     input::{PrimaryButton, Queue},
-    install::{self, Message, Request},
+    install::{self, Message, Request as Wish},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Scene, MAX_PIXELS},
     settings,
@@ -419,7 +419,7 @@ fn run() -> ! {
     if boot.installer.is_some() {
         scene.shell.connect_installer(geometry.height, boot.scale);
     }
-    let mut installer_drawn = 0;
+    let mut installer_drawn = (0, Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
     let services = (boot.settings.map(|link| link.reply))
         .or(boot.projects.or(boot.installer).map(|link| link.reply));
@@ -1083,14 +1083,14 @@ fn run() -> ! {
         }
         if let Some(link) = boot.installer {
             let (to, message) = match scene.shell.wish() {
-                Some(Request::Look) => (link.send, Some(Message::Look)),
-                Some(Request::Stop) => (link.send, Some(Message::Stop)),
+                Some(Wish::Look) => (link.send, Some(Message::Look)),
+                Some(Wish::Stop) => (link.send, Some(Message::Stop)),
                 // Init asks the kernel for the right to write; the service only gets it.
-                Some(Request::Install(consent)) => (
+                Some(Wish::Install(consent)) => (
                     boot.registry,
                     Some(Message::Install(consent.plan().target().identity)),
                 ),
-                Some(Request::Restart) | None => (link.send, None),
+                Some(Wish::Restart) | None => (link.send, None),
             };
             if let Some(message) = message {
                 let message =
@@ -1100,12 +1100,15 @@ fn run() -> ! {
                     *scene.shell.wish() = None;
                 }
             }
-            if let Some(installer) = scene.shell.installer() {
-                installer.tick(tick());
-                if installer.generation() != installer_drawn {
-                    installer_drawn = installer.generation();
-                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
-                }
+        }
+        if let Some(installer) = scene.shell.installer() {
+            installer.tick(tick());
+            let generation = installer.generation();
+            if generation != installer_drawn.0 {
+                let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
+                damage.mark(installer_drawn.1);
+                damage.mark(panel);
+                installer_drawn = (generation, panel);
             }
         }
         // Only a confirmed, shown setting can reach app presentation.
