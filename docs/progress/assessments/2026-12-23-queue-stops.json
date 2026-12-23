@@ -1,9 +1,0 @@
-{
-  "date": "2026-12-23",
-  "source_commit": "fd34ae86e7f4364f84dabafb4bee014a390d01a9",
-  "assessment_basis": "parent_commit",
-  "branch": "claude/queue-stops",
-  "task": "Remove two causes that threw correct changes out of the merge queue",
-  "previous_score": 49,
-  "summary": "49/100 unchanged. The Python download has a checked copy in the Actions cache, and the shutdown test presses F10 again on a slow computer."
-}

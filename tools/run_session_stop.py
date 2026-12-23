@@ -2,7 +2,7 @@
 """Shut down the product session from the keyboard while its data disk is absent or refuses writes.
 
 Without a disk the first request stops the session. After a refused write the first one shows
-a warning and a later one goes on. The kernel reports the refused write, so no gate can take
+a warning and the second one goes on. The kernel reports the refused write, so no gate can take
 such a stop for a clean one."""
 from __future__ import annotations
 
@@ -28,9 +28,8 @@ DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
 REFUSING = ("if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=report,file.driver=blkdebug,"
             "file.image.driver=file,file.image.filename=volume.img,"
             "file.inject-error.0.event=write_aio,file.inject-error.0.errno=5")
-# The fewest and the most times F10 may be needed, and the failure records that a passing run must
-# contain. On a slow computer the warning can come after the second F10, which then does not count.
-CASES = {"no-disk": (1, 1, []), "write-fail": (2, 4, [b"WINDOW:FAIL:DISK_REQUEST"])}
+# How often F10 is needed, and the failure records that a passing run must contain.
+CASES = {"no-disk": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
 READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
@@ -50,7 +49,7 @@ def command_for(case: str, qemu: Path) -> list[str]:
 
 def evaluate(case: str, serial: bytes, raw_exit: int | None, requests: int) -> str | None:
     """The first difference from an ordered stop, or None."""
-    fewest, most, records = CASES[case]
+    needed, records = CASES[case]
     failures = [found.group() for found in net.FAILURE.finditer(serial)]
     if failures != records:
         return f"failure records {failures}, expected {records}"
@@ -61,8 +60,8 @@ def evaluate(case: str, serial: bytes, raw_exit: int | None, requests: int) -> s
         return f"no ordered power-off after {requests} requests (raw QEMU exit {raw_exit})"
     if not lines.index(b"SYSTEM:LOCK:LOCKED") < lines.index(b"WINDOW:CLEANUP:PASS") < lines.index(b"POWER:S5:WRITE"):
         return "the keys were not erased before the cleanup and the power-off"
-    if not fewest <= requests <= most:
-        return f"the session stopped after {requests} requests, expected {fewest} to {most}"
+    if requests != needed:
+        return f"the session stopped after {requests} requests, expected {needed}"
     return None
 
 
@@ -106,10 +105,9 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
                     raise RuntimeError("the refused change was not shown")
                 for key in keys:
                     press(key)
-        most = CASES[case][1]
-        for request in range(1, most + 1):
+        for request in range(1, CASES[case][0] + 1):
             press("f10")
-            last = request == most
+            last = request == CASES[case][0]
             if wait(lambda: STOPS in serial(), deadline if last else time.monotonic() + READ_S):
                 break
         wait(lambda: False, deadline)
