@@ -7,6 +7,9 @@ use volume_core::{Disk, Status, SECTOR};
 use crate::support;
 
 pub const POLL_LIMIT: usize = 200_000;
+/// The kernel ends every request within its own time budget. A number of polls ends
+/// sooner the less the other processes do, and leaves the request outstanding.
+const UNTIL_KERNEL: usize = usize::MAX;
 
 pub fn tick() {
     support::put(8, support::word(8).wrapping_add(1));
@@ -38,7 +41,7 @@ impl Disk for NativeDisk {
                 self.device,
                 ticket,
                 &mut buffer[part * READ_MAX..(part + 1) * READ_MAX],
-                POLL_LIMIT,
+                UNTIL_KERNEL,
             )
             .map_err(status)?;
         }
@@ -47,11 +50,11 @@ impl Disk for NativeDisk {
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
         tick();
         let ticket = native::block_write(self.device, sector, buffer).map_err(status)?;
-        native::block_wait(self.device, ticket, &mut [], POLL_LIMIT).map_err(status)
+        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(status)
     }
     fn flush(&mut self) -> Result<(), Status> {
         tick();
         let ticket = native::block_flush(self.device).map_err(status)?;
-        native::block_wait(self.device, ticket, &mut [], POLL_LIMIT).map_err(status)
+        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(status)
     }
 }
