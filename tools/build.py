@@ -846,6 +846,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             extra_env["NOS_M6C_ELF"] = str(build_users("m6c", sdk_runtime=use_sdk,
                 document_session=use_document_session).resolve())
     refuse_dest_dialog(kernel_feature, extra_env, os.environ)
+    if kernel_feature in WINDOW_FEATURES:
+        users = sorted({value for name, value in extra_env.items() if name.endswith("_ELF")})
+        run_logged([sys.executable, "-B", str(ROOT / "tools/check_stack_depth.py"), *users], f"stack-depth-{label}")
     # B04: a --config rustflags array appends to .cargo/config.toml's target rustflags; RUSTFLAGS would replace them.
     remaps = path_remaps(environment())
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):

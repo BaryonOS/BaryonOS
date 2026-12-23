@@ -2,7 +2,7 @@
 use crate::wire::{self, StopRequest};
 use nieuw_os_native_input_service::{discard_caps, Ipc};
 use nieuw_os_sdk_runtime::{Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
-pub const MAGIC: u64 = u64::from_le_bytes(*b"NOSDCTL1");
+pub const MAGIC: u64 = u64::from_le_bytes(*b"BOSDCTL1");
 pub const BARRIER_TICKS: u64 = 20_000;
 pub const RPC_TICKS: u64 = 2_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

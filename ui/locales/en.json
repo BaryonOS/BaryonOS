@@ -217,6 +217,18 @@
    "text": "This disk already holds other data. Nothing changed.",
    "critical": true
   },
+  "fs_no_disk": {
+   "text": "No disk found. Files cannot open or save documents.",
+   "critical": true
+  },
+  "fs_damaged": {
+   "text": "Stored data is damaged. Nothing changed.",
+   "critical": true
+  },
+  "fs_restart": {
+   "text": "The disk could not be checked after sleep. Restart the computer to use your files.",
+   "critical": true
+  },
   "fs_full": {
    "text": "Storage full. Not saved. Your text stays open.",
    "critical": true
@@ -339,6 +351,18 @@
   },
   "fs_foreign_device_compact": {
    "text": "Disk not empty. Nothing changed."
+  },
+  "fs_no_disk_compact": {
+   "text": "No disk found.",
+   "critical": true
+  },
+  "fs_damaged_compact": {
+   "text": "Data damaged. Nothing changed.",
+   "critical": true
+  },
+  "fs_restart_compact": {
+   "text": "Restart to use your files.",
+   "critical": true
   },
   "fs_failed_compact": {
    "text": "Failed. Your text stays open.",

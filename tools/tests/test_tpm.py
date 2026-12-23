@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_tpm as probe
@@ -589,6 +589,13 @@ class TpmAnchorTemplateTests(unittest.TestCase):
         self.assertEqual(bytes(int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})", body)),
                          tpm_seed.GENESIS_CHAIN)
 
+    def test_provisioned_records_start_with_the_literal_rust_marks(self):
+        tpm = MagicMock()
+        tpm_seed.update_provisioned(tpm)
+        written = {call.args[0]: call.args[1] for call in tpm.write_record.call_args_list}
+        self.assertEqual(written[tpm_seed.TRIAL], b"BOSTRL01" + bytes(56))
+        self.assertEqual(written[tpm_seed.FLOOR], b"BOSFLR01" + struct.pack("<QQQ", 0, 1, 0) + bytes(32))
+
     def test_domain_zero_extend_has_the_frozen_next_chain(self):
         self.assertEqual(tpm_seed.ANCHOR_NEXT.hex(),
                          "ba929ee819c99d8f0fb01bcec7e0ff999f4e8b3d651079ad127add6b75cd7d96")
@@ -625,7 +632,7 @@ class TpmSeedTests(unittest.TestCase):
         self.assertFalse(cut["lrec"]["attributes"] & tpm_seed.WRITTEN)
         self.assertNotIn("sha256", cut["lrec"])
         with tpm_seed.server(*self.tool, self.directory) as tpm:
-            tpm.write_record(tpm_seed.LREC, b"NOSLRC01" + bytes(40) + bytes(range(16)))
+            tpm.write_record(tpm_seed.LREC, b"BOSLRC01" + bytes(40) + bytes(range(16)))
             before = tpm.lrec()
         flipped = tpm_seed.seed(*self.tool, self.directory, "unbound")
         self.assertEqual(flipped["lrec"]["name"], self.names["NAME_LREC_WRITTEN"])

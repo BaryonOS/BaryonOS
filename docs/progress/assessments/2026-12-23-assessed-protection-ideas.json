@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "2785530e31963cdc4fffe06c273c1159f25466d1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/session-stays-locked",
+  "task": "A new display stays locked until init opens the session; assess bounded proofs, decoys, throwaway app environments and requirements for graphics hardware",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A display that replaces another one covers the session until init opens it, and with a sign-in service the person signs in again. Without sign-in, a session that the user locked is open again after a replacement; that stays open until init knows the state of the session. The four assessed ideas are documents only: one tool adopted for later, one idea rejected, one reduced to a way of starting an app, and requirements fixed for a graphics driver that does not exist yet."
+}

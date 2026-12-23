@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "2eee58ccc79281c7c5e4617a84b079211be6525b",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/letter-drawing",
+  "task": "Draw text from a letter set chosen while the program runs",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Text can be drawn from a letter set of the language resource instead of the built-in atlas; a set is checked at its first use and a fault leaves the letters in use unchanged. The new crate fill-once holds the chosen sets in static memory and contains the only new unsafe code. Host tests draw Polish, Greek and Bulgarian text from sets and return to the built-in atlas. The sets are version 2 and also hold arrows, mathematical signs and check marks. No app chooses a set yet and no image packs or maps the resource, so no language becomes selectable. No native run and no criterion change."
+}
