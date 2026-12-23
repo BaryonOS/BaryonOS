@@ -1,4 +1,5 @@
-//! App-local UTF-8 CSV editing. Cells are literal text, never executable formulas.
+//! App-local UTF-8 CSV editing. A table holds literal text. Only the screen shows
+//! the results of formulas; they are never stored in the table.
 //! No storage, network, process or capability authority is provided here.
 #![no_std]
 #![forbid(unsafe_code)]

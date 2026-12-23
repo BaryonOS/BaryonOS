@@ -2,10 +2,9 @@
 //! cells live in [`Editor`]; [`DocumentSession`] holds the bytes as they were
 //! read or last sent. Every refusal keeps the cells.
 use crate::{
-    editor::{Editor, Kind, NATIVE_LIMITS},
+    editor::{Editor, Refusal, NATIVE_LIMITS},
     Error as TableError, Table,
 };
-use alloc::vec;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::{
     volume::{Buffers, DocumentSession, Error, ListEntry, SaveProgress, VolumeSession},
@@ -84,9 +83,10 @@ fn read(bytes: &[u8]) -> Result<Editor, Notice> {
         | TableError::OutOfMemory => Notice::TooLarge,
         _ => Notice::Damaged,
     })?;
-    // Text keeps every cell as it was typed; a number would be rewritten.
-    let kinds = vec![Kind::Text; table.columns()];
-    Editor::new(table, kinds).map_err(|_| Notice::Damaged)
+    Editor::document(table).map_err(|refusal| match refusal {
+        Refusal::Table(TableError::OutOfMemory) => Notice::TooLarge,
+        _ => Notice::Damaged,
+    })
 }
 
 impl<'a, T: Transport> Document<'a, T> {

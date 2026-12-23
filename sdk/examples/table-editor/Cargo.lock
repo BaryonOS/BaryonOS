@@ -17,6 +17,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b23ac50abb8261cb38c6e2a7192d3302e0836dac1628f6a93b82b4fad185897"
 
 [[package]]
+name = "nieuw-os-calculator"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-graphics",
+ "nieuw-os-input-client",
+ "nieuw-os-input-core",
+ "nieuw-os-sdk-runtime",
+ "nieuw-os-surface-protocol",
+ "ui-core",
+]
+
+[[package]]
 name = "nieuw-os-catalog-client"
 version = "0.1.0"
 dependencies = [
@@ -73,6 +85,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nieuw-os-spreadsheet"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-calculator",
+]
+
+[[package]]
 name = "nieuw-os-surface-protocol"
 version = "0.1.0"
 dependencies = [
@@ -91,6 +110,7 @@ dependencies = [
  "nieuw-os-heap-allocator",
  "nieuw-os-input-client",
  "nieuw-os-sdk-runtime",
+ "nieuw-os-spreadsheet",
  "nieuw-os-surface-protocol",
  "ui-core",
  "volume-core",

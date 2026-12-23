@@ -1,15 +1,17 @@
 //! Keyboard table editing on top of [`Table`]: a cursor, a draft cell, typed
 //! columns and explicit refusals. Row 0 is the literal header row and is always
 //! text. Column kinds are app state only; the CSV file does not store them yet.
-use crate::{Error, Limits, Table};
+use crate::{render::Results, Error, Limits, Table};
 use alloc::{string::String, vec::Vec};
-use core::fmt::Write;
+use core::{cell::RefCell, fmt::Write};
+use nieuw_os_spreadsheet::{Address, Cell, MAX_INPUT};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Text,
-    /// Decimal with at most two fraction digits, stored canonically as `-?d+.dd`.
+    /// Decimal with at most two fraction digits, stored canonically as `-?d+.dd`,
+    /// or a formula, stored as typed.
     Number,
 }
 
@@ -41,8 +43,8 @@ pub enum Refusal {
 pub const NATIVE_LIMITS: Limits = Limits {
     input_bytes: 64 * 1024,
     output_bytes: 128 * 1024,
-    text_bytes: 32 * 1024,
-    field_bytes: 32,
+    text_bytes: 64 * 1024,
+    field_bytes: MAX_INPUT,
     rows: 256,
     columns: 16,
 };
@@ -86,9 +88,18 @@ pub fn format_number(hundredths: i64, out: &mut impl Write) -> core::fmt::Result
     write!(out, "{sign}{}.{:02}", magnitude / 100, magnitude % 100)
 }
 
+/// The same rule as the engine: a leading `'` is no space, so it makes text.
+fn is_formula(text: &str) -> bool {
+    text.trim_start().starts_with('=')
+}
+
 pub struct Editor {
     table: Table,
     kinds: Vec<Kind>,
+    /// An opened file: every cell below the header row can hold a formula.
+    document: bool,
+    /// Of this table only: another file comes with another `Editor`.
+    pub(crate) results: RefCell<Results>,
     row: usize,
     column: usize,
     draft: Option<String>,
@@ -108,7 +119,7 @@ impl Editor {
         for row in 1..table.rows() {
             for (column, kind) in kinds.iter().enumerate() {
                 let text = table.cell(row, column).unwrap_or("");
-                if *kind == Kind::Number && !text.is_empty() {
+                if *kind == Kind::Number && !text.is_empty() && !is_formula(text) {
                     let value = parse_number(text)?;
                     let digits = text.strip_prefix('-').unwrap_or(text);
                     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
@@ -124,6 +135,8 @@ impl Editor {
         Ok(Self {
             table,
             kinds,
+            document: false,
+            results: RefCell::default(),
             row: 0,
             column: 0,
             draft: None,
@@ -132,6 +145,20 @@ impl Editor {
             generation: 1,
             edits: 0,
             refusals: 0,
+        })
+    }
+
+    /// An opened file. `Kind::Text` keeps every cell as it was typed; a number
+    /// would be rewritten.
+    pub fn document(table: Table) -> Result<Self, Refusal> {
+        let mut kinds = Vec::new();
+        kinds
+            .try_reserve_exact(table.columns())
+            .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+        kinds.resize(table.columns(), Kind::Text);
+        Ok(Self {
+            document: true,
+            ..Self::new(table, kinds)?
         })
     }
 
@@ -164,11 +191,28 @@ impl Editor {
     pub fn generation(&self) -> u64 {
         self.generation
     }
+    /// Counts every stored change of the table.
     pub fn edits(&self) -> u64 {
         self.edits
     }
     pub fn refusals(&self) -> u64 {
         self.refusals
+    }
+
+    /// What the formula engine may read in a cell. Empty outside the table.
+    pub fn input(&self, at: Address) -> Cell<'_> {
+        let (row, column) = (at.row() - 1, at.column());
+        let text = self.table.cell(row, column).unwrap_or("");
+        if row > 0 && (self.document || self.kind(column) == Some(Kind::Number)) {
+            Cell::Input(text)
+        } else {
+            Cell::Text(text)
+        }
+    }
+
+    /// Whether a cell shows a result instead of its own text.
+    pub fn has_formula(&self, at: Address) -> bool {
+        matches!(self.input(at), Cell::Input(text) if is_formula(text))
     }
 
     pub fn value(&self, row: usize, column: usize) -> Option<Value<'_>> {
@@ -185,6 +229,7 @@ impl Editor {
     /// Commit `text` to a cell through its column type. A refusal changes nothing.
     pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
         if matches!(self.commit_cell(row, column, text)?, Change::Content) {
+            self.edits += 1;
             self.generation += 1;
         }
         Ok(())
@@ -195,7 +240,7 @@ impl Editor {
             .kind(column)
             .ok_or(Refusal::Table(Error::CellOutOfBounds))?;
         let mut canonical = String::new();
-        let text = if row > 0 && kind == Kind::Number && !text.is_empty() {
+        let text = if row > 0 && kind == Kind::Number && !text.is_empty() && !is_formula(text) {
             let _ = format_number(parse_number(text)?, &mut canonical);
             canonical.as_str()
         } else {
@@ -477,6 +522,7 @@ fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
             Minus => Some(b'_'),
             Equal => Some(b'+'),
             Semicolon => Some(b':'),
+            Quote => Some(b'"'),
             _ => None,
         };
     }
@@ -487,6 +533,8 @@ fn character(key: PhysicalKey, shift: bool) -> Option<u8> {
         Comma => Some(b','),
         Slash => Some(b'/'),
         Equal => Some(b'='),
+        Semicolon => Some(b';'),
+        Quote => Some(b'\''),
         _ => None,
     }
 }

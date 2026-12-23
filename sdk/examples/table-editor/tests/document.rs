@@ -287,7 +287,7 @@ fn cells_changed_during_a_save_are_still_unsaved() {
 
 #[test]
 fn a_file_that_is_no_table_is_refused_and_never_written() {
-    let long = [b'x'; 33];
+    let long = [b'x'; 257];
     let rows = [b'\n'; 257];
     for (content, notice) in [
         (b"a,b\nc\n".as_slice(), Notice::Damaged),
@@ -386,13 +386,20 @@ fn cells_stay_when_the_new_version_cannot_be_read() {
 #[test]
 fn a_cell_that_does_not_fit_stops_the_save_and_stays_open() {
     use PhysicalKey::*;
-    // Exactly the 32 KiB of text that a table can hold.
-    let wide = "x".repeat(32);
-    let mut content = format!("a{}\n", format!(",{wide}").repeat(15));
-    content += &format!("{wide}{}\n", format!(",{wide}").repeat(15)).repeat(63);
-    content += &format!("{}{}\n", "x".repeat(31), ",".repeat(15));
+    // The largest file, with 256 bytes of text less than a table can hold.
+    let wide = vec!["x".repeat(256); 15].join(",");
+    let content = format!("{wide},{}\n", "x".repeat(256)).repeat(15) + &format!(",{wide}\n");
+    assert_eq!(content.len(), MAX_LENGTH);
     let (host, mut sheets) = opened(content.as_bytes());
-    keys(&mut sheets, &[B, Enter, Home, Up, A, B]);
+    keys(&mut sheets, &[Down; 15]);
+    keys(&mut sheets, &[Z; 256]);
+    // The table holds this text, but a file does not.
+    start_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+    assert_eq!(sheets.cells().draft(), None);
+    assert!(sheets.is_unsaved() && !sheets.is_saving());
+    // And not one byte more.
+    keys(&mut sheets, &[Insert, A, B]);
     start_save(&mut sheets);
     assert_eq!(sheets.cells().draft(), Some("ab"));
     assert!(sheets.is_unsaved() && !sheets.is_saving());

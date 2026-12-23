@@ -3,7 +3,13 @@
 //! Pixels are `0x00RRGGBB`, the little-endian BGRX order of a SUR1 tile.
 use crate::editor::{Editor, Kind, Refusal};
 use crate::Error;
+use alloc::vec::Vec;
 use core::fmt::Write;
+use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_spreadsheet::{
+    decimal::{self, Evaluation},
+    Address, Calculation, Error as CalculationError, Value,
+};
 
 pub const BACKGROUND: u32 = 0x0020_2020;
 pub const TITLE_BACKGROUND: u32 = 0x0030_3848;
@@ -20,16 +26,19 @@ const GRID_TOP: u32 = 2 * LINE;
 const CELL: u32 = 72;
 const PAD: u32 = 3;
 const ADVANCE: u32 = 6;
+/// Glyphs in a cell.
+const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
 
 /// Display-only text; longer content is clipped by the cell anyway.
-struct Line {
-    bytes: [u8; 64],
+#[derive(Clone, Copy)]
+struct Line<const N: usize = 64> {
+    bytes: [u8; N],
     length: usize,
 }
-impl Line {
+impl<const N: usize> Line<N> {
     fn new() -> Self {
         Self {
-            bytes: [0; 64],
+            bytes: [0; N],
             length: 0,
         }
     }
@@ -37,7 +46,7 @@ impl Line {
         &self.bytes[..self.length]
     }
 }
-impl Write for Line {
+impl<const N: usize> Write for Line<N> {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
         for (byte, ch) in self.bytes[self.length..].iter_mut().zip(text.chars()) {
             *byte = glyph(ch) as u8;
@@ -45,6 +54,116 @@ impl Write for Line {
         }
         Ok(())
     }
+}
+
+/// What a formula cell shows instead of the formula.
+#[derive(Clone, Copy)]
+struct Shown {
+    /// Row and column in the table.
+    at: (usize, usize),
+    text: Line<FITS>,
+    number: bool,
+    error: Option<CalculationError>,
+}
+
+impl Shown {
+    fn new(at: (usize, usize), result: Result<Value<'_>, CalculationError>) -> Self {
+        let mut text = Line::new();
+        // Writing to a line never fails.
+        let _ = match result {
+            Ok(Value::Number(number)) => write_number(&mut text, number),
+            Ok(Value::Text(result)) => text.write_str(result),
+            Ok(Value::Empty) => Ok(()),
+            Err(_) => text.write_str(UI.sheets_error()),
+        };
+        Self {
+            at,
+            text,
+            number: matches!(result, Ok(Value::Number(_))),
+            error: result.err(),
+        }
+    }
+}
+
+/// A number that is too wide loses decimals, never digits before the comma, and
+/// gets the `~` that the calculator puts before a rounded number.
+fn write_number(line: &mut Line<FITS>, number: Evaluation) -> core::fmt::Result {
+    let raw = number.value.raw();
+    let mut unit = 1;
+    while unit <= decimal::SCALE {
+        let nearest = (raw + raw.signum() * (unit / 2)) / unit * unit;
+        let mark = if number.rounded || nearest != raw {
+            "~"
+        } else {
+            ""
+        };
+        if let Some(value) = decimal::Value::from_raw(nearest).map(decimal::Value::format) {
+            if mark.len() + value.as_str().len() <= FITS {
+                return write!(line, "{mark}{}", value.as_str());
+            }
+        }
+        unit *= 10;
+    }
+    line.write_str("################")
+}
+
+/// The formula cells in view, kept between frames because one calculation can
+/// take long. `Editor::edits` counts every change of the table and a new table
+/// comes with a new editor, so results with the same key are never stale.
+#[derive(Default)]
+pub(crate) struct Results {
+    key: Option<(u64, [usize; 4])>,
+    /// In reading order; none if memory ran out.
+    cells: Option<Vec<Shown>>,
+}
+
+/// `first` and `visible` are a row and a column count, as in [`shown`].
+fn calculate(
+    editor: &Editor,
+    first: (usize, usize),
+    visible: (usize, usize),
+) -> Result<Vec<Shown>, CalculationError> {
+    let mut cells = Vec::new();
+    let mut calculation = None;
+    for row in (0..visible.0).map(|slot| shown(slot, first.0, visible.0)) {
+        for column in (0..visible.1).map(|slot| shown(slot, first.1, visible.1)) {
+            // Cells outside A1:P256 do not calculate.
+            let Some(at) = Address::new(column, row + 1).filter(|at| editor.has_formula(*at))
+            else {
+                continue;
+            };
+            if calculation.is_none() {
+                calculation = Some(Calculation::new(|at| editor.input(at))?);
+            }
+            let Some(calculation) = calculation.as_mut() else {
+                continue;
+            };
+            let result = calculation.value(at);
+            if result == Err(CalculationError::OutOfMemory) {
+                return Err(CalculationError::OutOfMemory);
+            }
+            cells.try_reserve(1)?;
+            cells.push(Shown::new((row, column), result));
+        }
+    }
+    Ok(cells)
+}
+
+/// A copy, so that a frame does not keep the results of the editor borrowed.
+fn results(editor: &Editor, first: (usize, usize), visible: (usize, usize)) -> Option<Vec<Shown>> {
+    let mut results = editor.results.borrow_mut();
+    let key = Some((editor.edits(), [first.0, first.1, visible.0, visible.1]));
+    if results.key != key {
+        // The old results free their memory first.
+        *results = Results::default();
+        results.cells = calculate(editor, first, visible).ok();
+        results.key = key;
+    }
+    let cells = results.cells.as_ref()?;
+    let mut copy = Vec::new();
+    copy.try_reserve_exact(cells.len()).ok()?;
+    copy.extend_from_slice(cells);
+    Some(copy)
 }
 
 fn reason(refusal: Refusal) -> &'static str {
@@ -130,6 +249,8 @@ impl Font {
 /// One rendered state: all per-frame text is formatted once, then sampled per pixel.
 pub struct Frame<'a> {
     editor: &'a Editor,
+    /// None if memory ran out: every cell then shows its own text.
+    results: Option<Vec<Shown>>,
     font: Font,
     scale: u32,
     gutter: u32,
@@ -139,6 +260,13 @@ pub struct Frame<'a> {
     first_column: usize,
     title: Line,
     status: Line,
+}
+
+/// The result in a cell, if it is a formula cell in view.
+fn result(results: &Option<Vec<Shown>>, at: (usize, usize)) -> Option<&Shown> {
+    let cells = results.as_ref()?;
+    let index = cells.binary_search_by_key(&at, |cell| cell.at).ok()?;
+    cells.get(index)
 }
 
 /// The row or column in a slot of the grid. The first slot keeps the header row
@@ -165,6 +293,13 @@ impl<'a> Frame<'a> {
         let columns_visible = (width.saturating_sub(gutter) / CELL).max(1) as usize;
         let (row, column) = editor.cursor();
         let table = editor.table();
+        let first_row = (row + 1).saturating_sub(rows_visible);
+        let first_column = (column + 1).saturating_sub(columns_visible);
+        let results = results(
+            editor,
+            (first_row, first_column),
+            (rows_visible, columns_visible),
+        );
         let mut title = Line::new();
         let _ = write!(
             title,
@@ -201,22 +336,37 @@ impl<'a> Frame<'a> {
                 Ok(())
             }
             (None, None) if table.rows() == 0 => write!(status, "EMPTY TABLE - INSERT ADDS A ROW"),
-            (None, None) => write!(
-                status,
-                "{place}{}  {}",
-                row + 1,
-                table.cell(row, column).unwrap_or("")
-            ),
+            (None, None) => {
+                let _ = write!(status, "{place}{}  ", row + 1);
+                // The reason comes first: the formula can be longer than the line.
+                let _ = match result(&results, (row, column)).and_then(|cell| cell.error) {
+                    _ if results.is_none() => {
+                        write!(status, "{}  ", reason(Refusal::Table(Error::OutOfMemory)))
+                    }
+                    Some(CalculationError::Cell { address, kind, .. })
+                        if (address.row(), address.column()) == (row + 1, column) =>
+                    {
+                        write!(status, "{kind}  ")
+                    }
+                    Some(CalculationError::Cell { address, kind, .. }) => {
+                        write!(status, "{address}: {kind}  ")
+                    }
+                    Some(error) => write!(status, "{error}  "),
+                    None => Ok(()),
+                };
+                status.write_str(table.cell(row, column).unwrap_or(""))
+            }
         };
         Self {
             editor,
+            results,
             font: Font::new(),
             scale,
             gutter,
             rows_visible,
             columns_visible,
-            first_row: (row + 1).saturating_sub(rows_visible),
-            first_column: (column + 1).saturating_sub(columns_visible),
+            first_row,
+            first_column,
             title,
             status,
         }
@@ -259,7 +409,7 @@ impl<'a> Frame<'a> {
             let Some(row) = row.filter(|row| *row < table.rows()) else {
                 return HEADER;
             };
-            let mut number = Line::new();
+            let mut number: Line = Line::new();
             let _ = write!(number, "{}", row + 1);
             return if inner_y == 0 || x == self.gutter - 1 {
                 GRID
@@ -303,10 +453,12 @@ impl<'a> Frame<'a> {
             BACKGROUND
         };
         let content = table.cell(row, column).unwrap_or("");
-        const FITS: usize = ((CELL - 2 * PAD) / ADVANCE) as usize;
         let prefix = &content.as_bytes()[..content.len().min(FITS)];
         let mut fallback = [0; FITS];
-        let shown = if prefix.is_ascii() {
+        let result = result(&self.results, (row, column));
+        let shown = if let Some(result) = result {
+            result.text.as_bytes()
+        } else if prefix.is_ascii() {
             prefix
         } else {
             let mut used = 0;
@@ -317,13 +469,21 @@ impl<'a> Frame<'a> {
             &fallback[..used]
         };
         // Numbers below the header row are right-aligned, text is left-aligned.
-        let start = if row > 0 && self.editor.kind(column) == Some(Kind::Number) {
+        let number = result.map_or(
+            row > 0 && self.editor.kind(column) == Some(Kind::Number),
+            |result| result.number,
+        );
+        let start = if number {
             left + CELL - PAD + 1 - shown.len() as u32 * ADVANCE
         } else {
             left + PAD
         };
         if text(shown, start, top + PAD) {
-            TEXT
+            if result.is_some_and(|result| result.error.is_some()) {
+                REFUSED
+            } else {
+                TEXT
+            }
         } else {
             background
         }
