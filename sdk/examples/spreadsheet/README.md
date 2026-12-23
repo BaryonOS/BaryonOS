@@ -90,8 +90,8 @@ calculation" have no position. A spelling mistake in the formula comes first, an
 formula reads no cell. After that, the first error in reading order is the result.
 
 IFERROR catches errors in values and every error of a referenced cell. It does not
-catch a spelling mistake in its own formula, a reference outside the sheet, lack of
-memory or too much calculation.
+catch a spelling mistake in its own formula, a reference outside the sheet, `#REF!`,
+lack of memory or too much calculation.
 
 **Cycles.** Every cell on a cycle has the error Cycle with its own address, also
 when it uses IFERROR. Cells that share a cycle through another cell are all on it. A
@@ -102,6 +102,29 @@ and when a formula starts again. After `MAX_READS`, each formula that still has 
 cell gets this error. The same result for each order of asking holds only below that
 bound. Running totals `=SUM($A$1:A256)` in 256 rows and 15 columns take 493,440 reads, and
 the sum of a whole column in each of those cells takes 983,040.
+
+## Moving references
+
+`move_references` rewrites a formula for one row or column that is inserted or
+deleted (`Shift`). Only the row number or the column letter of a reference changes, so
+spaces, letter case, `$`, separators and text in quotes stay as typed.
+
+- **Insert.** A reference to a cell at or after the new place moves. A range grows if
+  the new row or column comes after its first and up to its last one.
+- **Delete.** A range shrinks. A reference to a deleted cell, or a range of which
+  nothing is left, becomes `#REF!`. That is an error with its own reason, also in a
+  branch that is not chosen and inside IFERROR, until a person repairs the formula.
+- **End of the sheet.** An insert can push row 256 or column P off the sheet. A range
+  then ends at the last row or column; a reference to only that cell becomes `#REF!`.
+  The app must not insert while such a cell holds something.
+- **Mistakes.** This goes by the words of the formula, with the same rules for names
+  as the calculation. So the references also move in a formula that has a spelling
+  mistake, and still belong to the same cells after the repair. Without a closing
+  quote the rest of the formula is text. References outside `A1:P256`, whole rows and
+  columns (`A:A`) and references to another sheet (`Name!A1`) are not understood
+  and stay as typed.
+
+A result longer than 256 bytes is refused.
 
 ## Method and memory
 
