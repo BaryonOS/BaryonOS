@@ -10,7 +10,8 @@
 //! does not exist yet, so the mark carries sequence 0 and no approval of
 //! another state can be signed.
 use keyring_core::o2::records::{
-    set_digests, Approval, Approvals, Blob, Branch, Mark, Seal, State, NAME_BYTES, RECORD_MAX,
+    set_digests, Approval, Approvals, Blob, Branch, Mark, Name, Seal, State, EPOCH_INDICES,
+    NAME_BYTES, RECORD_MAX,
 };
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::Slots;
@@ -20,8 +21,14 @@ use keyring_core::{Drbg, KEY_BYTES};
 use nieuw_os_tpm_crb::codec::{
     refusal, Refusal, EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{wrapped, Op, EPOCH_INDEX, REPLY_MAX, REQUEST_MAX};
+use nieuw_os_tpm_crb::o2::{wrapped, Op, EPOCHS, EPOCH_FIRST, REPLY_MAX, REQUEST_MAX};
 use zeroize::Zeroizing;
+
+const _: () = assert!(
+    *EPOCH_INDICES.start() == EPOCH_FIRST
+        && *EPOCH_INDICES.end() == EPOCH_FIRST + EPOCHS as u32 - 1
+        && EPOCHS as usize == crate::wire::MAX_ACCOUNTS
+);
 
 /// `U`, the 32-byte secret of an account's keys.
 pub type Secret = Zeroizing<[u8; KEY_BYTES]>;
@@ -53,6 +60,8 @@ pub enum Error {
     TpmChanged,
     /// Damaged or foreign records: recovery.
     Records(O2Error),
+    /// Every epoch index belongs to an account. The TPM was not asked.
+    Full,
     /// No usable answer from the TPM. The caller offers recovery when it stays.
     Tpm(Fault),
 }
@@ -138,15 +147,16 @@ struct Epoch<'a, T> {
     tpm: &'a mut T,
     eao: (&'a [u8], &'a [u8]),
     auth: &'a Secret,
+    number: u8,
     fault: Option<Fault>,
 }
-fn read_epoch(tpm: &mut impl Tpm) -> Result<(u64, [u8; NAME_BYTES]), Fault> {
-    let reply = run(tpm, Op::EpochRead, &Request::new())?;
+fn read_epoch(tpm: &mut impl Tpm, number: u8) -> Result<(u64, [u8; NAME_BYTES]), Fault> {
+    let reply = run(tpm, Op::EpochRead, Request::new().put(&[number]))?;
     Ok((u64::from_le_bytes(array(&reply[..])), array(&reply[8..])))
 }
 impl<T: Tpm> EpochCounter for Epoch<'_, T> {
     fn read(&mut self) -> Result<u64, O2Error> {
-        read_epoch(self.tpm)
+        read_epoch(self.tpm, self.number)
             .map(|(value, _)| value)
             .map_err(|fault| {
                 self.fault = Some(fault);
@@ -155,7 +165,10 @@ impl<T: Tpm> EpochCounter for Epoch<'_, T> {
     }
     fn advance(&mut self) -> Result<(), O2Error> {
         let mut request = Request::new();
-        request.put(&self.auth[..]).wrapped(self.eao.0, self.eao.1);
+        request
+            .put(&self.auth[..])
+            .wrapped(self.eao.0, self.eao.1)
+            .put(&[self.number]);
         run(self.tpm, Op::EpochAdvance, &request)
             .map(drop)
             .map_err(|fault| {
@@ -177,23 +190,40 @@ fn sign(
     Ok((array(&reply[..]), array(&reply[32..])))
 }
 
-/// First enrolment. The caller has shown `rk` and compared the copy that the
-/// user typed (item 5), and has found no complete set of any account: this
-/// replaces the one epoch index of the device, and an earlier account would
-/// open only with its recovery key. Nothing is stored: the caller commits the
+/// A new account.
+pub struct Account<'a> {
+    pub number: u64,
+    pub name: Name,
+    /// The `epoch_index` of every stored set, complete or not. An account whose
+    /// index is missing here can lose it, and then opens only with its recovery
+    /// key, so the caller refuses an enrolment while it cannot read a set.
+    pub taken: &'a [u32],
+    /// The PCR 13 state of the running boot.
+    pub branch: Branch,
+}
+
+/// The lowest number that no stored set names: an interrupted enrolment left no
+/// set, so the next one takes the same index again.
+fn free_epoch(taken: &[u32]) -> Option<u8> {
+    (0..EPOCHS).find(|number| !taken.contains(&(EPOCH_FIRST + u32::from(*number))))
+}
+
+/// Enrolment of one account. The caller has shown `rk` and compared the copy that
+/// the user typed (item 5). The account gets an epoch index of its own, so the
+/// others keep opening with their own secrets. Nothing is stored: the caller commits the
 /// returned set, and until then the account does not exist. The new set is not
 /// tried here: the caller unlocks once with it before it reports the account
 /// as created.
-/// `branch` names the PCR 13 state of the running boot.
 pub fn enrol(
     tpm: &mut impl Tpm,
     drbg: &mut Drbg,
-    account: u64,
+    new: &Account,
     secret: &[u8],
     rk: (u64, &RecoveryKey),
-    branch: Branch,
 ) -> Result<(Set, Secret), Error> {
     const GENERATION: u32 = 1;
+    let (account, branch) = (new.number, new.branch);
+    let number = free_epoch(new.taken).ok_or(Error::Full)?;
     let mut random = || {
         let mut bytes = Zeroizing::new([0; KEY_BYTES]);
         drbg.fill(&mut bytes[..]);
@@ -212,17 +242,22 @@ pub fn enrol(
 
     // The first increment sets the written name, which approvals must use.
     let write = policy::epoch_write(&policy::name(eao_public.as_slice()));
-    run(tpm, Op::DefineEpoch, Request::new().put(&write))?;
+    run(
+        tpm,
+        Op::DefineEpoch,
+        Request::new().put(&write).put(&[number]),
+    )?;
     let mut epoch = Epoch {
         tpm,
         eao: (eao_public.as_slice(), eao_private.as_slice()),
         auth: &eao_auth,
+        number,
         fault: None,
     };
     if let Err(error) = epoch.advance() {
         return Err(epoch.fault.map_or(error.into(), Error::Tpm));
     }
-    let (bound, epoch_name) = read_epoch(tpm)?;
+    let (bound, epoch_name) = read_epoch(tpm, number)?;
 
     let sealed = policy::sealed(&pak_name, GENERATION);
     let mut request = Request::new();
@@ -277,8 +312,9 @@ pub fn enrol(
     let digests = set_digests(seal, approvals, rcv);
     let state = State::new(State {
         account,
+        name: new.name,
         set_seq: 1,
-        epoch_index: EPOCH_INDEX,
+        epoch_index: EPOCH_FIRST + u32::from(number),
         epoch_name,
         last_epoch: bound,
         generation: GENERATION,
@@ -320,7 +356,9 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         return Err(O2Error::Format.into());
     }
     let auth = o2::seal_auth(&seal.salt, secret, state.account)?;
-    let (counter, name) = read_epoch(tpm).map_err(|fault| match fault {
+    // `State::decode` refused every index out of the range.
+    let number = (state.epoch_index - EPOCH_FIRST) as u8;
+    let (counter, name) = read_epoch(tpm, number).map_err(|fault| match fault {
         // The index is gone, or was never written.
         Fault::Refused(_) => Error::TpmChanged,
         fault => fault.into(),
@@ -347,7 +385,8 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         .put(&approval.bound.to_le_bytes())
         .put(&o2::policy_ref(state.generation))
         .wrapped(state.pak_public.as_slice(), state.pak_private.as_slice())
-        .wrapped(seal.blob_public.as_slice(), seal.blob_private.as_slice());
+        .wrapped(seal.blob_public.as_slice(), seal.blob_private.as_slice())
+        .put(&[number]);
     let mut u: Secret = Zeroizing::new([0; KEY_BYTES]);
     let request = &request.bytes[..request.at];
     tpm.run(Op::Unseal, request, &mut u[..])
@@ -369,6 +408,7 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         tpm,
         eao: (seal.eao_public.as_slice(), seal.eao_private.as_slice()),
         auth: &eao_auth,
+        number,
         fault: None,
     };
     let booted = Booted {
