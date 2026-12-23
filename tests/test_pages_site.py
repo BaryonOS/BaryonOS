@@ -1,6 +1,7 @@
 """Regression checks for the visitor-site navigation and generated pages."""
 
 import contextlib
+import html
 import importlib.util
 import io
 import json
@@ -327,6 +328,21 @@ class PagesSiteTests(unittest.TestCase):
         for target in re.findall(r'aria-labelledby="([^"]*)"', page):
             self.assertIn(target, parser.ids)
         self.assertIn('<meta name="robots" content="noindex">', page)
+
+    def test_website_font_covers_every_page_character(self):
+        css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+        face = re.search(r"@font-face \{(.*?)\}", css, re.S).group(1)
+        font = re.search(r"url\('/assets/([^']+)'\)", face).group(1)
+        self.assertEqual((SITE / "assets" / font).read_bytes()[:4], b"wOF2")
+        self.assertTrue((SITE / "assets" / "OFL-Inter.txt").is_file())
+        covered = set()
+        for start, end in re.findall(r"U\+([0-9A-F]+)(?:-([0-9A-F]+))?", face):
+            covered.update(range(int(start, 16), int(end or start, 16) + 1))
+        for path, content in self.pages.items():
+            with self.subTest(path=path):
+                self.assertIn(f'<link rel="preload" href="/assets/{font}" as="font"', content)
+                missing = {char for char in html.unescape(content) if char != "\n" and ord(char) not in covered}
+                self.assertEqual(missing, set())
 
     def test_root_relative_page_links_resolve(self):
         not_found = SITE / "404.html"

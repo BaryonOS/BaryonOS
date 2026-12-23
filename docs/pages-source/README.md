@@ -9,6 +9,19 @@ python3 -B docs/pages-source/build_docs.py --check
 
 The publishing branch receives the files under `docs/pages/`. Keep the chapter summaries and source links current. The project contracts, roadmap and verification receipts remain authoritative for product claims. The website loads the generated roadmap graphic from `main`.
 
+## Font
+
+The site serves `docs/pages/assets/inter-latin.woff2`, a Latin subset of the repository font `ui/design/fonts/Inter[opsz,wght].ttf` with both variable axes and unchanged outlines. The licence text `OFL-Inter.txt` stays beside it. The `unicode-range` in `site.css` lists the characters it contains; a test fails when a page uses any other character. To add characters, change that range and rebuild the file with fontTools 4.69.1 and Brotli 1.2.1:
+
+```sh
+pyftsubset 'ui/design/fonts/Inter[opsz,wght].ttf' --flavor=woff2 \
+  --unicodes='<the unicode-range without spaces>' \
+  --layout-features+=cv05,cv08,ss01,tnum \
+  --output-file=docs/pages/assets/inter-latin.woff2
+```
+
+Raise the version in the stylesheet address in `layout.html` after a change to `site.css`.
+
 ## Text
 
 Public text follows the [editorial standard](../EDITORIAL-STANDARD.md): British English, evidence before persuasion and a clear status for every capability claim.
