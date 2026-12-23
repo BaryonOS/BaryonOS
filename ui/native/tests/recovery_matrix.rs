@@ -50,6 +50,7 @@ use nieuw_os_materiaal::{
     },
     Scale, Viewport,
 };
+use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
@@ -503,6 +504,122 @@ fn unusable_disk(reason: VolumeStatus) {
         wire::LIST | wire::SEARCH | wire::COLLECTION_STAT | wire::STAT | wire::DOMAIN_STAT
     )));
     assert_eq!(sectors(&mut h.disk), before);
+}
+
+/// Runs `check` in a window with one stored document.
+fn with_window(mode: EditMode, check: fn(&Rc<RefCell<Host>>, &mut Controller<'_, Port>)) {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"Original");
+    let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+    let buffers = Buffers {
+        draft: &mut d,
+        original: &mut o,
+        staging: &mut s,
+    };
+    check(&host, &mut controller(&host, mode, buffers));
+}
+fn refuse(host: &Rc<RefCell<Host>>, reason: VolumeStatus) -> Status {
+    host.borrow_mut().refuse_all = Some(reason);
+    Status::Failed(Error::Storage(StorageError::Service(reason)))
+}
+fn tab(ui: &mut Controller<'_, Port>, epoch: u64, sequence: u64) -> Focus {
+    ui.deliver(InputEnvelope {
+        epoch,
+        sequence,
+        generation: 1,
+        event: Event::Key(KeyboardEvent {
+            key: PhysicalKey::Tab,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        }),
+    })
+    .unwrap();
+    ui.view().focus
+}
+
+#[test]
+fn the_reason_of_an_unusable_disk_is_always_the_last_one() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            let read = refuse(host, VolumeStatus::Io);
+            assert!(ui.refresh().is_err());
+            // A new connection of the input keeps it.
+            ui.rebind_input(99).unwrap();
+            tab(ui, 99, 1);
+            assert_eq!(ui.view().status, read);
+            let gone = refuse(host, VolumeStatus::NoDevice);
+            assert!(ui.refresh().is_err());
+            let _ = ui.set_search_query("a");
+            assert_eq!(ui.view().status, gone);
+        })
+    });
+}
+
+#[test]
+fn rows_of_a_refused_list_cannot_be_reached() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            ui.refresh().unwrap();
+            assert!((1..12).any(|n| matches!(tab(ui, INPUT_EPOCH, n), Focus::Object(_))));
+            refuse(host, VolumeStatus::Io);
+            assert!(ui.refresh().is_err());
+            assert!((12..30).all(|n| !matches!(tab(ui, INPUT_EPOCH, n), Focus::Object(_))));
+        })
+    });
+}
+
+#[test]
+fn a_window_that_may_only_read_also_forgets_the_reason() {
+    run_scenario(|| {
+        with_window(EditMode::ReadOnly, |host, ui| {
+            let foreign = refuse(host, VolumeStatus::Foreign);
+            assert!(ui.refresh().is_err());
+            assert_eq!(ui.view().status, foreign);
+            host.borrow_mut().refuse_all = None;
+            ui.refresh().unwrap();
+            assert_eq!(ui.view().status, Status::ReadOnly);
+            assert!(!ui.view().editable);
+        })
+    });
+}
+
+#[test]
+fn a_service_that_never_answers_offers_nothing_that_writes() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            let root = host.borrow().request_root;
+            host.borrow_mut().engine.revoke(2, root).unwrap();
+            for _ in 0..2 {
+                assert!(ui.refresh().is_err());
+                let view = ui.view();
+                assert!(!view.editable && !view.list_loaded);
+                assert_ne!(view.focus, Focus::New);
+                assert_eq!(
+                    view.status,
+                    Status::Failed(Error::Storage(StorageError::Closed))
+                );
+            }
+        })
+    });
+}
+
+#[test]
+fn nobody_is_told_to_restart_while_text_is_not_saved() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            ui.open(0).unwrap();
+            ui.insert("New ").unwrap();
+            refuse(host, VolumeStatus::Quarantined);
+            assert!(ui.save().and_then(|()| ui.advance_save()).is_err());
+            assert_eq!(ui.view().contents, Some("New Original"));
+            let told = status_label(ui.view().status);
+            assert_ne!(
+                told,
+                failed(StorageError::Service(VolumeStatus::Quarantined))
+            );
+            assert_eq!(told, failed(StorageError::Closed));
+        })
+    });
 }
 
 fn failed(error: StorageError) -> &'static str {
