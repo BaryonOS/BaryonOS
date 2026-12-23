@@ -33,6 +33,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         list_loaded: true,
         list_scroll: 0,
         contents: None,
+        proposed: None,
         protected: false,
         title: b"Materiaal",
         revision: 0,

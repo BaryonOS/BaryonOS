@@ -688,6 +688,9 @@ pub struct DocumentSession<'a, T> {
     buffers: Buffers<'a>,
     loaded: Option<Loaded>,
     upload: Option<Upload>,
+    /// Object, current revision and length of the verified historical text
+    /// in `staging`.
+    viewed: Option<(u64, u64, usize)>,
     conflict: bool,
     uncertain: bool,
     /// The next commit leaves the history as it is.
@@ -720,6 +723,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             loaded: None,
             upload: None,
             replace: false,
+            viewed: None,
             conflict: false,
             uncertain: false,
         })
@@ -855,6 +859,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if stat.length > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);
         }
+        self.forget_history();
         self.session.read(
             object,
             stat.revision,
@@ -1220,12 +1225,59 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             copied -= 1;
         }
         out[..copied].copy_from_slice(&self.buffers.staging[..copied]);
-        self.buffers.staging[..info.length].fill(0);
+        self.viewed = self
+            .loaded
+            .map(|loaded| (loaded.object, expected_revision, info.length));
         Ok(HistoryPrefix {
             copied,
             total: info.length,
             truncated: copied < info.length,
         })
+    }
+
+    /// The whole text that the last `read_history_prefix` verified, to compare
+    /// with the draft. `None` as soon as the loaded document or its revision is
+    /// no longer the one it was read for. `restore_history` does not check that
+    /// its selector is this version; the caller passes the one it showed.
+    pub fn viewed_history(&self) -> Option<&str> {
+        let (object, revision, length) = self.viewed?;
+        self.loaded
+            .filter(|loaded| loaded.object == object && loaded.revision == revision)?;
+        core::str::from_utf8(&self.buffers.staging[..length]).ok()
+    }
+
+    /// Erase the historical text when it is no longer shown.
+    #[inline(never)]
+    pub fn forget_history(&mut self) {
+        self.viewed = None;
+        self.buffers.staging.fill(0);
+    }
+
+    /// The name of a retained version, which a restore brings back with its
+    /// text. `None` when the service does not name that version (it lies
+    /// behind a gap in the revisions) or cannot be asked; nothing else changes.
+    pub fn history_name(
+        &mut self,
+        expected_revision: u64,
+        selector: usize,
+        out: &mut [u8; NAME],
+    ) -> Option<usize> {
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return None;
+        }
+        let object = self
+            .loaded
+            .filter(|_| (1..=volume_core::HISTORY).contains(&selector))?
+            .object;
+        let mut h = self.session.header(wire::VERSION_STAT, object).ok()?;
+        h.revision = expected_revision;
+        h.name_length = selector as _;
+        let (reply, body) = self.session.exchange(&h, &[]).ok()?;
+        let length = reply.length as usize;
+        out.get_mut(..length)?
+            .copy_from_slice(wire::data(&body, length));
+        Some(length)
     }
 
     fn load_history(
@@ -1234,6 +1286,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
         output_limit: usize,
     ) -> Result<HistoryInfo, Error> {
+        self.forget_history();
         self.available()?;
         self.idle()?;
         #[cfg(feature = "projects")]
