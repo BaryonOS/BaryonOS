@@ -1,7 +1,7 @@
-//! Host-only numeric spreadsheet consumer, not a native app executable.
+//! Host-only consumer of the formula engine, not a native app executable.
 mod locale;
 use locale::localized;
-use nieuw_os_spreadsheet::{Address, Sheet};
+use nieuw_os_spreadsheet::{Address, Sheet, Value};
 use std::io::{self, Write};
 
 fn run() -> Result<(), String> {
@@ -40,18 +40,26 @@ fn run() -> Result<(), String> {
                 )
             })?;
         } else if action == "--get" {
-            let value = sheet.value(address).map_err(|e| {
-                format!(
-                    "{}: {e}",
-                    localized("Could not recalculate", "Herberekenen mislukt")
-                )
-            })?;
-            let text = value.value.format();
+            let failed = localized("Could not recalculate", "Herberekenen mislukt");
+            let formatted;
+            let (text, rounded) = match sheet.value(address) {
+                Ok(Value::Number(number)) => {
+                    formatted = number.value.format();
+                    (formatted.as_str(), number.rounded)
+                }
+                Ok(Value::Text(text)) => (text, false),
+                Ok(Value::Empty) => {
+                    let cell = localized("Cell", "Cel");
+                    let missing = localized("referenced cell is missing", "verwezen cel ontbreekt");
+                    return Err(format!("{failed}: {cell} {address}: {missing}"));
+                }
+                Err(error) => return Err(format!("{failed}: {error}")),
+            };
             output
-                .try_reserve(text.as_str().len() + 16)
+                .try_reserve(text.len() + 16)
                 .map_err(|_| localized("Out of memory.", "Onvoldoende geheugen."))?;
-            output.push_str(text.as_str());
-            if value.rounded {
+            output.push_str(text);
+            if rounded {
                 output.push_str(" [afgerond]");
             }
             output.push('\n');
