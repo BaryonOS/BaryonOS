@@ -323,6 +323,13 @@ def written(machine: Machine, drives) -> list[str]:
     return [name for name, *_ in drives if any(counters[name][key] for key in COUNTERS)]
 
 
+def not_recovery(loader: list[str]) -> None:
+    """Recovery mode can also show a desktop, but it is not the installed release."""
+    if any(line.startswith("BOOT:MODE:RECOVERY") for line in loader):
+        reasons = ", ".join(line.removeprefix("BOOT:FAIL:") for line in loader if line.startswith("BOOT:FAIL:"))
+        raise ValueError(f"the installed release did not start, recovery mode did: {reasons}")
+
+
 def halted(machine: Machine) -> bool:
     """False; a loader that gave up ends the run with its reason instead of a timeout."""
     lines = desktop.split(machine.lines())[0]
@@ -381,7 +388,8 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
     state = None
     for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
         result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout, tpm)
-        if variables:  # The lines of the loader differ per computer; `halted` refuses a stop.
+        if variables:  # The lines of the loader differ per computer, but the release itself must start.
+            not_recovery(result["loader"])
             result["loader_seen"], result["loader"] = result["loader"], desktop.CASES["release"][1]
         if problems := verdict(case, result, text):
             raise ValueError(f"start {number}: {'; '.join(problems)}")
