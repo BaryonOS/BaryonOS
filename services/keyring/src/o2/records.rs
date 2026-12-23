@@ -15,10 +15,12 @@ pub const PRIVATE_MAX: usize = 256;
 pub const NAME_BYTES: usize = 2 + DIGEST_BYTES;
 pub const APPROVALS_MAX: usize = 4;
 const SHA256_ALG: [u8; 2] = [0x00, 0x0B];
-/// Owner NV index range `0x01xxxxxx` (TPM 2.0 Part 2, `TPM_HT_NV_INDEX`).
-const NV_INDEX: core::ops::RangeInclusive<u32> = 0x0100_0000..=0x01FF_FFFF;
+/// The epoch indices of the accounts, one each (condition C5).
+pub const EPOCH_INDICES: core::ops::RangeInclusive<u32> = 0x0100_B320..=0x0100_B327;
+pub const NAME_MAX: usize = 32;
 
-pub const STATE_MAGIC: &[u8; 9] = b"O2STATE01";
+/// Version 02 has the account name. Version 01 was never released: refused.
+pub const STATE_MAGIC: &[u8; 9] = b"O2STATE02";
 pub const SEAL_MAGIC: &[u8; 8] = b"O2SEAL02";
 pub const APPROVALS_MAGIC: &[u8; 8] = b"O2APPR01";
 
@@ -45,6 +47,32 @@ impl<const N: usize> Blob<N> {
     }
 }
 
+/// The display name of an account, 1..=[`NAME_MAX`] UTF-8 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Name {
+    len: u8,
+    /// Zero after the name.
+    bytes: [u8; NAME_MAX],
+}
+
+impl Name {
+    pub fn new(name: &[u8]) -> Option<Self> {
+        if name.is_empty() || name.len() > NAME_MAX || core::str::from_utf8(name).is_err() {
+            return None;
+        }
+        let mut bytes = [0; NAME_MAX];
+        bytes[..name.len()].copy_from_slice(name);
+        Some(Self {
+            len: name.len() as u8,
+            bytes,
+        })
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
+    }
+}
+
 /// The high-water mark (ADR item 3.5): the newest completed transition, bound
 /// to the counter value `c_m` at which the operation that wrote it ends, and
 /// the PAK signature over [`super::mark_hash`]. The mark is current only when
@@ -58,13 +86,16 @@ pub struct Mark {
     pub s: [u8; 32],
 }
 
-/// `O2STATE01`, the publication marker of a slot set (ADR item 6).
+/// `O2STATE02`, the publication marker of a slot set (ADR item 6).
 /// `pak_name` must be the SHA-256 name of `pak_public` (a marshalled
 /// `TPMT_PUBLIC`), so a record cannot pair one PAK's public area with another
 /// key's name; `epoch_name` must be a SHA-256 name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     pub account: u64,
+    /// For display only. Like every field here it is not authenticated: whoever
+    /// can write the disk can change it, so it decides nothing.
+    pub name: Name,
     /// One above the other set's; the higher complete set is the newer one.
     pub set_seq: u64,
     pub epoch_index: u32,
@@ -168,7 +199,7 @@ impl Approvals {
 
 impl State {
     pub fn new(fields: State) -> Result<Self, O2Error> {
-        if !NV_INDEX.contains(&fields.epoch_index)
+        if !EPOCH_INDICES.contains(&fields.epoch_index)
             || fields.epoch_name[..2] != SHA256_ALG
             || fields.pak_name != policy::name(fields.pak_public.as_slice())
         {
@@ -187,6 +218,8 @@ impl State {
     pub fn encode(&self, out: &mut [u8; RECORD_MAX]) -> usize {
         let mut w = Writer::new(out, STATE_MAGIC);
         w.put(&self.account.to_le_bytes());
+        w.put(&[self.name.len]);
+        w.put(&self.name.bytes);
         w.put(&self.set_seq.to_le_bytes());
         w.put(&self.epoch_index.to_le_bytes());
         w.put(&self.epoch_name);
@@ -214,6 +247,7 @@ impl State {
         let mut r = Reader::new(data, STATE_MAGIC)?;
         let state = State {
             account: r.u64()?,
+            name: name(&mut r)?,
             set_seq: r.u64()?,
             epoch_index: r.u32()?,
             epoch_name: r.array()?,
@@ -305,6 +339,14 @@ impl Approvals {
         r.end()?;
         Approvals::new(&list[..count])
     }
+}
+
+fn name(r: &mut Reader<'_>) -> Result<Name, O2Error> {
+    let len = r.take(1)?[0];
+    let bytes: [u8; NAME_MAX] = r.array()?;
+    let name = bytes.get(..usize::from(len)).and_then(Name::new);
+    name.filter(|name| name.bytes == bytes)
+        .ok_or(O2Error::Format)
 }
 
 fn approval(r: &mut Reader<'_>) -> Result<Approval, O2Error> {

@@ -6,8 +6,8 @@
 use hkdf::Hkdf;
 use keyring_core::o2::epoch::{self, SEALED_E_BYTES};
 use keyring_core::o2::records::{
-    set_digests, Approval, Approvals, Blob, Branch, Mark, Seal, State, NAME_BYTES, PRIVATE_MAX,
-    PUBLIC_MAX, RECORD_MAX,
+    set_digests, Approval, Approvals, Blob, Branch, Mark, Name, Seal, State, NAME_BYTES, NAME_MAX,
+    PRIVATE_MAX, PUBLIC_MAX, RECORD_MAX,
 };
 use keyring_core::o2::rk::{RecoveryKey, RkError, TEXT_BYTES};
 use keyring_core::o2::{self, recovery, O2Error, Profile, Session};
@@ -225,6 +225,7 @@ fn state() -> State {
     epoch_name[..2].copy_from_slice(&[0, 0x0B]);
     State::new(State {
         account: 42,
+        name: Name::new(&[b'n'; NAME_MAX]).unwrap(),
         set_seq: 5,
         epoch_index: 0x0100_B320,
         epoch_name,
@@ -302,13 +303,61 @@ fn records_round_trip_at_their_largest_and_fit_one_kib() {
     let appr_bytes = encoded(|o| a.encode(o));
     assert_eq!(Approvals::decode(&appr_bytes), Ok(a));
     assert_eq!(appr_bytes.len(), 9 + 4 * 141);
-    assert_eq!(bytes.len(), 753);
+    assert_eq!(bytes.len(), 786);
     assert_eq!(seal_bytes.len(), 926);
     for len in [bytes.len(), seal_bytes.len(), appr_bytes.len()] {
         assert!(len <= RECORD_MAX);
     }
     let one = Approvals::new(&[approval(Branch::Open, 4, 9)]).unwrap();
     assert_eq!(Approvals::decode(&encoded(|o| one.encode(o))), Ok(one));
+}
+
+#[test]
+fn a_state_takes_every_epoch_index_of_an_account() {
+    for epoch_index in 0x0100_B320..=0x0100_B327 {
+        let state = State::new(State {
+            epoch_index,
+            ..state()
+        });
+        let bytes = encoded(|o| state.unwrap().encode(o));
+        assert_eq!(State::decode(&bytes), state);
+    }
+}
+
+/// `O2STATE02`: the name directly follows the account number.
+#[test]
+fn a_state_has_one_encoding_of_its_name_and_the_first_version_is_refused() {
+    let decode = |name: &[u8], change: Option<(usize, u8)>| {
+        let name = Name::new(name).unwrap();
+        let mut bytes = encoded(|o| State { name, ..state() }.encode(o));
+        if let Some((at, value)) = change {
+            bytes[at] = value;
+        }
+        State::decode(&bytes).map(|state| state.name.as_bytes().to_vec())
+    };
+    const LENGTH: usize = 9 + 8;
+    let zoe = "Zoë".as_bytes();
+    for name in [&b"a"[..], zoe, &[b'n'; NAME_MAX]] {
+        assert_eq!(decode(name, None).as_deref(), Ok(name));
+    }
+    for (name, at, value) in [
+        (zoe, LENGTH, 0),
+        // Another length for the same bytes, and one that ends inside `ë`.
+        (zoe, LENGTH, 5),
+        (zoe, LENGTH, 3),
+        (zoe, LENGTH, NAME_MAX as u8 + 1),
+        (zoe, LENGTH, 0xFF),
+        (zoe, LENGTH + 1, 0xFF),
+        (zoe, LENGTH + NAME_MAX, 1),
+        // `O2STATE01`.
+        (zoe, 8, b'1'),
+    ] {
+        let got = decode(name, Some((at, value)));
+        assert_eq!(got, Err(O2Error::Format), "{at} {value}");
+    }
+    assert_eq!(Name::new(b""), None);
+    assert_eq!(Name::new(&[b'n'; NAME_MAX + 1]), None);
+    assert_eq!(Name::new(&[0xFF]), None);
 }
 
 type Accepts = fn(&[u8]) -> bool;
@@ -341,12 +390,12 @@ fn records_refuse_every_truncation_and_trailing_byte() {
 #[test]
 fn records_refuse_field_violations() {
     let bad_index = State {
-        epoch_index: 0x00FF_FFFF,
+        epoch_index: 0x0100_B31F,
         ..state()
     };
     assert_eq!(State::new(bad_index).err(), Some(O2Error::Format));
     let bad_index = State {
-        epoch_index: 0x0200_0000,
+        epoch_index: 0x0100_B328,
         ..state()
     };
     assert_eq!(State::new(bad_index).err(), Some(O2Error::Format));
@@ -631,7 +680,7 @@ impl Device {
         Approvals::decode(self.sides[side][2].as_deref().unwrap()).unwrap()
     }
 
-    /// A set write that changes `O2APPR01` and `O2STATE01`, then the promotion.
+    /// A set write that changes `O2APPR01` and `O2STATE02`, then the promotion.
     fn set_write(&mut self, appr: &Approvals) -> Result<(), O2Error> {
         let cur = self.select()?;
         let [_, seal, _, rcv] = self.sides[cur.side as usize].clone();
@@ -1038,10 +1087,10 @@ fn packed(set: &Side4) -> Vec<u8> {
 fn a_packed_side_holds_the_four_largest_records_and_round_trips() {
     let set = largest_set(5, 77);
     let lengths = [0, 1, 2, 3].map(|slot| set[slot].as_ref().unwrap().len());
-    assert_eq!(lengths, [753, 926, 573, 127]);
+    assert_eq!(lengths, [786, 926, 573, 127]);
     let bytes = packed(&set);
     // The maxima in `side.rs` are exactly these, without room to spare.
-    assert_eq!((bytes.len(), SIDE_MAX), (16 + 2379, 16 + 2379));
+    assert_eq!((bytes.len(), SIDE_MAX), (16 + 2412, 16 + 2412));
     assert_eq!(unpack(&bytes), Ok(slots(&set)));
     assert_eq!(unpack(&[&bytes[..], &[0; 9]].concat()), Ok(slots(&set)));
 

@@ -5,7 +5,7 @@ use nieuw_os_tpm_crb::codec::{
     self, refusal, Error, ObjectHandle, Password, PolicySession, Refusal, Request, Response,
     DIGEST, MAX_COMMAND, MAX_PRIVATE, MAX_SEALED, SEALED_ATTRIBUTES, SEALED_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS};
 
 const SRK: u32 = 0x8000_0000;
 const ITEM: u32 = 0x8000_0001;
@@ -611,4 +611,37 @@ fn a_refused_flush_leaves_the_result_of_the_program() {
     exchange.accept(Answer::Refused(0x1cb)).unwrap();
     assert_eq!(flushed(&mut exchange), [SRK + 1]);
     assert_eq!(exchange.outcome(), Ok(&[][..]));
+}
+
+/// The first command for epoch `number`.
+fn first_command(mut exchange: Exchange, number: u8) -> Result<Vec<u8>, Error> {
+    let request = exchange.request_mut();
+    let last = request.len() - 1;
+    request[last] = number;
+    exchange.start()?;
+    let mut out = [0; MAX_COMMAND];
+    let command = exchange.command(&mut out).unwrap()?;
+    Ok(command.bytes().to_vec())
+}
+
+#[test]
+fn an_epoch_number_names_one_of_eight_indices_and_nothing_else() {
+    for number in 0..=u8::MAX {
+        for op in [Op::DefineEpoch, Op::EpochRead] {
+            let command = first_command(Exchange::new(op), number);
+            if number >= EPOCHS {
+                assert_eq!(command, Err(Error::Input), "{op:?} {number}");
+                assert_eq!(
+                    first_command(Exchange::keyed(op), number),
+                    Err(Error::Input),
+                    "{op:?} {number}"
+                );
+                continue;
+            }
+            let index = (0x0100_B320 + u32::from(number)).to_be_bytes();
+            // The handle of `NV_UndefineSpace` follows that of the owner.
+            let at = if op == Op::EpochRead { 10 } else { 14 };
+            assert_eq!(command.unwrap()[at..at + 4], index, "{op:?} {number}");
+        }
+    }
 }

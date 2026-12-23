@@ -2,11 +2,14 @@
 //! passphrase, then unlocks, over syscall 0x94 and a disposable virtual TPM.
 //! The kernel prints a line for each case that this process marks as passed.
 use crate::support;
-use auth_core::protector::{enrol, unlock, Error, Fault, Tpm};
-use keyring_core::o2::{records::Branch, rk::RecoveryKey};
+use auth_core::protector::{enrol, unlock, Account, Error, Fault, Tpm};
+use keyring_core::o2::{
+    records::{Branch, Name},
+    rk::RecoveryKey,
+};
 use keyring_core::Drbg;
 use nieuw_os_sdk_runtime::{native, Error as Call};
-use nieuw_os_tpm_crb::o2::Op;
+use nieuw_os_tpm_crb::o2::{Op, EPOCHS};
 
 const ACCOUNT: u64 = 7;
 const SECRET: &[u8] = b"public TEST passphrase";
@@ -112,10 +115,14 @@ pub fn run() {
     let enrolled = enrol(
         &mut tpm,
         &mut drbg,
-        ACCOUNT,
+        &Account {
+            number: ACCOUNT,
+            name: Name::new(b"Ada").expect("a name"),
+            taken: &[],
+            branch: Branch::Closed,
+        },
         SECRET,
         (1, &key),
-        Branch::Closed,
     );
     case(0, enrolled.is_ok());
     let Ok((set, u)) = enrolled else { return };
@@ -132,7 +139,9 @@ pub fn run() {
         3,
         submit(Op::Unseal as u64, &[0]) == Some(Call::Kernel(-11)),
     );
-    case(4, submit(10, &[]) == Some(Call::Kernel(-1)));
+    let unknown = |op, request: &[u8]| submit(op, request) == Some(Call::Kernel(-1));
+    // No such operation, and no such epoch index.
+    case(4, unknown(10, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]));
     let first = native::auth_tpm_submit(Op::Pcrs as u64, &[]);
     let second = submit(Op::Pcrs as u64, &[]);
     let mut reply = [0; Op::Pcrs.reply_len()];

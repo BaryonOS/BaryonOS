@@ -524,9 +524,10 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
         (Op::Approve, &pak, vec![1]),
         (Op::Unseal, &two, vec![1, pak.len() + 7]),
     ] {
-        let at = op.request_len() - areas.len();
+        let numbered = usize::from(op != Op::Approve);
+        let at = op.request_len() - areas.len() - numbered;
         let mut exchange = Exchange::new(op);
-        exchange.request_mut()[at..].copy_from_slice(areas);
+        exchange.request_mut()[at..][..areas.len()].copy_from_slice(areas);
         assert_eq!(exchange.start(), Ok(()), "{op:?}");
         for byte in foreign {
             exchange.request_mut()[at + byte] ^= 0x40;

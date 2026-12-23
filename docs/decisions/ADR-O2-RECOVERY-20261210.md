@@ -729,6 +729,27 @@ replacement, which needs the rollback anchor of ENCRYPTED-OBJECT-STORAGE.md §9;
 hardware (item 8 of the O2 decision); the PCR 7 event variance of real
 firmware (H). None of these may be implemented by weakening the rules above.
 
+**Amendment of 23 December 2026: one epoch index per account.** Decided by the
+integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
+
+- **C5** reads "eight constant epoch indices in the owner range, `0x0100_B320` to
+  `0x0100_B327`, one per account". The template does not change. The principal
+  names an index only by a number from 0 to 7, which the kernel checks.
+- `O2STATE02` replaces `O2STATE01`: the account number is followed by the account
+  name as `name_len u8 | name[32]`, 1 to 32 bytes of UTF-8 and zeros after it, and
+  `epoch_index` must be one of the eight. Version 01 was never released: it is
+  refused and not converted. Where this file and the storage ADR write `O2STATE01`,
+  read `O2STATE02`.
+- An enrolment uses only a number that no stored set names, and does not start
+  while a stored side cannot be read. An interrupted enrolment left no set, so its
+  number is still free and its index is replaced.
+- The name is not authenticated, like the other fields of this record. Whoever can
+  write the disk can change it. It is shown and decides nothing.
+- No role is stored. A record without one stands for an ordinary user, so a later
+  record that an administrator's key or the TPM vouches for can add it.
+- The TPM has one lockout counter for all accounts. Wrong secrets for one account
+  can lock the others out for a time; that limit does not change here.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row
