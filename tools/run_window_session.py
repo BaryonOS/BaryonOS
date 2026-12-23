@@ -618,7 +618,9 @@ def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
         raise ValueError("The kernel gave up the TPM")
     if not auth_tpm_rests(raw, cut):
         raise ValueError("The kernel did not send TPM2_Shutdown after the last right secret")
-    if not cut and b"TPMCRB:CLEAR" in lines[lines.index(cases[-1]):]:
+    # One rest follows the last right secret, and none the wrong one that ends the session.
+    if not cut and [line for line in lines[lines.index(cases[7]):]
+                    if line in (b"TPMCRB:CLEAR", last)] != [b"TPMCRB:CLEAR", last]:
         raise ValueError("The kernel sent TPM2_Shutdown after a wrong secret")
     stops = [line for line in lines if line.startswith((b"TPMCRB:STOP:", b"POWER:S5:WRITE"))]
     if stops != ([] if cut else [b"TPMCRB:STOP:WITHHELD", b"POWER:S5:WRITE"]):

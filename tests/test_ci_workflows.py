@@ -3983,7 +3983,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         cls.kernel = b"host-only kernel fixture; never executed"
         cls.loader = b"host-only loader fixture; never executed"
         cls.boot = hw_inventory_image.product_image(cls.kernel, cls.loader)
-        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.GRAPHICS_FILES
+        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.graphics_files("native-window-session-net")
         cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
@@ -4014,7 +4014,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "source_fingerprint_version": 3, "source_sha256": self.source_sha,
             "kernel_feature": "native-window-session-net", "loader_feature": "desktop-mode",
             "firmware": {"ovmf_package_version": "test-version"},
-            "session": {"width": 1280, "height": 720, "initial_processes": 9, "app_count": 2},
+            "session": {"width": 1280, "height": 720, "initial_processes": 12, "app_count": 5,
+                        "classification": "public-workspace-research", "authentication_integrated": False},
             "qemu": {"acceptance_acceleration": "tcg,thread=single", "required_rng_backend": "rng-builtin",
                      "machine": "pc-q35-8.2", "minimum_version": "10.2.1"},
             "files": {name: {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
@@ -4113,7 +4114,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertFalse(Path(arguments["--product-bundle"]).exists(), "private extraction must be cleaned")
         pins = json.loads((self.evidence / "product-cold-pins.json").read_text())
         self.assertEqual(pins["package_sha256"], hashlib.sha256(self.archive.read_bytes()).hexdigest())
-        self.assertEqual(pins["app_count"], 2)
+        self.assertEqual(pins["app_count"], 5)
         path = self.private / "bundle-sbom.cdx.json"
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertFalse(list(self.evidence.glob("*.cdx.json")))
@@ -4237,10 +4238,10 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 
-    def test_cold_ui_contract_rejects_a_three_app_product_before_execution(self):
-        self.manifest["session"]["app_count"] = 3
+    def test_cold_ui_contract_rejects_a_product_without_all_apps_before_execution(self):
+        self.manifest["session"].update(app_count=2, initial_processes=9)  # a bundle from before the five apps
         self.write_inputs()
-        with self.assertRaisesRegex(ValueError, "two-app session contract"):
+        with self.assertRaisesRegex(ValueError, "five-app session contract"):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 
