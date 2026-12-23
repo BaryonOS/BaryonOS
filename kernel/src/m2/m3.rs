@@ -3221,8 +3221,7 @@ fn event(source: *const u64) -> *const u64 {
                 assert!(poller.selected > computing / 4);
                 assert!(poller.selected <= (computing + 1) * limit);
                 // Slot 0's ordinary syscalls must continue it inside its quantum.
-                let calls = state.syscall_calls - poller.selected;
-                assert!(calls > 2 * state.processes[0].selected);
+                assert!(state.syscall_calls > poller.selected + 2 * state.processes[0].selected);
                 serial::write(b"M3:SYSCALL_SPIN:PASS\n");
             }
             state.complete_round();

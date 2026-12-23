@@ -4,8 +4,10 @@
 
 /// Slots that one `Turns` can hold.
 pub const MAX_SLOTS: usize = 32;
-/// Most turns in a row that go before a ready process that counts as computing.
+/// Most turns in a row that go before a ready process that counts as computing. More than
+/// the slots, so that a process that only just stopped counting as one still has its turn.
 pub const FRONT: u8 = 64;
+const _: () = assert!(MAX_SLOTS < FRONT as usize);
 
 /// Times are values of one counter that runs at a steady speed.
 #[derive(Clone, Copy, Debug)]
@@ -51,6 +53,8 @@ impl Turns {
     /// not before its next turn, so that it waits once for each tick that leaves its sum.
     pub fn tick(&mut self, now: u64) {
         self.charge(now);
+        // Turns that a group saves up would otherwise put one that had its share in front.
+        self.front = 0;
         // No process pays for the time until the next one runs.
         self.running = None;
         let whole = now.saturating_sub(self.start) as i64;
@@ -248,27 +252,78 @@ mod tests {
     }
 
     #[test]
-    fn every_mix_of_processes_leaves_time_to_those_that_compute() {
+    fn a_process_that_computes_gets_no_less_time_than_any_other() {
+        /// Until just before the tick.
+        const LATE: u64 = u64::MAX;
         let mut random = random();
         for _ in 0..500 {
-            let others = 1 + random(7) as usize;
-            let mut plans = [[(0, End::Compute); 4]; 8];
+            let others = 1 + random(17) as usize;
+            let mut plans = [[(0, End::Compute); 4]; 18];
             for step in plans.iter_mut().flatten() {
-                let length = [3, 150, 1_500, 4_900, 5_100, 9_970][random(6) as usize];
+                let length = [3, 3, 150, 1_500, 4_900, 5_100, LATE, LATE][random(8) as usize];
                 let end = [End::GiveUp, End::Wait, End::Compute][random(3) as usize];
                 *step = (length, end);
             }
-            let mut at = [0; 8];
-            let got = shares::<8>(400, |slot, left| {
+            let mut at = [0; 18];
+            let got = shares::<18>(1_000, |slot, left| {
                 if slot >= others {
                     return (left, End::Compute);
                 }
                 at[slot] += 1;
-                plans[slot][at[slot] % 4]
+                let (length, end) = plans[slot][at[slot] % 4];
+                if length == LATE {
+                    return (left.saturating_sub(20).max(1), end);
+                }
+                (length, end)
             });
+            let most = got.iter().max().unwrap();
             for time in &got[others..] {
-                assert!(*time > 400 * TICK / 8 / 2, "{others} {plans:?} {got:?}");
+                assert!(time + 3 * TICK > *most, "{others} {plans:?} {got:?}");
             }
         }
+    }
+
+    /// Seventeen processes work together against slot 0, which always computes. They give up
+    /// at once until the limit lets one that already had its share go before slot 0.
+    #[test]
+    fn a_group_cannot_save_its_turns_for_the_next_tick() {
+        const N: usize = 18;
+        const TICKS: u64 = 6_000;
+        let mut turns = Turns::NEW;
+        let (mut got, mut now) = (0, 0);
+        for tick in 1..=TICKS {
+            let end = tick * TICK;
+            while now < end {
+                let old = turns;
+                let marked = |turns: &Turns, slot: usize| turns.computing >> slot & 1 == 1;
+                let before = |turns: &Turns, slot: usize| turns.last[slot] < turns.last[0];
+                let count = |test: &dyn Fn(usize) -> bool| (1..N).filter(|&s| test(s)).count();
+                // While slot 0 counts as computing, the others wake only to end their own mark.
+                let wakes = |slot| slot == 0 || marked(&old, slot) && before(&old, slot);
+                let slot = turns.next(now, N, |slot| !marked(&old, 0) || wakes(slot));
+                let slot = slot.unwrap();
+                let left = end - now;
+                let time = if slot == 0 {
+                    got += left;
+                    left
+                } else if marked(&old, 0) {
+                    let last = count(&|s| marked(&old, s) && before(&old, s)) == 1;
+                    if last {
+                        left - 1
+                    } else {
+                        0
+                    }
+                } else if marked(&old, slot) {
+                    left
+                } else if count(&|s| !marked(&turns, s) && before(&turns, s)) > 0 {
+                    0
+                } else {
+                    left - u64::from(count(&|s| !marked(&turns, s)) > 1)
+                };
+                now += time;
+            }
+            turns.tick(now);
+        }
+        assert!(got > TICKS * TICK / N as u64 * 97 / 100, "{got}");
     }
 }

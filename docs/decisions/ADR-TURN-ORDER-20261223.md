@@ -2,7 +2,7 @@
 
 **Status:** Proposed. Measured in QEMU with KVM only.
 
-**Decision:** On the single-CPU scheduler, a ready process that used little time goes before a ready process that computes. The kernel adds up the time that each process uses. At each tick, a process whose sum is more than half a tick counts as computing until its next turn, and one tick of time leaves its sum. At most 64 turns go before a ready computing process. Within each group the process whose last turn is the longest ago goes first.
+**Decision:** On the single-CPU scheduler, a ready process that used little time goes before a ready process that computes. The kernel adds up the time that each process uses. At each tick, a process whose sum is more than half a tick counts as computing until its next turn, and one tick of time leaves its sum. At most 64 turns between two ticks go before a ready computing process. Within each group the process whose last turn is the longest ago goes first.
 
 ## Problem
 
@@ -14,7 +14,7 @@ Work on the desktop is a chain of short steps. A key goes from the input source 
 
 1. **Time decides.** The kernel adds up the time that each process used, with the processor's time-stamp counter. At a tick, a process whose sum is more than half of the time since the last tick counts as computing until its next turn. That time then leaves its sum, and the rest counts later. No more time leaves the sum while the process waits for that turn. At the start every process counts as computing.
 2. **One turn behind.** A process that counts as computing goes behind the others for one turn. After that it is judged again.
-3. **Limit.** After 64 turns in a row that went before a ready computing process, that process gets the next turn.
+3. **Limit.** After 64 turns in a row that went before a ready computing process, that process gets the next turn. The count starts again at each tick, so that a group cannot save up its turns.
 4. **Order.** Within each group the process whose last turn is the longest ago goes first.
 5. **One tick at most.** A turn still ends at the next tick. This decision gives no process a longer turn and interrupts none.
 6. **No priorities.** No process has a class, and none can ask for one. The rule reads only what the kernel itself measured.
@@ -25,7 +25,11 @@ Work on the desktop is a chain of short steps. A key goes from the input source 
 - When every process computes until the tick, the order is the plain rotation of before. The milestone test M3 checks that order for 16 processes.
 - A process that gives up its turn just before the tick gains nothing, because its time counts. Under the plain rotation such a process left almost nothing to the process after it.
 - Services that ask again and again with very short steps cost a computing process little, because of the limit in rule 3.
-- A process that computes keeps most of an equal share, whatever the others do. In searches with up to 16 processes that work against it, the lowest share was 0.89 of an equal one while every tick came on time. A tick that comes late, after a kernel call, costs more: 0.87 remained when a call ran past the tick by 10% of a tick, and 0.66 at 25%. These are results of a search, not a proof and not a lower bound.
+- While every tick comes on time and fewer than 64 processes exist, a process V that always computes gets no less time than any other process, up to a constant. The argument has three steps:
+  1. V stops counting as computing only by a turn of its own, and that turn lasts until a tick. The count of rule 3 therefore starts again after the last turn of V. Before it reaches 64, V is the process in its group whose last turn is the longest ago, and goes first.
+  2. So a process that counts as computing gets a turn only while V counts as computing too, and only when V had a turn since the last turn of that process.
+  3. So for each time that another process counts as computing, except the first, V does so as well. Each time stands for one tick of used time, and what remains in a sum stays below one and a half ticks.
+- A tick that comes late, after a kernel call, costs more. When a call runs past the tick by 10% of a tick, a model that visits every state gives V 0.90 of an equal share with 2 processes and 0.87 with 3. At 25% it gives 0.75, 0.69 and 0.66 with 2, 3 and 4 processes. Searches with up to 16 processes found 0.87 and 0.66. The argument above gives a lower bound of 0.81 and 0.60 for any number of processes below 64.
 - The sum of a process stays with its slot. A new process in that slot takes it over, so starting processes again and again gains nothing.
 - The time between a tick and the next process belongs to no process. A stop of the computer below, or ticks that come in a row, therefore change no sum.
 
