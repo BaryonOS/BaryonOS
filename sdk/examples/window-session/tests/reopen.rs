@@ -131,13 +131,14 @@ fn nothing_of_the_earlier_picture_shows() {
 fn an_epoch_that_was_used_before_is_refused() {
     let mut desk = Desk::new(1);
     desk.close(1);
-    for epoch in [0, 28, 29, 29 + RESIZE_EPOCH, 5 + 7 * RESIZE_EPOCH] {
+    for epoch in [0, 29, 29 + RESIZE_EPOCH, 29 + 7 * RESIZE_EPOCH] {
         desk.scene.ask_open(1);
         desk.request();
         assert!(!desk.reopen(1, epoch), "{epoch}");
     }
     assert!(desk.scene.shell.closed[1]);
-    assert!(desk.reopen(1, 30));
+    // It may be lower: the kernel makes it new, not later.
+    assert!(desk.reopen(1, 5));
     // Without a request nothing starts.
     assert!(!desk.reopen(0, EPOCH));
 }
@@ -328,4 +329,76 @@ fn a_window_comes_back_with_the_size_it_had() {
     desk.scene.bind_size(0, EPOCH + RESIZE_EPOCH).unwrap();
     desk.scene.finish_size(0, &mut desk.damage);
     assert_eq!(desk.scene.windows[0].body, half);
+}
+
+#[test]
+fn a_started_process_replaces_only_its_own_slot() {
+    use nieuw_os_window_session::boot::Bootstrap;
+    let handle = |n: u64| (1 << 32) | n;
+    let mut words = [0u64; 128];
+    for (at, value) in [
+        (32, u64::from_le_bytes(*b"WINCOMP1")),
+        (40, 1),
+        (48, handle(1)),
+        (56, handle(2)),
+        (64, handle(3)),
+        (72, handle(4)),
+        (80, 1),
+        (88, 1),
+        (96, handle(5)),
+        (104, handle(6)),
+        (112, handle(7)),
+        (120, 2),
+        (128, 3),
+        (136, 1),
+    ] {
+        words[at / 8] = value;
+    }
+    for index in 0..2u64 {
+        let at = (160 + index as usize * 64) / 8;
+        words[at..at + 6].copy_from_slice(&[
+            index + 10,
+            handle(index * 2 + 8),
+            handle(index * 2 + 9),
+            index + 100,
+            index + 200,
+            index + 1,
+        ]);
+    }
+    let mut boot = Bootstrap::decode(&words).unwrap();
+    let good = [20, handle(30), handle(31), 300, 400, 2, 0, 2];
+    let start = words;
+    for (word, value) in [
+        (0, 0),                      // no process
+        (0, 11),                     // the process that ended
+        (0, 10),                     // the other app
+        (0, 2),                      // init
+        (1, handle(8)),              // a reply of the other app
+        (1, handle(31)),             // both replies the same
+        (3, 101),                    // the picture of the process that ended
+        (3, 101 + 3 * RESIZE_EPOCH), // the same after three sizes
+        (4, 201),
+        (5, 1), // the input number of the other app
+        (6, 1),
+        (7, 0),
+        (7, 1), // another slot
+    ] {
+        let mut bad = good;
+        bad[word] = value;
+        assert!(
+            boot.take_started(&mut words, 1, bad).is_err(),
+            "{word} {value}"
+        );
+        assert_eq!(words, start);
+        assert_eq!(boot.apps[1].pid, 11);
+    }
+    boot.take_started(&mut words, 1, good).unwrap();
+    assert_eq!((boot.apps[0].pid, boot.apps[1].pid), (10, 20));
+    assert_eq!(
+        (boot.apps[1].surface_epoch, boot.apps[1].input_epoch),
+        (300, 400)
+    );
+    // A second time needs another process again.
+    assert!(boot.take_started(&mut words, 1, good).is_err());
+    assert!(boot.take_started(&mut words, 5, good).is_err());
 }

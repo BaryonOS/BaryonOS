@@ -45,9 +45,12 @@ impl Scene {
         damage.mark(Rect::new(0, 0, self.width, self.height));
         room.then_some([OPEN_REQUEST, index as u8])
     }
+    pub fn is_starting(&self, index: usize) -> bool {
+        index < self.active_count && self.shell.run[index] == Run::Starting
+    }
     /// Init did not start the app: 1 it did not work, 2 it started too often.
     pub fn open_refused(&mut self, index: usize, outcome: u8, damage: &mut Damage) {
-        if index < self.active_count && self.shell.run[index] == Run::Starting {
+        if self.is_starting(index) {
             let run = if outcome == 2 {
                 Run::TooOften
             } else {
@@ -65,24 +68,24 @@ impl Scene {
         backing: &mut [u32],
         damage: &mut Damage,
     ) -> Result<Geometry, Invalid> {
-        if index >= self.active_count
-            || self.shell.run[index] != Run::Starting
-            || epoch % RESIZE_EPOCH <= self.windows[index].geometry.epoch % RESIZE_EPOCH
+        if !self.is_starting(index)
+            || epoch % RESIZE_EPOCH == self.windows[index].geometry.epoch % RESIZE_EPOCH
         {
             return Err(Invalid);
         }
-        let window = &mut self.windows[index];
-        window.geometry.epoch = epoch;
-        window.geometry.assigned.width = window.body.width as u16;
-        window.geometry.assigned.height = window.body.height as u16;
-        window.geometry.validate().map_err(|_| Invalid)?;
-        let geometry = window.geometry;
+        let window = self.windows[index];
+        let mut geometry = window.geometry;
+        geometry.epoch = epoch;
+        geometry.assigned.width = window.body.width as u16;
+        geometry.assigned.height = window.body.height as u16;
+        geometry.validate().map_err(|_| Invalid)?;
         let area = window.body.width as usize * window.body.height as usize;
         // Nothing of the earlier picture may show.
         backing
             .get_mut(window.offset..window.offset + area)
             .ok_or(Invalid)?
             .fill(theme::ORBITAAL_DARK.background);
+        self.windows[index].geometry = geometry;
         self.retired[index] = false;
         self.shell.closed[index] = false;
         self.shell.set_run(index, Run::Running);

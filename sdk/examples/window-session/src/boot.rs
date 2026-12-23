@@ -67,6 +67,11 @@ const INSTALLS_AT: usize = PROJECTS_AT + 24;
 const LANGUAGE_FILE_AT: usize = 992;
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
+/// A started app, bytes 752..816, zero at the start. The kernel fills it before init
+/// answers: the first six words of an app record, zero, and its slot plus one. The
+/// compositor clears it, and until then the kernel starts no other app. The records
+/// above are no place for this: the compositor reports its counters there.
+pub const STARTED_AT: usize = INSTALLS_AT + 8;
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
 #[derive(Clone, Copy)]
 pub struct Bootstrap {
@@ -293,5 +298,36 @@ impl Bootstrap {
             return Err(Invalid);
         }
         Ok(b)
+    }
+    /// Take a new process for one slot, after the same checks as at the start. `words`
+    /// is the start page as this compositor knows it, not what stands there now.
+    #[inline(never)]
+    pub fn take_started(
+        &mut self,
+        words: &mut [u64; 128],
+        index: usize,
+        started: [u64; 8],
+    ) -> Result<(), Invalid> {
+        if index >= self.app_count || started[7] != index as u64 + 1 || started[6] != 0 {
+            return Err(Invalid);
+        }
+        let at = (160 + index * 64) / 8;
+        let old: [u64; 7] = words[at..at + 7].try_into().map_err(|_| Invalid)?;
+        // The upper half of an epoch counts window sizes. Only the lower half is new.
+        let same = |a: u64, b: u64| a as u32 == b as u32;
+        if started[0] == old[0] || same(started[3], old[3]) || same(started[4], old[4]) {
+            return Err(Invalid);
+        }
+        words[at..at + 7].copy_from_slice(&started[..7]);
+        match Self::decode(words) {
+            Ok(next) => {
+                self.apps[index] = next.apps[index];
+                Ok(())
+            }
+            Err(error) => {
+                words[at..at + 7].copy_from_slice(&old);
+                Err(error)
+            }
+        }
     }
 }
