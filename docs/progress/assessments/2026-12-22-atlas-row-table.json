@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "8512c2775f84f83a6910b406fb9061dee9784b63",
+  "assessment_basis": "parent_commit",
+  "branch": "perf/atlas-row-table",
+  "task": "Remove the row table from the glyph atlas",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The decoder finds the end of a glyph row where its runs fill the glyph width, so the generated atlas no longer stores row offsets: 63,542 bytes less for Open Sans and 82,326 for Inter. In a host comparison with the previous code every one of 364 characters in 15 font values and five clipping rectangles gives the same pixels, for both atlases. In host release runs body text took up to about 10 % more time. The large clock decodes the start of a digit again for each source row: 'HH:MM' takes about 1.8 times as long at 64 pixels (37 instead of 21 microseconds) and 15 % longer at 384 pixels. Two tests compare the drawn rows and the row weights of the clock with a separate decoder. No native image, no measurement on hardware and no criterion change."
+}

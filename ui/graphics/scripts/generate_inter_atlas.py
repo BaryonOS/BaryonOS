@@ -87,7 +87,7 @@ def harfbuzz_version():
 def main():
     check_sources()
     assert len(CHARS) == 204 and CHARS[-1] == '�' and CHARS == sorted(set(CHARS))
-    data = bytearray(); rows = []; glyphs = []; fonts = []; records = []; unwidened = []
+    data = bytearray(); glyphs = []; fonts = []; records = []; unwidened = []
     for weight, px, line, extra in SPECS:
         f, axes = font_at(px, weight)
         ascent, descent = f.getmetrics()
@@ -119,18 +119,16 @@ def main():
             if ch in DIGITS:
                 digits.add(advance)
             assert advance < 65536
-            begin = len(data); row = len(rows)
+            begin = len(data)
             for y in range(h):
-                rows.append(len(data) - begin)
                 x = 0
                 while x < w:
                     alpha = min(15, (mask.getpixel((x, y)) + 8) // 17); run = 1
                     while x + run < w and run < 16 and min(15, (mask.getpixel((x + run, y)) + 8) // 17) == alpha:
                         run += 1
                     data.append(((run - 1) << 4) | alpha); x += run
-            rows.append(len(data) - begin)
             assert len(data) - begin < 65536
-            glyphs.append((begin, row, left, baseline + top, w, h, advance))
+            glyphs.append((begin, left, baseline + top, w, h, advance))
         assert len(digits) == 1, ('tabular digits differ', px, weight)
         fonts.append((first, px, line))
         records.append({'weight': weight, 'px': px, 'axes': {'opsz': axes[0], 'wght': axes[1]},
@@ -149,10 +147,7 @@ def main():
     rs += ['];', f'pub static FONTS: [FontRecord; {len(fonts)}] = [']
     rs += [f'FontRecord{{first:{a},size:{b},height:{c}}},' for a, b, c in fonts]
     rs += ['];', f'pub static GLYPHS: [Glyph; {len(glyphs)}] = [']
-    rs += ['Glyph{offset:%s,rows:%s,left:%s,top:%s,width:%s,height:%s,advance:%s},' % g for g in glyphs]
-    rs += ['];', f'pub static ROWS: [u16; {len(rows)}] = [']
-    for i in range(0, len(rows), 24):
-        rs.append(','.join(str(v) for v in rows[i:i + 24]) + ',')
+    rs += ['Glyph{offset:%s,left:%s,top:%s,width:%s,height:%s,advance:%s},' % g for g in glyphs]
     rs += ['];', 'pub static DATA: &[u8] = include_bytes!("../assets/inter-atlas.rle");',
            '/// Space advances (26.6) before the word-space correction, per FONTS record.',
            '#[cfg(test)]',
@@ -167,16 +162,16 @@ def main():
         'cargo_feature': 'inter-atlas', 'features': FEATURES, 'digit_features': ['tnum'], 'digits': DIGITS,
         'fallback': 'U+FFFD slot; Inter 4.001 maps no U+FFFD, so it holds the font\'s visible .notdef ("NO GLYPH") glyph',
         'line_height_rule':'FontRecord.height = type-1.0 role line height; glyph top includes floor((height - (ascent + descent)) / 2)',
-        'records': records, 'characters': len(CHARS), 'glyphs': len(glyphs), 'row_offsets': len(rows),
+        'records': records, 'characters': len(CHARS), 'glyphs': len(glyphs),
         'data_bytes': len(data), 'data_sha256': hashlib.sha256(data).hexdigest(),
-        'glyph_table_bytes': len(glyphs) * 16, 'row_table_bytes': len(rows) * 2, 'glyph_bound_px': 96,
+        'glyph_table_bytes': len(glyphs) * 12, 'glyph_bound_px': 96,
         'encoding': ENCODING, 'native_parser': 'None; fixed checked metadata and bounded row decoder',
         'build_tools': {'pillow': PILLOW_VERSION, 'freetype2': features.version('freetype2'),
                         'raqm': features.version('raqm'), 'harfbuzz': harfbuzz_version()},
         'build_time_only': 'Pillow/FreeType/raqm/HarfBuzz; not native dependencies',
     }
     (ROOT / 'assets/inter-atlas-provenance.json').write_text(json.dumps(meta, indent=2) + '\n')
-    print(json.dumps({k: meta[k] for k in ['characters', 'glyphs', 'row_offsets', 'data_bytes', 'data_sha256']}))
+    print(json.dumps({k: meta[k] for k in ['characters', 'glyphs', 'data_bytes', 'data_sha256']}))
 
 
 if __name__ == '__main__':
