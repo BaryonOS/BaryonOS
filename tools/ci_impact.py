@@ -2207,21 +2207,34 @@ def skipped_part_files(catalogue, workflow, roots, repo="."):
     """(what this job compiled of the parts its pull_request filter skips, number of dependency files).
 
     Cargo writes one `.d` file per target with every source file it read, so this follows each crate,
-    include and build profile as they are now (ADR-CI-PR-SELECTION-20261223). Test builds name their
-    own files relative to an unknown workspace; the crate name in the file name covers those."""
+    include and build profile as they are now (ADR-CI-PR-SELECTION-20261223). Test builds name
+    files relative to an unknown workspace: such a file is a skipped one when every tracked file with
+    that ending is, and the crate name in the file name covers endings as common as `src/lib.rs`."""
     entry = next(entry for entry in catalogue["workflow"] if entry["path"] == workflow)
     skipped = unrelated_globs(entry.get("trigger", {}).get("pull_request", {}), catalogue["policy"])
     if not skipped:
         return [], None
     repo, inside, outside = os.path.realpath(repo), set(), set()
-    code, listed = git(repo, "ls-files", "-z", "--", "Cargo.toml", "**/Cargo.toml")
+    code, listed = git(repo, "ls-files", "-z")
     if code:
         raise OSError("git ls-files failed")
-    for manifest in listed.decode("utf-8").split("\0"):
-        if manifest:
-            part = first_match(skipped, manifest.removesuffix("Cargo.toml") + "src/lib.rs")
-            (inside if part else outside).update(crate_names(os.path.join(repo, manifest)))
-    found, count = set(), 0
+    tracked = {}
+    for path in listed.decode("utf-8", "surrogateescape").split("\0"):
+        tracked.setdefault(os.path.basename(path), []).append(path)
+    for manifest in tracked.get("Cargo.toml", []):
+        part = first_match(skipped, manifest.removesuffix("Cargo.toml") + "src/lib.rs")
+        (inside if part else outside).update(crate_names(os.path.join(repo, manifest)))
+
+    @functools.lru_cache(None)
+    def skipped_file(path):
+        if os.path.isabs(path):
+            path = os.path.relpath(path, repo)
+            return path if first_match(skipped, path) else None
+        ending = "/" + re.sub(r"^(\.\./)+", "", path)
+        same = [name for name in tracked.get(os.path.basename(path), []) if ("/" + name).endswith(ending)]
+        return same[0] if same and all(first_match(skipped, name) for name in same) else None
+
+    found, count = {None}, 0
     for directory, _, names in (step for root in roots for step in os.walk(root)):
         for name in names:
             if not name.endswith(".d"):
@@ -2232,11 +2245,8 @@ def skipped_part_files(catalogue, workflow, roots, repo="."):
             with open(os.path.join(directory, name), encoding="utf-8", errors="surrogateescape") as handle:
                 words = handle.read().replace("\\ ", "\0").split()
             for word in words:
-                path = os.path.normpath(word.rstrip(":").replace("\0", " "))
-                path = os.path.relpath(path, repo) if os.path.isabs(path) else re.sub(r"^(\.\./)+", "", path)
-                if first_match(skipped, path):
-                    found.add(path)
-    return sorted(found), count
+                found.add(skipped_file(os.path.normpath(word.rstrip(":").replace("\0", " "))))
+    return sorted(found - {None}), count
 
 
 def discard_stale_plan(out, plan):

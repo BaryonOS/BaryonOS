@@ -43,7 +43,9 @@ Measured on 23 December 2026, over the 460 changes since 14 December that starte
 
 ## Limits
 
-- `ci_impact.py built` sees what the compiler reads. A script that starts to read a desktop file as data is
+- `ci_impact.py built` sees what the compiler reads. A test build writes paths relative to its own
+  workspace; a skipped file whose ending also exists elsewhere, such as `src/lib.rs`, is then only
+  recognised by its crate name. A script that starts to read a desktop file as data is
   found by the queue, not on the pull request.
 - A fault that only a skipped workflow shows now appears in the queue, which costs other pull
   requests a round. This is the measure for going back.

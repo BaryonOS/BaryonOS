@@ -1001,6 +1001,9 @@ class SkippedPartFilesTests(TestCase):
                                    ("svc/net/Cargo.toml", '[package]\nname = "net"\n[lib]\nname = "shared"\n')):
                 (root / manifest).parent.mkdir(parents=True)
                 (root / manifest).write_text(body)
+            for source in ("ui/draw/src/lib.rs", "ui/draw/src/a.rs", "svc/net/src/lib.rs"):
+                (root / source).parent.mkdir(exist_ok=True)
+                (root / source).write_text("")
             subprocess.run(["git", "init", "-q", root], check=True)
             subprocess.run(["git", "-C", root, "add", "-A"], check=True)
             (root / "target/deps").mkdir(parents=True)
@@ -1014,12 +1017,15 @@ class SkippedPartFilesTests(TestCase):
         for why, name, text, expected in (
                 ("a dependency", "net.d", "x: ROOT/svc/net/src/lib.rs ROOT/ui/draw/src/a.rs", "ui/draw/src/a.rs"),
                 ("an include", "net-0123456789abcdef.d", "x: src/lib.rs src/../../../ui/draw/src/a.rs:", "ui/draw/src/a.rs"),
+                ("a module by path in another workspace", "net-0123456789abcdef.d",
+                 "x: tests/t.rs tests/../../draw/src/a.rs", "ui/draw/src/a.rs"),
                 ("a test build", "draw_core-0123456789abcdef.d", "x: src/lib.rs", "draw_core"),
                 ("a library", "libdraw_core.d", "x: src/lib.rs", "draw_core")):
             with self.subTest(why):
                 self.assertEqual(self.found(name, text), ([expected], 1))
         # A name that a crate outside the part also has says nothing by itself.
         self.assertEqual(self.found("shared-0123456789abcdef.d", "x: src/lib.rs"), ([], 1))
+        self.assertEqual(self.found("net-0123456789abcdef.d", "x: tests/../src/lib.rs"), ([], 1))
         # A workflow that skips nothing is not checked.
         self.assertEqual(self.found("net.d", "x: ROOT/ui/draw/src/a.rs", "window.yml"), ([], None))
 
