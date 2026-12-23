@@ -42,6 +42,24 @@ It counts only sectors/publications and sets test barriers (without authority).
 The SDK runtime gained a small block API (`block_read/write/flush/wait`) plus
 pure, host-tested completion-envelope validation.
 
+### Lengths of a block request
+
+The broker of `native-volume` takes these lengths; the brokers of M5 and M6a keep theirs.
+
+| Call | Length | Answer |
+|---|---|---|
+| `0x40` READ | 1 to 128 bytes within one sector, or 1 to 8 whole sectors (512 to 4,096 bytes) from offset 0 | Ticket |
+| `0x42` WRITE | 1 to 8 whole sectors; the kernel copies all bytes before it publishes the request | Ticket |
+| `0x41` poll of a READ of whole sectors | exactly the length of that request | The bytes themselves, without an envelope; `RDX` is their number |
+| `0x41` poll of any other request | 320 | `Message320` with the ticket as its tag |
+
+A length outside this table gives -11, a READ of whole sectors with another offset -1. A run
+that does not lie completely within the scope of the capability is refused before the device sees
+it. A poll with a wrong length or pointer changes nothing: the right poll still gets the answer.
+
+A failed request resets the disk. Until that ends, at most 10 ticks later, a new submission gets
+-8 and was not admitted. A client that goes on after a failed read submits again.
+
 ## Disk format v1
 
 Scoped sectors `[4, 534)` of a 1 MiB image. Sectors outside that range contain

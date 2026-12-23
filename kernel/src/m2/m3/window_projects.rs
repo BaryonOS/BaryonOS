@@ -8,6 +8,9 @@
 //! (WINDOW:PROJECTS:ENDED).
 use super::*;
 
+#[cfg(feature = "native-window-session-keystate")]
+compile_error!("the project service and the volume service both use the first key ingress");
+
 const WATERMARK: u64 = 0xa57c_3be1_c369_5a87;
 
 /// Before the settings slot, which stays last.
@@ -25,6 +28,8 @@ const KEY_STATE: u64 = 656;
 /// its own ingress when the service is replaced, and learns of it by `place`.
 const RECEIVERS: [(usize, usize); 2] = [(VOLUME, 0), (MATERIAL, 1)];
 const SHELL: usize = 2;
+#[cfg(feature = "native-key-gates")]
+pub(super) const KEY_SLOTS: usize = 5;
 
 /// Handles that are not on a startup page or change there.
 struct Link {
@@ -63,6 +68,9 @@ pub(super) fn usable(e: &Engine, pid: u64, grant: u64) -> bool {
         && e.available_slots(pid) >= 1
 }
 
+/// Init's links for key management, as the kernel made them.
+static mut ADMIN: [u64; 2] = [0; 2];
+
 /// The last reported (key state, serving, answered, dropped, asking) words.
 static mut REPORT: [u64; 5] = [u64::MAX; 5];
 
@@ -84,17 +92,19 @@ fn pair(e: &mut Engine, callee: u64, caller: u64) -> [u64; 4] {
 
 /// After every other manifest: the general one connects Files to the volume
 /// and gives the Key Service an unused ingress, so those handles are replaced.
+/// The one of the document apps made the link of init to the volume service,
+/// which init also uses for the sealed keys.
 pub(super) fn manifest(s: &State) {
     watermark(s, VOLUME);
-    let [init, volume, files] = [INIT, VOLUME, MATERIAL].map(|slot| s.processes[slot].pid);
+    let [volume, files] = [VOLUME, MATERIAL].map(|slot| s.processes[slot].pid);
     let e = m4::engine();
-    for (slot, at) in [(VOLUME, 80), (VOLUME, 88), (MATERIAL, 72)] {
+    for (slot, at) in [(VOLUME, 88), (MATERIAL, 72)] {
         let closed = e.close(s.processes[slot].pid, word(s, slot, at));
         require(closed.is_ok(), b"PROJECT_REWIRE");
         put(s, slot, at, 0);
     }
-    // A process owns at most four endpoints. One that calls two services in
-    // turn gets both answers on one endpoint, through separate handles.
+    // One that calls two services in turn gets both answers on one endpoint,
+    // through separate handles.
     let root = e.create_endpoint(files).unwrap();
     let [documents, projects] = [(); 2].map(|()| e.derive(files, root, RECV).unwrap());
     let volume_reply = e.bootstrap_delegate(files, root, volume, SEND).unwrap();
@@ -105,17 +115,7 @@ pub(super) fn manifest(s: &State) {
     let requests = e.derive(volume, root, RECV).unwrap();
     linked().own[0] = e.derive(volume, root, transfer).unwrap();
     e.close(volume, root).unwrap();
-    let state = pair(e, volume, init);
-    for (slot, at, value) in [
-        (VOLUME, 88, volume_reply),
-        (VOLUME, 80, state[0]),
-        (VOLUME, 72, state[1]),
-        (INIT, 608, state[2]),
-        (INIT, 616, state[3]),
-        (INIT, 624, volume),
-        (INIT, 664, word(s, VOLUME, 32)),
-        (MATERIAL, 72, documents),
-    ] {
+    for (slot, at, value) in [(VOLUME, 88, volume_reply), (MATERIAL, 72, documents)] {
         put(s, slot, at, value);
     }
     put(s, VOLUME, 264, requests);
@@ -129,7 +129,10 @@ pub(super) fn manifest(s: &State) {
         let key = s.processes[KEY].pid;
         let closed = e.close(key, word(s, KEY, 80));
         require(closed.is_ok(), b"PROJECT_REWIRE");
+        let init = s.processes[INIT].pid;
         let admin = pair(e, key, init);
+        // SAFETY: KERNEL held, IF=0, nonreentrant manifest; no other borrow exists.
+        unsafe { ADMIN = [admin[2], admin[3]] };
         for (slot, at, value) in [
             (KEY, 96, admin[0]),
             (KEY, 104, admin[1]),
@@ -236,10 +239,12 @@ fn receives(s: &State, (slot, index): (usize, usize)) -> bool {
 
 /// Whether `connect` has all that it needs from processes that can close their own
 /// handles or fill their own table: the volume service, and room for the four
-/// handles of the Key Service. Files is not needed.
+/// handles of the Key Service and the root that `channel` holds for a moment.
+/// Files is not needed. The Key Service cannot use up its share of endpoints: no
+/// system call makes one.
 #[cfg(feature = "native-key-gates")]
 pub(super) fn ready(s: &State) -> bool {
-    receives(s, RECEIVERS[0]) && m4::engine().available_slots(s.processes[KEY].pid) >= 4
+    receives(s, RECEIVERS[0]) && m4::engine().available_slots(s.processes[KEY].pid) >= KEY_SLOTS
 }
 
 /// The service is gone: nobody is in its place any more.
@@ -339,6 +344,15 @@ pub(super) fn poll(s: &State) {
         if now[index] != last[index] {
             print_number(label, now[index]);
         }
+    }
+    if now[0] != last[0] && matches!(now[0], 2 | 3) {
+        // SAFETY: as above.
+        let admin = unsafe { ADMIN };
+        let e = m4::engine();
+        let init = s.processes[INIT].pid;
+        let held = e.check_endpoint(init, admin[0], SEND).is_ok()
+            || e.check_endpoint(init, admin[1], RECV).is_ok();
+        print_number(b"WINDOW:PROJECTS:ADMIN_HELD:", u64::from(held));
     }
     *last = now;
 }
