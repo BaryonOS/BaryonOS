@@ -1441,7 +1441,7 @@ fn run() -> ! {
         let role = scene
             .pointer_recipient()
             .and_then(|index| surfaces.get(index))
-            .map_or(cursor::Role::Default, Receiver::cursor);
+            .map_or_else(|| scene.own_pointer_role(), Receiver::cursor);
         scene.set_pointer_role(role, &mut damage);
         if scene.set_clipboard_notice(clipboard.notice()) {
             damage.mark(scene.clipboard_notice_bounds());
