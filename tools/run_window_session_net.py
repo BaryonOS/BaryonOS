@@ -130,9 +130,12 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
             "service-hang": ("8 2 2000 1;3 2 2000 1", 0, 0),
             "display-app-hang": ("7 2 900 1;4 1 2000 1", 0, 1),
-            "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1)}
+            "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1),
+            "source-fault": ("5 1 2000 1", 0, 1), "source-exit": ("5 0 2000 1", 0, 1),
+            "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1)}
 # The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
-REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2}
+REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
+           "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
@@ -612,7 +615,7 @@ def recovery_log(case: str, image: bytes) -> list[dict]:
     entries = incident_log.read(image)
     limit = case == "service-limit"
     # After a device error the service ends by itself, so that it gets the device back.
-    fault = "ProcessExit" if case in ("service-exit", "service-device") else "InvalidInstruction"
+    fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
     # A loop is not stored: its limit is not measured yet (window_silence.rs).
     wanted = [network] * bool(RECOVERY[case][1]) + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]

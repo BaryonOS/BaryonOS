@@ -383,7 +383,9 @@ class ProductCases(unittest.TestCase):
         for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
                                  ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display), ("display-app-hang", alone),
-                                 ("start-app-hang", start + shown(2, 1))):
+                                 ("start-app-hang", start + shown(2, 1)),
+                                 *((case, start + shown(3, 1)) for case in
+                                   ("source-fault", "source-exit", "policy-fault", "policy-exit"))):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
                 ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
@@ -396,6 +398,7 @@ class ProductCases(unittest.TestCase):
                 ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
                 ("display-app-hang", start + shown(0, 1)), ("start-app-hang", alone),
+                ("source-fault", alone), ("policy-exit", start + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
