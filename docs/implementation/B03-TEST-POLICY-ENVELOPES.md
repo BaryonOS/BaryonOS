@@ -154,7 +154,7 @@ remain separately required. B04, production custody and independent human review
 
 The `policy-ingress-test` loader (TEST keys and QEMU only) reads `\policy.bin`,
 authenticates it with `test_policy::POLICY_ROOT` and decides it against the
-UEFI variable `NieuwOsPolicyAnchor`, which holds the canonical 120-byte
+UEFI variable `BaryonOsPolicyAnchor`, which holds the canonical 120-byte
 `PolicyAnchor` encoding (revision, policy version, image floor, body digest,
 last transition) with NV + BS attributes only:
 
@@ -173,7 +173,7 @@ Because every newer policy passes `validate_successor` against the anchored
 predecessor body, a root-signed later policy cannot restore a pair that an
 earlier accepted policy revoked (`BOOT:POLICY:LINEAGE:REVOCATION`); the image
 floor is read and its attributes checked before any anchor write.
-The image floor `NieuwOsMinVersion` has the same attribute rule
+The image floor `BaryonOsMinVersion` has the same attribute rule
 (`BOOT:FAIL:FLOOR_ATTRIBUTES`). The pinned bootstrap is the explicit trusted
 initial fixture of section 1; a zero predecessor alone grants no enrolment.
 

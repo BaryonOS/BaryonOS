@@ -155,8 +155,8 @@ never hands keys to ordinary apps.
 ## 4. Key hierarchy and operations (IPC v1, tag `KEY1`)
 
 ```text
-master (32 B, uit DRBG)          ──HKDF-SHA-256(info = "nieuw-os key v1" ‖ domein ‖ index)──> DEK[domein][index]
-recovery_secret (32 B, uit DRBG) ──XChaCha20-Poly1305(aad = "nieuw-os recovery v1")──> blob = nonce ‖ enc(master ‖ revoked-bitmap) ‖ tag
+master (32 B, uit DRBG)          ──HKDF-SHA-256(info = "baryon-os key v1" ‖ domein ‖ index)──> DEK[domein][index]
+recovery_secret (32 B, uit DRBG) ──XChaCha20-Poly1305(aad = "baryon-os recovery v1")──> blob = nonce ‖ enc(master ‖ revoked-bitmap) ‖ tag
 ```
 
 In this diagram, `uit DRBG` means "from the DRBG", and `domein` means "domain".
