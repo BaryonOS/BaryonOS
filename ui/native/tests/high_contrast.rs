@@ -5,7 +5,7 @@ mod common;
 use common::{controller, Host, Port, INPUT_EPOCH};
 use nieuw_os_document_session::volume::ListEntry;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
-use nieuw_os_graphics::{blend, theme::rgb, tokens::light};
+use nieuw_os_graphics::{blend, probe, text::labels::UI, theme::rgb, tokens::light};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{
@@ -1423,5 +1423,91 @@ fn a_replayed_older_appearance_envelope_cannot_revert_the_contrast() {
         assert!(ui.view().high_contrast);
         assert_eq!(ui.deliver(appearance(1, false)), Err(Error::StaleInput));
         assert!(ui.view().high_contrast);
+    });
+}
+
+/// The screens of Files that the states above leave out, with one document selected.
+fn exercise_other_screens(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
+    let mut object = ListEntry::EMPTY;
+    object.object = 17;
+    object.name[..8].copy_from_slice(b"Dagboek.");
+    object.name_length = 8;
+    let objects = [object];
+    for screen in [
+        Screen::Rename,
+        Screen::Organize,
+        Screen::History,
+        Screen::Filter,
+        Screen::Deleted,
+        Screen::ConfirmPurge,
+    ] {
+        let mut state = view(viewport, &objects);
+        state.screen = screen;
+        visit(&format!("{screen:?}"), state);
+    }
+}
+
+/// Every screen of Files in every theme: each text is drawn whole and can be read.
+/// The shell has the same test in `window-session/tests/screen_matrix.rs`.
+#[test]
+fn every_text_is_whole_and_readable() {
+    // Remove an entry with the repair of its issue: #1634, #1635 and #1678.
+    let known = [
+        ("faint list dark 640x480", UI.fs_item),
+        ("faint list light 640x480", UI.fs_item),
+        ("faint list contrast 640x480", UI.fs_item),
+        ("faint home dark 880x510", UI.resume_desktop),
+        ("faint home light 880x510", UI.resume_desktop),
+        ("faint home dark 1920x1080", UI.resume_desktop),
+        ("faint home light 1920x1080", UI.resume_desktop),
+        ("faint History contrast 320x240", UI.editor_no_preview),
+        ("faint History contrast 640x480", UI.editor_no_preview),
+    ];
+    with_theme_controller(move |ui| {
+        ui.system_theme(false, true).unwrap();
+        let light = ui.view().workspace;
+        let mut wrong = std::collections::BTreeSet::<String>::new();
+        for viewport in viewports() {
+            let mut look = |name: &str, dark: View<'_>| {
+                for theme in ["dark", "light", "contrast"] {
+                    let mut state = dark;
+                    state.high_contrast = theme == "contrast";
+                    if theme == "light" {
+                        state.workspace = light;
+                    }
+                    let texts = probe::record(|| drop(pixels(state)));
+                    assert!(!texts.is_empty(), "{name} draws no text");
+                    for t in texts {
+                        if t.lost > 0 || t.contrast < 450 {
+                            let fault = if t.lost > 0 { "cut" } else { "faint" };
+                            wrong.insert(format!(
+                                "{fault} {name} {theme} {}x{} {}",
+                                viewport.width(),
+                                viewport.height(),
+                                t.text
+                            ));
+                        }
+                    }
+                }
+            };
+            exercise_states(viewport, &mut look);
+            exercise_other_screens(viewport, &mut look);
+        }
+        for (place, text) in known {
+            // A long text is drawn in lines, so a line is a part of it.
+            let before = wrong.len();
+            wrong.retain(|found| {
+                !found
+                    .strip_prefix(place)
+                    .is_some_and(|line| text.contains(line.trim()))
+            });
+            // Another language has other widths and need not reach the bright spot.
+            let repaired = wrong.len() == before;
+            assert!(
+                !repaired || cfg!(feature = "locale-nl"),
+                "repaired: {place}"
+            );
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     });
 }

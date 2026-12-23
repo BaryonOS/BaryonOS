@@ -1653,7 +1653,10 @@ pub(super) fn poll(s: &mut State) {
         runtime().compositor_sample_tick = u64::MAX;
         snapshots(s);
     }
-    let (_, _, entropy_idle) = keyring::broker_summary();
+    // After a LOCK `erased` was required above: no bytes for an ended process. A
+    // request of a process that lives until the end does not hold the end up.
+    let entropy_idle =
+        cfg!(feature = "native-window-session-keylock") || keyring::broker_summary().2;
     let (submitted, completed, block_idle) = m5::broker_summary();
     require(
         entropy_idle && block_idle && submitted == completed,
