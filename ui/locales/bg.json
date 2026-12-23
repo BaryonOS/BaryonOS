@@ -328,6 +328,21 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_no_disk": {
+   "text": "Не е намерен диск. Във Файлове не могат да се отварят или запазват документи.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Съхранените данни са повредени. Нищо не е променено.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Дискът не можа да бъде проверен след режим на сън. Рестартирайте компютъра, за да използвате файловете си.",
+   "source": "b5796334",
+   "status": "ai-verified"
+  },
   "fs_full": {
    "text": "Хранилището е пълно. Не е запазено. Текстът ви остава отворен.",
    "source": "e8385f5b",
@@ -491,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Дискът не е празен. Без промени.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Не е намерен диск.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Повредени данни. Без промени.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Рестартирайте за достъп до файлове.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -978,6 +1008,81 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
+  "conflict_choose": {
+   "text": "Избор",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Коя версия остава?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "„Избор на съхранената“ окончателно отхвърля незапазения ви текст.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "„Избор на съхранената“ изтрива текста ви",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Запазване на двете",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Текстът ви става нов файл.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Запазване на моята",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Съхранената версия се премества в историята.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Избор на съхранената",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Вашата",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Съхранената",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Само във вашата",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Само в съхранената",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Съхраненият файл липсва или не може да се покаже. Можете да запазите текста си като нов файл.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (копие)",
+   "source": "d7561245",
+   "status": "ai-verified"
+  },
   "search_files": {
    "text": "Търсене по име или съдържание",
    "source": "e75ef3d6",
@@ -1439,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Неправилна парола",
-   "source": "14b55f3d",
+   "text": "Тази парола е неправилна.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1450,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Въведете паролата си.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1459,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Твърде много опити. Опитайте отново след ",
-   "source": "021db289",
+   "text": "Изчакайте ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " сек.",
-   "source": "5ec0e2ef",
+   "text": " с",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Изчакайте, преди да опитате отново.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Можете да опитате отново.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Отключване",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Друг потребител",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Показване на парола",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock е включен.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Това устройство е стартирано",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Излязохте от профила",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Още никой не е влязъл",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Клавиатура: английски (САЩ)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Входът не беше успешен. Опитайте отново.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Входът не е наличен. Чипът за сигурност не отговаря.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Входът не е наличен. Чипът за сигурност липсва.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1536,6 +1706,11 @@
   "set_password": {
    "text": "Въведете парола.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Използвайте от 8 до 128 знака.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {

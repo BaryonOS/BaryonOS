@@ -328,6 +328,21 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_no_disk": {
+   "text": "Nie znaleziono dysku. Aplikacja Pliki nie może otwierać ani zapisywać dokumentów.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Zapisane dane są uszkodzone. Nic nie zmieniono.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Nie udało się sprawdzić dysku po uśpieniu. Uruchom ponownie komputer, aby korzystać ze swoich plików.",
+   "source": "b5796334",
+   "status": "ai-verified"
+  },
   "fs_full": {
    "text": "Pamięć masowa pełna. Nie zapisano. Tekst pozostaje otwarty.",
    "source": "e8385f5b",
@@ -491,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Dysk niepusty. Nic nie zmieniono.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Nie znaleziono dysku.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Dane uszkodzone. Nic nie zmieniono.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Uruchom ponownie, aby użyć plików.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -978,6 +1008,81 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
+  "conflict_choose": {
+   "text": "Wybierz",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Która wersja zostaje?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "„Użyj przechowywanej” trwale odrzuca Twój niezapisany tekst.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "„Użyj przechowywanej” usuwa Twój tekst",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Zachowaj obie",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Twój tekst staje się nowym plikiem.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Zachowaj moją",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Przechowywana wersja trafia do historii.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Użyj przechowywanej",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Twoja",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Przechowywana",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Tylko w Twojej",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Tylko w przechowywanej",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Przechowywanego pliku już nie ma lub nie można go wyświetlić. Możesz zachować swój tekst jako nowy plik.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (kopia)",
+   "source": "d7561245",
+   "status": "ai-verified"
+  },
   "search_files": {
    "text": "Szukaj po nazwie lub treści",
    "source": "e75ef3d6",
@@ -1439,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Nieprawidłowe hasło",
-   "source": "14b55f3d",
+   "text": "To hasło jest nieprawidłowe.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1450,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Wpisz swoje hasło.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1459,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Zbyt wiele prób. Spróbuj ponownie za ",
-   "source": "021db289",
+   "text": "Poczekaj ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Poczekaj, zanim spróbujesz ponownie.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Możesz spróbować ponownie.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Odblokuj",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Inny użytkownik",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Pokaż hasło",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock jest włączony.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "To urządzenie zostało uruchomione",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Wylogowano",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Jeszcze nie zalogowano",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Klawiatura: angielska (USA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Logowanie nieudane. Spróbuj ponownie.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Logowanie jest niedostępne. Chip zabezpieczający nie odpowiada.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Logowanie jest niedostępne. Brakuje chipu zabezpieczającego.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1536,6 +1706,11 @@
   "set_password": {
    "text": "Wpisz hasło.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Użyj od 8 do 128 znaków.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {

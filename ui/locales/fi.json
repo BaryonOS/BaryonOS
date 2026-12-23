@@ -328,6 +328,21 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_no_disk": {
+   "text": "Levyä ei löytynyt. Tiedostot-sovellus ei voi avata tai tallentaa asiakirjoja.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Tallennettu data on vioittunut. Mitään ei muutettu.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Levyä ei voitu tarkistaa lepotilan jälkeen. Käynnistä tietokone uudelleen, jotta voit käyttää tiedostojasi.",
+   "source": "b5796334",
+   "status": "ai-verified"
+  },
   "fs_full": {
    "text": "Tallennustila täynnä. Ei tallennettu. Tekstisi pysyy avoinna.",
    "source": "e8385f5b",
@@ -491,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Levy ei ole tyhjä. Mitään ei muutettu.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Levyä ei löytynyt.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Data vioittunut. Mitään ei muutettu.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Käynnistä uudelleen käyttääksesi tiedostojasi.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -978,6 +1008,81 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
+  "conflict_choose": {
+   "text": "Valitse",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Kumpi versio jää voimaan?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "”Käytä tiedostoa” hylkää tallentamattoman tekstisi pysyvästi.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "”Käytä tiedostoa” poistaa tekstisi",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Säilytä molemmat",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Tekstistäsi tulee uusi tiedosto.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Säilytä omani",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Tiedostossa oleva versio siirtyy historiaan.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Käytä tiedostoa",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Omasi",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Tiedostossa",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Vain omassasi",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Vain tiedostossa",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Tiedostoa ei enää ole tai sitä ei voi näyttää. Voit säilyttää tekstisi uutena tiedostona.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (kopio)",
+   "source": "d7561245",
+   "status": "ai-verified"
+  },
   "search_files": {
    "text": "Hae nimellä tai sisällöllä",
    "source": "e75ef3d6",
@@ -1439,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Väärä salasana",
-   "source": "14b55f3d",
+   "text": "Salasana ei ole oikea.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1450,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Kirjoita salasanasi.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1459,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Liian monta yritystä. Yritä uudelleen ",
-   "source": "021db289",
+   "text": "Odota ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s kuluttua.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Odota, ennen kuin yrität uudelleen.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Voit yrittää uudelleen.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Avaa lukitus",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Toinen käyttäjä",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Näytä salasana",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock on päällä.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Tämä laite on käynnistynyt",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Kirjauduttu ulos",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Ei vielä kirjauduttu sisään",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Näppäimistö: englanti (USA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Sisäänkirjautuminen epäonnistui. Yritä uudelleen.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Sisäänkirjautuminen ei ole käytettävissä. Turvasiru ei vastaa.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Sisäänkirjautuminen ei ole käytettävissä. Turvasiru puuttuu.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1536,6 +1706,11 @@
   "set_password": {
    "text": "Kirjoita salasana.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Käytä 8–128 merkkiä.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {

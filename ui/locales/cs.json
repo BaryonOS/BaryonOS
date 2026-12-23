@@ -328,6 +328,21 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_no_disk": {
+   "text": "Nebyl nalezen žádný disk. Aplikace Soubory nemůže otevírat ani ukládat dokumenty.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Uložená data jsou poškozená. Nic se nezměnilo.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Po režimu spánku se disk nepodařilo zkontrolovat. Chcete-li používat své soubory, restartujte počítač.",
+   "source": "b5796334",
+   "status": "ai-verified"
+  },
   "fs_full": {
    "text": "Úložiště je plné. Neuloženo. Váš text zůstává otevřený.",
    "source": "e8385f5b",
@@ -491,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Disk není prázdný. Beze změny.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Nebyl nalezen žádný disk.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Data poškozena. Nic se nezměnilo.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Pro použití souborů restartujte.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -978,6 +1008,81 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
+  "conflict_choose": {
+   "text": "Zvolit",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Která verze zůstane?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "„Použít ze souboru“ trvale zahodí váš neuložený text.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "„Použít ze souboru“ smaže váš text",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Ponechat obě",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Z vašeho textu se stane nový soubor.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Ponechat moji",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Verze v souboru se přesune do historie.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Použít ze souboru",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Vaše",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "V souboru",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Jen ve vaší",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Jen v souboru",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Soubor už neexistuje nebo ho nelze zobrazit. Svůj text si můžete ponechat jako nový soubor.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (kopie)",
+   "source": "d7561245",
+   "status": "ai-verified"
+  },
   "search_files": {
    "text": "Hledat podle názvu nebo obsahu",
    "source": "e75ef3d6",
@@ -1439,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Nesprávné heslo",
-   "source": "14b55f3d",
+   "text": "Toto heslo není správné.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1450,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Zadejte své heslo.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1459,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Příliš mnoho pokusů. Zkuste to znovu za ",
-   "source": "021db289",
+   "text": "Počkejte ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Před dalším pokusem počkejte.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Můžete to zkusit znovu.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Odemknout",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Jiný uživatel",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Zobrazit heslo",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock je zapnutý.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Toto zařízení se spustilo",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Odhlášeno",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Zatím se nikdo nepřihlásil",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Klávesnice: angličtina (USA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Přihlášení se nezdařilo. Zkuste to znovu.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Přihlášení není k dispozici. Bezpečnostní čip neodpovídá.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Přihlášení není k dispozici. Bezpečnostní čip chybí.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1536,6 +1706,11 @@
   "set_password": {
    "text": "Zadejte heslo.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Použijte 8 až 128 znaků.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {

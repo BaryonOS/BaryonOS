@@ -328,6 +328,21 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_no_disk": {
+   "text": "Δεν βρέθηκε δίσκος. Τα Αρχεία δεν μπορούν να ανοίξουν ή να αποθηκεύσουν έγγραφα.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Τα αποθηκευμένα δεδομένα έχουν βλάβη. Δεν άλλαξε τίποτα.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Ο δίσκος δεν μπόρεσε να ελεγχθεί μετά την αναστολή λειτουργίας. Επανεκκινήστε τον υπολογιστή για να χρησιμοποιήσετε τα αρχεία σας.",
+   "source": "b5796334",
+   "status": "ai-verified"
+  },
   "fs_full": {
    "text": "Ο χώρος αποθήκευσης γέμισε. Δεν αποθηκεύτηκε. Το κείμενο μένει ανοιχτό.",
    "source": "e8385f5b",
@@ -491,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Μη κενός δίσκος. Καμία αλλαγή.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Δεν βρέθηκε δίσκος.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Δεδομένα με βλάβη. Καμία αλλαγή.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Επανεκκινήστε για χρήση αρχείων.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -978,6 +1008,81 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
+  "conflict_choose": {
+   "text": "Επιλογή",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Ποια έκδοση θα μείνει;",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "Η «Χρήση του αρχείου» απορρίπτει οριστικά το μη αποθηκευμένο κείμενό σας.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "Η «Χρήση του αρχείου» σβήνει το κείμενό σας",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Διατήρηση και των δύο",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Το κείμενό σας γίνεται νέο αρχείο.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Διατήρηση της δικής μου",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Η έκδοση στο αρχείο μεταφέρεται στο ιστορικό.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Χρήση του αρχείου",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Δική σας",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Στο αρχείο",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Μόνο στη δική σας",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Μόνο στο αρχείο",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Το αρχείο δεν υπάρχει πια ή δεν μπορεί να εμφανιστεί. Μπορείτε να διατηρήσετε το κείμενό σας ως νέο αρχείο.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (αντίγραφο)",
+   "source": "d7561245",
+   "status": "ai-verified"
+  },
   "search_files": {
    "text": "Αναζήτηση με όνομα ή περιεχόμενο",
    "source": "e75ef3d6",
@@ -1439,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Λάθος κωδικός πρόσβασης",
-   "source": "14b55f3d",
+   "text": "Αυτός ο κωδικός πρόσβασης είναι λάθος.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1450,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Εισαγάγετε κωδικό πρόσβασης.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1459,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Πάρα πολλές προσπάθειες. Δοκιμάστε ξανά σε ",
-   "source": "021db289",
+   "text": "Περιμένετε ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " δευτ.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Περιμένετε πριν δοκιμάσετε ξανά.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Μπορείτε να δοκιμάσετε ξανά.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Ξεκλείδωμα",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Άλλος χρήστης",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Εμφάνιση κωδικού",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Το Caps Lock είναι ενεργό.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Αυτή η συσκευή ξεκίνησε",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Αποσυνδεθήκατε",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Δεν συνδέθηκε ακόμη κανείς",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Πληκτρολόγιο: Αγγλικά (ΗΠΑ)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Η σύνδεση απέτυχε. Δοκιμάστε ξανά.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας δεν αποκρίνεται.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας λείπει.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1536,6 +1706,11 @@
   "set_password": {
    "text": "Ορίστε κωδικό πρόσβασης.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Χρησιμοποιήστε 8 έως 128 χαρακτήρες.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {

@@ -11,10 +11,10 @@ presence does not make a language available in Baryon OS.
 | Item | State |
 |---|---|
 | English | Source, `en.json`; the text of every built image |
-| Dutch | `nl.json`, 471 of 471 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
+| Dutch | `nl.json`, 505 of 505 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
-| The other 22 official languages of the European Union | 447 of 471 messages each, without a rendering check; the comparison of file versions still shows English |
-| Checks so far | 447 texts of each of these 23 languages have status `ai-verified`; 100 of the 105 critical texts also went through a back-translation and a comparison. The 24 later Dutch texts are `machine-translated`; the critical ones among them show English. No text has been reviewed by a person |
+| The other 22 official languages of the European Union | 505 of 505 messages each. No automatic check draws them |
+| Checks so far | All 505 texts of each of these 23 languages have status `ai-verified`; the 138 critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a
