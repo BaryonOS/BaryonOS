@@ -402,7 +402,7 @@ syscall 0x93, so init alone opens nothing.
 | Connects | the Key Service with the sign-in service and with init | the project service with the Key Service, the volume service, Files, the compositor and init |
 | -1 | N is 0, or an unused argument is not | the same |
 | -5 | a caller other than init, or another handle | the same |
-| -7 | no room, a side closed its own handle, or the limit of counted starts | no room, or a side closed its own handle |
+| -7 | no room, a side closed its own handle, or the limit of counted starts | no room, also when the Key Service filled its own handle table, or the volume service closed its own handle |
 | -8 | the delay before a counted start | |
 | -9 | a Key Service runs, or no LOCK proved its erasure since the last one | the Key Service ended, a LOCK was asked for, or the gate is open already |
 | -28 | no valid E1 for N | no valid E2 for N |
@@ -413,6 +413,8 @@ syscall 0x93, so init alone opens nothing.
 - A start after a LOCK is not counted. After a Key Service that ended on its own, the
   next start counts for the limits of `window_services.rs` (three in ten minutes) and
   goes to the incident log.
+- Files is not needed for Gate 2. It can end or close its own handle and nothing starts
+  it again; then the project service runs without a client, and Files shows no projects.
 - If the sign-in service ends between the gates, the epoch advances and the kernel
   ends the Key Service itself, once no random bytes are under way to it.
 - Init's handle on the Key Service has only `OBSERVE`. Init ends it with LOCK.

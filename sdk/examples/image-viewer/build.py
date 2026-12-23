@@ -17,7 +17,9 @@ from build_users import inspect_user, path_remaps
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "clippy"), nargs="?", default="build")
-    action = parser.parse_args().action
+    parser.add_argument("--test-picture", action="store_true", help="TEST: open the built-in picture")
+    arguments = parser.parse_args()
+    action = arguments.action
     environment = toolchain_environment()
     # The vendored decoder must match its reviewed source before native compilation.
     subprocess.run([sys.executable, "-B", str(ROOT / "services/image-codec/verify_vendor.py")],
@@ -31,7 +33,7 @@ def main() -> int:
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-image-viewer"))
     command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
-               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
+               "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native,test-picture" if arguments.test_picture else "native",
                "--bin", "image-viewer-app", "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]

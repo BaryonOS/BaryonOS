@@ -357,7 +357,7 @@ deliver a reply to an app, so an app that does not read its replies cannot hold
 up the other clients.
 
 `kernel/src/m2/m3/window_documents.rs` fills these words in every image with
-document apps (`native-window-session-apps` and the profiles on top of it):
+document apps (`native-window-session-net` and the profiles on top of it):
 
 | Page | Words | Meaning |
 |---|---|---|

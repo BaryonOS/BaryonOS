@@ -10,6 +10,8 @@ store. A start from the disk proves both.
 """
 from __future__ import annotations
 from pathlib import Path
+import hashlib
+import stat
 import struct
 import uuid
 import zlib
@@ -20,6 +22,8 @@ from update_disk import SECTOR, STORE_SECTORS
 
 # Issue #1623. The type of the data volume is the permission to format it.
 STORE_TYPE = uuid.UUID("631a289b-50fb-4104-9a79-1d4ccc867fd9")
+# A store of this type without a data volume starts the installer.
+MEDIUM_STORE_TYPE = uuid.UUID("508d6e8c-a345-42a9-b9eb-a61f90317d6f")
 DATA_TYPE = uuid.UUID("15348463-c8c8-4571-8db1-66969b99edfd")
 MIB = 1024 * 1024 // SECTOR
 FIRMWARE = 64 * MIB
@@ -27,6 +31,21 @@ STORE = -(-STORE_SECTORS // MIB) * MIB
 TABLE = 32  # sectors of 128 entries
 HEADER = "<8sIIIIQQQQ16sQIII"
 NIL = bytes(16)
+
+
+# A test disk. Holds the update store, which needs 96 MiB. The files are sparse.
+SIZE = 256 * 1024 * 1024
+# A discard erases data on a real disk but is no write to QEMU; a refused attempt is one too.
+COUNTERS = [f"{outcome}{kind}_operations" for kind in ("wr", "unmap") for outcome in ("", "failed_", "invalid_")]
+
+
+def digest(path: Path) -> str:
+    """The bytes of a private regular file: no link, no device."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError(f"{path.name} is not a private regular file")
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def _read(file, first: int, count: int = 1) -> bytes:
@@ -94,8 +113,9 @@ def check(path: Path, store: bytes) -> dict:
     return dict(firmware=firmware, store=held, data=data)
 
 
-def write(path: Path, store: bytes, image: bytes, size: int) -> None:
-    """A new regular file. `image` is a disk of `hw_inventory_image`; its firmware volume is copied."""
+def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = False) -> None:
+    """A new regular file: an installed disk, or the medium that installs one. `image` is a disk of
+    `hw_inventory_image`; its firmware volume is copied."""
     total = size // SECTOR
     last_usable = total - 2 - TABLE
     first = esp.PART_START
@@ -103,8 +123,9 @@ def write(path: Path, store: bytes, image: bytes, size: int) -> None:
     ends = (starts[1] - 1, starts[2] - 1, (last_usable + 1) // MIB * MIB - 1)
     entries = b"".join(
         struct.pack("<16s16sQQQ72s", kind.bytes_le, uuid.uuid4().bytes_le, start, end, 0, name.encode("utf-16-le"))
-        for kind, start, end, name in zip((esp.ESP_TYPE, STORE_TYPE, DATA_TYPE), starts, ends,
-                                          ("Firmware", "Update store", "Data")))
+        for kind, start, end, name in zip(
+            (esp.ESP_TYPE, MEDIUM_STORE_TYPE) if medium else (esp.ESP_TYPE, STORE_TYPE, DATA_TYPE), starts, ends,
+            ("Firmware", "Update store", "Data")))
     entries = entries.ljust(TABLE * SECTOR, b"\0")
     disk = uuid.uuid4().bytes_le
 

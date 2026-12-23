@@ -154,17 +154,25 @@ pub(super) fn connect(s: &State) -> [(u64, u64); 3] {
     let e = m4::engine();
     let root = e.create_endpoint(service).unwrap();
     let ingress = e.derive(service, root, RECV).unwrap();
-    let request = e.bootstrap_delegate(service, root, files, SEND).unwrap();
+    // Files can end or close its own handles, and nothing starts it again. Then the
+    // service is its own only client here: it asks itself nothing, so nobody does.
+    let with_files = receives(s, RECEIVERS[1]);
+    let (request, to_files, client) = if with_files {
+        let request = e.bootstrap_delegate(service, root, files, SEND).unwrap();
+        let own = linked().own[RECEIVERS[1].1];
+        let to_files = e.bootstrap_delegate(files, own, service, SEND).unwrap();
+        (request, to_files, files)
+    } else {
+        (0, e.derive(service, root, SEND).unwrap(), service)
+    };
     let grant = e
         .derive(service, root, SEND | capability_core::TRANSFER)
         .unwrap();
     e.close(service, root).unwrap();
     linked().grant = grant;
-    let [to_volume, to_files] = RECEIVERS.map(|(slot, index)| {
-        let pid = s.processes[slot].pid;
-        e.bootstrap_delegate(pid, linked().own[index], service, SEND)
-            .unwrap()
-    });
+    let to_volume = e
+        .bootstrap_delegate(volume, linked().own[RECEIVERS[0].1], service, SEND)
+        .unwrap();
     let (from_volume, volume_reply) = channel(e, service, volume);
     let root = e.create_endpoint(service).unwrap();
     let [keys, random] = [(); 2].map(|()| {
@@ -201,7 +209,7 @@ pub(super) fn connect(s: &State) -> [(u64, u64); 3] {
         (SLOT, 128, random[3]),
         (SLOT, 136, from_init),
         (SLOT, 144, to_init),
-        (SLOT, 152, files),
+        (SLOT, 152, client),
         (SLOT, 168, init),
         (SLOT, 176, volume),
         (SLOT, 184, key),
@@ -210,23 +218,28 @@ pub(super) fn connect(s: &State) -> [(u64, u64); 3] {
         put(s, slot, at, value);
     }
     place(s, VOLUME, service, volume_reply);
-    place(s, MATERIAL, service, request);
+    if with_files {
+        place(s, MATERIAL, service, request);
+        settings::least_privilege(e, files, &[request]);
+    }
     put(s, KEY, 160, service);
     let held = [56, 64, 88, 96, 104, 112, 120, 128, 136, 144].map(|at| word(s, SLOT, at));
     settings::least_privilege(e, service, &held);
     settings::least_privilege(e, service, &[grant]);
-    settings::least_privilege(e, files, &[request]);
     [(volume, volume_reply), (files, request), (init, to_service)]
 }
 
-/// Whether the volume service and Files can still take a new service. What they do
-/// to their own handles costs only the projects.
+fn receives(s: &State, (slot, index): (usize, usize)) -> bool {
+    s.processes[slot].status != Status::Dead
+        && usable(m4::engine(), s.processes[slot].pid, linked().own[index])
+}
+
+/// Whether `connect` has all that it needs from processes that can close their own
+/// handles or fill their own table: the volume service, and room for the four
+/// handles of the Key Service. Files is not needed.
 #[cfg(feature = "native-key-gates")]
 pub(super) fn ready(s: &State) -> bool {
-    RECEIVERS.iter().all(|&(slot, index)| {
-        s.processes[slot].status != Status::Dead
-            && usable(m4::engine(), s.processes[slot].pid, linked().own[index])
-    })
+    receives(s, RECEIVERS[0]) && m4::engine().available_slots(s.processes[KEY].pid) >= 4
 }
 
 /// The service is gone: nobody is in its place any more.

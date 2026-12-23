@@ -5,9 +5,9 @@ native desktop profile (see `manifest.json`). `native-window-session` opens
 a public research workspace at 1280×720 with Files and Calculator,
 custom windows and proportional text. The profile starts eight isolated
 processes for the two applications and their system services.
-`native-window-session-net` adds the network service. The networked
-`native-window-session-apps` profile adds Photos, Spreadsheets and Diagnostics
-in separate processes for a total of twelve. Photos opens the bundled fixture.
+`native-window-session-net` adds the network service, and Photos, Spreadsheets
+and Diagnostics in separate processes, for a total of twelve. Photos has no way
+to open a file yet and says that no image is open.
 Spreadsheets edits an in-memory sample and cannot save changes. Diagnostics
 provides offline Dutch help and reports that it lacks a diagnostic source.
 No account,
@@ -90,7 +90,7 @@ loader and firmware to the source version.
 The VM uses one vCPU (WHPX when initialisation succeeds, otherwise TCG),
 256 MiB of RAM, a synthetic writable document image and a read-only 64 MiB
 GPT boot disk with a FAT32 EFI system partition. No directly attached host disk, USB pass-through or clipboard
-integration is configured. Only the `native-window-session-net` and `native-window-session-apps` bundles get a
+integration is configured. Only the `native-window-session-net` bundle gets a
 network device: QEMU user networking (libslirp NAT), so outbound guest traffic
 goes through this PC's own internet connection. Only the guest's DHCP network
 service uses it; no app has a network path yet, and no host port is forwarded

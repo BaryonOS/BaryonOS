@@ -46,9 +46,9 @@ CHECKED_HOST_PROFILE = {
     "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
     "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
 }
-CARGO_LLVM_COV_VERSION = "0.9.1"
-CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
-CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
+CARGO_LLVM_COV_VERSION = "0.9.4"
+CARGO_LLVM_COV_SHA256 = "d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"
+CARGO_LLVM_COV_TAG_COMMIT = "72dbaf99c6db8ca85e6f85bf01796a679a3f6d23"
 HOST_PYTHON_STEP = "Python syntax and DocumentSession host tests"
 # #494: the step's serial commands before it ran lanes; lanes may only regroup them. tools/tests is
 # split by first letter, and test_host_python_tools_lanes_cover_every_file proves that covers all of it.
@@ -1507,7 +1507,7 @@ python3() {
 
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads,
-        the merge-hold re-check and retired-group cleanup, and the full round on main."""
+        the merge-hold re-check and retired-group cleanup, the full round on main and the tool version issue."""
         for path, workflow in self.workflows.items():
             with self.subTest(path=path):
                 self.assertNotIn("pull_request_target", workflow["on"])
@@ -1551,6 +1551,11 @@ python3() {
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
                     self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
                     self.assertEqual(permissions, {"actions": "write", "contents": "read", "issues": "write"})
+                elif (path, job_id) == (".github/workflows/tool-versions.yml", "compare"):
+                    # Never on a pull request: keeps one issue about outdated tools.
+                    self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
+                    self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+                    self.assertEqual(permissions, {"contents": "read", "issues": "write"})
                 elif (path, job_id) in (
                     (".github/workflows/ci.yml", "upload-coverage-rust"),
                     (".github/workflows/ci.yml", "upload-coverage-python"),
@@ -1730,7 +1735,7 @@ python3() {
                 version = inputs["node-version"]
                 self.assertRegex(version, r"^[0-9]+[.][0-9]+[.][0-9]+$")
                 versions.add(version)
-        self.assertEqual(versions, {"26.15.0"})
+        self.assertEqual(versions, {"26.15.1"})
 
     def test_external_actions_are_pinned_to_full_commits(self):
         """All executable references are immutable or safe checkout-local paths."""
@@ -1814,7 +1819,7 @@ python3() {
             self.assertIn(fact, evidence)
         restore, = [step for step in steps if step.get("id") == "host-build-cache"]
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
-        self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
+        self.assertTrue(restore["with"]["key"].startswith("host-rust-v5-"))
 
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
@@ -1834,7 +1839,7 @@ python3() {
         members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
         tests = [line for workflow in self.workflows.values() for job in workflow["jobs"].values()
                  for step in job.get("steps", ()) for line in step.get("run", "").splitlines()
-                 if re.search(r"cargo .*\b(test|llvm-cov)\b", line)]
+                 if re.search(r"^\s*(?:\w+=\S+ )*cargo (?:\+\S+ )?(?:test|llvm-cov)\s", line)]
         named = set(re.findall(r"-p ([\w-]+)", "\n".join(tests)))
         catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
         suites = {manifest for workflow in catalogue["workflow"] for job in workflow.get("job", ())
@@ -2223,21 +2228,24 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
     def test_host_build_cache_is_saved_only_by_a_successful_push_to_main(self):
         """#494 B2: PR and merge-queue saves are unreadable by other PRs and only evict main's entries."""
+        for job, prefix in (("host-quality", "host-rust-"), ("host-components", "host-components-")):
+            with self.subTest(job=job):
+                steps = self.workflows[".github/workflows/ci.yml"]["jobs"][job]["steps"]
+                self.assertFalse([step for step in steps if step.get("uses", "").startswith("actions/cache@")
+                                  and prefix in json.dumps(step)])
+                restore, = [step for step in steps if step.get("id") == "host-build-cache"]
+                self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+                self.assertNotIn("if", restore)
+                save, = [step for step in steps if step.get("uses", "").startswith("actions/cache/save@")]
+                self.assertEqual(save["if"], "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' "
+                                             "&& steps.host-build-cache.outputs.cache-hit != 'true' }}")
+                self.assertNotIn("always()", save["if"])
+                self.assertEqual(save["with"]["path"], restore["with"]["path"])
+                self.assertEqual(save["with"]["key"], "${{ steps.host-build-cache.outputs.cache-primary-key }}")
+                self.assertIn("${{ github.sha }}", restore["with"]["key"])
+                self.assertLess(max(index for index, step in enumerate(steps) if "run" in step
+                                    and "cargo" in step["run"]), steps.index(save))
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
-        self.assertFalse([step for step in steps if step.get("uses", "").startswith("actions/cache@")
-                          and "host-rust" in json.dumps(step)])
-        restore, = [step for step in steps if step.get("id") == "host-build-cache"]
-        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
-        self.assertNotIn("if", restore)
-        save, = [step for step in steps if step.get("uses", "").startswith("actions/cache/save@")]
-        self.assertEqual(save["if"], "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' "
-                                     "&& steps.host-build-cache.outputs.cache-hit != 'true' }}")
-        self.assertNotIn("always()", save["if"])
-        self.assertEqual(save["with"]["path"], restore["with"]["path"])
-        self.assertEqual(save["with"]["key"], "${{ steps.host-build-cache.outputs.cache-primary-key }}")
-        self.assertIn("${{ github.sha }}", restore["with"]["key"])
-        self.assertLess(max(index for index, step in enumerate(steps) if "run" in step
-                            and "cargo" in step["run"]), steps.index(save))
         diagnostics, = [step for step in steps if step.get("name") == "Cache diagnostics (not test evidence)"]
         self.assertEqual(diagnostics["if"], "${{ always() }}")
         self.assertEqual(diagnostics["env"]["HOST_BUILD_HIT"], "${{ steps.host-build-cache.outputs.cache-hit }}")
@@ -2255,8 +2263,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         for event in ("pull_request", "merge_group"):
             self.assertFalse({"paths", "paths-ignore", "branches", "branches-ignore"} & set(ci["on"][event]), event)
         self.assertFalse({"paths", "paths-ignore"} & set(ci["on"]["push"]))
-        self.assertNotIn("if", ci["jobs"]["host-quality"])
-        covering = [step for step in ci["jobs"]["host-quality"]["steps"] if step.get("name") in
+        jobs = [ci["jobs"][name] for name in ("host-quality", "host-components")]
+        for job in jobs:
+            self.assertFalse({"if", "needs", "continue-on-error"} & set(job))
+        covering = [step for job in jobs for step in job["steps"] if step.get("name") in
                     ("Root Rust host tests", "SDK tests and lint", "User allocator and RTC core")]
         self.assertEqual(len(covering), 3)
         for step in covering:
@@ -3467,8 +3477,6 @@ GATE_CONDITION = "${{ github.event_name == 'merge_group' || github.event_name ==
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
-# Packaging runs beside the host checks and native legs (#494); it needs no output of either.
-PACKAGING_NEEDS = ["readonly-compile"]
 
 
 def below_gate_condition(needs):
@@ -3477,14 +3485,13 @@ def below_gate_condition(needs):
 
 
 def packaging_gate_problems(jobs):
-    """Packaging starts after the read-only gate: exact needs, no other job-level override.
+    """Packaging runs beside the read-only gate, the host checks and the native legs (#494).
 
-    Its one `if` names the success of each need: below the merge-group gate, implicit success()
-    would skip it whenever the gate is skipped, and anything else (always()) could package after
-    a failed gate."""
+    It uses no output of them, and all of them block the merge themselves. Its `needs` and `if`
+    are those of every other root below the merge-group gate, with no other override."""
     job = jobs["normal-and-package"]
-    problems = sorted(set(PACKAGING_NEEDS) ^ set(job.get("needs", [])))
-    if job.get("if") != below_gate_condition(PACKAGING_NEEDS):
+    problems = [] if job.get("needs") == GATE_JOB else [f"needs: {job.get('needs')}"]
+    if job.get("if") != "${{ " + GATE_RUNS + " }}":
         problems.append(f"job-level if: {job.get('if')}")
     return problems
 
@@ -3596,7 +3603,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                                     "--bios-rom", "--vga-rom"}))
         self.assertIn("--timeout 2700", segment.replace("  ", " "))
         for required in ("test -c /dev/kvm", "test -r /dev/kvm", "test -w /dev/kvm",
-                         "qemu-system-x86_64 -accel help | grep -Fx kvm", "kvm-unavailable",
+                         "qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm", "kvm-unavailable",
                          "assert qemu_accel() == \"kvm\"", "non-KVM report"):
             self.assertIn(required, commands)
         report = [step for step in job["steps"] if step.get("name") == "Require a passing report bound to KVM"]
@@ -3905,16 +3912,16 @@ python3() {
                 else:
                     self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
-    def test_packaging_override_after_failed_gate_is_rejected(self):
-        """An `always()` job condition would package after a failed host or read-only gate."""
-        line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
-        self.assertEqual(self.text.count(line), 1)
-        dropped = below_gate_condition(PACKAGING_NEEDS[:-1])
+    def test_packaging_condition_override_is_rejected(self):
+        """An `always()` job condition would package although the merge-group gate left the round out."""
+        head, start, body = self.text.partition("  normal-and-package:\n")
+        line = "    if: ${{ " + GATE_RUNS + " }}\n"
+        self.assertEqual(body.count(line), 1)
         for replacement, problem in (("    if: ${{ always() }}\n", "job-level if: ${{ always() }}"),
-                                     (f"    if: {dropped}\n", f"job-level if: {dropped}"),
+                                     ("    if: ${{ !cancelled() }}\n", "job-level if: ${{ !cancelled() }}"),
                                      ("", "job-level if: None")):
             with self.subTest(problem=problem):
-                jobs = yaml.load(self.text.replace(line, replacement), Loader=UniqueKeyLoader)["jobs"]
+                jobs = yaml.load(head + start + body.replace(line, replacement), Loader=UniqueKeyLoader)["jobs"]
                 self.assertEqual(packaging_gate_problems(jobs), [problem])
 
     def test_every_offline_job_fetches_through_the_one_shared_action(self):
@@ -3976,7 +3983,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         cls.kernel = b"host-only kernel fixture; never executed"
         cls.loader = b"host-only loader fixture; never executed"
         cls.boot = hw_inventory_image.product_image(cls.kernel, cls.loader)
-        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.GRAPHICS_FILES
+        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.graphics_files("native-window-session-net")
         cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
@@ -4007,7 +4014,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "source_fingerprint_version": 3, "source_sha256": self.source_sha,
             "kernel_feature": "native-window-session-net", "loader_feature": "desktop-mode",
             "firmware": {"ovmf_package_version": "test-version"},
-            "session": {"width": 1280, "height": 720, "initial_processes": 9, "app_count": 2},
+            "session": {"width": 1280, "height": 720, "initial_processes": 12, "app_count": 5,
+                        "classification": "public-workspace-research", "authentication_integrated": False},
             "qemu": {"acceptance_acceleration": "tcg,thread=single", "required_rng_backend": "rng-builtin",
                      "machine": "pc-q35-8.2", "minimum_version": "10.2.1"},
             "files": {name: {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
@@ -4106,7 +4114,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertFalse(Path(arguments["--product-bundle"]).exists(), "private extraction must be cleaned")
         pins = json.loads((self.evidence / "product-cold-pins.json").read_text())
         self.assertEqual(pins["package_sha256"], hashlib.sha256(self.archive.read_bytes()).hexdigest())
-        self.assertEqual(pins["app_count"], 2)
+        self.assertEqual(pins["app_count"], 5)
         path = self.private / "bundle-sbom.cdx.json"
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertFalse(list(self.evidence.glob("*.cdx.json")))
@@ -4230,10 +4238,10 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 
-    def test_cold_ui_contract_rejects_a_three_app_product_before_execution(self):
-        self.manifest["session"]["app_count"] = 3
+    def test_cold_ui_contract_rejects_a_product_without_all_apps_before_execution(self):
+        self.manifest["session"].update(app_count=2, initial_processes=9)  # a bundle from before the five apps
         self.write_inputs()
-        with self.assertRaisesRegex(ValueError, "two-app session contract"):
+        with self.assertRaisesRegex(ValueError, "five-app session contract"):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 
