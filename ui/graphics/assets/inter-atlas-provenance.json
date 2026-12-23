@@ -185,22 +185,22 @@
   "glyph_bound_px": 96,
   "letter_sets": {
     "latin": {
-      "version": 1,
-      "characters": 306,
-      "bytes": 388134,
-      "sha256": "9d4e2fac917bbf77b517729e338f5bf3c75d6c08781066a0ba7237276a8e752b"
+      "version": 2,
+      "characters": 322,
+      "bytes": 405639,
+      "sha256": "033f0d609b55de69d2f55efaec49da7841e786b626c3298c1f1bb8f78d043426"
     },
     "greek": {
-      "version": 1,
-      "characters": 289,
-      "bytes": 361954,
-      "sha256": "c7a082ee914f5ea3b5da4155b75cc46a88afbc8222a2a0595c8a664854a87d2c"
+      "version": 2,
+      "characters": 304,
+      "bytes": 378496,
+      "sha256": "c37613d581a8fa57ab54e33218525ba7f020af43b2071e28d46346cb83d110ff"
     },
     "cyrillic": {
-      "version": 1,
-      "characters": 285,
-      "bytes": 359508,
-      "sha256": "63710c0671264188f6b384a20e6c66c6da3072beb99452f0714c075de253d95f"
+      "version": 2,
+      "characters": 301,
+      "bytes": 377013,
+      "sha256": "bb4eb91f15ce9be5837291c1f0e3ab757a2b0ea00bcc6d8364050b896a1c0fab"
     }
   },
   "encoding": "Rows of (run length minus1) in high nibble and 4bit coverage in low nibble; 16 levels",

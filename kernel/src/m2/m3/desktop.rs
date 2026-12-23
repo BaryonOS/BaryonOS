@@ -273,7 +273,7 @@ pub(super) fn manifest(s: &mut State) {
         put(s, APP, at, value);
     }
     for (at, value) in [
-        (32, u64::from_le_bytes(*b"NOSCOMP1")),
+        (32, u64::from_le_bytes(*b"BOSCOMP1")),
         (40, 1),
         (48, display),
         (56, surface_rx),
@@ -329,7 +329,7 @@ pub(super) fn manifest(s: &mut State) {
         put(s, POLICY, at, value);
     }
     for (at, value) in [
-        (32, u64::from_le_bytes(*b"NOSDINI1")),
+        (32, u64::from_le_bytes(*b"BOSDINI1")),
         (40, 1),
         (48, registry),
         (56, init_app),
@@ -354,7 +354,7 @@ pub(super) fn manifest(s: &mut State) {
             put(s, INIT, at, value);
         }
         for (at, value) in [
-            (32, u64::from_le_bytes(*b"NOSDCTL1")),
+            (32, u64::from_le_bytes(*b"BOSDCTL1")),
             (40, 1),
             (48, controller_send),
             (56, controller_reply),

@@ -6,7 +6,7 @@ no native installer, dynamic app-image loading chain or native acceptance.
 
 `app-package-core` processes one package as a fixed manifest header of 3,584
 bytes followed by exactly one application image. The manifest is versionable,
-little-endian and uses `NOSAPP01` as a domain label. `verify_executable_package`
+little-endian and uses `BOSAPP01` as a domain label. `verify_executable_package`
 first verifies the package and then passes the image to
 `kernel_core::user::parse`, the same existing ELF policy the kernel uses before
 process construction. The returned fixed loading description contains no
@@ -28,7 +28,7 @@ key, not that the publisher or app is safe.
 
 | Offset | Field |
 |---|---|
-| 0 | `NOSAPP01` |
+| 0 | `BOSAPP01` |
 | 8 | format version u32 = 1 |
 | 12 | app ID [64], ASCII, zero-padded |
 | 76 | minimum ABI u32 |

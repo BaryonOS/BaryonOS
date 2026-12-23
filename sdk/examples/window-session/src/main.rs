@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, STOP_REFUSED},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -28,6 +28,7 @@ use nieuw_os_window_session::{
     },
     idle::{CompositorState, Idle, NativeIdle},
     input::{PrimaryButton, Queue},
+    install::{self, Message, Request as Wish},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Scene, MAX_PIXELS},
     settings,
@@ -404,8 +405,7 @@ fn run() -> ! {
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
     scene.initialize_backing(backing);
-    #[cfg(feature = "session-preview")]
-    scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
+    scene.shell.hold();
     scene.shell.set_clock(wall_clock());
     if let Some(link) = boot.settings {
         scene
@@ -415,8 +415,15 @@ fn run() -> ! {
     if let Some(link) = boot.projects {
         scene.shell.connect_projects(link.pid);
     }
+    if boot.installer.is_some() {
+        scene.shell.connect_installer(geometry.height, boot.scale);
+    }
+    let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
-    let services = (boot.settings.map(|link| link.reply)).or(boot.projects.map(|link| link.reply));
+    // A start that installs reads those of its own service.
+    let services = (boot.installer.map(|link| link.reply))
+        .or(boot.settings.map(|link| link.reply))
+        .or(boot.projects.map(|link| link.reply));
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
     // SAFETY: The only call for this static.
@@ -1045,7 +1052,14 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
-            if boot.projects.is_some_and(|link| link.pid == message.0) {
+            let from_init = message.0 == boot.init_pid;
+            if let Some(installer) = (scene.shell.installer())
+                .filter(|_| from_init || boot.installer.is_some_and(|link| link.pid == message.0))
+            {
+                if message.1 == 0 {
+                    installer.receive(from_init, message.2, message.3);
+                }
+            } else if boot.projects.is_some_and(|link| link.pid == message.0) {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
@@ -1066,6 +1080,37 @@ fn run() -> ! {
                     Err(e) if e.is_again() => break,
                     Err(_) => questions.lost(),
                 }
+            }
+        }
+        scene.shell.tick_installer(tick());
+        if let Some(link) = boot.installer {
+            let (to, message) = match scene.shell.wish() {
+                Some(Wish::Look) => (link.send, Some(Message::Look)),
+                Some(Wish::Stop) => (link.send, Some(Message::Stop)),
+                // Init asks the kernel for the right to write; the service only gets it.
+                Some(Wish::Install(consent)) => (
+                    boot.registry,
+                    Some(Message::Install(consent.plan().target().identity)),
+                ),
+                Some(Wish::Restart) | None => (link.send, None),
+            };
+            if let Some(message) = message {
+                let message =
+                    Outgoing::new(install::TAG, &message.encode()).unwrap_or_else(|_| fail(18));
+                // Without an answer the screen says that it does not know.
+                if !native::send(to, &message).is_err_and(|e| e.is_again()) {
+                    *scene.shell.wish() = None;
+                }
+            }
+        }
+        if let Some(now) = scene.shell.installer().map(|i| i.generation()) {
+            // Progress waits for the frame that is being drawn: reports that come
+            // faster would keep every frame, and so every control, from counting.
+            if now.1 != installer_drawn.0 .1 || now != installer_drawn.0 && !damage.has_pending() {
+                let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
+                damage.mark(installer_drawn.1);
+                damage.mark(panel);
+                installer_drawn = (now, panel);
             }
         }
         // Only a confirmed, shown setting can reach app presentation.
@@ -1149,6 +1194,14 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
+                if message.payload() == SESSION_OPEN {
+                    if scene.release() {
+                        #[cfg(feature = "session-preview")]
+                        scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
+                        damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    }
+                    continue;
+                }
                 if message.payload() == [STOP_REFUSED] {
                     if scene
                         .stop_timed_out(

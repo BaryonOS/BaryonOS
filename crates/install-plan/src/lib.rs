@@ -59,7 +59,8 @@ pub enum Classification {
     Blank,
     /// Each of those bytes is zero or what the installation from this medium writes there,
     /// and the partition table is not complete: a power cut stopped it. The disk
-    /// is still free. Another version of the medium does not recognise it.
+    /// is still free. The complete reading does not recognise the work of another
+    /// version of the medium.
     Interrupted,
     /// A recognised Baryon OS volume of the given format version.
     BaryonVolume { version: u32 },
@@ -67,7 +68,8 @@ pub enum Classification {
     Foreign,
     /// A Baryon OS volume marker whose structure does not validate.
     Corrupt,
-    /// The scan could not read the target or did not finish.
+    /// The scan could not read the target, or cannot say what it holds: also a
+    /// complete installation.
     Unknown,
 }
 
@@ -81,7 +83,7 @@ pub struct DiskEntry {
 
 /// A short look for the list of disks: the first and the last MiB. A disk that is
 /// `Blank` or `Interrupted` here can still hold content in between; only the complete
-/// reading of [`revalidate_target`] tells. Any other content is `Unknown`: this cannot
+/// reading of [`revalidate_target`] tells, and this look offers such a disk again. Any other content is `Unknown`: this cannot
 /// identify its format. Leave that to the volume detector. `None` when the disk has no
 /// identity, or another one after the look.
 pub fn scan<T: ReadOnlyTarget, M: Medium>(target: &mut T, medium: &mut M) -> Option<DiskEntry> {
@@ -209,7 +211,7 @@ pub trait ReadOnlyTarget {
     fn binding(&self) -> Option<(DiskIdentity, u64)>;
 
     /// Read whole sectors, at most `CHUNK`, from `first` on. The exact byte count,
-    /// or `None` on error or cancellation.
+    /// or `None` on error.
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize>;
 }
 
@@ -247,8 +249,15 @@ pub fn revalidate_target<T: ReadOnlyTarget, M: Medium>(
     if target.binding() != expected {
         return Err(Failure::Changed);
     }
-    match found? {
-        Classification::Blank | Classification::Interrupted => Ok(Approved { target, entry }),
+    let classification = found?;
+    match classification {
+        Classification::Blank | Classification::Interrupted => Ok(Approved {
+            target,
+            entry: DiskEntry {
+                classification,
+                ..entry
+            },
+        }),
         _ => Err(Failure::NotBlank),
     }
 }

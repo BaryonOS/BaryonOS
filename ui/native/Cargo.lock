@@ -62,6 +62,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fill-once"
+version = "0.1.0"
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -70,6 +74,10 @@ dependencies = [
  "typenum",
  "version_check",
 ]
+
+[[package]]
+name = "install-plan"
+version = "0.1.0"
 
 [[package]]
 name = "libc"
@@ -118,6 +126,9 @@ dependencies = [
 [[package]]
 name = "nieuw-os-graphics"
 version = "0.1.0"
+dependencies = [
+ "fill-once",
+]
 
 [[package]]
 name = "nieuw-os-input-client"
@@ -208,6 +219,7 @@ name = "nieuw-os-window-session"
 version = "0.1.0"
 dependencies = [
  "byuf-client",
+ "install-plan",
  "nieuw-os-display-client",
  "nieuw-os-graphics",
  "nieuw-os-input-client",

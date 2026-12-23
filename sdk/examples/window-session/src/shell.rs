@@ -4,6 +4,7 @@
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
+use crate::install::{self, Installer};
 use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
@@ -175,6 +176,8 @@ pub enum Page {
     Launcher,
     // New pages go last: native runs read these numbers.
     Question,
+    /// The only page of a start that installs.
+    Installer,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -374,6 +377,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     accounts: &'static [LocalProfile],
     now_ms: u64,
     page: Page,
+    /// Init did not open the session for this display yet: only pages that cover it.
+    held: bool,
     focus: usize,
     query: [u8; 64],
     query_len: usize,
@@ -421,6 +426,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_now: u64,
     /// Present only when the boot manifest names a project service.
     questions: Option<Questions>,
+    installer: Option<Installer>,
+    wish: Option<install::Request>,
     /// The name in the question on the screen, as drawn.
     asking: TextBuf<64>,
     /// The user's last requested value, until a stored record equals it.
@@ -465,6 +472,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             accounts,
             now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
+            held: false,
             focus: 0,
             query: [0; 64],
             query_len: 0,
@@ -500,6 +508,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             questions: None,
+            installer: None,
+            wish: None,
             asking: TextBuf::new(),
             wanted: None,
             declined: false,
@@ -644,6 +654,44 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn connect_projects(&mut self, pid: u64) {
         self.questions = Some(Questions::new(pid));
+    }
+    /// This start installs: from here on there is no other page.
+    pub fn connect_installer(&mut self, height: u32, scale: u32) {
+        let mut installer = Installer::new();
+        installer.set_fits(install::render::fits(height, scale));
+        self.installer = Some(installer);
+        self.wish = Some(install::Request::Look);
+        self.open(Page::Installer);
+    }
+    pub fn installer(&mut self) -> Option<&mut Installer> {
+        self.installer.as_mut()
+    }
+    /// A consent that could not be sent in time is void: the screen says already
+    /// that no answer came.
+    pub fn tick_installer(&mut self, now: u64) {
+        if let Some(installer) = &mut self.installer {
+            installer.tick(now);
+            if !matches!(installer.screen(), install::Screen::Working(_)) {
+                self.wish
+                    .take_if(|wish| matches!(wish, install::Request::Install(_)));
+            }
+        }
+    }
+    /// What the person asked for and nobody carried out yet.
+    pub fn wish(&mut self) -> &mut Option<install::Request> {
+        &mut self.wish
+    }
+    /// Every key and press stays here, so that no shortcut breaks the work off.
+    fn wished(&mut self, request: Option<install::Request>) -> Effect {
+        let command = match request {
+            Some(install::Request::Restart) => Command::Restart,
+            None => Command::None,
+            request => {
+                self.wish = request;
+                Command::None
+            }
+        };
+        Effect::take(false, command)
     }
     pub fn questions(&mut self) -> Option<&mut Questions> {
         self.questions.as_mut()
@@ -1419,8 +1467,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        let page = if self.installer.is_some() {
+            Page::Installer
+        } else {
+            page
+        };
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
-        let page = if refused { Page::Users } else { page };
+        let page = match page {
+            _ if refused => Page::Users,
+            // These pages cover the whole session.
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking => page,
+            _ if self.held => Page::Lock,
+            page => page,
+        };
         // After the flow ended only a restart helps, so its page stays.
         let page = match page {
             Page::Lock | Page::Users if self.flow.phase() == Phase::Unavailable => Page::Auth,
@@ -1492,6 +1551,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.caret = 0;
     }
     pub(crate) fn app_stop_refused(&mut self) {
+        if let Some(installer) = &mut self.installer {
+            return installer.restart_refused();
+        }
         // Escape on the session page uncovers the desktop.
         if !self.ended() {
             self.open(Page::Session);
@@ -1543,6 +1605,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         true
     }
+    /// A new display does not know whether the session is open. It shows only pages that
+    /// cover the session, whatever the user does, until init says so.
+    pub fn hold(&mut self) {
+        self.held = true;
+        self.open(Page::Lock);
+    }
+    /// Init opens the session. Later messages change nothing: a lock of the user stays.
+    /// Where a sign-in exists, the person still signs in.
+    pub fn release(&mut self) -> bool {
+        let held = core::mem::take(&mut self.held);
+        if held
+            && self.broker.guest_allowed()
+            && self.accounts.is_empty()
+            && self.local_account().is_none()
+        {
+            self.open(Page::Desktop);
+        }
+        held
+    }
     pub fn lock(&mut self) {
         self.broker.lock();
         let _ = self.flow.lock();
@@ -1564,7 +1645,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Uncovers the desktop once the compositor has complete app frames: the
     /// guest fixture directly, a local account only when its session is open.
     pub fn finish_unlock(&mut self) -> bool {
-        if self.page != Page::Unlocking {
+        if self.page != Page::Unlocking || self.held {
             return false;
         }
         if self.local_account().is_some() {
@@ -1801,6 +1882,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        if let Some(installer) = &self.installer {
+            return install::render::view(installer, width, height, scale)
+                .map_or(Rect::new(0, 0, width, height), |view| view.panel().0);
+        }
         if self.entry_page() {
             let (w, h) = (width / scale, height / scale);
             let inset = (38 * w).clamp(20_000, 72_000)
@@ -2117,6 +2202,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 add(1, 288, allow, Icon::Check, ALLOW);
             }
+            // It has its own controls, see `install`.
+            Page::Installer => {}
             Page::Launcher => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
@@ -2479,6 +2566,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        if let Some(installer) = &mut self.installer {
+            let request = installer.key(key, self.service_now);
+            return self.wished(request);
+        }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
         let mut effect = self.key_event(key, width, height, scale);
@@ -2726,6 +2817,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         scale: u32,
     ) -> Effect {
         let (x, y) = position;
+        if let Some(installer) = &mut self.installer {
+            let control = install::render::view(installer, width, height, scale)
+                .and_then(|view| view.hit(x as i32, y as i32));
+            let up = !held && installer.pressed().is_some();
+            let request = installer.pointer(control, down, up, self.service_now);
+            return self.wished(request);
+        }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
                 // The status band and Orbit clock open the Alt+N panel
@@ -2838,6 +2936,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.pressed = None;
         self.pressed_key = None;
         self.repeat_at = None;
+        if let Some(installer) = &mut self.installer {
+            installer.cancel();
+        }
     }
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
@@ -2955,6 +3056,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let s = scale as i32;
         let k = self.chrome();
         let pal = k.palette;
+        if let Some(installer) = &self.installer {
+            match install::render::view(installer, width, height, scale) {
+                Some(view) => view.draw(c, pal),
+                None => c.fill_rect(Rect::new(0, 0, width, height), pal.background),
+            }
+            return;
+        }
         let body = Font::new(Size::Body, Weight::Regular, scale == 2);
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
@@ -3413,6 +3521,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if self.page != Page::Lock {
+            // The bright bodies of the wallpaper may lie behind these texts
+            // (#1635): a shade with soft edges keeps every one readable.
+            let (p, s) = (self.panel(width, height, scale), scale as i32);
+            let (right, bottom) = (p.x + p.width as i32, p.y + p.height as i32);
+            for y in p.y.max(clip.y)..bottom.min(clip.y + clip.height as i32) {
+                let edge = (y - p.y).min(bottom - y);
+                for x in p.x.max(clip.x)..right.min(clip.x + clip.width as i32) {
+                    let edge = edge.min(x - p.x).min((right - x) / 4);
+                    c.blend_pixel(x, y, wash, (edge * 8 / s).min(160) as u8);
+                }
+            }
             return Palette {
                 text: bright,
                 muted: tone,
@@ -4497,6 +4616,32 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn a_new_display_needs_both_the_sign_in_and_init() {
+        let mut shell = entry();
+        shell.hold();
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Lock);
+        // A service that has not given an account yet is no permission either.
+        let mut shell =
+            Shell::with_services(false, PendingBroker::default(), UnavailableEnrolment, &[]);
+        shell.hold();
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Lock);
+        shell.open(Page::Users);
+        assert_eq!(shell.page(), Page::Users);
+
+        let (mut shell, request) = opening();
+        shell.hold();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(!shell.finish_unlock());
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
+    }
+
+    #[test]
     fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
         let escape = |shell: &mut Shell<PendingBroker>| {
             type_key(shell, PhysicalKey::Escape, KeyboardModifiers::default())
@@ -4994,6 +5139,47 @@ mod profile_input_tests {
                 let (x, y) = ((at % 1280) as i32, (at / 1280) as i32);
                 let eye = shell.controls(1280, 720, 1)[1].unwrap().bounds;
                 assert!(field.contains(x, y) || revealed && eye.contains(x, y));
+            }
+        }
+    }
+
+    /// `tests/screen_matrix.rs` has no account service, so it never sees the form.
+    #[test]
+    fn every_text_of_the_form_is_whole_and_readable() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+            for theme in [
+                settings::Theme::Dark,
+                settings::Theme::Light,
+                settings::Theme::Contrast,
+            ] {
+                let mut shell = entry();
+                shell.settings.set_theme(theme);
+                assert!(shell.sign_in_form());
+                for notice in [
+                    "",
+                    UI.wrong_password,
+                    UI.sign_in_chip_removed,
+                    UI.caps_lock_on,
+                ] {
+                    shell.notice.set(notice);
+                    let all = Rect::new(0, 0, w, h);
+                    let mut pixels = std::vec![0; (w * h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(all, &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    assert!(texts.iter().any(|t| t.text == UI.password));
+                    for t in texts {
+                        assert!(
+                            t.lost == 0 && t.contrast >= 450,
+                            "{w}x{h}@{s} {theme:?} {:?}: lost {} contrast {}",
+                            t.text,
+                            t.lost,
+                            t.contrast
+                        );
+                    }
+                }
             }
         }
     }
