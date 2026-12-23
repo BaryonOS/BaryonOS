@@ -1,9 +1,9 @@
 //! The kernel-composed O2 operations (ADR-O2-RECOVERY-20261210 item 7).
 //!
 //! A principal names one [`Op`] and supplies its data. The commands, their
-//! order, every handle, the templates, the PCR selection and the epoch index
-//! are fixed here, so no caller chooses a command code. An [`Exchange`] only
-//! produces commands and takes answers: the kernel drives it over the CRB
+//! order, every handle, the templates, the PCR selection and the range of the
+//! epoch indices are fixed here, so no caller chooses a command code. An
+//! [`Exchange`] only produces commands and takes answers: the kernel drives it over the CRB
 //! transport, and `services/auth/examples/sign_in_swtpm.rs` over a disposable swtpm.
 //!
 //! [`Exchange::new`] uses password sessions: a virtual TPM under TEST only (item
@@ -20,9 +20,11 @@ use core::ops::Range;
 use core::sync::atomic::{AtomicU64, Ordering};
 use zeroize::{Zeroize, Zeroizing};
 
-/// The one epoch counter of the device (condition C5): owner range, directly
-/// after the indices of B03 REL-05 (0x0100_B300 to 0x0100_B31F).
-pub const EPOCH_INDEX: u32 = 0x0100_B320;
+/// The epoch counters, one for each account (condition C5): owner range,
+/// directly after the indices of B03 REL-05 (0x0100_B300 to 0x0100_B31F). A
+/// request names one by its number, 0 to [`EPOCHS`] - 1, in its last byte.
+pub const EPOCH_FIRST: u32 = 0x0100_B320;
+pub const EPOCHS: u8 = 8;
 pub const REFERENCE: usize = 15;
 /// A wrapped area on the wire: public area, u16 LE length, private area.
 pub const fn wrapped(public: usize) -> usize {
@@ -30,7 +32,7 @@ pub const fn wrapped(public: usize) -> usize {
 }
 const UNSEAL_PAK: usize = 5 * DIGEST + 8 + REFERENCE;
 const UNSEAL_ITEM: usize = UNSEAL_PAK + wrapped(PAK_PUBLIC);
-pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC);
+pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC) + 1;
 const NAME: usize = 34;
 pub const REPLY_MAX: usize = wrapped(SEALED_PUBLIC) + NAME;
 
@@ -63,14 +65,14 @@ pub enum Op {
     CreatePak,
     /// EAO authValue → wrapped EAO.
     CreateEao,
-    /// Write policy → nothing. Replaces an index that an interrupted
-    /// enrolment left; a TPM never starts a counter below an earlier one.
-    /// It also removes the index of a complete enrolment: the caller must
-    /// have established that no complete set exists.
+    /// Write policy, epoch number → nothing. Replaces an index that an
+    /// interrupted enrolment left; a TPM never starts a counter below an
+    /// earlier one. It also removes the index of a complete enrolment: the
+    /// caller must have established that no stored set names this number.
     DefineEpoch,
-    /// EAO authValue, wrapped EAO → nothing.
+    /// EAO authValue, wrapped EAO, epoch number → nothing.
     EpochAdvance,
-    /// → counter u64, name of the index.
+    /// Epoch number → counter u64, name of the index.
     EpochRead,
     /// Sealed-object authValue, authPolicy, `U` → wrapped sealed object, name
     /// of the SRK.
@@ -78,7 +80,7 @@ pub enum Op {
     /// PAK authValue, digest, wrapped PAK → r, s.
     Approve,
     /// Sealed-object authValue, approvedPolicy, aHash, r, s, bound u64,
-    /// policyRef, wrapped PAK, wrapped sealed object → `U`.
+    /// policyRef, wrapped PAK, wrapped sealed object, epoch number → `U`.
     Unseal,
 }
 impl Op {
@@ -99,9 +101,11 @@ impl Op {
     }
     pub const fn request_len(self) -> usize {
         match self {
-            Self::Pcrs | Self::EpochRead => 0,
-            Self::CreatePak | Self::CreateEao | Self::DefineEpoch => DIGEST,
-            Self::EpochAdvance => DIGEST + wrapped(EAO_PUBLIC),
+            Self::Pcrs => 0,
+            Self::EpochRead => 1,
+            Self::CreatePak | Self::CreateEao => DIGEST,
+            Self::DefineEpoch => DIGEST + 1,
+            Self::EpochAdvance => DIGEST + wrapped(EAO_PUBLIC) + 1,
             Self::Seal => 3 * DIGEST,
             Self::Approve => 2 * DIGEST + wrapped(PAK_PUBLIC),
             Self::Unseal => REQUEST_MAX,
@@ -122,11 +126,10 @@ impl Op {
     /// authValues and `U`, which never leave the principal in clear.
     const fn keyed_request(self) -> Range<usize> {
         match self {
-            Self::CreatePak | Self::CreateEao => 0..0,
-            Self::DefineEpoch => 0..DIGEST,
+            Self::Pcrs | Self::CreatePak | Self::CreateEao => 0..0,
+            Self::DefineEpoch | Self::EpochRead => 0..self.request_len(),
             Self::Seal => DIGEST..2 * DIGEST,
             Self::EpochAdvance | Self::Approve | Self::Unseal => DIGEST..self.request_len(),
-            Self::Pcrs | Self::EpochRead => 0..0,
         }
     }
     /// The program in a session salted to the endorsement key.
@@ -486,9 +489,16 @@ impl Exchange {
         Ok(())
     }
 
-    /// Refuses a wrapped area with an impossible private length or with
-    /// another public area than its template, before any TPM traffic.
+    /// Refuses an epoch number out of range, and a wrapped area with an
+    /// impossible private length or with another public area than its template,
+    /// before any TPM traffic.
     pub fn start(&mut self) -> Result<(), Error> {
+        if matches!(
+            self.op,
+            Op::DefineEpoch | Op::EpochAdvance | Op::EpochRead | Op::Unseal
+        ) {
+            self.epoch()?;
+        }
         match self.op {
             Op::EpochAdvance => codec::check_eao_public(self.area::<EAO_PUBLIC>(DIGEST)?.0),
             Op::Approve => codec::check_pak_public(self.area::<PAK_PUBLIC>(2 * DIGEST)?.0),
@@ -700,6 +710,14 @@ impl Exchange {
         Ok((self.array(at), &self.input[at + P + 2..][..len]))
     }
 
+    /// The epoch index that the last byte of the request names.
+    fn epoch(&self) -> Result<NvIndex, Error> {
+        match self.input[self.op.request_len() - 1] {
+            number @ 0..EPOCHS => NvIndex::new(EPOCH_FIRST + u32::from(number)),
+            _ => Err(Error::Input),
+        }
+    }
+
     fn object(&self, object: usize) -> Result<ObjectHandle, Error> {
         self.objects[object].ok_or(Error::Input)
     }
@@ -707,7 +725,6 @@ impl Exchange {
     fn request(&self, step: Do) -> Result<Request<'_>, Error> {
         let empty = Password::new(&[])?;
         let first = self.array::<DIGEST>(0);
-        let index = NvIndex::new(EPOCH_INDEX)?;
         let parent = || self.object(SRK);
         let session = || self.session.ok_or(Error::Input);
         Ok(match step {
@@ -728,11 +745,11 @@ impl Exchange {
                 data: self.array::<DIGEST>(2 * DIGEST),
             },
             Do::Undefine => Request::NvUndefineSpace {
-                index,
+                index: self.epoch()?,
                 owner_auth: empty,
             },
             Do::Define => Request::NvDefineEpoch {
-                index,
+                index: self.epoch()?,
                 auth_policy: first,
             },
             Do::LoadPak => {
@@ -776,11 +793,16 @@ impl Exchange {
                 code: CC_NV_INCREMENT,
             },
             Do::Increment => Request::NvIncrement {
-                index,
+                index: self.epoch()?,
                 auth: Auth::Policy(session()?),
             },
-            Do::EpochName => Request::NvReadPublicArea { index },
-            Do::EpochValue => Request::NvReadCounter { index, auth: empty },
+            Do::EpochName => Request::NvReadPublicArea {
+                index: self.epoch()?,
+            },
+            Do::EpochValue => Request::NvReadCounter {
+                index: self.epoch()?,
+                auth: empty,
+            },
             Do::Sign => Request::Sign {
                 key: self.object(KEY)?,
                 auth: Password::new(first)?,
@@ -793,7 +815,7 @@ impl Exchange {
             },
             Do::Bound => Request::PolicyNvCounterAtMost {
                 session: session()?,
-                index,
+                index: self.epoch()?,
                 bound: u64::from_le_bytes(*self.array(5 * DIGEST)),
             },
             Do::Verify => Request::VerifySignature {
@@ -831,7 +853,9 @@ impl Exchange {
                 first: COUNTERS_LEFT,
                 count: 1,
             },
-            Do::Present => Request::NvIndexPresent { index },
+            Do::Present => Request::NvIndexPresent {
+                index: self.epoch()?,
+            },
             Do::AuthValue => Request::PolicyAuthValue {
                 session: session()?,
             },

@@ -4,7 +4,7 @@ use nieuw_os_tpm_crb::codec::{
     self, pak_point, EcdsaP256, Error, Name, NvIndex, ObjectHandle, Password, PolicySession,
     Request, Response, EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{Exchange, Op};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS};
 
 const PAK: u32 = 0x8000_0001;
 const SRK: u32 = 0x8000_0000;
@@ -505,9 +505,8 @@ fn eao_create_carries_one_fixed_data_byte_and_decodes_only_into_caller_buffers()
     assert_eq!(enc_err(load(&[], area)), Error::Input);
 }
 
-/// Wrapped areas of a request: each public area must be that of its template.
-#[test]
-fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
+/// A wrapped PAK, EAO and sealed object.
+fn wrapped_areas() -> [Vec<u8>; 3] {
     let mut sealed = vec![0, 8, 0, 0x0b];
     sealed.extend(codec::SEALED_ATTRIBUTES.to_be_bytes());
     sealed.extend([&tpm2b(&[0x42; 32])[..], &[0, 0x10], &tpm2b(&[9; 32])].concat());
@@ -516,22 +515,113 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
         area.resize(area.len() + MAX_PRIVATE, 0x66);
         area
     };
-    let (pak, eao) = (wrapped(pak_public(1, 2)), wrapped(eao_public(3)));
-    let sealed = wrapped(sealed);
+    [pak_public(1, 2), eao_public(3), sealed].map(wrapped)
+}
+
+/// Each public area of a request must be that of its template.
+#[test]
+fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
+    let [pak, eao, sealed] = wrapped_areas();
     let two = [&pak[..], &sealed].concat();
     for (op, areas, foreign) in [
         (Op::EpochAdvance, &eao, vec![1]),
         (Op::Approve, &pak, vec![1]),
         (Op::Unseal, &two, vec![1, pak.len() + 7]),
     ] {
-        let at = op.request_len() - areas.len();
+        let numbered = usize::from(op != Op::Approve);
+        let at = op.request_len() - areas.len() - numbered;
         let mut exchange = Exchange::new(op);
-        exchange.request_mut()[at..].copy_from_slice(areas);
+        exchange.request_mut()[at..][..areas.len()].copy_from_slice(areas);
         assert_eq!(exchange.start(), Ok(()), "{op:?}");
         for byte in foreign {
             exchange.request_mut()[at + byte] ^= 0x40;
             assert!(exchange.start().is_err(), "{op:?} {byte}");
             exchange.request_mut()[at + byte] ^= 0x40;
+        }
+    }
+}
+
+/// Every command of a password exchange that names an NV index, and that index. The
+/// TPM accepts everything.
+fn indices(op: Op, number: u8, areas: &[u8]) -> Vec<(u32, u32)> {
+    let mut exchange = Exchange::new(op);
+    fill(&mut exchange, areas, number);
+    exchange.start().unwrap();
+    let word = |bytes: &[u8], at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    let (mut found, mut handle) = (Vec::new(), SRK);
+    let mut out = [0; MAX_COMMAND];
+    while let Some(command) = exchange.command(&mut out) {
+        let command = command.unwrap();
+        let bytes = command.bytes();
+        let code = word(bytes, 6);
+        // Where Part 3 puts the index: a handle, or `TPMS_NV_PUBLIC` at the end.
+        let at = match code {
+            0x122 | 0x134 | 0x14e | 0x149 => Some(14),
+            0x169 => Some(10),
+            0x12a => Some(bytes.len() - 46),
+            _ => None,
+        };
+        let index = at.map(|at| word(bytes, at));
+        found.extend(index.map(|index| (code, index)));
+        let answer = match code {
+            0x131 | 0x157 => {
+                handle += 1;
+                let mut name = [0x77; 34];
+                name[..2].copy_from_slice(&[0, 0x0b]);
+                Answer::Decoded(Response::Object {
+                    handle: obj(handle - 1),
+                    name,
+                })
+            }
+            0x176 => Answer::Decoded(Response::Session {
+                handle: session(),
+                nonce_tpm: [0; 32],
+            }),
+            0x169 => {
+                let mut area = index.unwrap().to_be_bytes().to_vec();
+                area.extend([0, 0x0b]);
+                area.extend((EPOCH_ATTRIBUTES | 1 << 29).to_be_bytes());
+                area.extend([&tpm2b(&[0x44; 32])[..], &[0, 8]].concat());
+                let name = [&[0, 0x0b][..], &[0x77; 32]].concat();
+                let body = [tpm2b(&area), tpm2b(&name)].concat();
+                Answer::Decoded(command.decode(&head(0x8001, &body)).unwrap())
+            }
+            0x14e => Answer::Decoded(Response::Counter(1)),
+            // `VerifySignature` comes after the last command with an index.
+            0x177 => Answer::Refused(0x2db),
+            _ => Answer::Decoded(Response::Empty),
+        };
+        exchange.accept(answer).unwrap();
+    }
+    found
+}
+fn fill(exchange: &mut Exchange, areas: &[u8], number: u8) {
+    let request = exchange.request_mut();
+    let end = request.len() - 1;
+    request[end] = number;
+    request[end - areas.len()..end].copy_from_slice(areas);
+}
+
+#[test]
+fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
+    let [pak, eao, sealed] = wrapped_areas();
+    let two = [&pak[..], &sealed].concat();
+    for (op, areas, commands) in [
+        (Op::DefineEpoch, &[][..], &[0x122, 0x12a][..]),
+        (Op::EpochRead, &[], &[0x169, 0x14e]),
+        (Op::EpochAdvance, &eao, &[0x134]),
+        (Op::Unseal, &two, &[0x149]),
+    ] {
+        for number in 0..EPOCHS {
+            let index = 0x0100_B320 + u32::from(number);
+            let expected: Vec<_> = commands.iter().map(|code| (*code, index)).collect();
+            assert_eq!(indices(op, number, areas), expected, "{op:?} {number}");
+        }
+        for number in EPOCHS..=u8::MAX {
+            for mut exchange in [Exchange::new(op), Exchange::keyed(op)] {
+                fill(&mut exchange, areas, number);
+                assert_eq!(exchange.start(), Err(Error::Input), "{op:?} {number}");
+            }
         }
     }
 }

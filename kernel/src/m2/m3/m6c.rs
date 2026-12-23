@@ -243,14 +243,14 @@ fn err(e: virtio_core::Error) -> i64 {
 }
 fn operation_index(op: Operation) -> usize {
     match op {
-        Operation::Read { .. } => 0,
+        Operation::Read { .. } | Operation::Identity => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 2,
     }
 }
 fn required(op: Operation) -> u64 {
     match op {
-        Operation::Read { .. } => BLOCK_READ,
+        Operation::Read { .. } | Operation::Identity => BLOCK_READ,
         Operation::Write { .. } => BLOCK_WRITE,
         Operation::Flush => BLOCK_FLUSH,
     }
@@ -800,7 +800,7 @@ fn advance(s: &State) {
                         cut(2);
                     }
                 }
-                Operation::Flush => {}
+                Operation::Flush | Operation::Identity => {}
             }
         }
         Ok(Some((_, _))) => {

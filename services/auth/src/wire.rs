@@ -38,7 +38,7 @@ pub const KEYS_LIVE: u8 = 2;
 pub const MAX_SECRET: usize = 128;
 pub const TICKET: usize = 32;
 pub const SNAPSHOT: usize = 16;
-pub const MAX_NAME: usize = 32;
+pub const MAX_NAME: usize = keyring_core::o2::records::NAME_MAX;
 pub const MIN_ENROL_SECRET: usize = 8;
 pub const MAX_ACCOUNTS: usize = 8;
 /// LIST entry: `account u64 | name_len u8 | name[32]`.

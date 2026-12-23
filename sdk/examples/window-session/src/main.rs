@@ -569,10 +569,11 @@ fn run() -> ! {
         if scene.shell.advance_time(turn_now.saturating_mul(10)) {
             scene.mark_shell_damage(was, &mut damage);
         }
-        if let Some(status) = network::read(support::word) {
+        if let Some(status) = network::read(support::word, turn_now) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                support::put(network::REPORT, status.state as u64);
             }
         }
         if turn_now.saturating_sub(clock_tick) >= 6000 {
@@ -706,6 +707,17 @@ fn run() -> ! {
                     changed: false,
                     command: ShellCommand::None,
                 };
+                // Before the shell: the installer's page takes every key.
+                #[cfg(feature = "fault-injection")]
+                if matches!(event, Event::Key(key)
+                    if key.key == PhysicalKey::F12 && key.action == KeyAction::Press)
+                {
+                    // SAFETY: Deliberate CPL3 fault only in the explicitly
+                    // selected acceptance executable; no host instruction.
+                    unsafe {
+                        core::arch::asm!("ud2", options(noreturn));
+                    }
+                }
                 let effect = match event {
                     Event::Key(_) if palette_key => nieuw_os_window_session::shell::Effect {
                         consumed: true,
@@ -840,16 +852,6 @@ fn run() -> ! {
                         Event::Key(key) if key.key == PhysicalKey::F11 => {
                             if key.action == KeyAction::Press {
                                 EXPIRE_MATERIAL.store(true, core::sync::atomic::Ordering::Relaxed);
-                            }
-                        }
-                        #[cfg(feature = "fault-injection")]
-                        Event::Key(key) if key.key == PhysicalKey::F12 => {
-                            if key.action == KeyAction::Press {
-                                // SAFETY: Deliberate CPL3 fault only in the explicitly
-                                // selected acceptance executable; no host instruction.
-                                unsafe {
-                                    core::arch::asm!("ud2", options(noreturn));
-                                }
                             }
                         }
                         // Shift+F10 remains the app context-menu chord.
