@@ -876,6 +876,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // These lines were put together from words of the previous language.
         self.date = [b'-'; 10];
         self.set_clock(self.unix);
+        self.network_detail.clear();
         let network = core::mem::take(&mut self.network);
         self.set_network_status(network);
         if self.quantum.is_some() {

@@ -166,9 +166,15 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert_eq!(scene.shell.notice(), UI.settings_reset);
     assert_eq!(UI.language_tag, other);
 
-    // A language this image does not have shows the language of the image.
+    // A language this image does not have shows the language of the image, also
+    // in the line about a connection that was lost before the change.
+    let lost = NetworkStatus::default();
+    assert!(scene.shell.set_network_status(lost));
+    let old = lost.label();
     let missing = plain.with_language(Language::from_code("fi").unwrap());
     click(&mut scene.shell, UI.reduce_on);
     answer(&mut scene.shell, COMMITTED, Some(encode(missing)));
     assert_eq!(UI.language_tag, own);
+    let network = network_line(&mut scene.shell);
+    assert!(network.contains(lost.label()) && !network.contains(old));
 }

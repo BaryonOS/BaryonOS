@@ -430,7 +430,8 @@ pub fn render_tile(
     paint.notice(layout, status, color);
     let primary_text = mask(token!(paint.light, COLOR_BUTTON_PRIMARY_TEXT));
     for (index, original_label) in LABELS.iter().enumerate() {
-        let original_label = &if index == 9 {
+        // The model has no character for the key that deletes one.
+        let original_label = &if original_label.is_empty() {
             UI.delete
         } else {
             original_label
