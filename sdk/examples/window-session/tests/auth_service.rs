@@ -1158,6 +1158,26 @@ fn only_a_session_that_init_bound_is_open() {
         computer.sign_in(account, Method::Password, PASSWORD);
     }
 
+    // Neither does an answer after 30 seconds open a session.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+    let id = computer.next_id();
+    {
+        let mut world = computer.world.borrow_mut();
+        world.init = InitMood::OpensNothing;
+        world.send(wire::request(wire::ACTIVATE, id, &ticket));
+    }
+    computer.turns(3);
+    {
+        let mut world = computer.world.borrow_mut();
+        world.now += WAIT;
+        world.bound = Some((world.epoch, true));
+    }
+    computer.turns(10);
+    let answers = computer.answers();
+    assert_eq!((answers[0].id, answers[0].status), (id, wire::LOCKED));
+
     // The answer to an earlier sign-in confirms nothing.
     let mut computer = new(Model::default());
     let (account, _) = computer.first_use();
