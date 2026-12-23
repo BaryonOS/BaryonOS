@@ -105,6 +105,50 @@ revision 4 and the first text of revision 1. The hosted workflow runs the
 includes it. It does not show the comparison to a person, and it is no
 accessibility or hardware evidence.
 
+## Choice after a save conflict
+
+Added on 23 December 2026 for Horizon 1.2. When the stored file changed after it
+was opened, the volume service refuses the save. The app then asks which version
+stays, with both texts beside each other: the unsaved draft and what is stored
+now. The pages, captions, narrow layout and semantic nodes are those of the
+comparison before a restore.
+
+| Choice | Result |
+|---|---|
+| Keep both | The draft becomes a new file with "(copy)" in its name; the stored file stays as it is. |
+| Keep mine | The draft is saved over the version that is shown. The stored version moves to the history. |
+| Use stored | The draft is dropped for good; the stored text opens. The screen says so before the choice. |
+| Back | Nothing changes. The draft stays open and unsaved. |
+
+- Back has the first focus, so Enter by accident decides nothing. The first
+  click after the question opened is ignored where the pointer already was,
+  because it can be the second half of a double click. Use stored drops the
+  draft, so there the pointer has to move first, however often it is clicked.
+- Each choice carries its result as a description in the semantic tree.
+- Every choice applies to the version that was shown. When the file changed
+  again in the meantime, the service refuses once more and the app asks again
+  with the new text.
+- After Back, the button in the place of Save says Choose and opens the question
+  again. It does not say Save, because the service refuses a save (UX-SR06).
+- When the stored file is gone, is no text or is too large to show, only Keep
+  both and Back are available.
+- A save on the way to closing the app does not close it: the question comes
+  first, and the app stays open after the answer.
+
+Limits: a protected file keeps the earlier message and has no choice yet. In
+the present system only Files writes these documents, so a person meets the
+question when a second writer, such as synchronisation, exists.
+
+Native evidence: `tools/run_materiaal_probe.py --case conflict` on a build made
+with `NOS_TEST_SAVE_CONFLICT=1`. In that build a second session inside the
+probe app saves another text over the open file; it stands in for a second
+writer, and the release app does not contain it. The harness types with real
+keys, sees the question and chooses Keep mine. It then takes the change back and
+saves as usual. The disk image holds the last save as revision 4, the kept draft
+as revision 3 and the text of the second session as revision 2. The case passed
+in the virtual machine on 23 December 2026. The other choices are covered by
+host tests only. The case is a local run; the hosted job runs `normal` only.
+
 <a id="dienstgrens"></a>
 
 ## Service boundary
@@ -217,3 +261,10 @@ borrowed where it was copied. The app now measures
 and the line break were each reduced to one shared piece of code. A change to
 this app that needs more has to save code first. The deepest path over direct
 calls, counted as above, is 63,144 bytes of the 65,528 that the stack has.
+
+The choice after a save conflict did not fit in what was left: the app was
+5,391 bytes too large. Shared checks in the volume session, one table for the
+status texts and one builder for the semantic nodes brought it to
+175,426 bytes, which leaves 4,798. The app itself moved from the stack to static
+memory, so the deepest path went from 64,304 to 54,496 bytes. The build with the
+second writer for the native case measures 177,042 bytes.
