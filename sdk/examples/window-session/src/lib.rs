@@ -5,8 +5,12 @@
 extern crate std;
 pub mod app_exit;
 pub mod apps;
+// Its tests include the file: the host tests run without the feature.
+#[cfg(feature = "auth-principal")]
+pub mod auth_service;
 pub mod boot;
 pub mod clipboard;
+pub mod consent;
 #[cfg(any(test, feature = "document-apps"))]
 pub mod documents;
 pub mod idle;
@@ -26,6 +30,7 @@ pub mod retirement;
 pub mod scene;
 pub mod surface;
 pub mod unlock;
+pub mod window_size;
 // One interaction contract shared with the existing native preview. This is
 // not an authentication provider and confers no kernel authority.
 #[path = "../../../../ui/native/src/session.rs"]

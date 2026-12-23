@@ -1,0 +1,7 @@
+# The newest firmware as Debian packages: the UEFI firmware edk2-stable202611 and SeaBIOS 1.17.0.
+# They replace those of the runner's Ubuntu. SHA-256 and path in the archive (ADR-CI-EMULATORS-20261223).
+3af39228362a76d4e60a423476691e2e873f007c4757e5630fc2568f0ff798c5  pool/main/e/edk2/ovmf_2026.11+ds-1_all.deb
+8b00822d65102b902e0473dbe6e2902c774233f49fb860c19336a9639ee606b9  pool/main/e/edk2/ovmf-generic_2026.11+ds-1_all.deb
+050c4ad292c782bbb623c13e4519536297d97ac5663af23cd617f713ad4292dd  pool/main/e/edk2/ovmf-amdsev_2026.11+ds-1_all.deb
+8470ce6430537cefa538e41448939b58552e5ef4d5c60fb289dee0a8c2a7cccd  pool/main/e/edk2/ovmf-inteltdx_2026.11+ds-1_all.deb
+3b957cbc305adaeafec78db2575bd122107647c653ba8eaa4f4348f9153295d0  pool/main/s/seabios/seabios_1.17.0-1_all.deb

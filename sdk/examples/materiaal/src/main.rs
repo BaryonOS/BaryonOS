@@ -7,7 +7,12 @@
 mod support;
 #[path = "../../window-session/src/probe.rs"]
 mod window_probe;
-use core::{arch::global_asm, cell::UnsafeCell, mem::MaybeUninit};
+use core::{
+    arch::global_asm,
+    cell::UnsafeCell,
+    mem::MaybeUninit,
+    sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed},
+};
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
     volume::{Buffers, VolumeSession},
@@ -16,11 +21,20 @@ use nieuw_os_document_session::{
 use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
 use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
-use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+use nieuw_os_sdk_runtime::{
+    native, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint, Received,
+    SendEndpoint, Transport, WaitCondition,
+};
+use nieuw_os_surface_protocol::{
+    client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
+};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
+/// Init asks Files to stop.
+const STOP: u8 = 5;
+/// The word that says whether Files holds unsaved work, published after every step.
+const UNSAVED: u64 = 512;
 const CAPACITY: usize = 64 * 1024;
 struct CallerBuffers(UnsafeCell<[[u8; CAPACITY]; 3]>);
 // SAFETY: Single application thread, acquired once in the nonreturning entry.
@@ -36,7 +50,70 @@ unsafe impl Sync for DamageTiles {}
 static MATERIAAL_DAMAGE: DamageTiles =
     DamageTiles(UnsafeCell::new([0; nieuw_os_materiaal_app::DAMAGE_TILES]));
 
-type FilesApp = App<'static, NativeTransport, NativeTransport, NativeReplyWait>;
+type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
+
+/// The request of init that a read found while it waited, until `control` takes it; 0: none.
+static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
+/// When the last request of init arrived.
+static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
+
+/// The storage connection of Files. Files answers init only between requests, so a silent
+/// service may not hold it. A change keeps its whole time: its result must become known.
+struct StorageWait {
+    wait: NativeReplyWait,
+    control: ReceiveEndpoint,
+    init_pid: u64,
+}
+impl StorageWait {
+    fn new(config: &Bootstrap, abi: u64) -> Self {
+        Self {
+            wait: NativeReplyWait::new(abi),
+            control: config.control_receive,
+            init_pid: config.init_pid,
+        }
+    }
+}
+impl Transport for StorageWait {
+    fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+        self.wait.send(endpoint, message)
+    }
+    fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        self.wait.receive(endpoint)
+    }
+    fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        self.wait.yield_now()
+    }
+    fn close(&mut self, handle: Handle) -> Result<(), RuntimeError> {
+        self.wait.close(handle)
+    }
+    fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
+        self.wait.reply_deadline(ticks)
+    }
+    fn wait_receive(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
+        self.wait.wait_receive(from, deadline)
+    }
+    fn wait_read(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
+        if INIT_ASKED.load(Relaxed) == 0 {
+            let both = [
+                WaitCondition::receive(from),
+                WaitCondition::receive(self.control),
+            ];
+            let ready = native::ipc_wait_until(&both, deadline)?;
+            if ready != 2 {
+                return Ok(ready != 0);
+            }
+            let asked = received(self.control, self.init_pid).unwrap_or(0);
+            INIT_ASKED.store(asked, Relaxed);
+        }
+        let end = nieuw_os_materiaal_app::read_wait_end(
+            deadline,
+            INIT_ASKED.load(Relaxed) == STOP,
+            INIT_ASKED_AT.load(Relaxed),
+            support::word(UNSAVED) != 0,
+        );
+        self.wait.wait_receive(from, end)
+    }
+}
 // The app takes more than half of the user stack, so it is not on it.
 struct AppMemory(UnsafeCell<MaybeUninit<FilesApp>>);
 // SAFETY: Same single-thread, acquire-once rule as `CallerBuffers`.
@@ -82,28 +159,57 @@ fn send(to: SendEndpoint, bytes: &[u8]) {
     }
     fail(92)
 }
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control_receive) {
+/// The next request of init.
+fn control(config: &Bootstrap) -> Option<u8> {
+    match INIT_ASKED.swap(0, Relaxed) {
+        0 => received(config.control_receive, config.init_pid),
+        asked => Some(asked),
+    }
+}
+fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
+    match native::receive(from) {
         Ok(message) => {
             if message.cap_count() != 0 {
                 let _ = native::close_received_caps(&message);
                 fail(93);
             }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || message.payload().len() != 1
-            {
-                fail(94);
+            match message.payload() {
+                &[asked] if asked != 0 && message.sender() == init_pid && message.tag() == TAG => {
+                    let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
+                    INIT_ASKED_AT.store(now, Relaxed);
+                    Some(asked)
+                }
+                _ => fail(94),
             }
-            Some(message)
         }
         Err(e) if e.is_again() => None,
         Err(_) => fail(95),
     }
 }
+/// The grants of a replaced display. Everything else stays as it was.
+#[inline(never)]
+fn replacement(config: &Bootstrap) -> Bootstrap {
+    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
+    if next.document_send != config.document_send
+        || next.document_receive != config.document_receive
+        || next.registry_send != config.registry_send
+        || next.control_receive != config.control_receive
+        || next.self_pid != config.self_pid
+        || next.init_pid != config.init_pid
+        || next.volume_pid != config.volume_pid
+        || next.compositor_pid == config.compositor_pid
+    {
+        fail(18);
+    }
+    next
+}
 /// Failure code `code` when it does not open, `code + 1` without a geometry.
 #[inline(never)]
-fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReplyWait>, Geometry) {
+fn open_surface(
+    config: &Bootstrap,
+    abi: u64,
+    code: u64,
+) -> Result<(Surface<NativeReplyWait>, Geometry), u64> {
     let mut surface = Surface::new(
         NativeReplyWait::new(abi),
         config.compositor_pid,
@@ -112,9 +218,9 @@ fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReply
         config.surface_receive,
         POLL,
     )
-    .unwrap_or_else(|_| fail(code));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(code + 1));
-    (surface, geometry)
+    .map_err(|_| code)?;
+    let geometry = surface.geometry().map_err(|_| code + 1)?;
+    Ok((surface, geometry))
 }
 #[inline(never)]
 fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<NativeTransport> {
@@ -134,9 +240,9 @@ fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<Native
     .unwrap_or_else(|_| fail(code))
 }
 #[inline(never)]
-fn open_volume(config: &Bootstrap, code: u64) -> VolumeSession<NativeTransport> {
+fn open_volume(config: &Bootstrap, abi: u64, code: u64) -> VolumeSession<StorageWait> {
     VolumeSession::new(
-        NativeTransport,
+        StorageWait::new(config, abi),
         config.document_epoch,
         config.volume_pid,
         0,
@@ -150,30 +256,35 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
     support::put(400, 0);
-    for (offset, value) in [
-        (408, e.frames),
-        (416, e.tiles),
-        (424, e.keys),
-        (432, e.mice),
-        (440, e.saved_revision),
-        (448, e.saved_bytes),
-        (456, e.saved_checksum),
-        (464, e.input_acks),
-        (472, e.errors),
-        (480, e.save_acks),
-        (488, e.superseded),
-        (504, observation.screen),
-        (512, u64::from(observation.dirty)),
-        (520, observation.draft_length),
-        (528, observation.draft_checksum),
-        (536, observation.object),
-        (624, e.presented_generation),
-        (632, observation.scale),
-        (640, e.f12_presses),
+    // The offsets are data and not code, for the code budget; the values have their order.
+    static AT: [u64; 21] = [
+        408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 504, UNSAVED, 520, 528, 536, 624,
+        632, 640, 680, 688,
+    ];
+    for (&offset, value) in AT.iter().zip([
+        e.frames,
+        e.tiles,
+        e.keys,
+        e.mice,
+        e.saved_revision,
+        e.saved_bytes,
+        e.saved_checksum,
+        e.input_acks,
+        e.errors,
+        e.save_acks,
+        e.superseded,
+        observation.screen,
+        u64::from(observation.dirty),
+        observation.draft_length,
+        observation.draft_checksum,
+        observation.object,
+        e.presented_generation,
+        observation.scale,
+        e.f12_presses,
         // R02 L1 B3: longest batched commit, in monotonic ticks.
-        (680, batch_ticks),
-        (688, e.saved_object),
-    ] {
+        batch_ticks,
+        e.saved_object,
+    ]) {
         support::put(offset, value);
     }
     support::put(400, u64::from(e.ready));
@@ -183,8 +294,8 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
 /// between the first new edit and the next save. The volume service decides.
 #[cfg(feature = "test-save-conflict")]
 #[inline(never)]
-fn save_from_elsewhere(config: &Bootstrap, object: u64) {
-    let volume = open_volume(config, 30);
+fn save_from_elsewhere(config: &Bootstrap, abi: u64, object: u64) {
+    let volume = open_volume(config, abi, 30);
     let (mut draft, mut original, mut staging) = ([0; 64], [0; 64], [0; 64]);
     let mut other = nieuw_os_document_session::volume::DocumentSession::new(
         volume,
@@ -207,8 +318,12 @@ fn save_from_elsewhere(config: &Bootstrap, object: u64) {
 const WINDOW_PROBE: bool = cfg!(not(feature = "test-save-conflict"));
 
 #[inline(never)]
-fn open_controller(config: &Bootstrap, viewport: Viewport) -> Controller<'static, NativeTransport> {
-    let volume = open_volume(config, 9);
+fn open_controller(
+    config: &Bootstrap,
+    abi: u64,
+    viewport: Viewport,
+) -> Controller<'static, StorageWait> {
+    let volume = open_volume(config, abi, 9);
     // SAFETY: This is the sole access to this static. The nonreturning entry
     // splits it once into three disjoint borrowed arrays, retained by the sole
     // document owner. No references to kernel/foreign memory or host allocation.
@@ -236,7 +351,7 @@ fn open_controller(config: &Bootstrap, viewport: Viewport) -> Controller<'static
 /// copies of the controller leave the stack before the first input arrives.
 #[inline(never)]
 fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
-    let (mut surface, geometry) = open_surface(config, abi, 5);
+    let (mut surface, geometry) = open_surface(config, abi, 5).unwrap_or_else(|code| fail(code));
     if WINDOW_PROBE && support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -264,7 +379,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
         input
     };
     let session_preview = support::word(648) == 1;
-    let controller = open_controller(config, viewport);
+    let controller = open_controller(config, abi, viewport);
     // Bounded static storage; larger surfaces safely retain dense painting.
     // SAFETY: This is the sole access to this static, acquired once in the
     // nonreturning entry and retained by the sole `App`.
@@ -285,7 +400,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     let controller = app.controller_mut();
     if let Some(p) = config.projects {
         controller.attach_projects(byuf_client::Client::new(
-            NativeTransport,
+            StorageWait::new(config, abi),
             p.pid,
             p.send,
             p.receive,
@@ -322,7 +437,7 @@ pub extern "C" fn materiaal_main() -> ! {
     for _ in 0..POLL {
         tick();
         if let Some(message) = control(&config) {
-            if message.payload() != [2] {
+            if message != 2 {
                 fail(3);
             }
             go = true;
@@ -334,9 +449,7 @@ pub extern "C" fn materiaal_main() -> ! {
         fail(4);
     }
     let app = start(&config, abi);
-    // A list failure is a genuine controller error screen, never an empty list
-    // substituted for unavailable storage. Keep the application alive.
-    let _ = app.controller_mut().refresh();
+    let mut listed = false;
     let window_session = support::word(656) == 1;
     if window_session && support::word(720) & 1 != 0 {
         app.controller_mut().offer_sheets();
@@ -349,7 +462,7 @@ pub extern "C" fn materiaal_main() -> ! {
         tick();
         #[cfg(feature = "test-save-conflict")]
         if !saved_elsewhere && app.evidence().saved_revision == 1 && app.observation().dirty {
-            save_from_elsewhere(&config, app.observation().object);
+            save_from_elsewhere(&config, abi, app.observation().object);
             saved_elsewhere = true;
         }
         if !paused {
@@ -363,6 +476,15 @@ pub extern "C" fn materiaal_main() -> ! {
         if let Some(notice) = app.controller_mut().take_handover() {
             send(config.registry_send, &notice.encode());
         }
+        if !listed && app.evidence().ready {
+            // The window is on the screen before storage is asked for anything. A list
+            // failure is a genuine controller error screen, never an empty list
+            // substituted for unavailable storage. Keep the application alive.
+            listed = true;
+            support::put(UNSAVED, u64::from(app.observation().dirty));
+            let _ = app.controller_mut().refresh();
+            continue;
+        }
         publish(
             app.evidence(),
             app.observation(),
@@ -374,41 +496,48 @@ pub extern "C" fn materiaal_main() -> ! {
             // STOP is an explicit supervisor request, never an implicit save or
             // discard. A dirty/busy document refuses; all three owners close
             // before DONE. Full OS session/shutdown policy is a separate task.
-            if window_session && message.payload() == [7] && !paused {
+            if window_session && message == 7 && !paused {
                 app.detach_presentation().unwrap_or_else(|_| fail(16));
                 paused = true;
                 send(config.registry_send, &[7]);
                 continue;
             }
-            if window_session && message.payload() == [8] && paused {
-                let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
-                if next.document_send != config.document_send
-                    || next.document_receive != config.document_receive
-                    || next.registry_send != config.registry_send
-                    || next.control_receive != config.control_receive
-                    || next.self_pid != config.self_pid
-                    || next.init_pid != config.init_pid
-                    || next.volume_pid != config.volume_pid
-                    || next.compositor_pid == config.compositor_pid
-                {
-                    fail(18);
+            // RESIZE_CONTROL is another window size: the same display and endpoints, a later
+            // epoch. A display that ends meanwhile is replaced through [7] and [8].
+            let resized = message == RESIZE_CONTROL;
+            if window_session && (resized && !paused || message == 8 && paused) {
+                let old = config;
+                if resized {
+                    if !app.release_presentation() {
+                        continue;
+                    }
+                    config.surface_epoch += RESIZE_EPOCH;
+                    config.input_epoch += RESIZE_EPOCH;
+                } else {
+                    config = replacement(&config);
                 }
-                let (mut surface, geometry) = open_surface(&next, abi, 19);
-                if WINDOW_PROBE && support::word(664) == 1 {
+                let (mut surface, geometry) = match open_surface(&config, abi, 19) {
+                    Ok(opened) => opened,
+                    // shortcut: without a surface the app keeps its work but draws no
+                    // more until the display is replaced; ask init for a new one then.
+                    Err(_) if resized => continue,
+                    Err(code) => fail(code),
+                };
+                if WINDOW_PROBE && !resized && support::word(664) == 1 {
                     let stale = window_probe::stale(&[
-                        config.input_send.handle(),
-                        config.input_receive.handle(),
-                        config.surface_send.handle(),
-                        config.surface_receive.handle(),
+                        old.input_send.handle(),
+                        old.input_receive.handle(),
+                        old.surface_send.handle(),
+                        old.surface_receive.handle(),
                     ])
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let refused = window_probe::run(
                         &mut surface,
-                        next.input_send,
-                        next.input_receive,
-                        next.compositor_pid,
-                        next.input_epoch,
-                        next.input_client,
+                        config.input_send,
+                        config.input_receive,
+                        config.compositor_pid,
+                        config.input_epoch,
+                        config.input_client,
                     )
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let count = support::word(672)
@@ -416,21 +545,29 @@ pub extern "C" fn materiaal_main() -> ! {
                         .unwrap_or_else(|| fail(98));
                     support::put(672, count);
                 }
-                let input = open_input(&next, geometry, 21);
-                app.rebind_presentation(input.with_window_theme(), surface, geometry)
-                    .unwrap_or_else(|_| fail(22));
-                config = next;
+                let input = open_input(&config, geometry, 21);
+                let bound = app.rebind_presentation(input.with_window_theme(), surface, geometry);
+                if bound.is_err() && !resized {
+                    fail(22);
+                }
                 paused = false;
-                send(config.registry_send, &[8]);
+                send(
+                    config.registry_send,
+                    &[if resized { RESIZE_CONTROL } else { 8 }],
+                );
                 continue;
             }
-            if message.payload() == [12] {
+            if message == 12 {
                 // control() authenticated init, SYSTEM, one byte and no caps.
                 // Dirty work stays in the ordinary input/save loop. A refused
                 // request is not a supervisor shutdown refusal or an exit.
                 let _ = app.request_app_close();
-            } else if message.payload() == [5] {
-                match app.stop_clean() {
+            } else if message == STOP {
+                // Closing an open project asks its service, which may be silent.
+                INIT_ASKED.store(STOP, Relaxed);
+                let stopped = app.stop_clean();
+                INIT_ASKED.store(0, Relaxed);
+                match stopped {
                     Ok(()) => {
                         send(config.registry_send, &[3]);
                         native::exit(0);

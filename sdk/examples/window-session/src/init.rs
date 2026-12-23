@@ -20,12 +20,15 @@ use nieuw_os_window_session::{
     app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
     apps::MAX_APPS,
     boot::CONTROL,
+    consent::Consent,
     idle::{Idle, InitState, NativeIdle},
+    install,
     quantum::{self, Jobs},
     recovery::{
         app_mask, ready_bit_with_apps, ready_mask, Bond, Bonds, Group, Recovery, ANSWER_TICKS,
         READY_TICKS,
     },
+    window_size::{self, APP_RESIZE},
 };
 #[derive(Clone, Copy)]
 struct Boot {
@@ -235,6 +238,7 @@ fn run() -> ! {
     let mut opened = false;
     let mut stopping = false;
     let mut refusal = app_exit::Refusal::default();
+    let mut sizes = window_size::Changes::default();
     let mut restart = false;
     let mut asked_at = 0;
     let mut asked = 0u8;
@@ -246,6 +250,12 @@ fn run() -> ! {
     let mut waiting = start;
     let mut again = false;
     let mut restarts = 0u64;
+    // Zero in every start but one from an installation medium. The kernel compares the
+    // disk that the person agreed to with the disk itself and gives the right once.
+    let installer = Handle::from_raw(support::word(752))
+        .ok()
+        .map(ChildProcess::from_handle);
+    let mut consent = Consent::default();
     // The network service, or none in a build without one (window_services.rs).
     let mut network = Handle::from_raw(support::word(672))
         .ok()
@@ -308,6 +318,22 @@ fn run() -> ! {
             let index = boot.pids[..boot.app_count + 3]
                 .iter()
                 .position(|p| *p == m.sender());
+            if let (Some(_), install::TAG) = (installer, m.tag()) {
+                // Only the current screen speaks for the person, and for one disk at a time.
+                match install::Message::decode(m.payload()) {
+                    Some(install::Message::Install(disk)) if index == Some(boot.app_count) => {
+                        // No installation starts while the computer is about to stop.
+                        let taken = if stopping {
+                            consent.deny(boot.generation)
+                        } else {
+                            consent.ask(disk, boot.generation)
+                        };
+                        rejected += u64::from(!taken);
+                    }
+                    _ => rejected += 1,
+                }
+                continue;
+            }
             if local.is_some() {
                 let active = running && !recovering && !stopping;
                 if m.sender() == caller {
@@ -363,8 +389,22 @@ fn run() -> ! {
                 }
                 continue;
             }
+            if let Some((slot, fits)) =
+                window_size::accept(index, m.tag(), m.payload(), boot.app_count)
+            {
+                let may = fits
+                    && running
+                    && !recovering
+                    && !stopping
+                    && gone & (1 << slot) == 0
+                    && ended(&boot, slot).is_none()
+                    && bonds.mask(&[Bond::Bound]) & (1 << slot) != 0;
+                sizes.ask(slot, may, || send_once(boot.apps[slot], &[APP_RESIZE]));
+                continue;
+            }
             if m.tag() == CONTROL && m.payload().len() == 1 {
                 match (index, m.payload()[0]) {
+                    (Some(i), APP_RESIZE) if i < boot.app_count && sizes.done(i) => {}
                     (Some(i), op @ (1 | 7 | 8)) if i < boot.app_count => {
                         let dead = recovery.as_ref().is_some_and(Recovery::awaiting_pause);
                         if !bonds.answer(i, op, dead) {
@@ -408,11 +448,38 @@ fn run() -> ! {
             };
             mask |= bit;
         }
+        if let (Some(installer), Some(disk)) = (installer, &consent.asked) {
+            match native::grant_install(installer, disk.as_bytes()) {
+                // The kernel still asks the disk.
+                Err(e) if e.is_again() => {}
+                // -17: the right was given before. Any other error: nobody has it.
+                result => consent.answered(matches!(
+                    result,
+                    Ok(_) | Err(nieuw_os_sdk_runtime::Error::Kernel(-17))
+                )),
+            }
+        }
+        // An installer that ended before it had the right wrote nothing and never will.
+        let refuse = installer.is_some_and(|installer| {
+            consent.refuse(boot.generation, || {
+                !matches!(native::status(installer), Ok(ProcessStatus::Running))
+            })
+        });
+        if refuse {
+            let answer = install::Message::Refused.encode();
+            let answer = Outgoing::new(install::TAG, &answer).unwrap_or_else(|_| fail(5));
+            if native::send(boot.comp, &answer).is_ok() {
+                consent.heard(boot.generation);
+            }
+        }
         for i in 0..boot.app_count {
             if gone & 1 << i == 0 && ended(&boot, i).is_some() {
                 gone |= 1 << i;
             }
         }
+        // Ending a right can take as long as an app gets to stop. An exit seen in
+        // time stays in time.
+        let seen = tick();
         #[cfg(feature = "test-document-close")]
         let before = tick();
         // Also for an app that never reported ready. A display replacement waits for
@@ -460,6 +527,7 @@ fn run() -> ! {
                     // A full queue must not lose the notice. Retry only the
                     // notification, once per pass, for this compositor.
                     refusal.send(|bytes| send_once(boot.comp, bytes));
+                    sizes.send(|bytes| send_once(boot.comp, bytes));
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
                             send_once(boot.comp, bytes)
@@ -470,6 +538,7 @@ fn run() -> ! {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
                     refusal.clear();
+                    sizes.clear();
                     if jobs.retire_compositor() {
                         support::put(584, 1);
                         local = None;
@@ -548,6 +617,8 @@ fn run() -> ! {
                 .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
+            // A request that the old display left behind gets no answer from the new one.
+            sizes.clear();
             opened = false;
             start = tick();
             if !again {
@@ -609,7 +680,7 @@ fn run() -> ! {
             let first = documents.as_ref().map_or(0, Documents::apps);
             #[cfg(not(feature = "document-apps"))]
             let first = 0;
-            let elapsed = tick().saturating_sub(asked_at);
+            let elapsed = seen.saturating_sub(asked_at);
             let mut action = app_exit::next_stop(gone, asked, boot.app_count, first, elapsed);
             if let Stop::Ask(i) = action {
                 if try_send(boot.apps[i], &[5]) {

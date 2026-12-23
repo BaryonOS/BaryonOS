@@ -118,7 +118,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         apps = []
         names = package.WINDOW_APP_NAMES
         if feature == package.WINDOW_NET_PROFILE:
-            names += ("image-viewer-app", "table-editor-app", "diagnostics-help-app")
+            names += ("installer-service", "image-viewer-app", "table-editor-app", "diagnostics-help-app")
         for name in names:
             data = ("app:" + name).encode()
             kernel.extend(data)
@@ -215,7 +215,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.window_profile("native-window-session-net")
         material = self.manifest["materiaal"]
         with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):
-            for name in ("image-viewer-app", "table-editor-app", "diagnostics-help-app",
+            for name in ("installer-service", "image-viewer-app", "table-editor-app", "diagnostics-help-app",
                          "calculator-app", "network-service"):
                 with self.subTest(name=name):
                     kernel = self.esp / "kernel.elf"

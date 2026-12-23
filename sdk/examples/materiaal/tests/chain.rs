@@ -3246,6 +3246,42 @@ scenario!(
     damage_cache_rebind_requires_dense_frame
 );
 
+/// Another window size loses no input: the queue keeps it, and nobody has to press a key
+/// before the old status is back. A replaced display did lose its input.
+fn only_a_replaced_display_reports_lost_input() {
+    for (epoch, lost) in [
+        (INPUT_EPOCH + 1, true),
+        (INPUT_EPOCH + nieuw_os_surface_protocol::RESIZE_EPOCH, false),
+    ] {
+        let h = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut a = app(
+            &h,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        finish_paint(&mut a);
+        new_text(&h, &mut a);
+        let before = a.controller().view().status;
+        a.detach_presentation().unwrap();
+        let r = replace_services(&h, [COMP, SOURCE, POLICY], 7, epoch, geometry());
+        let (input, surface, g) = replacement_channels(&h, r, r.input_epoch);
+        a.rebind_presentation(input, surface, g).unwrap();
+        finish_paint(&mut a);
+        let status = a.controller().view().status;
+        assert_eq!(status == Status::InputLost, lost);
+        assert_eq!(status == before, !lost);
+        assert_eq!(a.controller().view().contents, Some("hi"));
+    }
+}
+scenario!(
+    another_window_size_keeps_the_status,
+    only_a_replaced_display_reports_lost_input
+);
+
 #[derive(Clone, Copy, Debug)]
 enum UnacknowledgedAction {
     Edit,
@@ -3820,3 +3856,33 @@ app_close_scenario!(
     app_close_lost_commit_reply_never_authorizes_exit,
     LostCommitReply
 );
+
+#[test]
+fn a_step_ends_at_the_first_unsaved_work() {
+    let h = Host::new();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let buffers = Buffers {
+        draft: &mut d,
+        original: &mut o,
+        staging: &mut s,
+    };
+    let mut a = app(&h, buffers);
+    finish_paint(&mut a);
+    for b in [0x1c, 0x9c, 0x23, 0xa3] {
+        h.borrow_mut().key(b);
+    }
+    a.step().unwrap();
+    assert!(a.observation().dirty);
+    assert_eq!(a.evidence().input_acks, 1);
+    a.step().unwrap();
+    assert_eq!(a.evidence().input_acks, 4);
+}
+
+#[test]
+fn only_a_stop_without_unsaved_work_shortens_a_read() {
+    use nieuw_os_materiaal_app::read_wait_end;
+    assert_eq!(read_wait_end(3000, true, 500, false), 600);
+    assert_eq!(read_wait_end(550, true, 500, false), 550);
+    assert_eq!(read_wait_end(3000, true, 500, true), 3000);
+    assert_eq!(read_wait_end(3000, false, 500, false), 3000);
+}
