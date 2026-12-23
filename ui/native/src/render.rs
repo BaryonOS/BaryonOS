@@ -3055,14 +3055,20 @@ impl Paint<'_> {
         } else {
             panel.width - 32
         };
-        if compact && view.can_use_stored() {
-            // Without room for the explanation, what cannot be undone comes first.
+        // Without room for the explanation, what cannot be undone comes first.
+        let warn = compact && view.can_use_stored();
+        let heading = if warn { ui.conflict_compact } else { heading };
+        let font = (
+            if compact { Size::Body } else { Size::Title },
+            Weight::Semibold,
+        );
+        if warn && lines_in(font, heading, heading_width, view.viewport.scale()) > 1 {
             // Two small lines fit above the choices.
             self.wrapped_in(
-                (Size::Small, Weight::Semibold),
+                SMALL,
                 SMALL_PITCH,
                 (panel.x + 16, panel.y + 2),
-                ui.conflict_compact,
+                heading,
                 heading_width,
                 palette.text,
             );
@@ -3072,10 +3078,7 @@ impl Paint<'_> {
                 panel.y + if compact { 8 } else { 12 },
                 heading,
                 heading_width,
-                (
-                    if compact { Size::Body } else { Size::Title },
-                    Weight::Semibold,
-                ),
+                font,
                 palette.text,
             );
         }
@@ -3089,12 +3092,11 @@ impl Paint<'_> {
             );
         } else if !compact && view.screen == Screen::Conflict {
             // Up to three lines between the title and the choices.
-            let small = (Size::Small, Weight::Regular);
             let room = panel.width - 32;
-            let lines = lines_in(small, explanation, room, view.viewport.scale());
-            let top = 60.min(98u32.saturating_sub(lines * SMALL_PITCH));
+            let lines = lines_in(SMALL, explanation, room, view.viewport.scale());
+            let top = 60.min(100u32.saturating_sub(lines * SMALL_PITCH));
             self.wrapped_in(
-                small,
+                SMALL,
                 SMALL_PITCH,
                 (panel.x + 16, panel.y + top),
                 explanation,
@@ -4700,6 +4702,7 @@ pub(crate) fn is_workspace(screen: Screen) -> bool {
 }
 /// Height of one line in `Size::Small`.
 const SMALL_PITCH: u32 = 18;
+const SMALL: (Size, Weight) = (Size::Small, Weight::Regular);
 const BODY: (Size, Weight) = (Size::Body, Weight::Regular);
 /// Line count of `Paint::wrapped` for a body-text label.
 fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
@@ -4786,15 +4789,16 @@ fn clipped_focus_matches_an_interior_crop() {
 }
 #[cfg(test)]
 mod tests {
-    use super::{lines_in, Label, Layout, Scale, Screen, Size, Viewport, Weight, SMALL_PITCH};
+    use super::{lines_in, Label, Layout, Scale, Screen, Viewport, SMALL, SMALL_PITCH};
     extern crate std;
     use std::{format, string::String, vec::Vec};
 
-    /// One text of a file in `ui/locales`, when that language has it.
+    /// One text of a file in `ui/locales`, or `None` when that language does not have it.
     fn translated(file: &str, key: &str) -> Option<String> {
-        let entry = file.split_once(&format!("\"{key}\": {{"))?.1;
-        let text = entry.split_once("\"text\": \"")?.1.split_once("\",\n")?.0;
-        Some(text.replace("\\\"", "\""))
+        let entry = file.split_once(&format!("\"{key}\""))?.1;
+        // A file in another form must fail the test and not drop out of it.
+        let text = entry.split_once("\"text\": \"").unwrap().1;
+        Some(text.split_once("\",\n").unwrap().0.replace("\\\"", "\""))
     }
     #[test]
     fn the_warning_that_text_is_lost_fits_in_every_language() {
@@ -4805,13 +4809,14 @@ mod tests {
             .filter(|path| path.extension().is_some_and(|end| end == "json"))
             .collect();
         assert!(files.len() >= 24);
-        let mut checked = 0;
+        for language in ["en", "nl"] {
+            let file = std::fs::read_to_string(format!("{locales}/{language}.json")).unwrap();
+            assert!(translated(&file, "conflict_compact").is_some());
+            assert!(translated(&file, "conflict_help").is_some());
+        }
         for scale in [Scale::Percent100, Scale::Percent200] {
             // The smallest screen, and the smallest that shows the whole sentence.
-            for (height, key, weight, top) in [
-                (240, "conflict_compact", Weight::Semibold, 2),
-                (360, "conflict_help", Weight::Regular, 44),
-            ] {
+            for (height, key, top) in [(240, "conflict_compact", 2), (360, "conflict_help", 46)] {
                 let f = scale.factor();
                 let viewport = Viewport::new(320 * f, height * f, scale, 1).unwrap();
                 let l = Layout::for_screen(viewport, Screen::Conflict);
@@ -4830,14 +4835,11 @@ mod tests {
                     .iter()
                     .filter_map(|path| translated(&std::fs::read_to_string(path).unwrap(), key));
                 for text in texts.chain([long.into()]) {
-                    let lines = lines_in((Size::Small, weight), &text, width, scale);
+                    let lines = lines_in(SMALL, &text, width, scale);
                     assert!(lines * SMALL_PITCH <= room, "{lines} lines: {text}");
-                    checked += 1;
                 }
             }
         }
-        // English and the long text, in two sizes and on two screens.
-        assert!(checked >= 8, "{checked}");
     }
 
     #[test]

@@ -1255,7 +1255,11 @@ fn a_narrow_screen_draws_every_line_of_the_warning_that_text_is_lost() {
         for scale in [Scale::Percent100, Scale::Percent200] {
             let f = scale.factor();
             // Top and bottom of each line of the English warning, inside the panel.
-            for (height, lines) in [(240, &[(2, 20)][..]), (480, &[(60, 78), (78, 96)][..])] {
+            // On the low screen it is one small line, higher than a title, with nothing below.
+            for (height, lines, both) in [
+                (240, [(2, 20), (21, 36)], false),
+                (480, [(60, 78), (78, 96)], true),
+            ] {
                 let viewport = Viewport::new(320 * f, height * f, scale, 2).unwrap();
                 ui.resize(viewport).unwrap();
                 let frame = Frame::new(ui.view());
@@ -1285,10 +1289,8 @@ fn a_narrow_screen_draws_every_line_of_the_warning_that_text_is_lost() {
                     }
                 }
                 // A line without text has the one colour of the panel.
-                assert!(
-                    ink.iter().all(|line| line.len() > 1),
-                    "{height} {f}: {ink:?}"
-                );
+                let found: Vec<_> = ink.iter().map(|line| line.len() > 1).collect();
+                assert_eq!(found, [true, both], "{height} {f}: {ink:?}");
             }
         }
     });

@@ -5,5 +5,5 @@
   "branch": "claude/conflict-warning",
   "task": "Show the whole warning that a save conflict can erase text",
   "previous_score": 49,
-  "summary": "49/100 unchanged. On a screen 320 points wide the warning above a save conflict was cut off in every language. It now uses two or three small lines, and a host test measures it in every translated language at both text sizes. Host tests only. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. On a screen 320 points wide the warning above a save conflict was cut off in every language. It now uses two or three small lines, and a host test measures it in every language that has the text, English and Dutch today, at both text sizes. Host tests only. No criterion or acceptance requirement changes."
 }
