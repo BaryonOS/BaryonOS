@@ -76,15 +76,14 @@ fn the_layout_follows_from_the_size() {
         assert!(layout.pages() <= PAGES);
         // Every block has a bit, and the end lies inside the partition.
         assert!(u64::from(layout.blocks) <= u64::from(layout.free_pages) * 32_256);
-        assert!((layout.content + u64::from(layout.blocks)) * 8 <= sectors);
-        assert_eq!(
-            layout.sector(layout.pages() - 1, true),
-            (layout.content - 1) * 8
-        );
-        assert_eq!(layout.sector(0, false), META_FIRST * 8);
+        assert!(layout.block(layout.blocks - 1) + 8 <= sectors);
+        assert_eq!(layout.sector(layout.pages() - 1, true) + 8, layout.block(0));
+        // The range starts at sector 4 of the partition, so pages lie on 4 KiB.
+        assert_eq!(layout.sector(0, false), 7_236);
+        assert_eq!((layout.sector(0, false) + 4) % 8, 0);
     }
     let four = Layout::of((4u64 << 40) / 512).unwrap();
-    assert!((four.content + u64::from(four.blocks)) * 4096 > (4u64 << 40) - 8192);
+    assert!((four.content + u64::from(four.blocks)) * 4096 > (4u64 << 40) - 65_536);
     assert_eq!(Layout::of(7_240), None);
 }
 
@@ -112,12 +111,12 @@ fn a_page_belongs_to_one_volume_one_kind_and_one_number() {
 const UNREADABLE: u64 = u64::MAX;
 fn load_from(current: u64, other: u64, root: u64) -> Result<(Found, u64), Status> {
     let layout = Layout::of(131_072).unwrap();
+    let generation = root;
     let mut root = Root {
-        generation: root,
         volume: VOLUME,
-        places: [0; PLACE_BYTES],
+        ..Root::EMPTY
     };
-    root.flip(0);
+    root.places[0] = 1;
     let mut disk = Memory(vec![0; layout.sector(1, false) as usize * SECTOR], None);
     for (second, generation) in [(true, current), (false, other)] {
         if generation == UNREADABLE {
@@ -130,7 +129,9 @@ fn load_from(current: u64, other: u64, root: u64) -> Result<(Found, u64), Status
         }
     }
     let (mut page, mut spare) = ([0; CHUNK], [0; CHUNK]);
-    let found = load(&mut disk, &layout, &root, 0, &mut page, &mut spare)?;
+    let found = load(
+        &mut disk, &layout, &root, generation, 0, &mut page, &mut spare,
+    )?;
     Ok((found, check(&page, Kind::Records, 0, &VOLUME).unwrap()))
 }
 
@@ -216,7 +217,7 @@ fn the_depth_is_the_smallest_that_carries_the_length() {
 fn a_map_block_and_the_free_map_name_only_blocks_of_the_volume() {
     let mut map = [0; CHUNK];
     empty_map(&mut map);
-    assert!(map_ends(&map));
+    assert!(map_end(&map));
     assert_eq!(map_entry(&map, 200, 10), Ok(None));
     put_map_entry(&mut map, 200, 9, 77);
     assert_eq!(map_entry(&map, 200, 10), Ok(Some((9, 77))));
@@ -226,7 +227,7 @@ fn a_map_block_and_the_free_map_name_only_blocks_of_the_volume() {
     assert_eq!(map_entry(&map, 200, 10), Err(Status::Corrupt));
 
     map[201 * 20] = 1;
-    assert!(!map_ends(&map));
+    assert!(!map_end(&map));
 
     let mut free = [0; CHUNK];
     for block in [0, 7, 8, BLOCKS_PER_PAGE - 1] {

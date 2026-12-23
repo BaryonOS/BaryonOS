@@ -6,10 +6,11 @@
 //! authentication.
 use crate::{
     checksum_update, get16, get32, get64, put16, put32, put64, valid_name, Disk, Status, CHUNK,
-    CHUNK_SECTORS, COLLECTIONS, FNV_OFFSET, HISTORY, NAME,
+    CHUNK_SECTORS, COLLECTIONS, DATA_START, FNV_OFFSET, HISTORY, NAME,
 };
 
-/// Blocks before the first page: the root, domains 1 to 3 and their room.
+/// Blocks before the first page: the root, domains 1 to 3 and their room. Blocks are
+/// counted from `DATA_START`, like the chunks of the other domains.
 pub const META_FIRST: u64 = 896;
 /// Sectors of the root that say which place is current, and pages they can name.
 pub const PLACE_SECTORS: usize = 15;
@@ -60,8 +61,9 @@ impl Layout {
     /// `None` when the range is too small for one free map page of content.
     pub fn of(sectors: u64) -> Option<Self> {
         // Block numbers have 32 bits: of a larger partition the first 16 TiB are used.
-        let total = (sectors / CHUNK_SECTORS).min(u64::from(u32::MAX));
-        let documents = (total / 16).clamp(512, 65_535) as u32;
+        let total = (sectors.checked_sub(DATA_START)? / CHUNK_SECTORS).min(u64::from(u32::MAX));
+        // One document per 64 KiB.
+        let documents = sectors.div_ceil(128).clamp(512, 65_535) as u32;
         let records = documents.div_ceil(RECORDS_PER_PAGE);
         let rest = total.checked_sub(META_FIRST + 2 * u64::from(records))?;
         let per_page = u64::from(BLOCKS_PER_PAGE);
@@ -89,7 +91,13 @@ impl Layout {
     /// The first sector of a place of a page.
     pub fn sector(&self, page: u32, second: bool) -> u64 {
         assert!(page < self.pages());
-        (META_FIRST + 2 * u64::from(page) + u64::from(second)) * CHUNK_SECTORS
+        DATA_START + (META_FIRST + 2 * u64::from(page) + u64::from(second)) * CHUNK_SECTORS
+    }
+
+    /// The first sector of a content or map block.
+    pub fn block(&self, block: u32) -> u64 {
+        assert!(block < self.blocks);
+        DATA_START + (self.content + u64::from(block)) * CHUNK_SECTORS
     }
 
     pub fn kind(&self, page: u32) -> Kind {
@@ -101,20 +109,183 @@ impl Layout {
     }
 }
 
-/// What the root says about the pages.
+/// What the root says about the pages. It lies in the 16 sectors that hold the
+/// documents of domain 0 up to v5, and in the header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Root {
-    pub generation: u64,
     pub volume: Volume,
+    /// The size of the range when the volume was made.
+    pub sectors: u64,
+    /// Pages in use, counted from the first of their kind. Others were never written.
+    pub records: u32,
+    pub free: u32,
     /// One bit per page: whether its second place is current.
     pub places: [u8; PLACE_BYTES],
+    /// The pages of the newest commit and their checksums, by rising number.
+    pub listed: [(u16, u64); COMMIT_PAGES],
+    pub count: usize,
+    /// The other table copy is not the commit before this one. A commit broke off
+    /// there, or the newest root is damaged; the service cannot tell which. Not stored.
+    pub suspect: bool,
 }
 
+/// Payload of one root sector, and of the sector with the list.
+const PLACE_PAYLOAD: usize = PLACE_BYTES / PLACE_SECTORS;
+const LISTED: usize = 10;
+const _: () = assert!(COMMIT_PAGES * LISTED + 2 <= PLACE_PAYLOAD);
+const _: () = assert!(PAGES <= 1 << 16);
+
 impl Root {
+    pub const EMPTY: Self = Self {
+        volume: [0; 16],
+        sectors: 0,
+        records: 0,
+        free: 0,
+        places: [0; PLACE_BYTES],
+        listed: [(0, 0); COMMIT_PAGES],
+        count: 0,
+        suspect: false,
+    };
+
     pub fn second(&self, page: u32) -> bool {
         self.places[page as usize / 8] >> (page % 8) & 1 == 1
     }
-    pub fn flip(&mut self, page: u32) {
-        self.places[page as usize / 8] ^= 1 << (page % 8);
+
+    /// The checksum of a page of the newest commit.
+    pub fn listed(&self, page: u32) -> Option<u64> {
+        let listed = &self.listed[..self.count];
+        let at = listed.binary_search_by_key(&page, |(page, _)| u32::from(*page));
+        at.ok().map(|at| listed[at].1)
+    }
+
+    /// Whether a commit wrote this page before.
+    pub fn used(&self, layout: &Layout, page: u32) -> bool {
+        match layout.kind(page) {
+            Kind::Records => page < self.records,
+            Kind::Free => page - layout.record_pages() < self.free,
+        }
+    }
+
+    pub fn encode_header(&self, change: Option<&Change>, out: &mut [u8]) {
+        let (records, free) = change.map_or((self.records, self.free), |c| (c.records, c.free));
+        out[..16].copy_from_slice(&self.volume);
+        put64(out, 16, self.sectors);
+        put32(out, 24, records);
+        put32(out, 28, free);
+    }
+
+    pub fn decode_header(&mut self, bytes: &[u8]) -> Result<(), Status> {
+        self.volume.copy_from_slice(&bytes[..16]);
+        self.sectors = get64(bytes, 16);
+        self.records = get32(bytes, 24);
+        self.free = get32(bytes, 28);
+        let layout = Layout::of(self.sectors).ok_or(Status::Corrupt)?;
+        if self.volume == [0; 16]
+            || self.records > layout.record_pages()
+            || self.free > layout.free_pages
+        {
+            return Err(Status::Corrupt);
+        }
+        Ok(())
+    }
+
+    /// Payload `index` of the 16 sectors. `change` is the commit that this copy adds.
+    pub fn encode(&self, index: usize, change: Option<&Change>, out: &mut [u8]) {
+        let (listed, count) = match change {
+            Some(change) => (&change.listed, change.count),
+            None => (&self.listed, self.count),
+        };
+        if index == PLACE_SECTORS {
+            for (at, (page, sum)) in listed[..count].iter().enumerate() {
+                put16(out, at * LISTED, *page);
+                put64(out, at * LISTED + 2, *sum);
+            }
+            put16(out, COMMIT_PAGES * LISTED, count as u16);
+            return;
+        }
+        let first = index * PLACE_PAYLOAD;
+        out[..PLACE_PAYLOAD].copy_from_slice(&self.places[first..first + PLACE_PAYLOAD]);
+        if change.is_some() {
+            for (page, _) in &listed[..count] {
+                let byte = usize::from(*page) / 8;
+                if (first..first + PLACE_PAYLOAD).contains(&byte) {
+                    out[byte - first] ^= 1 << (page % 8);
+                }
+            }
+        }
+    }
+
+    pub fn decode(&mut self, index: usize, bytes: &[u8]) -> Result<(), Status> {
+        if index < PLACE_SECTORS {
+            let first = index * PLACE_PAYLOAD;
+            self.places[first..first + PLACE_PAYLOAD].copy_from_slice(&bytes[..PLACE_PAYLOAD]);
+            return Ok(());
+        }
+        self.count = usize::from(get16(bytes, COMMIT_PAGES * LISTED));
+        if self.count > COMMIT_PAGES {
+            return Err(Status::Corrupt);
+        }
+        for (at, listed) in self.listed.iter_mut().enumerate() {
+            *listed = (get16(bytes, at * LISTED), get64(bytes, at * LISTED + 2));
+        }
+        // The header came first, so the layout is known. This is the last of the 16.
+        let layout = Layout::of(self.sectors).ok_or(Status::Corrupt)?;
+        let listed = &self.listed[..self.count];
+        let in_use = |page: u32| page < layout.pages() && self.used(&layout, page);
+        let ok = listed.is_sorted_by(|a, b| a.0 < b.0)
+            && listed.iter().all(|(page, _)| in_use(u32::from(*page)))
+            && self.listed[self.count..].iter().all(|rest| *rest == (0, 0))
+            && bytes[COMMIT_PAGES * LISTED + 2..PLACE_PAYLOAD]
+                .iter()
+                .all(|b| *b == 0)
+            && (0..PAGES).all(|page| !self.second(page) || in_use(page));
+        if ok {
+            Ok(())
+        } else {
+            Err(Status::Corrupt)
+        }
+    }
+
+    /// The root after `change` is durable.
+    pub fn apply(&mut self, change: &Change) {
+        for (page, _) in &change.listed[..change.count] {
+            self.places[usize::from(*page) / 8] ^= 1 << (page % 8);
+        }
+        (self.records, self.free) = (change.records, change.free);
+        (self.listed, self.count) = (change.listed, change.count);
+        self.suspect = false;
+    }
+}
+
+/// The pages that one commit wrote, by rising number.
+#[derive(Clone, Copy, Debug)]
+pub struct Change {
+    pub listed: [(u16, u64); COMMIT_PAGES],
+    pub count: usize,
+    pub records: u32,
+    pub free: u32,
+}
+
+impl Change {
+    pub fn new(root: &Root) -> Self {
+        Self {
+            listed: [(0, 0); COMMIT_PAGES],
+            count: 0,
+            records: root.records,
+            free: root.free,
+        }
+    }
+
+    /// Refused: a page that is not above the one before it, so that no commit writes the
+    /// same place twice, and a page too many.
+    pub fn add(&mut self, page: u32, sum: u64) -> Result<(), Status> {
+        let last = self.listed[..self.count].last();
+        if self.count == COMMIT_PAGES || last.is_some_and(|(last, _)| u32::from(*last) >= page) {
+            return Err(Status::Invalid);
+        }
+        self.listed[self.count] = (page as u16, sum);
+        self.count += 1;
+        Ok(())
     }
 }
 
@@ -175,6 +346,7 @@ pub fn load(
     disk: &mut impl Disk,
     layout: &Layout,
     root: &Root,
+    generation: u64,
     number: u32,
     page: &mut Block,
     spare: &mut Block,
@@ -184,7 +356,7 @@ pub fn load(
     let mut read = |second, out: &mut Block| match disk.read_run(layout.sector(number, second), out)
     {
         Ok(()) => Ok(match check(out, kind, number, &root.volume) {
-            Some(generation) if generation <= root.generation => Place::Good(generation),
+            Some(found) if found <= generation => Place::Good(found),
             Some(_) => Place::Unclean,
             None => Place::Damaged,
         }),
@@ -192,8 +364,15 @@ pub fn load(
         Err(Status::Io) => Ok(Place::Unclean),
         Err(error) => Err(error),
     };
-    let current = read(second, page)?;
+    let mut current = read(second, page)?;
     let other = read(!second, spare)?;
+    // The drive confirmed a page of the newest commit and wrote something else.
+    if root
+        .listed(number)
+        .is_some_and(|sum| sum != get64(page, TAIL))
+    {
+        current = Place::Damaged;
+    }
     match (current, other) {
         (Place::Good(current), Place::Good(other)) if other <= current => Ok(Found::Current),
         (_, Place::Good(_)) => {
@@ -480,7 +659,7 @@ pub fn put_map_entry(map: &mut Block, index: usize, block: u32, sum: u64) {
     put64(bytes, 4, sum);
 }
 /// Whether the bytes behind the last entry are zero.
-pub fn map_ends(map: &Block) -> bool {
+pub fn map_end(map: &Block) -> bool {
     map[ENTRIES * ENTRY..].iter().all(|byte| *byte == 0)
 }
 pub fn empty_map(map: &mut Block) {

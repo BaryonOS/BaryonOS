@@ -20,6 +20,7 @@
 //!
 //! v5 adds domain 3 in the same way: its own pool and a second extension,
 //! whose logical indices follow those of the first.
+use crate::page::{Change, Layout, Root};
 use crate::{
     checksum_update, chunks_for, domain_of, get16, get32, get64, pool, put16, put32, put64, quota,
     valid_name, Disk, Status, ALL_CHUNKS, CHUNK, CHUNKS, CHUNK_SECTORS, COLLECTIONS, DATA_START,
@@ -46,6 +47,11 @@ pub const VERSION_V4: u16 = 4;
 /// header. Written only from the first commit that changes a domain-3 object
 /// on; sticky. A v2 to v4 reader refuses it (unknown version).
 pub const VERSION_V5: u16 = 5;
+/// Table v7: the documents of domain 0 are in pages behind the table, and the sectors
+/// that held them say which place of each page is current (`crate::page`). There is no
+/// way from v2 to v5: a range that is large enough for v7 is v7 from its first commit.
+pub const VERSION_V7: u16 = 7;
+const MAGIC_V7: &[u8; 8] = b"BRYNVOL7";
 pub const VERSION_BYTES: usize = 216;
 pub const COLLECTION_BYTES: usize = 56;
 pub const TABLE_SECTORS_USIZE: usize = TABLE_SECTORS as usize;
@@ -61,6 +67,12 @@ const SYSTEM_CLOCK_END: usize = SYSTEM_CLOCK + 8;
 /// v5 header: domain 3's clock, after domain 2's.
 const PROJECT_CLOCK: usize = SYSTEM_CLOCK_END;
 const PROJECT_CLOCK_END: usize = PROJECT_CLOCK + 8;
+/// v7 header: volume number, size and pages in use. The rest is zero, with room for the
+/// keys of signing in.
+const ROOT: usize = PROJECT_CLOCK_END;
+const ROOT_END: usize = ROOT + 32;
+/// The sectors of domain 0's entries, which hold the root of the pages in v7.
+const ROOT_SECTORS: core::ops::RangeInclusive<u64> = 2..=17;
 /// v3 head sector: `installed`, three object origins, current version origin.
 const INSTALLED: usize = HEAD + VERSION_BYTES;
 const OBJECT_ORIGINS: usize = INSTALLED + 8;
@@ -539,6 +551,8 @@ pub struct Table {
     pub entries: [Entry; OBJECTS],
     /// `domain * COLLECTIONS + (index - 1)`, domains 0 and 1 only.
     pub collections: [Collection; LEGACY_DOMAINS * COLLECTIONS],
+    /// v7 only, else `Root::EMPTY`. The entries of domain 0 are then empty.
+    pub root: Root,
 }
 
 /// Header offset of the per-domain clocks (one u64 per domain).
@@ -554,6 +568,8 @@ pub struct Next<'a> {
     pub clocks: [u64; DOMAINS],
     pub objects: &'a [(usize, Entry)],
     pub collections: &'a [Collection; LEGACY_DOMAINS * COLLECTIONS],
+    /// v7: the pages that this commit wrote.
+    pub change: Option<&'a Change>,
 }
 
 impl Default for Table {
@@ -573,7 +589,7 @@ pub const fn object_sectors(object: usize) -> (u64, u64) {
 pub const fn copy_sectors(format: u16) -> u64 {
     match format {
         VERSION_V4 => TABLE_SECTORS + EXTENSION_SECTORS,
-        VERSION_V5 => TABLE_SECTORS + 2 * EXTENSION_SECTORS,
+        VERSION_V5 | VERSION_V7 => TABLE_SECTORS + 2 * EXTENSION_SECTORS,
         _ => TABLE_SECTORS,
     }
 }
@@ -598,8 +614,15 @@ pub const fn address(slot: u64, index: u64) -> u64 {
 const fn geometry(format: u16) -> (usize, usize) {
     match format {
         VERSION_V4 => (LEGACY_OBJECTS + PER_DOMAIN, V4_CHUNKS),
-        VERSION_V5 => (OBJECTS, ALL_CHUNKS),
+        VERSION_V5 | VERSION_V7 => (OBJECTS, ALL_CHUNKS),
         _ => (LEGACY_OBJECTS, CHUNKS),
+    }
+}
+
+const fn magic(format: u16) -> &'static [u8; 8] {
+    match format {
+        VERSION_V7 => MAGIC_V7,
+        _ => MAGIC,
     }
 }
 
@@ -622,6 +645,7 @@ impl Table {
         clocks: [0; DOMAINS],
         entries: [Entry::EMPTY; OBJECTS],
         collections: [Collection::EMPTY; LEGACY_DOMAINS * COLLECTIONS],
+        root: Root::EMPTY,
     };
 
     pub const fn slot(generation: u64) -> u64 {
@@ -669,6 +693,7 @@ impl Table {
             clocks: self.clocks,
             objects: &[],
             collections: &self.collections,
+            change: None,
         };
         self.encode_with(index, &next, self.attempt_digest(&next))
     }
@@ -696,6 +721,31 @@ impl Table {
         sector
     }
 
+    /// Write the copy that `next` describes. A v4 or later copy writes its extensions
+    /// first. Until the first base sector is written, the target slot's base still holds
+    /// the older copy and recovery picks the current one, so a failure there (for example
+    /// a disk scope without the extension) is a certain abort: `Some`. After that the copy
+    /// may or may not be durable: `None`.
+    pub fn write_next(&self, disk: &mut impl Disk, next: &Next) -> Result<(), Option<Status>> {
+        let slot = Self::slot(next.generation);
+        let attempt = self.attempt_digest(next);
+        for index in TABLE_SECTORS..copy_sectors(next.format) {
+            disk.write(
+                address(slot, index),
+                &self.encode_with(index, next, attempt),
+            )
+            .map_err(Some)?;
+        }
+        for index in 0..TABLE_SECTORS {
+            disk.write(
+                address(slot, index),
+                &self.encode_with(index, next, attempt),
+            )
+            .map_err(|_| None)?;
+        }
+        disk.flush().map_err(|_| None)
+    }
+
     fn payload_with(&self, index: u64, next: &Next) -> [u8; SECTOR] {
         assert!(index < copy_sectors(next.format));
         let (objects, collections) = (next.objects, next.collections);
@@ -703,7 +753,7 @@ impl Table {
         match index {
             0 => {
                 let (object_count, chunk_count) = geometry(next.format);
-                sector[..8].copy_from_slice(MAGIC);
+                sector[..8].copy_from_slice(magic(next.format));
                 put16(&mut sector, 8, next.format);
                 put16(&mut sector, 10, object_count as u16);
                 put16(&mut sector, 12, chunk_count as u16);
@@ -721,6 +771,10 @@ impl Table {
                 // them, and those publish that version.
                 put64(&mut sector, SYSTEM_CLOCK, next.clocks[SYSTEM_DOMAIN]);
                 put64(&mut sector, PROJECT_CLOCK, next.clocks[PROJECT_DOMAIN]);
+                if next.format == VERSION_V7 {
+                    self.root
+                        .encode_header(next.change, &mut sector[ROOT..ROOT_END]);
+                }
                 for (index, collection) in collections.iter().enumerate() {
                     put64(
                         &mut sector,
@@ -735,6 +789,10 @@ impl Table {
                         &mut sector[index * COLLECTION_BYTES..(index + 1) * COLLECTION_BYTES],
                     );
                 }
+            }
+            index if next.format == VERSION_V7 && ROOT_SECTORS.contains(&index) => {
+                self.root
+                    .encode(index as usize - 2, next.change, &mut sector);
             }
             _ => {
                 let object = (index as usize - 2) / 2;
@@ -803,11 +861,12 @@ impl Table {
                     VERSION_V3 => COLLECTION_ORIGINS_END,
                     VERSION_V4 => SYSTEM_CLOCK_END,
                     VERSION_V5 => PROJECT_CLOCK_END,
+                    VERSION_V7 => ROOT_END,
                     _ => return Err(Status::Corrupt),
                 };
                 let (object_count, chunk_count) = geometry(format);
                 if Self::slot(generation) != slot
-                    || &bytes[..8] != MAGIC
+                    || &bytes[..8] != magic(format)
                     || get16(bytes, 10) != object_count as u16
                     || get16(bytes, 12) != chunk_count as u16
                     || get16(bytes, 14) != crate::CHUNK_SECTORS as u16
@@ -834,6 +893,9 @@ impl Table {
                 // Below v4 and v5 these bytes are reserved, so they read zero.
                 self.clocks[SYSTEM_DOMAIN] = get64(bytes, SYSTEM_CLOCK);
                 self.clocks[PROJECT_DOMAIN] = get64(bytes, PROJECT_CLOCK);
+                if format == VERSION_V7 {
+                    self.root.decode_header(&bytes[ROOT..ROOT_END])?;
+                }
             }
             1 => {
                 let used = LEGACY_DOMAINS * COLLECTIONS * COLLECTION_BYTES;
@@ -849,6 +911,9 @@ impl Table {
                     )?;
                     collection.origin_revision = origin;
                 }
+            }
+            index if self.format == VERSION_V7 && ROOT_SECTORS.contains(&index) => {
+                self.root.decode(index as usize - 2, bytes)?;
             }
             _ => {
                 let object = (index as usize - 2) / 2;
@@ -936,7 +1001,8 @@ impl Table {
             || self.collections.iter().any(|collection| {
                 collection.revision != 0 && collection.request_id == self.request_id
             });
-        if self.generation == 0 || !reflected {
+        // In v7 it can be a document, whose record is in a page.
+        if self.generation == 0 || !reflected && self.format != VERSION_V7 {
             return Err(Status::Corrupt);
         }
         Ok(())
@@ -1245,6 +1311,18 @@ pub fn recover_or_unclaimed(
         }
         Some(slot) => {
             Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
+            // A range has one kind of table for its whole life; nothing converts it.
+            if (out.format == VERSION_V7) != Layout::of(sectors).is_some()
+                || out.root.sectors > sectors
+            {
+                *out = Table::EMPTY;
+                return Err(Status::Corrupt);
+            }
+            let other = [one, zero][slot as usize];
+            let first = out.generation == 1 && (other.all_zero() || other.format_marker_only());
+            out.root.suspect = out.format == VERSION_V7
+                && !first
+                && other.valid.and_then(|older| older.checked_add(1)) != Some(out.generation);
             Ok(Recovered::Mounted(true))
         }
     }

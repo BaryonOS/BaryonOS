@@ -19,6 +19,7 @@ pub mod page;
 #[cfg(feature = "seal")]
 pub mod seal;
 pub mod service;
+pub mod store;
 pub mod table;
 pub mod upload;
 pub mod ustar;

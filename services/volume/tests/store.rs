@@ -1,0 +1,562 @@
+//! Table v7 on a disk: saves, power cuts, broken-off attempts and lost pages.
+mod common;
+use std::collections::BTreeMap;
+use volume_core::client::Client;
+use volume_core::page::{Version, BLOCKS_PER_PAGE};
+use volume_core::service::Service;
+use volume_core::store::{Health, Store, ONE_COMMIT};
+use volume_core::table::Table;
+use volume_core::{Disk, Status, CHUNK, SECTOR, VOLUME_SECTORS_V5};
+
+const SMALL: u64 = 16 * 2048 - 4;
+const VOLUME: [u8; 16] = [7; 16];
+
+type Image = BTreeMap<u64, [u8; SECTOR]>;
+
+/// A disk of any size: a sector that was never written is zero. Writes are durable only
+/// after a flush.
+#[derive(Clone, Default)]
+struct Sparse {
+    durable: Image,
+    pending: Vec<(u64, [u8; SECTOR])>,
+    changes: usize,
+    /// The number of the write or flush at which the power goes.
+    cut: Option<usize>,
+    off: bool,
+    unreadable: Option<u64>,
+    refuse_writes: bool,
+}
+
+impl Sparse {
+    fn of(durable: Image) -> Self {
+        Self {
+            durable,
+            ..Self::default()
+        }
+    }
+    fn change(&mut self) -> Result<(), Status> {
+        self.off |= self.cut == Some(self.changes);
+        self.changes += 1;
+        if self.off || self.refuse_writes {
+            return Err(Status::Io);
+        }
+        Ok(())
+    }
+    /// What is on the disk when it kept the writes that `keep` names, and the first
+    /// `torn` bytes of one more.
+    fn after(&self, keep: impl Fn(usize) -> bool, torn: Option<(usize, usize)>) -> Image {
+        let mut image = self.durable.clone();
+        for (index, (sector, data)) in self.pending.iter().enumerate() {
+            let old = image.get(sector).copied().unwrap_or([0; SECTOR]);
+            let mut new = if keep(index) { *data } else { old };
+            if let Some((_, bytes)) = torn.filter(|(at, _)| *at == index) {
+                new[..bytes].copy_from_slice(&data[..bytes]);
+            }
+            image.insert(*sector, new);
+        }
+        image
+    }
+}
+
+impl Disk for Sparse {
+    fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+        if self.off || self.unreadable == Some(sector) {
+            return Err(Status::Io);
+        }
+        let pending = self.pending.iter().rev().find(|(at, _)| *at == sector);
+        *buffer = pending
+            .map(|(_, data)| *data)
+            .or_else(|| self.durable.get(&sector).copied())
+            .unwrap_or([0; SECTOR]);
+        Ok(())
+    }
+    fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
+        self.change()?;
+        self.pending.push((sector, *buffer));
+        Ok(())
+    }
+    fn flush(&mut self) -> Result<(), Status> {
+        self.change()?;
+        self.durable.extend(self.pending.drain(..));
+        Ok(())
+    }
+}
+
+fn content(seed: u64, length: u64) -> Vec<u8> {
+    (0..length)
+        .map(|at| (at.wrapping_mul(31) ^ at >> 9 ^ seed.wrapping_mul(97)) as u8)
+        .collect()
+}
+
+fn save(
+    store: &mut Store,
+    disk: &mut Sparse,
+    document: u32,
+    expected: u64,
+    bytes: &[u8],
+) -> Result<u64, Status> {
+    let length = bytes.len() as u64;
+    let mut upload = store.begin(disk, &[], document, expected, b"winter plan", length)?;
+    for part in bytes.chunks(1000) {
+        store.append(disk, &mut upload, part)?;
+    }
+    store.commit(disk, upload, 5)
+}
+
+fn read(store: &Store, disk: &mut Sparse, version: &Version) -> Result<Vec<u8>, Status> {
+    let (mut out, mut block) = (Vec::new(), [0; CHUNK]);
+    for index in 0..version.length.div_ceil(CHUNK as u64) {
+        let count = store.read(disk, version, index, &mut block)?;
+        out.extend_from_slice(&block[..count]);
+    }
+    Ok(out)
+}
+
+/// The content of the newest version and the two before it.
+fn versions(store: &mut Store, disk: &mut Sparse, document: u32) -> Vec<Vec<u8>> {
+    let record = store.record(disk, document).unwrap().0;
+    let versions: Vec<_> = record.versions().copied().collect();
+    versions
+        .iter()
+        .map(|version| read(store, disk, version).unwrap())
+        .collect()
+}
+
+fn created() -> (Store, Sparse) {
+    let mut disk = Sparse::default();
+    let store = Store::create(&mut disk, SMALL, VOLUME).unwrap();
+    (store, disk)
+}
+
+fn open(disk: &mut Sparse) -> Store {
+    Store::open(disk, SMALL, false).unwrap()
+}
+
+#[test]
+fn a_document_of_every_depth_comes_back_with_two_earlier_versions() {
+    let (mut store, mut disk) = created();
+    let one_map = 201 * 4096;
+    let lengths = [
+        0,
+        1,
+        4096,
+        4097,
+        one_map - 1,
+        one_map,
+        one_map + 1,
+        ONE_COMMIT,
+    ];
+    for (revision, length) in lengths.into_iter().enumerate() {
+        let bytes = content(revision as u64, length);
+        let saved = save(&mut store, &mut disk, 3, revision as u64, &bytes);
+        assert_eq!(saved, Ok(revision as u64 + 1));
+        store = open(&mut disk);
+        assert_eq!(store.health(), Health::Good);
+        let first = (revision + 1).saturating_sub(3);
+        let expected: Vec<_> = (first..=revision)
+            .rev()
+            .map(|at| content(at as u64, lengths[at]))
+            .collect();
+        assert!(versions(&mut store, &mut disk, 3) == expected, "{length}");
+    }
+    let long = store.begin(&mut disk, &[], 3, 8, b"a", ONE_COMMIT + 1);
+    assert_eq!(long.err(), Some(Status::Range));
+    assert_eq!(save(&mut store, &mut disk, 3, 7, b"x"), Err(Status::Stale));
+}
+
+#[test]
+fn a_dropped_version_frees_its_blocks_and_a_full_volume_is_refused_before_a_write() {
+    let (mut store, mut disk) = created();
+    let bytes = content(1, ONE_COMMIT);
+    // 16 MiB: far more saves than fit when nothing is freed.
+    for revision in 0..40 {
+        save(&mut store, &mut disk, 0, revision, &bytes).unwrap();
+    }
+    let mut document = 32;
+    let refused = loop {
+        let before = disk.changes;
+        match save(&mut store, &mut disk, document, 0, &bytes) {
+            Ok(_) => document += 1,
+            Err(status) => break (status, disk.changes - before),
+        }
+    };
+    assert_eq!(refused, (Status::Full, 0));
+    assert!(document > 32 + 5);
+    store = open(&mut disk);
+    assert_eq!(store.health(), Health::Good);
+    assert!(versions(&mut store, &mut disk, document - 1) == [bytes]);
+    assert_eq!(versions(&mut store, &mut disk, 0).len(), 3);
+}
+
+#[test]
+fn uploads_at_the_same_time_never_share_a_block() {
+    let (mut store, mut disk) = created();
+    let (one, two) = (content(1, 9000), content(2, 9000));
+    let mut first = store.begin(&mut disk, &[], 0, 0, b"one", 9000).unwrap();
+    let mut second = store
+        .begin(&mut disk, &[&first], 1, 0, b"two", 9000)
+        .unwrap();
+    store.append(&mut disk, &mut first, &one).unwrap();
+    store.append(&mut disk, &mut second, &two).unwrap();
+    store.commit(&mut disk, second, 1).unwrap();
+    store.commit(&mut disk, first, 2).unwrap();
+    store = open(&mut disk);
+    assert_eq!(versions(&mut store, &mut disk, 0), [one]);
+    assert_eq!(versions(&mut store, &mut disk, 1), [two]);
+}
+
+/// Every image that a cut at every write of `action` can leave on `before`.
+fn cuts(before: &Sparse, action: impl Fn(&mut Sparse), mut check: impl FnMut(Image)) -> usize {
+    let mut whole = before.clone();
+    whole.changes = 0;
+    action(&mut whole);
+    for cut in 0..whole.changes {
+        let mut disk = before.clone();
+        (disk.changes, disk.cut) = (0, Some(cut));
+        action(&mut disk);
+        let last = disk.pending.len();
+        check(disk.after(|_| true, None));
+        check(disk.after(|_| false, None));
+        // The drive wrote in another order, or half a sector.
+        check(disk.after(|at| at % 2 == 0, None));
+        check(disk.after(|at| at + 1 == last, None));
+        if last != 0 {
+            check(disk.after(|at| at + 1 < last, Some((last - 1, 200))));
+        }
+    }
+    whole.changes
+}
+
+#[test]
+fn a_power_cut_at_every_write_leaves_the_document_before_or_after_the_save() {
+    let (mut store, mut disk) = created();
+    let texts: Vec<_> = (0..4).map(|seed| content(seed, 9000)).collect();
+    for revision in 0..3 {
+        save(
+            &mut store,
+            &mut disk,
+            0,
+            revision,
+            &texts[revision as usize],
+        )
+        .unwrap();
+    }
+    save(&mut store, &mut disk, 32, 0, b"another").unwrap();
+    let old: Vec<_> = texts[..3].iter().rev().cloned().collect();
+    let new: Vec<_> = texts[1..].iter().rev().cloned().collect();
+    let (mut before, mut after, mut good) = (0, 0, 0);
+    let action = |disk: &mut Sparse| {
+        let mut store = Store::open(disk, SMALL, true).unwrap();
+        let _ = save(&mut store, disk, 0, 3, &texts[3]);
+    };
+    cuts(&disk, action, |image| {
+        let mut disk = Sparse::of(image);
+        let mut store = open(&mut disk);
+        let found = versions(&mut store, &mut disk, 0);
+        assert!(found == old || found == new);
+        *(if found == old {
+            &mut before
+        } else {
+            &mut after
+        }) += 1;
+        assert_eq!(versions(&mut store, &mut disk, 32), [b"another".to_vec()]);
+        // A root that broke off looks like a damaged newest root: read-only.
+        if store.health() == Health::Good {
+            good += 1;
+            let revision = store.record(&mut disk, 0).unwrap().0.revision;
+            save(&mut store, &mut disk, 0, revision, b"later").unwrap();
+            let mut store = open(&mut disk);
+            assert_eq!(store.health(), Health::Good);
+            assert_eq!(versions(&mut store, &mut disk, 0)[1], found[0]);
+            assert_eq!(versions(&mut store, &mut disk, 32), [b"another".to_vec()]);
+        } else {
+            assert_eq!(store.health(), Health::Damaged);
+            assert!(store.table().root.suspect);
+            assert_eq!(
+                save(&mut store, &mut disk, 1, 0, b"x"),
+                Err(Status::Corrupt)
+            );
+        }
+    });
+    assert!(
+        before > 50 && after > 0 && good > 50,
+        "{before} {after} {good}"
+    );
+}
+
+#[test]
+fn a_power_cut_while_the_volume_is_made_leaves_none_or_an_empty_one() {
+    let action = |disk: &mut Sparse| {
+        let _ = Store::create(disk, SMALL, VOLUME);
+    };
+    let (mut none, mut empty) = (0, 0);
+    cuts(&Sparse::default(), action, |image| {
+        let mut disk = Sparse::of(image);
+        match Store::open(&mut disk, SMALL, false) {
+            Ok(mut store) => {
+                empty += 1;
+                assert_eq!(store.health(), Health::Good);
+                assert_eq!(save(&mut store, &mut disk, 0, 0, b"first"), Ok(1));
+            }
+            Err(_) => {
+                none += 1;
+                assert_eq!(disk.changes, 0);
+            }
+        }
+    });
+    assert!(none > 0 && empty > 0);
+}
+
+/// A volume with documents 0 (page P) and 40 (page Q), and the image of a save of 0 that
+/// broke off after its pages were written.
+fn broken_off() -> (Image, [Vec<u8>; 2]) {
+    let (mut store, mut disk) = created();
+    let texts = [content(1, 5000), content(2, 5000)];
+    save(&mut store, &mut disk, 0, 0, &texts[0]).unwrap();
+    save(&mut store, &mut disk, 32, 0, &texts[1]).unwrap();
+    let durable = disk.durable.clone();
+    // The root is the last thing that is written: 66 sectors and a flush.
+    let mut whole = disk.clone();
+    whole.changes = 0;
+    save(&mut store, &mut whole, 0, 1, b"never answered").unwrap();
+    let mut disk = Sparse::of(durable);
+    let mut store = open(&mut disk);
+    (disk.changes, disk.cut) = (0, Some(whole.changes - 67));
+    let _ = save(&mut store, &mut disk, 0, 1, b"never answered");
+    assert!(disk.off && disk.pending.is_empty());
+    (disk.durable, texts)
+}
+
+#[test]
+fn a_broken_off_save_never_replaces_the_confirmed_one() {
+    let (image, texts) = broken_off();
+    let mut disk = Sparse::of(image);
+    assert_eq!(
+        Store::open(&mut disk, SMALL, true).unwrap().health(),
+        Health::Unclean,
+        "the case is really there"
+    );
+    assert_eq!(disk.changes, 0, "read-only");
+    let mut store = open(&mut disk);
+    // Two commits that do not touch the record page of document 0. They do change the
+    // free map page, whose other place was above the root as well.
+    for revision in 1..3 {
+        save(&mut store, &mut disk, 32, revision, b"other").unwrap();
+    }
+    let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Good);
+    let (record, recovered) = store.record(&mut disk, 0).unwrap();
+    assert_eq!((record.revision, recovered), (1, false));
+    assert_eq!(versions(&mut store, &mut disk, 0), [texts[0].clone()]);
+    assert_eq!(versions(&mut store, &mut disk, 32)[2], texts[1]);
+}
+
+#[test]
+fn a_power_cut_in_the_cleaning_is_cleaned_again() {
+    let (image, texts) = broken_off();
+    let action = |disk: &mut Sparse| {
+        let _ = Store::open(disk, SMALL, false);
+    };
+    let writes = cuts(&Sparse::of(image), action, |image| {
+        let mut disk = Sparse::of(image);
+        let mut store = open(&mut disk);
+        for revision in 1..3 {
+            save(&mut store, &mut disk, 32, revision, b"other").unwrap();
+        }
+        let mut store = open(&mut disk);
+        assert_eq!(store.health(), Health::Good);
+        assert_eq!(versions(&mut store, &mut disk, 0), [texts[0].clone()]);
+    });
+    // Two flushes, and one write for the record page and one for the free map page.
+    assert_eq!(writes, 4);
+}
+
+#[test]
+fn no_commit_begins_when_the_cleaning_fails() {
+    let (image, _) = broken_off();
+    let mut disk = Sparse::of(image);
+    disk.cut = Some(2);
+    let mut store = Store::open(&mut disk, SMALL, false).unwrap();
+    assert_eq!(store.health(), Health::Unclean);
+    (disk.off, disk.cut, disk.refuse_writes) = (false, None, true);
+    let refused = save(&mut store, &mut disk, 32, 1, b"other");
+    assert_eq!(refused, Err(Status::Io));
+    assert_eq!(store.health(), Health::Unclean);
+    // The disk works again: the same service cleans and saves.
+    disk.refuse_writes = false;
+    assert_eq!(save(&mut store, &mut disk, 32, 1, b"other"), Ok(2));
+    assert_eq!(open(&mut disk).health(), Health::Good);
+}
+
+#[test]
+fn a_place_that_cannot_be_read_is_cleaned_too() {
+    let (image, texts) = broken_off();
+    let mut disk = Sparse::of(image);
+    let store = Store::open(&mut disk, SMALL, true).unwrap();
+    let other = !store.table().root.second(0);
+    disk.unreadable = Some(store.layout().sector(0, other) + 3);
+    let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Good);
+    for revision in 1..3 {
+        save(&mut store, &mut disk, 32, revision, b"other").unwrap();
+    }
+    // It can be read again at a later start.
+    disk.unreadable = None;
+    let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Good);
+    assert_eq!(versions(&mut store, &mut disk, 0), [texts[0].clone()]);
+}
+
+#[test]
+fn an_attempt_that_failed_is_cleaned_before_the_next_commit() {
+    let (mut store, mut disk) = created();
+    save(&mut store, &mut disk, 0, 0, b"first").unwrap();
+    save(&mut store, &mut disk, 32, 0, b"other").unwrap();
+    let mut upload = store.begin(&mut disk, &[], 0, 1, b"a", 3).unwrap();
+    store.append(&mut disk, &mut upload, b"new").unwrap();
+    // The record page is written, the free map page is not.
+    disk.cut = Some(disk.changes + 10);
+    assert_eq!(store.commit(&mut disk, upload, 9), Err(Status::Io));
+    assert_eq!(store.health(), Health::Unclean);
+    (disk.off, disk.cut) = (false, None);
+    for revision in 1..3 {
+        save(&mut store, &mut disk, 32, revision, b"other").unwrap();
+    }
+    let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Good);
+    assert_eq!(versions(&mut store, &mut disk, 0), [b"first".to_vec()]);
+}
+
+/// Put the sectors of `from` back at `first`: the drive confirmed a page and lost it.
+fn lose(disk: &mut Sparse, from: &Image, first: u64) {
+    for sector in first..first + 8 {
+        let old = from.get(&sector).copied().unwrap_or([0; SECTOR]);
+        disk.durable.insert(sector, old);
+    }
+}
+
+#[test]
+fn a_lost_page_opens_from_its_other_place_and_stops_saving() {
+    for later in [0, 3] {
+        let (mut store, mut disk) = created();
+        save(&mut store, &mut disk, 0, 0, b"first").unwrap();
+        save(&mut store, &mut disk, 32, 0, b"other").unwrap();
+        let before = disk.durable.clone();
+        save(&mut store, &mut disk, 0, 1, b"second").unwrap();
+        let place = store.layout().sector(0, store.table().root.second(0));
+        for revision in 0..later {
+            save(&mut store, &mut disk, 32, revision + 1, b"other").unwrap();
+        }
+        lose(&mut disk, &before, place);
+        let mut store = open(&mut disk);
+        assert_eq!(store.health(), Health::Damaged);
+        let (record, recovered) = store.record(&mut disk, 0).unwrap();
+        assert_eq!((record.revision, recovered), (1, true));
+        assert_eq!(versions(&mut store, &mut disk, 0), [b"first".to_vec()]);
+        assert!(!store.record(&mut disk, 32).unwrap().1);
+        let changes = disk.changes;
+        let refused = save(&mut store, &mut disk, 32, later + 1, b"x");
+        assert_eq!((refused, disk.changes), (Err(Status::Corrupt), changes));
+    }
+}
+
+#[test]
+fn two_damaged_places_cost_only_the_documents_of_that_page() {
+    let (mut store, mut disk) = created();
+    save(&mut store, &mut disk, 0, 0, b"first").unwrap();
+    save(&mut store, &mut disk, 32, 0, b"other").unwrap();
+    for second in [false, true] {
+        disk.durable
+            .insert(store.layout().sector(0, second) + 2, [9; SECTOR]);
+    }
+    let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Damaged);
+    assert_eq!(store.record(&mut disk, 0), Err(Status::Corrupt));
+    assert_eq!(versions(&mut store, &mut disk, 32), [b"other".to_vec()]);
+}
+
+#[test]
+fn a_damaged_block_is_never_shown() {
+    let (mut store, mut disk) = created();
+    let bytes = content(1, 201 * 4096 + 1);
+    save(&mut store, &mut disk, 0, 0, &bytes).unwrap();
+    save(&mut store, &mut disk, 1, 0, &bytes).unwrap();
+    let version = store.record(&mut disk, 0).unwrap().0.current;
+    let other = store.record(&mut disk, 1).unwrap().0.current;
+    // The map block of another document with the same content and length.
+    let sector = |block| store.layout().block(block);
+    for at in 0..8 {
+        let wrong = disk.durable[&(sector(other.top) + at)];
+        disk.durable.insert(sector(version.top) + at, wrong);
+    }
+    let found = store.read(&mut disk, &version, 0, &mut [0; CHUNK]);
+    assert_eq!(found, Err(Status::Corrupt));
+    assert!(read(&store, &mut disk, &other).unwrap() == bytes);
+    // A content block.
+    let mut changed = disk.durable[&sector(0)];
+    changed[0] ^= 1;
+    disk.durable.insert(sector(0), changed);
+    assert!(open(&mut disk).health() == Health::Good);
+}
+
+#[test]
+fn a_range_keeps_its_kind_of_table() {
+    // A v5 table in a range that is large enough for v7, and the reverse.
+    let mut old = common::SimDisk::v5();
+    let mut service = Service::new(1, Table::EMPTY, false);
+    service.mount(&mut old).unwrap();
+    let local = common::Local {
+        service: &mut service,
+        disk: &mut old,
+        domain: 0,
+    };
+    Client::new(local, 1, 1)
+        .write(0, 0, b"old", 100, common::fill(0, 1))
+        .unwrap();
+    let mut disk = Sparse::of((0..).zip(old.settled()).collect());
+    let before = disk.clone();
+    assert_eq!(
+        Store::open(&mut disk, SMALL, false).err(),
+        Some(Status::Corrupt)
+    );
+    assert!(disk.durable == before.durable && disk.changes == before.changes);
+
+    let (_, mut disk) = created();
+    let changes = disk.changes;
+    let mut service = Service::new(1, Table::EMPTY, false);
+    assert!(service.mount_scoped(&mut disk, VOLUME_SECTORS_V5).is_err());
+    assert_eq!(disk.changes, changes);
+    // A smaller range than the volume was made for, and a larger one.
+    let smaller = Store::open(&mut disk, SMALL - 2048, false);
+    assert_eq!(smaller.err(), Some(Status::Corrupt));
+    let larger = Store::open(&mut disk, SMALL * 4, false).unwrap();
+    assert_eq!(larger.layout().documents, 512);
+}
+
+#[test]
+fn a_volume_of_four_tebibytes_opens_and_uses_its_last_map_page() {
+    let sectors = (4u64 << 40) / 512 - 4;
+    let mut disk = Sparse::default();
+    let mut store = Store::create(&mut disk, sectors, VOLUME).unwrap();
+    assert!(store.layout().free_pages > 33_000);
+    save(&mut store, &mut disk, 0, 0, b"small").unwrap();
+    // Fill the first free map page, so that a save lies under two of them.
+    let first = store.layout().record_pages();
+    assert_eq!(store.table().root.free, 1);
+    let left = u64::from(BLOCKS_PER_PAGE) - 2;
+    let big = content(1, ONE_COMMIT);
+    let mut document = 32;
+    let mut used = 0;
+    while used + 259 <= left {
+        save(&mut store, &mut disk, document, 0, &big[..]).unwrap();
+        used += 259;
+        document += 1;
+    }
+    save(&mut store, &mut disk, document, 0, &big).unwrap();
+    assert_eq!(store.table().root.free, 2);
+    assert!(store.table().root.listed(first).is_some());
+    assert!(store.table().root.listed(first + 1).is_some());
+    let mut store = Store::open(&mut disk, sectors, false).unwrap();
+    assert_eq!(store.health(), Health::Good);
+    assert!(versions(&mut store, &mut disk, document) == [big]);
+}

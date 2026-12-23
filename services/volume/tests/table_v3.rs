@@ -284,6 +284,7 @@ fn first_v3_copy_comes_from_the_table_api_and_later_commits_stay_v3() {
         clocks,
         objects: &[(1, entry)],
         collections: &v2.collections,
+        change: None,
     };
     let attempt = v2.attempt_digest(&next);
     let mut image = disk.settled();

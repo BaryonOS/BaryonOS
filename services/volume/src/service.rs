@@ -10,8 +10,8 @@
 use crate::{
     checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
     COLLECTIONS, DATA_START, DOCUMENT_APPS, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS,
-    MAX_CHUNKS, NAME, NO_CHUNK, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS,
-    TRANSACT_MAX, VOLUME_SECTORS,
+    MAX_CHUNKS, NAME, NO_CHUNK, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, SYSTEM_DOMAIN, TRANSACT_MAX,
+    VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -1797,35 +1797,21 @@ impl Service {
             clocks,
             objects: &patch.objects[..patch.count],
             collections: &collections,
+            change: None,
         };
-        let slot = Table::slot(generation);
-        let attempt = self.table.attempt_digest(&next);
-        // A v4 or v5 copy writes its extensions first. Until the first base sector
-        // is written, the target slot's base still holds the older copy and
-        // recovery picks the current one, so a failure here (for example a
-        // disk scope without the extension) is a certain abort of this
-        // commit, not Unknown: the other domains keep being served.
-        for index in TABLE_SECTORS..table::copy_sectors(format) {
-            let sector = self.table.encode_with(index, &next, attempt);
-            disk.write(table::address(slot, index), &sector)
-                .map_err(|status| (device(status), 0))?;
-        }
-        let written = (|| {
-            for index in 0..TABLE_SECTORS {
-                let sector = self.table.encode_with(index, &next, attempt);
-                disk.write(table::address(slot, index), &sector)?;
-            }
-            self.counters.table_writes += 1;
-            disk.flush()?;
-            self.counters.flushes += 1;
-            Ok::<(), Status>(())
-        })();
-        if written.is_err() {
-            // The table copy may or may not be durable now. Close this
-            // instance; recovery on disk decides, never an automatic retry.
-            self.uncertain = true;
-            return Err((Status::Unknown, 0));
-        }
+        self.table
+            .write_next(disk, &next)
+            .map_err(|status| match status {
+                // Certain: the other domains keep being served.
+                Some(status) => (device(status), 0),
+                // Close this instance; recovery on disk decides, never an automatic retry.
+                None => {
+                    self.uncertain = true;
+                    (Status::Unknown, 0)
+                }
+            })?;
+        self.counters.table_writes += 1;
+        self.counters.flushes += 1;
         self.table.format = format;
         self.table.generation = generation;
         self.table.request_id = request_id;
