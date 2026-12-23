@@ -198,8 +198,7 @@ impl<M: SettingsMedia> Service<M> {
         self.store.generation()
     }
 
-    #[cfg(test)]
-    pub(crate) fn media_mut(&mut self) -> &mut M {
+    pub fn media_mut(&mut self) -> &mut M {
         &mut self.media
     }
 
