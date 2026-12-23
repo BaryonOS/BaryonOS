@@ -625,15 +625,17 @@ Case 409 refines the bounded reading that FR-A03 and FR-A04 already require.
 Placing it in Base is the coordinator's reading of the wish of the project
 owner for a complete and secure PC, not a separate owner decision. Case 410
 follows step H2 of the [Haven decision](../decisions/ADR-HAVEN-STORE-20261222.md)
-and is therefore Later. Installation and sign-in come first. The first
+and is therefore Later. Refusing a new package from a withdrawn source is
+already part of HV-01 and stays in the current release. Case 410 adds only the
+signed list that distributes withdrawals. Installation and sign-in come first. The first
 installable image does not wait for any of these cases. The table of additions
 above does not include cases 409 to 413.
 
 | Case | Work | Integration | Profile | Required outcome and check |
 |---|---|---|---|---|
-| 409 | [Refine][full-test-release] | FR-A04 | Base | **Open apart.** Open one received image or PDF in a new reader process that can read only that file and returns only pictures or text. From a manipulated file, try the network, another file, the clipboard, keyboard input, stored keys and storage. Exceed the memory and time limits. Every attempt is refused, other files and running apps are unchanged and no reader process remains. Share the image run with FR-A03. |
-| 410 | Add | FR-A11 | Later | **Withdrawn apps.** Receive a signed list of withdrawn apps and app sources. Refuse a new installation or update and state the reason. An installed app stays launchable under [ADR-056][decisions]. Show a warning before it starts and keep the documents of the user. Reject a wrong signature, an older list and an entry for a component of the signed system. |
-| 411 | Add | FR-A05 | Option | **Recognition list updates.** Fetch the complete signed list without an identifier or a question about a file. Compare the requests of two devices with different files. They are identical apart from the network address and time. Reject a wrong signature, an older version and an oversized list. Show the date of a list that is out of date. |
+| 409 | [Refine][full-test-release] | FR-A04 | Base | **Open apart.** Open one received image or PDF in a new reader process that can read only that file and returns only pictures or text. Open a manipulated file and check that the reader refuses it or ends cleanly. Separately, run a test reader with the same rights that itself tries the network, another file, the clipboard, keyboard input, stored keys and storage. Exceed the memory and time limits. Every attempt is refused, other files and running apps are unchanged and no reader process remains. Share the image run with FR-A03. |
+| 410 | Add | FR-A11 | Later | **Withdrawn apps.** Receive a signed list of withdrawn apps and app sources. Fetch it in full, without an identifier or the names of installed apps. Refuse a new installation or update and state the reason. An installed app stays launchable under [ADR-056][decisions]. Show a warning before it starts and keep the documents of the user. Reject a wrong signature, an older list and an entry for a component of the signed system. |
+| 411 | Add | FR-A05 | Option | **Recognition list updates.** Fetch the complete signed list without an identifier or a question about a file. Compare the request contents of two devices with different files, before encryption. They are identical and hold no stable identifier. Reject a wrong signature, an older version and an oversized list. Show the date of a list that is out of date. |
 | 412 | [Refine][full-test-release] | FR-A05 | Option | **Compare on arrival.** Extend 158 with a list on the device. Test a listed file, the same file with one byte changed, an encrypted archive and an unlisted file. Never call a file safe, never delete it and send nothing. |
 | 413 | Add | FR-A05 | Later | **Pattern rules.** Run reviewed rules in a process without network access or other files. Measure misses and false alarms on a fixed test set before use. Reject a rule without a recorded licence. A rule that is too slow or fails ends only its own process. |
 
