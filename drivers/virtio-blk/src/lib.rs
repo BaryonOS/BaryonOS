@@ -554,11 +554,11 @@ impl Device {
         Ok(())
     }
     /// Prepare a validated fixed chain without exposing it to the device.
-    /// Input is a kernel-owned exact sector snapshot, never a user address.
+    /// Input is a kernel-owned exact snapshot of the sectors, never a user address.
     pub fn prepare_operation(
         &mut self,
         operation: virtio_core::Operation,
-        input: Option<&[u8; 512]>,
+        input: Option<&[u8]>,
         bad_descriptor: bool,
     ) -> Result<(), Error> {
         if !self.ready {
@@ -567,15 +567,18 @@ impl Device {
         if self.pending || self.prepared {
             return Err(Error::Busy);
         }
-        let sector = match operation {
-            virtio_core::Operation::Read { sector, .. }
-            | virtio_core::Operation::Write { sector } => Some(sector),
-            _ => None,
-        };
-        if sector.is_some_and(|n| n >= self.capacity) {
+        if operation
+            .sector()
+            .checked_add(operation.sectors())
+            .is_none_or(|end| end > self.capacity)
+        {
             return Err(Error::Range);
         }
-        if matches!(operation, virtio_core::Operation::Write { .. }) != input.is_some() {
+        let expected = match operation {
+            virtio_core::Operation::Write { count, .. } => Some(count * 512),
+            _ => None,
+        };
+        if input.map(|bytes| bytes.len() as u64) != expected {
             return Err(Error::Invalid);
         }
         let mut chain = virtio_core::descriptor_plan_for(operation, self.pool, RAM_END)?;
@@ -636,6 +639,16 @@ impl Device {
     /// Injection changes only a local snapshot after an actual device used-index
     /// advance. It never gives QEMU an unsafe descriptor or DMA target.
     pub fn poll(&mut self, injection: u8) -> Result<Option<([u8; 512], Completion)>, Error> {
+        let mut data = [0; 512];
+        let outcome = self.poll_into(injection, &mut data)?;
+        Ok(outcome.map(|outcome| (data, outcome)))
+    }
+    /// `poll` that copies the sectors of a successful READ to the start of `data`.
+    pub fn poll_into(
+        &mut self,
+        injection: u8,
+        data: &mut [u8],
+    ) -> Result<Option<Completion>, Error> {
         if !self.pending {
             return Ok(None);
         }
@@ -673,17 +686,16 @@ impl Device {
                 length,
                 status,
             )?;
-            let mut data = [0u8; 512];
-            if outcome == Completion::Success
-                && matches!(self.operation, virtio_core::Operation::Read { .. })
-            {
+            if outcome == Completion::Success && !self.operation.is_mutating() {
+                let length = self.operation.sectors() as usize * 512;
+                let data = data.get_mut(..length).ok_or(Error::Range)?;
                 for (i, byte) in data.iter_mut().enumerate() {
                     *byte = read8(self.pool.bounce + i as u64);
                 }
             }
             self.used = next;
             self.pending = false;
-            Ok(Some((data, outcome)))
+            Ok(Some(outcome))
         }
     }
     pub fn begin_reset(&mut self) {

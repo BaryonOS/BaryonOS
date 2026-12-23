@@ -58,6 +58,8 @@ def evaluate(case: str, serial: bytes, raw_exit: int | None, requests: int) -> s
         return "the keys were not erased once before the stop"
     if raw_exit != 0 or lines.count(b"WINDOW:CLEANUP:PASS") != 1 or lines.count(b"POWER:S5:WRITE") != 1:
         return f"no ordered power-off after {requests} requests (raw QEMU exit {raw_exit})"
+    if not lines.index(b"SYSTEM:LOCK:LOCKED") < lines.index(b"WINDOW:CLEANUP:PASS") < lines.index(b"POWER:S5:WRITE"):
+        return "the keys were not erased before the cleanup and the power-off"
     if requests != needed:
         return f"the session stopped after {requests} requests, expected {needed}"
     return None
