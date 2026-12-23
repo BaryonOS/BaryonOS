@@ -220,7 +220,9 @@ and the ADR text exists.
 - **Repeatable** (23 December 2026; before that, a second LOCK returned -14).
   LOCK also succeeds while LOCKED, and after an instance that ended on its own
   in a profile that survives such an end. There is no instance to end then, but
-  the messages, the stack scrub and the counter are handled in full. LOCKED is
+  the messages, the stack scrub and the counter are handled in full. The start-up
+  words that the kernel keeps as evidence are then zero: the words of an earlier
+  instance never speak for this LOCK. LOCKED is
   false from each LOCK until the scrub of that LOCK is verified, and from each
   start of a Key Service instance until the next LOCK. The slot of the Key
   Service stays reserved: a process launch never takes it.
@@ -394,7 +396,7 @@ requirements and leaves the mechanism to a later decision:
 | A8 LOCK, SUSPEND 0, wake | no keyring instance; the re-init path resolved per C1 |
 | A9 LOCK with an image handle or a forged handle | -6 or -4 before any state change |
 | A10 residue | a labelled canary sent through the Key Service before LOCK is absent from the wiped buffers or the scrubbed stack region |
-| A11 LOCK without an instance | success; LOCKED only after a new verified scrub; the slot is not given to another process |
+| A11 LOCK without an instance | success; LOCKED only after a new verified scrub; the kept words are zero; the slot is not given to another process |
 | A12 LOCK of a new instance after a LOCK | an unread message of an instance that ended without a LOCK is discarded at the next start; not LOCKED while the new instance lives; then as A4, with its own scrub |
 
 ## 9. What this contract does not prove
