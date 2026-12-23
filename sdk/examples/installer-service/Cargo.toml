@@ -1,0 +1,33 @@
+[package]
+name = "baryon-os-installer-service"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[workspace]
+members = ["."]
+resolver = "2"
+
+[features]
+native = []
+
+[dependencies]
+install-plan = { path = "../../../crates/install-plan" }
+nieuw-os-sdk-runtime = { path = "../../runtime" }
+
+[[bin]]
+name = "installer-service"
+path = "src/main.rs"
+required-features = ["native"]
+test = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+codegen-units = 1
+lto = false

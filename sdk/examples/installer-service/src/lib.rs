@@ -1,0 +1,189 @@
+#![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
+//! The work of the installer process (issue #1623): it lists the disks for the screen
+//! and, after the kernel gave the right to write, installs on the confirmed disk. It
+//! decides nothing about consent or rights. `install_plan` decides what may be written.
+use install_plan::{
+    install, plan, revalidate_target, scan, wire, wire::Message, DiskEntry, DiskIdentity, Failure,
+    Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget,
+};
+
+/// The messages between the screen, the installer and init carry this tag.
+pub const TAG: u64 = 0x494e_5354_414c_0001;
+
+/// A long stage tells the screen this often, in ticks of 10 ms, that it still works.
+pub const REPORT_TICKS: u64 = 25;
+
+/// The disk that may become the target. A clone is another handle to the same device.
+pub trait Target: WritableTarget + Clone {
+    /// What the device says about itself now; `None` when it is gone.
+    fn name(&self) -> Option<(wire::Name, u64)>;
+}
+
+/// The rest of the system.
+pub trait Host {
+    fn ticks(&self) -> u64;
+    /// The next message of the screen, without waiting.
+    fn receive(&mut self) -> Option<Message>;
+    /// False when it could not be sent now.
+    fn send(&mut self, message: &Message) -> bool;
+    /// The state of the work, also when no screen listens.
+    fn report(&mut self, state: &Message);
+}
+
+pub struct Installer<T, M> {
+    target: Option<T>,
+    medium: M,
+    /// How the medium is shown: a disk that cannot be chosen.
+    medium_drive: wire::Drive,
+    ids: Ids,
+    list: u32,
+    /// The target as the last list showed it. The person agreed to this.
+    shown: Option<DiskEntry>,
+    /// Asked to stop after the last `Look`.
+    stop: bool,
+    outbox: [Option<Message>; 2],
+    end: Option<Message>,
+}
+
+impl<T: Target, M: Medium> Installer<T, M> {
+    pub fn new(target: Option<T>, medium: M, name: wire::Name, sectors: u64, ids: Ids) -> Self {
+        Self {
+            target,
+            medium,
+            medium_drive: wire::Drive {
+                name,
+                capacity_sectors: sectors,
+                medium: true,
+                entry: None,
+            },
+            ids,
+            list: 0,
+            shown: None,
+            stop: false,
+            outbox: [None; 2],
+            end: None,
+        }
+    }
+
+    /// Answer the screen while no installation runs.
+    pub fn poll(&mut self, host: &mut impl Host) {
+        let mut look = false;
+        while let Some(message) = host.receive() {
+            match message {
+                Message::Look => look = true,
+                // It can overtake the right to write, which comes from the kernel and
+                // only once in a start. So it holds until the next start.
+                Message::Stop => self.stop = true,
+                _ => {}
+            }
+        }
+        if look {
+            self.outbox = match self.end {
+                Some(end) => [Some(end), None],
+                None => self.disks(),
+            };
+        }
+        for message in &mut self.outbox {
+            if message.is_some_and(|message| !host.send(&message)) {
+                return;
+            }
+            *message = None;
+        }
+    }
+
+    fn disks(&mut self) -> [Option<Message>; 2] {
+        self.shown = None;
+        self.list = self.list.wrapping_add(1);
+        let target = self.target.as_mut().and_then(|target| {
+            let (name, capacity) = target.name()?;
+            let entry = scan(target, &mut self.medium);
+            // The size of a disk that was replaced meanwhile says nothing.
+            if entry.is_some_and(|entry| entry.capacity_sectors != capacity) {
+                return None;
+            }
+            self.shown = entry;
+            Some(wire::Drive {
+                name,
+                capacity_sectors: capacity,
+                medium: false,
+                entry,
+            })
+        });
+        let place = |index| wire::Place {
+            list: self.list,
+            index,
+            total: 1 + u8::from(target.is_some()),
+        };
+        [
+            Some(Message::Drive(place(0), self.medium_drive)),
+            target.map(|drive| Message::Drive(place(1), drive)),
+        ]
+    }
+
+    /// The kernel gave the right to write to the disk with this identity. That happens
+    /// once per start, so a second call does nothing.
+    pub fn install(&mut self, confirmed: &DiskIdentity, host: &mut impl Host) {
+        if self.end.is_some() {
+            return;
+        }
+        let mut work = Work {
+            host,
+            stop: self.stop,
+            last: None,
+        };
+        let end = match self.run(confirmed, &mut work) {
+            Ok(()) => Message::Complete,
+            Err(stopped) => Message::Stopped(stopped),
+        };
+        host.report(&end);
+        self.end = Some(end);
+        self.outbox = [self.end, None];
+    }
+
+    fn run(&mut self, confirmed: &DiskIdentity, work: &mut Work<impl Host>) -> Result<(), Stopped> {
+        let unchanged = |why| Stopped {
+            why,
+            left: Left::Unchanged,
+        };
+        let shown = self.shown.ok_or(unchanged(Failure::Changed))?;
+        let target = self.target.clone().ok_or(unchanged(Failure::Changed))?;
+        let consent = plan(&[shown], confirmed)
+            .and_then(|plan| plan.confirm())
+            .ok_or(unchanged(Failure::Changed))?;
+        let medium = &mut self.medium;
+        let approved = revalidate_target(&[shown], consent, target, medium, |at| work.go_on(at))
+            .map_err(unchanged)?;
+        install(approved, medium, self.ids, |at| work.go_on(at))
+    }
+}
+
+struct Work<'a, H> {
+    host: &'a mut H,
+    stop: bool,
+    /// The stage and time of the last message that the screen got.
+    last: Option<(Stage, u64)>,
+}
+
+impl<H: Host> Work<'_, H> {
+    fn go_on(&mut self, progress: Progress) -> bool {
+        while let Some(message) = self.host.receive() {
+            match message {
+                // A new screen does not know that the work runs.
+                Message::Look => self.last = None,
+                Message::Stop => self.stop = true,
+                _ => {}
+            }
+        }
+        let now = self.host.ticks();
+        let state = Message::Working(progress);
+        self.host.report(&state);
+        let due = self.last.is_none_or(|(stage, at)| {
+            stage != progress.stage || now.saturating_sub(at) >= REPORT_TICKS
+        });
+        if due && self.host.send(&state) {
+            self.last = Some((progress.stage, now));
+        }
+        !self.stop
+    }
+}
