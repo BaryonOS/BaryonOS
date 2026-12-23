@@ -1567,10 +1567,11 @@ python3() {
                         set(permissions.values()), {"read", "none"}
                     )
 
-    def test_the_site_is_published_by_hand_from_main_by_one_job_that_runs_no_repository_code(self):
+    def test_the_site_is_published_from_main_by_one_job_that_runs_no_repository_code(self):
         """ADR-CI-PAGES-PUBLISH-20261222: rights only in deploy, and only the checked package goes out."""
         workflow = self.workflows[PAGES_PUBLISH]
-        self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+        self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
+        self.assertEqual(workflow["on"]["push"], {"branches": ["main"], "paths": ["docs/pages/**"]})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
         package, deploy, verify = (workflow["jobs"][name] for name in ("package", "deploy", "verify"))
@@ -1650,14 +1651,15 @@ python3() {
         """Every workflow with a push trigger and a concurrency group gives each pushed commit its own group.
 
         GitHub keeps one pending run per group, so a shared main group drops a queued main run even
-        without cancel-in-progress (#494). ci.yml documents that choice for host checks.
+        without cancel-in-progress (#494). ci.yml documents that choice for host checks. The site has one
+        address, so its publications wait for each other, and the newest waiting one holds all the others.
         """
         checked = []
         for path, workflow in self.workflows.items():
             concurrency = workflow.get("concurrency")
             if not isinstance(concurrency, dict) or "push" not in workflow["on"]:
                 continue
-            if path == ".github/workflows/ci.yml":
+            if path in (".github/workflows/ci.yml", PAGES_PUBLISH):
                 continue
             branches = (workflow["on"]["push"] or {}).get("branches", ["main"])
             if "main" not in branches:
