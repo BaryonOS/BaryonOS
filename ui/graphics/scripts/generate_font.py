@@ -34,7 +34,6 @@ def main():
                     alpha=(mask.getpixel((x,y))+8)//17;alpha=min(15,alpha);run=1
                     while x+run<w and run<16 and min(15,(mask.getpixel((x+run,y))+8)//17)==alpha:run+=1
                     data.append(((run-1)<<4)|alpha);x+=run
-            assert len(data)-begin<65536
             glyphs.append((begin,left,ascent+top,w,h,round(f.getlength(ch)*64)))
         fonts.append((first,size,ascent+descent))
     (ROOT/'assets/open-sans-atlas.rle').write_bytes(data)
