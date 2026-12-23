@@ -52,6 +52,8 @@ struct Link {
     to_screen: u64,
     /// The lock epoch in which the last session was opened.
     opened: u64,
+    /// The calls that asked to open a session.
+    openings: u64,
     /// The last printed page of the screen.
     page: u64,
     /// The last printed report of AUTH.
@@ -64,6 +66,7 @@ static mut LINK: Link = Link {
     held: [(0, 0); 4],
     to_screen: 0,
     opened: 0,
+    openings: 0,
     page: u64::MAX,
     report: [0; 7],
 };
@@ -130,6 +133,17 @@ pub(super) fn poll(s: &State) {
             linked().page = page;
             super::print_number(b"WINDOW:SIGN_IN:PAGE:", page);
         }
+    }
+}
+
+/// TEST: a lock exactly between the check of init and its call, at the second opening of
+/// each boot. The sign-in that began before it must then be refused.
+pub(in crate::m2::m3) fn lock_in_call(s: &mut State) {
+    linked().openings += 1;
+    if linked().openings == 2 {
+        s.auth.lock();
+        epoch(s);
+        serial::write(b"WINDOW:SIGN_IN:LOCK_IN_CALL\n");
     }
 }
 
