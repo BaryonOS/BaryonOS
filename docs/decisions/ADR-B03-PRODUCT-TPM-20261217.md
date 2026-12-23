@@ -356,8 +356,13 @@ without a TPM, and installing again over a finished registration.
 - The release to install is in the update inbox, from which the loader never
   chooses. Its version becomes the exact version of the registration, and must
   not be below a floor of the firmware or the TPM.
-- PCR 13 gets `INSTALL`, and a recovery start gets `RECOVERY`. The loader reads
-  it back and stops when it is anything else. An older signed loader still
+- PCR 13: a recovery start now extends the distinct constant `P_RECOVERY`, which
+  is never approved. This carries out the rule of
+  [ADR-O2-RECOVERY-20261210](ADR-O2-RECOVERY-20261210.md); that record names the
+  constant and gives no event, which is `BARYON-RECOVERY-V1`. New beside it: an
+  installer start extends the distinct constant `P_INSTALL`, event
+  `BARYON-INSTALL-V1`, which is never approved either. The loader reads PCR 13
+  back and starts the installer only when it is exactly `P_INSTALL`. An older signed loader still
   extends `CLOSED` in both cases, so no real key may be made before both changes
   are in every loader that starts. `Op::Approve` receives only a hash, so the
   kernel cannot yet refuse an approval for another value; that is a separate
