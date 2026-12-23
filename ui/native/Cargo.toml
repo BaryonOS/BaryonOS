@@ -27,6 +27,7 @@ zeroize = { version = "=1.9.2", default-features = false }
 noto-sans-mono-bitmap = { version = "=0.4.0", default-features = false, features = ["regular", "size_16", "size_32", "unicode-basic-latin", "unicode-latin-1-supplement", "unicode-specials"] }
 
 [dev-dependencies]
+nieuw-os-graphics = { path = "../graphics", features = ["text-probe"] }
 nieuw-os-window-session = { path = "../../sdk/examples/window-session" }
 nieuw-os-calculator = { path = "../../sdk/examples/calculator" }
 capability-core = { path = "../../crates/capability-core" }
@@ -35,3 +36,7 @@ capability-core = { path = "../../crates/capability-core" }
 panic = "abort"
 codegen-units = 1
 lto = false
+
+# Host tests draw many frames; only the painter needs to be fast.
+[profile.dev.package.nieuw-os-graphics]
+opt-level = 2
