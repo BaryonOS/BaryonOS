@@ -75,20 +75,31 @@ Proposed INP1 numbers, not accepted by the service today:
 3. **Window session.** Own one `Router`.
    - First apply the session steps that the pointer passes in
      `Scene::accept_acknowledged_input`: lock an idle session, absorb the press
-     that wakes a dark screen, and record activity. Discard a superseded offer.
-   - Then call `route(touch, scene.shell.blocks_apps(), hit)`. `Scene::mouse` is
-     not usable as `hit`, because it selects windows and starts drags. This needs a
-     new test without side effects that returns the topmost thing at a point,
-     including overlays, rounded corners and closed apps. `generation` is
+     that wakes a dark screen, and record activity. When the session drops a touch
+     for one of these steps, or because the offer was superseded, cancel the shell
+     and all queues and call `synchronize`. Otherwise the router misses a `Down` or
+     `Up` and the next touch of that finger is a fault.
+   - Then call `route(touch, covered, hit)`. `covered` is
+     `shell.blocks_apps() || overlay_is_open() || switcher_is_open()`, because
+     `blocks_apps` alone does not include the overlays. `Scene::mouse` is not
+     usable as `hit`, because it selects windows and starts drags. This needs a new
+     test without side effects that returns the topmost thing at a point, including
+     overlays, rounded corners and closed apps. `generation` is
      `Queue::generation()`.
    - Apply the cancellations before the delivery. A delivered `Down` selects the
      window, as a pointer press does.
    - Every `Event::Cancel` from the input service and every error of `route` mean:
      cancel the shell and all queues, then call `synchronize`. The session cannot
      ask the source for this; without the call, touch stays off.
-   - Call `set_covered` when the cover changes, `cancel_app` when an app loses
-     focus, closes or has its queue cancelled, and `resize` when the size or
-     rotation of the display changes. Apply the cancellations that they return.
+   - Call `set_covered` with the same `covered` when it changes. When one cover
+     replaces another, such as the lock over an open overlay, `covered` stays true:
+     then cancel the shell and call `synchronize`.
+   - Call `cancel_app` and cancel its queue when an app loses focus or closes, and
+     at once when its body or the workspace mode changes under a still finger. The
+     router sees that only at the next touch, and the hold timer of the app could
+     fire first. Also call it when the queue was cancelled for another reason.
+   - Call `resize` when the size or rotation of the display changes. Apply the
+     cancellations that `set_covered`, `resize` and `synchronize` return.
 4. **Shell.** Feed its touches to a `Recognizer` with the edges of the display.
    Use `deadline` for the timer, and feed waiting touches before `tick`. Overlays
    that own the pointer return `Target::Shell`.
@@ -97,6 +108,10 @@ Proposed INP1 numbers, not accepted by the service today:
 
 Consequence of the edge rule: controls of an app in the outer band do not react to
 touch. The pointer still reaches them.
+
+Open question for the connection: a queue holds 16 events and overflow cancels
+everything. Two fingers that move in turn cannot be combined, so a slow app may lose
+a pinch. Measure this when touch is connected.
 
 ## Checks
 
