@@ -398,6 +398,24 @@ never writes the disk. Any other state with a `PENDING` stops the start with
 `PENDING` stays. The screen says to start the installation medium. Without a
 `PENDING` the token on the disk counts for nothing.
 
+**The token goes away before any process runs**
+(`kernel/src/m2/m3/volume_token.rs`). At every start from an installed disk the
+kernel reads the first sector of the update inbox with its own block driver. When
+it begins with `BARYON-INSTALL-1`, the kernel writes zeros to that one sector,
+flushes, and reads it back, before any process exists. It does this only on the
+disk that the loader recorded, never on the medium or another disk. A start after
+a power cut in between does it again. When a step fails, no process starts, the
+screen says so, and the next start tries again.
+
+**A disk that never ran is offered again** (`crates/install-plan`). A complete
+installation counts as unfinished while it has the token in its place, its own
+partition table, and nothing outside the copy, so also no personal data. The
+version of its release does not matter, because the consent is for a full new
+copy. The installer first erases both partition tables and the token, with a
+flush, before the first byte of the new copy. A power cut then leaves an
+unfinished installation. As before, only a medium of the same version recognises
+the rest of a copy that was cut. A disk without the token is never offered.
+
 From then on `REGISTERED` names the TPM that must prove itself. A product loader
 no longer reads a signed `ENROLL` file: a file on the start disk never decides
 which TPM belongs to a computer. Only the TEST feature `enroll-file-test` does.
@@ -422,7 +440,8 @@ from a changed firmware store, and stop the start.
   computer, which can get an older release. A password then opens nothing of the
   old system.
 - Starting the medium again after a good installation, before its first start,
-  replaces the token, so that installation must be done again.
+  replaces the token; an automatic restart with the medium still in the computer
+  does that too. The new disk then does not start. The installer offers it again.
 - After a finished registration a broken disk blocks the computer. Installing
   again over a registration and a real recovery image are conditions for a
   public release.

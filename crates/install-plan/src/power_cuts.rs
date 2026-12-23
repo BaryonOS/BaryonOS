@@ -215,8 +215,71 @@ fn an_installed_disk_holds_the_medium_and_an_empty_data_partition() {
     assert!(bytes == want);
     let data = DATA_AT as usize * SECTOR..(CAPACITY as usize - 33) * SECTOR;
     assert!(bytes[data].iter().all(|byte| *byte == 0));
-    // Complete is not interrupted: it is never offered again.
-    assert_eq!(kind(&bytes, &mut usb()), Classification::Unknown);
+}
+
+#[test]
+fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
+    let complete = installed(1);
+    let newer = || Usb {
+        version: 3,
+        ..usb()
+    };
+    assert_eq!(kind(&complete, &mut usb()), Classification::Interrupted);
+    // The consent is for a full new copy, so the release on the disk may be another one.
+    assert_eq!(kind(&complete, &mut newer()), Classification::Interrupted);
+    let token = (STORE_AT + INBOX) as usize * SECTOR;
+    let refused = |name, change: &dyn Fn(&mut [u8])| {
+        let mut bytes = complete.clone();
+        change(&mut bytes);
+        assert_eq!(kind(&bytes, &mut usb()), Classification::Unknown, "{name}");
+    };
+    refused("started", &|bytes| bytes[token..token + SECTOR].fill(0));
+    refused("no token", &|bytes| bytes[token + 16..token + 48].fill(0));
+    refused("no marker", &|bytes| bytes[token] = 0);
+    let data = DATA_AT as usize * SECTOR;
+    let end = (CAPACITY as usize - 33) * SECTOR;
+    for at in [
+        data,
+        data + SECTOR * 4,
+        end - 1,
+        0,
+        SECTOR * 40,
+        end,
+        end + 32 * SECTOR,
+    ] {
+        if !(FIRMWARE_AT as usize * SECTOR..data).contains(&at) {
+            refused("changed", &|bytes| bytes[at] ^= 1);
+        }
+    }
+
+    // The new copy starts only after both tables and the token are gone.
+    let mut disk = Disk::new(complete.clone());
+    run(&mut disk, 9, &mut newer(), |disk| disk.cuts = Some(vec![])).unwrap();
+    let copy = |bytes: &[u8]| {
+        let mut copy = bytes[FIRMWARE_AT as usize * SECTOR..data].to_vec();
+        copy[token - FIRMWARE_AT as usize * SECTOR..][..SECTOR].fill(0);
+        copy
+    };
+    let (old, mut begun) = (copy(&complete), 0);
+    for bytes in disk.cuts.take().unwrap() {
+        if copy(&bytes) == old {
+            continue;
+        }
+        begun += 1;
+        for old in [
+            SECTOR..34 * SECTOR,
+            end..complete.len(),
+            token..token + SECTOR,
+        ] {
+            for (now, old) in bytes[old.clone()]
+                .chunks(SECTOR)
+                .zip(complete[old].chunks(SECTOR))
+            {
+                assert!(now != old || old.iter().all(|byte| *byte == 0));
+            }
+        }
+    }
+    assert!(begun > 50);
 }
 
 #[test]
@@ -230,12 +293,8 @@ fn a_power_cut_at_every_write_leaves_a_disk_that_can_be_installed_or_is_complete
     for bytes in &cuts {
         match kind(bytes, &mut usb()) {
             Classification::Blank => seen[0] += 1,
-            Classification::Interrupted => seen[1] += 1,
-            other => {
-                assert_eq!(other, Classification::Unknown);
-                assert!(*bytes == complete);
-                seen[2] += 1;
-            }
+            Classification::Interrupted => seen[1 + usize::from(*bytes == complete)] += 1,
+            other => panic!("{other:?}"),
         }
     }
     assert!(seen[0] > 0 && seen[1] > 50 && seen[2] > 0, "{seen:?}");
@@ -252,8 +311,7 @@ fn a_power_cut_at_every_write_leaves_a_disk_that_can_be_installed_or_is_complete
         run(&mut disk, 9, &mut usb(), |disk| disk.cuts = Some(vec![])).unwrap();
         assert!(disk.bytes == installed(9));
         for again in disk.cuts.take().unwrap() {
-            let kind = kind(&again, &mut usb());
-            assert!(kind != Classification::Unknown || again == disk.bytes);
+            assert_ne!(kind(&again, &mut usb()), Classification::Unknown);
         }
     }
 }

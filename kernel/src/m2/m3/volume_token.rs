@@ -1,0 +1,97 @@
+//! First start of an installed disk (issue 1623): the token of the installation
+//! goes away before any process exists that could get a right to a disk. While it
+//! is there, an installation medium offers the disk again. So no desktop may ever
+//! have run on a disk that still has it, also after a power cut.
+use super::*;
+use boot_protocol::disk::Disk;
+
+/// `install_plan::{INBOX, TOKEN_MAGIC}`: the first sector of the update inbox.
+const TOKEN_AT: u64 = 65_551;
+const TOKEN_MAGIC: &[u8] = b"BARYON-INSTALL-1";
+/// For one request, in cycles of the time stamp counter: at least 5 s at 6 GHz.
+/// No timer runs yet.
+const LIMIT: u64 = 1 << 35;
+
+/// At every start from an installed disk. Never the medium or another disk: only
+/// the disk that the loader recorded has a store range.
+pub(super) fn erase() {
+    let Disk::Captured { store, .. } = crate::m2::disk() else {
+        return;
+    };
+    // Without the recorded disk no process gets a disk in this start.
+    if crate::m2::disk().volume_start(device(), 1).is_none() {
+        return;
+    }
+    let sector = store.first + TOKEN_AT;
+    let read = || {
+        request(
+            Operation::Read {
+                sector,
+                offset: 0,
+                length: 512,
+            },
+            None,
+        )
+    };
+    let Some(found) = read() else { stop(b"READ") };
+    if !found.starts_with(TOKEN_MAGIC) {
+        return;
+    }
+    if request(Operation::Write { sector, count: 1 }, Some(&[0; 512])).is_none() {
+        stop(b"WRITE")
+    }
+    if request(Operation::Flush, None).is_none() {
+        stop(b"FLUSH")
+    }
+    if read() != Some([0; 512]) {
+        stop(b"READ_BACK")
+    }
+    serial::write(b"INSTALL_TOKEN:ERASED\n");
+}
+
+/// One request, before the broker has any. The content of a sector that was read.
+fn request(operation: Operation, input: Option<&[u8]>) -> Option<[u8; 512]> {
+    let device = runtime().lanes[0].device.as_mut()?;
+    device.prepare_operation(operation, input, false).ok()?;
+    device_access();
+    device.publish_prepared(false).ok()?;
+    // SAFETY: RDTSC exists on every x86-64 processor and reads a counter only.
+    let now = || unsafe { core::arch::x86_64::_rdtsc() };
+    let start = now();
+    while now().wrapping_sub(start) < LIMIT {
+        match device.poll(0) {
+            Ok(None) => core::hint::spin_loop(),
+            Ok(Some((data, Completion::Success))) => return Some(data),
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The next start tries again. The text stays when the machine may not restart.
+fn stop(reason: &[u8]) -> ! {
+    const TEXT: [&[u8]; 4] = [
+        b"Baryon OS did not start.",
+        b"The disk did not accept a change.",
+        b"Switch the computer off and on again.",
+        b"If this comes back, the disk may be broken.",
+    ];
+    const SCALE: usize = 2;
+    for (row, line) in TEXT.iter().enumerate() {
+        for (column, byte) in line.iter().enumerate() {
+            for (y, bits) in ui_core::glyph(*byte).into_iter().enumerate() {
+                let pixels: [u32; 6 * SCALE] = core::array::from_fn(|x| {
+                    let lit = x / SCALE < 5 && bits >> (4 - x / SCALE) & 1 != 0;
+                    u32::from(lit) * 0x00ff_ffff
+                });
+                for copy in 0..SCALE {
+                    let x = 40 + column * pixels.len();
+                    let y = 40 + row * 12 * SCALE + y * SCALE + copy;
+                    // Without a screen the serial line below remains.
+                    let _ = crate::framebuffer::write_pixels(x as u32, y as u32, &pixels);
+                }
+            }
+        }
+    }
+    serial::fail_in(b"INSTALL_TOKEN", reason)
+}

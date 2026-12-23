@@ -178,8 +178,10 @@ def run(name: str, computer: Computer) -> None:
             raise ValueError("a request without PENDING counted")
         return
     if name == "full-store":
-        computer.pose(pending(), REQUEST)
-        computer.variables.write_bytes(filled(computer.variables.read_bytes()))
+        # Without room for its own variables at a first start, the firmware shows no text at all.
+        computer.pose(b"", REQUEST)
+        computer.start(35, "BOOT:FAIL:TPM_UNENROLLED")
+        computer.variables.write_bytes(filled(ik.posed(computer.variables.read_bytes(), pending())))
         before = computer.facts()
         computer.start(35, "BOOT:REGISTRATION:STOPPED:7")
         if computer.facts() != before or computer.firmware()[2]:
