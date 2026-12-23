@@ -19,7 +19,7 @@ class WindowDocuments(unittest.TestCase):
         self.assertIsNone(gate.verdict(serial()))
         self.assertIsNone(gate.verdict(serial(0, FILES=1, CLOSE=0) + serial()))
         for bad in ({"FILES": 4}, {"FIRST_FAILED": 170}, {"RIGHTS_ENDED": 0}, {"CLOSE": 2}, {"FULL": 0}, {"SENT": 0},
-                    {"INIT_TICKS": 401}, {"SAVE_TICKS": 1001}, {"DROPPED_SAVES": 0}, {"closed": 0}, {"closed": 2}):
+                    {"INIT_TICKS": 201}, {"SAVE_TICKS": 1001}, {"DROPPED_SAVES": 0}, {"closed": 0}, {"closed": 2}):
             with self.subTest(bad=bad):
                 self.assertIsNotNone(gate.verdict(serial(**bad)))
         self.assertIsNotNone(gate.verdict(b""))

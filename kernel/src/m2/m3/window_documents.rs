@@ -1,12 +1,10 @@
-//! Document apps (ADR-OPEN-DOCUMENT-20261222). Each has its own link to the
-//! volume service. Init has the second ingress there: it ends the right of an
-//! app that ended, and it closes the volume. A link gives no right to a
-//! document. Only Files can give one, for one document at a time.
+//! Document apps (ADR-OPEN-DOCUMENT-20261222). They send to the volume service
+//! on the ingress of init, which ends the right of an app that ended and closes
+//! the volume. The service tells them apart by the sender that the kernel
+//! stamps. A link gives no right to a document. Only Files can give one, for
+//! one document at a time.
 use super::*;
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
-
-#[cfg(feature = "native-window-session-keystate")]
-compile_error!("the volume service has no endpoint left for document apps and the key state");
 
 /// The document apps in the order in which the volume service numbers them, as
 /// places in `APPS`: Sheets. The image viewer cannot open a document yet.
@@ -25,17 +23,16 @@ pub(super) fn manifest(s: &State) {
     let e = m4::engine();
     let closed = e.close(volume, word(s, VOLUME, 80));
     require(closed.is_ok(), b"DOCUMENT_REWIRE");
-    let (ingress, request) = channel(e, volume, init);
+    let shared = e.create_endpoint(volume).unwrap();
+    let ingress = e.derive(volume, shared, RECV).unwrap();
+    let request = e.bootstrap_delegate(volume, shared, init, SEND).unwrap();
     let (receive, reply) = channel(e, init, volume);
     settings::least_privilege(e, init, &[request, receive]);
-    let apps = e.create_endpoint(volume).unwrap();
-    let from_apps = e.derive(volume, apps, RECV).unwrap();
     for (slot, at, value) in [
         (VOLUME, 80, ingress),
         (VOLUME, 72, reply),
         // The one domain that may close the volume, plus one.
         (VOLUME, 104, 2),
-        (VOLUME, 432, from_apps),
         (INIT, 608, request),
         (INIT, 616, receive),
         (INIT, 624, volume),
@@ -47,7 +44,7 @@ pub(super) fn manifest(s: &State) {
     for (app, &place) in (0..).zip(PLACES) {
         let slot = APPS[place];
         let pid = s.processes[slot].pid;
-        let request = e.bootstrap_delegate(volume, apps, pid, SEND).unwrap();
+        let request = e.bootstrap_delegate(volume, shared, pid, SEND).unwrap();
         let (receive, reply) = channel(e, pid, volume);
         settings::least_privilege(e, pid, &[request, receive]);
         for (slot, at, value) in [
@@ -64,7 +61,7 @@ pub(super) fn manifest(s: &State) {
         }
         offered |= 1 << app;
     }
-    e.close(volume, apps).unwrap();
+    e.close(volume, shared).unwrap();
     // Files offers only the document apps of this image, one bit for each.
     put(s, MATERIAL, 720, offered);
 }

@@ -171,9 +171,9 @@ pub enum Binding {
 
 /// The domain and binding of a message on `ingress` from the kernel-stamped
 /// `sender` (I1); `None` when nobody may send there under that number.
-/// `clients` holds the one client of each domain's ingress. Document apps
-/// have an ingress of their own and always work on domain 0; 0 in `apps` is
-/// an app that this image does not have.
+/// `clients` holds the client of each domain's ingress. Document apps send on
+/// `APP_INGRESS` and always work on domain 0; 0 in `apps` is an app that this
+/// image does not have.
 pub fn identify(
     ingress: usize,
     sender: u64,
@@ -183,16 +183,17 @@ pub fn identify(
     if sender == 0 {
         return None;
     }
-    if ingress == APP_INGRESS {
-        let app = apps.iter().position(|app| *app == sender)?;
-        return Some((0, Binding::Object(app)));
+    // Before the clients, so that the number of an app never gives `Full`.
+    if let Some(app) = apps.iter().position(|app| *app == sender) {
+        return (ingress == APP_INGRESS).then_some((0, Binding::Object(app)));
     }
     (clients.get(ingress) == Some(&sender)).then_some((ingress, Binding::Full))
 }
 
-/// The ingress of the document apps, after those of the domains. Nobody else
-/// sends there, so an app that keeps it full holds up only document apps.
-pub const APP_INGRESS: usize = DOMAINS;
+/// The ingress that the document apps share with init. The kernel keeps a
+/// place in the queue for each sender (ADR-QUEUE-SHARE-20261223), so an app
+/// that sends without pause cannot keep init out.
+pub const APP_INGRESS: usize = 1;
 
 /// The right of one document app on one object of domain 0 (3.4). It lives
 /// only in memory, so it never outlives this service instance.

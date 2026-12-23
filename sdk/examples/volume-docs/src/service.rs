@@ -95,7 +95,7 @@ use nieuw_os_sdk_runtime::{
 };
 use volume_core::{
     foreign,
-    service::{identify, Binding, Service, APP_INGRESS},
+    service::{identify, Binding, Service},
     table::Table,
     upload, wire, Disk, Status, DOCUMENT_APPS, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4,
     VOLUME_SECTORS_V5,
@@ -244,20 +244,14 @@ pub extern "C" fn _start() -> ! {
             support::word(second)
         }
     };
-    // Zero = an image without document apps.
-    let app_ingress = support::word(432);
-    let second_if_zero = |word: u64| if word == 0 { support::word(80) } else { word };
     let roots = [
         support::word(56),
         support::word(80),
         at(2, 0, 80),
         at(3, 0, 80),
-        second_if_zero(app_ingress),
     ]
     .map(|word| ReceiveEndpoint::from_handle(handle(word)));
-    // The served ingresses side by side: those of the domains, then the apps'.
-    let mut conditions = roots.map(WaitCondition::receive);
-    conditions[ingresses] = conditions[APP_INGRESS];
+    let conditions = roots.map(WaitCondition::receive);
     let replies = [
         SendEndpoint::from_handle(handle(support::word(88))),
         SendEndpoint::from_handle(handle(support::word(72))),
@@ -279,9 +273,6 @@ pub extern "C" fn _start() -> ! {
     // Optional document apps, each as reply send and PID; all zero = absent.
     let apps = [[400, 408], [416, 424]].map(|words| words.map(support::word));
     let app_pids = apps.map(|[_, pid]| pid);
-    if (app_ingress == 0) != (app_pids == [0; DOCUMENT_APPS]) {
-        startup_error(Status::Invalid);
-    }
     for (index, [reply, pid]) in apps.into_iter().enumerate() {
         if (reply == 0) != (pid == 0)
             || pid != 0 && (clients.contains(&pid) || app_pids[..index].contains(&pid))
@@ -375,7 +366,6 @@ pub extern "C" fn _start() -> ! {
             conditions,
             replies,
             clients,
-            app_ingress: (app_ingress != 0).then_some(APP_INGRESS),
             app_replies,
             app_pids,
             fault,
@@ -388,11 +378,10 @@ struct ServeContext {
     epoch: u64,
     idle_wait: bool,
     ingresses: usize,
-    roots: [ReceiveEndpoint; APP_INGRESS + 1],
-    conditions: [WaitCondition; APP_INGRESS + 1],
+    roots: [ReceiveEndpoint; 4],
+    conditions: [WaitCondition; 4],
     replies: [SendEndpoint; 4],
     clients: [u64; 4],
-    app_ingress: Option<usize>,
     app_replies: [SendEndpoint; DOCUMENT_APPS],
     app_pids: [u64; DOCUMENT_APPS],
     fault: fault::Arm,
@@ -411,19 +400,17 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
         conditions,
         replies,
         clients,
-        app_ingress,
         app_replies,
         app_pids,
         mut fault,
     } = context;
-    let waits = ingresses + usize::from(app_ingress.is_some());
     evidence(service);
     support::put(232, 0);
     support::put(192, 1);
     loop {
         let mut received_any = false;
         // One message of each ingress per turn, so none can hold up another.
-        for ingress in (0..ingresses).chain(app_ingress) {
+        for ingress in 0..ingresses {
             tick();
             let message = match native::receive(roots[ingress]) {
                 Ok(message) => {
@@ -512,7 +499,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 .ok()
                 .and_then(|now| now.checked_add(IPC_WAIT_HORIZON_TICKS))
                 .unwrap_or_else(|| startup_error(Status::Protocol));
-            if let Err(error) = native::ipc_wait(&conditions[..waits], deadline) {
+            if let Err(error) = native::ipc_wait(&conditions[..ingresses], deadline) {
                 startup_error(status(error));
             }
         } else {

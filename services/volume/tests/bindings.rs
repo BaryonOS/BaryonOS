@@ -1786,9 +1786,9 @@ fn a_sender_gets_only_the_binding_of_its_own_ingress() {
         for sender in 0..30 {
             let expected = match (ingress, sender) {
                 (0, 11) | (1, 12) | (2, 13) | (3, 14) => Some((ingress, Binding::Full)),
-                // Not init's ingress: an app could keep init's requests out.
-                (service::APP_INGRESS, 21) => Some((0, Binding::Object(0))),
-                (service::APP_INGRESS, 22) => Some((0, Binding::Object(1))),
+                // On init's ingress, but only the kernel-stamped sender counts.
+                (1, 21) => Some((0, Binding::Object(0))),
+                (1, 22) => Some((0, Binding::Object(1))),
                 _ => None,
             };
             assert_eq!(who(ingress, sender), expected, "{ingress} {sender}");
@@ -1796,8 +1796,12 @@ fn a_sender_gets_only_the_binding_of_its_own_ingress() {
     }
     // An image without document apps names none, not even sender 0.
     for sender in [0, 21, 22] {
-        let found = service::identify(service::APP_INGRESS, sender, &clients, &[0, 0]);
-        assert_eq!(found, None);
+        assert_eq!(service::identify(1, sender, &clients, &[0, 0]), None);
+    }
+    // The number of an app never gives the rights of a client.
+    for ingress in 0..4 {
+        let found = service::identify(ingress, 21, &[21; 4], &apps);
+        assert_eq!(found, (ingress == 1).then_some((0, Binding::Object(0))));
     }
 }
 
