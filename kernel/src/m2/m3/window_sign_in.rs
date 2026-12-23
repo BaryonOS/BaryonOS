@@ -96,7 +96,7 @@ pub(super) fn manifest(s: &mut State) {
     put(s, INIT, INIT_RECEIVE, receive);
     put(s, INIT, INIT_ISSUE, issue);
     epoch(s);
-    start(s, 1).unwrap();
+    connect(s, 1).unwrap();
 }
 
 /// For init, to refuse an old sign-in early. The decision is that of [`current`].
@@ -233,6 +233,11 @@ fn ingress(e: &mut Engine, owner: u64) -> Result<(u64, u64), Error> {
 /// Everything of the fresh process in `AUTH_SLOT`; the rest of an error is undone by the
 /// end of that process, and by the next start.
 pub(super) fn start(s: &mut State, number: u64) -> Result<(), i64> {
+    // A restart binds no role by itself. Without this the new AUTH may read no epoch and
+    // use no TPM, so it ends at once. The end of the old one already took its roles back.
+    let auth = s.processes[AUTH_SLOT].pid;
+    let _ = s.auth.launched(AUTH_SLOT, auth);
+    super::super::tpm_fixture::auth::launched(auth);
     connect(s, number).map_err(|error| error.code())
 }
 fn connect(s: &State, number: u64) -> Result<(), Error> {
