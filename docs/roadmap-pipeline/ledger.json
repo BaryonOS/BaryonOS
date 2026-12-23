@@ -451,7 +451,8 @@
       "gates": [
         "native-system.yml#native-system",
         "entropy-keys.yml",
-        "ci.yml#host-quality"
+        "ci.yml#host-quality",
+        "ci.yml#host-components"
       ],
       "acceptance": [
         "normal commit: acknowledged generation is on disk in object 8",

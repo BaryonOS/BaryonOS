@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "El archivo ha cambiado. Revisa las diferencias y vuelve a elegir una versión.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Esa versión ya no se conserva. Elige una versión.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Sin vista previa completa del texto. No se ha restaurado nada.",
    "source": "654d18e9",
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Guardado incierto. El texto sigue abierto.",
+   "text": "Guardado incierto. Texto abierto.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Este disco ya contiene otros datos. No ha cambiado nada.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Ningún disco encontrado. La app Archivos no puede abrir ni guardar documentos.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Los datos almacenados están dañados. No ha cambiado nada.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "No se ha podido comprobar el disco tras la suspensión. Reinicia el ordenador para usar tus archivos.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -363,6 +388,16 @@
    "source": "ae31ff41",
    "status": "ai-verified"
   },
+  "fs_compared_again_compact": {
+   "text": "Archivo cambiado. Elige de nuevo.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "La versión ya no se conserva.",
+   "source": "d4a64218",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Sin vista previa. Nada restaurado.",
    "source": "2d76e57d",
@@ -384,7 +419,7 @@
    "status": "ai-verified"
   },
   "fs_clipboard_too_long_compact": {
-   "text": "La selección no cabe en el portapapeles.",
+   "text": "La selección excede el portapapeles.",
    "source": "c87b811d",
    "status": "ai-verified"
   },
@@ -404,12 +439,12 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Aún no puede guardar archivos protegidos.",
+   "text": "Aún no guarda archivos protegidos.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
   "fs_protected_full_compact": {
-   "text": "Lleno. Vacía Eliminados recientemente.",
+   "text": "Lleno. Vacía los eliminados.",
    "source": "ab4a7355",
    "status": "ai-verified"
   },
@@ -444,12 +479,12 @@
    "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
-   "text": "Almacenamiento desconectado. Texto abierto.",
+   "text": "Sin almacenamiento. Texto abierto.",
    "source": "64381593",
    "status": "ai-verified"
   },
   "fs_full_compact": {
-   "text": "Almacenamiento lleno. Texto sin guardar.",
+   "text": "Sin espacio. Texto sin guardar.",
    "source": "d88914cd",
    "status": "ai-verified"
   },
@@ -471,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Disco no vacío. No ha cambiado nada.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Ningún disco encontrado.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Datos dañados. Nada ha cambiado.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Reinicia para usar tus archivos.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Contenido anterior",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Todos los documentos",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Al restaurar, el texto anterior se guarda como nueva revisión.",
-   "source": "00253f1d",
+   "text": "Restaura el texto y el nombre. Se conservan dos versiones anteriores.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Líneas",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Comparación",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Actual",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Propuesta",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Línea",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Sin cambios",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Ha cambiado",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Solo difieren los espacios o los finales de línea",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "No se conoce para esta versión",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Nombre",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Solo en la actual",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Solo en la propuesta",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "No hay diferencias en el texto",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Diferencias:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "El archivo actual no se puede leer como texto",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Texto completo",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(línea vacía)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Líneas anteriores",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Líneas siguientes",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Vista previa parcial",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Elegir",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "¿Qué versión se conserva?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "«Usar almacenada» descarta definitivamente tu texto sin guardar.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "«Usar almacenada» borra tu texto",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Conservar ambas",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Tu texto se convierte en un archivo nuevo.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Conservar la mía",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "La versión almacenada pasa al historial.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Usar almacenada",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "La tuya",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "La almacenada",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Solo en la tuya",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Solo en la almacenada",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "El archivo almacenado ya no está o no se puede mostrar. Puedes conservar tu texto como un archivo nuevo.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (copia)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Contraseña incorrecta",
-   "source": "14b55f3d",
+   "text": "La contraseña no es correcta.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Introduce tu contraseña.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Demasiados intentos. Inténtalo de nuevo en ",
-   "source": "021db289",
+   "text": "Espera ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Espera antes de intentarlo de nuevo.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Puedes intentarlo de nuevo.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Desbloquear",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Otro usuario",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Ver contraseña",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Bloq Mayús está activado.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Este dispositivo se ha iniciado",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Sesión cerrada",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Sesión aún no iniciada",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Teclado: inglés (EE. UU.)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Error al iniciar sesión. Inténtalo de nuevo.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Inicio de sesión no disponible. El chip de seguridad no responde.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Inicio de sesión no disponible. Falta el chip de seguridad.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1411,7 +1676,7 @@
   "change_language_later": {
    "text": "Cambia el idioma más tarde en Ajustes.",
    "source": "81c701c5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Elige un nombre para este perfil.",
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Introduce una contraseña.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Usa de 8 a 128 caracteres.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1996,6 +2266,11 @@
   "storage_not_ready": {
    "text": "Almacenamiento no listo. Esc para volver.",
    "source": "5db85f31",
+   "status": "ai-verified"
+  },
+  "storage_unconfirmed": {
+   "text": "Pueden perderse cambios. Elige otra vez Apagar o Reiniciar para continuar.",
+   "source": "4412165f",
    "status": "ai-verified"
   },
   "app_stop_timeout": {

@@ -91,10 +91,10 @@ jobs:
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       # N03-T2 H2 peer (ADR-N03-PROVIDER-20261125): Node's bundled OpenSSL 3.5+.
-      - name: Node 26.15.0
+      - name: Node 26.15.1
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
           package-manager-cache: false
       - name: Rust 1.100.0
         run: |
