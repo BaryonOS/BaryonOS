@@ -2119,18 +2119,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Postavke · Tamno",
-   "source": "74795198",
+   "text": "Tema · Tamna",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Postavke · Svijetlo",
-   "source": "a3530f13",
+   "text": "Tema · Svijetla",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Postavke · Visoki kontrast",
-   "source": "6d012bb4",
+   "text": "Tema · Visoki kontrast",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2336,11 +2336,6 @@
   "no_settings": {
    "text": "Ove postavke nisu dostupne.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Ne čuva se nakon ponovnog pokretanja.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

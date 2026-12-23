@@ -190,6 +190,8 @@ jobs:
           python3 -B tools/repro_check.py > build/reproducibility-ubuntu-26-04/report.json
       - name: Pinned OVMF for the product package
         uses: ./.github/actions/setup-qemu
+        with:
+          emulators: '' # Built for Ubuntu 24.04 only.
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
       - name: Two isolated product-image builds and packages

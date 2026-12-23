@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "5fff55a4978e39843d6dd1701e75bb96013a39d4",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/installer-kernel",
+  "task": "Start the installer from its medium and give it one disk that was agreed to",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The loader recognises an installation medium and records which device it is. The kernel then starts only the processes that the installer needs, gives the installer read access to the medium and the target disk, and gives write access to the target only when init names the disk that was agreed to and the disk still answers with the same name and size. The first reset of the target ends that right. Eleven native cases in QEMU with KVM use a test process as the installer. The program that writes the disk and removable USB media are not part of this change. No physical disk was tested. No criterion or acceptance requirement changes."
+}

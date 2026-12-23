@@ -300,7 +300,8 @@ impl<'a> View<'a> {
         let status = match self.notice {
             Some(notice) => Some(words(notice, &UI)),
             None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
-            None => self.sample.then_some(UI.unsaved),
+            // Like its name: only in the test profile, so not translated.
+            None => self.sample.then_some("Not saved after restart."),
         };
         let at = |y| (y * self.scale) as i32;
         let room = self.title_end().saturating_sub(x) * self.scale;

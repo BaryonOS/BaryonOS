@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "8120a7e508c0f1ea9d3d32c20d728af4e7cff130",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/emulators",
+  "task": "Build the newest stable QEMU and TPM emulator once on main, for gates that opt in",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. No gate uses the new emulators yet. No criterion or acceptance requirement changes."
+}

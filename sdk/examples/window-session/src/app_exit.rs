@@ -13,8 +13,28 @@ pub const APP_ENDED: u8 = 11;
 /// A user close request, compositor -> init `[12, slot]`, init -> app `[12]`.
 /// This request grants no authority and is not an app-end acknowledgement.
 pub const APP_CLOSE_REQUEST: u8 = 12;
-/// Init to compositor only. The session remains active.
+/// Init to compositor only. The session remains active: an app did not answer in
+/// time, or with a second byte 1 it declined because it asks something first.
 pub const STOP_REFUSED: u8 = 6;
+/// What init still has to tell the compositor about a stop that did not go through.
+#[derive(Default)]
+pub struct Refusal(Option<&'static [u8]>);
+impl Refusal {
+    pub fn timed_out(&mut self) {
+        self.0 = Some(&[STOP_REFUSED]);
+    }
+    pub fn declined(&mut self) {
+        self.0 = Some(&[STOP_REFUSED, 1]);
+    }
+    /// A new stop, a sign-in or a new display group: the old answer never shows.
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
+    /// A full queue keeps the answer for the next pass.
+    pub fn send(&mut self, send: impl FnOnce(&[u8]) -> bool) {
+        self.0.take_if(|message| send(message));
+    }
+}
 /// Init to compositor only: the session is open. Without it a new display stays locked.
 /// The last eight bytes are the number of the session; it is 0 without sign-in.
 pub const SESSION_OPEN: [u8; 9] = [18, 0, 0, 0, 0, 0, 0, 0, 0];

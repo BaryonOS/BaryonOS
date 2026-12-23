@@ -1077,7 +1077,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("guest-return", 2)
                 shell_key("ret"); shell_page("desktop-return", 4)
                 shell_key("compose"); shell_page("shutdown-menu", 7)
-                for _ in range(3): shell_key("tab")
+                # Its first row locks. The lock page stops the computer without a sign-in.
+                shell_key("ret"); shell_page("lock-shutdown", 0)
+                for _ in range(2): shell_key("tab")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 1})
                 report["blocked_app_keys_before"] = before
                 report["blocked_app_keys_after"] = after
@@ -1657,7 +1659,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 move(width - 20, 50 * scale)
                 observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                 grab = (calculator_body[0] + 128 * scale, calculator_body[1] - 22 * scale)
-                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale); button(False)
+                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale)
+                observe("closed hand while the window moves", lambda raw: comp(raw).get("POINTER_ROLE") == 20)
+                button(False)
                 moved_body = (calculator_body[0] - 160 * scale, calculator_body[1] - 18 * scale,
                               calculator_body[2], calculator_body[3])
                 wait("moved", lambda raw, s: comp(raw).get("MOVES", 0) > 0,

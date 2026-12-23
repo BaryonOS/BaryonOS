@@ -72,6 +72,13 @@ waited in the busiest half hour. Every owner of pull requests therefore follows 
 The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
 changes.
 
+`arm64-portability.yml` compiles the libraries of `crates`, `drivers`, `services`, `sdk` and
+`ui` for `aarch64-unknown-none` when a pull request changes Rust code. It is advisory and runs no
+AArch64 code, so a pass is no evidence that anything works on that architecture. A new library is
+included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` names the libraries
+that still contain x86 code; the check fails when a listed library compiles, so the list only
+becomes shorter.
+
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own
@@ -103,11 +110,12 @@ No component test or native test case was removed for this change.
 | Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
 | cargo-deny licence gate on host-quality | [0.22.3](https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3), musl release archive with its SHA-256 pinned | `.github/workflows/ci.yml` |
 | Node | [26.15.1 LTS](https://nodejs.org/en/blog/release/v26.15.1) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
-| QEMU x86/common/data | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
+| QEMU, swtpm and libtpms of the gates on Ubuntu 24.04 | `11.2.0`, `0.10.2` and `0.10.3`, built on `main` (ADR-CI-EMULATORS-20261223) | `tools/ci/emulators/qemu-11.2.0.env` |
+| QEMU x86/common/data, for its firmware and as the way back | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
 | OVMF | `2024.02-2ubuntu0.10` | Same QEMU setup |
 | SeaBIOS | `1.16.3-2` | Same QEMU setup |
 | iPXE-QEMU | `1.21.1+git-20220113.fbbdc3926-0ubuntu2` | Same QEMU setup |
-| swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | Native-system and Copilot |
+| swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | Installed beside the build where a job asks for `swtpm` |
 | JavaScript coverage | [c8 12.0.0](https://github.com/bcoe/c8/releases/tag/v12.0.0), locked registry packages | `.github/tools/coverage/` |
 
 Dependabot checks the CI Python requirements weekly and can open one version

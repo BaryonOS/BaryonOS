@@ -678,6 +678,13 @@ class WorkflowContractTests(unittest.TestCase):
             for job_id, job in workflow["jobs"].items():
                 yield path, job_id, job
 
+    def test_only_main_keeps_the_python_download(self):
+        restore = self.actions[".github/actions/setup-python/action.yml"]["runs"]["steps"][0]
+        steps = self.workflows[".github/workflows/emulators.yml"]["jobs"]["build"]["steps"]
+        save = next(step for step in steps if step["name"] == "Keep the Python download")
+        self.assertIn("actions/cache/restore@", restore["uses"])
+        self.assertEqual(save["with"], restore["with"])
+
     def test_python_cold_cache_rejects_bad_download_before_extraction(self):
         steps = self.actions[".github/actions/setup-python/action.yml"]["runs"]["steps"]
         setup = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/setup-python@"))
@@ -701,6 +708,19 @@ tar() { echo extracted; exit 99; }
             self.assertIn("fetch", cold.stdout)
             self.assertNotIn("extracted", cold.stdout)
             self.assertFalse(cache.exists())
+            # A cached copy with another hash is replaced by a download, never extracted.
+            stored = Path(root) / "python-download/python.tar.gz"
+            stored.write_text("changed")
+            bad = run()
+            self.assertEqual(bad.returncode, 1, bad.stderr)
+            self.assertIn("fetch", bad.stdout)
+            self.assertNotIn("extracted", bad.stdout)
+            stored.write_text("good")
+            pinned = re.search(r"[0-9a-f]{64}", script).group()
+            good = subprocess.run(["bash", "-eo", "pipefail", "-c", script.replace(pinned, hashlib.sha256(b"good").hexdigest())],
+                                  env=env, text=True, capture_output=True)
+            self.assertNotIn("fetch", good.stdout)
+            self.assertIn("extracted", good.stdout)
             (cache / "x64").mkdir(parents=True)
             partial = run()
             self.assertNotEqual(partial.returncode, 0)
@@ -1824,6 +1844,37 @@ python3() {
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v5-"))
 
+    def test_newest_emulators_are_built_only_on_main_and_from_the_pins_of_the_gate(self):
+        """ADR-CI-EMULATORS-20261223: a pull request can read the build of main and never supply one."""
+        workflow = self.workflows[".github/workflows/emulators.yml"]
+        job, = workflow["jobs"].values()
+        self.assertEqual((workflow["permissions"], job.get("permissions")), ({"contents": "read"}, None))
+        self.assertEqual(set(workflow["on"]), {"workflow_dispatch", "schedule", "push"})
+        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+        self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+        save, = [step for step in job["steps"] if step.get("id") == "cache"]
+        self.assertTrue(save["uses"].startswith("actions/cache@"))
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        self.assertEqual(f"tools/ci/emulators/{action['inputs']['emulators']['default']}.env", job["env"]["PINS"])
+        # The weekly version check reads the same pins.
+        self.assertIn(f'EMULATORS = "{job["env"]["PINS"]}"', (ROOT / "tools/tool_versions.py").read_text(encoding="utf-8"))
+        for path, name, gate in self.jobs():
+            for step in gate.get("steps", ()):
+                if step.get("uses") == "./.github/actions/setup-qemu":
+                    with self.subTest(workflow=path, job=name):
+                        packages = step.get("with", {}).get("emulators") == ""
+                        self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
+        restore, = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        self.assertEqual(save["with"]["path"], restore["with"]["path"])
+        pins = "format('tools/ci/emulators/{0}.env', inputs.emulators)"
+        self.assertIn(pins, restore["with"]["key"])
+        self.assertEqual(save["with"]["key"], restore["with"]["key"].replace(pins, "env.PINS"))
+        pinned = (ROOT / job["env"]["PINS"]).read_text(encoding="utf-8")
+        for tool in ("QEMU", "SWTPM", "LIBTPMS"):
+            self.assertRegex(pinned, rf"(?m)^{tool}=\d+(\.\d+)+$")
+            self.assertRegex(pinned, rf"(?m)^{tool}_SHA256=[0-9a-f]{{64}}$")
+
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
@@ -2314,7 +2365,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         )
         labelled_uses = sum(
             len(labelled_reference.findall((ROOT / path).read_text(encoding="utf-8")))
-            for path in self.workflows
+            for path in (*self.workflows, *self.actions)
         )
         self.assertEqual(labelled_uses, len(references))
 

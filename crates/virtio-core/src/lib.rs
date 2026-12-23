@@ -60,15 +60,19 @@ pub enum Operation {
         count: u64,
     },
     Flush,
+    /// VIRTIO_BLK_T_GET_ID: the serial number that the device reports.
+    Identity,
 }
+/// Bytes of the answer to `Operation::Identity`, zero behind the serial number.
+pub const IDENTITY_BYTES: usize = 20;
 impl Operation {
     pub const fn is_mutating(self) -> bool {
-        !matches!(self, Self::Read { .. })
+        !matches!(self, Self::Read { .. } | Self::Identity)
     }
     pub const fn sector(self) -> u64 {
         match self {
             Self::Read { sector, .. } | Self::Write { sector, .. } => sector,
-            Self::Flush => 0,
+            Self::Flush | Self::Identity => 0,
         }
     }
     /// Sectors the device transfers.
@@ -76,7 +80,15 @@ impl Operation {
         match self {
             Self::Read { length, .. } => length.div_ceil(512),
             Self::Write { count, .. } => count,
-            Self::Flush => 0,
+            Self::Flush | Self::Identity => 0,
+        }
+    }
+    /// Bytes of the data descriptor. Zero: no data, or a request that is refused.
+    pub const fn transfer(self) -> u64 {
+        match self {
+            Self::Identity => IDENTITY_BYTES as u64,
+            _ if self.sectors() <= MAX_SECTORS => self.sectors() * 512,
+            _ => 0,
         }
     }
 }
@@ -303,6 +315,14 @@ pub fn negotiate_features(offered: u64) -> Result<u64, Error> {
     }
     Ok(VERSION_1 | READ_ONLY)
 }
+/// The disk that an installer starts from is an ordinary, often writable one. The
+/// device then stops no write: the driver must refuse every mutating operation.
+pub fn negotiate_medium_features(offered: u64) -> Result<u64, Error> {
+    if offered & VERSION_1 == 0 || offered & ACCESS_PLATFORM != 0 {
+        return Err(Error::Unsupported);
+    }
+    Ok(VERSION_1 | offered & READ_ONLY)
+}
 /// Separate opt-in profile: never silently weakens the readonly M5 contract.
 pub fn negotiate_writable_features(offered: u64) -> Result<u64, Error> {
     if offered & (VERSION_1 | FLUSH) != (VERSION_1 | FLUSH)
@@ -418,13 +438,13 @@ pub fn descriptor_plan_for(
     let mut entries = descriptor_plan(pool, ram_end)?;
     if operation != Operation::Flush {
         // Never more than the one bounce page.
-        if !(1..=MAX_SECTORS).contains(&operation.sectors()) {
+        entries[1].length = operation.transfer() as u32;
+        if entries[1].length == 0 {
             return Err(Error::Range);
         }
-        entries[1].length = operation.sectors() as u32 * 512;
     }
     match operation {
-        Operation::Read { .. } => {}
+        Operation::Read { .. } | Operation::Identity => {}
         Operation::Write { .. } => entries[1].flags = NEXT,
         Operation::Flush => {
             entries[1] = entries[2];
@@ -458,6 +478,7 @@ pub fn header_for(operation: Operation) -> [u8; 16] {
         Operation::Read { .. } => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 4,
+        Operation::Identity => 8,
     };
     b[..4].copy_from_slice(&kind.to_le_bytes());
     b[8..].copy_from_slice(&operation.sector().to_le_bytes());
@@ -500,7 +521,7 @@ pub fn validate_used_for(
     let written = if operation.is_mutating() {
         1
     } else {
-        operation.sectors() * 512 + 1
+        operation.transfer() + 1
     };
     let delta = new_idx.wrapping_sub(old_idx);
     if delta == 0 {
@@ -755,6 +776,7 @@ impl Policy {
                 (sector, 0, count * 512)
             }
             Operation::Flush => (0, 0, 0),
+            Operation::Identity => (0, 0, IDENTITY_BYTES as u64),
         };
         if binding.pid == 0
             || binding.object_key >> 32 == 0
