@@ -13,6 +13,8 @@ archive-portal = []
 l2-portal = []
 # Only the R5 destination TEST service, with a portal-only volume ingress.
 r5-portal = []
+# Only the fixture of kernel feature test-window-session-documents.
+document-probe = ["native"]
 
 # `src/service.rs` is shared with `services/nas/native-probe`, the only crate
 # that declares `test-volume-fault`; this crate never enables it.
@@ -27,6 +29,13 @@ volume-core = { path = "../../../services/volume" }
 name = "volume-service"
 path = "src/service.rs"
 required-features = ["native"]
+test = false
+bench = false
+
+[[bin]]
+name = "document-probe"
+path = "src/document_probe.rs"
+required-features = ["document-probe"]
 test = false
 bench = false
 
