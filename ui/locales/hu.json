@@ -2119,18 +2119,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Beállítások · Sötét",
-   "source": "74795198",
+   "text": "Téma · Sötét",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Beállítások · Világos",
-   "source": "a3530f13",
+   "text": "Téma · Világos",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Beállítások · Nagy kontraszt",
-   "source": "6d012bb4",
+   "text": "Téma · Nagy kontraszt",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2336,11 +2336,6 @@
   "no_settings": {
    "text": "Ezek a beállítások nem érhetők el.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Újraindítás után nem marad meg.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

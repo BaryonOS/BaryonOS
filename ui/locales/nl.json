@@ -2119,18 +2119,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Instellingen · Donker",
-   "source": "74795198",
+   "text": "Thema · Donker",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Instellingen · Licht",
-   "source": "a3530f13",
+   "text": "Thema · Licht",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Instellingen · Hoog contrast",
-   "source": "6d012bb4",
+   "text": "Thema · Hoog contrast",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2336,11 +2336,6 @@
   "no_settings": {
    "text": "Deze instellingen zijn nu niet beschikbaar.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Niet opgeslagen na opnieuw opstarten.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

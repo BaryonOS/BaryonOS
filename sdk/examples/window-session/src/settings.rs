@@ -5,6 +5,7 @@
 //! or persistence acknowledgements. Appearance is local to this settings
 //! surface until a trusted settings service is connected.
 use crate::apps::window_slot;
+use crate::shell::entry_label;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
@@ -341,6 +342,10 @@ struct Layout {
     nav: u32,
     nav_step: u32,
     group_height: u32,
+    /// Where the rows of the page start, below its explanation.
+    content: u32,
+    /// Width of the close button, which always shows its whole text.
+    back: u32,
 }
 impl Layout {
     fn new(area: Rect, scale: u32) -> Self {
@@ -362,6 +367,8 @@ impl Layout {
                 ((height - 108 - 4 * group_height) / 12).min(34)
             },
             group_height,
+            content: 144,
+            back: 118,
         }
     }
     fn bounds(&self, target: Target, row: usize, rows: usize) -> Rect {
@@ -378,12 +385,13 @@ impl Layout {
                 self.nav - 24,
                 self.nav_step,
             ),
-            Target::Back => (self.width - 130, 6, 118, 32),
+            Target::Back => (self.width - 12 - self.back, 6, self.back, 32),
             _ => {
-                let gap = (self.height.saturating_sub(172) / rows.max(1) as u32).clamp(32, 56);
+                let gap = (self.height.saturating_sub(self.content + 28) / rows.max(1) as u32)
+                    .clamp(32, 56);
                 (
                     self.nav + 24,
-                    144 + row as u32 * gap,
+                    self.content + row as u32 * gap,
                     self.width - self.nav - 48,
                     gap.min(52) - 8,
                 )
@@ -595,6 +603,60 @@ impl Settings {
             _ => UI.no_settings,
         }
     }
+    /// Whether the choices outlive a restart, on a page whose `detail` does not say so.
+    pub fn note(&self, query: &str, persistent: bool) -> &'static str {
+        match self.category {
+            DISPLAY if !query.is_empty() => "",
+            DISPLAY if persistent => UI.saved,
+            DISPLAY => UI.temporary,
+            _ => "",
+        }
+    }
+    /// The layout of the current page: its explanation takes the lines it needs.
+    fn layout(&self, area: Rect, scale: u32, view: View<'_>) -> Layout {
+        let mut l = Layout::new(area, scale);
+        if !view.query.is_empty() {
+            l.group_height = 0;
+        }
+        let close = Font::new(Size::Body, Weight::Regular, scale == 2).measure(UI.close);
+        l.back = l.back.max(close.div_ceil(scale) + 44);
+        let last = self.text_bounds(area, scale, view)[1];
+        let end = (last.y - area.y) as u32 + last.height;
+        l.content = l.content.max(end.div_ceil(scale) + 12);
+        l
+    }
+    fn texts<'a>(&self, view: View<'a>) -> [&'a str; 2] {
+        let detail = if self.category == 2 && view.query.is_empty() {
+            view.network_detail
+        } else {
+            self.detail(view.query, view.persistent)
+        };
+        [detail, self.note(view.query, view.persistent)]
+    }
+    /// Where `detail` and, below it, `note` are drawn.
+    pub fn text_bounds(&self, area: Rect, scale: u32, view: View<'_>) -> [Rect; 2] {
+        let l = Layout::new(area, scale);
+        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let step = font.height() + LINE_GAP * scale;
+        let first = physical(
+            area,
+            scale,
+            Rect::new(l.nav as i32 + 24, 108, l.width - l.nav - 48, 0),
+        );
+        let mut y = first.y;
+        let mut end = y;
+        self.texts(view).map(|text| {
+            let lines = wrap(text, font, first.width).count() as u32;
+            let bounds = if lines == 0 {
+                Rect::new(first.x, end, first.width, 0)
+            } else {
+                Rect::new(first.x, y, first.width, lines * step - LINE_GAP * scale)
+            };
+            end = bounds.y + bounds.height as i32;
+            y += (lines * step) as i32;
+            bounds
+        })
+    }
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
     }
@@ -650,10 +712,7 @@ impl Settings {
         scale: u32,
         view: View<'_>,
     ) -> [Option<Entry>; MAX_CONTROLS] {
-        let mut l = Layout::new(area, scale);
-        if !view.query.is_empty() {
-            l.group_height = 0;
-        }
+        let l = self.layout(area, scale, view);
         let mut out = [None; MAX_CONTROLS];
         let mut at = 0;
         let mut add = |target: Target, row, rows| {
@@ -700,7 +759,7 @@ impl Settings {
         out
     }
     pub fn draw(&self, c: &mut Canvas<'_>, area: Rect, scale: u32, view: View<'_>) {
-        let l = Layout::new(area, scale);
+        let l = self.layout(area, scale, view);
         let k = colors(self.theme);
         let s = scale as i32;
         let body = Font::new(Size::Body, Weight::Regular, scale == 2);
@@ -723,27 +782,16 @@ impl Settings {
             title,
             k.text,
         );
-        let detail = if self.category == 2 && view.query.is_empty() {
-            view.network_detail
-        } else {
-            self.detail(view.query, view.persistent)
-        };
-        wrapped_text(
-            c,
-            r(l.nav as i32 + 24, 108, l.width - l.nav - 48, 96),
-            detail,
-            small,
-            k.muted,
-            4 * scale,
-        );
-        if self.category == 3 && view.query.is_empty() {
-            c.text(
-                area.x + (l.nav as i32 + 24) * s,
-                area.y + 216 * s,
-                UI.unsaved,
-                body,
-                k.muted,
-            );
+        for (text, bounds) in self
+            .texts(view)
+            .into_iter()
+            .zip(self.text_bounds(area, scale, view))
+        {
+            let mut y = bounds.y;
+            for line in wrap(text, small, bounds.width) {
+                c.text(bounds.x, y, line, small, k.muted);
+                y += (small.height() + LINE_GAP * scale) as i32;
+            }
         }
         if l.group_height > 0 && view.query.is_empty() {
             let names = [
@@ -767,7 +815,7 @@ impl Settings {
         if !view.query.is_empty() && controls.iter().flatten().count() == 2 {
             c.text(
                 area.x + (l.nav as i32 + 24) * s,
-                area.y + 160 * s,
+                area.y + (l.content as i32 + 16) * s,
                 UI.no_results,
                 body,
                 k.text,
@@ -807,25 +855,21 @@ impl Settings {
                 symbol,
                 k.muted,
             );
-            let label = if entry.target == Target::Search && !view.query.is_empty() {
-                view.query
-            } else {
-                entry.label
-            };
             let font = if selected { bold } else { body };
-            let mut label = label;
             let room = b.width.saturating_sub(44 * scale);
-            while !label.is_empty() && font.measure(label) > room {
-                let len = label.chars().next_back().unwrap().len_utf8();
-                label = &label[..label.len() - len];
+            let x = b.x + 36 * s;
+            let y = b.y + (b.height as i32 - font.height() as i32) / 2;
+            // SEM1 always has the whole text; only the painted one is shortened.
+            if entry.target == Target::Search && !view.query.is_empty() {
+                query_label(c, x, y, view.query, font, k.text, room);
+            } else {
+                let value = entry.label.rfind(VALUE).unwrap_or(entry.label.len());
+                let (name, value) = entry.label.split_at(value);
+                let room = room.saturating_sub(font.measure(value));
+                entry_label(c, x, y, name, font, k.text, room);
+                let x = x + font.measure(name).min(room) as i32;
+                c.text(x, y, value, font, k.text);
             }
-            c.text(
-                b.x + 36 * s,
-                b.y + (b.height as i32 - font.height() as i32) / 2,
-                label,
-                font,
-                k.text,
-            );
             if index == view.focus && self.focus_visible {
                 // Navigation rows and window controls keep an inset outline.
                 // Free-standing controls need a 2 px gap plus the 2 px stroke.
@@ -846,28 +890,49 @@ impl Settings {
     }
 }
 
-/// Wrap observation text at word boundaries without allocation. The whole
-/// value is also the panel's SEM1 description, including all address octets.
-fn wrapped_text(c: &mut Canvas<'_>, area: Rect, mut text: &str, font: Font, ink: u32, gap: u32) {
-    let mut y = area.y;
-    while !text.is_empty() && y + font.height() as i32 <= area.y + area.height as i32 {
+/// Between the name of a setting and its value in one label.
+const VALUE: &str = " · ";
+/// Logical space between two lines of explanation.
+const LINE_GAP: u32 = 4;
+
+/// Lines of a text, split at word boundaries without allocation. The whole
+/// text is also in SEM1, including all address octets of an observation.
+fn wrap(mut text: &str, font: Font, width: u32) -> impl Iterator<Item = &str> {
+    core::iter::from_fn(move || {
+        let mut advance = 0;
         let mut end = text.len();
-        while end > 0 && font.measure(&text[..end]) > area.width {
-            let n = text[..end].chars().next_back().unwrap().len_utf8();
-            end -= n;
-        }
-        if end == 0 {
-            break;
+        for (offset, ch) in text.char_indices() {
+            advance += font.advance_64(ch);
+            if advance > width * 64 {
+                end = offset;
+                break;
+            }
         }
         if end < text.len() {
             if let Some(space) = text[..end].rfind(' ').filter(|space| *space > 0) {
                 end = space;
             }
         }
-        c.text(area.x, y, &text[..end], font, ink);
+        let line = &text[..end];
         text = text[end..].trim_start();
-        y += (font.height() + gap) as i32;
+        Some(line).filter(|line| !line.is_empty())
+    })
+}
+
+/// The end of what is typed stays visible, behind an ellipsis.
+fn query_label(c: &mut Canvas<'_>, x: i32, y: i32, query: &str, font: Font, ink: u32, room: u32) {
+    if font.measure(query) <= room {
+        c.text(x, y, query, font, ink);
+        return;
     }
+    let dots = font.measure("…");
+    let start = query
+        .char_indices()
+        .map(|(at, _)| at)
+        .find(|&at| dots + font.measure(&query[at..]) <= room)
+        .unwrap_or(query.len());
+    c.text(x, y, "…", font, ink);
+    c.text(x + dots as i32, y, &query[start..], font, ink);
 }
 
 /// What the shell may show after one service exchange.
