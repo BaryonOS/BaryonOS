@@ -186,6 +186,8 @@ pub struct Scene {
     last_activity: Option<u64>,
     revoked_keys: u128,
     drain_after_lock: bool,
+    /// Whether the desktop was covered, and by a sign-in page, at the last check.
+    cover: (bool, bool),
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
     dimmed: bool,
@@ -367,6 +369,7 @@ impl Scene {
             last_activity: None,
             revoked_keys: 0,
             drain_after_lock: false,
+            cover: (true, true),
             blanked: false,
             dimmed: false,
             discard_button_tail: false,
@@ -1897,6 +1900,8 @@ impl Scene {
             } else if self.shell.page() == crate::shell::Page::Desktop {
                 // No window remains to focus: hand focus to Start, never past a lock.
                 self.shell.open(crate::shell::Page::Search);
+                // New for the next turn, also when this turn began on a page.
+                self.cover.0 = false;
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
         }
@@ -1951,10 +1956,12 @@ impl Scene {
 
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
-        matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Session | Page::Settings
-        ) && !self.overlay_is_open()
+        (self.shell.ended()
+            || matches!(
+                self.shell.page(),
+                Page::Desktop | Page::Session | Page::Settings
+            ))
+            && !self.overlay_is_open()
             && !self.switcher_is_open()
     }
 
@@ -1980,6 +1987,7 @@ impl Scene {
         let blank = u64::from(timers.blank_minutes()) * 60;
         if !self.blanked && blank != 0 && self.idle_for(now, blank) {
             self.blanked = true;
+            self.shell.hide_password_unless(false);
             // The time to read starts again, also when the user returns before
             // the black frame is complete.
             self.question_painted(now);
@@ -1989,6 +1997,7 @@ impl Scene {
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         if self.shell.page() == crate::shell::Page::Lock
+            || self.shell.ended()
             || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
@@ -2092,6 +2101,7 @@ impl Scene {
     /// Every pixel is on the screen, which can be black.
     pub fn question_painted(&mut self, now: u64) {
         let visible = !self.blanked;
+        self.shell.warning_painted(now, visible);
         if let Some(questions) = self.shell.questions() {
             questions.painted(now, visible);
         }
@@ -2133,6 +2143,23 @@ impl Scene {
     /// queue before admitting fresh input on the lock screen.
     pub fn input_drained(&mut self) {
         self.drain_after_lock = false;
+    }
+
+    /// Call this in every turn before the input. Whatever covered the desktop, or locked
+    /// it from another page, since the last call: no app keeps input or copied text.
+    pub fn revoke_new_cover(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        let now = (self.shell.blocks_apps(), self.shell.entry_page());
+        let before = core::mem::replace(&mut self.cover, now);
+        if now.0 && !before.0 || now.1 && !before.1 {
+            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        }
+        Ok(())
     }
 
     /// Both local input and init messages can change the trusted cover.
@@ -2211,7 +2238,8 @@ impl Scene {
         if !self.session_stop_visible() || !self.shell.storage_allows_stop(storage_ready) {
             return Ok(false);
         }
-        if !self.is_retired(0) && !self.shell.closed[0] {
+        // Without a sign-in the desktop stays covered, also for this.
+        if !self.shell.ended() && !self.is_retired(0) && !self.shell.closed[0] {
             self.select(0)?;
             if self.shell.blocks_apps() {
                 self.shell.open(Page::Desktop);

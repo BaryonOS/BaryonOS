@@ -62,10 +62,12 @@ LOCK_RED = {"power-lock-noscrub": ("test-system-lock-noscrub", "LOCK_CANARY_RESI
             "power-lock-exit": ("test-system-lock-exit", "UNEXPECTED_EXIT", 0),
             "power-s3-noscrub": ("test-system-s3-lock-noscrub", "LOCK_STACK_RESIDUE", 0)}
 S3_NOSCRUB = "power-s3-noscrub"
-# Exact LOCK evidence: one LOCK, the fixture's six refusals (-1, -6, -4, -8, -8,
-# -14), one verified whole-stack scrub, no canary after it; the minimums prove
-# that the canary and the instance's frames were there to be erased.
-LOCK_EXACT = {"LOCK_COUNT": 1, "LOCK_REFUSALS": 6, "LOCK_STACK_SCRUBS": 1, "LOCK_STACK_RESIDUE": 0,
+# Exact LOCK evidence: three LOCKs (a live instance with an unread reply, no
+# instance, a new instance), the fixture's four refusals (-1, -6, -4, -8), one
+# verified whole-stack scrub for each LOCK, no canary after it; the minimums prove
+# that the canary was there before every LOCK (the fewest copies are reported) and
+# that the instance's frames were there to be erased.
+LOCK_EXACT = {"LOCK_COUNT": 3, "LOCK_REFUSALS": 4, "LOCK_STACK_SCRUBS": 3, "LOCK_STACK_RESIDUE": 0,
               "LOCK_CANARY_AFTER": 0, "LOCK_APP_SEND": 10, "LOCK_APP_RECEIVE": 8}
 LOCK_MINIMUM = {"LOCK_CANARY_BEFORE": 1, "LOCK_FRAMES_ZEROED": 1, "LOCK_GRANT_HOLDS": 1}
 # B02-T4 (ADR-B02-KEY1-RELAY-20261123): the Key Service commits key state through
@@ -379,7 +381,7 @@ def check_s3_lock(case: str, lines: list[str], found: dict) -> None:
 
 
 def check_lock(case: str, stdout: str, found: dict) -> None:
-    """B01-LOCK: one LOCKED marker before finish, exact refusals, canary scrubbed."""
+    """B01-LOCK: a LOCKED marker for each LOCK before finish, exact refusals, canary scrubbed."""
     lines = stdout.splitlines()
     if case in S3_LOCK_CASES:
         check_s3_lock(case, lines, found)
@@ -388,10 +390,11 @@ def check_lock(case: str, stdout: str, found: dict) -> None:
         if any(line.startswith("SYSTEM:LOCK") for line in lines):
             raise ValueError("LOCK evidence outside the power-lock profile")
         return
-    if lines.count("SYSTEM:LOCK:LOCKED") != 1 or lines.count("SYSTEM:LOCK:PASS") != 1:
-        raise ValueError("power-lock needs exactly one LOCKED and one LOCK:PASS marker")
-    if not (lines.index("SYSTEM:MANIFEST:PASS") < lines.index("SYSTEM:LOCK:LOCKED")
-            < lines.index("SYSTEM:BROKERS:PASS") < lines.index("SYSTEM:LOCK:PASS")
+    locked = [at for at, line in enumerate(lines) if line == "SYSTEM:LOCK:LOCKED"]
+    if len(locked) != LOCK_EXACT["LOCK_COUNT"] or lines.count("SYSTEM:LOCK:PASS") != 1:
+        raise ValueError("power-lock needs one LOCKED marker for each LOCK and one LOCK:PASS marker")
+    if not (lines.index("SYSTEM:MANIFEST:PASS") < locked[0]
+            and locked[-1] < lines.index("SYSTEM:BROKERS:PASS") < lines.index("SYSTEM:LOCK:PASS")
             < lines.index("SYSTEM:CLEANUP:PASS")):
         raise ValueError("power-lock markers out of order")
     for key, value in LOCK_EXACT.items():
