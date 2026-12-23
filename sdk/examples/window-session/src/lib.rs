@@ -7,6 +7,7 @@ pub mod app_exit;
 pub mod apps;
 pub mod boot;
 pub mod clipboard;
+pub mod consent;
 #[cfg(any(test, feature = "document-apps"))]
 pub mod documents;
 pub mod idle;
