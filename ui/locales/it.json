@@ -3067,6 +3067,711 @@
    "text": "Da fare",
    "source": "45a3a0a1",
    "status": "ai-verified"
+  },
+  "calculator_expression": {
+   "text": "Espressione",
+   "source": "c67415bc",
+   "status": "ai-verified"
+  },
+  "calculator_history_empty": {
+   "text": "Ancora nessun calcolo",
+   "source": "fb569a84",
+   "status": "ai-verified"
+  },
+  "calculator_history_session": {
+   "text": "I risultati restano in questa sessione.",
+   "source": "b1e9ebd8",
+   "status": "ai-verified"
+  },
+  "calculator_history_clear": {
+   "text": "Cancella cronologia",
+   "source": "49612149",
+   "status": "ai-verified"
+  },
+  "photos_denied": {
+   "text": "L'accesso a questa immagine è stato negato.",
+   "source": "f2899193",
+   "status": "ai-verified"
+  },
+  "photos_revoked": {
+   "text": "L'accesso a questa immagine è stato revocato.",
+   "source": "bc1f6dfb",
+   "status": "ai-verified"
+  },
+  "photos_changed": {
+   "text": "La versione selezionata è cambiata. Riapri l'immagine.",
+   "source": "df36d904",
+   "status": "ai-verified"
+  },
+  "photos_read_failed": {
+   "text": "Impossibile leggere l'immagine.",
+   "source": "39207fea",
+   "status": "ai-verified"
+  },
+  "photos_too_large": {
+   "text": "L'immagine supera il limite di memoria.",
+   "source": "6f2b1d01",
+   "status": "ai-verified"
+  },
+  "photos_damaged": {
+   "text": "L'immagine è danneggiata.",
+   "source": "b15e37d8",
+   "status": "ai-verified"
+  },
+  "photos_unsupported": {
+   "text": "Questo formato di immagine non è supportato.",
+   "source": "bcb9aca9",
+   "status": "ai-verified"
+  },
+  "photos_memory": {
+   "text": "Memoria insufficiente per aprire l'immagine.",
+   "source": "accac52e",
+   "status": "ai-verified"
+  },
+  "photos_cancelled": {
+   "text": "Apertura annullata.",
+   "source": "565ea461",
+   "status": "ai-verified"
+  },
+  "photos_failed": {
+   "text": "Impossibile elaborare l'immagine.",
+   "source": "fac3247a",
+   "status": "ai-verified"
+  },
+  "photos_empty": {
+   "text": "Nessuna immagine aperta.",
+   "source": "3da7fda7",
+   "status": "ai-verified"
+  },
+  "photos_opening": {
+   "text": "Apertura dell'immagine.",
+   "source": "007c78c4",
+   "status": "ai-verified"
+  },
+  "photos_opened": {
+   "text": "Immagine aperta.",
+   "source": "b213de01",
+   "status": "ai-verified"
+  },
+  "photos_closed": {
+   "text": "Visualizzatore di immagini chiuso.",
+   "source": "4bce9507",
+   "status": "ai-verified"
+  },
+  "downloads_title": {
+   "text": "Portale di download",
+   "source": "e03d6033",
+   "status": "ai-verified"
+  },
+  "downloads_label": {
+   "text": "Portale di download, non un browser",
+   "source": "77af21a8",
+   "status": "ai-verified"
+  },
+  "downloads_not_browser": {
+   "text": "Non è un browser",
+   "source": "8d4dd3af",
+   "status": "ai-verified"
+  },
+  "downloads_saves_only": {
+   "text": "Salva i file senza aprirli.",
+   "source": "0b721b14",
+   "status": "ai-verified"
+  },
+  "downloads_address": {
+   "text": "Indirizzo (solo http://)",
+   "source": "17d655f7",
+   "status": "ai-verified"
+  },
+  "downloads_enter_address": {
+   "text": "Inserisci un indirizzo e seleziona Recupera.",
+   "source": "52dd4c13",
+   "status": "ai-verified"
+  },
+  "downloads_fetch": {
+   "text": "Recupera",
+   "source": "cd7d61bf",
+   "status": "ai-verified"
+  },
+  "downloads_cancel": {
+   "text": "Annulla",
+   "source": "19766ed6",
+   "status": "ai-verified"
+  },
+  "downloads_save": {
+   "text": "Salva in File",
+   "source": "4480ab07",
+   "status": "ai-verified"
+  },
+  "downloads_fetching": {
+   "text": "Recupero...",
+   "source": "d4ceaa57",
+   "status": "ai-verified"
+  },
+  "downloads_fetched": {
+   "text": "File recuperato senza aprirlo.",
+   "source": "911e1a84",
+   "status": "ai-verified"
+  },
+  "downloads_saving": {
+   "text": "Salvataggio...",
+   "source": "dc85af8f",
+   "status": "ai-verified"
+  },
+  "downloads_saved": {
+   "text": "Salvato in File.",
+   "source": "f095c2ed",
+   "status": "ai-verified"
+  },
+  "downloads_url": {
+   "text": "Indirizzo HTTP non valido.",
+   "source": "890293bd",
+   "status": "ai-verified"
+  },
+  "downloads_https": {
+   "text": "HTTPS non è disponibile. Il portale non passa mai a HTTP.",
+   "source": "1651161c",
+   "status": "ai-verified"
+  },
+  "downloads_not_found": {
+   "text": "Indirizzo non trovato.",
+   "source": "120ca05c",
+   "status": "ai-verified"
+  },
+  "downloads_denied": {
+   "text": "Questa app non ha l'autorizzazione di rete per questo indirizzo.",
+   "source": "24aba641",
+   "status": "ai-verified"
+  },
+  "downloads_timeout": {
+   "text": "La richiesta è scaduta.",
+   "source": "e7a50435",
+   "status": "ai-verified"
+  },
+  "downloads_malformed": {
+   "text": "Il server ha inviato una risposta non valida.",
+   "source": "012aed55",
+   "status": "ai-verified"
+  },
+  "downloads_too_large": {
+   "text": "Il file supera i 63 KiB.",
+   "source": "c5e804c6",
+   "status": "ai-verified"
+  },
+  "downloads_quota": {
+   "text": "Spazio insufficiente in File.",
+   "source": "ac0846e1",
+   "status": "ai-verified"
+  },
+  "downloads_truncated": {
+   "text": "La connessione si è chiusa prima dell'arrivo completo del file.",
+   "source": "d0993dc0",
+   "status": "ai-verified"
+  },
+  "downloads_redirect": {
+   "text": "Il portale non ha seguito il reindirizzamento.",
+   "source": "b84d4a3e",
+   "status": "ai-verified"
+  },
+  "downloads_refused": {
+   "text": "Il server ha rifiutato di inviare il file.",
+   "source": "07253a99",
+   "status": "ai-verified"
+  },
+  "downloads_network": {
+   "text": "Errore di rete.",
+   "source": "1bd8a2e6",
+   "status": "ai-verified"
+  },
+  "downloads_cancelled": {
+   "text": "Annullato.",
+   "source": "4b5ea033",
+   "status": "ai-verified"
+  },
+  "downloads_save_unavailable": {
+   "text": "Il salvataggio in File non è disponibile qui.",
+   "source": "7eccb250",
+   "status": "ai-verified"
+  },
+  "downloads_save_failed": {
+   "text": "Salvataggio non riuscito.",
+   "source": "19b9455c",
+   "status": "ai-verified"
+  },
+  "downloads_bytes": {
+   "text": "Dimensione in byte: ",
+   "source": "25721b06",
+   "status": "ai-verified"
+  },
+  "downloads_status": {
+   "text": "Stato HTTP: ",
+   "source": "9b143d36",
+   "status": "ai-verified"
+  },
+  "downloads_waiting": {
+   "text": "In attesa di conferma",
+   "source": "6382ba0c",
+   "status": "ai-verified"
+  },
+  "downloads_keys": {
+   "text": "Invio: seleziona · Esc: indietro",
+   "source": "a76a1fe2",
+   "status": "ai-verified"
+  },
+  "help_title": {
+   "text": "Guida e diagnostica",
+   "source": "fd28e5cb",
+   "status": "ai-verified"
+  },
+  "help_tab_help": {
+   "text": "Guida",
+   "source": "b79cac92",
+   "status": "ai-verified"
+  },
+  "help_tab_diagnostics": {
+   "text": "Diagnostica",
+   "source": "268f14bb",
+   "status": "ai-verified"
+  },
+  "help_severity_debug": {
+   "text": "Debug",
+   "source": "1a03bd2f",
+   "status": "ai-verified"
+  },
+  "help_severity_info": {
+   "text": "Info",
+   "source": "170322a3",
+   "status": "ai-verified"
+  },
+  "help_severity_warning": {
+   "text": "Avviso",
+   "source": "e981ddae",
+   "status": "ai-verified"
+  },
+  "help_severity_error": {
+   "text": "Errore",
+   "source": "54a0e8c1",
+   "status": "ai-verified"
+  },
+  "help_severity_critical": {
+   "text": "Critico",
+   "source": "427dd296",
+   "status": "ai-verified"
+  },
+  "help_means_debug": {
+   "text": "Dettaglio tecnico",
+   "source": "d635f31f",
+   "status": "ai-verified"
+  },
+  "help_means_info": {
+   "text": "Evento normale",
+   "source": "21f4c49b",
+   "status": "ai-verified"
+  },
+  "help_means_warning": {
+   "text": "Richiede attenzione",
+   "source": "c1ebc781",
+   "status": "ai-verified"
+  },
+  "help_means_error": {
+   "text": "Operazione non riuscita",
+   "source": "4e1af7c7",
+   "status": "ai-verified"
+  },
+  "help_means_critical": {
+   "text": "Componente arrestato",
+   "source": "c005a1db",
+   "status": "ai-verified"
+  },
+  "help_area_kernel": {
+   "text": "Kernel",
+   "source": "8a716159",
+   "status": "ai-verified"
+  },
+  "help_area_processes": {
+   "text": "Processi",
+   "source": "4a81a7ba",
+   "status": "ai-verified"
+  },
+  "help_area_permissions": {
+   "text": "Autorizzazioni",
+   "source": "abccc78c",
+   "status": "ai-verified"
+  },
+  "help_area_storage": {
+   "text": "Archiviazione",
+   "source": "a69c4dec",
+   "status": "ai-verified"
+  },
+  "help_area_network": {
+   "text": "Rete",
+   "source": "1744b964",
+   "status": "ai-verified"
+  },
+  "help_area_runtime": {
+   "text": "Esecuzione",
+   "source": "10931158",
+   "status": "ai-verified"
+  },
+  "help_area_security": {
+   "text": "Sicurezza",
+   "source": "8f6fb4eb",
+   "status": "ai-verified"
+  },
+  "help_area_updates": {
+   "text": "Aggiornamenti",
+   "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "help_system_information": {
+   "text": "Informazioni di sistema",
+   "source": "b120922c",
+   "status": "ai-verified"
+  },
+  "help_choose_topic": {
+   "text": "Scegli un argomento",
+   "source": "a11d13ad",
+   "status": "ai-verified"
+  },
+  "help_offline": {
+   "text": "Guida offline",
+   "source": "b6c75495",
+   "status": "ai-verified"
+  },
+  "help_no_source": {
+   "text": "Nessuna fonte diagnostica concessa",
+   "source": "4ce666e3",
+   "status": "ai-verified"
+  },
+  "help_no_source_log": {
+   "text": "Questa app non ha accesso al registro di sistema.",
+   "source": "24edee15",
+   "status": "ai-verified"
+  },
+  "help_no_source_status": {
+   "text": "Qui non viene mostrato lo stato del sistema.",
+   "source": "1d9c96ff",
+   "status": "ai-verified"
+  },
+  "help_no_source_help": {
+   "text": "La guida funziona comunque offline.",
+   "source": "20487b57",
+   "status": "ai-verified"
+  },
+  "help_denied": {
+   "text": "Diagnostica negata",
+   "source": "de5fba76",
+   "status": "ai-verified"
+  },
+  "help_denied_request": {
+   "text": "Il sistema ha negato questa richiesta.",
+   "source": "a6930786",
+   "status": "ai-verified"
+  },
+  "help_denied_details": {
+   "text": "Solo gli amministratori possono vedere i dettagli privati.",
+   "source": "dc4e9a46",
+   "status": "ai-verified"
+  },
+  "help_no_messages": {
+   "text": "Nessun messaggio",
+   "source": "a06faf26",
+   "status": "ai-verified"
+  },
+  "help_no_messages_text": {
+   "text": "Non ci sono messaggi.",
+   "source": "ce33bd13",
+   "status": "ai-verified"
+  },
+  "help_messages": {
+   "text": "Messaggi",
+   "source": "04d7b483",
+   "status": "ai-verified"
+  },
+  "help_redacted_messages": {
+   "text": "Messaggi con dati oscurati",
+   "source": "2a369926",
+   "status": "ai-verified"
+  },
+  "help_redacted": {
+   "text": "Dati oscurati. Sono stati omessi dettagli.",
+   "source": "00e95717",
+   "status": "ai-verified"
+  },
+  "help_redacted_short": {
+   "text": "Dettagli nascosti",
+   "source": "a3ab8bf1",
+   "status": "ai-verified"
+  },
+  "help_overwritten": {
+   "text": "Dati oscurati. Messaggi meno recenti sovrascritti.",
+   "source": "94a9df58",
+   "status": "ai-verified"
+  },
+  "help_overwritten_short": {
+   "text": "Messaggi meno recenti sovrascritti",
+   "source": "81345e02",
+   "status": "ai-verified"
+  },
+  "help_details_omitted": {
+   "text": "dettagli omessi",
+   "source": "86b1ed42",
+   "status": "ai-verified"
+  },
+  "help_no_details": {
+   "text": "nessun dettaglio",
+   "source": "fceb3b74",
+   "status": "ai-verified"
+  },
+  "help_work_area": {
+   "text": "Area di lavoro",
+   "source": "6e04f9c5",
+   "status": "ai-verified"
+  },
+  "help_window": {
+   "text": "Finestra",
+   "source": "19734a1b",
+   "status": "ai-verified"
+  },
+  "help_scale": {
+   "text": "Scala",
+   "source": "f102986b",
+   "status": "ai-verified"
+  },
+  "help_kernel_abi": {
+   "text": "ABI del kernel",
+   "source": "568e30c2",
+   "status": "ai-verified"
+  },
+  "help_unknown": {
+   "text": "Sconosciuto",
+   "source": "b764cdc0",
+   "status": "ai-verified"
+  },
+  "help_back": {
+   "text": "Indietro (Esc)",
+   "source": "8c6c9cf3",
+   "status": "ai-verified"
+  },
+  "help_hint_open": {
+   "text": "Invio: apri",
+   "source": "b26f66f4",
+   "status": "ai-verified"
+  },
+  "help_hint_scroll": {
+   "text": "Frecce: scorri",
+   "source": "8912f4a4",
+   "status": "ai-verified"
+  },
+  "help_hint_back": {
+   "text": "Esc: indietro",
+   "source": "048a72be",
+   "status": "ai-verified"
+  },
+  "help_hint_diagnostics": {
+   "text": "Tab: Sistema · F1: Guida",
+   "source": "f7af0b43",
+   "status": "ai-verified"
+  },
+  "help_hint_system": {
+   "text": "Tab: Guida",
+   "source": "10fa972a",
+   "status": "ai-verified"
+  },
+  "help_hint_system_scroll": {
+   "text": "Tab: Guida · Frecce: scorri",
+   "source": "f5adab51",
+   "status": "ai-verified"
+  },
+  "help_welcome": {
+   "text": "Benvenuto in Baryon OS",
+   "source": "75205b82",
+   "status": "ai-verified"
+  },
+  "help_welcome_about": {
+   "text": "Qui trovi aiuto e puoi controllare i messaggi diagnostici.",
+   "source": "0dce28d0",
+   "status": "ai-verified"
+  },
+  "help_welcome_offline": {
+   "text": "La guida è salvata su questo dispositivo e funziona senza connessione a Internet.",
+   "source": "6034cc08",
+   "status": "ai-verified"
+  },
+  "help_welcome_choose": {
+   "text": "Scegli un argomento con le frecce e premi Invio per aprirlo. Premi Esc per tornare all'elenco. Premi Tab per passare alla scheda successiva.",
+   "source": "b3f98cfd",
+   "status": "ai-verified"
+  },
+  "help_keys": {
+   "text": "Finestre e tasti",
+   "source": "67ca2bc9",
+   "status": "ai-verified"
+  },
+  "help_keys_super": {
+   "text": "Super è il tasto con il logo.",
+   "source": "ae08b86d",
+   "status": "ai-verified"
+  },
+  "help_keys_desktop": {
+   "text": "Premi Super+D per mostrare la Scrivania. Premi di nuovo per ripristinare le finestre.",
+   "source": "f5d164ad",
+   "status": "ai-verified"
+  },
+  "help_keys_files": {
+   "text": "Super+E passa all'app File.",
+   "source": "6c0f81e5",
+   "status": "ai-verified"
+  },
+  "help_keys_settings": {
+   "text": "Super+I apre Impostazioni.",
+   "source": "65a9ebdc",
+   "status": "ai-verified"
+  },
+  "help_keys_cover": {
+   "text": "Super+L copre lo schermo. Questo non protegge un account.",
+   "source": "2e04d1c3",
+   "status": "ai-verified"
+  },
+  "help_keys_focus": {
+   "text": "Premi F6 per passare alla finestra successiva. Solo la finestra attiva riceve i tasti premuti.",
+   "source": "2ec48c47",
+   "status": "ai-verified"
+  },
+  "help_keys_app": {
+   "text": "In questa app:",
+   "source": "9c560f3d",
+   "status": "ai-verified"
+  },
+  "help_keys_arrows": {
+   "text": "  Frecce su e giù: scegli argomento o riga",
+   "source": "c79a5c56",
+   "status": "ai-verified"
+  },
+  "help_keys_page": {
+   "text": "  Pag su e Pag giù: una schermata indietro o avanti",
+   "source": "1a47bb62",
+   "status": "ai-verified"
+  },
+  "help_keys_enter": {
+   "text": "  Invio o spazio: apri argomento",
+   "source": "bf353529",
+   "status": "ai-verified"
+  },
+  "help_keys_esc": {
+   "text": "  Esc: torna all'elenco",
+   "source": "e96d03aa",
+   "status": "ai-verified"
+  },
+  "help_keys_tab": {
+   "text": "  Tab: Guida, Diagnostica e Sistema",
+   "source": "4bc0e940",
+   "status": "ai-verified"
+  },
+  "help_keys_shift_tab": {
+   "text": "  Maiusc+Tab: scheda precedente",
+   "source": "2b6d42c7",
+   "status": "ai-verified"
+  },
+  "help_keys_system": {
+   "text": "Sistema mostra le dimensioni dell'area di lavoro e di questa finestra in pixel, oltre alla scala. L'ABI del kernel è la versione dell'interfaccia che l'app usa per comunicare con il kernel.",
+   "source": "068752ac",
+   "status": "ai-verified"
+  },
+  "help_privacy": {
+   "text": "Autorizzazioni e privacy",
+   "source": "5cae9fc1",
+   "status": "ai-verified"
+  },
+  "help_privacy_granted": {
+   "text": "Un'app ottiene solo le autorizzazioni che le concedi. Installare un'app non le dà accesso ai tuoi file, alla rete o alle funzioni di amministrazione.",
+   "source": "edf365ae",
+   "status": "ai-verified"
+  },
+  "help_privacy_self": {
+   "text": "Questa app di per sé non ha accesso ai tuoi file, alla rete o ai dispositivi. L'app vede informazioni diagnostiche solo se il sistema le assegna una fonte diagnostica con dati oscurati.",
+   "source": "5e2d17a1",
+   "status": "ai-verified"
+  },
+  "help_reading": {
+   "text": "Leggere la diagnostica",
+   "source": "118c44d0",
+   "status": "ai-verified"
+  },
+  "help_reading_source": {
+   "text": "La scheda Diagnostica mostra i messaggi del registro di sistema, se questa fonte è stata assegnata.",
+   "source": "5f321169",
+   "status": "ai-verified"
+  },
+  "help_reading_severity": {
+   "text": "Gravità di un messaggio:",
+   "source": "54019744",
+   "status": "ai-verified"
+  },
+  "help_reading_info": {
+   "text": "  Info: evento normale",
+   "source": "747f3d05",
+   "status": "ai-verified"
+  },
+  "help_reading_warning": {
+   "text": "  Avviso: qualcosa richiede attenzione",
+   "source": "58cf9049",
+   "status": "ai-verified"
+  },
+  "help_reading_error": {
+   "text": "  Errore: un'operazione non è riuscita",
+   "source": "1e8f15f8",
+   "status": "ai-verified"
+  },
+  "help_reading_critical": {
+   "text": "  Critico: un componente si è arrestato",
+   "source": "071fa1d8",
+   "status": "ai-verified"
+  },
+  "help_reading_redacted": {
+   "text": "Dati oscurati significa che i dettagli sensibili per la privacy, come i dati di processi e programmi, sono nascosti.",
+   "source": "f0d4ab17",
+   "status": "ai-verified"
+  },
+  "help_reading_older": {
+   "text": "I messaggi meno recenti potrebbero essere stati sovrascritti; quando accade, l'app lo segnala.",
+   "source": "15de6ce9",
+   "status": "ai-verified"
+  },
+  "help_report": {
+   "text": "Segnalare un problema",
+   "source": "59274c49",
+   "status": "ai-verified"
+  },
+  "help_report_describe": {
+   "text": "Descrivi cosa hai fatto e cosa ti aspettavi.",
+   "source": "0dd11800",
+   "status": "ai-verified"
+  },
+  "help_report_export": {
+   "text": "Un'esportazione diagnostica contiene solo i messaggi con dati oscurati: nessuna identità di processo, nessun hash di programma e nessun contesto di errore.",
+   "source": "e7edc99d",
+   "status": "ai-verified"
+  },
+  "help_report_file": {
+   "text": "Non puoi ancora salvare un'esportazione in un file.",
+   "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "language_name": {
+   "text": "Italiano",
+   "source": "ba118bf7",
+   "status": "ai-verified"
+  },
+  "settings_apps": {
+   "text": "App",
+   "source": "89dd7484",
+   "status": "ai-verified"
+  },
+  "settings_updates": {
+   "text": "Aggiornamenti",
+   "source": "22e2bada",
+   "status": "ai-verified"
   }
  }
 }

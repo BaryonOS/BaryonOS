@@ -83,10 +83,15 @@ impl<'a> Out<'_, 'a> {
         Ok(())
     }
 
+    fn finish(self, screen: (u32, u32)) -> Result<usize, Error> {
+        sem::validate(&self.nodes[..self.count], screen).map_err(Error::Semantics)?;
+        Ok(self.count)
+    }
+
     fn keyboard(&mut self, board: Keyboard) -> Result<(), Error> {
         self.push(Node {
             id: KEYBOARD_TRAY,
-            parent: PANEL,
+            parent: if board.is_for_app() { ROOT } else { PANEL },
             role: Role::Toolbar,
             states: States::ENABLED,
             label: UI.on_screen_keyboard,
@@ -109,6 +114,7 @@ impl<'a> Out<'_, 'a> {
                 Key::Numbers => (7, UI.keyboard_numbers),
                 Key::Symbols => (8, UI.keyboard_symbols),
                 Key::Search if board.is_private() => (9, UI.unlock),
+                Key::Search if board.is_for_app() => (9, UI.enter_key),
                 Key::Search => (9, UI.search),
                 Key::Text(' ') => (' ' as u32, UI.space),
                 Key::Text(ch) => (
@@ -183,11 +189,7 @@ impl Scene {
                 id: HEADER_STATUS,
                 parent: ROOT,
                 role: Role::Status,
-                label: if self.notification_is_present() {
-                    self.clipboard_notice.label()
-                } else {
-                    UI.notifications
-                },
+                label: self.header_status(),
                 bounds: rect(self.clipboard_notice_bounds())?,
                 live: Live::Polite,
                 ..Node::default()
@@ -210,6 +212,11 @@ impl Scene {
                     bounds: rect(self.frame(index))?,
                     ..Node::default()
                 })?;
+            }
+            // It lies over the dock, so nothing there can be used meanwhile.
+            if let Some(board) = shell.keyboard(self.width, self.height, s) {
+                out.keyboard(board)?;
+                return out.finish((self.width, self.height));
             }
             let orbit = self.orbit();
             let dock = orbit.bar;
@@ -456,9 +463,7 @@ impl Scene {
                 })?;
             }
         }
-        let count = out.count;
-        sem::validate(&out.nodes[..count], (self.width, self.height)).map_err(Error::Semantics)?;
-        Ok(count)
+        out.finish((self.width, self.height))
     }
 
     /// Encodes the shell's SEM1 snapshot body into `out`; returns its length.
