@@ -243,10 +243,11 @@ fn a_boot_get_that_outlasts_the_volume_mount_is_retried() {
     assert_eq!(shell.settings().theme(), Theme::Light);
     assert!(!shell.reduced_motion);
     assert_eq!(shell.notice(), "");
-    // Once a record is confirmed, a lost GET keeps it and is not repeated.
+    // Once a record is confirmed, a lost GET keeps it. It is repeated only after a
+    // SET without an answer: a refused one settled that nothing was saved.
     click_theme(&mut shell);
-    let _ = request(&mut shell);
-    assert!(shell.settings_tick(1_000_000));
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, FAILED, set.value));
     let _ = request(&mut shell);
     assert!(shell.settings_tick(2_000_000));
     assert!(shell.take_settings_request().is_none());

@@ -568,6 +568,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     declined: bool,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
     unsaved: bool,
+    /// A save had no answer in time; it may still land.
+    lost_set: bool,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -666,6 +668,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             wanted: None,
             declined: false,
             unsaved: false,
+            lost_set: false,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -777,6 +780,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
+        self.lost_set &= outcome.is_none();
         let changed = self.settings_outcome(outcome);
         if closing && changed {
             self.focus = self
@@ -797,6 +801,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .as_mut()
             .and_then(|client| client.expire(self.service_now));
         let lost_get = matches!(outcome, Some(Outcome::Failed(Kind::Get)));
+        self.lost_set |= matches!(outcome, Some(Outcome::Failed(Kind::Set)));
+        let lost_set = self.lost_set;
         let mut changed = self.settings_outcome(outcome);
         // A change that was refused meanwhile keeps its own notice.
         if self.page == Page::Settings
@@ -811,12 +817,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // A refused send (service gone) aborts instead and is not retried.
         // Also after a save without an answer, which may still have landed.
         if lost_get {
-            let unsure = self.unsaved;
             // Discard the expired frame even if the first dispatch was delayed.
             self.service_out = self
                 .service
                 .as_mut()
-                .filter(|client| unsure || !client.has_record())
+                .filter(|client| lost_set || !client.has_record())
                 .and_then(|client| client.get(self.service_now));
         }
         changed
