@@ -756,6 +756,9 @@ pub struct DocumentSession<'a, T> {
     uncertain: bool,
     /// The next commit leaves the history as it is.
     replace: bool,
+    /// The place of the second document that is being saved, or whose save has
+    /// an unknown result, and the service instance that gave it.
+    beside: Option<(u64, u64)>,
 }
 
 impl<'a, T: Transport> DocumentSession<'a, T> {
@@ -784,6 +787,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             loaded: None,
             upload: None,
             replace: false,
+            beside: None,
             viewed: None,
             stored: None,
             conflict: false,
@@ -892,7 +896,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                     }
             );
         self.upload = None;
-        if self.conflict {
+        // The conflict is known already when a second document is saved.
+        let beside = self.beside.take_if(|_| !self.uncertain).is_some();
+        if error == Error::Service(Status::Stale) || self.conflict && !beside {
             Error::Conflict
         } else {
             error
@@ -1031,6 +1037,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.routes(loaded.object) {
             return Err(Error::InvalidRequest);
         }
+        if let Some((place, epoch)) = self.beside {
+            return self.settle_beside(loaded, place, epoch == self.session.epoch);
+        }
         let stored = match self.read_stored(loaded.object, None) {
             // The draft fits, so this is not the draft.
             Err(Error::ContentTooLarge) => None,
@@ -1062,6 +1071,42 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 Err(Error::Conflict)
             }
         }
+    }
+
+    /// `settle` for a second document. The right is on its place when it was
+    /// stored, and still on the first document when not. `Access` means that nobody
+    /// can tell; the draft then has its conflict back.
+    fn settle_beside(&mut self, loaded: Loaded, place: u64, same: bool) -> Result<(), Error> {
+        let refused = Error::Service(Status::Access);
+        // Another instance gave its rights anew, so there they prove nothing.
+        let stored = if same {
+            self.read_stored(place, None)
+        } else {
+            Err(refused)
+        };
+        let answer = match stored {
+            Ok(stat)
+                if self.buffers.staging[..stat.length] == self.buffers.draft[..loaded.length] =>
+            {
+                self.buffers.original.copy_from_slice(self.buffers.draft);
+                self.place(place, &stat, stat.length);
+                Ok(())
+            }
+            Ok(_) | Err(Error::ContentTooLarge) => Err(refused),
+            Err(error) if error != refused => return Err(error),
+            Err(_) => {
+                self.conflict = true;
+                match self.session.stat(loaded.object) {
+                    Ok(_) if same => Err(Error::Conflict),
+                    Ok(_) => Err(refused),
+                    Err(error) if error != refused => return Err(error),
+                    Err(_) => Err(refused),
+                }
+            }
+        };
+        self.uncertain = false;
+        self.beside = None;
+        answer
     }
 
     /// Read the version that another writer stored while the draft stays as it
@@ -1963,6 +2008,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.routes(loaded.object) {
             return self.begin_project_save(loaded);
         }
+        self.beside = None;
         let mut h = self.session.header(wire::BEGIN, loaded.object)?;
         h.revision = loaded.revision;
         h.length = loaded.name_length as u32;
@@ -1982,6 +2028,33 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             }
             Err(e) => Err(self.failed(e, false)),
         }
+    }
+
+    /// Save the draft at a conflict as a second document, with `save_next`. The
+    /// service chooses its name, and the draft becomes that document. The first one
+    /// stays as it is stored. After a refusal the draft and its conflict stay.
+    pub fn begin_save_beside(&mut self) -> Result<(), Error> {
+        self.writable()?;
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        if !self.conflict || loaded.created {
+            return Err(Error::InvalidRequest);
+        }
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        let mut h = self.session.header(wire::BEGIN, loaded.object)?;
+        h.revision = loaded.revision;
+        h.count = wire::BESIDE;
+        h.aux = loaded.length as u64;
+        let (reply, body) = self.session.exchange(&h, &[]).map_err(stale_is_conflict)?;
+        self.beside = Some((u64::from(reply.count), self.session.epoch));
+        self.upload = Some(Upload {
+            id: h.request_id,
+            token: upload::token(&body),
+            offset: 0,
+        });
+        Ok(())
     }
 
     /// At most one APPEND or COMMIT per call. The caller may service input and
@@ -2012,6 +2085,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         h.aux = upload.offset as u64;
         if committing && self.replace {
             h.count = wire::REPLACE;
+        } else if committing && self.beside.is_some() {
+            h.count = wire::BESIDE;
         }
         let end = (upload.offset + wire::DATA).min(loaded.length);
         let data = if committing {
@@ -2030,6 +2105,21 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 loaded.created = false;
                 self.buffers.original.copy_from_slice(self.buffers.draft);
                 self.upload = None;
+                if let Some((place, _)) = self.beside.take() {
+                    loaded.object = place;
+                    // Only the service knows the name. Without it the next save is
+                    // refused, and the conflict makes the app read the document.
+                    let Ok(stat) = self.session.stat(place) else {
+                        self.conflict = true;
+                        return Err(Error::CommittedRefreshFailed {
+                            revision: reply.revision,
+                        });
+                    };
+                    (loaded.name, loaded.name_length) = (stat.name, stat.name_length);
+                    (loaded.original_name, loaded.original_name_length) =
+                        (stat.name, stat.name_length);
+                    self.conflict = false;
+                }
                 Ok(SaveProgress::Saved {
                     revision: reply.revision,
                 })
@@ -2058,6 +2148,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         match self.session.exchange_upload(&h, &[], upload.token) {
             Ok(_) => {
                 self.upload = None;
+                self.beside = None;
                 Ok(())
             }
             Err(e) => Err(self.failed(e, false)),

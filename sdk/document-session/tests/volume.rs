@@ -68,6 +68,8 @@ enum Fault {
     #[default]
     None,
     DropCommit,
+    /// The service never sees the COMMIT.
+    LostCommit,
     /// Only another process answers; the service's own answer never comes.
     WrongPeer,
     /// Another process on the same endpoint answers first, with a capability.
@@ -107,6 +109,8 @@ struct Host {
     app_send: u64,
     app_receive: u64,
     fault: Fault,
+    /// `Object` for an app that Files gave a document.
+    binding: Binding,
     requests: Vec<wire::Header>,
     closed: Vec<u64>,
 }
@@ -134,6 +138,7 @@ impl Host {
             app_send: service_to_app,
             app_receive,
             fault: Fault::None,
+            binding: Binding::Full,
             requests: Vec::new(),
             closed: Vec::new(),
         }))
@@ -148,6 +153,9 @@ impl Host {
         let body: [u8; wire::SIZE] = request.data[..wire::SIZE].try_into().unwrap();
         let header = wire::header(&body);
         self.requests.push(header);
+        if matches!(self.fault, Fault::LostCommit) && header.operation == wire::COMMIT {
+            return;
+        }
         if header.operation == wire::SEARCH
             && header.aux != 0
             && matches!(
@@ -169,8 +177,13 @@ impl Host {
                 0,
             )
         } else {
-            self.service
-                .handle_for(0, request.sender_pid, &body, &mut self.disk)
+            self.service.handle_for_bound(
+                0,
+                request.sender_pid,
+                self.binding,
+                &body,
+                &mut self.disk,
+            )
         };
         if header.operation == wire::SEARCH && header.aux != 0 {
             match self.fault {
@@ -1212,6 +1225,10 @@ fn a_document_opens_in_an_app_only_as_it_is_stored() {
 
 /// New endpoints after the old pair closed, as init hands them out.
 fn renewed(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
+    renewed_by(host, EPOCH)
+}
+
+fn renewed_by(host: &Rc<RefCell<Host>>, epoch: u64) -> VolumeSession<Port> {
     let h = &mut *host.borrow_mut();
     h.fault = Fault::None;
     let send = h
@@ -1222,7 +1239,7 @@ fn renewed(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
     h.reply_send = h.engine.bootstrap_delegate(1, receive, 2, SEND).unwrap();
     VolumeSession::new(
         Port(Rc::clone(host)),
-        EPOCH,
+        epoch,
         2,
         0,
         SendEndpoint::from_handle(Handle::from_raw(send).unwrap()),
@@ -2985,4 +3002,139 @@ fn a_silent_service_holds_the_app_for_a_time_and_only_a_read_may_end_early() {
         assert_eq!(*waits.borrow(), [name; 3]);
         assert!(e.is_closed());
     }
+}
+
+/// An app with a right on object 0, whose draft `mine` has a conflict with `theirs`.
+fn app_conflict(test: impl Fn(&Rc<RefCell<Host>>, &mut DocumentSession<'_, Port>)) {
+    library_case(EditMode::ReadWrite, |host, e| {
+        {
+            let h = &mut *host.borrow_mut();
+            h.service.grant(0, 0, 1, true).unwrap();
+            h.binding = Binding::Object(0);
+        }
+        e.replace_contents(b"mine").unwrap();
+        // Without a conflict there is nothing to keep beside it.
+        assert_eq!(e.begin_save_beside(), Err(Error::InvalidRequest));
+        host.borrow_mut().seed(0, b"theirs");
+        assert_eq!(e.save(), Err(Error::Conflict));
+        test(host, e);
+    });
+}
+
+/// Content of `object` as Files reads it, or nothing.
+fn kept(host: &Rc<RefCell<Host>>, object: usize) -> Option<(Vec<u8>, usize)> {
+    let h = &mut *host.borrow_mut();
+    let entry = h.service.table().entries[object];
+    let read = wire::Header {
+        revision: entry.revision,
+        count: entry.length() as u32,
+        ..wire::Header::new(wire::READ, 1, EPOCH, object as u64)
+    };
+    let reply = h.service.handle(0, &wire::encode(&read, &[]), &mut h.disk);
+    entry
+        .present
+        .then(|| (reply[64..64 + entry.length()].to_vec(), entry.length()))
+}
+
+fn finish(e: &mut DocumentSession<'_, Port>) -> Result<u64, Error> {
+    loop {
+        if let SaveProgress::Saved { revision } = e.save_next()? {
+            return Ok(revision);
+        }
+    }
+}
+
+#[test]
+fn a_conflicting_draft_becomes_a_second_document() {
+    run(|| {
+        app_conflict(|host, e| {
+            // The person looks at the other version first.
+            e.view_stored().unwrap();
+            assert_eq!(e.begin_save_beside(), Ok(()));
+            assert!(e.is_saving());
+            assert_eq!(finish(e), Ok(1));
+            assert!(!e.is_conflicted() && !e.is_dirty() && !e.is_saving());
+            let draft = e.draft().unwrap();
+            assert_eq!((draft.object, draft.name), (1, &b"Document (2)"[..]));
+            assert_eq!(kept(host, 0).unwrap().0, b"theirs");
+            assert_eq!(kept(host, 1).unwrap().0, b"mine");
+            // The next save goes there, as an ordinary one.
+            e.replace_contents(b"more").unwrap();
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+            assert_eq!(kept(host, 0).unwrap().0, b"theirs");
+        });
+    });
+}
+
+#[test]
+fn a_refused_second_document_leaves_the_draft_and_its_conflict() {
+    run(|| {
+        app_conflict(|host, e| {
+            for object in 1..PER_DOMAIN as u64 {
+                host.borrow_mut().seed(object, b"full");
+            }
+            let full = Err(Error::Service(Status::Full));
+            assert_eq!(e.begin_save_beside(), full);
+            assert!(e.is_conflicted() && !e.is_uncertain() && !e.is_saving());
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+        });
+        app_conflict(|host, e| {
+            e.begin_save_beside().unwrap();
+            e.cancel_save().unwrap();
+            assert!(e.is_conflicted() && e.is_dirty());
+            // Files begins a save of its own, which takes the upload away.
+            e.begin_save_beside().unwrap();
+            host.borrow_mut().seed(0, b"theirs again");
+            let taken = Err(Error::Service(Status::Access));
+            assert_eq!(finish(e), taken);
+            assert!(e.is_conflicted() && !e.is_uncertain());
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(kept(host, 1), None);
+            e.begin_save_beside().unwrap();
+            assert_eq!(finish(e), Ok(1));
+        });
+    });
+}
+
+#[test]
+fn a_lost_result_of_a_second_document_is_settled_by_the_right() {
+    run(|| {
+        // Stored, not stored, and another service instance that cannot tell.
+        for (stored, same) in [(true, true), (false, true), (true, false)] {
+            app_conflict(|host, e| {
+                e.begin_save_beside().unwrap();
+                assert!(matches!(e.save_next(), Ok(SaveProgress::Writing { .. })));
+                host.borrow_mut().fault = if stored {
+                    Fault::DropCommit
+                } else {
+                    Fault::LostCommit
+                };
+                assert!(finish(e).is_err());
+                assert!(e.is_uncertain());
+                assert_eq!(kept(host, 1).is_some(), stored);
+                if !same {
+                    let h = &mut *host.borrow_mut();
+                    h.service = Service::recover(EPOCH + 1, false, &mut h.disk).unwrap();
+                    h.service.grant(0, 0, 2, true).unwrap();
+                }
+                e.reconnect(renewed_by(host, EPOCH + u64::from(!same)));
+                let result = e.settle();
+                assert!(!e.is_uncertain());
+                assert_eq!(e.draft().unwrap().contents, b"mine");
+                if stored && same {
+                    assert_eq!(result, Ok(()));
+                    assert_eq!(e.draft().unwrap().name, b"Document (2)");
+                    assert!(!e.is_dirty() && !e.is_conflicted());
+                } else {
+                    let expected = if same {
+                        Error::Conflict
+                    } else {
+                        Error::Service(Status::Access)
+                    };
+                    assert_eq!(result, Err(expected));
+                    assert!(e.is_dirty() && e.is_conflicted());
+                }
+            });
+        }
+    });
 }
