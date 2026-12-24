@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Login er ikke tilgængeligt. Sikkerhedschippen svarer ikke.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Sikkerhedschippen svarer ikke. Prøv igen, eller genstart.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Login er ikke tilgængeligt. Sikkerhedschippen mangler.",

@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Prijava ni na voljo. Varnostni čip se ne odziva.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Varnostni čip se ne odziva. Poskusite znova ali znova zaženite.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Prijava ni na voljo. Varnostni čip manjka.",

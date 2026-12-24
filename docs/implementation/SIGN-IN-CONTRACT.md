@@ -145,7 +145,9 @@ flow is back in `CredentialEntry` with an empty field.
 | `TimedOut` | no reply within 30 seconds of `submit` | say that it took too long; the person may try again |
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
-| `HardwareUnavailable`, `HardwareRemoved` | the TPM cannot be used | as the line above, with the reason in plain words |
+| `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
+| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable` | the TPM or the disk did not answer, or the TPM is locked out | say which, put the focus in the field and take the next attempt without a restart. The password is cleared; the groups of a recovery key stay. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
+| `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
 | `Cancelled` | the adapter withdrew the request | show entry without a message |
 
@@ -174,10 +176,10 @@ For first use and the list (section 4):
 |---|---|
 | `GRANTED` to `ENROL`, to `CONFIRM`, to `LIST` | the text of the key; the account; the accounts, or none |
 | `INVALID` to `CONFIRM`, with one byte | the number of the group |
-| `LOCKED` or `UNAVAILABLE` to `CONFIRM` | `Rejected`: read the list again. The key is of no use any more |
+| `LOCKED` or `UNAVAILABLE` to `CONFIRM` | the reason of the byte below, or else `Rejected`: read the list again. The key is of no use any more |
 | `LOCKED` to `ENROL` | `Rejected`: a lock came before the key |
-| `UNAVAILABLE` to `ENROL` | `Unavailable` |
-| `UNAVAILABLE` to `ENROL`, with the byte 1 (`TRIAL_START`) | an update is being tried: an account can be made after a restart. Until the screen has a value for it, `Unavailable` |
+| `UNAVAILABLE` to `ENROL` | the reason of the byte below, or else `Unavailable` |
+| `GRANTED`, `INVALID`, `LOCKED` to `EXTEND` | `MoreTime`; nothing, the key stays until its time; `Rejected` |
 | `UNAVAILABLE` to `LIST` | not read; the service reads the disk again after this answer, so another request can succeed |
 | `BUSY` to `LIST` | nothing yet: the disk is being read, and the adapter asks again |
 
@@ -207,9 +209,27 @@ pending or an unlock runs: the adapter sends `LOCK`, never only `CANCEL`,
 because `CANCEL` does not close a session that has opened.
 
 A sign-in for an account that disappeared after the list was read is answered as
-`Denied`. A lockout of the TPM will be `TemporarilyLocked`, or `Unavailable` when the
-TPM gives no time; until AUTH1 has a reason field it is `LOCKED`. Damaged records need the recovery key; their own value waits
-for the reason field of AUTH1 (Builder).
+`Denied`.
+
+**Why something cannot be done now.** An `UNAVAILABLE` or `LOCKED` reply can carry
+one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
+
+| Byte | Meaning | At sign-in | At first use |
+| --- | --- | --- | --- |
+| 1 | trial start of an update | `TrialStart` | `TrialStart` |
+| 2 | this computer has no TPM | `HardwareRemoved` | `NoChip` |
+| 3 | the TPM does not answer | `HardwareUnavailable` | `NoChip` |
+| 4 | this start is not approved | `StartChanged` | `StartChanged` |
+| 5 | the TPM is locked out | `ChipLocked` | `ChipLocked` |
+| 6 | the records are damaged, or belong to another TPM | `RecordsDamaged` | `Rejected`, or `Unavailable` before the key is shown |
+| 7 | the disk does not answer | `DriveUnavailable` | `DriveUnavailable` |
+
+`DENIED` never has the byte. No byte may tell whether the password was right:
+after the TPM has accepted a password, a later failure is a `LOCKED` without it.
+
+**More time for the recovery key.** `EXTEND` (9) starts the ten minutes again from
+that request, at most ten times for one key. After that it is `INVALID` and the key
+stays until its time; `LOCKED` means that no key waits.
 
 **Attempts (to build).** The TPM counts, not the service, and a power cut during an
 unlock costs an attempt too. To show how many attempts are left and how long a

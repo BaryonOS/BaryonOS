@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Níl síniú isteach ar fáil. Níl an tslis slándála ag freagairt.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Níl an tslis slándála ag freagairt. Bain triail eile as nó atosaigh.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Níl síniú isteach ar fáil. Tá an tslis slándála ar iarraidh.",

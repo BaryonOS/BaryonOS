@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Inloggning är inte tillgänglig. Säkerhetschippet svarar inte.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Säkerhetschippet svarar inte. Försök igen eller starta om.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Inloggning är inte tillgänglig. Säkerhetschippet saknas.",

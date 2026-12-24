@@ -30,10 +30,12 @@ pub enum Denied {
     Busy = -7,
     /// Not finished: collect again.
     Again = -8,
-    /// The TPM is absent or quarantined, or did not finish in time. The
-    /// operation can have taken effect.
+    /// The TPM is quarantined, or did not finish in time. The operation can have
+    /// taken effect.
     Unavailable = -9,
     Length = -11,
+    /// This computer started without a TPM. Nothing was sent.
+    Absent = -12,
 }
 
 /// The fixed lengths of one operation.
@@ -55,6 +57,7 @@ pub enum Outcome {
     Reply,
     Refused(u32),
     Unavailable,
+    Absent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,6 +168,7 @@ impl AuthTpm {
             Stage::Done(Outcome::Reply) => copy(Copy::Reply).map(|()| 0)?,
             Stage::Done(Outcome::Refused(code)) => i64::from(code),
             Stage::Done(Outcome::Unavailable) => Denied::Unavailable as i64,
+            Stage::Done(Outcome::Absent) => Denied::Absent as i64,
         };
         self.operation = None;
         Ok(result)
@@ -561,7 +565,8 @@ mod tests {
         for (outcome, result) in [
             (Outcome::Refused(0x98e), 0x98e),
             (Outcome::Refused(u32::MAX), i64::from(u32::MAX)),
-            (Outcome::Unavailable, Denied::Unavailable as i64),
+            (Outcome::Unavailable, -9),
+            (Outcome::Absent, -12),
         ] {
             let mut m = Machine::running();
             m.tpm.finish(outcome);

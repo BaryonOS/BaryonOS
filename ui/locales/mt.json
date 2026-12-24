@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Id-dħul fil-kont mhux disponibbli. Iċ-ċippa tas-sigurtà mhix qed tirrispondi.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Iċ-ċippa tas-sigurtà mhix qed tirrispondi. Erġa’ pprova jew irristartja.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Id-dħul fil-kont mhux disponibbli. Iċ-ċippa tas-sigurtà hija nieqsa.",

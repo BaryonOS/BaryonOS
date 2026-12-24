@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Logowanie jest niedostępne. Chip zabezpieczający nie odpowiada.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Chip zabezpieczający nie odpowiada. Spróbuj ponownie lub uruchom ponownie.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Logowanie jest niedostępne. Brakuje chipu zabezpieczającego.",

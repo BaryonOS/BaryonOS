@@ -10,7 +10,7 @@ use crate::{
     },
     shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell},
 };
-use auth_core::wire::{self, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
+use auth_core::wire::{self, Cause, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
 use core::cell::RefCell;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -39,6 +39,7 @@ enum Ask {
     Activate(AuthRequest),
     Enrol,
     Confirm,
+    Extend,
     List,
     Lock,
 }
@@ -78,6 +79,7 @@ struct Desk<C> {
 enum Answer {
     Broker(BrokerReply),
     Key(Bytes, usize),
+    MoreTime,
     Created(AccountId),
     Failed(EnrolFailure),
     Accounts(Option<RetryPolicy>),
@@ -121,6 +123,7 @@ impl<C: Channel> Broker<C> {
                 Some(Answer::Key(text, length)) => shell.enrolment_reply(EnrolReply::Key(
                     core::str::from_utf8(&text[..length]).unwrap_or(""),
                 )),
+                Some(Answer::MoreTime) => shell.enrolment_reply(EnrolReply::MoreTime),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
                 Some(Answer::Unread) => shell.accounts_reply(None),
@@ -252,11 +255,25 @@ impl<C: Channel> Desk<C> {
             wire::THROTTLED => {
                 AuthFailure::TemporarilyLocked(retry.unwrap_or(RetryPolicy::new(self.now)))
             }
-            wire::UNAVAILABLE => AuthFailure::Unavailable,
-            _ => AuthFailure::ServiceFailure,
+            _ => match Cause::read(extra) {
+                Some(cause) => stopped_by(cause),
+                None if status == wire::UNAVAILABLE => AuthFailure::Unavailable,
+                None => AuthFailure::ServiceFailure,
+            },
+        };
+        let not_made = match (Cause::read(extra), status) {
+            (Some(Cause::TrialStart), _) => EnrolFailure::TrialStart,
+            (Some(Cause::NoTpm | Cause::TpmSilent), _) => EnrolFailure::NoChip,
+            (Some(Cause::NotApproved), _) => EnrolFailure::StartChanged,
+            (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked,
+            (Some(Cause::Disk), _) => EnrolFailure::DriveUnavailable,
+            (_, wire::UNAVAILABLE) if matches!(pending.ask, Ask::Enrol) => {
+                EnrolFailure::Unavailable
+            }
+            _ => EnrolFailure::Rejected,
         };
         match (pending.ask, status) {
-            (Ask::Verify(_) | Ask::Enrol | Ask::Confirm | Ask::List, wire::BUSY) => {
+            (Ask::Verify(_) | Ask::Enrol | Ask::Confirm | Ask::Extend | Ask::List, wire::BUSY) => {
                 self.again(pending)
             }
             (Ask::Verify(request), wire::GRANTED) => {
@@ -277,11 +294,14 @@ impl<C: Channel> Desk<C> {
             }
             (Ask::Enrol, _) => {
                 self.enrolling = false;
-                Some(Answer::Failed(if status == wire::UNAVAILABLE {
-                    EnrolFailure::Unavailable
-                } else {
-                    EnrolFailure::Rejected
-                }))
+                Some(Answer::Failed(not_made))
+            }
+            (Ask::Extend, wire::GRANTED) => Some(Answer::MoreTime),
+            // The key still waits for its copy until its time.
+            (Ask::Extend, wire::INVALID) => None,
+            (Ask::Extend, _) => {
+                self.enrolling = false;
+                Some(Answer::Failed(not_made))
             }
             (Ask::Confirm, wire::INVALID) if matches!(extra, [1..=8]) => {
                 Some(Answer::Failed(EnrolFailure::Group(extra[0])))
@@ -291,7 +311,7 @@ impl<C: Channel> Desk<C> {
                 let account = extra.try_into().ok().map(u64::from_le_bytes);
                 Some(match account.and_then(AccountId::new) {
                     Some(id) if status == wire::GRANTED => Answer::Created(id),
-                    _ => Answer::Failed(EnrolFailure::Rejected),
+                    _ => Answer::Failed(not_made),
                 })
             }
             (Ask::List, wire::GRANTED) => match self.page(extra) {
@@ -342,6 +362,18 @@ impl<C: Channel> Desk<C> {
             self.list = true;
         }
         self.pending.is_none() && self.peer != 0 && !self.stopped
+    }
+}
+
+fn stopped_by(cause: Cause) -> AuthFailure {
+    match cause {
+        Cause::TrialStart => AuthFailure::TrialStart,
+        Cause::NoTpm => AuthFailure::HardwareRemoved,
+        Cause::TpmSilent => AuthFailure::HardwareUnavailable,
+        Cause::NotApproved => AuthFailure::StartChanged,
+        Cause::TpmLockout => AuthFailure::ChipLocked,
+        Cause::Records => AuthFailure::RecordsDamaged,
+        Cause::Disk => AuthFailure::DriveUnavailable,
     }
 }
 
@@ -407,6 +439,16 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
         let mut desk = self.0.borrow_mut();
         let sent =
             desk.enrolling && desk.free() && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
+        asked(sent, EnrolFailure::Rejected)
+    }
+    fn extensions(&self) -> u8 {
+        wire::MAX_EXTENSIONS
+    }
+    fn more_time(&mut self) -> Result<(), EnrolFailure> {
+        let mut desk = self.0.borrow_mut();
+        let sent = desk.enrolling
+            && desk.free()
+            && desk.ask(Ask::Extend, |id| wire::request(wire::EXTEND, id, &[]));
         asked(sent, EnrolFailure::Rejected)
     }
     fn abandon(&mut self) {
@@ -547,5 +589,69 @@ mod tests {
         assert!(desk.turn(2 + AGAIN_MS).is_none() && desk.channel.sent == 2);
         assert!(answered(desk, wire::DENIED).is_some());
         assert_eq!(desk.message, [0; SIZE], "refused");
+    }
+
+    /// What the desk makes of one reply, without a queue.
+    fn told(ask: Ask, status: i32, extra: &[u8]) -> Option<Answer> {
+        told_and_waits(ask, status, extra).0
+    }
+    /// The same, and whether first use still waits for something.
+    fn told_and_waits(ask: Ask, status: i32, extra: &[u8]) -> (Option<Answer>, bool) {
+        let broker = asked();
+        let desk = &mut *broker.0.borrow_mut();
+        let mut pending = desk.pending.take().unwrap();
+        pending.ask = ask;
+        let answer = desk.answer(pending, status, None, extra);
+        (answer, desk.enrolling)
+    }
+
+    #[test]
+    fn a_sign_in_tells_why_it_cannot_be_done_now() {
+        use AuthFailure::*;
+        let seen: [_; 8] = core::array::from_fn(|byte| {
+            Cause::read(&[byte as u8 + 1]).map(|cause| (cause as usize, stopped_by(cause)))
+        });
+        let expected = [
+            TrialStart,
+            HardwareRemoved,
+            HardwareUnavailable,
+            StartChanged,
+            ChipLocked,
+            RecordsDamaged,
+            DriveUnavailable,
+        ];
+        for (at, failure) in expected.into_iter().enumerate() {
+            assert_eq!(seen[at], Some((at + 1, failure)));
+        }
+        assert!(seen[7].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
+    }
+
+    #[test]
+    fn first_use_tells_why_nothing_was_made() {
+        use EnrolFailure::*;
+        for (cause, failure) in [
+            (1, TrialStart),
+            (2, NoChip),
+            (3, NoChip),
+            (4, StartChanged),
+            (5, ChipLocked),
+            (7, DriveUnavailable),
+        ] {
+            for ask in [Ask::Enrol, Ask::Confirm] {
+                let answer = told(ask, wire::UNAVAILABLE, &[cause]);
+                assert!(matches!(answer, Some(Answer::Failed(told)) if told == failure));
+            }
+        }
+        let answer = told(Ask::Enrol, wire::UNAVAILABLE, &[]);
+        assert!(matches!(answer, Some(Answer::Failed(Unavailable))));
+        let answer = told(Ask::Confirm, wire::UNAVAILABLE, &[]);
+        assert!(matches!(answer, Some(Answer::Failed(Rejected))));
+        // More time: a refusal keeps the key, a key that is gone ends first use.
+        let answer = told(Ask::Extend, wire::GRANTED, &[]);
+        assert!(matches!(answer, Some(Answer::MoreTime)));
+        let kept = told_and_waits(Ask::Extend, wire::INVALID, &[]);
+        assert!(matches!(kept, (None, true)));
+        let gone = told_and_waits(Ask::Extend, wire::LOCKED, &[]);
+        assert!(matches!(gone, (Some(Answer::Failed(Rejected)), false)));
     }
 }

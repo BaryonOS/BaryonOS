@@ -39,8 +39,9 @@ SYMBOL = rb"[0-9A-HJKMNP-TV-Z]"
 RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
-VERIFY, LIST, CONFIRM = 2, 7, 8  # operations in services/auth/src/wire.rs
+VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
 THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
+TRIAL_START, NO_TPM, TPM_SILENT, TPM_LOCKOUT, DISK = 1, 2, 3, 5, 7  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED = range(1, 9)  # orders to the kernel; with 256 * operation: while AUTH handles that request
@@ -275,12 +276,12 @@ class Look(First):
     def order(self, number, operation=0):
         guest_memory(self.pid, 256 * operation + number)
 
-    def told(self, op, status):
-        """The last reply to a request `op` of the screen had this status."""
+    def told(self, op, status, cause=0):
+        """The last reply to a request `op` of the screen had this status and cause."""
         replies = [divmod(int(reply), 256) for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)]
-        codes = [code for asked, code in replies if asked == op]
-        if codes[-1:] != [status]:
-            raise RuntimeError(f"the replies to {op} had status {codes}, the last must be {status}")
+        codes = [(code, asked >> 8) for asked, code in replies if asked & 255 == op]
+        if codes[-1:] != [(status, cause)]:
+            raise RuntimeError(f"the replies to {op} had status and cause {codes}, not {status} and {cause} at last")
 
     def ended(self, count=1):
         return lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_ENDED") == count
@@ -335,7 +336,7 @@ class StoreEnded(EndedSaving):
         if b"SIGN_IN:REPLY_STATUS:%020d" % (256 * CONFIRM) in self.serial:
             raise RuntimeError("AUTH confirmed an account that was not saved")
         # The list, which a false account would be in, is not an empty one.
-        self.told(LIST, UNAVAILABLE)
+        self.told(LIST, UNAVAILABLE, DISK)
         self.gone(SECRET, key, key.replace("-", ""))
 
 
@@ -568,7 +569,7 @@ class Silent(Look):
                 raise RuntimeError("the desktop opened without an answer of the TPM")
             if not re.search(rb"SIGN_IN:REQUEST:0*%d\r?\n" % VERIFY, self.serial):
                 raise RuntimeError("the password never reached the service")
-            self.told(VERIFY, LOCKED)
+            self.told(VERIFY, LOCKED, TPM_SILENT)
         finally:
             ANSWERS.set()
         self.gone(SECRET)
@@ -585,8 +586,22 @@ class Without(Look):
         yield from self.look("a password without the TPM")
         if self.page == DESKTOP:
             raise RuntimeError("the desktop opened without the TPM")
-        self.told(VERIFY, LOCKED)
+        self.told(VERIFY, LOCKED, NO_TPM)
         self.gone(SECRET)
+
+
+class FirstWithout(Look):
+    """First use without the TPM: no recovery key, because no account can be made."""
+    tpm = False
+
+    def steps(self):
+        yield from self.fill()
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:REQUEST:%020d" % ENROL in self.serial and self.waited(5)
+        self.note(f"first use without the TPM: page {self.page}")
+        if self.key() is not None:
+            raise RuntimeError("a recovery key was made without the TPM")
+        self.told(ENROL, UNAVAILABLE, NO_TPM)
 
 
 class Guesses(Look):
@@ -633,6 +648,7 @@ class LockedOut(Look):
         yield from self.look("the right password in a lockout of the TPM")
         if self.page != AUTH:
             raise RuntimeError(f"page {self.page} in a lockout of the TPM")
+        self.told(VERIFY, LOCKED, TPM_LOCKOUT)
         self.gone(SECRET, WRONG)
 
 
@@ -690,7 +706,7 @@ CASES = {
     "cut-saving": (CutSaving, After),
     "cut-saved": (CutSaved, AfterSaved),
     "tpm-silent": (First, Silent, Again),
-    "tpm-absent": (First, Without),
+    "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),
     "lockout": (First, LockedOut, StillLockedOut),
 }

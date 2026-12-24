@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Conectarea nu este disponibilă. Cipul de securitate nu răspunde.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Cipul de securitate nu răspunde. Încercați din nou sau reporniți.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Conectarea nu este disponibilă. Cipul de securitate lipsește.",
