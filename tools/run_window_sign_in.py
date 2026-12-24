@@ -386,10 +386,15 @@ class ScreenEnded(Look):
         yield from self.form()
         self.type(SECRET)
         self.press("ret")
-        yield lambda: self.page == DESKTOP or self.waited(15)
-        if self.page != DESKTOP:
+        # The kernel locks once in the second opening of each start, so the service accepted the password by then.
+        yield lambda: b"WINDOW:SIGN_IN:LOCK_IN_CALL" in self.serial or self.waited(15)
+        if b"WINDOW:SIGN_IN:LOCK_IN_CALL" not in self.serial:
             raise RuntimeError("the right password was refused after the screen was replaced")
-        self.note("desktop")
+        self.note("the first password was accepted")
+        yield lambda: self.waited(6)
+        if self.page != AUTH:
+            yield from self.form()
+        yield from self.enter()
 
 
 class Raised(Look):
