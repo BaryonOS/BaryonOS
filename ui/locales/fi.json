@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Tallentamatta",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Sulje sovellus",
    "source": "2e99a1bc",
@@ -2711,6 +2716,46 @@
   "sheets_too_wide": {
    "text": "luku on liian leveä soluun",
    "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_cycle": {
+   "text": "kehäviittaus",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "tuntematon nimi",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "soluviittaus alueen A1:P256 ulkopuolella",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "viittaus poistettuun soluun",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "epäselvä pilkku; käytä merkkiä ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "tekstiä, vaikka tarvitaan luku",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "ei lukuja",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "liikaa laskentaa",
+   "source": "7348aaed",
    "status": "ai-verified"
   },
   "sheets_out_of_memory": {
