@@ -151,12 +151,12 @@ def validate_sequence(stdout: str) -> dict:
     require(len(lines) == at + len(FIELDS) + len(END), "Unknown/missing/duplicated native output")
     values = {name: numeric(line, name) for name, line in zip(FIELDS, lines[at:at + len(FIELDS)])}
     require(tuple(lines[at + len(FIELDS):]) == END, "Wrong final acceptance markers")
-    fixed = {"BLITS": 2, "PIXELS": 512, "DISPLAY_DENIED": 22, "CAP_DENIED": 44,
+    fixed = {"BLITS": 2, "PIXELS": 512, "DISPLAY_DENIED": 22, "CAP_DENIED": 46,
              "RESETS": 2, "READY": 2, "SAMPLES": 16, "CLOSED": 4, "OLD_DENIED": 2,
              "EXITS": 6, "SLOT_REUSES": 3, "LIVE_PROCESSES": 0, "FRAMES_RECOVERED": 1}
     require(all(values[name] == value for name, value in fixed.items()), "Incomplete native lifecycle/refusal counters")
     require(18 <= values["POINTER_DENIED"] < 2_000_000
-            and values["OUTPUT_UNCHANGED"] == values["POINTER_DENIED"] + 27
+            and values["OUTPUT_UNCHANGED"] == values["POINTER_DENIED"] + 29
             and 2 <= values["RESET_PENDING"] <= 16384
             and values["RESET_DISCARDED"] <= 512
             and values["DISPLAY_EPOCH"] == 2 and values["INPUT_EPOCH"] == 2

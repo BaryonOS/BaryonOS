@@ -1,15 +1,15 @@
-# Native xHCI DMA containment fixture
+# DMA containment of the USB controller
 
-This opt-in H02 prerequisite exercises the project's kernel against QEMU's
-xHCI with an Intel VT-d or an AMD IOMMU. It is a bounded controller-execution experiment.
-Actual USB enumeration and held-key unplug have a separate
-[native HID transport fixture](NATIVE-USB-HID.md). Interrupt delivery, reusable
-native grants, general hotplug and physical acceptance remain open.
+The kernel lets the xHCI controller reach memory only through an Intel VT-d or an
+AMD IOMMU. What the driver does with the devices is in
+[NATIVE-USB-HID.md](NATIVE-USB-HID.md), with the limits of USB. There is QEMU
+evidence only.
 
 ## Platform and authority
 
-The fixture accepts exactly one QEMU `1b36:000d` xHCI function directly on PCI
-bus zero. The ACPI inventory must contain one segment-zero DMA-remapping unit,
+The kernel takes the first xHCI function on PCI segment 0, bus 0 that an IOMMU
+contains; the others may not reach memory. The ACPI inventory must contain one
+segment-zero DMA-remapping unit,
 with a bounded register aperture and explicit coverage of that function.
 `INCLUDE_PCI_ALL` or a one-hop endpoint scope starting at bus zero supplies that
 coverage. A bridge path is insufficient. QEMU 10 describes endpoints explicitly
@@ -32,10 +32,10 @@ integer or firmware-table flag independently grants DMA authority.
 Initialization runs on the bootstrap processor with interrupts disabled, before
 the scheduler and application services. Five kernel-owned pages contain the
 root, context and three-level translation tables. All other requester contexts
-remain absent. At most sixteen DMA pages are mapped from IOVA `0x100000`;
-duplicate physical pages and out-of-profile requests are rejected. Command,
-ERST and DCBAA pages have device-read permission; the event page has device-write
-permission. DMA pinning prevents ordinary free, reallocation, user aliases and
+remain absent. At most 256 DMA pages in sixteen ranges are mapped from IOVA `0x100000`;
+duplicate physical pages and out-of-profile requests are rejected. The driver gets two
+ranges: one that the controller only reads, and one that it also writes (`written` in
+`drivers/xhci/src/controller.rs`). DMA pinning prevents ordinary free, reallocation, user aliases and
 executable aliases while the lease is live.
 
 Register mappings are supervisor-only, uncached and non-executable. Table
@@ -47,7 +47,7 @@ require and use read/write draining. The corresponding register fields and
 ordering requirements are specified by Intel (2022, §§ 3.4.2, 6.5, 6.7, 11.4).
 
 PCI INTx, MSI, MSI-X, xHCI interrupt generation and remapper fault interrupts stay
-masked; the fixture polls completion and fault records. This does not establish
+masked; the 100 Hz timer polls the controller. This does not establish
 interrupt-remapping or IRQ-delivery support.
 
 A domain immutably borrows its lease, preventing lease mutation through safe
@@ -97,18 +97,18 @@ current AMD specification and records its revision in #886.
 
 The dedicated runner `tools/run_xhci.py` defines separate cases:
 
-- `noop`: xHCI fetches a No-Op command and writes the matching successful
-  command-completion event through its bounded DMA domain.
-- `fault`: the event destination is an unmapped, independently initialized
-  guard page. The oracle requires a matching requester, address and write fault;
+- `fault`: the event page of the controller is a guard page that the IOMMU does not
+  map. The oracle requires a refused access with the matching requester and address;
   every guard byte must remain unchanged after quiescence.
-- `no-dmar`: the same controller remains unable to enable bus mastering when
-  the required firmware inventory is absent.
+- `readonly`: the event page is one that the controller may only read.
+- `no-dmar`: without an IOMMU no controller has bus mastering.
+- `amd-fault` and `amd-readonly`: the first two cases on the AMD IOMMU. They need
+  QEMU 11 or later. QEMU 8.2 logs other addresses, and without `dma-remap=on` the
+  emulated IOMMU lets every device through.
 
-- `amd-noop` and `amd-fault`: the first two cases on the AMD IOMMU. They need QEMU 11 or
-  later. QEMU 8.2 logs other addresses, and without `dma-remap=on` the emulated IOMMU
-  lets every device through, which `amd-noop` detects. `native-xhci.yml` runs them on the
-  images of the first two cases.
+The working path behind both kinds of IOMMU is `reports` and `amd-reports` in
+`tools/run_usb_hid.py`. `native-xhci.yml` runs all cases, with one image for each
+kernel feature.
 
 Each case must pass its own native serial/exit oracle. Host parser tests and
 cross-compilation do not substitute for these runs. The default smoke oracle
