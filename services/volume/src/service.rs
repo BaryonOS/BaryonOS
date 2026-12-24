@@ -423,6 +423,8 @@ pub struct Service {
     /// Found at mount, kept until the next one: the first save overwrites the
     /// damaged copy (#1862).
     change_lost: bool,
+    /// The damaged copy could not be retired yet; no save before it is.
+    retire_first: bool,
     /// Something else uses the device (#1209, #1623): the scope is then never
     /// written, and no request gets an answer from it.
     refused: Option<Status>,
@@ -490,6 +492,7 @@ impl Service {
             read_only,
             format_initialized,
             change_lost: false,
+            retire_first: false,
             refused: None,
             admission_checked: false,
             failed_flushes: 0,
@@ -511,7 +514,8 @@ impl Service {
     /// A writable instance flushes before it serves any request: the chosen
     /// copy may so far exist only in the device cache, while later commits
     /// may free chunks that the other, fallback copy still references. If
-    /// that flush fails, the instance does not start. In the system domain
+    /// that flush fails, the instance does not start; after a reset of the disk the
+    /// copy is read again first, and may then still count. In the system domain
     /// such a chunk is wiped, so the fallback copy no longer leads to the
     /// earlier content of a record there (ADR-SYSTEM-DOMAIN-WIPE-20261222).
     pub fn recover(epoch: u64, read_only: bool, disk: &mut impl Disk) -> Result<Self, Status> {
@@ -569,40 +573,56 @@ impl Service {
         }
         self.cache.valid = false;
         let buffer = &mut self.cache.bytes;
-        let mounted = table::recover_or_unclaimed(disk, &mut self.table, sectors, buffer).and_then(
-            |recovered| {
-                let initialized = match recovered {
-                    table::Recovered::Mounted {
-                        initialized,
-                        change_lost,
-                    } => {
-                        self.change_lost = change_lost;
-                        initialized
-                    }
-                    table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
-                    table::Recovered::Unclaimed => return Err(Status::Corrupt),
-                };
-                if !self.read_only {
-                    if self.change_lost {
-                        // An error must not close the documents: the next save
-                        // writes the same sector and gets the same error.
-                        let _ = table::retire(disk, 1 - Table::slot(self.table.generation));
-                    }
-                    self.flush(disk)?;
+        let mut read = || table::recover_or_unclaimed(disk, &mut self.table, sectors, buffer);
+        // The bytes can have been read wrongly once. Only what is wrong twice is
+        // given up below.
+        let recovered = read().and_then(|recovered| match recovered {
+            table::Recovered::Mounted {
+                change_lost: true, ..
+            } => read(),
+            recovered => Ok(recovered),
+        });
+        let mounted = recovered.and_then(|recovered| {
+            let initialized = match recovered {
+                table::Recovered::Mounted {
+                    initialized,
+                    change_lost,
+                } => {
+                    self.change_lost = change_lost;
+                    initialized
                 }
-                // What the previous session freed but did not wipe, or uploaded
-                // but did not commit. An error must not close the documents:
-                // the next writable mount tries again.
-                if !self.read_only && self.table.format >= table::version_for(SYSTEM_DOMAIN) {
-                    for chunk in pool(SYSTEM_DOMAIN) {
-                        if !self.table.references(chunk) {
-                            let _ = self.wipe(chunk, disk);
-                        }
+                table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
+                table::Recovered::Unclaimed => return Err(Status::Corrupt),
+            };
+            if !self.read_only {
+                // An error must not close the documents: the next save tries again.
+                self.retire_first = self.change_lost
+                    && table::retire(disk, 1 - Table::slot(self.table.generation)).is_err();
+                let mut flushed = self.flush(disk);
+                // The disk was reset while the tables were read, so what they said may be
+                // gone. The chosen copy counts when it is still there after the reset. Not
+                // after a flush that failed: a drive may still show what it lost.
+                if flushed == Err(Status::Stale) && self.table.generation != 0 {
+                    // The write of `retire` may be gone too. Not again here: it reads the
+                    // damaged copy, and that can be what resets the disk.
+                    self.retire_first = self.change_lost;
+                    table::read_again(disk, &mut self.table, &mut self.cache.bytes)?;
+                    flushed = self.flush(disk);
+                }
+                flushed.map_err(device)?;
+            }
+            // What the previous session freed but did not wipe, or uploaded
+            // but did not commit. An error must not close the documents:
+            // the next writable mount tries again.
+            if !self.read_only && self.table.format >= table::version_for(SYSTEM_DOMAIN) {
+                for chunk in pool(SYSTEM_DOMAIN) {
+                    if !self.table.references(chunk) {
+                        let _ = self.wipe(chunk, disk);
                     }
                 }
-                Ok(Some(initialized))
-            },
-        );
+            }
+            Ok(Some(initialized))
+        });
         match mounted {
             Ok(found) => {
                 // Unclaimed: no flush happened above, and none may follow.
@@ -1208,7 +1228,8 @@ impl Service {
                         // A later grant on the same document is another right.
                         let named = (request.count as usize - 1, request.revision);
                         // An app that lost the answer reads the copy later, perhaps after a
-                        // change by Files. No right on the copy is older than the moved one.
+                        // change by Files. No right on the copy is older than the moved one,
+                        // because the revision of a place never goes back, also after a purge.
                         let is_now = |held: &Grant| {
                             held.object == named.0
                                 && (held.revision == named.1
@@ -1528,7 +1549,10 @@ impl Service {
                 self.counters.aborted_sessions += 1;
             }
         }
-        if self.flush(disk).is_err() {
+        // The uploads that a reset may have hit have just ended. A flush that failed is
+        // something else: the next one can succeed all the same.
+        let settled = disk.settle();
+        if settled.is_err_and(|status| status != Status::Stale) || self.flush(disk).is_err() {
             // The barrier's outcome is unknowable; never claim durability.
             self.uncertain = true;
             return Err((Status::Unknown, 0));
@@ -1993,10 +2017,19 @@ impl Service {
         disk: &mut impl Disk,
     ) -> Result<(), (Status, u64)> {
         self.ensure_format_initialized(disk)?;
+        self.settle(disk)?;
         let generation = self.next_generation()?;
         let collections = patch.collections.unwrap_or(self.table.collections);
         let mut clocks = self.table.clocks;
         clocks[domain] += 1;
+        // Its content can be gone by now. A cut among the writes below could make
+        // it whole again.
+        if self.retire_first {
+            table::retire(disk, Table::slot(generation))
+                .and_then(|()| self.flush(disk))
+                .map_err(|status| (device(status), 0))?;
+            self.retire_first = false;
+        }
         // Every commit of domain 2 or 3 changes an own object (they have no
         // collections), so the first one upgrades the volume.
         let format = self
@@ -2071,6 +2104,14 @@ impl Service {
         flushed
     }
 
+    /// `Disk::settle`: a failure is a certain abort of this commit, and ends the uploads.
+    fn settle(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
+        disk.settle().map_err(|status| {
+            self.failed_flushes += 1;
+            (device(status), 0)
+        })
+    }
+
     /// Zero one free chunk.
     fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
         let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
@@ -2119,6 +2160,7 @@ impl Service {
         if let Some(status) = self.refused {
             return Err((status, 0));
         }
+        self.settle(disk)?;
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;
             return Err((Status::Unknown, 0));

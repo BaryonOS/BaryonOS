@@ -2377,6 +2377,36 @@ fn a_change_between_begin_and_commit_is_seen() {
     assert_eq!(call(&mut s, &mut d, APP, &steps[2].0, &[]), Status::Access);
 }
 
+/// A purged place gets another document, and another right moves to it. The name of the
+/// first right there is older than everything on it, so it still means the first right.
+#[test]
+fn a_right_is_not_ended_by_an_older_name_of_its_place() {
+    let (mut s, mut d) = changed();
+    assert_eq!(copy(&mut s, &mut d, 93, 2), Ok((3, 1)));
+    s.grant(0, 3, 1, true).unwrap();
+    full(&mut s, &mut d, 0).rename(3, 1, b"Plan").unwrap();
+    for (mut h, data) in beside(94, 1, 1) {
+        h.object = 3;
+        assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+    }
+    assert_eq!(s.table().entries[4].name(), b"Plan (2)");
+    for operation in [wire::DELETE, wire::PURGE] {
+        let (h, data) = plain(operation, 3, s.table().entries[3].revision, 0);
+        assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
+    }
+    s.grant(0, 0, 3, true).unwrap();
+    full(&mut s, &mut d, 0).rename(0, 3, b"Other").unwrap();
+    let (place, revision) = copy(&mut s, &mut d, 95, 3).unwrap();
+    assert!(place == 3 && revision > 1);
+    let mut end = plain(wire::END_GRANT, 0, 1, 0);
+    end.0.count = 4;
+    assert_eq!(call(&mut s, &mut d, Binding::Full, &end.0, &[]), Status::Ok);
+    for (object, expected) in [(3, Status::Ok), (4, Status::Access)] {
+        let stat = plain(wire::STAT, object, 0, 0);
+        assert_eq!(call(&mut s, &mut d, APP, &stat.0, &[]), expected);
+    }
+}
+
 #[test]
 fn files_can_end_a_right_that_moved() {
     // As Files gave it, as the document that it names now, as an app names it that read a

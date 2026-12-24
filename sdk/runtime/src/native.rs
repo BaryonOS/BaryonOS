@@ -331,12 +331,13 @@ pub fn grant_install(installer: ChildProcess, identity: &[u8]) -> Result<(), Err
 /// EAGAIN, for at most `limit` polls. Copies READ data into `out`; whole
 /// sectors go there directly, so its length is that of the request. A kernel
 /// error is returned unchanged; the caller decides whether it is uncertain.
+/// The answer is how often the disk was reset before this request: `block::Unflushed`.
 pub fn block_wait(
     device: BlockDevice,
     ticket: u64,
     out: &mut [u8],
     limit: usize,
-) -> Result<(), Error> {
+) -> Result<u32, Error> {
     let whole = !out.is_empty() && out.len().is_multiple_of(SECTOR_SIZE);
     if out.len() > if whole { RUN_MAX } else { READ_MAX } {
         return Err(Error::MessageSize);
@@ -355,17 +356,19 @@ pub fn block_wait(
                 0,
             ],
         ) {
-            Ok(returned) if whole => {
+            Ok(value) if whole => {
+                let (returned, resets) = block::receipt(value);
                 return if returned == out.len() as u64 {
-                    Ok(())
+                    Ok(resets)
                 } else {
                     Err(Error::InvalidMessage)
                 };
             }
-            Ok(returned) => {
+            Ok(value) => {
+                let (returned, resets) = block::receipt(value);
                 let data = block::completion(&bytes, returned, ticket, out.len())?;
                 out.copy_from_slice(data);
-                return Ok(());
+                return Ok(resets);
             }
             Err(error) if error.is_again() => yield_now()?,
             Err(error) => return Err(error),

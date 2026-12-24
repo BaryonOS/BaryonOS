@@ -7,7 +7,7 @@ use volume_core::{
     client::Client,
     service::Service,
     table::{self, Table},
-    Status, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, VOLUME_SECTORS_V4,
+    Disk, Status, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, VOLUME_SECTORS_V4,
 };
 
 const EPOCH: u64 = 5;
@@ -96,6 +96,38 @@ fn a_damaged_newest_copy_is_reported() {
     }
 }
 
+/// Gives one sector wrong bytes at its first read only.
+struct Misread(SimDisk, Option<u64>);
+
+impl Disk for Misread {
+    fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+        self.0.read(sector, buffer)?;
+        if self.1.take_if(|wrong| *wrong == sector).is_some() {
+            buffer[100] ^= 1;
+        }
+        Ok(())
+    }
+    fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
+        self.0.write(sector, buffer)
+    }
+    fn flush(&mut self) -> Result<(), Status> {
+        self.0.flush()
+    }
+}
+
+#[test]
+fn a_copy_that_was_read_wrongly_once_is_not_given_up() {
+    let images = images(4);
+    let first = first_sector(4) as u64;
+    for sector in first..first + TABLE_SECTORS {
+        let mut disk = Misread(SimDisk::from_image(images[4].clone()), Some(sector));
+        let service = Service::recover(EPOCH, false, &mut disk).unwrap();
+        assert_eq!(disk.1, None);
+        assert_eq!(service.table().generation, 4, "sector {sector}");
+        assert_eq!(mounted(disk.0.settled()), Ok((4, false)));
+    }
+}
+
 #[test]
 fn damage_in_the_older_copy_is_not_a_lost_change() {
     let images = images(4);
@@ -169,6 +201,30 @@ fn a_save_of_another_domain_does_not_hide_a_lost_change() {
     assert_eq!(mounted(disk.settled()), Ok((4, false)));
 }
 
+/// Another program can have the disk reset while a mount reads it. That neither hides the
+/// lost change nor closes the volume, because everything read is on the disk already.
+#[test]
+fn a_reset_during_the_mount_does_not_hide_a_lost_change() {
+    let image = damaged(&images(4)[4], &[first_sector(4) + 1]);
+    let start = |at| {
+        let mut disk = SimDisk::from_image(image.clone());
+        disk.shared = true;
+        disk.reset_at_read = at;
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        service.mount(&mut disk).unwrap();
+        let lost = client(&mut service, &mut disk, 0).change_lost(0).unwrap();
+        assert_eq!(
+            (service.table().generation, lost),
+            (3, true),
+            "reset at {at:?}"
+        );
+        disk.ops
+    };
+    for at in 0..start(None) {
+        start(Some(at));
+    }
+}
+
 /// The sectors of the extension belong to the copy, wherever they lie.
 #[test]
 fn damage_in_an_extension_sector_counts_like_the_rest_of_its_copy() {
@@ -186,5 +242,107 @@ fn damage_in_an_extension_sector_counts_like_the_rest_of_its_copy() {
         service.mount_scoped(&mut disk, VOLUME_SECTORS_V4).unwrap();
         let lost = client(&mut service, &mut disk, 0).change_lost(0).unwrap();
         assert_eq!((service.table().generation, lost), expected);
+    }
+}
+
+/// Whether a mount of `image` finds the first document, and the second one as it
+/// was, as it was saved again, or not at all.
+fn whole(image: Image, domain: usize, first: u64) -> bool {
+    let mut disk = SimDisk::from_image(image);
+    let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
+    let mut client = client(&mut service, &mut disk, domain);
+    let mut read = |object| {
+        let stat = client.stat(object).map_err(|(status, _)| status)?;
+        let mut bytes = Vec::new();
+        client.read_version(object, stat.revision, 0, 700, |_, part| {
+            bytes.extend_from_slice(part)
+        })?;
+        Ok::<_, Status>(bytes)
+    };
+    let content = |object, seed| {
+        let mut bytes = vec![0; 700];
+        fill(object, seed)(0, &mut bytes);
+        Ok(bytes)
+    };
+    let second = read(first + 1);
+    read(first) == content(first, 0)
+        && [
+            content(first + 1, 0),
+            content(first + 1, 9),
+            Err(Status::NotFound),
+        ]
+        .contains(&second)
+}
+
+/// The next save reuses the space of the lost change, and then writes over the
+/// damaged copy. A cut there can put back exactly the damaged bytes. That copy
+/// must not count again: its content is gone.
+#[test]
+fn a_damaged_copy_does_not_come_back_without_its_content() {
+    for domain in [0, SYSTEM_DOMAIN] {
+        let first = (domain * PER_DOMAIN) as u64;
+        let write = |service: &mut Service, disk: &mut SimDisk, object, seed| {
+            client(service, disk, domain).write(object, 0, b"note", 700, fill(object, seed))
+        };
+        let mut disk = SimDisk::v5();
+        let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
+        write(&mut service, &mut disk, first, 0).unwrap();
+        // This one is lost. It is new, because the system domain wipes a
+        // replaced record at once.
+        write(&mut service, &mut disk, first + 1, 0).unwrap();
+        let generation = service.table().generation;
+        let mut wrong = Vec::new();
+        let last = table::copy_sectors(service.table().format) - 1;
+        // The first extension sector is written before the base; domain 0 has none.
+        for index in [0, TABLE_SECTORS.min(last)] {
+            let sector = table::address(Table::slot(generation), index) as usize;
+            let start = SimDisk::from_image(damaged(&disk.settled(), &[sector]));
+            let base = table::address(Table::slot(generation), 0);
+            // Making the copy invalid works, fails once, never works, or is lost in a
+            // reset by another program just before (0) or after (1) its write.
+            for (once, never, reset) in [
+                (None, None, None),
+                (Some(0), None, None),
+                (None, Some(base), None),
+                (None, None, Some(0)),
+                (None, None, Some(1)),
+            ] {
+                // Every write and flush of the mount and of the save after it.
+                for crash_at in 0.. {
+                    let mut disk = start.clone();
+                    (disk.fail_once_at, disk.unwritable) = (once, never);
+                    (disk.shared, disk.reset_at) = (reset.is_some(), reset);
+                    disk.crash_at = Some(crash_at);
+                    if let Ok(mut service) = Service::recover(EPOCH, false, &mut disk) {
+                        assert_eq!(service.table().generation, generation - 1);
+                        let saved = write(&mut service, &mut disk, first + 1, 9);
+                        if !disk.crashed {
+                            let expected = never.map_or(Ok(()), |_| Err(Status::Io));
+                            assert_eq!(saved.map(|_| ()), expected);
+                            assert!(!service.uncertain());
+                        }
+                    }
+                    if !disk.crashed {
+                        break;
+                    }
+                    for keep in 0..=disk.pending.len() {
+                        // 101 is just past the damaged byte.
+                        for tear in [None, Some(101)] {
+                            let image = disk.crash_image(keep, tear);
+                            if !whole(image, domain, first) {
+                                wrong.push((index, once, never, reset, crash_at, keep, tear));
+                            }
+                        }
+                    }
+                }
+            }
+            // The mount alone changes nothing about the warning.
+            let mut disk = start.clone();
+            Service::recover(EPOCH, false, &mut disk).unwrap();
+            let mut lost = Service::recover(EPOCH, false, &mut disk).unwrap();
+            assert_eq!(lost.table().generation, generation - 1);
+            assert_eq!(client(&mut lost, &mut disk, 0).change_lost(0), Ok(true));
+        }
+        assert!(wrong.is_empty(), "{} {:?}", wrong.len(), wrong.first());
     }
 }
