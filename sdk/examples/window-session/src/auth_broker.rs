@@ -444,11 +444,12 @@ pub mod native {
         pub fn set(&self, service: Peer) {
             self.service.set(Some(service));
         }
-        /// `false`: this message is not from the service.
+        /// `false`: this message is not from the service. One with its tag from anybody else,
+        /// such as a service that has ended, is dropped here: it can hold a recovery key too.
         pub fn take(&self, message: &Received) -> bool {
             let pid = self.service.get().map_or(0, |service| service.pid());
             if pid == 0 || message.sender() != pid {
-                return false;
+                return message.tag() == AUTH_TAG;
             }
             if message.tag() == AUTH_TAG && message.cap_count() == 0 {
                 if message.payload().len() == SIZE {
