@@ -619,7 +619,7 @@ class FrO03Chain(unittest.TestCase):
         self.assertEqual(d.fr_o03_keys("undelete"), (("deleted", (("alt", "r"),)), ("restored", (("ret",),))))
         purge = dict(d.fr_o03_keys("purge"))
         self.assertEqual(list(purge), list(d.PHASES["purge"][1:]))
-        self.assertEqual(purge["confirm"] + purge["purged"], (("shift", "delete"), ("tab",), ("ret",)))
+        self.assertEqual(purge["confirm"] + purge["purged"], (("shift", "delete"), ("esc",), ("shift", "tab"), ("ret",), ("tab",), ("ret",)))
         self.assertEqual([name for name, _ in d.qmp_groups(Path("/x"), "undelete")], ["ready", "deleted", "restored", "close"])
         self.assertEqual(d.FR_O03_PARENTS["undelete"], "delete")
 

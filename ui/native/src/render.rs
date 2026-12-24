@@ -1413,7 +1413,9 @@ impl<'a> Frame<'a> {
         }
         let status_ink = if matches!(
             self.view.status,
-            Status::Failed(_) | Status::CollectionSavedAssignmentFailed
+            Status::Failed(_)
+                | Status::CollectionSavedAssignmentFailed
+                | Status::CopySavedAssignmentFailed
         ) {
             paint.colors.danger
         } else {
@@ -2618,6 +2620,9 @@ fn status_labels(status: Status) -> [&'static &'static str; 2] {
         Status::CollectionSavedAssignmentFailed => {
             return [&ui.assignment_failed, &ui.fs_assignment_failed_compact]
         }
+        Status::CopySavedAssignmentFailed => {
+            return [&ui.fs_copy_ungrouped, &ui.fs_copy_ungrouped_compact]
+        }
         Status::PreviewUnavailable => {
             return [
                 &ui.fs_preview_unavailable,
@@ -2795,21 +2800,27 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
-pub(crate) fn file_metadata(revision: u64, length: usize) -> Label {
+pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
     let mut label = Label::new();
     label
         .text(UI.device)
         .text("  ·  ")
         .text(UI.editor_revision)
         .text(" ")
-        .number(revision)
-        .text("  ·  ");
+        .number(revision);
+    let Some(length) = length else {
+        return label;
+    };
     let (amount, unit) = match length {
         1 => (1, UI.fs_byte),
         0..1000 => (length, UI.fs_bytes),
         _ => ((length + 500) / 1000, "KB"),
     };
-    label.number(amount as u64).text(" ").text(unit);
+    label
+        .text("  ·  ")
+        .number(amount as u64)
+        .text(" ")
+        .text(unit);
     label
 }
 struct Paint<'a> {
@@ -3461,7 +3472,7 @@ impl Paint<'_> {
             if let Some(item) = view.objects.get(index) {
                 let name = readable(item.name.get(..item.name_length));
                 self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
-                let metadata = file_metadata(item.revision, item.length);
+                let metadata = file_metadata(item.revision, view.workspace.size(item));
                 // A narrow pane shows the revision and the size.
                 let mut shown = metadata.as_str();
                 if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {

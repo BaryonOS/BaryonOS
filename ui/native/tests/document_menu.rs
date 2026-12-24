@@ -1155,25 +1155,68 @@ fn a_cancelled_copy_leaves_the_open_file_as_it_was() {
 }
 
 #[test]
-fn a_copy_with_a_lost_answer_is_not_called_saved_or_failed() {
+fn a_copy_with_a_lost_answer_stays_an_unsaved_draft() {
     use nieuw_os_document_session::volume::Error as StorageError;
     scenario(EditMode::ReadWrite, |host, ui| {
-        let before = opened(ui);
         let first = stat(host, 0);
+        let text = ui.view().contents.unwrap().to_owned();
         host.borrow_mut().drop_commit = true;
         assert!(duplicate(ui).is_err());
         assert_eq!(
             ui.view().status,
             Status::Failed(Error::Storage(StorageError::Uncertain))
         );
-        // The first file is open and stored as it was.
-        assert_eq!(opened(ui), before);
+        let name = format!("Document{}", UI.conflict_copy);
+        assert_eq!(ui.view().title, name.as_bytes());
+        assert_eq!(ui.view().contents, Some(text.as_str()));
+        assert!(ui.view().document_dirty && !ui.view().can_save);
         assert!(stat(host, 0) == first);
         // Nothing more is asked of the storage in this session.
         let requests = host.borrow().requests.len();
-        assert!(ui.begin_organize().is_err());
+        assert!(ui.save().is_err() && ui.cancel_save().is_err());
+        assert_eq!(ui.view().title, name.as_bytes());
+        // Closing asks first, as for every text that may not be stored.
+        ui.request_app_close().unwrap();
+        assert_eq!(ui.view().screen, Screen::ConfirmClose);
+        assert!(!ui.app_close_ready());
+        activate(ui, SemanticId::KeepEditing);
+        assert!(!ui.app_close_ready());
+        assert_eq!(ui.view().title, name.as_bytes());
+        ui.request_app_close().unwrap();
+        activate(ui, SemanticId::Discard);
+        assert!(ui.app_close_ready());
         assert_eq!(host.borrow().requests.len(), requests);
+        assert!(stat(host, 0) == first);
     });
+}
+
+#[test]
+fn a_stored_copy_without_its_groups_is_called_saved() {
+    for lost in [false, true] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            ui.begin_organize().unwrap();
+            ui.set_form_value("Reizen").unwrap();
+            ui.confirm_form().unwrap();
+            let first = stat(host, 0);
+            if lost {
+                host.borrow_mut().drop_meta = true;
+            } else {
+                let refused = (wire::META, 0, VolumeStatus::Io);
+                host.borrow_mut().refuse.push(refused);
+            }
+            duplicate(ui).unwrap();
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            let name = format!("Document{}", UI.conflict_copy);
+            assert_eq!(ui.view().title, name.as_bytes());
+            assert!(!ui.view().document_dirty && !ui.view().saving);
+            assert!(stat(host, 0) == first);
+            assert!(stat(host, 1).present);
+            // Without an answer the change can have been made.
+            assert_eq!(stat(host, 1).collection, u8::from(lost));
+            let text = host.borrow_mut().bytes(0);
+            assert_eq!(host.borrow_mut().bytes(1), text);
+        });
+    }
 }
 
 #[test]
@@ -1221,6 +1264,30 @@ fn the_mark_of_a_copy_stands_before_the_extension_and_counts_on() {
             assert_eq!(ui.view().title, copy.as_bytes());
         }
     });
+    // A copy of a copy counts on; what only looks like a mark stays.
+    let marked = |number| format!("budget{}.csv", mark(number));
+    let bare = UI.conflict_copy.trim_start();
+    let open = UI.conflict_copy.strip_suffix(')').unwrap();
+    let one = mark(1);
+    for (name, copy) in [
+        (marked(1), marked(2)),
+        (marked(2), marked(1)),
+        (marked(12), marked(1)),
+        (format!("Trip{one}"), format!("Trip{}", mark(2))),
+        (format!("{bare} list.txt"), format!("{bare} list{one}.txt")),
+        (format!("a{bare}.txt"), format!("a{bare}{one}.txt")),
+        (format!("{one}.txt"), format!("{one}{one}.txt")),
+        (format!("a{open} x).txt"), format!("a{open} x){one}.txt")),
+        (format!("a{open}2).txt"), format!("a{open}2){one}.txt")),
+        (format!("a{open} ).txt"), format!("a{open} ){one}.txt")),
+    ] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(1, name.as_bytes(), b"a;b");
+            ui.open(1).unwrap();
+            duplicate(ui).unwrap();
+            assert_eq!(std::str::from_utf8(ui.view().title), Ok(copy.as_str()));
+        });
+    }
 }
 
 #[test]

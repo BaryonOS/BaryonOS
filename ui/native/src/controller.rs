@@ -129,6 +129,8 @@ pub enum Status {
     /// The system asks the user about a protected file.
     Asking,
     CollectionSavedAssignmentFailed,
+    /// The copy is stored; its tags, kind and collection may not be.
+    CopySavedAssignmentFailed,
     InputLost,
     ClipboardCopied,
     ClipboardEmpty,
@@ -604,7 +606,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     (
                         row.object,
                         row.revision,
-                        crate::render::file_metadata(row.revision, row.length),
+                        crate::render::file_metadata(row.revision, self.workspace.size(row)),
                     )
                 })
         } else {
@@ -2289,12 +2291,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 Ok(false)
             }
-            Ok(SaveProgress::Saved { mut revision }) => {
+            Ok(SaveProgress::Saved { revision }) => {
                 self.focus = Focus::Document;
-                if copying {
-                    revision = self.finish_copy(revision)?;
-                }
-                self.status = Status::Saved { revision };
+                self.status = if copying {
+                    self.finish_copy(revision)
+                } else {
+                    Status::Saved { revision }
+                };
                 if self.app_close == AppClose::Saving {
                     // This is the validated COMMIT result, not a local dirty flag
                     // or a request to save. Closing does not need a list refresh.
@@ -2427,14 +2430,20 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.save()
     }
     /// The stored copy gets the groups of the file it was made of.
-    fn finish_copy(&mut self, revision: u64) -> Result<u64, Error> {
+    fn finish_copy(&mut self, revision: u64) -> Status {
         self.history.clear();
-        match self.workspace.metadata.take() {
+        let grouped = match self.workspace.metadata.take() {
             Some(stat) if (stat.tags, stat.kind, stat.collection) != (0, 0, 0) => self
                 .document
-                .set_metadata(revision, stat.tags, stat.kind, stat.collection)
-                .map_err(|e| self.failed(Error::Storage(e))),
+                .set_metadata(revision, stat.tags, stat.kind, stat.collection),
             _ => Ok(revision),
+        };
+        match grouped {
+            Ok(revision) => Status::Saved { revision },
+            Err(error) => {
+                self.failed(Error::Storage(error));
+                Status::CopySavedAssignmentFailed
+            }
         }
     }
     fn copy_draft(&mut self) -> Result<(), Error> {

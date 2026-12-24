@@ -1056,6 +1056,7 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::DamagedNotSearched,
         Status::Asking,
         Status::CollectionSavedAssignmentFailed,
+        Status::CopySavedAssignmentFailed,
         Status::InputLost,
         Status::ClipboardCopied,
         Status::ClipboardEmpty,

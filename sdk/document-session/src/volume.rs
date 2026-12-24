@@ -1152,9 +1152,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     /// Give up that copy: the document is open again as it was. Nothing is read
-    /// or written. False when there is no copy, or while it is being saved.
+    /// or written. False when there is no copy, while it is being saved, and
+    /// when it may be stored: then it stays an unsaved draft.
     pub fn discard_copy(&mut self) -> bool {
-        if self.is_saving() {
+        if self.is_saving() || self.uncertain {
             return false;
         }
         let Some(loaded) = self.copied.take() else {
@@ -1169,6 +1170,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     #[inline(never)]
     fn unload(&mut self) {
         self.loaded = None;
+        self.copied = None;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
     }
@@ -1318,6 +1320,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
         if loaded.created {
             self.loaded = None;
+            self.copied = None;
             return Ok(());
         }
         self.buffers.draft.copy_from_slice(self.buffers.original);

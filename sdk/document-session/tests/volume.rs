@@ -2367,6 +2367,12 @@ fn a_copy_that_is_given_up_puts_its_document_back_without_a_request() {
         assert_eq!(e.draft().unwrap().loaded_revision, 1);
         assert_eq!(host.borrow().requests.len(), requests);
 
+        // A copy that is thrown away can not be given up later.
+        e.keep_both(1, b"Copy").unwrap();
+        e.discard_changes().unwrap();
+        assert!(!e.is_copy() && !e.discard_copy() && e.draft().is_none());
+        e.open(0).unwrap();
+
         // A saved copy is a document of its own, and changed text is no copy.
         e.keep_both(1, b"Copy").unwrap();
         e.save().unwrap();

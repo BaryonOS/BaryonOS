@@ -389,8 +389,10 @@ def fr_o03_keys(case: str) -> tuple[tuple[str, tuple[tuple[str, ...], ...]], ...
                 ("compared", (("alt", "h"),)), ("restored", restore),
                 ("recompared", (("alt", "h"),)), ("undone", restore),
                 ("list", (("esc",),)), ("reopened", open_file))
+    # The question about one row, Cancel, and then "Delete all" before the first row.
+    purge = (("shift", "delete"), ("esc",), ("shift", "tab"), ("ret",))
     # Esc from Recently deleted focuses its Material button; Tab wraps to New.
-    return (("deleted", open_deleted), ("confirm", (("shift", "delete"),)), ("purged", (("tab",), ("ret",))),
+    return (("deleted", open_deleted), ("confirm", purge), ("purged", (("tab",), ("ret",))),
             ("editor", (("esc",), ("tab",), ("ret",))),
             ("dirty", tuple(("spc" if c == " " else c,) for c in TEXT.decode())),
             ("saved", (("ctrl", "s"),)),

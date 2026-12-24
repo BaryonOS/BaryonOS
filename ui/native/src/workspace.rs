@@ -128,6 +128,11 @@ impl Workspace {
             ListFilter::Projects => Some(PROTECTED_SLOT),
         }
     }
+    /// How long a listed file is. The list knows of a protected file only how
+    /// long its container is, not its text.
+    pub(crate) fn size(&self, entry: &volume_core::wire::ListEntry) -> Option<usize> {
+        (self.filter != ListFilter::Projects).then_some(entry.length)
+    }
     /// The heading of the list and its full name. A new file goes where the
     /// heading says.
     pub(crate) fn list_heading(&self) -> (&'static str, &'static str) {
@@ -324,6 +329,18 @@ pub(crate) fn copy_name(
             && extension.len() + mark.len() + 7 <= NAME
     });
     let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
+    // A copy of a copy counts on instead of getting a second mark.
+    let stem = mark
+        .strip_suffix(')')
+        .and_then(|open| {
+            let (first, rest) = stem.rsplit_once(open)?;
+            let number = rest.strip_suffix(')')?;
+            let counted = number
+                .strip_prefix(' ')
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            (!first.is_empty() && (number.is_empty() || counted)).then_some(first)
+        })
+        .unwrap_or(stem);
     // Fewer than ten files are present, so one digit is enough.
     let mut number = b'1';
     loop {

@@ -1198,6 +1198,16 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_copy_ungrouped": {
+   "text": "Kopie opgeslagen, maar misschien niet in hetzelfde project.",
+   "source": "97b301ad",
+   "status": "machine-translated"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Kopie bewaard. Controleer project.",
+   "source": "8652a8b4",
+   "status": "machine-translated"
+  },
   "assignment_failed": {
    "text": "Project opgeslagen. Document ongewijzigd. Open het opnieuw en probeer het nog eens.",
    "source": "639756a9",

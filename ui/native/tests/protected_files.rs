@@ -733,3 +733,25 @@ fn emptying_the_protected_list_leaves_documents_and_later_files_alone() {
         no_document_writes(host, from);
     });
 }
+
+#[test]
+fn a_protected_file_shows_no_size() {
+    shown(|ui, _| {
+        let value = |ui: &Ui, object| {
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            let node = nodes[..count]
+                .iter()
+                .find(|n| n.id == SemanticId::Object(object));
+            node.unwrap().value.unwrap().to_owned()
+        };
+        ui.resize(Viewport::new(1280, 720, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        let bare = format!("{}  ·  {} 1", UI.device, UI.editor_revision);
+        // The list knows only how long the container is.
+        assert_eq!(value(ui, 24), bare);
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(0).unwrap();
+        assert_eq!(value(ui, 0), format!("{bare}  ·  5 {}", UI.fs_bytes));
+    });
+}

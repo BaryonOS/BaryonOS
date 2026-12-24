@@ -805,6 +805,8 @@ catalog! {
     fs_purge_count: "Files to delete:", "Files to delete:";
     fs_purge_all_warning: "This cannot be undone. Traces can stay on disk.", "This cannot be undone. Traces can stay on disk.";
     fs_duplicate: "Duplicate", "Dupliceren";
+    fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Copy saved, but it may not be in the same project.";
+    fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Copy saved. Check its project.";
 }
 
 /// The words of the current language. Read them again for every frame.

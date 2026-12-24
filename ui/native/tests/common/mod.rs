@@ -66,6 +66,8 @@ pub struct Host {
     app_send: u64,
     app_receive: u64,
     pub drop_commit: bool,
+    /// The answer to META is lost.
+    pub drop_meta: bool,
     pub deny_domain_stat: bool,
     pub deny_list: bool,
     /// There is no usable volume: every request gets this answer.
@@ -111,6 +113,7 @@ impl Host {
             app_send,
             app_receive,
             drop_commit: false,
+            drop_meta: false,
             deny_domain_stat: false,
             deny_list: false,
             refuse_all: None,
@@ -172,7 +175,9 @@ impl Host {
                 &mut self.disk,
             )
         };
-        if self.drop_commit && header.operation == wire::COMMIT {
+        if self.drop_commit && header.operation == wire::COMMIT
+            || self.drop_meta && header.operation == wire::META
+        {
             return;
         }
         let mut message = Message::new();

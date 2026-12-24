@@ -816,6 +816,14 @@
   "saved_project": {
    "text": "Document saved in the project."
   },
+  "fs_copy_ungrouped": {
+   "text": "Copy saved, but it may not be in the same project.",
+   "critical": true
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Copy saved. Check its project.",
+   "critical": true
+  },
   "assignment_failed": {
    "text": "Project saved. Document unchanged. Reopen it before trying again.",
    "critical": true
