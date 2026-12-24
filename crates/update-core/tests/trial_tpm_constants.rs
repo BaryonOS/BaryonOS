@@ -242,3 +242,11 @@ fn matches_is_fail_closed() {
     assert!(!a.matches(TPM_ALG_SHA256, squat | TPM_NT_COUNTER, &[], 32));
     assert!(!a.matches(TPM_ALG_SHA256, squat, &[], 32));
 }
+
+#[test]
+fn only_a_successful_read_can_skip_the_read_back_of_pcr_13() {
+    assert_eq!(untouched::<_, ()>(Ok(Some((7, PCR_ZERO)))), Ok(Some(7)));
+    assert_eq!(untouched::<_, ()>(Ok(Some((7, P_CLOSED)))), Ok(None));
+    assert_eq!(untouched::<u8, ()>(Ok(None)), Ok(None));
+    assert_eq!(untouched::<u8, _>(Err("read")), Err("read"));
+}

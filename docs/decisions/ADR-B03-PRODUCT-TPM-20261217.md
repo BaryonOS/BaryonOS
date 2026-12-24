@@ -362,15 +362,17 @@ without a TPM, and installing again over a finished registration.
   is never approved. This carries out the rule of
   [ADR-O2-RECOVERY-20261210](ADR-O2-RECOVERY-20261210.md); that record names the
   constant and gives no event, which is `BARYON-RECOVERY-V1`. The loader reads
-  PCR 13 back when it was zero before. New beside it: an
+  PCR 13 back when it was zero before, and stops when it cannot read whether it
+  was. New beside it: an
   installer start extends the distinct constant `P_INSTALL`, event
   `BARYON-INSTALL-V1`, which is never approved either. The loader reads PCR 13
   back and starts the installer only when it is exactly `P_INSTALL`. It does so
   before it writes to the firmware. An older signed loader still
   extends `CLOSED` in both cases, so no real key may be made before both changes
-  are in every loader that starts. The kernel computes each approval itself from
-  the values that the TPM reports, and signs none when PCR 13 is not `P_CLOSED`
-  (`Op::Approve` in `drivers/tpm-crb/src/o2.rs`).
+  are in every loader that starts. The kernel computes the approvals itself,
+  always for `P_CLOSED`, `P_OPEN` and `P_SEALED` together and for no other value.
+  It signs only while PCR 13 is `P_CLOSED` (`Op::Approve` in
+  `drivers/tpm-crb/src/o2.rs`).
 - The loader writes one record, `PENDING`: the hash of a random token, that
   version, and whether the TPM may hold an unfinished registration. The kernel
   gets the token itself, and without a token gives no right to write any disk.
@@ -381,7 +383,9 @@ without a TPM, and installing again over a finished registration.
 - An installer image has no account functions. The signer must keep to that: the
   loader sees only the signed role.
 - It writes nothing to the TPM but the PCR 13 event, and never the floor.
-- Without a token the installer still starts, and says one of seven reasons: no
+- Without a token the installer still starts, for one of seven reasons. The reason
+  is on the serial port now; the screen of the installer shows it with the next
+  change of the installer service. The reasons: no
   TPM, no random source, firmware variables that cannot be read or written, a
   registered computer, TPM records of an earlier installation, no valid release,
   or a release that is too old. A TPM that fails, or a PCR 13 that is not zero at

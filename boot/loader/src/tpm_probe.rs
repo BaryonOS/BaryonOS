@@ -439,7 +439,7 @@ impl Tpm {
         protocol(fw)?.map_or(Ok(None), |_| Self::locate(fw))
     }
 
-    fn phase(&self) -> Result<[u8; 32], Fail> {
+    pub(super) fn phase(&self) -> Result<[u8; 32], Fail> {
         match self.command(Request::PcrRead { pcr: 13 })? {
             Response::Pcr { digest, .. } => Ok(digest),
             _ => Err((b"PCR_READ", 0)),
