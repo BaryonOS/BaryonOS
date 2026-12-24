@@ -32,6 +32,7 @@ struct Io {
     reset_mode_on_test: bool,
     parity_device: bool,
     no_second_port: bool,
+    silent_mouse: bool,
     /// A device needs time after its reset; `held` has the bytes that it gives then.
     slow: bool,
     held: VecDeque<(u8, u8)>,
@@ -116,7 +117,7 @@ impl Ports for Io {
             return;
         }
         let mouse = core::mem::take(&mut self.mouse);
-        if self.silence {
+        if self.silence || mouse && self.silent_mouse {
             return;
         }
         if self.resend > 0 && mouse == self.resend_mouse {
@@ -531,12 +532,13 @@ fn drain_overflow_and_fixed_io_budget_terminate_without_a_success_fallback() {
 
 #[test]
 fn a_caller_that_asks_all_the_time_leaves_a_slow_device_its_time() {
-    // The input service asks thousands of times in one tick.
+    // The input service asks thousands of times in one tick, and the self-tests here end up
+    // to 1.9 seconds after the reset.
     let ask = |io: &mut Io| {
         let mut c = Controller::new();
         let ticket = c.begin_reset(0).unwrap();
         for now in 0..RESET_TICKS {
-            if now % 50 == 49 {
+            if now % 190 == 189 {
                 io.queue.append(&mut io.held);
             }
             for _ in 0..3000 {
@@ -564,6 +566,72 @@ fn a_caller_that_asks_all_the_time_leaves_a_slow_device_its_time() {
         panic!("a silent second port ended the reset")
     };
     assert!(!report.mouse && report.operations < 200);
+}
+
+#[test]
+fn giving_up_the_mouse_does_not_renew_the_limit_of_the_whole_reset() {
+    // Every reply of the keyboard comes just in time and it asks for two repeats. The mouse
+    // never answers.
+    struct Late {
+        io: Io,
+        now: u64,
+        since: Option<u64>,
+    }
+    impl Ports for Late {
+        fn status(&mut self) -> u8 {
+            let status = self.io.status();
+            if status & 1 == 0 {
+                self.since = None;
+                return status;
+            }
+            let since = *self.since.get_or_insert(self.now);
+            let limit = match self.io.queue[0].1 {
+                0xaa => SELF_TEST_TICKS,
+                _ => STEP_TICKS,
+            };
+            if self.now - since >= limit - 2 {
+                status
+            } else {
+                0
+            }
+        }
+        fn read_data(&mut self) -> u8 {
+            self.since = None;
+            self.io.read_data()
+        }
+        fn command(&mut self, value: u8) {
+            self.io.command(value);
+        }
+        fn data(&mut self, value: u8) {
+            self.io.data(value);
+        }
+    }
+    let mut late = Late {
+        io: Io {
+            silent_mouse: true,
+            resend: 2,
+            ..Io::default()
+        },
+        now: 0,
+        since: None,
+    };
+    let mut c = Controller::new();
+    let ticket = c.begin_reset(0).unwrap();
+    let ended = loop {
+        match c.poll_reset(ticket, late.now, &mut late) {
+            Ok(Progress::Pending) => late.now += 1,
+            other => break (late.now, other),
+        }
+    };
+    assert_eq!(ended, (RESET_TICKS, Err(Fault::Timeout)));
+    assert!(
+        late.io
+            .writes
+            .iter()
+            .filter(|w| **w == (true, 0xa7))
+            .count()
+            == 3
+    );
 }
 
 #[test]

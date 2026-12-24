@@ -8,6 +8,8 @@ pub const PER_CALL_ACTIONS: usize = 8;
 pub const MAX_OPERATIONS: u32 = 8192;
 pub const MAX_DRAIN: u32 = 256;
 pub const STEP_TICKS: u64 = 64;
+/// A keyboard or mouse tests itself after a reset, which can take most of a second.
+pub const SELF_TEST_TICKS: u64 = 200;
 pub const RESET_TICKS: u64 = 1000;
 
 /// Exclusive fixed port pair: status/command=0x64, data=0x60. One method is
@@ -330,7 +332,11 @@ impl Controller {
             return Err(Fault::ClockRollback);
         }
         self.last_now = now;
-        if now - self.started >= RESET_TICKS || now - self.advanced >= STEP_TICKS {
+        let step = match self.plan[self.step] {
+            Expect(0xaa, _) => SELF_TEST_TICKS,
+            _ => STEP_TICKS,
+        };
+        if now - self.started >= RESET_TICKS || now - self.advanced >= step {
             return Err(Fault::Timeout);
         }
         if self.waited == Some(now) {
