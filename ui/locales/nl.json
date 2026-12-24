@@ -3223,6 +3223,26 @@
    "source": "49612149",
    "status": "ai-verified"
   },
+  "calculator_memory": {
+   "text": "Geheugen",
+   "source": "c3963aed",
+   "status": "machine-translated"
+  },
+  "calculator_memory_empty": {
+   "text": "Niets in het geheugen",
+   "source": "6060092d",
+   "status": "machine-translated"
+  },
+  "calculator_memory_store": {
+   "text": "Opslaan",
+   "source": "ee7da936",
+   "status": "machine-translated"
+  },
+  "calculator_memory_full": {
+   "text": "Het geheugen is vol. Wis het eerst.",
+   "source": "dfbce41e",
+   "status": "machine-translated"
+  },
   "photos_denied": {
    "text": "Toegang tot deze afbeelding is geweigerd.",
    "source": "f2899193",

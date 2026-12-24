@@ -13,7 +13,9 @@ pub const LABELS: [&str; 20] = [
 ];
 pub const RECENT_CAPACITY: usize = 8;
 pub const UNDO_CAPACITY: usize = 32;
+pub const MEMORY_CAPACITY: usize = 8;
 pub(crate) const HISTORY_BUTTON: usize = LABELS.len();
+pub(crate) const MEMORY_BUTTON: usize = HISTORY_BUTTON + 1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Insert(u8),
@@ -34,6 +36,12 @@ pub enum Command {
     SelectResult,
     Tab(bool),
     Activate,
+    /// Keep the value of the expression as a new value in memory.
+    MemoryStore,
+    /// Add the expression to, or subtract it from, the newest value in memory.
+    MemoryAdd,
+    MemorySubtract,
+    MemoryClear,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
@@ -47,6 +55,7 @@ pub enum Notice {
     ClipboardTooLong,
     ClipboardUnavailable,
     ClipboardUnsupported,
+    MemoryFull,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasteError {
@@ -83,6 +92,7 @@ impl Notice {
             Self::ClipboardTooLong => UI.clipboard_too_long,
             Self::ClipboardUnavailable => UI.clipboard_unavailable,
             Self::ClipboardUnsupported => UI.calc_paste,
+            Self::MemoryFull => UI.calculator_memory_full,
             Self::Arithmetic(error) => match error.kind {
                 Kind::Range => UI.calc_digits,
                 Kind::Nesting => UI.calc_depth,
@@ -121,6 +131,11 @@ pub struct Model {
     space_activated: bool,
     recent: Recent,
     history_focus: Option<usize>,
+    /// The open panel shows Memory instead of History.
+    memory_open: bool,
+    /// Oldest first; only the first `memory_length` count. Never written to disk.
+    memory: [Option<Answer>; MEMORY_CAPACITY],
+    memory_length: usize,
     history: History,
     paint: PaintState,
     damage: Damage,
@@ -347,6 +362,9 @@ impl Model {
             space_activated: false,
             recent: Recent::new(),
             history_focus: None,
+            memory_open: false,
+            memory: [None; MEMORY_CAPACITY],
+            memory_length: 0,
             history: History::new(),
             paint: PaintState {
                 bytes: [0; MAX_INPUT],
@@ -537,8 +555,34 @@ impl Model {
     pub const fn history_focus(&self) -> Option<usize> {
         self.history_focus
     }
+    pub const fn memory_open(&self) -> bool {
+        self.memory_open
+    }
+    pub const fn memory_count(&self) -> usize {
+        self.memory_length
+    }
+    /// The newest value first.
+    pub fn memory_value(&self, row: usize) -> Option<Answer> {
+        self.memory[..self.memory_length]
+            .iter()
+            .rev()
+            .nth(row)
+            .copied()?
+    }
+    /// Rows of the open panel: values first, then its buttons.
+    pub(crate) fn panel_rows(&self) -> usize {
+        if self.memory_open {
+            self.memory_length
+        } else {
+            self.recent_count()
+        }
+    }
     // Newest result first, then Clear history (if nonempty), then Close.
+    // Memory: newest value first, Store, M+, M-, MC (if nonempty), Close.
     pub(crate) fn history_actions(&self) -> usize {
+        if self.memory_open {
+            return self.memory_length + 3 + usize::from(self.memory_length != 0) + 1;
+        }
         self.recent_count() + usize::from(self.recent_count() != 0) + 1
     }
     pub const fn recalling(&self) -> bool {
@@ -641,9 +685,10 @@ impl Model {
         let old = &self.paint;
         // History replaces the keypad. Its rows share the same button damage bits.
         let focus = self.history_focus.map_or(self.focus, |index| index + 1);
-        self.damage.history |= (old.hover == Some(HISTORY_BUTTON))
-            != (self.hover == Some(HISTORY_BUTTON))
-            || (old.pressed == Some(HISTORY_BUTTON)) != (self.pressed == Some(HISTORY_BUTTON));
+        self.damage.history |= [HISTORY_BUTTON, MEMORY_BUTTON].into_iter().any(|button| {
+            (old.hover == Some(button)) != (self.hover == Some(button))
+                || (old.pressed == Some(button)) != (self.pressed == Some(button))
+        });
         let length = old.length.max(self.length);
         let first = (0..length).find(|&i| old.bytes[i] != self.bytes[i]);
         if let Some(first) = first {
@@ -798,17 +843,85 @@ impl Model {
         self.notice = Notice::None;
         self.changed();
     }
-    fn toggle_history(&mut self) {
-        self.history_focus = if self.history_focus.is_none() {
+    /// Opens History or Memory, or closes it when it is the open one.
+    fn toggle_panel(&mut self, memory: bool) {
+        self.history_focus = if self.history_focus.is_none() || self.memory_open != memory {
             Some(0)
         } else {
             None
         };
+        self.memory_open = memory;
         self.selecting = false;
         self.pressed = None;
         self.hover = None;
         self.damage.full = true;
         self.changed();
+    }
+
+    /// An expression without an answer leaves the memory as it is and says why.
+    fn memory_command(&mut self, command: Command) {
+        let result = match command {
+            Command::MemoryClear => {
+                self.memory_length = 0;
+                Ok(())
+            }
+            Command::MemoryStore if self.memory_length == MEMORY_CAPACITY => {
+                Err(Notice::MemoryFull)
+            }
+            _ => exact::evaluate(self.expression())
+                .and_then(|answer| {
+                    if command == Command::MemoryStore {
+                        self.memory[self.memory_length] = Some(answer);
+                        self.memory_length += 1;
+                        return Ok(());
+                    }
+                    let sum = exact::add(
+                        self.memory_value(0),
+                        answer,
+                        command == Command::MemorySubtract,
+                    )?;
+                    self.memory_length = self.memory_length.max(1);
+                    self.memory[self.memory_length - 1] = Some(sum);
+                    Ok(())
+                })
+                .map_err(Notice::Arithmetic),
+        };
+        if let Err(notice) = result {
+            // The panel has no line for a reason, the calculator behind it has.
+            if self.history_focus.is_some() {
+                self.toggle_panel(self.memory_open);
+            }
+            self.notice = notice;
+        } else if self.history_focus.is_some() && self.memory_open {
+            self.history_focus = Some(0);
+        }
+        self.damage.full = true;
+        self.changed();
+    }
+    fn memory_activate(&mut self, row: usize) {
+        if let Some(answer) = self.memory_value(row) {
+            self.toggle_panel(true);
+            let text = answer.value.format();
+            let mut bytes = [b' '; 34];
+            let mut end = text.as_str().len();
+            bytes[1..=end].copy_from_slice(text.as_str().as_bytes());
+            let mut start = 1;
+            if text.as_str().starts_with('-') {
+                (start, end) = (0, end + 1);
+                (bytes[start], bytes[end]) = (b'(', b')');
+            }
+            self.focus = 0;
+            // At the caret; without room the reason stands below the expression.
+            let _ = self.paste_clipboard(core::str::from_utf8(&bytes[start..=end]).unwrap_or(""));
+            return;
+        }
+        match row - self.memory_length {
+            0 => self.memory_command(Command::MemoryStore),
+            1 => self.memory_command(Command::MemoryAdd),
+            2 => self.memory_command(Command::MemorySubtract),
+            3 if self.memory_length != 0 => self.memory_command(Command::MemoryClear),
+            _ => self.toggle_panel(true),
+        }
     }
 
     fn history_command(&mut self, row: usize, command: Command) {
@@ -817,8 +930,18 @@ impl Model {
         let step = match command {
             Command::Tab(true) | Command::RecallOlder => actions - 1,
             Command::Tab(false) | Command::RecallNewer => 1,
+            Command::Activate if self.memory_open => return self.memory_activate(row),
+            Command::Delete | Command::Backspace
+                if self.memory_open && row < self.memory_length =>
+            {
+                let index = self.memory_length - 1 - row;
+                self.memory.copy_within(index + 1.., index);
+                self.memory_length -= 1;
+                self.damage.full = true;
+                return self.changed();
+            }
             Command::Activate => {
-                self.toggle_history();
+                self.toggle_panel(false);
                 if let Some((_, answer)) = self.calculation(row) {
                     let formatted = answer.value.format();
                     self.focus = 0;
@@ -830,7 +953,7 @@ impl Model {
                 }
                 return;
             }
-            Command::Cancel => return self.toggle_history(),
+            Command::Cancel => return self.toggle_panel(self.memory_open),
             _ => return,
         };
         self.pressed = None;
@@ -843,6 +966,15 @@ impl Model {
             return;
         }
         self.focus_gained();
+        if matches!(
+            command,
+            Command::MemoryStore
+                | Command::MemoryAdd
+                | Command::MemorySubtract
+                | Command::MemoryClear
+        ) {
+            return self.memory_command(command);
+        }
         if let Some(row) = self.history_focus {
             return self.history_command(row, command);
         }
@@ -1048,6 +1180,10 @@ impl Model {
                     self.button(self.focus - 1)
                 }
             }
+            Command::MemoryStore
+            | Command::MemoryAdd
+            | Command::MemorySubtract
+            | Command::MemoryClear => {}
         }
     }
     fn button(&mut self, index: usize) {
@@ -1075,7 +1211,7 @@ impl Model {
         if down
             && self.result_selected
             && self.history_focus.is_none()
-            && button != Some(HISTORY_BUTTON)
+            && !matches!(button, Some(HISTORY_BUTTON | MEMORY_BUTTON))
         {
             self.result_selected = false;
             self.changed();
@@ -1086,7 +1222,7 @@ impl Model {
             if self.history_focus.is_some() {
                 *index < self.history_actions()
             } else {
-                *index <= HISTORY_BUTTON
+                *index <= MEMORY_BUTTON
             }
         });
         self.hover = button;
@@ -1095,7 +1231,7 @@ impl Model {
             if let Some(index) = button {
                 if self.history_focus.is_some() {
                     self.history_focus = Some(index);
-                } else if index != HISTORY_BUTTON {
+                } else if index < HISTORY_BUTTON {
                     self.focus = index + 1;
                 }
             }
@@ -1105,8 +1241,8 @@ impl Model {
             if let Some(index) = activate.filter(|_| activate == button) {
                 if self.history_focus.is_some() {
                     self.history_command(index, Command::Activate);
-                } else if index == HISTORY_BUTTON {
-                    self.toggle_history();
+                } else if index >= HISTORY_BUTTON {
+                    self.toggle_panel(index == MEMORY_BUTTON);
                 } else {
                     self.button(index);
                 }
@@ -1203,6 +1339,10 @@ impl Model {
                 PhysicalKey::Z if !m.shift() => Command::Undo,
                 PhysicalKey::Z => Command::Redo,
                 PhysicalKey::Y if !m.shift() => Command::Redo,
+                PhysicalKey::M if !m.shift() => Command::MemoryStore,
+                PhysicalKey::P if !m.shift() => Command::MemoryAdd,
+                PhysicalKey::Q if !m.shift() => Command::MemorySubtract,
+                PhysicalKey::L if !m.shift() => Command::MemoryClear,
                 _ => return,
             };
             if event.action == KeyAction::Press || command == Command::SelectAll {
@@ -1213,9 +1353,9 @@ impl Model {
         use PhysicalKey::*;
         let numeric = m.num_lock != m.shift();
         let command = match key {
-            H if !m.shift() => {
+            H | M if !m.shift() => {
                 if event.action == KeyAction::Press && !self.exhausted {
-                    self.toggle_history();
+                    self.toggle_panel(key == M);
                 }
                 return;
             }

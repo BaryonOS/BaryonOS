@@ -1,0 +1,212 @@
+//! The memory of Calculator: values that stay while the expression changes.
+use nieuw_os_calculator::{
+    model::{Command, Model, Notice, MEMORY_CAPACITY},
+    render::{Layout, Viewport},
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+fn write(model: &mut Model, formula: &str) {
+    model.command(Command::Reset);
+    for byte in formula.bytes() {
+        model.command(Command::Insert(byte));
+    }
+}
+fn press(model: &mut Model, key: PhysicalKey, control: bool) {
+    model.keyboard(KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_control: control,
+            ..Default::default()
+        },
+    });
+}
+fn values(model: &Model) -> Vec<String> {
+    (0..model.memory_count())
+        .map(|row| {
+            let answer = model.memory_value(row).unwrap();
+            let sign = if answer.rounded { "~" } else { "" };
+            format!("{sign}{}", answer.value.format().as_str())
+        })
+        .collect()
+}
+
+#[test]
+fn a_calculation_without_an_answer_leaves_the_memory_as_it_is() {
+    for memory in [None, Some("5")] {
+        for (formula, key) in [
+            ("1/0", PhysicalKey::P),
+            ("1/0", PhysicalKey::Q),
+            ("2+", PhysicalKey::M),
+            ("", PhysicalKey::P),
+        ] {
+            let mut model = Model::new();
+            if let Some(value) = memory {
+                write(&mut model, value);
+                model.command(Command::MemoryStore);
+            }
+            let before = values(&model);
+            write(&mut model, formula);
+            press(&mut model, key, true);
+            assert_eq!(values(&model), before, "{formula}");
+            assert!(matches!(model.notice(), Notice::Arithmetic(_)));
+            assert_eq!(model.expression(), formula);
+        }
+    }
+    // From the panel the reason is in view: the panel closes.
+    let mut model = Model::new();
+    write(&mut model, "1/0");
+    press(&mut model, PhysicalKey::M, false);
+    assert!(model.memory_open() && model.history_focus() == Some(0));
+    press(&mut model, PhysicalKey::Enter, false);
+    assert_eq!(model.history_focus(), None);
+    assert!(matches!(model.notice(), Notice::Arithmetic(_)));
+}
+
+#[test]
+fn adding_and_subtracting_change_the_newest_value_and_stay_exact() {
+    let mut model = Model::new();
+    write(&mut model, "7");
+    model.command(Command::MemoryStore);
+    write(&mut model, "1/3");
+    model.command(Command::MemoryStore);
+    assert_eq!(values(&model), ["~0,333333333", "7"]);
+    model.command(Command::MemoryAdd);
+    model.command(Command::MemoryAdd);
+    assert_eq!(values(&model), ["1", "7"]);
+    write(&mut model, "2*3");
+    model.command(Command::MemorySubtract);
+    assert_eq!(values(&model), ["-5", "7"]);
+    // Clearing the calculation is not clearing the memory.
+    model.command(Command::Reset);
+    model.command(Command::Undo);
+    assert_eq!(values(&model), ["-5", "7"]);
+    model.command(Command::MemoryClear);
+    assert_eq!(model.memory_count(), 0);
+    // With nothing in memory, M- starts from zero.
+    write(&mut model, "4");
+    model.command(Command::MemorySubtract);
+    assert_eq!(values(&model), ["-4"]);
+}
+
+#[test]
+fn a_value_that_was_rounded_never_becomes_exact() {
+    let mut model = Model::new();
+    write(&mut model, "1/9999999999/7");
+    model.command(Command::MemoryStore);
+    let answer = model.memory_value(0).unwrap();
+    assert!(answer.rounded && answer.fraction.is_none());
+    write(&mut model, "1");
+    model.command(Command::MemoryAdd);
+    assert!(model.memory_value(0).unwrap().rounded);
+}
+
+#[test]
+fn a_sum_out_of_range_changes_nothing() {
+    let mut model = Model::new();
+    write(&mut model, "9999999999");
+    model.command(Command::MemoryStore);
+    model.command(Command::MemoryAdd);
+    assert_eq!(values(&model), ["9999999999"]);
+    assert!(matches!(model.notice(), Notice::Arithmetic(_)));
+}
+
+#[test]
+fn a_value_comes_back_at_the_caret() {
+    let mut model = Model::new();
+    for value in ["12", "2-5"] {
+        write(&mut model, value);
+        model.command(Command::MemoryStore);
+    }
+    write(&mut model, "8*");
+    press(&mut model, PhysicalKey::M, false);
+    press(&mut model, PhysicalKey::Enter, false);
+    assert_eq!(model.expression(), "8*(-3)");
+    assert_eq!((model.history_focus(), model.memory_count()), (None, 2));
+    model.command(Command::Undo);
+    assert_eq!(model.expression(), "8*");
+    press(&mut model, PhysicalKey::M, false);
+    press(&mut model, PhysicalKey::Down, false);
+    press(&mut model, PhysicalKey::Enter, false);
+    assert_eq!(model.expression(), "8*12");
+    // Without room nothing changes, and the reason stands there.
+    let full = "1".repeat(256);
+    write(&mut model, &full);
+    press(&mut model, PhysicalKey::M, false);
+    press(&mut model, PhysicalKey::Enter, false);
+    assert_eq!(model.expression(), full);
+    assert_eq!(model.notice(), Notice::TooLong);
+}
+
+#[test]
+fn a_full_memory_refuses_and_one_value_can_go() {
+    let mut model = Model::new();
+    for value in 0..MEMORY_CAPACITY + 1 {
+        write(&mut model, &value.to_string());
+        press(&mut model, PhysicalKey::M, true);
+    }
+    assert_eq!(model.notice(), Notice::MemoryFull);
+    assert_eq!(values(&model), ["7", "6", "5", "4", "3", "2", "1", "0"]);
+    press(&mut model, PhysicalKey::M, false);
+    press(&mut model, PhysicalKey::Down, false);
+    press(&mut model, PhysicalKey::Delete, false);
+    assert_eq!(values(&model), ["7", "5", "4", "3", "2", "1", "0"]);
+    for _ in 0..MEMORY_CAPACITY {
+        press(&mut model, PhysicalKey::Delete, false);
+    }
+    // The keyboard is on Store now; Delete removes values only.
+    assert_eq!(values(&model), ["7"]);
+}
+
+#[test]
+fn history_and_memory_open_beside_each_other() {
+    let mut model = Model::new();
+    write(&mut model, "6");
+    model.command(Command::Evaluate);
+    press(&mut model, PhysicalKey::H, false);
+    assert!(!model.memory_open());
+    press(&mut model, PhysicalKey::M, false);
+    assert!(model.memory_open() && model.history_focus() == Some(0));
+    press(&mut model, PhysicalKey::M, false);
+    assert_eq!(model.history_focus(), None);
+    press(&mut model, PhysicalKey::M, false);
+    press(&mut model, PhysicalKey::H, false);
+    assert!(!model.memory_open() && model.history_focus() == Some(0));
+    press(&mut model, PhysicalKey::Escape, false);
+    assert_eq!(model.history_focus(), None);
+}
+
+#[test]
+fn every_part_of_the_panel_can_be_pressed_and_none_overlap() {
+    for (width, height) in [(320, 240), (320, 484), (640, 600)] {
+        let layout = Layout::new(Viewport::new(width, height, 1).unwrap());
+        for y in layout.history.y..layout.history.y + layout.history.height {
+            let hits = (0..width).filter_map(|x| layout.bar_hit(x, y));
+            assert_eq!(hits.collect::<std::collections::BTreeSet<_>>().len(), 2);
+        }
+        for count in [0, 1, MEMORY_CAPACITY] {
+            let mut model = Model::new();
+            write(&mut model, "3");
+            for _ in 0..count {
+                model.command(Command::MemoryStore);
+            }
+            press(&mut model, PhysicalKey::M, false);
+            let rows: Vec<_> = (0..count + 4 + usize::from(count != 0))
+                .map(|index| layout.history_action(&model, index))
+                .collect();
+            for (i, a) in rows.iter().enumerate() {
+                assert!(a.width >= 24 && a.height >= 24, "{i} {a:?}");
+                assert!(a.x + a.width <= width && a.y + a.height <= height);
+                for b in &rows[i + 1..] {
+                    assert!(
+                        a.x + a.width <= b.x
+                            || b.x + b.width <= a.x
+                            || a.y + a.height <= b.y
+                            || b.y + b.height <= a.y,
+                        "{a:?} {b:?}"
+                    );
+                }
+            }
+        }
+    }
+}

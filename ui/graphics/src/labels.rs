@@ -806,6 +806,10 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    calculator_memory: "Memory", "Geheugen";
+    calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
+    calculator_memory_store: "Store", "Opslaan";
+    calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
 }
 
 /// The words of the current language. Read them again for every frame.
