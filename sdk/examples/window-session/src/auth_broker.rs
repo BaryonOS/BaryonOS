@@ -12,7 +12,7 @@ use crate::{
 };
 use auth_core::wire::{self, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
 use core::cell::RefCell;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Before a request that found the service busy goes again.
 const AGAIN_MS: u64 = 100;
@@ -42,10 +42,10 @@ enum Ask {
     List,
     Lock,
 }
+#[derive(Clone, Copy)]
 struct Pending {
     ask: Ask,
     id: u64,
-    message: Bytes,
     sent: bool,
     /// Not before this moment.
     from: u64,
@@ -62,6 +62,9 @@ struct Desk<C> {
     now: u64,
     last: u64,
     pending: Option<Pending>,
+    /// The bytes of `pending`, all zero without one. They never move, because erasing a
+    /// moved password leaves the first copy behind.
+    message: [u8; SIZE],
     /// The person asked for the list while something else ran.
     list: bool,
     /// The service has a password or a recovery key of a new account.
@@ -90,6 +93,7 @@ impl<C: Channel> Broker<C> {
             now: 0,
             last: 0,
             pending: None,
+            message: [0; SIZE],
             list: false,
             enrolling: false,
             stopped: false,
@@ -144,10 +148,10 @@ impl<C: Channel> Desk<C> {
         let Some(message) = message(self.last).map(Zeroizing::new) else {
             return false;
         };
+        self.message.copy_from_slice(&*message);
         self.pending = Some(Pending {
             ask,
             id: self.last,
-            message,
             sent: false,
             from: 0,
         });
@@ -171,6 +175,13 @@ impl<C: Channel> Desk<C> {
     }
 
     fn turn(&mut self, now: u64) -> Option<Answer> {
+        let answer = self.step(now);
+        if self.pending.is_none() {
+            self.message.zeroize();
+        }
+        answer
+    }
+    fn step(&mut self, now: u64) -> Option<Answer> {
         self.now = now;
         let peer = self.channel.peer();
         if peer != self.peer {
@@ -194,7 +205,7 @@ impl<C: Channel> Desk<C> {
                 continue;
             };
             let Some(pending) = self.pending.take_if(|pending| {
-                pending.sent && pending.id == id && pending.message[0] == op & !wire::REPLY
+                pending.sent && pending.id == id && self.message[0] == op & !wire::REPLY
             }) else {
                 continue;
             };
@@ -212,7 +223,7 @@ impl<C: Channel> Desk<C> {
         }
         if let Some(pending) = &mut self.pending {
             if !pending.sent && now >= pending.from && peer != 0 {
-                pending.sent = self.channel.send(&pending.message);
+                pending.sent = self.channel.send(&self.message);
             }
         }
         None
@@ -407,21 +418,22 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
 pub mod native {
     use super::{Bytes, Channel, SIZE};
     use crate::sign_in::AUTH_TAG;
-    use core::cell::Cell;
+    use core::cell::{Cell, RefCell};
     use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, Received};
-    use zeroize::Zeroizing;
+    use zeroize::{Zeroize, Zeroizing};
 
     pub struct Link {
         service: Cell<Option<Peer>>,
-        /// One request runs at a time, so one answer is enough.
-        answer: Cell<Option<Bytes>>,
+        /// One request runs at a time, so one answer is enough. All zero: none, because the
+        /// first byte of an answer never is. It is erased in its place.
+        answer: RefCell<[u8; SIZE]>,
     }
     impl Link {
         #[allow(clippy::new_without_default)] // Only for one static.
         pub const fn new() -> Self {
             Self {
                 service: Cell::new(None),
-                answer: Cell::new(None),
+                answer: RefCell::new([0; SIZE]),
             }
         }
         /// Who the service is now.
@@ -435,8 +447,8 @@ pub mod native {
                 return false;
             }
             if message.tag() == AUTH_TAG && message.cap_count() == 0 {
-                if let Ok(bytes) = message.payload().try_into() {
-                    self.answer.set(Some(Zeroizing::new(bytes)));
+                if message.payload().len() == SIZE {
+                    self.answer.borrow_mut().copy_from_slice(message.payload());
                 }
             }
             true
@@ -452,7 +464,83 @@ pub mod native {
                 .is_some_and(|(to, message)| native::send(to, &message).is_ok())
         }
         fn receive(&mut self) -> Option<Bytes> {
+            let mut answer = self.answer.borrow_mut();
+            let found = (answer[0] != 0).then(|| Zeroizing::new(*answer));
+            answer.zeroize();
+            found
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Queue {
+        peer: u64,
+        sent: usize,
+        answer: Option<Bytes>,
+    }
+    impl Channel for Queue {
+        fn peer(&mut self) -> u64 {
+            self.peer
+        }
+        fn send(&mut self, _: &[u8; SIZE]) -> bool {
+            self.sent += 1;
+            true
+        }
+        fn receive(&mut self) -> Option<Bytes> {
             self.answer.take()
         }
+    }
+
+    /// A password that was sent and not answered yet.
+    fn asked() -> Broker<Queue> {
+        let broker = Broker::new(Queue {
+            peer: 1,
+            ..Queue::default()
+        });
+        let mut desk = broker.0.borrow_mut();
+        assert!(desk.turn(0).is_none());
+        assert!(desk.ask(Ask::Enrol, |id| wire::enrol(id, b"name", b"a password")));
+        desk.enrolling = true;
+        assert!(desk.turn(1).is_none() && desk.channel.sent == 1);
+        drop(desk);
+        broker
+    }
+    fn answered(desk: &mut Desk<Queue>, status: i32) -> Option<Answer> {
+        let snapshot = wire::Snapshot {
+            state: auth_core::State::Locked as u8,
+            flags: 0,
+            failures: 0,
+            retry_after_ms: 0,
+        };
+        let id = desk.last;
+        desk.channel.answer = Some(Zeroizing::new(wire::reply(
+            wire::ENROL,
+            id,
+            status,
+            snapshot,
+            &[],
+        )));
+        desk.turn(2)
+    }
+
+    #[test]
+    fn a_password_is_erased_in_its_place_when_its_request_ends() {
+        let broker = asked();
+        let desk = &mut *broker.0.borrow_mut();
+        desk.channel.peer = 2;
+        assert!(desk.turn(2).is_some());
+        assert_eq!(desk.message, [0; SIZE], "the service ended");
+
+        let broker = asked();
+        let desk = &mut *broker.0.borrow_mut();
+        assert!(answered(desk, wire::BUSY).is_none());
+        assert_ne!(desk.message, [0; SIZE], "it goes again");
+        assert!(desk.turn(2 + AGAIN_MS).is_none() && desk.channel.sent == 2);
+        assert!(answered(desk, wire::DENIED).is_some());
+        assert_eq!(desk.message, [0; SIZE], "refused");
     }
 }

@@ -189,9 +189,11 @@ class First(Person):
 
     def gone(self, *secrets):
         memory = guest_memory(self.pid)
-        left = [index for index, secret in enumerate(secrets) if secret.encode() in memory]
+        # The place and the bytes in front of it tell whose copy it is; never the text itself.
+        left = [f"{index} at {found.start():#x} after {memory[found.start() - 24:found.start()].hex()}"
+                for index, secret in enumerate(secrets) for found in re.finditer(re.escape(secret.encode()), memory)]
         if left:
-            raise RuntimeError(f"secret texts {left} are still in the memory of the guest")
+            raise RuntimeError(f"secret texts are still in the memory of the guest: {'; '.join(left)}")
         self.note("no secret text in memory")
 
 
@@ -204,6 +206,8 @@ class Second(First):
         if self.page != AUTH:
             raise RuntimeError(f"page {self.page} after a wrong password")
         self.note("wrong password refused")
+        # No lock follows, so nothing else erases it.
+        self.gone(WRONG)
         yield from self.enter()
         yield lambda: self.waited(2)
         self.press("meta_l", "l")
