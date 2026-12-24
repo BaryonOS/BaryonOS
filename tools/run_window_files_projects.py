@@ -518,11 +518,7 @@ def works(start, report: dict) -> None:
 
     # The longest first.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-<<<<<<< HEAD
-             searches, recovery, damaged_keys, lost_change)
-=======
-             searches, recovery, damaged_keys, lambda: time_zone(start, saved))
->>>>>>> origin/claude/time-zone
+             searches, recovery, damaged_keys, lost_change, lambda: time_zone(start, saved))
 
 
 def language(start, image: bytes) -> None:
