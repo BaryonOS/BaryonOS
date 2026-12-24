@@ -1757,7 +1757,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                                         image, fixture["frames"]["workspace-" + phase],
                                         fixture["frames"]["reopened-window-restored"], phase, scale))
                     before_move = comp(serial(directory / "serial.txt"))["MOVES"]
+                    before_move_input = app_input_progress(serial(directory / "serial.txt"))
                     shell_key("alt", "f7")
+                    # The app may read the Alt press only after the move has opened.
+                    observe("window move Resync acknowledgements", lambda raw:
+                            notification_resync_matches(before_move_input, app_input_progress(raw), key_open=True))
                     move_wait("move-open")
                     modal_keys = {role: numbers(serial(directory / "serial.txt"), f"WINDOW:{role}:KEYS")[-1]
                                   for role in ("MATERIAL", "CALCULATOR")}
