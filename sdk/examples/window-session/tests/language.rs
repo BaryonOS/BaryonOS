@@ -101,7 +101,11 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     answer(&mut scene.shell, COMMITTED, Some(stored));
     let mut damage = Damage::new(D.0, D.1).unwrap();
     let shown = scene.theme_change(None, &mut damage);
-    assert_eq!(shown, Some((Theme::Light, own)));
+    assert_eq!(
+        shown.map(|s| (s.theme, s.language)),
+        Some((Theme::Light, own))
+    );
+    assert_eq!(shown.map(|s| s.text_percent), Some(125));
     while damage.next_tile().is_some() {}
 
     // Nothing changes before the choice is stored, or when storing it fails.
@@ -148,7 +152,10 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert!(shows(&scene.shell, UI.language));
     assert!(!shows(&scene.shell, old));
     let shown = scene.theme_change(shown, &mut damage);
-    assert_eq!(shown, Some((Theme::Light, other)));
+    assert_eq!(
+        shown.map(|s| (s.theme, s.language)),
+        Some((Theme::Light, other))
+    );
     assert!(damage.has_pending());
 
     // Nothing is left of the words that were there before: the desktop equals

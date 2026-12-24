@@ -564,6 +564,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     network: NetworkStatus,
     network_detail: TextBuf<256>,
     pub reduced_motion: bool,
+    /// One of the steps from 100 to 200, for the text of the desktop and the apps.
+    pub text_percent: u16,
     /// Stored pointer size and keep-pointer-visible; defaults until the
     /// settings service answers.
     pub pointer: (settings::PointerSize, bool),
@@ -673,6 +675,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             network: NetworkStatus::default(),
             network_detail: TextBuf::new(),
             reduced_motion: true,
+            text_percent: 100,
             pointer: (settings::PointerSize::Standard, false),
             service: None,
             service_out: None,
@@ -996,6 +999,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .map_or_else(Default::default, |c| (c.input(), c.timers(), c.region()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
+                self.text_percent = self
+                    .service
+                    .as_ref()
+                    .map_or(100, settings::Client::text_percent);
                 self.pointer = pointer;
                 self.settings.input = input;
                 self.settings.timers = timers;

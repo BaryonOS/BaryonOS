@@ -7,7 +7,7 @@ mod reply;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub use nieuw_os_catalog_client::NativeTransport;
 pub use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
-use nieuw_os_input_core::wire::{Operation, Request, TAG};
+use nieuw_os_input_core::wire::{Look, Operation, Request, TAG};
 pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
@@ -33,8 +33,7 @@ pub struct Offer {
     sequence: u64,
     generation: u64,
     event: Event,
-    light: bool,
-    language: [u8; 2],
+    look: Look,
 }
 impl Offer {
     pub const fn epoch(self) -> u64 {
@@ -48,14 +47,21 @@ impl Offer {
     }
     /// Only meaningful for an acknowledged WindowSession appearance.
     pub const fn light(self) -> bool {
-        self.light
+        self.look.light
     }
     /// The language the system shows, as an ISO 639-1 code. As with `light`,
     /// only an acknowledged WindowSession appearance carries it.
     pub fn language(&self) -> Option<&str> {
-        core::str::from_utf8(&self.language)
+        core::str::from_utf8(&self.look.language)
             .ok()
-            .filter(|_| self.language != [0; 2])
+            .filter(|_| self.look.language != [0; 2])
+    }
+    /// The text size the person chose, in percent: one of the steps from 100 to 200.
+    pub const fn text_percent(self) -> u16 {
+        self.look.text_percent
+    }
+    pub const fn reduced_motion(self) -> bool {
+        self.look.reduced_motion
     }
     pub const fn event(self) -> Event {
         self.event
@@ -120,6 +126,8 @@ pub struct Session<T: Transport> {
     binding: Binding,
     budget: usize,
     peek_operation: Operation,
+    /// The last look this app could read; a later version of the message changes nothing.
+    look: Look,
     next_id: u64,
     last_sequence: u64,
     last_generation: u64,
@@ -156,6 +164,7 @@ impl<T: Transport> Session<T> {
             budget: poll_budget,
             next_id: 1,
             peek_operation: Operation::Peek,
+            look: Look::default(),
             last_sequence: 0,
             last_generation: 0,
             outstanding: None,
@@ -300,7 +309,7 @@ impl<T: Transport> Session<T> {
         for _ in 0..self.budget {
             match self.transport.receive(self.binding.receive) {
                 Ok(message) => {
-                    let decoded = reply::decode(&message, self.binding, operation, id);
+                    let decoded = reply::decode(&message, self.binding, operation, id, self.look);
                     let cleanup = self.close_received_caps(&message);
                     return match decoded {
                         Ok(reply) if cleanup.is_none() => Ok(reply),
@@ -324,7 +333,7 @@ impl<T: Transport> Session<T> {
     }
     /// Select only on a fresh binding to the paired window compositor.
     pub fn with_window_theme(mut self) -> Self {
-        self.peek_operation = Operation::PeekTheme;
+        self.peek_operation = Operation::PeekLook;
         self
     }
 
@@ -361,6 +370,7 @@ impl<T: Transport> Session<T> {
                     self.last_generation = offer.generation;
                 }
                 self.last_sequence = offer.sequence;
+                self.look = offer.look;
                 self.outstanding = Some(offer);
                 self.clipboard_used = false;
                 Ok(Peek::Offer(offer))

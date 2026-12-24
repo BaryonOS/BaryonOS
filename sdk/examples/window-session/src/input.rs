@@ -2,12 +2,13 @@
 //! and events decoded by the existing input service, never app-authored events.
 use nieuw_os_input_client::clipboard::{Header, Operation as ClipboardOperation};
 use nieuw_os_input_core::{
-    wire::{self, Operation, Request},
+    wire::{self, Look, Operation, Request},
     CancelReason, Error, Event,
 };
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 
 use crate::settings::Theme;
+use nieuw_os_graphics::text::labels::UI;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, PhysicalKey};
 
 /// A settings reply arriving mid-drag must not change the matching release.
@@ -38,12 +39,24 @@ fn swapped(buttons: MouseButtons) -> MouseButtons {
         .expect("swapping two valid buttons preserves the three-bit mask")
 }
 
-/// What an appearance tells an app besides the contrast. Only a `PEEK_THEME`
-/// binding receives it.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct Extra {
-    light: bool,
-    language: [u8; 2],
+/// How the system looks now. Besides the contrast only a `PeekLook` binding receives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub theme: Theme,
+    /// An ISO 639-1 code; any other length counts as none.
+    pub language: &'static str,
+    pub text_percent: u16,
+    pub reduced_motion: bool,
+}
+impl Shown {
+    pub fn new(theme: Theme, text_percent: u16, reduced_motion: bool) -> Self {
+        Self {
+            theme,
+            language: UI.language_tag,
+            text_percent,
+            reduced_motion,
+        }
+    }
 }
 
 /// Enough for typing ahead: 32 keystrokes while an app is busy. Overflow drops them all.
@@ -53,7 +66,7 @@ struct Item {
     sequence: u64,
     generation: u64,
     event: Event,
-    extra: Extra,
+    look: Look,
 }
 pub struct Queue {
     retired: bool,
@@ -200,7 +213,7 @@ impl Queue {
     fn reset(
         &mut self,
         reason: CancelReason,
-        arriving: Option<(Event, Extra)>,
+        arriving: Option<(Event, Look)>,
     ) -> Result<(), Error> {
         if self.retired {
             return Ok(());
@@ -209,14 +222,14 @@ impl Queue {
             .generation
             .checked_add(1)
             .ok_or(Error::CounterExhausted)?;
-        let mut kept: [Option<(Event, Extra)>; 2] = [None; 2];
+        let mut kept: [Option<(Event, Look)>; 2] = [None; 2];
         let queued = (0..self.length).filter_map(|n| self.items[(self.head + n) % CAPACITY]);
-        for (event, extra) in queued.map(|item| (item.event, item.extra)).chain(arriving) {
+        for (event, look) in queued.map(|item| (item.event, item.look)).chain(arriving) {
             if matches!(event, Event::Appearance { .. }) {
                 if kept[1].is_some_and(|(previous, _)| previous != event) {
                     kept[0] = kept[1];
                 }
-                kept[1] = Some((event, extra));
+                kept[1] = Some((event, look));
             }
         }
         self.next
@@ -228,34 +241,30 @@ impl Queue {
         self.offered = None;
         self.push(Event::Cancel(reason))?;
         self.generation = next_generation;
-        for (event, extra) in kept.into_iter().flatten() {
-            self.push_with(event, extra)?;
+        for (event, look) in kept.into_iter().flatten() {
+            self.push_with(event, look)?;
         }
         Ok(())
     }
-    /// `language` is an ISO 639-1 code; any other length counts as none.
-    pub fn push_theme(
-        &mut self,
-        theme: Theme,
-        language: &str,
-        previous: Option<Theme>,
-    ) -> Result<(), Error> {
-        let high_contrast = theme == Theme::Contrast;
-        let extra = Extra {
-            light: theme == Theme::Light,
-            language: language.as_bytes().try_into().unwrap_or_default(),
+    pub fn push_look(&mut self, shown: Shown, previous: Option<Shown>) -> Result<(), Error> {
+        let high_contrast = shown.theme == Theme::Contrast;
+        let look = Look {
+            light: shown.theme == Theme::Light,
+            reduced_motion: shown.reduced_motion,
+            language: shown.language.as_bytes().try_into().unwrap_or_default(),
+            text_percent: shown.text_percent,
         };
-        if previous.is_some_and(|old| (old == Theme::Contrast) == high_contrast)
-            && self.peek != Some(Operation::PeekTheme)
+        if previous.is_some_and(|old| (old.theme == Theme::Contrast) == high_contrast)
+            && self.peek != Some(Operation::PeekLook)
         {
             // Before the first PEEK, update the queued initial appearance in
             // place. A legacy binding never receives a notification of
-            // only another base colour or language.
+            // anything but the contrast.
             if self.peek.is_none() {
                 for n in (0..self.length).rev() {
                     if let Some(item) = &mut self.items[(self.head + n) % CAPACITY] {
                         if matches!(item.event, Event::Appearance { .. }) {
-                            item.extra = extra;
+                            item.look = look;
                             break;
                         }
                     }
@@ -263,7 +272,7 @@ impl Queue {
             }
             return Ok(());
         }
-        self.push_with(Event::Appearance { high_contrast }, extra)
+        self.push_with(Event::Appearance { high_contrast }, look)
     }
     /// The press and the release of one key from the on-screen keyboard. Without room for
     /// both the app gets neither, so no key can stay down.
@@ -285,9 +294,9 @@ impl Queue {
         }
     }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
-        self.push_with(event, Extra::default())
+        self.push_with(event, Look::default())
     }
-    fn push_with(&mut self, event: Event, extra: Extra) -> Result<(), Error> {
+    fn push_with(&mut self, event: Event, look: Look) -> Result<(), Error> {
         if self.retired {
             return Ok(());
         }
@@ -296,7 +305,7 @@ impl Queue {
         }
         if self.length == CAPACITY {
             // Overflow drops ordinary input and coalesces appearance updates.
-            let arriving = matches!(event, Event::Appearance { .. }).then_some((event, extra));
+            let arriving = matches!(event, Event::Appearance { .. }).then_some((event, look));
             return self.reset(CancelReason::QueueFull, arriving);
         }
         let sequence = self.next;
@@ -305,7 +314,7 @@ impl Queue {
             sequence,
             generation: self.generation,
             event,
-            extra,
+            look,
         });
         self.length += 1;
         Ok(())
@@ -353,7 +362,7 @@ impl Queue {
         }
         self.last_request = request.id;
         match request.operation {
-            Operation::Peek | Operation::PeekTheme => {
+            Operation::Peek | Operation::PeekLook => {
                 self.peek = Some(request.operation);
                 Ok(self.offer(request))
             }
@@ -380,10 +389,9 @@ impl Queue {
             self.id,
             item.map(|i| (i.sequence, i.generation, i.event)),
         );
-        if let Some(item) = item.filter(|_| request.operation == Operation::PeekTheme) {
+        if let Some(item) = item.filter(|_| request.operation == Operation::PeekLook) {
             if matches!(item.event, Event::Appearance { .. }) {
-                reply[42] = u8::from(item.extra.light);
-                reply[43..45].copy_from_slice(&item.extra.language);
+                reply[Look::AT].copy_from_slice(&item.look.encode());
             }
         }
         reply
@@ -401,7 +409,7 @@ impl Queue {
     pub fn refresh(&mut self, prepared: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Error> {
         let operation = u16::from_le_bytes([prepared[6], prepared[7]]) & !wire::REPLY;
         let status = u64::from_le_bytes(prepared[24..32].try_into().unwrap());
-        if (operation != Operation::Peek as u16 && operation != Operation::PeekTheme as u16)
+        if (operation != Operation::Peek as u16 && operation != Operation::PeekLook as u16)
             || status > 1
         {
             return Ok(*prepared);
@@ -423,6 +431,12 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn shown(theme: Theme, language: &'static str) -> Shown {
+        Shown {
+            language,
+            ..Shown::new(theme, 100, false)
+        }
+    }
     #[test]
     fn primary_button_changes_apply_between_chords_and_after_resync() {
         let mouse = |down, changed| Event::Mouse {
@@ -466,28 +480,28 @@ mod tests {
     #[test]
     fn only_a_bound_window_peek_can_receive_light() {
         let mut q = Queue::new(42, 1, 7).unwrap();
-        let extended = req(Operation::PeekTheme, 1, 0);
-        assert_eq!(extended[6], 50);
+        let extended = req(Operation::PeekLook, 1, 0);
+        assert_eq!(extended[6], 51);
         assert_eq!(Request::decode(&extended, 7), Err(Error::Malformed));
         assert_eq!(q.handle(12, &extended), Err(Error::Access));
         assert_eq!(
-            q.handle(42, &req(Operation::PeekTheme, 1, 1)),
+            q.handle(42, &req(Operation::PeekLook, 1, 1)),
             Err(Error::Malformed)
         );
         let empty = q.handle(42, &extended).unwrap();
         assert_eq!(word(&empty, 24), 1);
-        assert_eq!(empty[6], 50);
-        q.push_theme(Theme::Light, "en", None).unwrap();
+        assert_eq!(empty[6], 51);
+        q.push_look(shown(Theme::Light, "en"), None).unwrap();
         let reply = q.refresh(&empty).unwrap();
-        assert_eq!(&reply[40..43], &[5, 0, 1]);
-        assert_eq!(reply[6], 50);
+        assert_eq!([reply[40], reply[41], reply[66]], [5, 0, 1]);
+        assert_eq!(reply[6], 51);
         let stale = q.handle(42, &extended).unwrap();
-        assert_eq!(stale[6], 50);
+        assert_eq!(stale[6], 51);
         assert_eq!(word(&stale, 24), Error::StaleRequest as u64);
         q.cancel(CancelReason::FocusLost).unwrap();
         let cancelled = q.refresh(&reply).unwrap();
         assert_eq!(cancelled[40], 3);
-        assert_eq!(cancelled[42], 0);
+        assert_eq!(cancelled[66], 0);
         let stale_ack = q
             .handle(42, &req(Operation::Ack, 2, word(&reply, 48)))
             .unwrap();
@@ -581,44 +595,47 @@ mod tests {
 
     #[test]
     fn only_theme_peek_observes_base_changes_including_before_first_offer() {
-        for op in [Operation::Peek, Operation::PeekTheme] {
+        for op in [Operation::Peek, Operation::PeekLook] {
             let mut q = Queue::new(42, 1, 7).unwrap();
-            q.push_theme(Theme::Dark, "en", None).unwrap();
-            q.push_theme(Theme::Light, "en", Some(Theme::Dark)).unwrap();
+            q.push_look(shown(Theme::Dark, "en"), None).unwrap();
+            q.push_look(shown(Theme::Light, "en"), Some(shown(Theme::Dark, "en")))
+                .unwrap();
             let first = q.handle(42, &req(op, 1, 0)).unwrap();
-            let light = u8::from(op == Operation::PeekTheme);
-            assert_eq!(&first[40..43], &[5, 0, light]);
+            let light = u8::from(op == Operation::PeekLook);
+            assert_eq!([first[40], first[41], first[66]], [5, 0, light]);
             q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
                 .unwrap();
-            q.push_theme(Theme::Dark, "en", Some(Theme::Light)).unwrap();
+            q.push_look(shown(Theme::Dark, "en"), Some(shown(Theme::Light, "en")))
+                .unwrap();
             assert_eq!(q.has_pending(), light == 1);
             let other = if light == 1 {
                 Operation::Peek
             } else {
-                Operation::PeekTheme
+                Operation::PeekLook
             };
             let refused = q.handle(42, &req(other, 3, 0)).unwrap();
             assert_eq!(word(&refused, 24), Error::WrongRole as u64);
             let next = q.handle(42, &req(op, 3, 0)).unwrap();
             assert_eq!(word(&next, 24), u64::from(light == 0));
-            assert_eq!(next[42], 0);
+            assert_eq!(next[66], 0);
         }
     }
 
     #[test]
     fn overflow_preserves_the_contrast_edge_and_latest_base_together() {
         let mut q = Queue::new(42, 1, 7).unwrap();
-        q.handle(42, &req(Operation::PeekTheme, 1, 0)).unwrap();
-        q.push_theme(Theme::Contrast, "en", None).unwrap();
-        q.push_theme(Theme::Dark, "en", Some(Theme::Contrast))
+        q.handle(42, &req(Operation::PeekLook, 1, 0)).unwrap();
+        q.push_look(shown(Theme::Contrast, "en"), None).unwrap();
+        q.push_look(shown(Theme::Dark, "en"), Some(shown(Theme::Contrast, "en")))
             .unwrap();
         for _ in 2..CAPACITY {
             q.push(Event::PointerLeave).unwrap();
         }
-        q.push_theme(Theme::Light, "en", Some(Theme::Dark)).unwrap();
+        q.push_look(shown(Theme::Light, "en"), Some(shown(Theme::Dark, "en")))
+            .unwrap();
         for (id, expected) in [(2, [3, 3, 0]), (4, [5, 1, 0]), (6, [5, 0, 1])] {
-            let offer = q.handle(42, &req(Operation::PeekTheme, id, 0)).unwrap();
-            assert_eq!(&offer[40..43], &expected);
+            let offer = q.handle(42, &req(Operation::PeekLook, id, 0)).unwrap();
+            assert_eq!([offer[40], offer[41], offer[66]], expected);
             q.handle(42, &req(Operation::Ack, id + 1, word(&offer, 48)))
                 .unwrap();
         }
@@ -626,27 +643,63 @@ mod tests {
     }
     #[test]
     fn a_language_reaches_only_theme_peeks_and_survives_a_cancel() {
-        for op in [Operation::Peek, Operation::PeekTheme] {
-            let themed = op == Operation::PeekTheme;
+        for op in [Operation::Peek, Operation::PeekLook] {
+            let themed = op == Operation::PeekLook;
             let mut q = Queue::new(42, 1, 7).unwrap();
-            q.push_theme(Theme::Contrast, "en", None).unwrap();
+            q.push_look(shown(Theme::Contrast, "en"), None).unwrap();
             let first = q.handle(42, &req(op, 1, 0)).unwrap();
             let sent = |tag: &[u8; 2]| if themed { *tag } else { [0; 2] };
-            assert_eq!(first[43..45], sent(b"en"));
+            assert_eq!(first[68..70], sent(b"en"));
             q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
                 .unwrap();
-            q.push_theme(Theme::Contrast, "nl", Some(Theme::Contrast))
-                .unwrap();
+            q.push_look(
+                shown(Theme::Contrast, "nl"),
+                Some(shown(Theme::Contrast, "nl")),
+            )
+            .unwrap();
             assert_eq!(q.has_pending(), themed);
             // Input that is dropped does not take the language with it.
             q.cancel(CancelReason::FocusLost).unwrap();
             let cancel = q.handle(42, &req(op, 3, 0)).unwrap();
-            assert_eq!((cancel[40], &cancel[43..45]), (3, &[0; 2][..]));
+            assert_eq!((cancel[40], &cancel[68..70]), (3, &[0; 2][..]));
             q.handle(42, &req(Operation::Ack, 4, word(&cancel, 48)))
                 .unwrap();
             let next = q.handle(42, &req(op, 5, 0)).unwrap();
             assert_eq!(word(&next, 24), u64::from(!themed));
-            assert_eq!(next[43..45], sent(b"nl"));
+            assert_eq!(next[68..70], sent(b"nl"));
+        }
+    }
+    #[test]
+    fn a_text_size_or_less_motion_alone_reaches_an_app() {
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        let first = shown(Theme::Dark, "en");
+        q.push_look(first, None).unwrap();
+        let mut last = first;
+        let changed = [
+            Shown {
+                text_percent: 175,
+                ..first
+            },
+            Shown {
+                text_percent: 175,
+                reduced_motion: true,
+                ..first
+            },
+        ];
+        for (n, now) in [first].into_iter().chain(changed).enumerate() {
+            if n > 0 {
+                q.push_look(now, Some(last)).unwrap();
+            }
+            last = now;
+            let id = 2 * n as u64 + 1;
+            let offer = q.handle(42, &req(Operation::PeekLook, id, 0)).unwrap();
+            let look = Look::decode(offer[Look::AT].try_into().unwrap());
+            let look = look.unwrap().unwrap();
+            assert_eq!(look.text_percent, now.text_percent);
+            assert_eq!(look.reduced_motion, now.reduced_motion);
+            q.handle(42, &req(Operation::Ack, id + 1, word(&offer, 48)))
+                .unwrap();
+            assert!(!q.has_pending());
         }
     }
     #[test]
