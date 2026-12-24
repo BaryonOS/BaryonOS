@@ -149,6 +149,7 @@ CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Below the 0.64 seconds after which the kernel stops the source (TIMEOUT in keyring.rs). The service
 # waits 2.56 seconds for the requests of other processes, which are held too.
 RANDOM_HOLD_S = 0.3
+CHOSEN, FAULT = rb"RECOVERY:T0:0*8\r?$", rb"WINDOW:FAULT_SLOT:0*8\r?$"
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
 # #1198 recovery on a seeded domain-2 store. "settings-reopen" is boot 2 only.
@@ -944,10 +945,12 @@ class HeldRandom:
 
     An immediate answer comes before the process has ended. So once the kernel has read its fault
     plan, an answer waits until the fault of slot 8 is on the serial line, or RANDOM_HOLD_S at most.
-    `outlived` counts the requests that were open at that fault. The firmware reads random data too."""
+    The kernel writes RECOVERY:T0 only while the process has a request open, and the process ends at
+    its next turn. `ended_first` therefore says that no answer came between those two lines: the
+    request was still open at the end. The firmware reads random data too, before the plan."""
 
     def __init__(self, directory: Path):
-        self.outlived = 0
+        self.answered: list[dict] = []
         self._output = directory / "serial.txt"
         self._server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         # An absolute path can exceed the 107 bytes of a socket address.
@@ -963,7 +966,6 @@ class HeldRandom:
         return self._output.exists() and re.search(rb"^" + line, self._output.read_bytes(), re.MULTILINE) is not None
 
     def _serve(self) -> None:
-        fault = rb"WINDOW:FAULT_SLOT:0*8\r?$"
         last = end = 0.0
         try:
             connection, _ = self._server.accept()
@@ -971,16 +973,24 @@ class HeldRandom:
                 # Command 2 is a blocking read of the length in the next byte.
                 while len(request := stream.read(2)) == 2 and request[0] == 2:
                     # QEMU splits a guest request of 256 bytes into 255 and 1; both share one hold.
+                    read = time.monotonic()
                     if last != 255:
-                        end = time.monotonic() + RANDOM_HOLD_S
+                        end = read + RANDOM_HOLD_S
                     last = request[1]
-                    if self._seen(rb"RECOVERY:PLAN:") and not self._seen(fault):
-                        while time.monotonic() < end and not self._seen(fault):
-                            time.sleep(0.005)
-                        self.outlived += self._seen(fault)
+                    planned = self._seen(rb"RECOVERY:PLAN:")
+                    while planned and time.monotonic() < end and not self._seen(FAULT):
+                        time.sleep(0.005)
+                    # In this order: a fault after the first look can only make the verdict stricter.
+                    ended = self._seen(FAULT)
                     connection.sendall(os.urandom(request[1]))
+                    if planned:
+                        self.answered.append(dict(held_s=round(time.monotonic() - read, 3), ended=ended,
+                                                  chosen=self._seen(CHOSEN)))
         except OSError:
             pass  # QEMU stopped; the verdict reads the guest and the count
+
+    def ended_first(self) -> bool:
+        return self._seen(FAULT) and not any(one["chosen"] and not one["ended"] for one in self.answered)
 
     def close(self) -> None:
         self._server.close()
@@ -1088,9 +1098,9 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     passed, error = check(case, serial, link_control)
     if held_random is not None:
         held_random.close()
-        report["random_source"] = {"hold_s": RANDOM_HOLD_S, "outlived": held_random.outlived}
-        if passed and not held_random.outlived:
-            passed, error = False, "no request for random data was open when the service ended"
+        report["random_source"] = {"hold_s": RANDOM_HOLD_S, "answered": held_random.answered}
+        if passed and not held_random.ended_first():
+            passed, error = False, "the request for random data was answered before the service ended"
     if passed and case in RECOVERY:
         try:
             resumed(case, guest_dhcp(directory / "net.pcap"))
