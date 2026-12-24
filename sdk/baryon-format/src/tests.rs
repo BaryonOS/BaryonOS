@@ -59,6 +59,13 @@ impl Keyring for Ring {
     }
     fn publish(&mut self, old: Option<Head>, new: Head) -> Result<()> {
         assert_eq!(old, self.head);
+        // As a real keyring: the next revision only.
+        assert_eq!(new.revision, old.map_or(1, |h| h.revision + 1));
+        self.head = Some(new);
+        Ok(())
+    }
+    fn adopt(&mut self, old: Option<Head>, new: Head) -> Result<()> {
+        assert_eq!(old, self.head);
         self.head = Some(new);
         Ok(())
     }
@@ -358,7 +365,8 @@ fn interrupted(cut: usize) -> (Vec<u8>, Option<Head>, usize) {
     (third.0 .0[..end + cut].to_vec(), second.1, end)
 }
 /// Stops working after a number of operations. The write that fails is half done.
-struct Stops(Ram, usize);
+/// Also remembers whether everything so far was flushed.
+struct Stops(Ram, usize, bool);
 impl Stops {
     fn step(&mut self) -> Result<()> {
         self.1 = self.1.checked_sub(1).ok_or(Error::Io)?;
@@ -385,7 +393,9 @@ impl Storage for Stops {
         self.0.trim(n)
     }
     fn flush(&mut self) -> Result<()> {
-        self.step()
+        self.step()?;
+        self.2 = true;
+        Ok(())
     }
 }
 #[test]
@@ -408,6 +418,57 @@ fn resume_reads_at_once_and_settle_needs_no_key() {
     project.verify(&mut s, &mut k).unwrap();
 }
 #[test]
+fn the_check_can_run_in_pieces_and_be_stopped_and_continued() {
+    let (file, head, end) = interrupted(PAGE + 7);
+    let total = end as u64;
+    for pages in [0, 1, 2, 3, 7, 16, 1000] {
+        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, false), ring(head));
+        let mut open = Project::resume(&mut s, &mut k).unwrap();
+        assert_eq!(open.progress(), (0, total));
+        loop {
+            let (before, _) = open.progress();
+            // A read error in between: the next call goes on from the same place.
+            s.1 = 0;
+            assert_eq!(open.check_some(&mut s, pages), Err(Error::Io));
+            assert_eq!(open.progress().0, before);
+            s.1 = usize::MAX;
+            let ready = open.check_some(&mut s, pages).unwrap();
+            let step = open.progress().0 - before;
+            // One page more for the header, in the first piece.
+            assert!(step > 0 && step <= (pages.max(1) as u64 + 1) * P);
+            assert_eq!(ready, open.progress() == (total, total));
+            // Reading goes on meanwhile, and nothing is written.
+            assert_eq!(&**open.read(&mut s, &mut k, TABLE, 0).unwrap(), b"second");
+            assert_eq!(s.0 .0, file);
+            if ready {
+                break;
+            }
+        }
+        // Nothing is compared twice: the rest reads only the unfinished save.
+        s.1 = 10;
+        open.settle(&mut s, &mut k).unwrap();
+        assert_eq!(s.0 .0, file[..end]);
+    }
+    for pages in [1, 3, 1000] {
+        for at in (0..end).step_by(97) {
+            let mut damaged = Ram(file.clone());
+            let mut open = Project::resume(&mut damaged, &mut ring(head)).unwrap();
+            damaged.0[at] ^= 1;
+            let error = loop {
+                match open.check_some(&mut damaged, pages) {
+                    Ok(ready) => assert!(!ready, "{at}"),
+                    Err(e) => break e,
+                }
+            };
+            assert_eq!(open.check_some(&mut damaged, pages), Err(error));
+            assert_eq!(
+                open.settle(&mut damaged, &mut ring(head)).err(),
+                Some(error)
+            );
+        }
+    }
+}
+#[test]
 fn a_second_interruption_at_any_step_loses_nothing() {
     let (file, head, end) = interrupted(PAGE + 7);
     let confirmed = &file[..end];
@@ -423,7 +484,7 @@ fn a_second_interruption_at_any_step_loses_nothing() {
     };
     let mut unpublished = false;
     for steps in 0.. {
-        let (mut s, mut k) = (Stops(Ram(file.clone()), steps), ring(head));
+        let (mut s, mut k) = (Stops(Ram(file.clone()), steps, false), ring(head));
         let done = save(&mut s, &mut k).is_ok();
         assert_eq!(s.0 .0[..end], *confirmed, "step {steps}");
         s.1 = usize::MAX;
@@ -436,8 +497,11 @@ fn a_second_interruption_at_any_step_loses_nothing() {
             Err(Error::Later(_)) => {
                 unpublished = true;
                 let p = Project::last_complete(&mut s, &mut k).unwrap();
-                assert!(!p.later_seen);
-                let p = p.accept(&mut s, &mut k).unwrap();
+                assert_eq!(
+                    (p.conflict, p.damaged, p.unread, p.rest),
+                    (None, false, false, 0)
+                );
+                let p = p.accept(&mut s, &mut k, None).unwrap();
                 assert_eq!(&**p.read(&mut s, &mut k, TABLE, 0).unwrap(), b"next");
             }
             Err(e) => panic!("step {steps}: {e:?}"),
@@ -470,11 +534,15 @@ fn a_missing_old_or_changed_head_changes_nothing_until_a_version_is_accepted() {
         };
         assert!(result.is_err(), "{head:?}");
         let found = Project::last_complete(&mut s, &mut k).unwrap();
-        assert_eq!((found.head(), found.later_seen), (newest, false));
+        assert_eq!(found.head(), newest);
+        assert_eq!((found.damaged, found.unread, found.rest), (false, false, 0));
+        // An older head of this file is no conflict. Any other head is.
+        let conflict = head.filter(|h| Some(*h) != first.1 && Some(*h) != second.1);
+        assert_eq!(found.conflict, conflict);
         assert_eq!(&**found.read(&mut s, &mut k, TABLE, 0).unwrap(), b"third!");
         found.check(&mut s, &mut k).unwrap();
         assert_eq!((&s.0, k.head), (&file.0, head));
-        found.accept(&mut s, &mut k).unwrap();
+        found.accept(&mut s, &mut k, conflict).unwrap();
         assert_eq!((&s.0, k.head), (&file.0, Some(newest)));
     }
 }
@@ -483,7 +551,7 @@ fn damage_found_afterwards_blocks_saving_and_leaves_every_whole_part_readable() 
     let (mut file, head, _) = interrupted(PAGE + 7);
     let (at, _) = Project::resume(&mut Ram(file.clone()), &mut ring(head))
         .unwrap()
-        .0
+        .project
         .location(INDEX, 0)
         .unwrap();
     file[at as usize] ^= 1;
@@ -532,7 +600,10 @@ fn a_part_changed_together_with_the_footer_digest_is_refused_without_a_head() {
         Some(Error::Integrity)
     );
     assert_eq!(found.check(&mut s, &mut k).err(), Some(Error::Integrity));
-    assert_eq!(found.accept(&mut s, &mut k).err(), Some(Error::Integrity));
+    assert_eq!(
+        found.accept(&mut s, &mut k, None).err(),
+        Some(Error::Integrity)
+    );
     assert_eq!((s.0, k.head), (file, None));
 }
 #[test]
@@ -552,19 +623,117 @@ fn no_changed_byte_is_missed_by_the_check_or_returned_as_content() {
     }
 }
 #[test]
-fn a_damaged_or_unreadable_later_save_is_reported_and_kept() {
+fn a_later_save_that_cannot_be_read_is_reported_and_never_removed() {
     let [_, second, third] = three_saves();
-    let start = second.0 .0.len();
-    for at in (start..third.0 .0.len()).step_by(PAGE) {
+    for at in (second.0 .0.len()..third.0 .0.len()).step_by(PAGE) {
         let mut s = Bad(Ram(third.0 .0.clone()), at as u64);
-        let found = Project::last_complete(&mut s, &mut ring(None)).unwrap();
-        assert_eq!((found.head(), found.later_seen), (second.1.unwrap(), true));
-        assert_eq!(s.0 .0, third.0 .0);
+        let mut k = ring(None);
+        let found = Project::last_complete(&mut s, &mut k).unwrap();
+        assert_eq!((found.head(), found.unread), (second.1.unwrap(), true));
+        found.check(&mut s, &mut k).unwrap();
+        assert_eq!(found.accept(&mut s, &mut k, None).err(), Some(Error::Io));
+        assert_eq!((&s.0 .0, k.head), (&third.0 .0, None));
+        // The sector can be read again before the person accepts.
+        let found = Project::last_complete(&mut s, &mut k).unwrap();
+        s.1 = u64::MAX;
+        let later = Error::Later(third.1.unwrap());
+        assert_eq!(found.accept(&mut s, &mut k, None).err(), Some(later));
+        assert_eq!((&s.0 .0, k.head), (&third.0 .0, None));
     }
-    let mut s = Ram(third.0 .0.clone());
-    s.0[start] ^= 1;
-    let found = Project::last_complete(&mut s, &mut ring(None)).unwrap();
-    assert_eq!((found.head(), found.later_seen), (second.1.unwrap(), true));
+}
+#[test]
+fn a_damaged_later_save_is_reported_before_it_is_removed() {
+    let [_, second, third] = three_saves();
+    let (start, end) = (second.0 .0.len(), third.0 .0.len());
+    for at in (start..end).step_by(PAGE) {
+        let mut s = Ram(third.0 .0.clone());
+        s.0[at] ^= 1;
+        let mut k = ring(third.1);
+        let found = Project::last_complete(&mut s, &mut k).unwrap();
+        // Without its footer it looks like an unfinished save. The rest still shows.
+        assert_eq!(found.damaged, at != end - PAGE);
+        assert_eq!(found.rest, (end - start) as u64);
+        assert_eq!((found.unread, found.conflict), (false, third.1));
+        found.accept(&mut s, &mut k, third.1).unwrap();
+        assert_eq!((s.0, k.head), (second.0 .0.clone(), second.1));
+    }
+}
+#[test]
+fn a_version_that_gives_up_a_confirmed_one_must_be_named() {
+    let [first, second, third] = three_saves();
+    // Another save on the first version: the same revision, another root.
+    let (mut fork, mut k) = (Ram(first.0 .0.clone()), ring(first.1));
+    let other = Input {
+        kind: TABLE,
+        data: b"other!",
+    };
+    let p = Project::open(&mut fork, &mut k).unwrap();
+    p.replace(&mut fork, &mut k, other).unwrap();
+    for (file, head) in [
+        (&second.0, third.1),
+        (&first.0, third.1),
+        (&fork, second.1),
+        (&third.0, k.head),
+    ] {
+        let (mut s, mut k) = (Ram(file.0.clone()), ring(head));
+        let find = |s: &mut Ram, k: &mut Ring| Project::last_complete(s, k).unwrap();
+        let found = find(&mut s, &mut k);
+        assert_eq!(found.conflict, head);
+        let wrong = found.accept(&mut s, &mut k, None).err();
+        assert_eq!((wrong, k.head), (Some(Error::Rollback), head));
+        // The record changed after the person looked.
+        let found = find(&mut s, &mut k);
+        k.head = None;
+        let stale = found.accept(&mut s, &mut k, head).err();
+        assert_eq!((stale, k.head), (Some(Error::Stale), None));
+        k.head = head;
+        let found = find(&mut s, &mut k);
+        let newest = found.head();
+        found.accept(&mut s, &mut k, head).unwrap();
+        assert_eq!((s.0, k.head), (file.0.clone(), Some(newest)));
+    }
+}
+#[test]
+fn an_interrupted_accept_never_trusts_what_was_not_flushed() {
+    let (file, _, end) = interrupted(PAGE + 7);
+    let mut adopted = false;
+    for steps in 0.. {
+        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, false), ring(None));
+        let found = Project::last_complete(&mut s, &mut k).unwrap();
+        let newest = found.head();
+        s.1 = steps;
+        s.2 = false;
+        let done = found.accept(&mut s, &mut k, None).is_ok();
+        assert!(k.head.is_none() || s.2, "step {steps}");
+        assert_eq!(s.0 .0[..end], file[..end]);
+        adopted |= !done && k.head == Some(newest);
+        s.1 = usize::MAX;
+        // Afterwards the ordinary recovery or a new proposal finishes the work.
+        if k.head.is_some() {
+            Project::recover(&mut s, &mut k).unwrap();
+        } else {
+            let found = Project::last_complete(&mut s, &mut k).unwrap();
+            found.accept(&mut s, &mut k, None).unwrap();
+        }
+        assert_eq!((&s.0 .0[..], k.head), (&file[..end], Some(newest)));
+        if done {
+            assert!(adopted);
+            break;
+        }
+    }
+}
+#[test]
+fn a_newer_layout_or_another_file_is_never_reported_as_no_version() {
+    let [.., (Ram(file), head)] = three_saves();
+    for (at, error) in [(11, Error::Unsupported), (0, Error::InvalidMagic)] {
+        let mut s = Ram(file.clone());
+        s.0[at] = b'2';
+        for head in [None, head] {
+            let mut k = ring(head);
+            assert_eq!(Project::last_complete(&mut s, &mut k).err(), Some(error));
+        }
+        assert_eq!(Project::resume(&mut s, &mut ring(head)).err(), Some(error));
+    }
 }
 
 pub(crate) fn portable() -> (Ram, Secret) {

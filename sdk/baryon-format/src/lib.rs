@@ -81,6 +81,12 @@ pub trait Keyring {
     fn current(&self) -> Result<Option<Head>>;
     /// Compare-and-publish. A failure after replacement requires reopening.
     fn publish(&mut self, old: Option<Head>, new: Head) -> Result<()>;
+    /// Compare-and-publish a version that a person chose, also when its revision does
+    /// not follow the old one. `publish` may refuse such a step. A keyring has to
+    /// allow this on purpose.
+    fn adopt(&mut self, _old: Option<Head>, _new: Head) -> Result<()> {
+        Err(Error::Unsupported)
+    }
 }
 pub fn derive(master: &Secret, domain: Domain) -> Secret {
     let label = match domain {
@@ -511,7 +517,11 @@ impl Project {
         if s.extent()? < head.end {
             return Err(Error::Rollback);
         }
-        Self::open(&mut Prefix(s, head.end), k).map(Unchecked)
+        let project = Self::open(&mut Prefix(s, head.end), k)?;
+        Ok(Unchecked {
+            check: Check::new(&project),
+            project,
+        })
     }
     /// Only discard an interrupted append under external exclusive ownership.
     /// Every confirmed byte is compared with the trusted head before truncation. An
@@ -520,8 +530,8 @@ impl Project {
     /// accept what `last_complete` returns, or trim the file to its own head.
     pub fn recover(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
         let open = Self::resume(s, k)?;
-        if s.extent()? == open.0.head.end {
-            return Ok(open.0);
+        if s.extent()? == open.head().end {
+            return Ok(open.project);
         }
         open.settle(s, k)
     }
@@ -534,34 +544,41 @@ impl Project {
         if &h[..8] != MAGIC {
             return Err(Error::InvalidMagic);
         }
-        let mut unread = None;
-        let (project, later_seen) = last_save(s, k, hash(&h), P, &mut unread)?;
+        if &h[8..12] != b"PRV1" {
+            return Err(Error::Unsupported);
+        }
+        let last = last_save(s, k, hash(&h), P)?;
+        let project = last.project.ok_or(last.unread.unwrap_or(Error::Missing))?;
+        let recorded = k.current()?;
+        let conflict = match recorded {
+            Some(r) if !project.follows(s, r)? => Some(r),
+            _ => None,
+        };
         Ok(Proposal {
-            project: project.ok_or(unread.unwrap_or(Error::Missing))?,
-            later_seen,
+            conflict,
+            damaged: last.damaged,
+            unread: last.unread.is_some(),
+            rest: s.extent()? - project.head.end,
+            recorded,
+            project,
         })
     }
-    /// Compare every confirmed byte with the trusted head, without any key. The head
-    /// fixes the last footer. Each footer fixes its own save and the footer before it.
-    fn confirmed_bytes(&self, s: &mut impl Storage) -> Result<()> {
-        let mut h = [0; PAGE];
-        s.read(0, &mut h)?;
-        if hash(&h) != self.header {
-            return Err(Error::Integrity);
-        }
-        let mut expected = self.head;
-        loop {
-            let f = footer(s, expected)?;
-            own_bytes(s, &f, expected.end - P)?;
-            if expected.revision == 1 {
-                return check(u64at(&f, 48) == P && f[56..88] == [0; 32]);
-            }
-            expected = Head {
-                revision: expected.revision - 1,
-                end: u64at(&f, 48),
-                root: bytes(&f, 56),
+    /// Whether `old` is this version or one before it in the same file.
+    fn follows(&self, s: &mut impl Storage, old: Head) -> Result<bool> {
+        let mut h = self.head;
+        while h.revision > old.revision && h.revision > 1 {
+            h = match footer(s, h) {
+                Ok(f) => Head {
+                    revision: h.revision - 1,
+                    end: u64at(&f, 48),
+                    root: bytes(&f, 56),
+                },
+                // Damage: the file cannot show it.
+                Err(Error::Bounds | Error::Rollback) => return Ok(false),
+                Err(e) => return Err(e),
             };
         }
+        Ok(h == old)
     }
     fn decode(&self, k: &mut impl Keyring, r: &Row, data: Bytes) -> Result<Bytes> {
         let key = k.key(&self.id, &self.env, domain(r.kind()))?;
@@ -656,7 +673,7 @@ impl Project {
     pub fn verify(&self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<()> {
         self.live(k)?;
         check(s.extent()? == self.head.end)?;
-        self.confirmed_bytes(s)?;
+        Check::new(self).run(s, usize::MAX)?;
         for r in &self.rows {
             self.read(s, k, r.kind(), r.seq())?;
         }
@@ -688,13 +705,16 @@ impl Project {
 
 /// The last confirmed version before its bytes are compared with the trusted head.
 /// Every part is authenticated when it is read. Saving needs `settle` first.
-pub struct Unchecked(Project);
+pub struct Unchecked {
+    project: Project,
+    check: Check,
+}
 impl Unchecked {
     pub fn head(&self) -> Head {
-        self.0.head
+        self.project.head
     }
     pub fn blocks(&self, kind: u16) -> usize {
-        self.0.blocks(kind)
+        self.project.blocks(kind)
     }
     pub fn read(
         &self,
@@ -703,24 +723,36 @@ impl Unchecked {
         kind: u16,
         seq: u32,
     ) -> Result<Bytes> {
-        self.0.read(s, k, kind, seq)
+        self.project.read(s, k, kind, seq)
     }
-    /// Compare every confirmed byte, then remove an unfinished save. On damage, a read
+    /// Compare at most `pages` more pages, so that a service can answer other requests
+    /// between two calls. True when every confirmed byte agrees. The caller keeps the
+    /// file locked for as long as it keeps this value. After a read error the
+    /// next call tries the same place again. Damage is reported by every later call.
+    pub fn check_some(&mut self, s: &mut impl Storage, pages: usize) -> Result<bool> {
+        self.check.run(s, pages)
+    }
+    /// The bytes compared so far and the bytes to compare in total.
+    pub fn progress(&self) -> (u64, u64) {
+        (self.check.done, self.project.head.end)
+    }
+    /// Compare what `check_some` has not compared yet, then remove an unfinished save.
+    /// That last part reads the unfinished save in one call. On damage, a read
     /// error or a complete later save nothing is removed; `resume` still works then,
     /// and every whole part can still be read.
-    pub fn settle(self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<Project> {
-        let project = self.0;
+    pub fn settle(mut self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<Project> {
+        let project = self.project;
         project.live(k)?;
-        project.confirmed_bytes(s)?;
+        self.check.run(s, usize::MAX)?;
         let end = project.head.end;
         if s.extent()? > end {
-            let mut unread = None;
-            if let (Some(later), _) = last_save(s, k, project.header, end, &mut unread)? {
-                return Err(Error::Later(later.head));
-            }
+            let last = last_save(s, k, project.header, end)?;
             // What cannot be read could be a complete save.
-            if let Some(e) = unread {
+            if let Some(e) = last.unread {
                 return Err(e);
+            }
+            if let Some(later) = last.project {
+                return Err(Error::Later(later.head));
             }
             s.trim(end)?;
             s.flush()?;
@@ -729,12 +761,98 @@ impl Unchecked {
     }
 }
 
+/// Compares every confirmed byte with the trusted head, without any key. The head
+/// fixes the last footer. Each footer fixes its own save and the footer before it.
+struct Check {
+    header: Hash,
+    /// The save that is being compared, from the newest to the first.
+    save: Head,
+    /// Its footer, the next place to read and the digest up to there.
+    part: Option<([u8; PAGE], u64, blake3::Hasher)>,
+    done: u64,
+    complete: bool,
+}
+impl Check {
+    fn new(p: &Project) -> Self {
+        Self {
+            header: p.header,
+            save: p.head,
+            part: None,
+            done: 0,
+            complete: false,
+        }
+    }
+    fn run(&mut self, s: &mut impl Storage, pages: usize) -> Result<bool> {
+        let mut left = pages.max(1);
+        let mut buf = vec![0; left.min(16) * PAGE];
+        while !self.complete {
+            if left == 0 {
+                return Ok(false);
+            }
+            let Some((f, pos, hasher)) = &mut self.part else {
+                if self.done == 0 {
+                    s.read(0, &mut buf[..PAGE])?;
+                    if hash(&buf[..PAGE]) != self.header {
+                        return Err(Error::Integrity);
+                    }
+                }
+                let f = footer(s, self.save)?;
+                let from = u64at(&f, 48);
+                check(from >= P && from.is_multiple_of(P) && from < self.save.end - P)?;
+                self.part = Some((f, from, blake3::Hasher::new()));
+                // The footer, and once the header.
+                self.done += if self.done == 0 { 2 * P } else { P };
+                left -= 1;
+                continue;
+            };
+            let stop = self.save.end - P;
+            if *pos < stop {
+                let n = (stop - *pos).min((left.min(16) * PAGE) as u64) as usize;
+                s.read(*pos, &mut buf[..n])?;
+                hasher.update(&buf[..n]);
+                *pos += n as u64;
+                self.done += n as u64;
+                left -= n / PAGE;
+            }
+            if *pos < stop {
+                continue;
+            }
+            if hasher.finalize().as_bytes() != &f[136..168] {
+                return Err(Error::Integrity);
+            }
+            let (end, root) = (u64at(f, 48), bytes(f, 56));
+            if self.save.revision == 1 {
+                check(end == P && root == [0; 32])?;
+                self.complete = true;
+            } else {
+                self.save = Head {
+                    revision: self.save.revision - 1,
+                    end,
+                    root,
+                };
+                self.part = None;
+            }
+        }
+        Ok(true)
+    }
+}
+
 /// A version that only the file itself names. Nobody can tell whether a newer one
 /// existed: whoever can write the file can also shorten it. A person must accept it.
 pub struct Proposal {
     project: Project,
-    /// A later save was seen that is damaged, or part of the file could not be read.
-    pub later_seen: bool,
+    recorded: Option<Head>,
+    /// The trusted head names a version that this one does not follow. A newer version
+    /// was confirmed once and this file does not hold it whole, or the file was put
+    /// back and changed since. Accepting gives that version up.
+    pub conflict: Option<Head>,
+    /// A later save was seen that is damaged. It is lost on `accept`.
+    pub damaged: bool,
+    /// Part of the file after this version could not be read. It may hold a complete
+    /// later save, so `accept` refuses. Try again, or save the parts as a new file.
+    pub unread: bool,
+    /// The bytes after this version, which `accept` removes.
+    pub rest: u64,
 }
 impl Proposal {
     pub fn head(&self) -> Head {
@@ -760,14 +878,37 @@ impl Proposal {
         self.project
             .verify(&mut Prefix(s, head.end), &mut Named(k, head))
     }
-    /// Call only after a person has accepted this version. Checks it in full, makes it
-    /// the trusted version and only then removes what follows it.
-    pub fn accept(self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<Project> {
-        self.check(s, k)?;
+    /// Call only after a person has accepted this version. `give_up` must repeat
+    /// `conflict`, so that nobody replaces a newer version by accident. This checks the
+    /// version in full, makes it the trusted one and only then removes what follows it.
+    pub fn accept(
+        self,
+        s: &mut impl Storage,
+        k: &mut impl Keyring,
+        give_up: Option<Head>,
+    ) -> Result<Project> {
+        if give_up != self.conflict {
+            return Err(Error::Rollback);
+        }
         let head = self.project.head;
-        let old = k.current()?;
-        if old != Some(head) {
-            k.publish(old, head)?;
+        self.check(s, k)?;
+        // The search again: a part may be readable now, or the file may have changed.
+        let last = last_save(s, k, self.project.header, P)?;
+        if let Some(e) = last.unread {
+            return Err(e);
+        }
+        match last.project {
+            Some(p) if p.head == head => {}
+            Some(p) => return Err(Error::Later(p.head)),
+            None => return Err(Error::Stale),
+        }
+        if k.current()? != self.recorded {
+            return Err(Error::Stale);
+        }
+        // The process that wrote this save may have stopped before its flush.
+        s.flush()?;
+        if self.recorded != Some(head) {
+            k.adopt(self.recorded, head)?;
         }
         if s.extent()? > head.end {
             s.trim(head.end)?;
@@ -796,20 +937,24 @@ impl<K: Keyring> Keyring for Named<'_, K> {
     }
 }
 
+struct Last {
+    project: Option<Project>,
+    /// A footer after it does not belong to a whole save.
+    damaged: bool,
+    /// The last error of a read after it.
+    unread: Option<Error>,
+}
 /// Search back from the end, down to `above`, for a complete save: its directory is
-/// authentic and its own bytes match its footer. Also tells whether something after
-/// it was damaged or unreadable; the last read error is left in `unread`.
-fn last_save(
-    s: &mut impl Storage,
-    k: &mut impl Keyring,
-    header: Hash,
-    above: u64,
-    unread: &mut Option<Error>,
-) -> Result<(Option<Project>, bool)> {
+/// authentic and its own bytes match its footer.
+fn last_save(s: &mut impl Storage, k: &mut impl Keyring, header: Hash, above: u64) -> Result<Last> {
     // Each candidate costs at most one directory and one save. A hostile file could
     // hold a footer in every sector.
     let mut left = 64u8;
-    let mut damaged = false;
+    let mut last = Last {
+        project: None,
+        damaged: false,
+        unread: None,
+    };
     let mut buf = vec![0; 16 * PAGE];
     let mut top = s.extent()? / P * P;
     while top > above {
@@ -820,7 +965,7 @@ fn last_save(
             for (i, f) in part.chunks_mut(PAGE).enumerate() {
                 if let Err(e) = s.read(from + (i * PAGE) as u64, f) {
                     f.fill(0);
-                    *unread = Some(e);
+                    last.unread = Some(e);
                 }
             }
         }
@@ -840,15 +985,18 @@ fn last_save(
             let found = Project::open_inner(&mut Prefix(s, head.end), k, head, false)
                 .and_then(|p| own_bytes(s, &f, at).map(|()| p));
             match found {
-                Ok(project) => return Ok((Some(project), damaged || unread.is_some())),
-                Err(Error::Bounds | Error::Integrity | Error::Rollback) => damaged = true,
-                Err(Error::Io) => *unread = Some(Error::Io),
+                Ok(project) => {
+                    last.project = Some(project);
+                    return Ok(last);
+                }
+                Err(Error::Bounds | Error::Integrity | Error::Rollback) => last.damaged = true,
+                Err(Error::Io) => last.unread = Some(Error::Io),
                 Err(e) => return Err(e),
             }
         }
         top = from;
     }
-    Ok((None, damaged || unread.is_some()))
+    Ok(last)
 }
 
 /// Compare the bytes of one save, up to its footer at `stop`, with that footer.
