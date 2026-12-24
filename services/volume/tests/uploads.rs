@@ -444,8 +444,17 @@ fn a_failed_flush_ends_the_uploads_of_every_domain() {
             answer(&mut s, &mut disk, other, &failing, second),
             Status::Io
         );
+        let revision = |s: &Service, object| s.table().entries[object as usize].revision;
+        assert_eq!(revision(&s, object), 0, "the failed one was not saved");
+        // A save that succeeds does not make up for the flush that failed.
+        let third = save(&mut s, &mut disk, other, &failing, false);
+        assert_eq!(
+            answer(&mut s, &mut disk, other, &failing, third),
+            Status::Ok
+        );
+        assert_eq!(revision(&s, object), 1);
         assert_eq!(answer(&mut s, &mut disk, 0, &waiting, first), Status::Io);
-        assert_eq!(s.table().entries[0].revision, 0, "nothing was saved");
+        assert_eq!(revision(&s, 0), 0, "the waiting one was not saved");
     }
     // The next upload is a whole one again.
     let again = begin(0, b"Name", SECTOR);
