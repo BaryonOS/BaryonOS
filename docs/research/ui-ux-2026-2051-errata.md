@@ -28,8 +28,8 @@ authors: 3.24 bits/s for the mouse, 2.47 for the head and 2.13 for gaze. The
 [full text](https://www.yorku.ca/mack/etra2018.html) gives the same values in its
 abstract and in Table 2.
 
-The abstract registered for the same DOI gives other values: 2.75, 2.04 and
-1.85 bits/s. The reason for the difference was not found. Name the version when
+The abstract in the [OpenAlex record](https://openalex.org/W2805401437) of the same
+DOI gives other values: 2.75, 2.04 and 1.85 bits/s. The reason for the difference was not found. Name the version when
 these figures are used. The order of the three methods is the same in both versions.
 
 ## Sources
