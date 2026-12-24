@@ -797,7 +797,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .as_mut()
             .and_then(|client| client.expire(self.service_now));
         let lost_get = matches!(outcome, Some(Outcome::Failed(Kind::Get)));
-        let changed = self.settings_outcome(outcome);
+        let mut changed = self.settings_outcome(outcome);
+        // A change that was refused meanwhile keeps its own notice.
+        if self.page == Page::Settings
+            && self.notice.as_str().is_empty()
+            && (self.service.as_ref()).is_some_and(|c| c.slow_save(self.service_now))
+        {
+            self.set_settings_notice(UI.fs_saving);
+            changed = !self.notice.as_str().is_empty();
+        }
         // The service answers only once the volume has mounted, which can
         // outlast one deadline at boot: ask again until a record is confirmed.
         // A refused send (service gone) aborts instead and is not retried.

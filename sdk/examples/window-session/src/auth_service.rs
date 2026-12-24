@@ -22,7 +22,10 @@ use zeroize::{Zeroize, Zeroizing};
 
 /// The largest object that a place of the record store can hold.
 pub const PLACE_MAX: usize = nieuw_os_settings_volume_example::records::MAX;
-/// How long the record store may take to answer, and init to take a message.
+/// How long the record store may take to answer: a save can wait for two slow flushes of
+/// the disk, as in `STORAGE_REPLY_TICKS`.
+const STORE_SECS: u64 = 75;
+/// How long init may take for a message.
 const WAIT_SECS: u64 = 30;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -164,6 +167,10 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
 
     fn deadline(&self) -> u64 {
         self.now().saturating_add(WAIT_SECS * self.hz)
+    }
+
+    fn stored_by(&self) -> u64 {
+        self.now().saturating_add(STORE_SECS * self.hz)
     }
 
     /// One turn without the TPM and the disk. Returns the task that the screen asked
@@ -440,7 +447,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
     /// waits for the task any more.
     fn load(&mut self, withdraw: bool) -> bool {
-        let until = self.desk.deadline();
+        let until = self.desk.stored_by();
         loop {
             match self.desk.records.load(&mut self.places) {
                 Some(_) if self.late => self.late = false,
@@ -577,7 +584,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Waits for the answer to the last save.
     fn saved(&mut self) -> Option<Result<(), StoreError>> {
-        let until = self.desk.deadline();
+        let until = self.desk.stored_by();
         loop {
             match self.desk.records.saved() {
                 None if self.desk.now() < until => self.desk.go_on(),

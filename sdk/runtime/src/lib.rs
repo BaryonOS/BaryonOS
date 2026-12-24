@@ -51,9 +51,10 @@ pub trait Transport {
     }
 }
 
-/// 30 s for one answer of a storage service. The kernel ends one command to a disk after
-/// 5 s and a flush after 7 s, and a request may need several.
-pub const STORAGE_REPLY_TICKS: u64 = 3000;
+/// 75 s for one answer of a storage service. The kernel ends one command to a disk after
+/// 5 s and a flush after 30 s, and a save needs two flushes. A read waits as long, because
+/// it can stand behind the save of another app.
+pub const STORAGE_REPLY_TICKS: u64 = 7_500;
 
 /// One turn of a wait for a storage service. `false`: the time is over. Without a clock
 /// (`deadline` is `None`) the caller counts its turns.
@@ -391,7 +392,7 @@ mod wait_tests {
             now = part;
             parts += 1;
         }
-        assert_eq!(parts, 3);
+        assert_eq!(parts, 8);
         assert_eq!(wait_part(80, 70), 70);
     }
 

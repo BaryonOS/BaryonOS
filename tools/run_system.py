@@ -154,7 +154,7 @@ RELAY_EXACT = {case: {RELAY + key: value for key, value in {**_RELAY_COMMON, **v
                       "INIT_REFUSED": 0, "INIT_WITHHELD": 1, "APP_FIRST": 7, "APP_SECOND": 7},
 }.items()}
 # wire::COMMIT_TICKS: an answered commit stays below it, a withheld one reaches it.
-RELAY_COMMIT_TICKS = 1500
+RELAY_COMMIT_TICKS = 7_500
 # 0 is legal for answered commits: on a fast (KVM) host each one can finish within one tick.
 RELAY_TICKS = {"relay": range(0, RELAY_COMMIT_TICKS), "relay-not-committed": range(0, RELAY_COMMIT_TICKS),
                "relay-timeout": range(RELAY_COMMIT_TICKS, 2 * RELAY_COMMIT_TICKS)}

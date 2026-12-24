@@ -3,6 +3,7 @@
 //! (kernel window_settings.rs) has its own runs; nothing here demonstrates
 //! persistence on the running OS.
 use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_sdk_runtime::STORAGE_REPLY_TICKS;
 use nieuw_os_settings_core::{Contrast, PointerSize, Settings as Record, Theme as RecordTheme};
 use nieuw_os_settings_volume_example::{
     encode,
@@ -175,6 +176,29 @@ fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     assert_eq!(shell.settings_report(), 0);
 }
 
+/// A disk may take 30 s for one flush, and a save needs two (issue 1855).
+#[test]
+fn a_slow_save_says_that_it_runs_until_the_service_answers() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(!shell.settings_tick(99));
+    assert_eq!(shell.notice(), "");
+    assert!(shell.settings_tick(100));
+    assert_eq!(shell.notice(), UI.fs_saving);
+    assert!(!shell.settings_tick(STORAGE_REPLY_TICKS - 1));
+    assert_eq!(shell.notice(), UI.fs_saving);
+    assert_eq!(shell.settings().theme(), Theme::Light, "not shown as saved");
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_ne!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), "");
+
+    click_theme(&mut shell);
+    let _ = request(&mut shell);
+    assert!(shell.settings_tick(2 * STORAGE_REPLY_TICKS));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
 #[test]
 fn an_expired_get_is_never_dispatched_after_a_delayed_turn() {
     let mut shell = enter();
@@ -190,8 +214,8 @@ fn an_expired_get_is_never_dispatched_after_a_delayed_turn() {
     // A resync after a lost SET also expires before dispatch. Keep the record.
     click_theme(&mut shell);
     let _ = request(&mut shell);
-    assert!(shell.settings_tick(TIMEOUT * 2));
-    assert!(shell.settings_tick(TIMEOUT * 3));
+    assert!(shell.settings_tick(TIMEOUT + STORAGE_REPLY_TICKS));
+    assert!(shell.settings_tick(TIMEOUT * 2 + STORAGE_REPLY_TICKS));
     assert!(shell.take_settings_request().is_none());
     assert_eq!(shell.settings().theme(), Theme::Light);
     assert_eq!(shell.notice(), UI.settings_not_saved);

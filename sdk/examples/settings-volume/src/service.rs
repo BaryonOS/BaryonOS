@@ -41,9 +41,9 @@ use volume_core::{
 };
 
 /// In 100 Hz ticks. The volume answers only after it has read every sector of a blank
-/// disk: 30 to 40 s on a slow emulated machine. The desktop waits for a shorter time and
-/// then shows a notice.
-const LIMIT: u64 = 6000;
+/// disk: 30 to 40 s on a slow emulated machine. A save can need two flushes of 30 s. The
+/// desktop waits a little longer for a save (`STORAGE_REPLY_TICKS`), and shorter for a read.
+const LIMIT: u64 = 7000;
 /// Passes of a wait that ends after `LIMIT`.
 fn passes() -> impl Iterator<Item = ()> {
     let end = native::monotonic_ticks().map_or(0, |now| now.saturating_add(LIMIT));

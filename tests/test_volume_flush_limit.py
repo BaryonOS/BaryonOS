@@ -22,8 +22,9 @@ class FlushLimitTests(unittest.TestCase):
         flush = constant("crates/virtio-core/src/lib.rs", "FLUSH_TICKS")
         for path, name in (("services/keyring/src/wire.rs", "COMMIT_TICKS"),
                            ("sdk/runtime/src/lib.rs", "STORAGE_REPLY_TICKS")):
+            # Room for the reads and writes between the flushes.
             with self.subTest(name):
-                self.assertLess(FLUSHES * flush, constant(path, name))
+                self.assertLessEqual(FLUSHES * flush + 1_000, constant(path, name))
 
     def test_the_destination_service_waits_as_long_as_the_kernel(self):
         self.assertEqual(constant("services/destination/src/device.rs", "TIMEOUT"),

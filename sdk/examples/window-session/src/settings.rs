@@ -1027,6 +1027,8 @@ pub struct Client {
     /// settings across SETs.
     committed: Option<record::Settings>,
     pending: Option<(proto::Request, Kind, u64)>,
+    /// When the last request went out.
+    sent: u64,
     /// The `REPORT` word of the last applied reply.
     shown: u64,
 }
@@ -1040,12 +1042,18 @@ impl Client {
             next_id: 1,
             committed: None,
             pending: None,
+            sent: 0,
             shown: 0,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
         let id = self.next_id;
-        let deadline = now.checked_add(self.timeout)?;
+        // The disk may take its full time for a save; only then it counts as failed.
+        let timeout = match kind {
+            Kind::Get => self.timeout,
+            Kind::Set => self.timeout.max(nieuw_os_sdk_runtime::STORAGE_REPLY_TICKS),
+        };
+        let deadline = now.checked_add(timeout)?;
         self.next_id = id.checked_add(1)?;
         let request = proto::Request {
             op,
@@ -1054,6 +1062,7 @@ impl Client {
             value,
         };
         self.pending = Some((request, kind, deadline));
+        self.sent = now;
         Some(request.encode())
     }
     pub fn get(&mut self, now: u64) -> Option<[u8; proto::SIZE]> {
@@ -1069,6 +1078,10 @@ impl Client {
     }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
+    }
+    /// A save takes so long that the person should see that it still runs.
+    pub(super) fn slow_save(&self, now: u64) -> bool {
+        matches!(self.pending, Some((_, Kind::Set, _))) && now.saturating_sub(self.sent) >= 100
     }
     pub(super) fn stored(&self) -> Option<record::Settings> {
         self.committed.filter(|_| self.persistent())
