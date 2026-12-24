@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put the pinned firmware packages in directory $1. Files that are there with the right hash stay.
+# Put the pinned firmware packages in directory $1. A complete set with the right hashes stays.
 set -euo pipefail
 pins="$(dirname "$(realpath "$0")")/emulators/firmware.sha256"
 mkdir -p "$1"

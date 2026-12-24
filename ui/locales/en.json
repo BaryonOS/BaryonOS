@@ -906,6 +906,21 @@
   "arrange_windows": {
    "text": "Arrange windows"
   },
+  "windows_beside": {
+   "text": "Side by side"
+  },
+  "windows_above": {
+   "text": "One above the other"
+  },
+  "windows_beside_none": {
+   "text": "No second window"
+  },
+  "windows_beside_fixed": {
+   "text": "Fixed size"
+  },
+  "windows_beside_room": {
+   "text": "No room for both"
+  },
   "show_windows": {
    "text": "Show all windows"
   },

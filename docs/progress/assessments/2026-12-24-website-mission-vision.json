@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "9ac17b0d7b6abb0b201368962ee98282623dc6c4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Rewrite the public mission and vision, and explain earlier versions with an everyday example",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Public website text and its translations only; no roadmap criterion is accepted by this change."
+}
