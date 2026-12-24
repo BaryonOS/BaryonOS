@@ -692,7 +692,6 @@ impl Store {
         self.epoch = next_epoch();
         self.flush(disk)?;
         if self.scan(disk, true)? || self.table.root.repairing || self.recount {
-            self.discard_bad(disk)?;
             self.repair_records(disk)?;
             self.count_blocks(disk, claims)?;
         }
@@ -704,23 +703,6 @@ impl Store {
             return Err(Status::Corrupt);
         }
         Ok(())
-    }
-
-    /// Overwrite every place that does not fit. A lost write in the current place can look
-    /// right once the root no longer lists the page.
-    fn discard_bad(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
-        let free = self.layout.record_pages();
-        for number in (0..self.table.root.records).chain(free..free + self.table.root.free) {
-            let second = self.table.root.second(number);
-            match self.load(disk, number) {
-                Ok(Found::Current | Found::CurrentUnclean) => continue,
-                Ok(Found::Recovered) => {}
-                Err(Status::Corrupt) => self.make_invalid(disk, number)?,
-                Err(status) => return Err(status),
-            }
-            disk.write(self.layout.sector(number, second), &[0; SECTOR])?;
-        }
-        self.flush(disk)
     }
 
     /// Write every record page that did not fit again, from its other place, or with

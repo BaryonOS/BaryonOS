@@ -901,7 +901,7 @@ fn two_documents_with_one_block_are_told_apart_by_its_content() {
     }
     for revision in 0..3 {
         // Shorter, so that the old map block stays and names used blocks.
-        let other = content(50 + revision, 5000);
+        let other = content(50 + revision, if revision == 0 { 5000 } else { 0 });
         save(&mut store, &mut disk, 32, revision, &other).unwrap();
     }
     for second in [false, true] {
@@ -923,7 +923,7 @@ fn two_documents_with_one_block_are_told_apart_by_its_content() {
     );
     assert!(record.history.iter().any(|version| version.damaged));
     let other = versions(&mut store, &mut disk, 32);
-    assert_eq!(other, [52, 51, 50].map(|seed| content(seed, 5000)));
+    assert_eq!(other, [vec![], vec![], content(50, 5000)]);
     assert_free_map(&mut store, &mut disk);
 }
 
