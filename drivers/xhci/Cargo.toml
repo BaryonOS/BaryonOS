@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 driver-core = { path = "../../crates/driver-core" }
+nieuw-os-usb-core = { path = "../usb" }
 pci-core = { path = "../../crates/pci-core" }
 
 [workspace]

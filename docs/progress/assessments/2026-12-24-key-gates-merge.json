@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "02ddfa9947d434bd5b20c945f62e77b76c58b033",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/key-gates",
+  "task": "Merge main of 24 December into the key gates and keep a gate test out of shared wait code",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host test of the capability core compiles the wait code of the kernel, which no longer names a feature of the gate test; that test now sets its delay itself. Main is merged with the desktop language, Sheets opened from Files and the installer screens. The native runs of the gates, Files, the projects and the installer medium pass on this source in QEMU. Not proven: a real TPM or password in this profile, power cuts and hardware. No criterion changes."
+}

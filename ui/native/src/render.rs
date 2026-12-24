@@ -545,6 +545,7 @@ impl Layout {
         layout
     }
     /// One "Recent verwijderd" row per line between the heading and the footer.
+    #[inline(never)]
     pub fn deleted_slot(&self, row: usize) -> Rect {
         Rect {
             x: self.workspace_panel.x + d::PANEL_INSET,
@@ -3444,6 +3445,7 @@ impl Paint<'_> {
         }
         self.medium(x, y, UI.device, p.muted);
     }
+    #[inline(never)]
     fn file_action(&mut self, action: &FileAction, focused: bool) {
         let r = action.bounds;
         let open = matches!(action.focus, Focus::FileOpen(_));
