@@ -250,7 +250,10 @@ impl Discovery {
         let reserved = &table.reserved;
         if (reserved.functions.iter()).any(|other| other != place && self.may_share(unit, other))
             || (reserved.behind.iter()).any(|bridge| self.may_share_behind(unit, bridge))
-            || reserved.elsewhere && (unit.include_all || unit.named.elsewhere)
+            || reserved.elsewhere
+                && (unit.include_all
+                    || unit.named.elsewhere
+                    || unit.named.behind != Functions::NONE)
         {
             return Err(Refusal::Reserved);
         }
@@ -322,7 +325,11 @@ pub(crate) fn parse(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
                     return Err(Error::Dmar);
                 }
                 if read_u16(structure, 6)? == 0 {
-                    other.unknown |= other.reserved.read(&structure[24..], false).is_err();
+                    let mut named = Named::NONE;
+                    // Memory for nobody is as unclear as a name that cannot be read.
+                    other.unknown |= named.read(&structure[24..], false).is_err()
+                        || named == Named::NONE
+                        || other.reserved.read(&structure[24..], false).is_err();
                 }
             }
             // Root ports with a cache of translations, distances to memory, and names of
@@ -558,7 +565,23 @@ mod tests {
             ]),
             Ok(FIRST)
         );
-        for bad in [scope(9, 0, &[USB]), vec![1, 7, 0, 0]] {
+        // Unless it also names something behind a bridge: that can be the same device.
+        for behind in [scope(2, 0, &[PORT]), scope(1, 0, &[PORT, below])] {
+            assert_eq!(
+                chosen(&[
+                    unit(FIRST, false, &[scope(1, 0, &[USB]), behind]),
+                    reserved(&[scope(1, 3, &[below])]),
+                ]),
+                Err(Refusal::Reserved)
+            );
+        }
+        // A name that cannot be read, and memory for nobody.
+        for bad in [
+            scope(9, 0, &[USB]),
+            vec![1, 7, 0, 0],
+            vec![],
+            scope(3, 0, &[USB]),
+        ] {
             assert_eq!(with(reserved(&[bad])), Err(Refusal::Structure));
         }
     }

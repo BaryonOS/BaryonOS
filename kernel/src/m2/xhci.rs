@@ -198,6 +198,18 @@ fn no_memory(address: PciAddress) -> Result<(), Error> {
     Ok(())
 }
 
+/// The same for every controller but this one.
+fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
+    let mut off = Ok(());
+    pci_core::inventory(&mut Pci, |found| {
+        if nieuw_os_xhci::is_controller(&found) && Some(found.address) != except {
+            off = off.and(no_memory(found.address));
+        }
+    })
+    .map_err(|_| Error::Pci)?;
+    off
+}
+
 /// The registers of the unit that can contain this controller.
 fn containment(discovery: &Discovery, address: PciAddress) -> Result<(u64, u64), Error> {
     if address.segment != 0 || address.bus != 0 {
@@ -234,12 +246,14 @@ fn picture_needs(
         // Graphics in an Intel processor have an address range for the picture, but no memory.
         return Ok(card.vendor == INTEL && card.address.bus == 0 && shares(card.address));
     }
-    let mut needs = false;
+    let (mut needs, mut displays) = (false, false);
     pci_core::inventory(&mut Pci, |found| {
+        displays |= found.class == 3;
         needs |= found.class == 3 && shares(found.address);
     })
     .map_err(|_| Error::Pci)?;
-    Ok(needs)
+    // A picture without any display device is unclear.
+    Ok(needs || !displays)
 }
 
 /// Milliseconds from the timer chip, which counts down 65536 steps at 1193182 Hz. The
@@ -543,13 +557,7 @@ fn start(
         return Err(Error::Memory);
     }
     let live = prepare(discovery, frames, paging, event_page);
-    let mut off = Ok(());
-    pci_core::inventory(&mut Pci, |found| {
-        if nieuw_os_xhci::is_controller(&found) {
-            off = off.and(no_memory(found.address));
-        }
-    })
-    .map_err(|_| Error::Pci)?;
+    let off = controllers_off(None);
     let live = live?;
     off?;
     // SAFETY: STARTED admits this once, before M3; `live` has no other caller yet.
@@ -588,6 +596,8 @@ fn prepare(
             .map_native_device(frames, paging::XHCI_MMIO + offset, bar.base() + offset)
             .map_err(|_| Error::Registers)?;
     }
+    // The others are of no use, so they need not wait for the hand-over of this one.
+    controllers_off(Some(address))?;
     // Until the firmware gives the controller away, it can need its access to memory.
     let command = Pci.read_u32(address, COMMAND).map_err(|_| Error::Pci)? as u16;
     set_command(address, MEMORY | INT_DISABLE | command & BUS_MASTER)?;
@@ -750,6 +760,20 @@ mod probe {
         })
     }
 
+    /// How many USB controllers may reach memory; `all` first lets every one.
+    fn controllers_on(all: bool) -> usize {
+        let mut on = 0;
+        pci_core::inventory(&mut Pci, |found| {
+            if nieuw_os_xhci::is_controller(&found) {
+                if all {
+                    set_command(found.address, MEMORY | INT_DISABLE | BUS_MASTER).expect("command");
+                }
+                on += usize::from(bus_mastering(found.address));
+            }
+        })
+        .expect("PCI scan");
+        on
+    }
     fn bus_mastering(address: PciAddress) -> bool {
         Pci.read_u32(address, COMMAND)
             .is_ok_and(|command| command & u32::from(BUS_MASTER) != 0)
@@ -784,17 +808,13 @@ mod probe {
         } else {
             None
         };
+        // As firmware leaves them.
+        let controllers = controllers_on(true);
+        assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
         let started = start(discovery, frames, paging, refused);
+        assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");
-            let mut on = 0;
-            pci_core::enumerate(&mut Pci, |found| {
-                let xhci =
-                    (found.class, found.subclass, found.programming_interface) == (0x0c, 3, 0x30);
-                on += u32::from(xhci && bus_mastering(found.address));
-            })
-            .expect("PCI scan");
-            assert_eq!(on, 0, "bus mastering without containment");
             paging.audit(frames);
             serial::write(b"XHCI:NO_DMAR:BUS_MASTER_BLOCKED\nXHCI:PASS\n");
             serial::exit(0x10);

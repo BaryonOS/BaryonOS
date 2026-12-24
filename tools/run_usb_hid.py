@@ -65,6 +65,7 @@ HUB = _device("usb-hub", "hub", "1")
 FAR_KEYBOARD = _device("usb-kbd", "far", "1.2", usb_version=1)
 # Another device behind the same IOMMU, which writes to memory when the guest asks for it.
 NEIGHBOUR = {"driver": "edu", "id": "neighbour", "bus": "pcie.0", "addr": "0x7"}
+OTHER_CONTROLLER = {"driver": "qemu-xhci", "id": "other", "bus": "pcie.0", "addr": "0x8"}
 TABLET = _device("usb-tablet", "refused", "1", usb_version=1)
 STORAGE = _device("usb-storage", "refused", "1", drive="refused-disk")
 
@@ -88,7 +89,7 @@ CASES = {
     "hub": ((HUB, FAR_KEYBOARD, MOUSE), (
         BOTH, key("a", 4, True), key("a", 4, False), key("b", 5, True),
         unplug("hub", record(1, 5)), LET_GO[0], plug(KEYBOARD), *STOP)),
-    "neighbour": ((NEIGHBOUR, KEYBOARD, MOUSE), (
+    "neighbour": ((NEIGHBOUR, OTHER_CONTROLLER, KEYBOARD, MOUSE), (
         BOTH, key("a", 4, True), key("a", 4, False, record(1, 4), "XHCI:NEIGHBOUR:STOPPED"),
         move(7, -3), button(True), button(False), *STOP)),
     "refuse-tablet": ((TABLET, MOUSE), REFUSED),

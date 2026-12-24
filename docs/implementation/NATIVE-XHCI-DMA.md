@@ -33,18 +33,19 @@ integer or firmware-table flag independently grants DMA authority.
 Initialization runs on the bootstrap processor with interrupts disabled, before
 the scheduler and application services. The order is:
 
-1. The firmware gives the controller away and its interrupts for it go off, read back.
+1. Every other USB controller loses bus mastering.
+2. The firmware gives the controller away and its interrupts for it go off, read back.
    Firmware that does not answer in one second keeps it, and there is no USB.
-2. The controller stops. Bus mastering goes off, read back.
-3. The Intel unit starts with every device refused. Old fault records are cleared first.
-4. Protected memory ranges of the firmware go off, and the kernel waits for that.
-5. The controller gets its entry: first the half without the present bit, then the other
+3. The controller stops. Bus mastering goes off, read back.
+4. The Intel unit starts with every device refused. Old fault records are cleared first.
+5. Protected memory ranges of the firmware go off, and the kernel waits for that.
+6. The controller gets its entry: first the half without the present bit, then the other
    half, then both caches are emptied.
-6. The controller is reset, and then gets bus mastering.
+7. The controller is reset, and then gets bus mastering.
 
-The time of step 1 and 2 is on the serial line (`HANDOVER:MS:`). An emulated controller
-has no firmware owner, so no case in QEMU covers step 1; the tests of the driver do. No
-case covers step 4.
+The time of step 2 and 3 is on the serial line (`HANDOVER:MS:`). An emulated controller
+has no firmware owner, so no case in QEMU covers step 2; the tests of the driver do. No
+case covers step 5.
 
 The unit and its devices are separate: a device is added while translation is on. Three
 kernel-owned pages hold the root table, the context of bus 0 and one context for all
@@ -79,6 +80,15 @@ halts xHCI, clears and verifies PCI bus mastering, removes the context and waits
 for global invalidation. Tables and DMA pages remain retained until the VM
 exits. Failed initialization or teardown never returns those pages to the
 allocator, disables the IOMMU or retries uncertain hardware state.
+
+## What this does not stop
+
+- Before step 4 only the device itself says that it stopped and that its bus mastering is
+  off. From step 4 on the unit enforces it.
+- The unit trusts the address in a request. The kernel does not check that the ports before
+  a device let it use only its own address.
+- Requests from one device to the registers of another need not pass the unit.
+- A device that fills the fault records can make USB stop. That is the safe side.
 
 ## AMD IOMMU
 

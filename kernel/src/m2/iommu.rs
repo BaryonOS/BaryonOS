@@ -449,13 +449,14 @@ impl Unit {
                 continue;
             }
             seen = true;
-            let low = registers.read64(offset);
-            if high != registers.read64(offset + 8) || high & (1 << 28) != 0 {
-                return Err(Error::Status);
-            }
             if high as u16 != requester {
                 registers.write64(offset + 8, INVALIDATE);
                 continue;
+            }
+            let low = registers.read64(offset);
+            // Bit 28: neither a read nor a write.
+            if high != registers.read64(offset + 8) || high & (1 << 28) != 0 {
+                return Err(Error::Status);
             }
             return Ok(Some(Fault {
                 requester,
@@ -464,7 +465,8 @@ impl Unit {
                 write: Some(high & (1 << 62) == 0),
             }));
         }
-        // A lost record can have been one of ours.
+        // A lost record can have been one of ours, so a neighbour that fills all of them stops
+        // this device too.
         if status & 1 != 0 {
             return Err(Error::FaultOverflow);
         }
