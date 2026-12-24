@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "0eccaa59739b63c184158447447c9e11252ffd09",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/end-named-right",
+  "task": "A document app gives up the right on one named document (#1800)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A late refusal or close in Sheets leaves the right on the next table. No criterion changes. No criterion gained formal acceptance."
+}

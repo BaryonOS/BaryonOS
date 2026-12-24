@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Neuloženo",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Zavřít aplikaci",
    "source": "2e99a1bc",
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Klávesy jedna po druhé · Zapnuto",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Klávesy jedna po druhé · Vypnuto",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Zůstane stisknutá pro další klávesu",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Zůstane stisknutá, dokud ji nestisknete znovu",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Zhasnout obrazovku · Nikdy",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "Aplikace se nezavřela. Esc: návrat.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "Aplikace je zaneprázdněná. Zkuste to znovu.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "cyklický odkaz",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "neznámý název",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "odkaz mimo A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "odkaz na odstraněnou buňku",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "nejednoznačná čárka; použijte ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "text tam, kde je potřeba číslo",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "žádná čísla",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "příliš mnoho výpočtů",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "nedostatek paměti",
    "source": "01f16625",
@@ -2889,8 +2959,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Není jisté, co na tomto disku teď je. Restartujte a podívejte se znovu.",
-   "source": "8d91b857",
+   "text": "Není jisté, co na tomto disku teď je. Vypněte počítač, vyjměte instalační disk a počítač zapněte. Pokud se Baryon OS nespustí, spusťte počítač znovu z instalačního disku.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2903,14 +2973,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Počítač se vypíná. Pokud tato obrazovka nezmizí, podržte tlačítko napájení, dokud se počítač nevypne.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Počítač se nevypnul. Zkuste to znovu.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS je nainstalován",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Vyjměte instalační disk. Potom restartujte.",
-   "source": "1b3fde9b",
+   "text": "Vypněte počítač. Potom vyjměte instalační disk a počítač zapněte.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3066,6 +3146,26 @@
   "ins_to_come": {
    "text": "Ještě čeká",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Otevřít v Tabulkách",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Otevřeno v Tabulkách.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Tabulky jsou zavřené. Chcete-li je použít, restartujte.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Tabulky jsou zavřené.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

@@ -49,7 +49,7 @@ LINE = re.compile(r"^(?P<name>\S+) v(?P<version>\S+)(?: \((?P<path>/[^)]*)\))?(?
 
 def service_packages() -> list[str]:
     """SDK examples tools/build.py builds for a WINDOW_NET_FEATURES profile, when the packager accepts one."""
-    profiles = {packager.PROFILE, packager.SESSION_PROFILE, *packager.WINDOW_PROFILES}
+    profiles = {packager.PROFILE, *packager.WINDOW_PROFILES}
     if not profiles & set(builder.WINDOW_NET_FEATURES):
         return []
     source = inspect.getsource(builder.build_network_service) + inspect.getsource(builder.build_settings_service)
@@ -104,7 +104,7 @@ def link_sets(root: Path = ROOT) -> dict[str, set[tuple[str, str]]]:
     a: set[tuple[str, str]] = set()
     for feature in LOADER_FEATURES:
         a |= tree(["-p", "os-loader", "--target", LOADER_TARGET, "--features", feature], root)
-    for profile in (packager.PROFILE, packager.SESSION_PROFILE, *packager.WINDOW_PROFILES):
+    for profile in (packager.PROFILE, *packager.WINDOW_PROFILES):
         a |= tree(["-p", "os-kernel", "--target", KERNEL_TARGET, "--features", profile], root)
     packages = sdk_packages(root)
     if not packages:

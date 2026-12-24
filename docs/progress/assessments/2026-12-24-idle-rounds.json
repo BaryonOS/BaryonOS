@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "80d21ad5869244845ea23216ea6f893e83f64e29",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/idle-rounds",
+  "task": "Look for slow leaks in the native desktop (#1629)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A new runner starts the desktop once, repeats the same round of work and compares processes, handles and pages in use after every round. Ten rounds with the first version of the runner (334,000 ticks) needed nothing more: 13 processes, 103 handles and 20,588 pages before and after each round; its log holds the expected 11 confirmed saves and 30 shown themes. The final version, which also requires the save and the themes of each round, ran two rounds. With a deliberate leak of one handle in the compositor the first round failed. Local runs in an emulator without faults and without hardware acceleration; no workflow runs it, and leaks inside a process or in the fixed kernel tables do not show. No criterion gained formal acceptance."
+}

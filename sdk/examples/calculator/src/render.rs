@@ -195,7 +195,8 @@ impl Layout {
         Rect {
             x: self.x,
             y: self.status_y,
-            width: self.width,
+            // Long words go on to the edge of the window.
+            width: self.width + self.x - 4,
             height: Font::new(Size::Small, Weight::Regular, scale == 2)
                 .height()
                 .div_ceil(scale.max(1)),
@@ -827,19 +828,11 @@ impl Paint<'_> {
         if value.is_empty() || !area.intersects(self.canvas.bounds()) {
             return;
         }
-        let mut end = 0;
-        for (index, ch) in value.char_indices() {
-            if font.measure(&value[..index + ch.len_utf8()]) > layout.width * self.scale {
-                break;
-            }
-            end = index + ch.len_utf8();
-        }
-        self.canvas.text(
-            (layout.x * self.scale) as i32,
-            (layout.status_y * self.scale) as i32,
-            &value[..end],
-            font,
-            color,
-        );
+        // Without room for all of it, only the whole sentences that fit.
+        let ends = value.match_indices(". ").map(|(at, _)| at + 1);
+        let fits = |end: &usize| font.measure(&value[..*end]) <= area.width;
+        let end = ends.chain([value.len()]).take_while(fits).last();
+        let text = end.map_or(value, |end| &value[..end]);
+        self.canvas.text(area.x, area.y, text, font, color);
     }
 }
