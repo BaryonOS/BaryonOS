@@ -258,9 +258,9 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0. Activate the existing bounded RAM scratch mapping
         // before allocating native IOMMU tables under the new CR3.
         paging.begin_scratch(frames);
-        #[cfg(not(feature = "session-xhci-hid"))]
+        #[cfg(not(feature = "usb-input"))]
         xhci::run(_discovery, frames, &mut paging);
-        #[cfg(feature = "session-xhci-hid")]
+        #[cfg(feature = "usb-input")]
         xhci::start_session(_discovery, frames, &mut paging);
     }
     #[cfg(feature = "virtio-snd-transport")]

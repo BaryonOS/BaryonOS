@@ -127,6 +127,12 @@ impl Broker {
         }
         Ok(())
     }
+    /// A new process in this slot counts its input from the start again.
+    pub fn restart(&mut self, index: usize) {
+        if let Some(used) = self.used_through.get_mut(index) {
+            *used = 0;
+        }
+    }
     /// The trusted copy key clears the previous item before the application
     /// inspects selection/size. Failed or absent COPY never falls back to it.
     pub fn clear(&mut self, queues: &[Queue]) -> Result<(), Exhausted> {

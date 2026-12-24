@@ -8,14 +8,10 @@ initialisation are implemented for VirtIO block, network and RNG. All three
 select a function through `pci-core` and their own registry, with configuration
 space bound to the match. Block, network and RNG receive kernel-owned BAR grants
 before mapping; the existing transports retain their own I/O and DMA logic.
-A separate `drivers/xhci` crate matches the USB host-controller class and
-inspects controller registers; only the opt-in, QEMU-only `native-xhci-probe`
-and `native-usb-hid-probe` kernel profiles use it, for one fixture controller,
-together with the profiles built on the latter (`native-usb-hid-reattach` and
-`native-usb-hid-mouse-reattach`, QEMU-only same-port keyboard and mouse
-reattach fixtures, and the
-`test-usb-hid-readonly-fault` negative profile). Its module `controller` is a general
-driver for keyboards and mice on the root ports; the kernel does not use it yet.
+The `drivers/xhci` crate drives USB keyboards and mice, also behind hubs. The
+kernel adapter `kernel/src/m2/xhci.rs` gives it one controller, in the product
+(feature `usb-input`) and in the test image `native-xhci-probe`; see
+[USB keyboards and mice](../implementation/NATIVE-USB-HID.md).
 The NVMe driver in `drivers/nvme` runs in the kernel only in the QEMU profile
 `native-nvme-probe`. The product loader records an NVMe boot disk with 512-byte
 sectors and its path through PCI bridges, but the volume and the installer do
@@ -85,8 +81,8 @@ with the concrete initialiser. No driver code is dynamically loaded, no heap
 object is created and no additional resource authority is created; resources
 remain kernel allocations.
 
-`drivers/xhci` uses a local single-entry PCI registry and a device-bound BAR
-grant for a limited probe with read-only controller MMIO.
+`drivers/xhci` finds the controller with a local single-entry PCI registry and a
+device-bound BAR grant.
 PCI BAR sizing temporarily writes the configuration BARs and attempts to restore
 their original values. A failed restoration write causes PCI-core to fail with
 `PciBarError::Restore` (the xHCI adapter returns `Error::InvalidBar` for this).
@@ -97,17 +93,13 @@ The xHCI crate matches the USB host-controller class according to PCI-SIG PCI
 Code and ID Assignment Specification 1.10, §1.2, and checks the revision and
 register offsets according to the Intel xHCI Requirements Specification 1.2c,
 §§5.2–5.3. The crate itself enables no bus mastering and allocates no DMA. The
-opt-in kernel fixture in `kernel/src/m2/xhci.rs` accepts only QEMU's
-`qemu-xhci` controller (PCI `1b36:000d`) at segment 0, bus 0, function 0. It
-uses the BAR0 address that PCI discovery reports (at most 64 KiB, at or above
-`0x80000000`, not overlapping the register window of the DMAR unit that native DMA would
-use, when one qualifies) and maps that BAR at the fixed
-kernel virtual address `0x3f210000`; the virtual address is a kernel mapping
-choice, not a property of the controller. The fixture enables bus mastering only
-inside an established native VT-d domain. Physical xHCI controllers are therefore rejected; the
-[hardware matrix](hardware-matrix.json) keeps xHCI pending outside the QEMU
-profile. The USB descriptor core matches interface class/subclass/protocol
-according to USB 2.0 Specification §9.6.5; within that QEMU fixture it selects
+kernel adapter takes the first controller on segment 0, bus 0 that an IOMMU
+contains, maps its registers (at most 64 KiB, not over those of the IOMMU) at the
+fixed kernel virtual address `0x3f210000`, and enables bus mastering only inside
+the established domain. Without such an IOMMU, USB stays off. Only QEMU's
+controller has been tried; the [hardware matrix](hardware-matrix.json) keeps xHCI
+pending outside the QEMU profile. The USB descriptor core matches interface
+class/subclass/protocol according to USB 2.0 Specification §9.6.5; it selects
 boot keyboard and mouse interfaces, and no general USB class-driver framework
 exists.
 
@@ -269,7 +261,7 @@ no driver process may do. "Already split" names what the present code offers.
 | Driver | Already split | Moves to the driver process | Kernel keeps | Client |
 |---|---|---|---|---|
 | Network | Kernel broker with send, completion, receive and link state for one owner; parsing is in the network service | Queues, descriptors, link handling | Lease, reset, DMA pool, translation | Network service |
-| USB controller | Kernel fixture; the input service already receives raw reports | Controller rings, enumeration, report transfer | As above | Input service; storage and audio over USB later, each with its own channel |
+| USB controller | In the kernel; the input service receives each change | Controller rings, enumeration, report transfer | As above | Input service; storage and audio over USB later, each with its own channel |
 | Audio | Kernel transport fixture; a broker process submits sound in test profiles | Streams, buffers, position | As above | Audio broker, which mixes and holds the permission |
 | Block | Kernel broker with a sector range per grant | Queues, requests, flush | As above, and the ranges as far as described below | Volume service |
 | Graphics hardware | No driver. The display uses the frame buffer of the firmware | Everything except the lease | As above, and the firmware frame buffer as a fallback where the hardware leaves it usable | Compositor |
