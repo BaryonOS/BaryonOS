@@ -68,7 +68,9 @@ fn active(init: &SignIn<Kernel>) -> bool {
 #[test]
 fn a_sign_in_opens_the_session_and_a_lock_closes_it() {
     let mut init = init(3);
+    assert!(!init.is_open());
     init.message(AUTH, &open(3), 3);
+    assert!(init.is_open());
     let (service, screen) = heard(&mut init);
     assert_eq!(service, opened(3, true));
     assert_eq!(screen.len(), 1);
@@ -77,13 +79,15 @@ fn a_sign_in_opens_the_session_and_a_lock_closes_it() {
     assert_eq!(heard(&mut init), (None, Vec::new()));
 
     init.message(AUTH, &Message::Lock { epoch: 3 }.encode(), 3);
+    assert!(!init.is_open());
     assert!(!init.lock_turn(|| false));
-    assert!(!active(&init));
+    assert!(!active(&init) && !init.is_open());
     assert_eq!(heard(&mut init).1.len(), 0);
     assert!(init.lock_turn(|| true));
     assert_eq!(heard(&mut init).1, [SESSION_LOCKED.to_vec()]);
     init.screen_replaced();
     assert_eq!(heard(&mut init).1.len(), 0);
+    assert!(!init.is_open());
 }
 
 #[test]
@@ -111,7 +115,7 @@ fn a_lock_that_is_under_way_refuses_a_sign_in() {
     init.ask_lock();
     init.message(AUTH, &open(3), 3);
     assert_eq!(heard(&mut init).0, opened(3, false));
-    assert!(!active(&init));
+    assert!(!active(&init) && !init.is_open());
 }
 
 #[test]
@@ -124,6 +128,7 @@ fn a_request_from_before_a_lock_of_init_does_not_end_the_next_sign_in() {
     assert!(init.lock_turn(|| panic!("a second lock")));
     init.message(AUTH, &open(4), 4);
     assert_eq!(heard(&mut init).0, opened(4, true));
+    assert!(init.is_open());
     // One of the present epoch locks.
     init.message(AUTH, &Message::Lock { epoch: 4 }.encode(), 4);
     assert!(!init.lock_turn(|| false));

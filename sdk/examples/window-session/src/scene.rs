@@ -33,6 +33,7 @@ use nieuw_os_graphics::icon::orbital::Symbol;
 mod beside;
 mod board;
 mod notices;
+mod open;
 pub mod sem1;
 mod size;
 
@@ -285,6 +286,17 @@ pub struct Scene {
     /// The last press on a title, when and where, for a double press.
     title_press: Option<(usize, u64, (u32, u32))>,
     sizes: size::Sizes,
+    /// The app that a person asked to open again, until the end of the turn.
+    open_request: Option<usize>,
+    /// The app that comes to the front when it runs, until the person does something else.
+    awaited: Option<usize>,
+    /// The app that stopped while it had the keys.
+    struck: Option<usize>,
+    last_key: Option<u64>,
+    /// The last key came within `PAUSE` of the one before: somebody is typing.
+    typing: bool,
+    /// Apps that were opened again; the next sign-in waits for no first picture of them.
+    reopened: [bool; WINDOWS],
     /// The on-screen keyboard for an app, as it is on screen.
     board: Option<Rect>,
     pub moves: u64,
@@ -502,6 +514,12 @@ impl Scene {
             keyboard_move: None,
             title_press: None,
             sizes: size::Sizes::default(),
+            open_request: None,
+            awaited: None,
+            struck: None,
+            last_key: None,
+            typing: false,
+            reopened: [false; WINDOWS],
             board: None,
             notifications_open: false,
             notices: notices::Notices::new(),
@@ -646,9 +664,7 @@ impl Scene {
             return Err(Invalid);
         }
         if self.focused == index {
-            if let Some(peer) = (0..self.active_count)
-                .find(|peer| *peer != index && !self.shell.hidden[*peer] && !self.retired[*peer])
-            {
+            if let Some(peer) = self.live_peer(index) {
                 self.select(peer)?;
             }
         }
@@ -745,6 +761,7 @@ impl Scene {
             self.windows[index].body.x = x;
             self.windows[index].body.y = y;
             self.moves = moves;
+            self.keep_move(index);
         }
         Ok(())
     }
@@ -2063,7 +2080,7 @@ impl Scene {
         self.release_leaf(index, damage);
         self.note_app(index, true, damage);
         if self.focused == index {
-            if let Some(peer) = self.live_peer() {
+            if let Some(peer) = self.live_peer(index) {
                 self.focus(peer)?;
             }
         }
@@ -2073,7 +2090,7 @@ impl Scene {
 
     /// Close one leaf after init reports a clean app exit (#1041, kind 0).
     /// Unlike [`Self::retire_leaf`], the window leaves the desktop, dock and
-    /// switcher without a fallback and cannot be restored in this session.
+    /// switcher without a fallback until a person opens the app again.
     /// Idempotent; it also replaces an earlier retirement fallback.
     pub fn close_leaf(&mut self, index: usize, damage: &mut Damage) -> Result<(), Invalid> {
         if index >= self.active_count {
@@ -2093,8 +2110,9 @@ impl Scene {
         self.retired[index] = true;
         self.shell.closed[index] = true;
         self.shell.hidden[index] = true;
+        self.shell.set_run(index, crate::shell::Run::Ended);
         if self.focused == index {
-            if let Some(peer) = self.live_peer() {
+            if let Some(peer) = self.live_peer(index) {
                 self.focus(peer)?;
             } else if self.shell.page() == crate::shell::Page::Desktop {
                 // No window remains to focus: hand focus to Start, never past a lock.
@@ -2121,6 +2139,7 @@ impl Scene {
         {
             self.cancel_keyboard_move(damage);
         }
+        self.remember_size(index);
         self.forget_size(index);
     }
 
@@ -2298,6 +2317,7 @@ impl Scene {
                 (input.dx, input.dy) = (0, 0);
             }
         }
+        self.person_acts(event, now);
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
                 self.revoked_keys &= !(1u128 << key.key as u8);
@@ -2641,8 +2661,10 @@ impl Scene {
         Ok(())
     }
 
-    fn live_peer(&self) -> Option<usize> {
-        (0..self.active_count).find(|i| !self.retired[*i] && !self.shell.minimized(*i))
+    /// The app that the person used last, of those that can be in front without `leaving`.
+    fn live_peer(&self, leaving: usize) -> Option<usize> {
+        let mut order = self.order.into_iter().take(self.active_count).rev();
+        order.find(|i| *i != leaving && !self.retired[*i] && !self.shell.minimized(*i))
     }
 
     // Replacing an exited leaf must not reveal a peer over Show Desktop.
@@ -2997,6 +3019,12 @@ impl Scene {
                         let b = self.windows[index].body;
                         self.drag = Some((index, x as i32 - b.x, y as i32 - b.y));
                         return Ok(None);
+                    }
+                    if self
+                        .open_button(index)
+                        .is_some_and(|button| button.contains(x as i32, y as i32))
+                    {
+                        self.ask_open(index);
                     }
                     // Only app-local coordinates may cross the compositor boundary.
                     let hit = !self.shell.tells_a_letter()
@@ -3392,7 +3420,7 @@ impl Scene {
             }
             if self.retired[index] {
                 let status_font = Font::new(Size::Body, Weight::Semibold, s == 2);
-                let full = UI.not_responding;
+                let full = self.shell.run_status(index).unwrap_or(UI.not_responding);
                 let short = UI.window_unavailable;
                 let label = if status_font.measure(full) + 32 * s <= body.width {
                     full
@@ -3406,6 +3434,7 @@ impl Scene {
                     status_font,
                     palette.text,
                 );
+                self.render_open_button(&mut c, index);
             }
         }
         // Main's trusted header and dock are painted after every app pixel.

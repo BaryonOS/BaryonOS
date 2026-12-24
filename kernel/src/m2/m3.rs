@@ -2180,6 +2180,8 @@ impl State {
     #[cfg(feature = "keyring-lock-core")]
     fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
         let code = system::lock(self, slot, args);
+        #[cfg(feature = "test-window-session-sign-in")]
+        window_session::sign_in::lock_asked(code);
         // K6: the lock epoch advances only here, under the same KERNEL hold.
         #[cfg(feature = "native-auth-signal")]
         if code == 0 {

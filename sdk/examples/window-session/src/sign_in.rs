@@ -115,6 +115,11 @@ impl<K: SessionCalls> SignIn<K> {
         }
     }
 
+    /// Somebody is signed in and no lock was asked for.
+    pub fn is_open(&self) -> bool {
+        self.open.is_some() && !self.lock
+    }
+
     /// Init asks for a lock itself.
     pub fn ask_lock(&mut self) {
         self.lock = true;

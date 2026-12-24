@@ -61,6 +61,10 @@ struct Link {
     answers: usize,
     /// The lock epoch in which the last session was opened.
     opened: u64,
+    /// That session was not locked or retired since.
+    active: bool,
+    /// Init asked for a LOCK that is not complete.
+    lock_waits: bool,
     /// The calls that asked to open a session.
     openings: u64,
     /// The last printed page of the screen.
@@ -80,6 +84,8 @@ static mut LINK: Link = Link {
     to_screen: 0,
     answers: usize::MAX,
     opened: 0,
+    active: false,
+    lock_waits: false,
     openings: 0,
     page: u64::MAX,
     report: [0; 7],
@@ -294,7 +300,31 @@ pub(in crate::m2::m3) fn may_open(s: &State, epoch: u64) -> bool {
     current
 }
 pub(in crate::m2::m3) fn opened(s: &State) {
-    linked().opened = s.auth.epoch();
+    (linked().opened, linked().active) = (s.auth.epoch(), true);
+}
+/// The session was locked or retired. `opened` stays: a new AUTH still needs a LOCK.
+pub(in crate::m2::m3) fn closed() {
+    linked().active = false;
+}
+/// Init called LOCK with this answer; -8 means that it has to ask again.
+pub(in crate::m2::m3) fn lock_asked(code: i64) {
+    if matches!(code, 0 | -8) {
+        linked().lock_waits = code != 0;
+        if code == 0 {
+            serial::write(b"WINDOW:SIGN_IN:LOCKED\n");
+        }
+    }
+}
+/// For the start of an app, in the same KERNEL hold as that start.
+pub(super) fn signed_in(s: &State) -> bool {
+    let link = linked();
+    kernel_core::keylock::signed_in(kernel_core::keylock::Session {
+        opened: link.opened,
+        epoch: s.auth.epoch(),
+        active: link.active,
+        lock_waits: link.lock_waits,
+        service: alive(s, AUTH_SLOT),
+    })
 }
 
 /// A new AUTH takes the session for locked, so a LOCK comes first.

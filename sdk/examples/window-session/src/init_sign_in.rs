@@ -40,6 +40,10 @@ impl SignIn {
         }
     }
 
+    pub fn is_open(&self) -> bool {
+        self.core.is_open()
+    }
+
     pub fn screen_replaced(&mut self) {
         self.core.screen_replaced();
     }

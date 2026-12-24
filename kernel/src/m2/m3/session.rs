@@ -297,12 +297,16 @@ fn call(
             #[cfg(feature = "test-window-session-sign-in")]
             if next == 1 {
                 super::window_session::sign_in::opened(state);
+            } else {
+                super::window_session::sign_in::closed();
             }
             reap(state);
             Ok(u64::from(epoch))
         }
         _ => {
             let count = m4::engine().session_retire(pid, args[0], args[1])?;
+            #[cfg(feature = "test-window-session-sign-in")]
+            super::window_session::sign_in::closed();
             reap(state);
             Ok(count as u64)
         }

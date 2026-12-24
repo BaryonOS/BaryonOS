@@ -35,6 +35,8 @@ LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
 RECOVERY_KEY, RECOVERY_COPY = 18, 19
 SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
+APP_START = re.compile(rb"^WINDOW:APP_START_PID:\d+\r?$", re.M)
+LOCKED_NOW = b"WINDOW:SIGN_IN:LOCKED"
 SYMBOL = rb"[0-9A-HJKMNP-TV-Z]"
 RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
@@ -252,6 +254,60 @@ class Second(First):
         yield lambda: self.waited(2)
         self.gone(SECRET, WRONG)
         self.erased()
+
+
+class Reopen(Second):
+    """An ended app starts again only while somebody is signed in. A person cannot ask from the lock page, so the
+    kernel raises its epoch behind an open desktop: init still takes the session for open, and the kernel must refuse."""
+    def starts(self):
+        return len(APP_START.findall(self.serial))
+
+    def choose(self):
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("calculator")
+        yield lambda: self.waited(2)
+        self.press("ret")
+
+    def close(self):
+        yield lambda: self.waited(3)
+        self.press("alt", "f4")
+        yield lambda: self.waited(3)
+
+    def expect(self, count, step):
+        yield lambda: self.waited(6)
+        if self.starts() != count:
+            raise RuntimeError(f"{step}: {self.starts()} starts instead of {count}")
+        self.note(step)
+
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: self.waited(3)
+        yield from self.choose()
+        yield from self.close()
+        yield from self.choose()
+        yield from self.expect(1, "starts again while signed in")
+        yield from self.close()
+        guest_memory(self.pid, LOCK_NOW)
+        yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
+        yield from self.choose()
+        yield from self.expect(1, "the kernel starts nothing after its epoch changed")
+        yield from self.again()
+        yield from self.expect(1, "nothing starts by itself after the next sign-in")
+        yield from self.choose()
+        yield from self.expect(2, "starts again after the next sign-in")
+        yield from self.close()
+        locks = self.serial.count(LOCKED_NOW)
+        yield from self.choose()
+        self.press("meta_l", "l")
+        yield lambda: self.page == LOCK and self.serial.count(LOCKED_NOW) > locks
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: self.waited(6)
+        if APP_START.search(self.serial.rsplit(LOCKED_NOW, 1)[1]):
+            raise RuntimeError("a request from before the lock started an app after it")
+        self.note(f"no start after the lock; {self.starts() - 2} just before it")
 
 
 class Look(First):
@@ -676,6 +732,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enr
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
+    "reopen": (First, Reopen),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),
     "ended-saving": (EndedSaving, After),
