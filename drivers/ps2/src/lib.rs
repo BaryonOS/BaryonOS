@@ -47,7 +47,7 @@ pub struct ResetReport {
 pub enum Progress {
     Pending,
     Ready(ResetReport),
-    /// There is no such controller. No byte comes until the next reset.
+    /// No such controller, or none with a working keyboard. No byte comes until the next reset.
     Absent(ResetReport),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,7 +169,7 @@ pub struct Controller {
     mode: u8,
     discarded: u32,
     operations: u32,
-    /// A port without a controller always gives 0 or 0xff. Kept for as long as the driver lives.
+    /// A port without a controller always gives 0 or 0xff.
     answered: bool,
     /// This ticket had its second attempt.
     again: bool,
@@ -241,10 +241,11 @@ impl Controller {
         self.ticket = self.next_ticket;
         self.next_ticket = next;
         self.again = false;
+        self.last_now = now;
         self.start(now);
         Ok(self.ticket)
     }
-    fn start(&mut self, now: u64) {
+    fn start(&mut self, at: u64) {
         self.answered = false;
         self.state = State::Running;
         self.plan = PLAN;
@@ -256,9 +257,8 @@ impl Controller {
         self.drained = 0;
         self.resends = 0;
         self.last_device = None;
-        self.started = now;
-        self.advanced = now;
-        self.last_now = now;
+        self.started = at;
+        self.advanced = at;
         self.waited = None;
     }
     fn op(&mut self) -> Result<(), Fault> {
@@ -340,6 +340,9 @@ impl Controller {
             return Err(Fault::ClockRollback);
         }
         self.last_now = now;
+        if now < self.started {
+            return Ok(Progress::Pending);
+        }
         let step = match self.plan[self.step] {
             Expect(0xaa, _) => SELF_TEST_TICKS,
             _ => STEP_TICKS,
@@ -512,17 +515,18 @@ impl Controller {
     }
     /// A second attempt for the same ticket after the first reset failed, if the controller
     /// answered at all: without it one disturbance would switch off the keyboard of a laptop
-    /// that also has USB. True when the reset runs again.
+    /// that also has USB. It starts after a pause, because a keyboard that still tests itself
+    /// does not take a command. True when the reset runs again.
     pub fn try_again(&mut self, ticket: u64, now: u64) -> bool {
         let due = matches!(self.state, State::Failed(id, fault)
             if id == ticket && fault != Fault::ClockRollback)
             && self.answered
             && !self.again
             && now >= self.last_now
-            && now.checked_add(RESET_TICKS).is_some();
+            && now.checked_add(SELF_TEST_TICKS + RESET_TICKS).is_some();
         if due {
             self.again = true;
-            self.start(now);
+            self.start(now + SELF_TEST_TICKS);
         }
         due
     }
@@ -541,7 +545,9 @@ impl Controller {
             ticket,
             epoch: self.epoch,
             discarded: self.discarded,
-            operations: self.operations,
+            // A reset that ran out of time before its first look has none, and one that ran out
+            // of operations has one too many. The report allows neither.
+            operations: self.operations.clamp(1, MAX_OPERATIONS),
             mouse: false,
         };
         self.state = State::Absent(report);

@@ -816,7 +816,7 @@ fn a_controller_without_a_keyboard_goes_on_after_two_attempts() {
         let (now, ready) = settle(&mut c, &mut io, ticket, now);
         assert!(!ready);
         assert!(!c.try_again(ticket, now), "no third attempt");
-        assert!(now < 500, "too slow for the start of the input service");
+        assert!(now < 800, "too slow for the start of the input service");
         let report = c.go_without(ticket).unwrap();
         assert!(!report.mouse);
         // A late byte of the device belongs to nobody.
@@ -844,6 +844,72 @@ fn one_disturbance_does_not_switch_off_the_keyboard() {
     let ticket = c.begin_reset(now + 1000).unwrap();
     let (now, _) = settle(&mut c, &mut io, ticket, now + 1000);
     assert!(c.try_again(ticket, now));
+}
+
+#[test]
+fn the_second_attempt_leaves_a_keyboard_its_self_test() {
+    // An old key arrives where the answer to the reset belongs, so the first attempt fails while
+    // the keyboard tests itself. Until that is over it takes no command.
+    struct Busy {
+        io: Io,
+        now: u64,
+        free: u64,
+    }
+    impl Ports for Busy {
+        fn status(&mut self) -> u8 {
+            self.io.status()
+        }
+        fn read_data(&mut self) -> u8 {
+            self.io.read_data()
+        }
+        fn command(&mut self, value: u8) {
+            self.io.command(value)
+        }
+        fn data(&mut self, value: u8) {
+            let first = self.free == 0 && value == 0xff;
+            let deaf = self.now < self.free && !self.io.write_mode;
+            self.io.data(value);
+            if first {
+                self.free = self.now + 150;
+                self.io.queue.clear();
+                self.io.byte(false, 0x1e);
+            } else if deaf {
+                self.io.queue.clear();
+            }
+        }
+    }
+    let mut c = Controller::new();
+    let mut io = Busy {
+        io: Io::default(),
+        now: 0,
+        free: 0,
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    let mut failed = false;
+    let report = loop {
+        match c.poll_reset(ticket, io.now, &mut io) {
+            Ok(Progress::Pending) => io.now += 1,
+            Ok(Progress::Ready(report)) => break report,
+            other => {
+                assert!(!failed, "{other:?}");
+                failed = true;
+                assert!(c.try_again(ticket, io.now));
+            }
+        }
+    };
+    assert!(failed && report.mouse);
+}
+
+#[test]
+fn a_report_without_ps2_is_always_one_that_the_client_accepts() {
+    // The first look comes too late, so there was no operation at all.
+    let mut c = Controller::new();
+    let ticket = c.begin_reset(0).unwrap();
+    assert_eq!(
+        c.poll_reset(ticket, RESET_TICKS, &mut Io::default()),
+        Err(Fault::Timeout)
+    );
+    assert_eq!(c.go_without(ticket).unwrap().operations, 1);
 }
 
 #[test]
