@@ -829,6 +829,24 @@ ruleset_required = true
 evidence = []
 
 [[workflow]]
+# Reads only the event; a missing label or milestone is named, never a reason to refuse a merge.
+path = ".github/workflows/pr-metadata.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["pull_request"]
+obligation = [{ cite = "docs/decisions/ADR-PR-OWNERSHIP-20261222.md", anchor = "Labels, milestone, project fields and issue link" }]
+trigger.pull_request = { types = ["opened", "reopened", "synchronize", "labeled", "unlabeled", "milestoned", "demilestoned"] }
+
+[[workflow.job]]
+id = "label-and-milestone"
+name = "label-and-milestone"
+class = "advisory"
+activation = "automatic"
+condition = "github.event.pull_request.user.type != 'Bot'"
+timeout_minutes = 2
+evidence = []
+
+[[workflow]]
 # Event-driven cleanup of confirmed retired queue groups and merge-group priority
 # (defer/resume of pull request runs, scheduled resume check); never a gate.
 path = ".github/workflows/merge-queue-cleanup.yml"
