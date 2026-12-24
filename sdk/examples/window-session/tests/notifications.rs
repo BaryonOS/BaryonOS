@@ -438,3 +438,18 @@ fn only_a_new_message_appears() {
     scene.appear(203, &mut damage);
     assert!(scene.is_appearing());
 }
+#[test]
+fn a_new_message_with_the_same_words_appears_too() {
+    let (mut scene, mut damage, ..) = message(true);
+    let mut words = Vec::new();
+    for (app, at) in [(0, 200), (1, 300)] {
+        scene.retire_leaf(app, &mut damage).unwrap();
+        scene.appear(at, &mut damage);
+        assert!(scene.is_appearing(), "app {app}");
+        while damage.next_tile().is_some() {}
+        scene.appear(at + 50, &mut damage);
+        assert!(!scene.is_appearing());
+        words.push(header(&scene));
+    }
+    assert_eq!(words[0], words[1]);
+}

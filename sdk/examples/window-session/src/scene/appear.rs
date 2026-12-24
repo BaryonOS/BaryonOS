@@ -46,9 +46,11 @@ impl Scene {
         let message = self.notices.last;
         // Only what is new appears: not an older message that comes back into view after
         // a dismissal or the lock, nor the resting title.
-        let new = self.app_is_busy || self.appearing.message != message;
+        let newer = self.appearing.message != message;
+        let new = self.app_is_busy || newer;
         self.appearing.message = message;
-        if self.appearing.label != label {
+        // A second app that stops says the same as the first, and is new all the same.
+        if self.appearing.label != label || (newer && !self.app_is_busy) {
             self.appearing = Appearing {
                 label,
                 message,
