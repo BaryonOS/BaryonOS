@@ -1,4 +1,5 @@
-"""Issue 1623: the start of an installation medium writes only its two firmware variables and PCR 13.
+"""Issue 1623: the start of an installation medium writes only its two firmware variables and PCR 13,
+and defines and removes four trial indices of the TPM.
 
 Host check of the source: the loader cannot run here, and a trial shows only the writes that it looks for.
 """
@@ -51,7 +52,7 @@ class InstallerStartGateTests(unittest.TestCase):
 
     def test_the_installer_value_comes_before_the_first_write(self):
         start = (LOADER / "installer.rs").read_text().split("\nfn prepare(")[0]
-        self.assertLess(start.index("tpm.enter(EVENT_INSTALL, P_INSTALL)"), start.index("prepare(fw, &found)"))
+        self.assertLess(start.index("tpm.enter(EVENT_INSTALL, P_INSTALL)"), start.index("prepare(fw, "))
 
     def test_the_copy_uses_the_sectors_of_the_store(self):
         def constants(path, kind):
@@ -72,6 +73,13 @@ class InstallerStartGateTests(unittest.TestCase):
 
     def test_the_token_is_never_printed(self):
         source = "".join((LOADER / name).read_text() for name in ("installer.rs", "first_start.rs"))
+        # The stop at a failed TPM command gets only the name of the step and its answer.
+        for name in ("tpm_failed\\(fw: &Firmware, ", "tpm_stop\\(place: &\\[u8\\], "):
+            failed = re.search(rf"\nfn {name}\(step, number\): tpm_probe::Fail\) -> .*?\n\}}\n", source, re.S)[0]
+            self.assertNotIn("token", failed)
+            source = source.replace(failed, "")
+        for call in re.findall(r"tpm_stop\(([^,]*), ", source):
+            self.assertRegex(call, r'^b"[A-Z]+"$')
         for call in re.findall(r"serial::\w+\((.*)\)", source):
             self.assertRegex(call, r'^(b".*"|reason as u64)$')
 
