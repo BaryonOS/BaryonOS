@@ -38,6 +38,9 @@ impl Refusal {
 /// Init to compositor only: the session is open. Without it a new display stays locked.
 /// The last eight bytes are the number of the session; it is 0 without sign-in.
 pub const SESSION_OPEN: [u8; 9] = [18, 0, 0, 0, 0, 0, 0, 0, 0];
+/// Init to compositor only, `[SHOW_APP, slot]`: this app has something for the person, such
+/// as a document from Files or a question before the end of the session.
+pub const SHOW_APP: u8 = 24;
 pub const CONTROL_TICKS: u64 = 200;
 
 /// Decode only the current compositor's bounded request in an ordinary session.
@@ -73,8 +76,15 @@ pub enum Delivery {
 pub struct CloseRequests {
     pending: u8,
     waiting_since: Option<u64>,
+    refused: bool,
 }
 impl CloseRequests {
+    /// Whether to say that a session action was refused: until the focused app took
+    /// its input. The notice covers nothing, so it costs the app no input either.
+    pub fn app_is_busy(&mut self, input: &Queue, reply_pending: bool) -> bool {
+        self.refused &= input.has_pending() || reply_pending;
+        self.refused
+    }
     /// Keep the original compositor offer unacknowledged until the last
     /// edit is delivered. A stalled client cannot hold later input forever.
     pub fn before_session_action(
@@ -88,6 +98,7 @@ impl CloseRequests {
             .is_some_and(|start| now.saturating_sub(start) >= 20)
         {
             self.waiting_since = None;
+            self.refused = true;
             return Delivery::Refuse;
         }
         if input.has_pending() || reply_pending {
@@ -153,11 +164,15 @@ pub enum Stop {
 
 /// A late [3] cannot be distinguished from a fresh acknowledgement.
 /// Only observed exits advance a stop. Each sent [5] has its own deadline.
-pub fn next_stop(gone: u8, asked: u8, apps: usize, elapsed: u64) -> Stop {
+/// The apps in `first` go before the others: such an app can refuse for unsaved
+/// work and may still need Files, the first of the others, which can refuse too.
+pub fn next_stop(gone: u8, asked: u8, apps: usize, first: u8, elapsed: u64) -> Stop {
     if asked != 0 && elapsed >= CONTROL_TICKS {
         return Stop::Refuse;
     }
-    match (0..apps).find(|i| gone & 1 << i == 0) {
+    let live = |i: &usize| gone & 1 << i == 0;
+    let early = (0..apps).find(|i| first & 1 << i != 0 && live(i));
+    match early.or_else(|| (0..apps).find(live)) {
         None => Stop::Done,
         Some(i) if asked & 1 << i == 0 => Stop::Ask(i),
         Some(_) => Stop::Wait,

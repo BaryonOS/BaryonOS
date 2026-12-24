@@ -1,7 +1,7 @@
 //! Host tests only: what a frame draws as text, and whether it can be read.
 //! The feature `text-probe` is a development dependency; no image enables it.
 extern crate std;
-use crate::{Canvas, Font, Rect};
+use crate::{text::labels, Canvas, Font, Rect};
 use std::{cell::RefCell, string::String, vec, vec::Vec};
 
 /// One drawn text, measured before its own ink is on the frame.
@@ -28,6 +28,40 @@ pub fn record(frame: impl FnOnce()) -> Vec<Drawn> {
     DRAWN.with(|d| *d.borrow_mut() = Some(Vec::new()));
     frame();
     DRAWN.with(|d| d.borrow_mut().take()).unwrap_or_default()
+}
+/// The texts of `frame` that a person cannot read in full, each with the reason.
+pub fn unreadable(frame: impl FnOnce()) -> Vec<String> {
+    faults(&record(frame))
+}
+/// Those of a frame that `record` has drawn already.
+pub fn faults(drawn: &[Drawn]) -> Vec<String> {
+    assert!(!drawn.is_empty(), "no text was drawn");
+    let bad = drawn.iter().filter(|t| t.lost > 0 || t.contrast < 450);
+    bad.map(|t| std::format!("{:?} lost {} contrast {}", t.text, t.lost, t.contrast))
+        .collect()
+}
+/// `draw` in every language, those of the language file included. The language holds for
+/// the whole program, so a test file that calls this has no other test.
+pub fn in_every_language(mut draw: impl FnMut(&'static str)) {
+    let out = std::env::temp_dir().join(std::format!("probe-{}.bnlr", std::process::id()));
+    let tool = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/language_resource.py"
+    );
+    let packed = std::process::Command::new("python3")
+        .args(["-B", tool])
+        .arg(&out)
+        .status();
+    assert!(packed.unwrap().success());
+    let file = std::fs::read(&out).unwrap();
+    std::fs::remove_file(&out).unwrap();
+    labels::open_languages(file.leak()).unwrap();
+    assert_eq!(labels::languages().count(), 24);
+    for tag in labels::languages() {
+        labels::set_language(Some(tag));
+        assert_eq!(labels::UI.language_tag, tag);
+        draw(tag);
+    }
 }
 fn luminance(color: u32) -> f64 {
     let part = |shift: u32| {

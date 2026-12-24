@@ -57,11 +57,26 @@ pub struct Client<T> {
     gone: bool,
     /// Object, handle and revision of the open project.
     open: Option<(u64, u64, u64)>,
-    /// The save that was sent, its object and the polls that are left.
-    saving: Option<(u64, Header, usize)>,
+    saving: Option<Saving>,
+}
+
+/// The service stores a project with several requests to the volume.
+const SAVE_TICKS: u64 = 2 * STORAGE_REPLY_TICKS;
+/// The save that was sent.
+struct Saving {
+    object: u64,
+    h: Header,
+    /// The time is over at this tick, or, without a clock, after `polls` more looks.
+    deadline: Option<u64>,
+    polls: usize,
 }
 
 impl<T: Transport> Client<T> {
+    /// Whether the service ended or was never there.
+    pub fn is_gone(&self) -> bool {
+        self.gone
+    }
+
     /// `service` is the process that init names. `budget` bounds the polls for
     /// one request; it must cover the save of the largest project.
     pub fn new(
@@ -223,20 +238,34 @@ impl<T: Transport> Client<T> {
     pub fn commit(&mut self, title: &str) -> Result<()> {
         let (object, mut h) = self.current(op::SAVE)?;
         self.post(&mut h, title.as_bytes())?;
-        self.saving = Some((object, h, self.budget));
+        let Ok(deadline) = self.transport.reply_deadline(SAVE_TICKS) else {
+            return Err(self.lost(h.op));
+        };
+        self.saving = Some(Saving {
+            object,
+            h,
+            deadline,
+            polls: self.budget,
+        });
         Ok(())
     }
     /// The new revision, or `None` while the service is still busy.
     pub fn committed(&mut self) -> Result<Option<u64>> {
-        let (object, h, polls) = self.saving.take().ok_or(Error::Refused(Status::Stale))?;
-        match self.answer(&h, &mut []) {
-            Some(reply) => reply.map(|(r, _)| Some(self.follow(object, &r))),
-            None if polls == 0 || self.transport.yield_now().is_err() => Err(self.lost(h.op)),
-            None => {
-                self.saving = Some((object, h, polls - 1));
-                Ok(None)
-            }
+        let mut saving = self.saving.take().ok_or(Error::Refused(Status::Stale))?;
+        if let Some(reply) = self.answer(&saving.h, &mut []) {
+            return reply.map(|(r, _)| Some(self.follow(saving.object, &r)));
         }
+        let over = match saving.deadline {
+            None => saving.polls == 0,
+            // The deadline of a wait of no time is now.
+            Some(at) => !matches!(self.transport.reply_deadline(0), Ok(Some(now)) if now < at),
+        };
+        if over || self.transport.yield_now().is_err() {
+            return Err(self.lost(saving.h.op));
+        }
+        saving.polls = saving.polls.saturating_sub(1);
+        self.saving = Some(saving);
+        Ok(None)
     }
     /// All steps of a save at once.
     pub fn save(&mut self, markdown: &str, png: Option<&[u8]>) -> Result<u64> {
@@ -308,6 +337,7 @@ impl<T: Transport> Client<T> {
     }
     /// The reply to `op` is missing or malformed. That ends the use of the
     /// service, and a change may or may not have been stored.
+    #[inline(never)]
     fn lost(&mut self, op: u8) -> Error {
         let gone = self.broken();
         match op {

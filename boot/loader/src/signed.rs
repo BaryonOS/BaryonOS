@@ -323,7 +323,16 @@ fn is_store(_: &Firmware, _: efi::Handle) -> bool {
 /// Read one floor variable; absent reads as 0. A floor with any attributes
 /// other than NV + BS (for example runtime access, which an OS could rewrite)
 /// is untrusted and stops the boot with `BOOT:FAIL:FLOOR_ATTRIBUTES`.
-fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
+fn floor<const N: usize>(fw: &Firmware, name: [u16; N]) -> Result<u64> {
+    let value = read_floor(fw, name);
+    if value == Err(b"FLOOR_ATTRIBUTES") {
+        fail(b"FLOOR_ATTRIBUTES");
+    }
+    value
+}
+
+/// The same, for a caller that stops with a text of its own.
+fn read_floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     let mut guid = FLOOR_GUID;
     let mut attributes = 0u32;
     let mut size = 8usize;
@@ -343,7 +352,7 @@ fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     }
     check(status, b"FLOOR_READ")?;
     if attributes != FLOOR_ATTRIBUTES {
-        fail(b"FLOOR_ATTRIBUTES");
+        return Err(b"FLOOR_ATTRIBUTES");
     }
     if size != 8 {
         return Err(b"FLOOR_SIZE");
@@ -699,7 +708,7 @@ fn product(
         Write as Step,
     };
     use update_core::trial_tpm::{
-        EVENT_CLOSED, EVENT_OPEN, EVENT_RECOVERY, PCR_ZERO, P_CLOSED, P_OPEN, P_RECOVERY,
+        EVENT_CLOSED, EVENT_OPEN, EVENT_RECOVERY, PCR_ZERO, P_CLOSED, P_OPEN, P_RECOVERY, untouched,
     };
     struct Serial;
     impl Write for Serial {
@@ -913,15 +922,18 @@ fn product(
             // The extend is outside the proven session, so only an authenticated
             // read shows that it arrived. A recovery start also reads it back from a
             // TPM that did not prove itself, unless PCR 13 was not zero before.
-            let clean = match phase {
-                Phase::Recovery => super::tpm_probe::Tpm::present(fw).ok().flatten(),
-                _ => None,
-            }
-            .filter(|tpm| tpm.pristine().is_ok());
+            let clean = untouched(match phase {
+                Phase::Recovery => super::tpm_probe::Tpm::present(fw).and_then(|tpm| {
+                    tpm.map(|tpm| tpm.phase().map(|pcr13| (tpm, pcr13)))
+                        .transpose()
+                }),
+                _ => Ok(None),
+            });
             let extended = !cfg!(feature = "product-tpm-fault-test")
                 && match clean {
-                    Some(tpm) => tpm.enter(event, pcr).is_ok(),
-                    None => tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok()),
+                    Err(_) => false,
+                    Ok(Some(tpm)) => tpm.enter(event, pcr).is_ok(),
+                    Ok(None) => tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok()),
                 }
                 && (!verified || proven(pcr, None));
             if !extended {

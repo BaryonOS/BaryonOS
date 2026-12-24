@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "7f5fd4ec0f81b388ad3c51cb7f4af70135d3568c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sticky-keys",
+  "task": "Press key combinations one key at a time (#1256, EAA h)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A setting on the Accessibility page keeps a modifier key down until the next key, with its name on the screen; host tests and a native save with Ctrl and then S pass. No criterion gained formal acceptance."
+}

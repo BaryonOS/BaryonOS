@@ -22,6 +22,7 @@ nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = 
 ui-core = { path = "../../../crates/ui-core" }
 
 [dev-dependencies]
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-probe"] }
 capability-core = { path = "../../../crates/capability-core" }
 
 [[bin]]
@@ -37,6 +38,12 @@ path = "src/bin/oracle.rs"
 required-features = ["host-oracle"]
 test = false
 bench = false
+
+[profile.dev]
+opt-level = 1 # Host tests draw whole windows; the image is built with --release.
+
+[profile.dev.package.nieuw-os-graphics]
+opt-level = 2
 
 [profile.release]
 panic = "abort"

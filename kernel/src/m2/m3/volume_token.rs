@@ -33,8 +33,13 @@ pub(super) fn erase() {
             None,
         )
     };
-    let Some(found) = read() else { stop(b"READ") };
-    if !found.starts_with(TOKEN_MAGIC) {
+    let Some(mut found) = read() else {
+        stop(b"READ")
+    };
+    let ours = found.starts_with(TOKEN_MAGIC);
+    // SAFETY: A live local array. The buffer of the driver gets the zeros of the read below.
+    unsafe { core::ptr::write_volatile(&mut found, [0; 512]) };
+    if !ours {
         return;
     }
     if request(Operation::Write { sector, count: 1 }, Some(&[0; 512])).is_none() {

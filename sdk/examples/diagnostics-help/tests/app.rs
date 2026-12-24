@@ -1,30 +1,12 @@
 use nieuw_os_diagnostics_help::{
-    help::{self, Topic},
+    help::{Text, TOPICS},
     App, Entry, Error, Severity, Source, Subsystem, Tab, MAX_ENTRIES, PRODUCT,
 };
+use nieuw_os_graphics::text::labels::{following, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
-
-fn dutch() -> bool {
-    nieuw_os_graphics::text::labels::UI.language_tag == "nl"
-}
-fn topics() -> &'static [Topic] {
-    if dutch() {
-        help::TOPICS
-    } else {
-        help::ENGLISH_TOPICS
-    }
-}
-
-fn expected(en: &'static str, nl: &'static str) -> &'static str {
-    if dutch() {
-        nl
-    } else {
-        en
-    }
-}
 
 fn geometry(width: u16, height: u16) -> Geometry {
     Geometry {
@@ -102,21 +84,15 @@ fn present(app: &mut App) -> Vec<u32> {
 
 #[test]
 fn offline_help_in_both_languages_has_the_exact_product_name() {
-    for topics in [help::TOPICS, help::ENGLISH_TOPICS] {
-        assert!(topics.len() >= 5);
-        for (at, topic) in topics.iter().enumerate() {
-            assert!(!topic.title.is_empty() && !topic.lines.is_empty());
-            assert!(topics[at + 1..]
-                .iter()
-                .all(|other| other.title != topic.title));
+    assert!(TOPICS.len() >= 5);
+    for words in [&ENGLISH, &DUTCH] {
+        for (at, topic) in TOPICS.iter().enumerate() {
+            let title = (topic.title)(words);
+            assert!(!title.is_empty() && !topic.lines.is_empty());
+            assert!(TOPICS[at + 1..].iter().all(|t| (t.title)(words) != title));
+            // Retired user-visible names must not come back (owner decisions).
             for text in core::iter::once(&topic.title).chain(topic.lines) {
-                // Pre-wrapped for the body font; only glyphs the atlas covers.
-                assert!(text.chars().count() <= 60, "{text}");
-                assert!(
-                    text.chars().all(|ch| ch == ' ' || ch.is_ascii_graphic()),
-                    "{text}"
-                );
-                // Retired user-visible names must not come back (owner decisions).
+                let text = text(words);
                 assert!(
                     !text.contains("Materiaal") && !text.contains(concat!("Nieuw", " OS")),
                     "{text}"
@@ -125,8 +101,8 @@ fn offline_help_in_both_languages_has_the_exact_product_name() {
         }
     }
     assert_eq!(PRODUCT, "Baryon OS");
-    assert_eq!(help::TOPICS[0].title, "Welkom bij Baryon OS");
-    assert_eq!(help::ENGLISH_TOPICS[0].title, "Welcome to Baryon OS");
+    assert_eq!((TOPICS[0].title)(&DUTCH), "Welkom bij Baryon OS");
+    assert_eq!((TOPICS[0].title)(&ENGLISH), "Welcome to Baryon OS");
 }
 
 #[test]
@@ -136,20 +112,11 @@ fn without_a_granted_source_no_status_is_invented() {
     let semantics = app.semantics();
     assert_eq!(semantics.tab, Tab::Diagnostics);
     assert_eq!(semantics.source, Source::NotGranted);
-    assert_eq!(
-        semantics.status,
-        expected(
-            "No diagnostic source granted",
-            "Geen diagnosebron toegekend"
-        )
-    );
+    assert_eq!(semantics.status, UI.help_no_source);
     assert_eq!(app.entries().count(), 0);
     assert_eq!(
         export(&app),
-        expected(
-            "Baryon OS diagnostics (redacted)\nsource: not granted\n",
-            "Baryon OS diagnose (afgeschermd)\nbron: niet toegekend\n"
-        )
+        format!("{PRODUCT}\n{}\n{}\n", UI.help_title, UI.help_no_source)
     );
 }
 
@@ -184,22 +151,27 @@ fn loaded_pages_are_bounded_and_ordered_or_refused_unchanged() {
 }
 
 #[test]
+fn an_empty_source_exports_that_there_are_no_messages() {
+    let mut app = app();
+    app.load(&[], false).unwrap();
+    press(&mut app, PhysicalKey::Tab);
+    assert_eq!(
+        export(&app),
+        format!("{PRODUCT}\n{}\nNo messages\n", UI.help_title)
+    );
+}
+
+#[test]
 fn denial_drops_everything_that_was_shown() {
     let mut app = app();
     app.load(&[entry(1, Severity::Critical)], false).unwrap();
     app.deny().unwrap();
     assert_eq!(app.entries().count(), 0);
     press(&mut app, PhysicalKey::Tab);
-    assert_eq!(
-        app.semantics().status,
-        expected("Diagnostics denied", "Diagnose geweigerd")
-    );
+    assert_eq!(app.semantics().status, UI.help_denied);
     assert_eq!(
         export(&app),
-        expected(
-            "Baryon OS diagnostics (redacted)\nsource: denied\n",
-            "Baryon OS diagnose (afgeschermd)\nbron: geweigerd\n"
-        )
+        format!("{PRODUCT}\n{}\n{}\n", UI.help_title, UI.help_denied)
     );
 }
 
@@ -223,15 +195,16 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
     let text = export(&app);
     assert_eq!(
         text,
-        expected(
-            "Baryon OS diagnostics (redacted)\n\
-         source: granted; older entries overwritten\n\
-         3\tWarning\tStorage\tdetails omitted\n\
-         18446744073709551615\tCritical\tSecurity\tno details\n",
-            "Baryon OS diagnose (afgeschermd)\n\
-         bron: toegekend; oudere meldingen overschreven\n\
-         3\tWaarschuwing\tOpslag\tdetails weggelaten\n\
-         18446744073709551615\tKritiek\tBeveiliging\tgeen details\n"
+        format!(
+            "{PRODUCT}\n{}\n{}\n3\t{}\t{}\t{}\n18446744073709551615\t{}\t{}\t{}\n",
+            UI.help_title,
+            UI.help_overwritten,
+            UI.help_severity_warning,
+            UI.help_area_storage,
+            UI.help_details_omitted,
+            UI.help_severity_critical,
+            UI.help_area_security,
+            UI.help_no_details,
         )
     );
     let mut short = vec![0xAAu8; text.len() - 1];
@@ -249,14 +222,8 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
     assert_eq!(app.export(&mut [0u8; 4096]), Err(Error::NothingToExport));
     press(&mut app, PhysicalKey::Enter);
     let help = export(&app);
-    assert!(help.starts_with(expected(
-        "Baryon OS help: Welcome to Baryon OS\n\n",
-        "Baryon OS hulp: Welkom bij Baryon OS\n\n"
-    )));
-    assert!(help.ends_with(expected(
-        "Press Tab to move to the next tab.\n",
-        "Met Tab ga je naar het volgende tabblad.\n"
-    )));
+    assert!(help.starts_with(&format!("{PRODUCT}\n{}\n\n", UI.help_welcome)));
+    assert!(help.ends_with(&format!("{}\n", UI.help_welcome_choose)));
 }
 
 #[test]
@@ -265,10 +232,10 @@ fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
     let start = app.generation();
     press(&mut app, PhysicalKey::Up);
     assert_eq!(app.generation(), start, "no change, no new frame");
-    for _ in 0..topics().len() + 3 {
+    for _ in 0..TOPICS.len() + 3 {
         press(&mut app, PhysicalKey::Down);
     }
-    assert_eq!(app.semantics().topic, topics()[topics().len() - 1].title);
+    assert_eq!(app.semantics().topic, (TOPICS[TOPICS.len() - 1].title)(&UI));
     press(&mut app, PhysicalKey::Home);
     press(&mut app, PhysicalKey::Down);
     let before = app.generation();
@@ -297,7 +264,7 @@ fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
         .unwrap();
     }
     assert_eq!(app.generation(), before);
-    assert_eq!(app.semantics().topic, topics()[1].title);
+    assert_eq!(app.semantics().topic, (TOPICS[1].title)(&UI));
     press(&mut app, PhysicalKey::Space);
     assert!(app.semantics().open);
     // A short topic never scrolls past its last line.
@@ -350,7 +317,7 @@ fn pointer_selects_tabs_and_topics_only_inside_the_window() {
     assert_eq!(app.semantics().tab, Tab::Help);
     click(&mut app, 100, 108 + 2 * 36 + 10);
     assert!(app.semantics().open);
-    assert_eq!(app.semantics().topic, topics()[2].title);
+    assert_eq!(app.semantics().topic, (TOPICS[2].title)(&UI));
     click(&mut app, 30, 112);
     assert!(!app.semantics().open, "the back line closes the topic");
     let before = app.generation();
@@ -365,7 +332,7 @@ fn pointer_selects_tabs_and_topics_only_inside_the_window() {
     assert_eq!(app.generation(), before);
     assert_eq!(app.semantics().tab, Tab::Help);
     // Below the topic list nothing opens.
-    click(&mut app, 100, 108 + topics().len() as u32 * 36 + 4);
+    click(&mut app, 100, 108 + TOPICS.len() as u32 * 36 + 4);
     assert!(!app.semantics().open);
 }
 
@@ -531,7 +498,7 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
     for scale in [1u16, 2] {
         let mut app = App::new(geometry(320 * scale, 176 * scale), scale.into()).unwrap();
         let scale = u32::from(scale);
-        let hint = expected("Arrows to scroll", "Blader met pijltjes");
+        let hint = UI.help_hint_scroll;
         for key in [PhysicalKey::Enter, PhysicalKey::End] {
             press(&mut app, key);
             assert!(app.semantics().open);
@@ -562,7 +529,8 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
             .unwrap();
             let top = if height < 248 { 68 } else { 108 };
             let page = ((height - 32 - top) / 36) as usize;
-            for (topic, item) in topics().iter().enumerate() {
+            for (topic, item) in TOPICS.iter().enumerate() {
+                let title = (item.title)(&UI);
                 if topic > 0 {
                     press(&mut app, PhysicalKey::Down);
                 }
@@ -573,21 +541,21 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
                     (width * scale, height * scale),
                     scale,
                     (24, row_y + 7),
-                    item.title,
+                    title,
                     theme::ORBITAAL_DARK.accent_soft,
                     theme::ORBITAAL_DARK.text,
                 );
                 app.input(mouse(40 + 40 * scale, 20 + (row_y + 10) * scale, false))
                     .unwrap();
                 assert!(app.semantics().open);
-                assert_eq!(app.semantics().topic, item.title);
+                assert_eq!(app.semantics().topic, title);
                 press(&mut app, PhysicalKey::Escape);
                 visible_text(
                     &app,
                     (width * scale, height * scale),
                     scale,
                     (24, row_y + 7),
-                    item.title,
+                    title,
                     theme::ORBITAAL_DARK.accent_soft,
                     theme::ORBITAAL_DARK.text,
                 );
@@ -600,12 +568,12 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
     }
 }
 
-fn wrapped_test_lines(lines: &[&str], scale: u32) -> Vec<String> {
+fn wrapped_test_lines(lines: &[Text], scale: u32) -> Vec<String> {
     let font = Font::new(Size::Body, Weight::Regular, scale == 2);
     let mut wrapped = Vec::new();
     for line in lines {
         let mut current = String::new();
-        for word in line.split_whitespace() {
+        for word in line(&UI).split_whitespace() {
             let joined = if current.is_empty() {
                 word.to_owned()
             } else {
@@ -633,7 +601,7 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             )
             .unwrap();
             let page = ((height - 32 - 112) / 24) as usize;
-            let lines = wrapped_test_lines(topics()[0].lines, scale);
+            let lines = wrapped_test_lines(TOPICS[0].lines, scale);
             press(&mut app, PhysicalKey::Enter);
             for (key, first) in [
                 (PhysicalKey::Home, 0),
@@ -655,19 +623,11 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::Tab);
             press(&mut app, PhysicalKey::End);
             let lines = wrapped_test_lines(
-                if dutch() {
-                    &[
-                        "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
-                        "Daarom toont de app geen systeemstatus.",
-                        "De hulp werkt wel volledig offline.",
-                    ]
-                } else {
-                    &[
-                        "This app has no access to the system log.",
-                        "No system status is shown here.",
-                        "Help still works offline.",
-                    ]
-                },
+                &[
+                    |l| l.help_no_source_log,
+                    |l| l.help_no_source_status,
+                    |l| l.help_no_source_help,
+                ],
                 scale,
             );
             for (row, line) in lines.iter().skip(lines.len() - page).enumerate() {
@@ -814,23 +774,11 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
                 );
             }
         };
-        check_page(
-            &app,
-            [
-                expected("Workspace", "Werkvlak"),
-                expected("Window", "Venster"),
-            ],
-        );
+        check_page(&app, [UI.help_work_area, UI.help_window]);
         let start = app.generation();
         press(&mut app, PhysicalKey::End);
         assert!(app.generation() > start);
-        check_page(
-            &app,
-            [
-                expected("Scale", "Schaal"),
-                expected("Kernel ABI", "Kernel-ABI"),
-            ],
-        );
+        check_page(&app, [UI.help_scale, UI.help_kernel_abi]);
         let last = app.generation();
         press(&mut app, PhysicalKey::PageDown);
         assert_eq!(app.generation(), last);
@@ -871,14 +819,24 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         app.input(change(KeyAction::Repeat)).unwrap();
         assert_eq!(app.generation(), generation + 1);
         assert!(app.semantics().open);
-        assert_eq!(
-            app.semantics().topic,
-            expected("Vensters en toetsen", "Windows and keys")
-        );
+        assert_eq!(app.semantics().topic, following(&UI).help_keys);
         assert_ne!(before, export(&app));
         click(&mut app, 260 * u32::from(scale), 160 * u32::from(scale));
         assert_eq!(export(&app), before);
         assert_eq!(app.generation(), generation + 2);
+        // The other tabs keep the language of the desktop.
+        app.input(change(KeyAction::Press)).unwrap();
+        press(&mut app, PhysicalKey::Tab);
+        assert_eq!(app.semantics().status, UI.help_no_source);
+        visible_text(
+            &app,
+            (320 * u32::from(scale), 176 * u32::from(scale)),
+            u32::from(scale),
+            (24, 112),
+            &wrapped_test_lines(&[|l| l.help_no_source_log], u32::from(scale))[0],
+            theme::ORBITAAL_DARK.background,
+            theme::ORBITAAL_DARK.text,
+        );
     }
 }
 

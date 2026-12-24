@@ -35,7 +35,7 @@ import struct
 import sys
 import time
 import uuid
-from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
+from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command, report_error
 import run_tpm
 import run_update as ru
@@ -367,8 +367,7 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
                  "-device", "virtio-rng-pci,rng=rng0,addr=0x6"]
     if tpm_control is not None:
-        args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
-                 "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        args += tpm_args(tpm_control, ROOT)
     start = time.monotonic()
     rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT)
     (run_dir / "serial.txt").write_text(out, encoding="utf-8")

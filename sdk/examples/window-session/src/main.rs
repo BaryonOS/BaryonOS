@@ -16,11 +16,11 @@ use nieuw_os_input_core::{
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
-use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, STOP_REFUSED},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, SHOW_APP, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -74,6 +74,7 @@ impl<T, const N: usize> Kept<T, N> {
 // With its `Result`, so that no second copy of the scene passes over the stack.
 static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
 static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
+static QUEUES: Kept<Queue, MAX_APPS> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
@@ -384,6 +385,9 @@ fn run() -> ! {
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(1))).unwrap_or_else(|_| fail(1));
     let words = core::array::from_fn(|i| support::word(i as u64 * 8));
     let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
+    support::open_language_file(|file| {
+        nieuw_os_graphics::text::labels::open_languages(file).is_ok()
+    });
     #[cfg(feature = "assist-broker")]
     if let Some(link) = boot.assist {
         check_assist(link, &boot);
@@ -414,8 +418,9 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
-    if let Some(link) = boot.projects {
-        scene.shell.connect_projects(link.pid);
+    let mut projects = boot.projects.map(|link| link.service);
+    if let Some(service) = projects {
+        scene.shell.connect_projects(service.pid());
     }
     if boot.installer.is_some() {
         scene.shell.connect_installer(geometry.height, boot.scale);
@@ -437,10 +442,13 @@ fn run() -> ! {
         })
     };
     let surfaces = &mut surface_slots[..boot.app_count];
-    let mut queue_slots: [Queue; MAX_APPS] = core::array::from_fn(|i| {
-        let app = boot.apps[if i < boot.app_count { i } else { 0 }];
-        Queue::new(app.pid, app.client, app.input_epoch).unwrap_or_else(|_| fail(11))
-    });
+    // SAFETY: The only call for this static.
+    let queue_slots = unsafe {
+        QUEUES.fill(|i| {
+            let app = boot.apps[if i < boot.app_count { i } else { 0 }];
+            Queue::new(app.pid, app.client, app.input_epoch).unwrap_or_else(|_| fail(11))
+        })
+    };
     let queues = &mut queue_slots[..boot.app_count];
     let mut input = Input::new(
         nieuw_os_input_client::NativeTransport,
@@ -529,6 +537,18 @@ fn run() -> ! {
             }
         };
     }
+    // The project service ends at a lock, and its question with it.
+    macro_rules! project_service {
+        () => {
+            if let Some(service) = &mut projects {
+                let now = Peer::read(support::word);
+                if now != *service {
+                    *service = now;
+                    scene.shell.connect_projects(now.pid());
+                }
+            }
+        };
+    }
     macro_rules! project_question {
         ($message:expr) => {
             scene
@@ -597,21 +617,27 @@ fn run() -> ! {
             input_backlog = true;
             for _ in 0..4 {
                 let offer = match input.outstanding() {
-                    Some(offer) => offer,
+                    Some(offer) => Some(offer),
                     None => match input.peek() {
-                        Ok(Peek::Empty) => {
-                            scene.input_drained();
-                            input_backlog = false;
-                            break;
-                        }
-                        Ok(Peek::Offer(o)) => o,
+                        Ok(Peek::Empty) => None,
+                        Ok(Peek::Offer(o)) => Some(o),
                         Err(_) => fail(15),
                     },
                 };
+                let keys = scene.preview_keys(offer.as_ref().map(|offer| offer.event()));
+                if offer.is_none() && keys.event.is_none() {
+                    scene.input_drained();
+                    input_backlog = false;
+                    break;
+                }
+                // Without an answer the offer comes back after the release.
+                let offer = offer.filter(|_| !keys.owed);
                 let mut next_primary = primary;
-                let event = scene.prepare_input(
-                    next_primary.map(offer.event(), scene.shell.settings().right_primary),
-                );
+                let right_primary = scene.shell.settings().input.right_primary;
+                let event = keys
+                    .event
+                    .map(|event| next_primary.map(event, right_primary))
+                    .and_then(|event| scene.prepare_input(event));
                 let mut refuse = false;
                 if !scene.shell.blocks_apps() && event.is_some_and(|e| scene.session_action(e)) {
                     match close_requests.before_session_action(
@@ -627,8 +653,17 @@ fn run() -> ! {
                 input_events = input_events.checked_add(1).unwrap_or_else(|| fail(16));
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
-                let superseded =
-                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded;
+                let superseded = offer.is_some_and(|offer| {
+                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded
+                });
+                scene.set_sticky(
+                    if superseded {
+                        Default::default()
+                    } else {
+                        keys.sticky
+                    },
+                    &mut damage,
+                );
                 let decision = scene
                     .accept_acknowledged_input(
                         tick(),
@@ -694,7 +729,7 @@ fn run() -> ! {
                     clear_chord = ClearChord::default();
                     for queue in queues.iter_mut() {
                         queue
-                            .cancel(CancelReason::Resync)
+                            .leave(CancelReason::Resync)
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
@@ -812,6 +847,9 @@ fn run() -> ! {
                 match effect.command {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
+                    }
+                    ShellCommand::Type(key, shift) => {
+                        scene.type_into_front(key, shift, queues);
                     }
                     ShellCommand::RunQuantum => {
                         if Outgoing::new(CONTROL, &[quantum::RUN])
@@ -938,8 +976,8 @@ fn run() -> ! {
                 }
                 if was_blocked != scene.shell.blocks_apps() {
                     // Entering or leaving a trusted cover: close every Veld
-                    // overlay, release a swallowed overlay press and revoke
-                    // all app input (main's strict path); a lock clears copied text.
+                    // overlay, release a swallowed overlay press and end
+                    // all app input; a lock also drops what waits and clears copied text.
                     scene
                         .revoke_cover_input(
                             &mut damage,
@@ -958,6 +996,16 @@ fn run() -> ! {
                     // a minimize keeps copied text for the other window.
                     damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
                 }
+                // From one page to a stricter one, such as from Search to the lock: no
+                // app reads one more key in this turn.
+                scene
+                    .revoke_new_cover(
+                        &mut damage,
+                        [&mut app_pointer_capture, &mut app_pointer_hover],
+                        queues,
+                        &mut clipboard,
+                    )
+                    .unwrap_or_else(|_| fail(23));
                 // Keyboard-opened switchers already cancelled app input above.
                 let pointer_opened_switcher = matches!(event, Event::Mouse { .. })
                     && !palette_was_open
@@ -969,7 +1017,7 @@ fn run() -> ! {
                     clear_chord = ClearChord::default();
                     for queue in queues.iter_mut() {
                         queue
-                            .cancel(CancelReason::Resync)
+                            .leave(CancelReason::Resync)
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
@@ -979,7 +1027,7 @@ fn run() -> ! {
                             app_pointer_hover = None;
                         }
                         queues[index]
-                            .cancel(CancelReason::FocusLost)
+                            .leave(CancelReason::FocusLost)
                             .unwrap_or_else(|_| fail(23));
                     }
                 }
@@ -987,11 +1035,14 @@ fn run() -> ! {
                     && !scene.visible(previous)
                     && scene.focused == previous
                 {
+                    if app_pointer_capture == Some(previous) {
+                        app_pointer_capture = None;
+                    }
                     if app_pointer_hover == Some(previous) {
                         app_pointer_hover = None;
                     }
                     queues[previous]
-                        .cancel(CancelReason::FocusLost)
+                        .leave(CancelReason::FocusLost)
                         .unwrap_or_else(|_| fail(23));
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
@@ -1019,7 +1070,7 @@ fn run() -> ! {
                         app_pointer_hover = None;
                     }
                     queues[previous]
-                        .cancel(CancelReason::FocusLost)
+                        .leave(CancelReason::FocusLost)
                         .unwrap_or_else(|_| fail(23));
                     mark_focus(scene, &mut damage);
                 }
@@ -1033,7 +1084,11 @@ fn run() -> ! {
             }
         }
         if scene.shell.repeat_backspace(turn_now) {
-            damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
+            if scene.shell.blocks_apps() {
+                damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
+            } else {
+                scene.repeat_into_front(PhysicalKey::Backspace, queues);
+            }
         }
         let mut changed = false;
         if let Some(link) = boot.settings {
@@ -1058,13 +1113,14 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
+            project_service!();
             if let Some(installer) = (scene.shell.installer())
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
                     installer.receive(false, message.2, message.3);
                 }
-            } else if boot.projects.is_some_and(|link| link.pid == message.0) {
+            } else if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
@@ -1076,11 +1132,13 @@ fn run() -> ! {
         if boot.settings.is_some() {
             support::put(settings::REPORT, scene.shell.settings_report());
         }
+        project_service!();
         project_question!(None);
-        if let (Some(link), Some(questions)) = (boot.projects, scene.shell.questions()) {
+        let to = projects.and_then(|service| service.send());
+        if let (Some(to), Some(questions)) = (to, scene.shell.questions()) {
             // One attempt for each: this never waits for the service.
             while let Some(message) = questions.outgoing() {
-                match native::send(link.send, &message) {
+                match native::send(to, &message) {
                     Ok(()) => questions.sent(),
                     Err(e) if e.is_again() => break,
                     Err(_) => questions.lost(),
@@ -1097,7 +1155,7 @@ fn run() -> ! {
                     boot.registry,
                     Some(Message::Install(consent.plan().target().identity)),
                 ),
-                Some(Wish::Restart) | None => (link.send, None),
+                Some(Wish::Restart | Wish::Shutdown) | None => (link.send, None),
             };
             if let Some(message) = message {
                 let message =
@@ -1133,6 +1191,16 @@ fn run() -> ! {
         let now = tick();
         if !damage.has_pending() {
             scene.question_painted(now);
+            if scene.shell.shuts_down(installer_drawn.0)
+                && scene
+                    .prepare_session_stop(support::word(936))
+                    .unwrap_or_else(|_| fail(17))
+            {
+                send(
+                    boot.registry,
+                    &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
+                );
+            }
         }
         lock_if_idle!(now);
         for index in 0..scene.active_count() {
@@ -1240,6 +1308,18 @@ fn run() -> ! {
                     // Repaint the failure notice without counting a completion.
                     rejected += 1;
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
+                if let &[SHOW_APP, slot] = message.payload() {
+                    scene
+                        .show_app(
+                            usize::from(slot),
+                            &mut damage,
+                            [&mut app_pointer_capture, &mut app_pointer_hover],
+                            queues,
+                            &mut clipboard,
+                        )
+                        .unwrap_or_else(|_| fail(23));
                     continue;
                 }
                 if let &[window_size::REFUSED, slot] = message.payload() {
@@ -1467,6 +1547,7 @@ fn run() -> ! {
                 );
             }
         }
+        scene.settle_board(app_pointer_capture.is_some(), &mut damage);
         scene.compact(backing);
         if let Some(request) = scene.take_size_request(|i| {
             surfaces
@@ -1489,6 +1570,12 @@ fn run() -> ! {
             None => scene.own_pointer_role(),
         };
         scene.set_pointer_role(role, &mut damage);
+        let focused = scene.focused;
+        if scene.set_app_is_busy(
+            close_requests.app_is_busy(&queues[focused], pending[focused].is_some()),
+        ) {
+            damage.mark(scene.clipboard_notice_bounds());
+        }
         if scene.set_clipboard_notice(clipboard.notice()) {
             damage.mark(scene.clipboard_notice_bounds());
             if scene.notifications_are_open() {

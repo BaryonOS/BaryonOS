@@ -16,7 +16,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
+import threading
 import time
 import uuid
 
@@ -357,6 +359,27 @@ def fresh_snapshot():
         shutil.rmtree(directory)
 
 
+def awake(directory, done):
+    """For the whole start, the kernel too: QEMU 11.2.0 can lose the wake-up after a TPM command; any QMP command wakes it (#1792).
+
+    Limit: so no trial shows a start without this help."""
+    # Through the open directory, because the whole path can be too long for a socket.
+    place = os.open(directory, os.O_PATH | os.O_DIRECTORY)
+    while not done.wait(1):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as qmp:
+                qmp.settimeout(5)
+                qmp.connect(f"/proc/self/fd/{place}/wake.sock")
+                qmp.sendall(b'{"execute":"qmp_capabilities"}\n')
+                while not done.wait(1):
+                    qmp.sendall(b'{"execute":"query-status"}\n')
+                    if not qmp.recv(1 << 16):
+                        break
+        except OSError:
+            pass  # No QEMU yet, or it ended.
+    os.close(place)
+
+
 @contextmanager
 def backend(report, directory=None, tpm2=True):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.
@@ -376,7 +399,7 @@ def backend(report, directory=None, tpm2=True):
     hides_cuts = tpm2 and "flags-opt-disable-auto-shutdown" in subprocess.check_output(
         [str(binary), "socket", "--tpm2", "--print-capabilities"], env=env, text=True)
     # Each child owns a new private state directory; do not require the optional
-    # `lock` flag that the CI-distributed swtpm 0.7.3 does not support.
+    # `lock` flag that the packaged swtpm 0.7.3 does not support.
     command = [str(binary), "socket", *(["--tpm2"] if tpm2 else []), "--tpmstate", f"dir={relative}/state",
                "--ctrl", f"type=unixio,path={relative}/ctrl.sock,mode=0600",
                "--flags", "startup-clear" + (",disable-auto-shutdown" if hides_cuts else "")]
@@ -387,6 +410,8 @@ def backend(report, directory=None, tpm2=True):
         "version": subprocess.check_output([str(binary), "--version"], env=env, text=True).strip(),
         "directory": build_reference(directory, BUILD), "log": build_reference(directory / "backend.log", BUILD),
     }
+    done = threading.Event()
+    wake = threading.Thread(target=awake, args=(directory, done), daemon=True)
     with (directory / "backend.log").open("ab") as stream:
         process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
         try:
@@ -397,8 +422,10 @@ def backend(report, directory=None, tpm2=True):
                 if time.monotonic() >= deadline:
                     raise RuntimeError("swtpm control socket startup timed out")
                 time.sleep(0.01)
+            wake.start()
             yield control
         finally:
+            done.set()
             if process.poll() is None:
                 try:
                     process.terminate()

@@ -15,10 +15,7 @@ No account,
 password, biometric or FIDO2 authentication is connected: the workspace opens
 directly and is not a secured personal user session.
 
-Older supported profiles are `native-system-materiaal` and
-`native-system-session-preview`. The session preview adds user selection and a
-desktop; only the explicit VM guest test opens that preview. Real authentication
-is not connected there either. Automatic fault/probe profiles and the separate
+An older supported profile is `native-system-materiaal`. Automatic fault/probe profiles and the separate
 HiDPI test profile are not interactive Windows bundles and are refused by this
 launcher. This is not an installer, daily-use release or proof that Baryon OS
 works on a physical Windows PC. The included `manifest.json` binds the kernel,

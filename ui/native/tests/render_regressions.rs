@@ -50,6 +50,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         app_close_requested: false,
         cursor: None,
         document_menu: None,
+        sheets: false,
     }
 }
 
@@ -816,6 +817,7 @@ fn failures() -> impl Iterator<Item = Status> {
         StorageError::ProjectsReadOnly,
         StorageError::ProjectsFull,
         StorageError::ProjectDamaged,
+        StorageError::ProjectNewer,
         StorageError::AskLater,
         StorageError::NameTooLong,
         StorageError::Service(V::Full),
@@ -1064,6 +1066,8 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::Deleted,
         Status::Undeleted,
         Status::Purged,
+        Status::OpenedInSheets,
+        Status::SheetsClosed,
     ]
     .into_iter()
     .chain(failures())

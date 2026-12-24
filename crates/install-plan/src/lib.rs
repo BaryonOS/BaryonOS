@@ -59,8 +59,8 @@ pub enum Classification {
     Blank,
     /// Each of those bytes is zero or what the installation from this medium writes there,
     /// and the partition table is not complete: a power cut stopped it. The disk
-    /// is still free. The complete reading does not recognise the work of another
-    /// version of the medium.
+    /// is still free. The complete reading does not recognise a copy that another
+    /// version of the medium began.
     ///
     /// Also a complete installation, of any version, that never ran: it has its token,
     /// its own partition table, and nothing outside the copy. Its first start removes

@@ -89,17 +89,16 @@ to an existing empty directory. These are host fixtures, not native evidence.
 
 ## Session route and desktop (2 November 2026)
 
-The VM preview uses English for account selection, sign-in messages and
+The session preview uses English for account selection, sign-in messages and
 accessible control names by default. Select `locale-nl` on this crate for
 Dutch. The language setting grants no access to a personal account.
 
-The opt-in kernel profile `native-system-session-preview` gives the native app
-startup word648=1. `Controller::enable_vm_desktop` shows user choice,
-a recognisable sign-in form and an explicit public VM guest session,
-followed by taskbar, local program search and real Materiaal navigation.
-Esc in the Materiaal list returns to the desktop; editor/dirty dialog
-keep their existing protection of unsaved work. Existing native
-Materiaal gates do not use this profile.
+`Controller::enable_vm_desktop` shows user choice, a recognisable sign-in form and an
+explicit public VM guest session, followed by taskbar, local program search and real
+Materiaal navigation. Esc in the Materiaal list returns to the desktop; editor/dirty
+dialog keep their existing protection of unsaved work. Only host tests use it: the VM
+profile that started it was removed in issue #1650, and the window session has its own
+shell.
 
 `session.rs` binds replies to request/epoch/account/method and separates
 authentication from activation. The native default `UnavailableBroker` refuses

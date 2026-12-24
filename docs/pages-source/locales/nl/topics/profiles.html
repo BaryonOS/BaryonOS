@@ -1,4 +1,4 @@
-<!-- source: e18b1597 status: ai-verified -->
+<!-- source: 202c1c49 status: ai-verified -->
 <h2>Hoe hoort de eerste start eruit te zien?</h2>
 <p>Het ontwerp vraagt om een herkenbare lokale configuratie: taal, toetsenbord, optioneel netwerk, een lokaal account, herstelmateriaal, een optionele pincode, een opslagkeuze en een korte rondleiding. Een account bij een leverancier is niet verplicht. Een onderbroken configuratie mag geen half aangemaakte identiteit of sleutels achterlaten.</p>
 
@@ -11,16 +11,26 @@
 <h2>Wat is geïmplementeerd?</h2>
 <p>Er bestaan native onderdelen voor sessies en de gebruikersinterface, maar de volledige eerste start, authenticatie, scheiding van sleutels tussen gebruikers en acceptatie van native toegankelijkheid staan nog open. Met browserprototypes kunnen interactie-ideeën worden getest; ze tonen geen handhaving door de kernel en geen werking van hulptechnologie in het native besturingssysteem aan.</p>
 
+<h2>Welke taal- en invoerfuncties worden getest?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> De ontwikkelbuild bevat deze functies. Ze zijn deels getest in een virtuele machine en deels op een ontwikkelcomputer.</p>
+<ul>
+  <li><strong>Taal van de interface.</strong> Instellingen biedt de 24 officiële talen van de Europese Unie. Het bureaublad en de geopende apps veranderen van taal zonder herstart. De vertalingen zijn gemaakt en gecontroleerd door AI-modellen; geen mens heeft ze beoordeeld.</li>
+  <li><strong>Schermtoetsenbord.</strong> Met een toetsenbord op het scherm, dat met de aanwijzer wordt bediend, kan in de pagina's van het systeem en in apps worden getypt. De gebruiker opent het zelf; het gaat niet vanzelf open in een tekstveld.</li>
+  <li><strong>Toetsen één voor één.</strong> Met deze instelling blijft een toets zoals Shift of Ctrl actief voor de volgende toets, zodat een combinatie niet ingedrukt hoeft te worden gehouden. De instelling staat standaard uit. De instelling is nog niet uitgeprobeerd door mensen met een motorische beperking.</li>
+</ul>
+
 <h2>Hoe ver is het aanmelden?</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> Baryon OS kan een gebruiker nog niet aanmelden. Delen van het fundament bestaan en zijn afzonderlijk getest:</p>
 <ul>
   <li><strong>Beveiligingschip.</strong> Deze code maakt een accountsleutel en ontgrendelt die via een beveiligingschip (TPM). Een afzonderlijke herstelsleutel opent dezelfde accountsleutel zonder de chip. Het maken en ontgrendelen van de sleutel is getest in een testversie in een virtuele machine. De herstelsleutel is alleen getest op een ontwikkelcomputer. Alle tests gebruikten een softwareversie van de chip, geen fysieke chip.</li>
   <li><strong>Opslag van records met aanmeldgegevens.</strong> Deze code vervangt een set records in één stap. De records bevatten versleutelde sleutels, geen leesbaar geheim. De code is alleen getest op een ontwikkelcomputer.</li>
+  <li><strong>Aanmelddienst.</strong> Deze dienst maakt het eerste account met een wachtwoord en een herstelsleutel, en controleert ze bij het aanmelden. De dienst is alleen getest op een ontwikkelcomputer.</li>
+  <li><strong>Schermen.</strong> De code van het bureaublad bevat schermen voor het eerste account, de lijst met accounts en het wachtwoord. De schermen voor het eerste account en de lijst met accounts hebben nog niet in een virtuele machine gedraaid, omdat daar geen dienst is die erop reageert.</li>
 </ul>
-<p>Het normale systeem gebruikt deze onderdelen nog niet. Het aanmeldscherm, de verbinding tussen de onderdelen en tests met fysieke chips staan nog open.</p>
+<p>Het normale systeem gebruikt de aanmelddienst nog niet. De verbinding tussen de onderdelen en tests met fysieke chips staan nog open.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Ontwerp voor profielen en gebruikers <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Ambitie voor ontwerp en toegankelijkheid <span aria-hidden="true">↗</span></a>
-  <a href="/docs/design/">Bureaublad en Materiaal <span aria-hidden="true">→</span></a>
+  <a href="/docs/design/">Bureaublad en bestanden <span aria-hidden="true">→</span></a>
 </div>

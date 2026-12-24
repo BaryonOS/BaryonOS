@@ -842,25 +842,32 @@ fn a_start_installs_only_with_the_word_of_the_kernel_and_a_service() {
         let mut words = startup([0; 4]);
         words[720 / 8..744 / 8].copy_from_slice(&link);
         words[744 / 8] = installs;
-        Bootstrap::decode(&words)
+        words
     };
     let link = [h(42), h(43), 56];
-    let normal = with(link, 0).unwrap();
-    assert!(normal.installer.is_none() && normal.projects.is_some());
-    let installs = with(link, 1).unwrap();
+    // Without the word of the kernel these words name no service at all.
+    assert!(Bootstrap::decode(&with(link, 0)).is_err());
+    let installs = Bootstrap::decode(&with(link, 1)).unwrap();
     assert!(installs.projects.is_none());
     assert_eq!(installs.installer.unwrap().pid, 56);
-    assert!(with([0; 3], 1).is_err());
-    assert!(with(link, 2).is_err());
-    assert!(with([h(42), h(43), 2], 1).is_err()); // PID of init
+    assert!(Bootstrap::decode(&with([0; 3], 1)).is_err());
+    assert!(Bootstrap::decode(&with(link, 2)).is_err());
+    assert!(Bootstrap::decode(&with([h(42), h(42), 56], 1)).is_err()); // one handle twice
+    assert!(Bootstrap::decode(&with([h(42), h(43), 2], 1)).is_err()); // PID of init
+    let mut both = with(link, 1); // a project service beside the installer
+    both[1000 / 8..].copy_from_slice(&[2, 57, h(44)]);
+    assert!(Bootstrap::decode(&both).is_err());
 }
 
 #[test]
-fn the_project_link_boot_words_are_all_or_nothing() {
+fn the_place_of_the_project_service_is_complete_or_empty() {
     let h = |n: u64| (1 << 32) | n;
-    let with = |settings, projects: [u64; 3]| {
+    let with = |settings, [send, reply, pid]: [u64; 3]| {
         let mut words = startup(settings);
-        words[720 / 8..744 / 8].copy_from_slice(&projects);
+        words[728 / 8] = reply;
+        if (send, pid) != (0, 0) {
+            words[1000 / 8..].copy_from_slice(&[2, pid, send]);
+        }
         Bootstrap::decode(&words)
     };
     let settings = [h(40), h(41), 55, 6];
@@ -869,27 +876,38 @@ fn the_project_link_boot_words_are_all_or_nothing() {
     for settings in [settings, [0; 4]] {
         let b = with(settings, [h(42), h(43), 56]).unwrap();
         assert_eq!(b.settings.is_some(), settings[0] != 0);
-        assert_eq!(b.projects.unwrap().pid, 56);
+        assert_eq!(b.projects.unwrap().service.pid(), 56);
     }
     for bad in [
-        [h(42), h(43), 0],
-        [0, h(43), 56],
-        [h(42), 0, 56],
+        [h(42), 0, 56],     // no such place
         [h(42), h(43), 2],  // PID of init
         [h(42), h(43), 55], // PID of the settings service
         [h(42), h(43), 11], // PID of the last app
         [h(42), h(42), 56], // send == reply
         [h(42), h(41), 56], // reply handle of the settings service
         [h(42), h(11), 56], // the last app's input reply
-        [42, h(43), 56],    // not a handle
     ] {
         assert!(with(settings, bad).is_err(), "{bad:?}");
     }
-    for at in [712, 744, 752] {
+    // The place without a service, or with half of its words.
+    for half in [
+        [0, h(43), 0],
+        [h(42), h(43), 0],
+        [0, h(43), 56],
+        [42, h(43), 56],
+    ] {
+        let nobody = with(settings, half).unwrap().projects.unwrap();
+        assert_eq!((nobody.service.pid(), nobody.service.send()), (0, None));
+    }
+    for at in [712, 720, 736, 744, 984] {
         let mut stray = startup(settings);
         stray[at / 8] = 1;
         assert!(Bootstrap::decode(&stray).is_err(), "word {at}");
     }
+    // Word 992 is the length of the language file.
+    let mut language = startup(settings);
+    language[992 / 8] = 4096;
+    assert!(Bootstrap::decode(&language).is_ok());
 }
 
 #[test]
@@ -908,6 +926,7 @@ fn accessibility_checks_follow_confirmed_flags_only() {
     for (off, on) in [
         (UI.reduce, UI.reduce_on),
         (UI.keep_pointer, UI.keep_pointer_on),
+        (UI.sticky_keys, UI.sticky_keys_on),
     ] {
         assert!(!checked(&shell, off), "{off}");
         click(&mut shell, off);
@@ -922,6 +941,39 @@ fn accessibility_checks_follow_confirmed_flags_only() {
     assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
     assert!(!checked(&shell, UI.keep_pointer));
     assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+/// STICKY_KEYS of tools/run_settings.py.
+#[test]
+fn the_keys_of_the_native_test_turn_on_one_key_at_a_time() {
+    let mut shell = connected(COMMITTED, committed_light());
+    let tabs = |n| core::iter::repeat_n(PhysicalKey::Tab, n);
+    let find = [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+    ];
+    for k in find
+        .into_iter()
+        .chain(tabs(9))
+        .chain([PhysicalKey::Enter])
+        .chain(tabs(9))
+        .chain([PhysicalKey::Enter])
+    {
+        key(&mut shell, k);
+    }
+    let (set, frame) = request(&mut shell);
+    assert_eq!(
+        proto::decode(set.value),
+        proto::decode(committed_light()).map(|record| record.with_sticky_keys(true))
+    );
+    assert!(!shell.settings().input.sticky_keys, "not before COMMITTED");
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert!(shell.settings().input.sticky_keys);
+    // The flags of the report use the same byte.
+    assert_eq!(shell.settings_report(), committed_light() | settings::SHOWN);
 }
 
 #[test]
@@ -1250,13 +1302,13 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
     assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
     assert_eq!(shell.settings_report(), defaults | settings::SHOWN);
     assert_eq!(shell.notice(), UI.settings_reset);
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
     key(&mut shell, PhysicalKey::Enter);
     let (undo, frame) = request(&mut shell);
     assert_eq!((undo.op, undo.value), (proto::OP_SET, before));
     assert!(deliver(&mut shell, &frame, COMMITTED, before));
     assert_eq!(shell.notice(), UI.settings_restored);
-    assert!(shell.settings().right_primary);
+    assert!(shell.settings().input.right_primary);
     assert_eq!(shell.settings_report(), before | settings::SHOWN);
     key(&mut shell, PhysicalKey::Space);
     assert_eq!(request(&mut shell).0.value, defaults);
@@ -1416,16 +1468,16 @@ fn right_primary_requires_confirmation_and_survives_other_edits() {
     click(&mut shell, UI.primary_left);
     let (set, frame) = request(&mut shell);
     assert_eq!((set.op, set.value), (proto::OP_SET, right));
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
     assert!(deliver(&mut shell, &frame, FAILED, light));
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, light));
     assert_eq!(shell.notice(), UI.settings_not_saved);
     click(&mut shell, UI.primary_left);
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, right));
-    assert!(shell.settings().right_primary);
+    assert!(shell.settings().input.right_primary);
     click_motion(&mut shell);
     let (set, frame) = request(&mut shell);
     assert_eq!(set.value, right | (1 << 8));
@@ -1433,9 +1485,9 @@ fn right_primary_requires_confirmation_and_survives_other_edits() {
     click(&mut shell, UI.primary_right);
     let (set, frame) = request(&mut shell);
     assert_eq!(set.value, light | (1 << 8));
-    assert!(shell.settings().right_primary);
+    assert!(shell.settings().input.right_primary);
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
 }
 
 #[test]

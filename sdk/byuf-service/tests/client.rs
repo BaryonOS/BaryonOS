@@ -67,6 +67,8 @@ struct Link<'a> {
     foreign: usize,
     /// Requests that reached the service.
     handled: usize,
+    /// Ticks; every yield takes one. `None`: this process has no clock.
+    clock: Option<u64>,
 }
 #[derive(Clone)]
 struct Wire<'a>(Rc<RefCell<Link<'a>>>);
@@ -127,7 +129,13 @@ impl Transport for Wire<'_> {
         l.replies.pop_front().ok_or(RuntimeError::Kernel(-8))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        if let Some(now) = &mut self.0.borrow_mut().clock {
+            *now += 1;
+        }
         Ok(())
+    }
+    fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
+        Ok(self.0.borrow().clock.map(|now| now + ticks))
     }
     fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
         Ok(())
@@ -169,6 +177,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
         fault: Fault::Healthy,
         foreign: 0,
         handled: 0,
+        clock: None,
     })));
     test(&link, &host);
 }
@@ -358,6 +367,34 @@ fn a_change_without_a_reply_is_uncertain() {
 
 /// Files owns one endpoint for the replies of two services.
 #[test]
+fn a_save_waits_a_minute_and_not_a_number_of_looks() {
+    run(|c, link| {
+        c.create(24, "t").unwrap();
+        let save = |c: &mut Client<Wire>, fault| {
+            c.put(wire::part::MARKDOWN, b"text", 0).unwrap();
+            link.0.borrow_mut().fault = fault;
+            c.commit("").unwrap();
+        };
+        link.0.borrow_mut().clock = Some(500);
+        save(c, Fault::Healthy);
+        // The budget of this client is ten looks. The answer comes much later.
+        let reply = link.0.borrow_mut().replies.pop_front().unwrap();
+        for _ in 0..5_999 {
+            assert_eq!(c.committed(), Ok(None));
+        }
+        link.0.borrow_mut().replies.push_back(reply);
+        assert_eq!(c.committed(), Ok(Some(1)));
+
+        save(c, Fault::Silent);
+        for _ in 0..6_000 {
+            assert_eq!(c.committed(), Ok(None));
+        }
+        assert_eq!(c.committed(), refused(Status::Uncertain));
+        assert!(c.is_gone());
+    });
+}
+
+#[test]
 fn a_late_reply_of_another_process_is_dropped() {
     run(|c, link| {
         for foreign in [1, 3] {
@@ -424,7 +461,7 @@ type Sent = Rc<RefCell<Vec<Vec<u8>>>>;
 fn files(test: impl FnOnce(&mut Files, &Wire, &Sent)) {
     files_on(|doc, link, sent, _| test(doc, link, sent));
 }
-fn files_on(test: impl FnOnce(&mut Files, &Wire, &Sent, &Shared)) {
+fn files_on(test: impl for<'b> FnOnce(&mut Files<'_, 'b>, &Wire<'b>, &Sent, &Shared)) {
     run_on(|link, host| {
         let sent = Sent::default();
         let mut mem: [Vec<u8>; 3] = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
@@ -602,6 +639,70 @@ fn documents_keep_working_when_the_project_service_ends() {
             only_documents(sent);
         });
     }
+}
+
+/// The service process ends and a new one starts on the same volume and keys.
+fn restart<'b>(doc: &mut Files<'_, 'b>, link: &Wire<'b>, host: &Shared) {
+    let mem: &'static mut [Vec<u8>; 3] =
+        Box::leak(Box::new(std::array::from_fn(|_| vec![0; MAX_LENGTH])));
+    let volume = document_in(host, mem, PROJECT_DOMAIN);
+    {
+        let l = &mut *link.0.borrow_mut();
+        l.service = Service::new(
+            FILES,
+            SHELL,
+            2,
+            true,
+            broker(host, Some(0), Some(2)),
+            volume,
+        );
+        l.replies.clear();
+        l.fault = Fault::Healthy;
+    }
+    let port = Both::Projects(link.clone());
+    let client = Client::new(port, SERVICE, common::send(), common::receive(), 10);
+    doc.replace_projects(client).unwrap();
+}
+
+#[test]
+fn an_open_project_continues_on_a_new_service() {
+    for (fault, stored) in [(Fault::EndedOnSend, false), (Fault::LosesChange, true)] {
+        files_on(|doc, link, sent, host| {
+            doc.create_project(b"Orchard").unwrap();
+            doc.replace_contents(SECRET.as_bytes()).unwrap();
+            doc.save().unwrap();
+            let before = projects(doc).unwrap()[0].revision;
+            doc.replace_contents(b"changed").unwrap();
+            link.0.borrow_mut().fault = fault;
+            doc.save().unwrap_err();
+            assert_eq!(doc.is_uncertain(), stored);
+
+            restart(doc, link, host);
+            assert!(!doc.is_uncertain() && !doc.is_conflicted());
+            assert_eq!(doc.is_dirty(), !stored);
+            assert_eq!(doc.draft().unwrap().contents, b"changed");
+            doc.replace_contents(b"changed again").unwrap();
+            doc.save().unwrap();
+            let after = projects(doc).unwrap()[0].revision;
+            assert_eq!(after, before + 1 + u64::from(stored));
+            doc.open(24).unwrap();
+            assert_eq!(doc.draft().unwrap().contents, b"changed again");
+            only_documents(sent);
+        });
+    }
+}
+
+#[test]
+fn a_document_does_not_notice_a_new_project_service() {
+    files_on(|doc, link, _, host| {
+        doc.create_available(3, b"note").unwrap();
+        doc.replace_contents(b"plain").unwrap();
+        doc.begin_save().unwrap();
+        restart(doc, link, host);
+        assert!(doc.is_saving());
+        while !matches!(doc.save_next().unwrap(), SaveProgress::Saved { .. }) {}
+        assert!(!doc.is_dirty() && projects(doc).unwrap().is_empty());
+    });
 }
 
 #[test]

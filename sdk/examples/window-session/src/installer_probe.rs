@@ -22,6 +22,11 @@ const REPLACED: u64 = 4 << 20;
 const ENDS: u64 = 6 << 20;
 /// A target of this size: end right after the last word.
 const AT_ONCE: u64 = 1 << 18;
+/// A target of this size: a step of the writing that takes long, on a slow disk.
+const LONG: u64 = 1 << 17;
+/// Writes in that step, and the 100 Hz ticks that they take at least.
+const WRITES: usize = 24;
+const LONG_ENOUGH: u64 = 1600;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
 /// In 100 Hz ticks, longer than init waits.
@@ -92,7 +97,7 @@ pub extern "C" fn _start() -> ! {
     check(sectors[510..512] == [0x55, 0xaa], 16);
     check(support::word(104) > support::word(96), 17);
     describe(medium, 18);
-    // The token or one of the seven reasons, and never both. The token goes only to
+    // The token or one of the nine reasons, and never both. The token goes only to
     // the target, where the runner compares it with the hash in the firmware.
     let mut mark = [0u8; 512];
     mark[..16].copy_from_slice(MARK);
@@ -101,7 +106,7 @@ pub extern "C" fn _start() -> ! {
     }
     let reason = support::word(248);
     check(
-        reason <= 7 && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
+        matches!(reason, 0..=7 | 9 | 10) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
         12,
     );
     refused(native::block_write(medium, 0, &sectors[..512]), 20);
@@ -165,6 +170,18 @@ pub extern "C" fn _start() -> ! {
         native::block_wait(write, ticket, &mut [], 1_000_000).is_ok(),
         41,
     );
+    if capacity == LONG {
+        let ticks = || native::monotonic_ticks().unwrap_or_else(|_| native::exit(2));
+        let before = ticks();
+        for _ in 0..WRITES {
+            let ticket = retry(54, || native::block_write(write, SECTOR, &sectors[..512]));
+            check(
+                native::block_wait(write, ticket, &mut [], 1_000_000).is_ok(),
+                55,
+            );
+        }
+        check(ticks() - before >= LONG_ENOUGH, 56);
+    }
     if capacity == REPLACED {
         // The runner ends the screen now. The right and the medium stay; the link is new.
         let old = support::word(LINK);
