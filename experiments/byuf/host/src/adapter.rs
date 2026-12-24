@@ -33,12 +33,14 @@ pub fn sync_parent(path: &Path) -> Result<()> {
     io(io(File::open(p))?.sync_all())
 }
 pub struct Store {
-    file: File,
+    pub file: File,
     pub reads: u64,
     pub writes: u64,
     pub cut: Option<u64>,
     pub images: Vec<(u64, u64)>,
     pub image_reads: u64,
+    /// Read a whole request at once instead of sector by sector.
+    pub bulk: bool,
 }
 impl Store {
     pub fn open(path: &Path, create: bool, writable: bool) -> Result<Self> {
@@ -51,13 +53,21 @@ impl Store {
         };
         io(file.try_lock().map_err(std::io::Error::from))?;
         Ok(Self {
+            bulk: false,
+            ..Self::shared(file)
+        })
+    }
+    /// One more reader of a file that this process has already locked.
+    pub fn shared(file: File) -> Self {
+        Self {
             file,
             reads: 0,
             writes: 0,
             cut: None,
             images: vec![],
             image_reads: 0,
-        })
+            bulk: true,
+        }
     }
 }
 impl Disk for Store {
@@ -96,6 +106,10 @@ impl Storage for Store {
     fn read(&mut self, at: u64, d: &mut [u8]) -> Result<()> {
         if !at.is_multiple_of(SECTOR as u64) || !d.len().is_multiple_of(SECTOR) {
             return Err(Error::Bounds);
+        }
+        if self.bulk {
+            self.reads += d.len() as u64;
+            return io(self.file.read_exact_at(d, at));
         }
         for (i, b) in d.as_chunks_mut::<SECTOR>().0.iter_mut().enumerate() {
             Disk::read(self, at / SECTOR as u64 + i as u64, b).map_err(|_| Error::Io)?;
