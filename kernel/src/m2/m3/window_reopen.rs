@@ -1,7 +1,14 @@
 //! Starting an ended app again (issue #1758, NATIVE-WINDOW-SESSION.md). Init asks with
 //! syscall 0x53, phase 3, and names the app only by the process handle that the kernel
 //! gave it. The image and the rights are those of the fixed table. A living app, another
-//! process or another caller changes nothing. Init limits how often.
+//! process or another caller changes nothing.
+//!
+//! Before anything asks for this phase:
+//! - Init needs a right on the way to the compositor that it can hand on. It has none, so
+//!   every request ends with an error before the first change.
+//! - The kernel does not limit how often. One start holds the interrupts off, mostly for
+//!   the full `audit`, so it needs a limit here or a cheaper check.
+//! - Nothing refuses the start while the session is locked.
 use super::{
     retirement::{authorize, Authority},
     *,

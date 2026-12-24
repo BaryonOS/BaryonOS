@@ -320,6 +320,8 @@ fn a_service_is_named_only_by_its_own_ended_process() {
         ask(&e, 1, [launch, service, 2, 0, 0, 0]),
         Ok(Phase::Service)
     );
+    // The phase of an app never passes for one of a service.
+    assert_eq!(ask(&e, 1, [launch, service, 3, 0, 0, 0]), Ok(Phase::App));
     for (caller, args) in [
         (3, [launch, service, 2, 0, 0, 0]),
         (1, [launch, other, 2, 0, 0, 0]),
@@ -372,4 +374,31 @@ fn an_app_starts_again_only_by_its_own_ended_process() {
     // Init gave the used process back, so the same call does not start it twice.
     e.close(1, app).unwrap();
     assert!(ask(&e, 1, [launch, app, 3, 0, 0, 0]).is_err());
+}
+
+#[test]
+fn only_init_starts_anything_again_even_with_the_recorded_handles() {
+    let mut e = Box::new(Engine::new());
+    for pid in 1..=3 {
+        e.register(pid).unwrap();
+    }
+    let launch = e.create_launch(3, IMAGE).unwrap();
+    let process = e.create_process_with(3, 2, OBSERVE).unwrap();
+    e.process_died(2, PROCESS_EXITED, 0);
+    let mut authority = Authority::<0> {
+        init: 1,
+        launch,
+        image: IMAGE,
+        process,
+        compositor: 2,
+        apps: [],
+    };
+    for (phase, wanted) in [(2, Phase::Service), (3, Phase::App)] {
+        let args = [launch, process, phase, 0, 0, 0];
+        authority.init = 1;
+        assert_eq!(retirement::authorize(&e, 3, &authority, args), Err(-5));
+        // The same request passes for the caller that the manifest names.
+        authority.init = 3;
+        assert_eq!(retirement::authorize(&e, 3, &authority, args), Ok(wanted));
+    }
 }

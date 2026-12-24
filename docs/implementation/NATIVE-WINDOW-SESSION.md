@@ -59,8 +59,17 @@ handle. Init asks; the image and the rights stay those of the fixed table. The k
 refuses a living app, another caller and a call while the display is replaced, and it
 answers "again" until the old process is cleaned up. Calculator, Photos and Diagnostics
 can start again. Files and Sheets cannot yet: the volume service knows only the process
-of the first start. Nothing asks for this phase yet, and a locked session does not stop
-it yet; both belong to issue #1758.
+of the first start.
+
+Nothing asks for this phase yet, and it cannot succeed yet: init would have to hand on
+its way to the compositor, and it holds only the right to send. The change that adds the
+caller (issue #1758) has to settle first:
+
+- whether init may hold that right for the whole session, or the kernel creates the way
+  of the new app without it;
+- a limit in the kernel, as services and the group have, or a cheaper check than the full
+  `audit`, which runs with interrupts off;
+- the refusal while the session is locked.
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;

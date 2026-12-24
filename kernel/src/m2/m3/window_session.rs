@@ -6,7 +6,7 @@ use super::*;
 use boot_protocol::disk::Disk;
 use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
-    PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND, TRANSFER,
+    PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 use system_journal::ServiceIdentity;
 #[cfg(all(
@@ -942,10 +942,7 @@ fn construct_group(s: &State) {
     });
     let root = e.create_endpoint(comp).unwrap();
     let ingress = e.derive(comp, root, RECV).unwrap();
-    // Init can hand it on, so that an app that starts later gets its way to the screen.
-    let control = e
-        .bootstrap_delegate(comp, root, init, SEND | TRANSFER)
-        .unwrap();
+    let control = e.bootstrap_delegate(comp, root, init, SEND).unwrap();
     let app_sends: [[u64; 2]; APP_COUNT] = core::array::from_fn(|index| {
         if r.app_ends[index] != 0 {
             return [0; 2];
