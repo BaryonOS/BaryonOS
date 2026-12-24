@@ -1418,8 +1418,9 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
         whole = settings_panel_frame(False, light=True)
         offset = len(whole) - 1280 * 720 * 3
         # Beside the one column that is checked in full: a panel without its pane colour,
-        # and one whose lowest fifth was not painted.
-        for start, colour in ((top, b"\xff\xff\xff"), (bottom - (bottom - top) // 5, b"\x40\x5a\x32")):
+        # one with a white block over its lower rows, and one whose lowest fifth was not painted.
+        for start, colour in ((top, b"\xff\xff\xff"), (510, b"\xff\xff\xff"),
+                              (bottom - (bottom - top) // 5, b"\x40\x5a\x32")):
             frame = bytearray(whole)
             for y in range(start, bottom):
                 for x in range(left, right):
