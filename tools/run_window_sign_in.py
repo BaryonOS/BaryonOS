@@ -481,16 +481,14 @@ class Without(Look):
     tpm = False
 
     def steps(self):
-        yield self.at(LOCK)
+        yield from self.form()
+        self.type(SECRET)
         self.press("ret")
-        yield from self.look("a start without the TPM")
-        if self.page == AUTH:
-            self.type(SECRET)
-            self.press("ret")
-            yield from self.look("a password without the TPM")
+        yield from self.look("a password without the TPM")
         if self.page == DESKTOP:
             raise RuntimeError("the desktop opened without the TPM")
         told(self, 2)
+        self.gone(SECRET)
 
 
 class Guesses(Look):
