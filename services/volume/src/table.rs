@@ -1429,6 +1429,18 @@ pub fn recover_or_unclaimed(
     match chosen {
         None => {
             let initialized = zero.format_marker_only();
+            if initialized && v7 {
+                // The installer wrote the marker on a cleared range. A first commit of an
+                // older version lies where copy 1 was.
+                ahead.length = 0;
+                let length = (DATA_START - TABLE_SECTORS) as usize * SECTOR;
+                for at in (0..length).step_by(CHUNK) {
+                    let bytes = &mut ahead.bytes[..(length - at).min(CHUNK)];
+                    if !blank(disk, TABLE_SECTORS + (at / SECTOR) as u64, bytes)? {
+                        return Err(Status::Corrupt);
+                    }
+                }
+            }
             if !initialized {
                 let mut empty = torn || zero.all_zero() && one.all_zero();
                 if empty {

@@ -574,7 +574,7 @@ fn a_range_keeps_its_kind_of_table() {
     let before = disk.clone();
     assert_eq!(
         open_with(&mut disk, SMALL, false).err(),
-        Some(Status::Foreign)
+        Some(Status::Corrupt)
     );
     assert!(disk.durable == before.durable && disk.changes == before.changes);
 
@@ -1715,4 +1715,17 @@ fn a_root_place_that_stays_bad_never_costs_the_other_root() {
         assert_eq!(open(&mut disk).table().generation, generation);
         assert_first_document(&mut store, &mut disk);
     }
+}
+
+#[test]
+fn the_mark_of_the_installer_is_enough_for_a_new_volume() {
+    let mut disk = Sparse::default();
+    table::write_format_marker(&mut disk).unwrap();
+    // What lay further on the disk is not looked at.
+    disk.durable.insert(9000, [1; SECTOR]);
+    let opened = open_with(&mut disk, SMALL, false);
+    assert_eq!(opened.err(), Some(Status::NotFound));
+    let mut store = create_with(&mut disk, SMALL, VOLUME).unwrap();
+    assert_eq!(save(&mut store, &mut disk, 0, 0, b"first"), Ok(1));
+    assert_eq!(open(&mut disk).health(), Health::Good);
 }

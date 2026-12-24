@@ -248,7 +248,8 @@ impl Store {
         Ok(())
     }
 
-    /// Open a volume. `NotFound`: the range is empty or `create` broke off, and `create`
+    /// Open a volume. `NotFound`: the range is empty, the installer
+    /// marked it as cleared, or `create` broke off, and `create`
     /// may run. Every other error says that something else is there. It writes only to make places of a broken-off attempt invalid,
     /// and a disk that refuses that leaves the volume `Unclean`.
     pub fn open(
@@ -260,8 +261,8 @@ impl Store {
         self.reset(Layout::of(sectors).ok_or(Status::Range)?);
         match recover_or_unclaimed(disk, &mut self.table, sectors, &mut self.page)? {
             Recovered::Mounted(_) if self.table.format == VERSION_V7 => {}
-            Recovered::Mounted(false) | Recovered::Unfinished => return Err(Status::NotFound),
-            Recovered::Mounted(true) | Recovered::Unclaimed => return Err(Status::Foreign),
+            Recovered::Mounted(_) | Recovered::Unfinished => return Err(Status::NotFound),
+            Recovered::Unclaimed => return Err(Status::Foreign),
         }
         // A larger range than the volume was made for is not used.
         self.layout = Layout::of(self.table.root.sectors).ok_or(Status::Corrupt)?;
