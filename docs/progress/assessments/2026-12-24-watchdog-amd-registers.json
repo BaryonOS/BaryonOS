@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "60103bfe0aa96cd2ff48188f79657ac280baa687",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/watchdog-amd",
+  "task": "Watchdog table on computers with an AMD IOMMU (issue #1573)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The check of the firmware's watchdog table now compares its registers with those of AMD IOMMUs instead of refusing every computer that has one. Host tests only; the product still only reports the table. No criterion gained formal acceptance."
+}

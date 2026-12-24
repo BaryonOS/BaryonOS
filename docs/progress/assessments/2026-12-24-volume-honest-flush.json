@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d24673afb6660f55077cf56ab45eb04efc3c6d2e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-honest-flush",
+  "task": "End every running upload of the volume service after a failed flush (#1861)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A repair of the existing volume service: content that the drive dropped after a failed flush is no longer called saved. No criterion is accepted by it."
+}

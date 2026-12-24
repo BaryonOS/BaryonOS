@@ -12,11 +12,13 @@
 //! The controller itself can write to any memory that its bus-master right reaches.
 //! These checks do not replace an IOMMU.
 mod access;
+mod guarded;
 #[cfg(target_arch = "x86_64")]
 mod mapped;
 mod wire;
 
 pub use access::{Access, Page, DMA_PAGES, PAGE_BYTES};
+pub use guarded::{Guarded, Host};
 #[cfg(target_arch = "x86_64")]
 pub use mapped::Mapped;
 pub use virtio_core::{Completion, Error, Operation, IDENTITY_BYTES, MAX_SECTORS};
@@ -51,8 +53,8 @@ pub enum WriteCache {
 pub struct Disk {
     /// Size in sectors of 512 bytes.
     pub capacity: u64,
-    /// Bytes of a sector of the disk itself: 512 or 4,096. A request that is not
-    /// aligned to it, or not a multiple of it, is refused.
+    /// Bytes of a sector of the disk itself: 512 or 4,096. A request may cover a part of
+    /// one: see [`Device::submit`].
     pub sector_bytes: u32,
     /// Whether a completed write can still be lost with the power.
     pub write_cache: WriteCache,
@@ -100,6 +102,14 @@ enum Request {
     None,
     Prepared(Operation),
     Published(Operation),
+}
+/// Progress of a request that covers a part of a larger sector of the disk.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Part {
+    /// First sector of 512 bytes that is not done.
+    next: u64,
+    /// The disk is reading a sector of which a write changes only a part.
+    merging: bool,
 }
 
 /// Queue pair 0 (admin) or 1 (I/O). The pair has one command outstanding at most.
@@ -164,6 +174,7 @@ pub struct Device<A: Access> {
     namespace: u32,
     started: bool,
     request: Request,
+    part: Part,
     disk: Disk,
     identity: Identity,
     fault: Option<Error>,
@@ -219,6 +230,10 @@ impl<A: Access> Device<A> {
             namespace: 0,
             started: false,
             request: Request::None,
+            part: Part {
+                next: 0,
+                merging: false,
+            },
             disk: Disk {
                 capacity: 0,
                 sector_bytes: 0,
@@ -251,6 +266,10 @@ impl<A: Access> Device<A> {
     /// The names of the disk, once it has started.
     pub fn identity(&self) -> Option<&Identity> {
         self.disk().map(|_| &self.identity)
+    }
+    /// Number of the one namespace, once the disk has started; 0 before.
+    pub fn namespace(&self) -> u32 {
+        self.namespace
     }
     /// Why the disk closed itself.
     pub fn fault(&self) -> Option<Error> {
@@ -290,7 +309,12 @@ impl<A: Access> Device<A> {
         // A controller that transfers too little must not reveal an earlier request.
         self.access.clear(Page::Data);
         if let Some(bytes) = input {
-            self.access.store(Page::Data, 0, bytes);
+            let page = if self.whole(operation) {
+                Page::Data
+            } else {
+                Page::Kept
+            };
+            self.access.store(page, 0, bytes);
         }
         self.request = Request::Prepared(operation);
         Ok(())
@@ -312,7 +336,7 @@ impl<A: Access> Device<A> {
         })?;
         self.request = Request::Published(operation);
         self.since = now_ms;
-        let blocks = u64::from(self.disk.sector_bytes) / SECTOR_BYTES as u64;
+        let blocks = self.blocks();
         let command = match operation {
             Operation::Identity => {
                 self.ask_again(Step::Controller, now_ms);
@@ -321,6 +345,11 @@ impl<A: Access> Device<A> {
             // Without a cache every completed write is stored; `poll_into` answers.
             Operation::Flush if self.disk.write_cache == WriteCache::Absent => return Ok(()),
             Operation::Flush => Command::flush(self.namespace),
+            Operation::Read { .. } | Operation::Write { .. } if !self.whole(operation) => {
+                self.part.next = operation.sector();
+                self.next_part(operation);
+                return Ok(());
+            }
             Operation::Read { .. } | Operation::Write { .. } => Command::transfer(
                 operation.is_mutating(),
                 self.namespace,
@@ -334,6 +363,12 @@ impl<A: Access> Device<A> {
     }
 
     /// [`Self::prepare_operation`] and [`Self::publish_prepared`] together.
+    ///
+    /// Requests count sectors of 512 bytes on every disk. On a disk with larger ones, a write
+    /// that covers a part of a sector first reads that sector and then writes all of it, with
+    /// up to four commands for one request. The other 512-byte sectors in it get the bytes that
+    /// they had. The disk writes one of its own sectors completely or not at all when the power
+    /// fails (NVM 2.1.4.3), so a power cut does not damage them.
     pub fn submit(
         &mut self,
         operation: Operation,
@@ -388,7 +423,10 @@ impl<A: Access> Device<A> {
                 data.fill(0);
                 data[..used].copy_from_slice(&reported[..used]);
             }
-            Ok(Some(Completion::Success)) => self.access.load(Page::Data, 0, data),
+            Ok(Some(Completion::Success)) if self.whole(operation) => {
+                self.access.load(Page::Data, 0, data);
+            }
+            Ok(Some(Completion::Success)) => self.access.load(Page::Kept, 0, data),
             _ => {}
         }
         self.request = Request::None;
@@ -777,10 +815,7 @@ impl<A: Access> Device<A> {
             }
         }
         let (sector, sectors) = (operation.sector(), operation.sectors());
-        let blocks = u64::from(self.disk.sector_bytes) / SECTOR_BYTES as u64;
         if !(1..=MAX_SECTORS).contains(&sectors)
-            || !sector.is_multiple_of(blocks)
-            || !sectors.is_multiple_of(blocks)
             || sector
                 .checked_add(sectors)
                 .is_none_or(|end| end > self.disk.capacity)
@@ -788,6 +823,78 @@ impl<A: Access> Device<A> {
             return Err(Error::Range);
         }
         Ok(())
+    }
+
+    /// Sectors of 512 bytes in one sector of the disk.
+    fn blocks(&self) -> u64 {
+        u64::from(self.disk.sector_bytes) / SECTOR_BYTES as u64
+    }
+    /// The operation covers only whole sectors of the disk, so it is one command.
+    fn whole(&self, operation: Operation) -> bool {
+        let blocks = self.blocks();
+        operation.sector().is_multiple_of(blocks) && operation.sectors().is_multiple_of(blocks)
+    }
+    /// What the operation covers of the disk's sector at `part.next`: that sector's first
+    /// sector of 512 bytes, and the ones that count.
+    fn covered(&self, operation: Operation) -> (u64, core::ops::Range<u64>) {
+        let start = self.part.next - self.part.next % self.blocks();
+        let end = operation.sector() + operation.sectors();
+        (start, self.part.next..end.min(start + self.blocks()))
+    }
+    /// Copies the covered sectors between the page of the controller and the kept page.
+    fn copy_part(&mut self, operation: Operation, from: Page, to: Page) {
+        let (start, covered) = self.covered(operation);
+        for sector in covered {
+            let place = |page| {
+                let first = if page == Page::Data {
+                    start
+                } else {
+                    operation.sector()
+                };
+                (sector - first) as usize * SECTOR_BYTES
+            };
+            let mut bytes = [0; SECTOR_BYTES];
+            self.access.load(from, place(from), &mut bytes);
+            self.access.store(to, place(to), &bytes);
+        }
+    }
+    /// Sends the first command for the disk's sector at `part.next`.
+    fn next_part(&mut self, operation: Operation) {
+        self.access.clear(Page::Data);
+        let (_, covered) = self.covered(operation);
+        let all = covered.end - covered.start == self.blocks();
+        self.part.merging = operation.is_mutating() && !all;
+        let write = operation.is_mutating() && all;
+        if write {
+            self.copy_part(operation, Page::Kept, Page::Data);
+        }
+        self.transfer_part(write);
+    }
+    fn transfer_part(&mut self, write: bool) {
+        let block = self.part.next / self.blocks();
+        let data = self.access.physical(Page::Data);
+        let command = Command::transfer(write, self.namespace, block, 1, data);
+        self.issue(IO, command);
+    }
+    /// Uses the successful answer to one command of a request in parts, and sends the next
+    /// command. `true`: there is none.
+    fn advance_part(&mut self, operation: Operation) -> bool {
+        if self.part.merging {
+            self.part.merging = false;
+            self.copy_part(operation, Page::Kept, Page::Data);
+            self.transfer_part(true);
+            return false;
+        }
+        if !operation.is_mutating() {
+            self.copy_part(operation, Page::Data, Page::Kept);
+        }
+        let (_, covered) = self.covered(operation);
+        self.part.next = covered.end;
+        if covered.end == operation.sector() + operation.sectors() {
+            return true;
+        }
+        self.next_part(operation);
+        false
     }
 
     /// Writes one command and rings its doorbell. The queue has no other command.
@@ -918,7 +1025,15 @@ impl<A: Access> Device<A> {
             return Ok(Some(Completion::Success));
         }
         if let Some((status, _)) = self.completion(IO)? {
-            return Ok(Some(refusal(status).unwrap_or(Completion::Success)));
+            if let Some(refused) = refusal(status) {
+                return Ok(Some(refused));
+            }
+            if self.whole(operation) {
+                return Ok(Some(Completion::Success));
+            }
+            self.healthy()?;
+            self.since = now_ms;
+            return Ok(self.advance_part(operation).then_some(Completion::Success));
         }
         self.healthy()?;
         self.within(now_ms, COMMAND_LIMIT_MS)?;

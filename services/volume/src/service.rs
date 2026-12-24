@@ -202,8 +202,13 @@ struct Grant {
     /// From the same never-reused counter as the `CreateOnly` identifiers.
     id: u32,
     object: usize,
+    /// The one that Files named; a save does not change it.
+    revision: u64,
     write: bool,
 }
+
+/// The documents that one app can hold: the one that it still saves and the next.
+const GRANTS: usize = 2;
 
 /// Simultaneously live `CreateOnly` bindings: 2 in total (3.2).
 pub const CREATE_ONLY_BINDINGS: usize = 2;
@@ -354,13 +359,17 @@ pub struct Service {
     /// written, and no request gets an answer from it.
     refused: Option<Status>,
     admission_checked: bool,
+    /// Flushes of this instance that failed, and that number when the upload of
+    /// each domain began. A drive may drop every earlier write on such a failure.
+    failed_flushes: u64,
+    begun: [u64; DOMAINS],
     uncertain: bool,
     // Separate counters avoid revealing another domain's upload activity.
     next_upload_token: [u32; DOMAINS],
     /// Live `CreateOnly` bindings; identifiers are never reused (3.1).
     bindings: [Option<CreateOnly>; CREATE_ONLY_BINDINGS],
     /// The live grant of each document app.
-    grants: [Option<Grant>; DOCUMENT_APPS],
+    grants: [[Option<Grant>; GRANTS]; DOCUMENT_APPS],
     /// The document apps and Files that ended, as init reported. Nothing starts
     /// them again yet; the step that will (5.3) clears the mark.
     ended: [bool; DOCUMENT_APPS + 1],
@@ -414,10 +423,12 @@ impl Service {
             format_initialized,
             refused: None,
             admission_checked: false,
+            failed_flushes: 0,
+            begun: [0; DOMAINS],
             uncertain: false,
             next_upload_token: [1; DOMAINS],
             bindings: [None; CREATE_ONLY_BINDINGS],
-            grants: [None; DOCUMENT_APPS],
+            grants: [[None; GRANTS]; DOCUMENT_APPS],
             ended: [false; DOCUMENT_APPS + 1],
             next_binding: 1,
             counters: Counters::default(),
@@ -497,8 +508,7 @@ impl Service {
                     table::Recovered::Unclaimed => return Err(Status::Corrupt),
                 };
                 if !self.read_only {
-                    disk.flush()?;
-                    self.counters.flushes += 1;
+                    self.flush(disk)?;
                 }
                 // What the previous session freed but did not wipe, or uploaded
                 // but did not commit. An error must not close the documents:
@@ -725,8 +735,9 @@ impl Service {
 
     /// GRANT, admitted only from Files: give document app `app` the right to read, and
     /// with `write` also to save, `object` of domain 0 as it is at `revision`
-    /// (3.4). The new grant replaces the app's previous one and discards its
-    /// staged upload. A refusal changes nothing.
+    /// (3.4). It replaces the app's grant on the same document and discards its
+    /// staged upload. An app can hold `GRANTS`, so that it can save one document while
+    /// the next one waits; one more is `Busy`. A refusal changes nothing.
     pub fn grant(
         &mut self,
         app: usize,
@@ -750,28 +761,50 @@ impl Service {
         if entry.revision != revision {
             return Err(Status::Stale);
         }
+        let held = &self.grants[app];
+        let place = held
+            .iter()
+            .position(|held| held.is_some_and(|held| held.object == object))
+            .or_else(|| held.iter().position(Option::is_none))
+            .ok_or(Status::Busy)?;
         let id = self.next_binding;
         self.next_binding = id.checked_add(1).ok_or(Status::Busy)?;
-        self.end_grant(app);
-        self.grants[app] = Some(Grant { id, object, write });
+        self.end_grants(app, |held| held.object == object);
+        self.grants[app][place] = Some(Grant {
+            id,
+            object,
+            revision,
+            write,
+        });
         Ok(())
     }
 
-    /// END_GRANT, or the end of the document: end the grant of `app` and
-    /// discard its staged upload. Idempotent.
+    /// END_GRANT without a document: end every grant of `app` and discard its
+    /// staged upload. Idempotent.
     pub fn end_grant(&mut self, app: usize) {
-        if let Some(grant) = self.grants.get_mut(app).and_then(Option::take) {
-            self.end_binding(grant.id);
+        self.end_grants(app, |_| true);
+    }
+
+    fn end_grants(&mut self, app: usize, which: impl Fn(&Grant) -> bool) {
+        for place in 0..GRANTS {
+            let held = self.grants.get_mut(app).map(|held| &mut held[place]);
+            if let Some(grant) = held.and_then(|held| held.take_if(|held| which(held))) {
+                self.end_binding(grant.id);
+            }
         }
+    }
+
+    fn granted(&self, app: usize, object: u64) -> Option<Grant> {
+        let mut held = self.grants.get(app)?.iter().flatten();
+        held.find(|held| held.object as u64 == object).copied()
     }
 
     /// A grant ends with its document: a new document in the same slot needs
     /// a new grant.
     fn end_grants_of_deleted(&mut self) {
+        let present = self.table.entries.each_ref().map(|entry| entry.present);
         for app in 0..DOCUMENT_APPS {
-            if self.grants[app].is_some_and(|g| !self.table.entries[g.object].present) {
-                self.end_grant(app);
-            }
+            self.end_grants(app, |held| !present[held.object]);
         }
     }
 
@@ -817,13 +850,12 @@ impl Service {
                 }
             }
             Binding::Object(app) => {
-                let Some(grant) = self.grants.get(app).copied().flatten() else {
+                let Some(grant) = self.granted(app, request.object) else {
                     return Err(Status::Access);
                 };
                 let own = owner == Some(grant.id);
                 let writes = operation == wire::BEGIN || continues(operation);
-                if request.object != grant.object as u64
-                    || writes && !grant.write
+                if writes && !grant.write
                     // Older versions are not part of the opened document.
                     || operation == wire::READ && request.name_length != 0
                     || continues(operation) && !own
@@ -847,7 +879,12 @@ impl Service {
             }
             Binding::Full => {
                 let foreign = owner.is_some_and(|owner| owner != 0);
-                let app = self.grants.iter().flatten().any(|g| owner == Some(g.id));
+                let app = self
+                    .grants
+                    .iter()
+                    .flatten()
+                    .flatten()
+                    .any(|g| owner == Some(g.id));
                 if operation == wire::BEGIN && foreign
                     || matches!(operation, wire::INSTALL_BEGIN | wire::INSTALL_COLLECTION) && app
                 {
@@ -1030,6 +1067,16 @@ impl Service {
             Err((status, 0))
         } else {
             match request.operation {
+                // Its content may be gone, and no later flush brings it back.
+                operation
+                    if continues(operation)
+                        && operation != wire::ABORT
+                        && self.begun[domain] != self.failed_flushes
+                        && self.sessions[domain].take().is_some() =>
+                {
+                    self.counters.aborted_sessions += 1;
+                    Err((Status::Io, 0))
+                }
                 wire::STAT => self.stat(binding, &request),
                 wire::BEGIN => self.begin(domain, binding, &request, body, disk),
                 wire::APPEND => self.append(domain, &request, body, disk),
@@ -1051,13 +1098,16 @@ impl Service {
                     self.ended[place] |= domain == 1;
                     if place == wire::FILES {
                         self.end_client(0);
-                    } else if request.count == 0
-                        || self.grants[place]
-                            .is_some_and(|g| g.object + 1 == request.count as usize)
-                    {
+                    } else if request.count == 0 {
                         self.end_grant(place);
+                    } else {
+                        // A later grant on the same document is another right.
+                        self.end_grants(place, |held| {
+                            held.object + 1 == request.count as usize
+                                && held.revision == request.revision
+                        });
                     }
-                    Ok(reply(&request, self.epoch, 0, 0, 0, &[]))
+                    Ok(reply(&request, self.epoch, request.revision, 0, 0, &[]))
                 }
                 wire::COLLECTION_STAT => Ok(self.collection_stat(domain, &request)),
                 wire::TRANSACT => self.transact(domain, &request, body, disk),
@@ -1083,7 +1133,7 @@ impl Service {
                 match binding {
                     Binding::CreateOnly(id) => self.record(domain, id, &request),
                     Binding::Object(app) => {
-                        if let Some(grant) = self.grants[app] {
+                        if let Some(grant) = self.granted(app, request.object) {
                             self.record(domain, grant.id, &request);
                         }
                     }
@@ -1229,6 +1279,7 @@ impl Service {
         self.ensure_format_initialized(disk)?;
         self.counters.chunk_allocations += needed as u64;
         self.sessions[domain] = Some(Staged::Upload(session));
+        self.begun[domain] = self.failed_flushes;
         Ok(reply(
             request,
             self.epoch,
@@ -1336,12 +1387,11 @@ impl Service {
                 self.counters.aborted_sessions += 1;
             }
         }
-        if disk.flush().is_err() {
+        if self.flush(disk).is_err() {
             // The barrier's outcome is unknowable; never claim durability.
             self.uncertain = true;
             return Err((Status::Unknown, 0));
         }
-        self.counters.flushes += 1;
         self.read_only = true;
         Ok(reply(request, self.epoch, 0, 0, 0, &[]))
     }
@@ -1376,8 +1426,7 @@ impl Service {
                 let next = Self::data_sector(&session, used - 1) + 1;
                 self.zero(next..next + CHUNK_SECTORS - rest, disk)?;
             }
-            disk.flush()?;
-            self.counters.flushes += 1;
+            self.flush(disk)?;
             Ok::<(), Status>(())
         })();
         if let Err(status) = staged {
@@ -1819,8 +1868,7 @@ impl Service {
                 disk.write(table::address(slot, index), &sector)?;
             }
             self.counters.table_writes += 1;
-            disk.flush()?;
-            self.counters.flushes += 1;
+            self.flush(disk)?;
             Ok::<(), Status>(())
         })();
         if written.is_err() {
@@ -1850,12 +1898,22 @@ impl Service {
         Ok(())
     }
 
+    /// The flush for every use while uploads can run: a failed one ends those of
+    /// every domain, not only the one that asked for it.
+    fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        let flushed = disk.flush();
+        match flushed {
+            Ok(()) => self.counters.flushes += 1,
+            Err(_) => self.failed_flushes += 1,
+        }
+        flushed
+    }
+
     /// Zero one free chunk.
     fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
         let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
         if self.zero(first..first + CHUNK_SECTORS, disk)? {
-            disk.flush()?;
-            self.counters.flushes += 1;
+            self.flush(disk)?;
         }
         Ok(())
     }
@@ -2306,6 +2364,7 @@ impl Service {
         self.counters.chunk_allocations += needed as u64;
         let total = session.total() as u64;
         self.sessions[domain] = Some(Staged::Install(session));
+        self.begun[domain] = self.failed_flushes;
         Ok(reply(request, self.epoch, 0, total, needed as u32, &[]))
     }
 
@@ -2380,11 +2439,10 @@ impl Service {
             self.counters.aborted_sessions += 1;
             return Err((Status::Range, 0));
         }
-        if let Err(status) = disk.flush() {
+        if let Err(status) = self.flush(disk) {
             self.counters.aborted_sessions += 1;
             return Err((device(status), 0));
         }
-        self.counters.flushes += 1;
         let clock = self.next_clock(domain)?;
         let n = session.n;
         let mut versions = [Version::EMPTY; INSTALL_MAX];

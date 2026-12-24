@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "3c00d374ced82ed2442beba0620763d4f840d585",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Correct the public text about the installation medium and the installed disk",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Public website text and its translations only; no roadmap criterion is accepted by this change."
+}

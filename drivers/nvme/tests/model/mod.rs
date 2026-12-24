@@ -1,7 +1,7 @@
 //! A model of an NVMe controller with a volatile write cache and faults on request.
 //! It checks every command that it gets: addresses, reserved fields and queues.
 #![allow(dead_code)] // Each test file uses a part of the model.
-use nvme_driver::{Access, Page, PAGE_BYTES};
+use nvme_driver::{Access, Page, DMA_PAGES, PAGE_BYTES};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -69,7 +69,11 @@ pub struct Controller {
     /// CC.SHN is answered.
     pub shuts_down: bool,
     pub removed: bool,
+    /// Every bridge and the function itself let DMA pass.
+    pub mastering: bool,
     pub fault: Option<Fault>,
+    /// Commands of the I/O queue that go well before the one with the fault.
+    pub good_before_fault: u32,
     /// Bytes on the medium, by sector of the disk, and those only in the cache.
     pub medium: BTreeMap<u64, Vec<u8>>,
     pub cached: BTreeMap<u64, Vec<u8>>,
@@ -77,7 +81,7 @@ pub struct Controller {
     pub opcodes: Vec<(u16, u8)>,
     submission: [Option<Ring>; 2],
     completion: [Option<Ring>; 2],
-    pages: [[u8; PAGE_BYTES]; 5],
+    pages: [[u8; PAGE_BYTES]; DMA_PAGES],
     /// Register writes of the host.
     pub writes: usize,
     doubled: bool,
@@ -132,14 +136,16 @@ impl Controller {
             stuck: false,
             shuts_down: true,
             removed: false,
+            mastering: true,
             fault: None,
+            good_before_fault: 0,
             medium: BTreeMap::new(),
             cached: BTreeMap::new(),
             volatile: true,
             opcodes: Vec::new(),
             submission: [None; 2],
             completion: [None; 2],
-            pages: [[0xa5; PAGE_BYTES]; 5],
+            pages: [[0xa5; PAGE_BYTES]; DMA_PAGES],
             writes: 0,
             doubled: false,
             stored: false,
@@ -150,6 +156,7 @@ impl Controller {
     pub fn replace(&mut self, other: Self) {
         *self = Self {
             pages: self.pages,
+            mastering: self.mastering,
             ..other
         };
     }
@@ -183,7 +190,7 @@ impl Controller {
     pub fn page(address: u64) -> usize {
         let page = address.checked_sub(PHYSICAL).expect("DMA below the pages");
         assert!(
-            page.is_multiple_of(0x3000) && page / 0x3000 < 5,
+            page.is_multiple_of(0x3000) && page / 0x3000 < Page::Kept as u64,
             "DMA to {address:x}"
         );
         (page / 0x3000) as usize
@@ -295,6 +302,10 @@ impl Controller {
     }
     fn serve(&mut self, queue: usize, tail: u32) {
         assert_eq!(self.csts & 1, 1, "command before the controller is ready");
+        assert!(
+            self.mastering,
+            "command that needs DMA without bus mastering"
+        );
         let ring = self.submission[queue]
             .as_mut()
             .expect("doorbell of a missing queue");
@@ -324,7 +335,13 @@ impl Controller {
             };
             return self.answer(0, id, status, value);
         }
-        let fault = self.fault.take();
+        let fault = match self.good_before_fault.checked_sub(1) {
+            Some(left) if self.fault.is_some() => {
+                self.good_before_fault = left;
+                None
+            }
+            _ => self.fault.take(),
+        };
         let status = match fault {
             Some(Fault::Lost | Fault::Fatal | Fault::SelfReset | Fault::Removed) => 0,
             Some(Fault::Status(status)) => status,

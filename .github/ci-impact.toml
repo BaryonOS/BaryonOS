@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 55
+revision = 56
 
 [policy]
 mode = "select"
@@ -860,7 +860,7 @@ owner = "ci-owner"
 granularity = "job"
 events = ["pull_request"]
 obligation = [{ cite = "docs/decisions/ADR-PR-OWNERSHIP-20261222.md", anchor = "Labels, milestone, project fields and issue link" }]
-trigger.pull_request = { types = ["opened", "reopened", "synchronize", "labeled", "unlabeled", "milestoned", "demilestoned"] }
+trigger.pull_request = { types = ["opened", "reopened", "synchronize", "labeled", "unlabeled", "milestoned", "demilestoned", "edited"] }
 
 [[workflow.job]]
 id = "label-and-milestone"

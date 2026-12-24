@@ -16,7 +16,8 @@ together with the profiles built on the latter (`native-usb-hid-reattach` and
 reattach fixtures, and the
 `test-usb-hid-readonly-fault` negative profile). Its module `controller` is a general
 driver for keyboards and mice on the root ports; the kernel does not use it yet.
-The NVMe driver in `drivers/nvme` is a library that the kernel does not use yet. A shared heterogeneous
+The NVMe driver in `drivers/nvme` runs in the kernel only in the QEMU profile
+`native-nvme-probe`; no process can use such a disk yet. A shared heterogeneous
 registry, interrupt broker and generic DMA/IOMMU resource broker are still
 absent.
 

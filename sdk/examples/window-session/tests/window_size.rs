@@ -972,3 +972,29 @@ fn a_stopped_window_does_not_hold_the_line() {
     settle(&mut desk);
     assert_eq!(desk.scene.frame(0).width as i32, line);
 }
+
+#[test]
+fn an_app_that_opens_again_stands_at_the_line_as_it_is_now() {
+    let mut desk = Desk::new(1280, 720, 1);
+    beside(&mut desk);
+    settle(&mut desk);
+    let line = desk.scene.frame(1).x;
+    desk.pointer(line, 400, true, true);
+    desk.pointer(line + 100, 400, false, true);
+    desk.pointer(line + 100, 400, false, false);
+    settle(&mut desk);
+    desk.scene.close_leaf(1, &mut desk.damage).unwrap();
+    desk.scene.select(0).unwrap();
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    desk.arrow(PhysicalKey::Left);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(0).width as i32, line);
+    desk.scene.ask_open(1);
+    desk.scene.compact(&mut desk.backing);
+    assert!(desk.scene.take_open_request(&mut desk.damage).is_some());
+    desk.scene
+        .reopen(1, 90, &mut desk.backing, &mut desk.damage)
+        .unwrap();
+    settle(&mut desk);
+    fill_the_desktop(&desk, 0, 1, false);
+}

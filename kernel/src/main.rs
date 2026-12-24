@@ -145,6 +145,7 @@ compile_error!("session-xhci-hid requires the single-CPU IF0 session");
         feature = "acpi-s3-core",
         feature = "native-xhci-probe",
         feature = "native-virtio-snd-probe",
+        feature = "native-nvme-probe",
         feature = "native-dispi-probe"
     )
 ))]
@@ -204,6 +205,25 @@ compile_error!("usb-hid-reattach-core is internal; select a reattach profile");
     )
 ))]
 compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audio DMA fixture");
+// Issue 1755: the disk part is internal and only reachable through a profile.
+#[cfg(all(feature = "nvme-disk", not(feature = "native-nvme-probe")))]
+compile_error!("nvme-disk is internal; select a profile that owns it");
+#[cfg(all(
+    feature = "native-nvme-probe",
+    any(
+        feature = "milestone-m3",
+        feature = "framebuffer",
+        feature = "native-smp",
+        feature = "native-smp-legacy",
+        feature = "native-rtc",
+        feature = "native-acpi-s5",
+        feature = "native-acpi-s3",
+        feature = "native-xhci-probe",
+        feature = "native-virtio-snd-probe",
+        feature = "native-dispi-probe"
+    )
+))]
+compile_error!("native-nvme-probe exclusively owns the single-CPU IF0 disk fixture");
 #[cfg(all(feature = "test-snd-fence-reinit", feature = "test-snd-quarantine"))]
 compile_error!("virtio-snd fence cases require separate boots");
 #[cfg(all(

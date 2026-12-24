@@ -5,13 +5,13 @@
 <p>The release requirements still include a supported hardware matrix, safe installation and recovery, graphics and audio usability, network hardware, sleep/wake, thermal and battery behaviour, DMA/IOMMU boundaries and repeated combined workloads. Those functions can fail in ways a virtual machine does not model.</p>
 
 <h2>How far is the installation program?</h2>
-<p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> The development build contains a program that installs the system from its installation medium. It asks for confirmation and receives write access to one disk only. All tests used virtual disks in a virtual machine:</p>
+<p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> The development build contains a program that installs the system from its installation medium. It asks for confirmation and receives write access to one disk only. All tests used virtual disks in a virtual machine. An earlier version of the program gave these results:</p>
 <ul>
   <li><strong>Installation.</strong> The program installed the system on an empty disk, and the system then started from that disk alone.</li>
   <li><strong>Interruption.</strong> Power failures during the copy were simulated in 34 cases. Every disk could then be started; in 33 of the cases this required a new installation.</li>
   <li><strong>Refusal.</strong> A disk that already held data or was too small was refused and left unchanged.</li>
 </ul>
-<p>These results do not show that installation works on a physical computer. The installation medium does not start on a new computer yet. The system cannot use NVMe disks, which many current computers have, or USB storage: a driver for NVMe has been tested only on emulated disks and is not part of the system yet, and a driver for USB storage does not exist. There is no tool that makes an installation medium for users, and signing in after an installation is not possible.</p>
+<p>These results do not show that installation works on a physical computer. With the current version, the installation medium also starts on a virtual computer that is new to the system. Installing needs a security chip (TPM), and the installed system does not start yet. The system cannot use NVMe disks, which many current computers have, or USB storage: a driver for NVMe has been tested only on emulated disks and is not part of the system yet, and a driver for USB storage does not exist. There is no tool that makes an installation medium for users, and signing in after an installation is not possible.</p>
 
 <h2>What would a supported device need?</h2>
 <p>A named reference configuration needs its exact firmware and components recorded, its normal and failure paths tested, and its limitations published. Evidence for one device does not imply support for every PC. Real-disk installation or firmware operations require separate explicit authorisation and recoverable procedures.</p>

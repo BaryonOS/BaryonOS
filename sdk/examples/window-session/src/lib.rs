@@ -28,6 +28,7 @@ pub mod question;
 pub mod recovery;
 pub mod retirement;
 pub mod scene;
+pub mod starts;
 pub mod surface;
 pub mod unlock;
 pub mod window_size;

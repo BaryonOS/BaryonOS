@@ -2212,3 +2212,55 @@ fn provenance_reply_validation() {
     assert!(!ok(&begin, 1, CHUNK as u64 + 6, 3));
     let _ = SECTOR;
 }
+
+/// As in `uploads.rs`: a failed flush ends a staged install as well, and the failed
+/// flush of an install or of a wipe ends the others.
+#[test]
+fn a_failed_flush_ends_staged_installs_too() {
+    let m = manifest(&[SECTOR], 1);
+    let stage = |s: &mut Service, d: &mut SimDisk, domain: usize, append: bool| {
+        let object = (domain * PER_DOMAIN) as u64;
+        let mut c = client(s, d, domain);
+        let id = c.install_begin(object, &m, (0, 0, 0)).unwrap();
+        if append {
+            c.install_stream(object, id, &m, 0..1, &mut fill(object))
+                .unwrap();
+        }
+        id
+    };
+    let finish = |s: &mut Service, d: &mut SimDisk, domain: usize, id, append: bool| {
+        let object = (domain * PER_DOMAIN) as u64;
+        let mut c = client(s, d, domain);
+        if append {
+            c.install_stream(object, id, &m, 0..1, &mut fill(object))?;
+        }
+        c.install_commit(object, id, &m)
+    };
+    // The waiting install has all of its content, or none yet.
+    for complete in [true, false] {
+        let (mut s, mut d) = (Service::new(EPOCH, Table::EMPTY, false), SimDisk::v5());
+        let waiting = stage(&mut s, &mut d, 0, complete);
+        let failing = stage(&mut s, &mut d, 1, true);
+        d.fail_once_at = Some(d.mutating_ops);
+        assert_eq!(finish(&mut s, &mut d, 1, failing, false), Err(Status::Io));
+        let answer = finish(&mut s, &mut d, 0, waiting, !complete);
+        assert_eq!(answer, Err(Status::Io));
+        assert_eq!(s.table().entries[0].revision, 0, "nothing was installed");
+        assert_eq!(install(&mut s, &mut d, 0, &m, (0, 0, 0)), Ok(1));
+    }
+    // A delete in domain 2 is durable, and then the flush of its wipe fails.
+    let (mut s, mut d) = (Service::new(EPOCH, Table::EMPTY, false), SimDisk::v5());
+    let object = 2 * PER_DOMAIN as u64;
+    let text = |_: usize, buffer: &mut [u8]| buffer.fill(b'x');
+    client(&mut s, &mut d, 2)
+        .write(object, 0, b"Record", SECTOR, text)
+        .unwrap();
+    let waiting = stage(&mut s, &mut d, 0, true);
+    let sectors = volume_core::table::copy_sectors(s.table().format) as usize;
+    // The table copy and its flush, one sector that held content, then the flush.
+    d.fail_once_at = Some(d.mutating_ops + sectors + 2);
+    client(&mut s, &mut d, 2).delete(object, 1).unwrap();
+    assert!(d.mutating_ops > d.fail_once_at.unwrap());
+    let answer = finish(&mut s, &mut d, 0, waiting, false);
+    assert_eq!(answer, Err(Status::Io));
+}
