@@ -1,0 +1,600 @@
+//! Which Intel IOMMU stands before a PCI function, from the DMAR table of the firmware.
+//!
+//! Section numbers refer to the Intel VT-d Architecture Specification, revision 3.0. The
+//! table is untrusted: what it leaves unclear is a refusal, never a guess.
+use crate::acpi::{read_u16, read_u64, Availability, Discovery, DmarUnit, Error, MAX_DMAR_UNITS};
+use crate::PAGE_SIZE;
+
+/// Functions of bus 0, one bit each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Functions([u64; 4]);
+
+impl Functions {
+    pub const NONE: Self = Self([0; 4]);
+    fn add(&mut self, [device, function]: [u8; 2]) {
+        self.0[usize::from(device / 8)] |= 1 << (device % 8 * 8 + function);
+    }
+    pub fn has(&self, [device, function]: [u8; 2]) -> bool {
+        device < 32
+            && function < 8
+            && self.0[usize::from(device / 8)] & 1 << (device % 8 * 8 + function) != 0
+    }
+    fn iter(self) -> impl Iterator<Item = [u8; 2]> {
+        (0..=255)
+            .map(|both| [both / 8, both % 8])
+            .filter(move |place| self.has(*place))
+    }
+}
+
+/// Devices that a structure names, seen from bus 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Named {
+    /// The function itself.
+    pub functions: Functions,
+    /// Something behind this function: all of it for a bridge, or one device.
+    pub behind: Functions,
+    /// Everything behind this bridge.
+    pub bridges: Functions,
+    /// The path begins on another bus.
+    pub elsewhere: bool,
+    /// A kind of device that the specification did not have.
+    pub unknown: bool,
+}
+
+impl Named {
+    pub const NONE: Self = Self {
+        functions: Functions::NONE,
+        behind: Functions::NONE,
+        bridges: Functions::NONE,
+        elsewhere: false,
+        unknown: false,
+    };
+
+    /// Adds the device scopes in `bytes` (8.3.1). `flags`: byte 2 has a meaning there.
+    fn read(&mut self, mut bytes: &[u8], flags: bool) -> Result<(), Error> {
+        while !bytes.is_empty() {
+            if bytes.len() < 8 {
+                return Err(Error::Dmar);
+            }
+            let size = usize::from(bytes[1]);
+            if size < 8
+                || size > bytes.len()
+                || size % 2 != 0
+                || (bytes[2] != 0 && !flags)
+                || bytes[3] != 0
+            {
+                return Err(Error::Dmar);
+            }
+            let path = bytes[6..size].as_chunks::<2>().0;
+            if path.iter().any(|step| step[0] > 31 || step[1] > 7) {
+                return Err(Error::Dmar);
+            }
+            match (bytes[0], bytes[5], path) {
+                // An IOAPIC and an HPET only send interrupts.
+                (3 | 4, ..) => {}
+                (1 | 2 | 5, 1.., _) => self.elsewhere = true,
+                // 5 is a device that ACPI names and that has a PCI number for its requests.
+                (1 | 5, 0, [function]) => self.functions.add(*function),
+                (2, 0, [bridge]) => {
+                    self.bridges.add(*bridge);
+                    self.behind.add(*bridge);
+                }
+                (1 | 2 | 5, 0, [first, ..]) => self.behind.add(*first),
+                _ => self.unknown = true,
+            }
+            bytes = &bytes[size..];
+        }
+        Ok(())
+    }
+}
+
+/// Why no Intel IOMMU can contain a function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// No usable table, or the table of AMD is there too.
+    Table,
+    /// The table says that physical addresses are longer than any processor has.
+    Width,
+    /// A structure that is unknown, or that does not name its devices correctly.
+    Structure,
+    /// No unit, or more than one unit, stands before this function.
+    Unit,
+    /// The registers of a unit lie over memory, over those of another unit or over the
+    /// configuration space of PCI.
+    Registers,
+    /// The function needs a translation that the kernel does not offer.
+    Special,
+    /// The firmware reserved memory for another device behind the same unit. Without that
+    /// memory the device can fail, and with it the device reaches memory that is not its own.
+    Reserved,
+}
+
+/// The table, apart from the units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Structures {
+    /// Devices with memory that the firmware reserved (8.4).
+    reserved: Named,
+    /// Devices with special demands on the translation: SATC and SIDP.
+    special: Named,
+    unknown: bool,
+    /// The table has nothing but units.
+    pub(crate) only_units: bool,
+    /// `Discovery::place_units` found nothing else where the registers of the units are.
+    pub(crate) placed: bool,
+}
+
+impl Structures {
+    pub(crate) const NONE: Self = Self {
+        reserved: Named::NONE,
+        special: Named::NONE,
+        unknown: false,
+        only_units: true,
+        placed: false,
+    };
+}
+
+impl Discovery {
+    fn intel_units(&self) -> &[DmarUnit] {
+        &self.dmar[..usize::from(self.dmar_count)]
+    }
+
+    /// The only unit that gets the requests of this function of bus 0 (8.3): the one that
+    /// names it, or else the last one, when that takes all the others.
+    fn owner(&self, function: [u8; 2]) -> Result<&DmarUnit, Refusal> {
+        let units = || self.intel_units().iter().filter(|unit| unit.segment == 0);
+        if units().any(|unit| unit.named.unknown || unit.named.behind.has(function)) {
+            return Err(Refusal::Unit);
+        }
+        let mut names = units().filter(|unit| unit.named.functions.has(function));
+        match (names.next(), names.next()) {
+            (Some(unit), None) => Ok(unit),
+            (Some(_), Some(_)) => Err(Refusal::Unit),
+            (None, _) if units().filter(|unit| unit.include_all).count() == 1 => units()
+                .next_back()
+                .filter(|unit| unit.include_all)
+                .ok_or(Refusal::Unit),
+            _ => Err(Refusal::Unit),
+        }
+    }
+
+    /// The Intel unit that can contain this function of bus 0. The function must be off or
+    /// taken over from the firmware: memory that the firmware reserved for it is not mapped.
+    /// This is not permission for DMA, which needs working hardware and mapped pages.
+    pub fn intel_unit(&self, device: u8, function: u8) -> Result<&DmarUnit, Refusal> {
+        let table = &self.dmar_structures;
+        // Two kinds of IOMMU at once: neither is trusted.
+        if self.availability != Availability::DiscoveryComplete || self.has_ivrs {
+            return Err(Refusal::Table);
+        }
+        if self.dmar_host_address_width > 52 {
+            return Err(Refusal::Width);
+        }
+        if table.unknown || table.reserved.unknown || table.special.unknown {
+            return Err(Refusal::Structure);
+        }
+        if !table.placed {
+            return Err(Refusal::Registers);
+        }
+        if device > 31 || function > 7 {
+            return Err(Refusal::Unit);
+        }
+        let place = [device, function];
+        let unit = self.owner(place)?;
+        if table.special.functions.has(place) || table.special.behind.has(place) {
+            return Err(Refusal::Special);
+        }
+        let reserved = &table.reserved;
+        if (reserved.functions.iter()).any(|other| other != place && self.may_share(unit, other))
+            || (reserved.behind.iter()).any(|bridge| self.may_share_behind(unit, bridge))
+            || reserved.elsewhere && (unit.include_all || unit.named.elsewhere)
+        {
+            return Err(Refusal::Reserved);
+        }
+        Ok(unit)
+    }
+
+    /// Whether the requests of this function of bus 0 can go to `unit`. Doubt is a yes.
+    pub fn may_share(&self, unit: &DmarUnit, function: [u8; 2]) -> bool {
+        self.owner(function)
+            .map_or(true, |owner| owner.register_base == unit.register_base)
+    }
+
+    /// The same for the devices behind this bridge of bus 0.
+    pub fn may_share_behind(&self, unit: &DmarUnit, bridge: [u8; 2]) -> bool {
+        let named = &unit.named;
+        named.elsewhere
+            || named.functions.has(bridge)
+            || named.behind.has(bridge)
+            || unit.include_all
+                && !self.intel_units().iter().any(|other| {
+                    other.segment == 0
+                        && other.register_base != unit.register_base
+                        && other.named.bridges.has(bridge)
+                })
+    }
+}
+
+pub(crate) fn parse(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
+    if table.len() < 48
+        || table[36] > 63
+        // INTR_REMAP, X2APIC_OPT_OUT and DMA_CTRL_PLATFORM_OPT_IN; bits 3-7 reserved.
+        || table[37] & !7 != 0
+        || read_u16(table, 38)? != 0
+        || table[40..48] != [0; 8]
+    {
+        return Err(Error::Dmar);
+    }
+    result.dmar_host_address_width = table[36] + 1;
+    let mut offset = 48;
+    while offset < table.len() {
+        let kind = read_u16(table, offset)?;
+        let length = usize::from(read_u16(table, offset + 2)?);
+        if length < 4
+            || offset
+                .checked_add(length)
+                .is_none_or(|end| end > table.len())
+        {
+            return Err(Error::Dmar);
+        }
+        let structure = &table[offset..offset + length];
+        offset += length;
+        let other = &mut result.dmar_structures;
+        other.only_units &= kind == 0;
+        match kind {
+            0 => unit(structure, result)?,
+            1 => {
+                if length < 24 || read_u16(structure, 4)? != 0 {
+                    return Err(Error::Dmar);
+                }
+                let base = read_u64(structure, 8)?;
+                let limit = read_u64(structure, 16)?;
+                if !base.is_multiple_of(PAGE_SIZE)
+                    || base >= (1 << 52)
+                    || base > limit
+                    || limit >= (1 << 52)
+                    || !limit
+                        .checked_add(1)
+                        .is_some_and(|end| end.is_multiple_of(PAGE_SIZE))
+                {
+                    return Err(Error::Dmar);
+                }
+                if read_u16(structure, 6)? == 0 {
+                    other.unknown |= other.reserved.read(&structure[24..], false).is_err();
+                }
+            }
+            // Root ports with a cache of translations, distances to memory, and names of
+            // ACPI devices. None says which unit stands before a function.
+            2 if length >= 8 => {}
+            3 if length == 20 => {}
+            4 if length >= 8 => {}
+            5 | 6 if length >= 8 => {
+                if read_u16(structure, 6)? == 0 {
+                    other.unknown |= other.special.read(&structure[8..], kind == 6).is_err();
+                }
+            }
+            _ => other.unknown = true,
+        }
+    }
+    Ok(())
+}
+
+fn unit(structure: &[u8], result: &mut Discovery) -> Result<(), Error> {
+    // DRHD byte 5: bits 3:0 are the register-set size exponent
+    // (2^n pages); bits 7:4 are reserved.
+    if structure.len() < 16 || structure[4] & !1 != 0 || structure[5] & 0xf0 != 0 {
+        return Err(Error::Dmar);
+    }
+    let register_bytes = PAGE_SIZE << (structure[5] & 0x0f);
+    if usize::from(result.dmar_count) == MAX_DMAR_UNITS {
+        return Err(Error::Capacity);
+    }
+    let register_base = read_u64(structure, 8)?;
+    if register_base == 0
+        || !register_base.is_multiple_of(PAGE_SIZE)
+        || register_base
+            .checked_add(register_bytes)
+            .is_none_or(|end| end > (1 << 52))
+    {
+        return Err(Error::Dmar);
+    }
+    let mut named = Named::NONE;
+    named.read(&structure[16..], false)?;
+    result.dmar[usize::from(result.dmar_count)] = DmarUnit {
+        register_base,
+        register_bytes,
+        segment: read_u16(structure, 6)?,
+        include_all: structure[4] & 1 != 0,
+        named,
+    };
+    result.dmar_count += 1;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use super::*;
+    use crate::{acpi::McfgRegion, MemoryMap};
+    use std::{vec, vec::Vec};
+
+    const USB: [u8; 2] = [0x14, 0];
+    const DISK: [u8; 2] = [0x17, 0];
+    const GRAPHICS: [u8; 2] = [2, 0];
+    const PORT: [u8; 2] = [0x1c, 0];
+    const FIRST: u64 = 0xfed9_0000;
+    const SECOND: u64 = 0xfed9_1000;
+
+    fn scope(kind: u8, bus: u8, path: &[[u8; 2]]) -> Vec<u8> {
+        let mut bytes = vec![kind, 6 + 2 * path.len() as u8, 0, 0, 0, bus];
+        bytes.extend(path.iter().flatten());
+        bytes
+    }
+    fn structure(kind: u16, body: &[u8]) -> Vec<u8> {
+        let length = 4 + body.len() as u16;
+        [&kind.to_le_bytes()[..], &length.to_le_bytes(), body].concat()
+    }
+    fn unit_of(segment: u8, base: u64, all: bool, scopes: &[Vec<u8>]) -> Vec<u8> {
+        let head = [all.into(), 0, segment, 0];
+        structure(
+            0,
+            &[&head[..], &base.to_le_bytes(), &scopes.concat()].concat(),
+        )
+    }
+    fn unit(base: u64, all: bool, scopes: &[Vec<u8>]) -> Vec<u8> {
+        unit_of(0, base, all, scopes)
+    }
+    fn reserved(scopes: &[Vec<u8>]) -> Vec<u8> {
+        let (base, limit) = (0x7000_0000u64.to_le_bytes(), 0x7000_ffffu64.to_le_bytes());
+        structure(1, &[&[0; 4][..], &base, &limit, &scopes.concat()].concat())
+    }
+    fn special(kind: u16, scopes: &[Vec<u8>]) -> Vec<u8> {
+        structure(kind, &[&[0; 4][..], &scopes.concat()].concat())
+    }
+    fn table(width: u8, structures: &[Vec<u8>]) -> Vec<u8> {
+        let mut bytes = vec![0; 48];
+        bytes[36] = width - 1;
+        bytes.extend(structures.concat());
+        bytes
+    }
+    fn place(found: &mut Discovery, parts: &[(u32, u64, u64)]) {
+        let mut bytes = Vec::new();
+        for (kind, start, pages) in [(7, 0x10_0000, 0x100)].iter().chain(parts) {
+            bytes.extend(u64::from(*kind).to_le_bytes());
+            for value in [*start, 0, *pages, 0] {
+                bytes.extend(value.to_le_bytes());
+            }
+        }
+        found.place_units(&MemoryMap::new(&bytes, 40, 1).unwrap());
+    }
+    fn discovery(width: u8, structures: &[Vec<u8>]) -> Discovery {
+        let mut found = Discovery::empty(Availability::DiscoveryComplete);
+        parse(&table(width, structures), &mut found).unwrap();
+        place(&mut found, &[]);
+        found
+    }
+    fn usb(found: &Discovery) -> Result<u64, Refusal> {
+        found
+            .intel_unit(USB[0], USB[1])
+            .map(|unit| unit.register_base)
+    }
+    /// The registers of the unit for the USB controller.
+    fn chosen(structures: &[Vec<u8>]) -> Result<u64, Refusal> {
+        usb(&discovery(39, structures))
+    }
+
+    #[test]
+    fn a_unit_that_names_the_function_goes_before_the_one_that_takes_all() {
+        let all = || unit(SECOND, true, &[scope(3, 0xf0, &[[0x1f, 0]])]);
+        let names = |kind, bus, path: &[[u8; 2]]| unit(FIRST, false, &[scope(kind, bus, path)]);
+        let other = |all, scopes: &[_]| unit_of(1, FIRST, all, scopes);
+        let both = unit(SECOND, true, &[scope(1, 0, &[USB])]);
+        for (structures, expected) in [
+            (vec![all()], Ok(SECOND)),
+            (vec![names(1, 0, &[GRAPHICS]), all()], Ok(SECOND)),
+            (vec![names(1, 0, &[USB]), all()], Ok(FIRST)),
+            (vec![names(5, 0, &[USB]), all()], Ok(FIRST)),
+            (vec![names(1, 0, &[USB])], Ok(FIRST)),
+            // Another segment has its own functions.
+            (
+                vec![other(false, &[scope(1, 0, &[USB])]), all()],
+                Ok(SECOND),
+            ),
+            (vec![other(true, &[])], Err(Refusal::Unit)),
+            // Another function, another bus, a bridge, or a device behind it.
+            (vec![names(1, 0, &[[0x14, 1]])], Err(Refusal::Unit)),
+            (vec![names(1, 1, &[USB])], Err(Refusal::Unit)),
+            (vec![names(2, 0, &[USB]), all()], Err(Refusal::Unit)),
+            (vec![names(1, 0, &[USB, [0, 0]]), all()], Err(Refusal::Unit)),
+            // Nobody, two that name it, two that take all, one that is not the last.
+            (vec![], Err(Refusal::Unit)),
+            (vec![names(1, 0, &[USB]), both], Err(Refusal::Unit)),
+            (vec![unit(FIRST, true, &[]), all()], Err(Refusal::Unit)),
+            (vec![all(), names(1, 0, &[GRAPHICS])], Err(Refusal::Unit)),
+            // A kind of device that the specification does not have.
+            (vec![names(9, 0, &[GRAPHICS]), all()], Err(Refusal::Unit)),
+        ] {
+            assert_eq!(chosen(&structures), expected, "{structures:x?}");
+        }
+        let found = discovery(39, &[all()]);
+        assert_eq!(found.intel_unit(32, 0), Err(Refusal::Unit));
+        assert_eq!(found.intel_unit(0, 8), Err(Refusal::Unit));
+        assert!(!found.dma_execution_allowed());
+    }
+
+    #[test]
+    fn reserved_memory_of_a_neighbour_is_a_refusal_and_that_of_the_function_is_not() {
+        let first = [scope(1, 0, &[GRAPHICS]), scope(2, 0, &[PORT])];
+        let with =
+            |more: Vec<u8>| chosen(&[unit(FIRST, false, &first), unit(SECOND, true, &[]), more]);
+        let below = [1, 0];
+        for (kind, bus, path, good) in [
+            (1, 0, vec![USB], true),
+            (1, 0, vec![GRAPHICS], true),
+            (1, 0, vec![PORT, below], true),
+            (2, 0, vec![PORT], true),
+            (1, 0, vec![DISK], false),
+            (1, 0, vec![DISK, below], false),
+            (2, 0, vec![DISK], false),
+            (1, 3, vec![below], false),
+        ] {
+            let expected = if good {
+                Ok(SECOND)
+            } else {
+                Err(Refusal::Reserved)
+            };
+            let result = with(reserved(&[scope(kind, bus, &path)]));
+            assert_eq!(result, expected, "{kind} {path:?}");
+        }
+        // A unit that only names functions gets no other ones.
+        assert_eq!(
+            chosen(&[
+                unit(FIRST, false, &[scope(1, 0, &[USB])]),
+                reserved(&[scope(1, 3, &[below])]),
+            ]),
+            Ok(FIRST)
+        );
+        for bad in [scope(9, 0, &[USB]), vec![1, 7, 0, 0]] {
+            assert_eq!(with(reserved(&[bad])), Err(Refusal::Structure));
+        }
+    }
+
+    #[test]
+    fn other_structures_count_only_when_they_name_the_function() {
+        let with = |more: &Vec<u8>| chosen(&[unit(FIRST, true, &[]), more.clone()]);
+        for more in [
+            structure(2, &[0; 4]),
+            structure(3, &[0; 16]),
+            structure(4, &[0; 12]),
+            special(5, &[scope(1, 0, &[DISK])]),
+            special(6, &[scope(1, 0, &[DISK])]),
+        ] {
+            assert_eq!(with(&more), Ok(FIRST), "{more:x?}");
+        }
+        let mut flagged = scope(1, 0, &[USB]);
+        flagged[2] = 1;
+        for (more, refusal) in [
+            (special(5, &[scope(1, 0, &[USB])]), Refusal::Special),
+            (
+                special(6, core::slice::from_ref(&flagged)),
+                Refusal::Special,
+            ),
+            (special(5, &[flagged]), Refusal::Structure),
+            (structure(2, &[]), Refusal::Structure),
+            (structure(3, &[0; 12]), Refusal::Structure),
+            (structure(4, &[]), Refusal::Structure),
+            (structure(7, &[0; 4]), Refusal::Structure),
+            (structure(99, &[]), Refusal::Structure),
+        ] {
+            assert_eq!(with(&more), Err(refusal), "{more:x?}");
+        }
+    }
+
+    #[test]
+    fn registers_must_lie_apart_from_memory_and_from_each_other() {
+        let all = unit(SECOND, true, &[]);
+        let next = unit(FIRST, false, &[scope(1, 0, &[GRAPHICS])]);
+        assert_eq!(chosen(&[next.clone(), all.clone()]), Ok(SECOND));
+        let mut wide = next;
+        wide[5] = 1;
+        for other in [wide, unit(SECOND, false, &[])] {
+            assert_eq!(chosen(&[other, all.clone()]), Err(Refusal::Registers));
+        }
+
+        let mut found = discovery(39, &[all]);
+        for (parts, good) in [
+            (vec![], true),
+            (vec![(0, SECOND, 1)], true),
+            (vec![(11, SECOND, 1)], true),
+            (vec![(7, SECOND - 0x1000, 1), (7, SECOND + 0x1000, 1)], true),
+            (vec![(7, SECOND, 1)], false),
+            (vec![(2, SECOND - 0x1000, 2)], false),
+        ] {
+            place(&mut found, &parts);
+            assert_eq!(usb(&found).is_ok(), good, "{parts:x?}");
+        }
+        found.mcfg[0] = McfgRegion {
+            base: 0xfe00_0000,
+            segment: 0,
+            start_bus: 0,
+            end_bus: 15,
+        };
+        found.mcfg_count = 1;
+        place(&mut found, &[]);
+        assert_eq!(usb(&found), Err(Refusal::Registers));
+    }
+
+    #[test]
+    fn the_table_itself_must_be_usable() {
+        let all = || [unit(FIRST, true, &[])];
+        for (width, good) in [(36, true), (39, true), (52, true), (53, false), (64, false)] {
+            let expected = if good { Ok(FIRST) } else { Err(Refusal::Width) };
+            assert_eq!(usb(&discovery(width, &all())), expected);
+        }
+        let mut found = Discovery::empty(Availability::DiscoveryComplete);
+        parse(&table(39, &all()), &mut found).unwrap();
+        assert_eq!(usb(&found), Err(Refusal::Registers), "not placed");
+        place(&mut found, &[]);
+        for change in [
+            |found: &mut Discovery| found.has_ivrs = true,
+            |found: &mut Discovery| found.availability = Availability::InvalidTables,
+        ] {
+            let mut changed = found;
+            change(&mut changed);
+            assert_eq!(usb(&changed), Err(Refusal::Table));
+        }
+    }
+
+    #[test]
+    fn a_malformed_unit_refuses_the_whole_table() {
+        let changed = |at: usize, value: u8| {
+            let mut bytes = unit(FIRST, true, &[scope(1, 0, &[USB])]);
+            bytes[at] = value;
+            bytes
+        };
+        let end = 16; // The device scope begins here.
+        for bytes in [
+            changed(4, 2),
+            changed(5, 0x10),
+            changed(end + 1, 7),
+            changed(end + 1, 10),
+            changed(end + 2, 1),
+            changed(end + 3, 1),
+            changed(end + 6, 32),
+            changed(end + 7, 8),
+            unit(0, true, &[]),
+            unit(FIRST + 1, true, &[]),
+            unit(1 << 52, true, &[]),
+            unit(FIRST, true, &[vec![1, 7, 0, 0, 0, 0, 5]]),
+            vec![0, 0, 3, 0],
+            vec![0, 0, 20, 0],
+        ] {
+            let mut found = Discovery::empty(Availability::DiscoveryComplete);
+            let result = parse(&table(39, core::slice::from_ref(&bytes)), &mut found);
+            assert_eq!(result, Err(Error::Dmar), "{bytes:x?}");
+        }
+        let many: Vec<_> = (0..17)
+            .map(|n| unit(FIRST + n * 0x1000, false, &[]))
+            .collect();
+        let mut found = Discovery::empty(Availability::DiscoveryComplete);
+        assert_eq!(parse(&table(39, &many), &mut found), Err(Error::Capacity));
+    }
+
+    #[test]
+    fn a_neighbour_shares_the_unit_unless_the_table_says_otherwise() {
+        let first = [scope(1, 0, &[GRAPHICS]), scope(2, 0, &[PORT])];
+        let found = discovery(39, &[unit(FIRST, false, &first), unit(SECOND, true, &[])]);
+        let ours = found.intel_unit(USB[0], USB[1]).unwrap();
+        assert!(found.may_share(ours, DISK) && !found.may_share(ours, GRAPHICS));
+        assert!(found.may_share_behind(ours, [1, 0]) && !found.may_share_behind(ours, PORT));
+        // Two units that claim it: it can be ours.
+        let twice = || scope(1, 0, &[DISK]);
+        let first = [twice(), scope(1, 0, &[USB])];
+        let found = discovery(
+            39,
+            &[unit(FIRST, false, &first), unit(SECOND, true, &[twice()])],
+        );
+        let ours = found.intel_unit(USB[0], USB[1]).unwrap();
+        assert!(found.may_share(ours, DISK) && !found.may_share(ours, GRAPHICS));
+        assert!(!found.may_share_behind(ours, PORT));
+    }
+}
