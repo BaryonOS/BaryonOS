@@ -401,6 +401,7 @@ mod tests {
                     epoch: self.epoch,
                     discarded: 0,
                     operations: 30,
+                    absent: false,
                 }))
             }
         }

@@ -380,6 +380,8 @@ pub struct Controller<A: Access> {
     last_port: usize,
     /// Failed attempts of each port.
     failures: [u8; 256],
+    /// Of the USB 2 ports. Kept, because a search for each port takes too long in a tick.
+    slot_types: [Option<u8>; 256],
     name: u64,
     generation: u64,
     job: Option<Job>,
@@ -438,7 +440,7 @@ fn extended<A: Access, T>(
 }
 
 /// Slot type of a USB 2 port (7.2), or nothing for another port.
-fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8) -> Option<u32> {
+fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8) -> Option<u8> {
     extended(access, caps, |offset, value| {
         if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
             return None;
@@ -447,7 +449,7 @@ fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8
         let (first, count) = (ports & 0xff, ports >> 8 & 0xff);
         (first..first + count)
             .contains(&u32::from(port))
-            .then(|| access.read32(offset + 12) & 31)
+            .then(|| (access.read32(offset + 12) & 31) as u8)
     })
 }
 
@@ -464,8 +466,12 @@ impl<A: Access> Controller<A> {
             .map_err(Error::Layout)?;
         let parameters = access.read32(0x10);
         let scratchpads = scratchpads(&access)?;
+        let mut slot_types = [None; 256];
+        for port in 1..=caps.max_ports {
+            slot_types[usize::from(port)] = usb2_slot_type(&access, &caps, port);
+        }
         if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0
-            || !(1..=caps.max_ports).any(|port| usb2_slot_type(&access, &caps, port).is_some())
+            || slot_types.iter().all(Option::is_none)
         {
             return Err(Error::Unsupported);
         }
@@ -507,6 +513,7 @@ impl<A: Access> Controller<A> {
             attention: [u32::MAX; 8],
             last_port: 0,
             failures: [0; 256],
+            slot_types,
             name,
             generation: 0,
             job: None,
@@ -976,7 +983,7 @@ impl<A: Access> Controller<A> {
             if connected
                 && self.failures[usize::from(port)] < ATTEMPTS
                 && !self.devices.iter().flatten().any(|d| d.place == place)
-                && usb2_slot_type(&self.access, &self.caps, port).is_some()
+                && self.slot_types[usize::from(port)].is_some()
             {
                 self.job = Some(Job::new(place, now));
                 return Ok(());
@@ -1170,10 +1177,10 @@ impl<A: Access> Controller<A> {
             Step::Recover => {
                 if elapsed >= RECOVERY {
                     let root = self.way(job.place, Speed::High).root;
-                    let Some(kind) = usb2_slot_type(&self.access, &self.caps, root) else {
+                    let Some(kind) = self.slot_types[usize::from(root)] else {
                         return Err(Error::Protocol);
                     };
-                    self.command(job, now, ENABLE_SLOT, 0, kind << 16);
+                    self.command(job, now, ENABLE_SLOT, 0, u32::from(kind) << 16);
                     job.step = Step::Slot;
                 }
             }

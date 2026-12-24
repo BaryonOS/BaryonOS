@@ -354,6 +354,23 @@ fn lost_input_releases_usb_keys_and_buttons_but_not_a_held_ps2_key() {
 }
 
 #[test]
+fn a_ps2_button_held_over_a_usb_click_is_no_new_press() {
+    let mut m = Model::new();
+    m.start();
+    m.mouse([0x09, 0, 0]);
+    m.next().unwrap();
+    m.change([2, 0, 1, 0]).unwrap();
+    m.change([2, 0, 0, 0]).unwrap();
+    while m.next().is_some() {}
+    m.mouse([0x09, 3, 0]); // still held
+    assert_eq!(m.next().unwrap().payload()[42..44], [0, 0]);
+    m.mouse([0x08, 0, 0]);
+    m.mouse([0x09, 0, 0]);
+    let pressed = std::iter::from_fn(|| m.next()).any(|r| r.payload()[42..44] == [1, 1]);
+    assert!(pressed, "after its release it works again");
+}
+
+#[test]
 fn a_full_queue_does_not_leave_a_key_down() {
     let mut m = Model::new();
     m.start();

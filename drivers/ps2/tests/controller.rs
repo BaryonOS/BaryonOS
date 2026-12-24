@@ -144,6 +144,7 @@ fn finish(c: &mut Controller, io: &mut Io, ticket: u64, start: u64) -> Result<Re
         match result? {
             Progress::Pending => {}
             Progress::Ready(r) => return Ok(r),
+            Progress::Absent(_) => unreachable!("only go_without gives this"),
         }
     }
     panic!("unbounded reset")
@@ -560,10 +561,38 @@ fn a_computer_without_the_controller_goes_on_after_the_failed_reset() {
         last = report.epoch;
         assert_eq!(
             c.poll_reset(ticket, now, &mut Nothing),
-            Ok(Progress::Ready(report))
+            Ok(Progress::Absent(report))
         );
         assert_eq!(c.read_sample(&mut Nothing), Ok(None));
     }
     c.detach();
     assert_eq!(c.read_sample(&mut Nothing), Err(Fault::NeedsReset));
+}
+
+#[test]
+fn a_controller_that_answered_is_never_absent() {
+    /// It takes commands and gives no reply.
+    struct Silent;
+    impl Ports for Silent {
+        fn status(&mut self) -> u8 {
+            0x18
+        }
+        fn read_data(&mut self) -> u8 {
+            0
+        }
+        fn command(&mut self, _: u8) {}
+        fn data(&mut self, _: u8) {}
+    }
+    let mut c = Controller::new();
+    let ticket = c.begin_reset(0).unwrap();
+    let mut now = 0;
+    let fault = loop {
+        match c.poll_reset(ticket, now, &mut Silent) {
+            Ok(Progress::Pending) => now += 1,
+            other => break other.unwrap_err(),
+        }
+        assert!(now < 1000);
+    };
+    assert_eq!(c.go_without(ticket), Err(fault));
+    assert_eq!(c.poll_reset(ticket, now, &mut Silent), Err(fault));
 }

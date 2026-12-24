@@ -43,6 +43,8 @@ pub struct ResetReport {
 pub enum Progress {
     Pending,
     Ready(ResetReport),
+    /// There is no such controller. No byte comes until the next reset.
+    Absent(ResetReport),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sample {
@@ -119,7 +121,7 @@ enum State {
     Running,
     Ready(ResetReport),
     Failed(u64, Fault),
-    /// The reset failed, and the computer goes on without this controller.
+    /// The computer goes on without this controller.
     Absent(ResetReport),
     Closed,
 }
@@ -134,6 +136,8 @@ pub struct Controller {
     mode: u8,
     discarded: u32,
     operations: u32,
+    /// A port without a controller always gives 0 or 0xff. Kept for as long as the driver lives.
+    answered: bool,
     drained: u32,
     resends: u8,
     last_device: Option<(usize, bool)>,
@@ -158,6 +162,7 @@ impl Controller {
             mode: 0,
             discarded: 0,
             operations: 0,
+            answered: false,
             drained: 0,
             resends: 0,
             last_device: None,
@@ -216,7 +221,9 @@ impl Controller {
     }
     fn status(&mut self, io: &mut impl Ports) -> Result<u8, Fault> {
         self.op()?;
-        Ok(io.status())
+        let status = io.status();
+        self.answered |= !matches!(status, 0 | 0xff);
+        Ok(status)
     }
     fn read(&mut self, io: &mut impl Ports) -> Result<u8, Fault> {
         self.op()?;
@@ -386,8 +393,9 @@ impl Controller {
     ) -> Result<Progress, Fault> {
         match self.state {
             State::Closed => return Err(Fault::CounterExhausted),
-            State::Ready(report) | State::Absent(report) if report.ticket == ticket => {
-                return Ok(Progress::Ready(report))
+            State::Ready(report) if report.ticket == ticket => return Ok(Progress::Ready(report)),
+            State::Absent(report) if report.ticket == ticket => {
+                return Ok(Progress::Absent(report))
             }
             State::Failed(id, fault) if id == ticket => return Err(fault),
             State::Running if ticket == self.ticket => {}
@@ -403,10 +411,11 @@ impl Controller {
         }
         result
     }
-    /// For a computer where the reset failed and other input works: the reset counts as done
-    /// and no byte comes, until the next [`Self::begin_reset`] tries again.
+    /// For a computer where the reset failed because nothing ever answered, and where other
+    /// input works. A controller or a device that answers wrongly stays a failure.
     pub fn go_without(&mut self, ticket: u64) -> Result<ResetReport, Fault> {
         match self.state {
+            State::Failed(id, fault) if id == ticket && self.answered => return Err(fault),
             State::Failed(id, _) if id == ticket => {}
             _ => return Err(Fault::WrongTicket),
         }

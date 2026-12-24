@@ -238,6 +238,8 @@ struct Live {
     _grants: [device::DmaGrant; 2],
     state: State,
     queue: Queue,
+    #[cfg(feature = "session-xhci-hid")]
+    present: u32,
 }
 static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
 static mut LIVE: Option<Live> = None;
@@ -277,8 +279,24 @@ impl Live {
                 self.queue.change(changes);
                 return Ok(true);
             }
-            Some(Event::Ready(_)) => serial::write(b"USB:READY\n"),
-            Some(Event::Removed(_)) => serial::write(b"USB:REMOVED\n"),
+            Some(Event::Ready(_)) => {
+                #[cfg(feature = "session-xhci-hid")]
+                {
+                    self.present += 1;
+                }
+                serial::write(b"USB:READY\n");
+            }
+            Some(Event::Removed(_)) => {
+                serial::write(b"USB:REMOVED\n");
+                // Only in the test image: no device left stands for a controller that fails.
+                #[cfg(feature = "session-xhci-hid")]
+                {
+                    self.present -= 1;
+                    if self.present == 0 {
+                        return Err(Error::Driver);
+                    }
+                }
+            }
             Some(Event::Refused { reason, .. }) => serial::hex(b"USB:REFUSED:", reason as u64),
         }
         Ok(false)
@@ -326,10 +344,15 @@ pub(super) fn forget() {
         live.queue.lose();
     }
 }
-/// Whether USB can give input now or after its start.
+/// Whether the contained controller is still being reset.
+#[cfg(feature = "usb-input")]
+pub(super) fn starting() -> bool {
+    live().is_some_and(|live| live.state == State::Reset)
+}
+/// Whether the contained controller works.
 #[cfg(feature = "usb-input")]
 pub(super) fn running() -> bool {
-    live().is_some_and(|live| matches!(live.state, State::Reset | State::Run))
+    live().is_some_and(|live| matches!(live.state, State::Run))
 }
 /// Before the computer turns off or restarts.
 #[cfg(feature = "usb-input")]
@@ -364,11 +387,12 @@ fn start(
                 Some((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES))
             })
     };
-    let mut failed = false;
+    let (mut chosen, mut failed) = (false, false);
     let found = nieuw_os_xhci::discover(Pci, |address| {
-        let contained = unit(address).is_some();
-        failed |= !contained && set_command(address, INT_DISABLE).is_err();
-        contained
+        let first = !chosen && unit(address).is_some();
+        chosen |= first;
+        failed |= !first && set_command(address, INT_DISABLE).is_err();
+        first
     });
     if failed {
         return Err(Error::Pci);
@@ -478,6 +502,8 @@ fn start(
             _grants: grants,
             state: State::Reset,
             queue: Queue::NEW,
+            #[cfg(feature = "session-xhci-hid")]
+            present: 0,
         });
     }
     Ok(())

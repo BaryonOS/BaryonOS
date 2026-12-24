@@ -17,6 +17,7 @@ fn main() -> ! {
     output_denied(0x80, word(WRONG_TYPE), -6, CAP_DENIED, 16);
     denied(0x82, [word(WRONG_TYPE), 0, 0, 0, 0, 0], -6, CAP_DENIED, 18);
     output_denied(0x80, 0, -4, CAP_DENIED, 20);
+    output_denied(0x85, word(PEER_INPUT), -4, CAP_DENIED, 22);
     put(STAGE, 1);
     wait();
     finish()

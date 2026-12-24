@@ -228,6 +228,7 @@ impl RawInput for Raw {
             epoch: self.resets,
             discarded: 0,
             operations: 30,
+            absent: false,
         }))
     }
     fn read(&mut self) -> Result<Option<Sample>, RawError> {

@@ -131,7 +131,8 @@ pub fn discover<A: PciConfigAccess>(
     pci_core::enumerate(&mut access, |descriptor| {
         match registry.best_match(&descriptor) {
             Ok(Some(driver_match)) => {
-                if selected.is_none() && usable(descriptor.address) {
+                // Asked for each one, also after the choice.
+                if usable(descriptor.address) && selected.is_none() {
                     selected = Some((descriptor, driver_match));
                 }
             }

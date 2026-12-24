@@ -54,6 +54,7 @@ fn fixed_wire_layouts_have_exact_fields_and_padding() {
         epoch: 8,
         discarded: 3,
         operations: 100,
+        absent: false,
     };
     let b = reset.encode().unwrap();
     assert_eq!(&b[24..32], &[1, 0, 0, 0, 0, 0, 0, 0]);
@@ -125,10 +126,16 @@ fn malformed_geometry_descriptor_color_reset_and_sample_are_never_canonical() {
         epoch: 1,
         discarded: 0,
         operations: 100,
+        absent: false,
     };
-    for at in [24, 28, 31] {
+    let absent = Reset {
+        absent: true,
+        ..reset
+    };
+    assert_eq!(Reset::decode(&absent.encode().unwrap()), Ok(absent));
+    for (at, bit) in [(24, 1), (28, 2), (29, 1), (31, 1)] {
         let mut b = reset.encode().unwrap();
-        b[at] ^= 1;
+        b[at] ^= bit;
         assert!(Reset::decode(&b).is_err());
     }
     for r in [
@@ -252,6 +259,7 @@ impl Transport for Port {
             epoch: t,
             discarded: 0,
             operations: 100,
+            absent: false,
         }
         .encode()
         .unwrap();

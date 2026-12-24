@@ -138,6 +138,8 @@ pub struct Service {
     usb_keyboard: hid::Keyboard,
     usb_buttons: u8,
     ps2_buttons: u8,
+    /// Held PS/2 buttons that no longer count, until that mouse reports them up.
+    ps2_ignored: u8,
     cursor: Cursor,
     router: InputRouter,
     queue: [Option<Queued>; QUEUE_CAPACITY],
@@ -202,6 +204,7 @@ impl Service {
             usb_keyboard: hid::Keyboard::new(),
             usb_buttons: 0,
             ps2_buttons: 0,
+            ps2_ignored: 0,
             cursor: Cursor::new(c.width, c.height).ok_or(Error::Configuration)?,
             router: InputRouter::new(),
             queue: [None; QUEUE_CAPACITY],
@@ -457,7 +460,8 @@ impl Service {
         } else {
             match self.mouse.feed(byte) {
                 Ok(Some(input)) => {
-                    self.ps2_buttons = input.buttons.bits();
+                    self.ps2_ignored &= input.buttons.bits();
+                    self.ps2_buttons = input.buttons.bits() & !self.ps2_ignored;
                     self.route_mouse(input)?;
                 }
                 Ok(None) => {}
@@ -511,6 +515,7 @@ impl Service {
                 let bit = 1 << button;
                 self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
                 // Otherwise a PS/2 mouse that fails while it holds a button blocks this one.
+                self.ps2_ignored |= self.ps2_buttons & bit;
                 self.ps2_buttons &= !bit;
                 self.route_mouse(mouse(0, 0))
             }

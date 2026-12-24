@@ -44,6 +44,8 @@ struct Runtime {
     started: u64,
     ready: u64,
     last_ready: u64,
+    #[cfg(feature = "usb-input")]
+    absent: bool,
     samples: u64,
     denied: u64,
     discarded: u64,
@@ -55,6 +57,8 @@ static mut INPUT: Runtime = Runtime {
     started: 0,
     ready: 0,
     last_ready: 0,
+    #[cfg(feature = "usb-input")]
+    absent: false,
     samples: 0,
     denied: 0,
     discarded: 0,
@@ -144,22 +148,31 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             let mut hardware = Hardware;
             let bytes = if number == 0x83 {
                 let progress = r.controller.poll_reset(a[1], s.ticks, &mut hardware);
-                // Many computers have no such controller. The input service still starts when
-                // USB gives input; without USB the failure stays visible.
+                // Many computers have no such controller. The input service then learns that USB
+                // is its only source; without USB the failure stays visible.
                 #[cfg(feature = "usb-input")]
                 let progress = progress.or_else(|fault| {
+                    if crate::m2::xhci::starting() {
+                        return Ok(Progress::Pending);
+                    }
                     if !crate::m2::xhci::running() {
                         return Err(fault);
                     }
                     let report = r.controller.go_without(a[1]).map_err(|_| fault)?;
                     serial::write(b"PS2:ABSENT\n");
-                    Ok(Progress::Ready(report))
+                    Ok(Progress::Absent(report))
                 });
-                let report = match progress.map_err(error)? {
+                let progress = progress.map_err(error)?;
+                #[cfg(feature = "usb-input")]
+                {
+                    r.absent = matches!(progress, Progress::Absent(_));
+                }
+                let (report, absent) = match progress {
                     Progress::Pending => return Err(-8),
-                    Progress::Ready(report) => report,
+                    Progress::Ready(report) => (report, false),
+                    Progress::Absent(report) => (report, true),
                 };
-                if r.last_ready != report.ticket {
+                if !absent && r.last_ready != report.ticket {
                     r.last_ready = report.ticket;
                     r.ready = r.ready.saturating_add(1);
                     r.discarded = r.discarded.saturating_add(u64::from(report.discarded));
@@ -167,6 +180,7 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
                 wire::Reset {
                     ticket: report.ticket,
                     epoch: report.epoch,
+                    absent,
                     discarded: report.discarded,
                     operations: report.operations,
                 }
@@ -204,6 +218,12 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             }
             let output = m4::plan(s, slot, a[1], LENGTH as u64, true).map_err(|_| -3)?;
             let mut out = [0; 320];
+            // Without PS/2 and without USB nothing gives input: the input service must not
+            // look healthy.
+            #[cfg(feature = "usb-input")]
+            if runtime().absent && !crate::m2::xhci::running() {
+                return Err(-14);
+            }
             #[cfg(feature = "usb-input")]
             let change = crate::m2::xhci::next();
             #[cfg(not(feature = "usb-input"))]

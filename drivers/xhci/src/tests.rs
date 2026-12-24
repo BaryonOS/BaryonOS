@@ -425,7 +425,14 @@ fn skips_non_xhci_and_takes_the_first_usable_match() {
             MockFunction::new(address(3), 0x0c, 0x03, 0x30),
         ])
     };
-    assert_eq!(discover(two(), |_| true).unwrap().address(), address(2));
+    // It is asked for the others too, because the kernel must keep them from memory.
+    let mut asked = Vec::new();
+    let first = discover(two(), |found| {
+        asked.push(found);
+        true
+    });
+    assert_eq!(first.unwrap().address(), address(2));
+    assert_eq!(asked, [address(2), address(3)]);
     // The kernel says which one it can contain.
     let second = discover(two(), |found| found == address(3)).unwrap();
     assert_eq!(second.address(), address(3));

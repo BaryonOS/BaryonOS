@@ -201,12 +201,13 @@ impl Source {
                 }
                 match raw.poll_reset().map_err(Fatal::Raw)? {
                     ResetProgress::Pending => Ok(Progress::Pending),
-                    ResetProgress::Ready(Reset { epoch, .. }) => {
+                    ResetProgress::Ready(Reset { epoch, absent, .. }) => {
                         if epoch == 0 || epoch <= self.raw_epoch {
                             return Err(Fatal::Protocol);
                         }
                         self.raw_epoch = epoch;
-                        self.counts.reset_ready = self.counts.reset_ready.saturating_add(1);
+                        // Without PS/2 the kernel gives only USB changes and says when they end.
+                        self.counts.reset_ready += u64::from(!absent);
                         self.state = self.exchange(now, Operation::Sync, 1, 0, false)?;
                         Ok(Progress::Pending)
                     }

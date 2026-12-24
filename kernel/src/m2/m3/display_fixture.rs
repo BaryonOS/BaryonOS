@@ -215,7 +215,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             evidence().input_ticket = word(s, slot, TICKET);
         }
         2 => require(
-            word(s, slot, CAP_DENIED) == 6 && word(s, slot, UNCHANGED) == 4,
+            word(s, slot, CAP_DENIED) == 7 && word(s, slot, UNCHANGED) == 5,
             b"UNPRIVILEGED_REFUSALS",
         ),
         _ => require(false, b"NO_EXTRA_PROCESS"),
