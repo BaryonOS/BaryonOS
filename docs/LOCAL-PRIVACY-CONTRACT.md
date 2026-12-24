@@ -61,6 +61,7 @@ The same OS product is to have a client role and a NAS role. The intended intera
 - Encrypt content, document names and sensitive manifests/metadata before upload. Use maintained authenticated-encryption implementations; no homemade cryptographic primitives.
 - Cryptographically bind the schema, namespace, object and version to the ciphertext. An incorrect key, modified tag/data/header or wrong namespace must not yield accepted plaintext.
 - Only user devices hold content keys; a NAS administrator reset grants no decryption right. The host holds no hidden recovery key.
+- One exception is decided and not built: an organisation's separate work area, within the limits of [ADR-WORK-AREA-ACCESS-20261224](decisions/ADR-WORK-AREA-ACCESS-20261224.md). It never covers private files.
 - Key recovery uses the user's own offline recovery copy or trusted device. If all key copies are lost, content may be unrecoverable. A new client without trusted version history receives no unproven rollback guarantee.
 - The client that handles keys must come from the trusted OS distribution chain. A NAS must not supply arbitrary client code that subsequently handles user keys.
 - A NAS or external provider sees necessary storage/connection metadata within its role: for example, allocated space or account usage, opaque object IDs and activity/connection details. Encryption does not automatically hide file sizes, counts or timing.

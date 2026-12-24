@@ -113,6 +113,10 @@ they differ, the chosen variant is stated below.
 
 "Standard user" in this document is the user profile.
 
+A separate work area of an organisation is not a profile. Who may open it is in
+[ADR-WORK-AREA-ACCESS-20261224](../decisions/ADR-WORK-AREA-ACCESS-20261224.md);
+it is not built and changes nothing for the profiles above.
+
 **Proposals, not decided.** They fill gaps in the decision and need the
 approval of the project owner before implementation:
 
