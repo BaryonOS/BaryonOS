@@ -1,0 +1,523 @@
+//! Hubs: their start, their ports and the way to the devices behind them (USB 2.0,
+//! chapter 11). Every answer of a hub is untrusted, as that of any other device.
+use super::*;
+
+/// Hubs in one line, which is the length of a route (xHCI 8.9).
+const MAX_DEPTH: u8 = 5;
+/// A route has no room for a higher port number.
+const MAX_PORTS: u8 = 15;
+const CLEAR_FEATURE: u8 = 1;
+const SET_FEATURE: u8 = 3;
+const FEATURE_ENABLE: u8 = 1;
+const FEATURE_RESET: u8 = 4;
+const FEATURE_POWER: u8 = 8;
+const FEATURE_CONNECT_CHANGE: u8 = 16;
+const FEATURE_RESET_CHANGE: u8 = 20;
+const STATUS_CONNECTED: u32 = 1;
+const STATUS_ENABLED: u32 = 1 << 1;
+const STATUS_RESET: u32 = 1 << 4;
+const STATUS_LOW: u32 = 1 << 9;
+const STATUS_HIGH: u32 = 1 << 10;
+const STATUS_CONNECT_CHANGE: u32 = 1 << 16;
+const POWER_LIMIT: u64 = 100;
+const RESET_POLL: u64 = 10;
+/// After this time without a failure, a hub starts to count its failures again.
+const PROVEN_TIME: u64 = 10_000;
+
+/// Where a device is plugged in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Place {
+    /// Slot of the hub, or 0 for a root port.
+    pub hub: u8,
+    pub port: u8,
+}
+impl Place {
+    pub const fn root(port: u8) -> Self {
+        Self { hub: 0, port }
+    }
+}
+
+/// The way from the controller to a device, as the slot context needs it (6.2.2).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Way {
+    pub root: u8,
+    pub route: u32,
+    pub hubs: u8,
+    /// Slot and port of the high-speed hub that translates for a slower device, or 0.
+    pub translator: [u8; 2],
+}
+
+#[derive(Debug)]
+pub(super) struct Hub {
+    pub endpoint: u8,
+    length: u16,
+    ring: Ring,
+    pending: Option<u64>,
+    ports: u8,
+    power_time: u64,
+    /// Start of its work.
+    since: u64,
+    /// Ports to look at, one bit each. Bit 0 is the hub itself.
+    pub changed: u16,
+    /// Failed attempts of each port.
+    pub failures: [u8; 16],
+}
+impl Hub {
+    fn new(index: usize) -> Self {
+        Self {
+            endpoint: 0,
+            length: 0,
+            ring: Ring::new(FIRST_DEVICE + 2 * index + 1, RING_BYTES),
+            pending: None,
+            ports: 0,
+            power_time: 0,
+            since: 0,
+            changed: 0,
+            failures: [0; 16],
+        }
+    }
+}
+
+/// The status change endpoint: number, packet size and interval.
+fn status_endpoint(configuration: &[u8]) -> Option<(u8, u16, u8)> {
+    let mut hub = false;
+    for descriptor in DescriptorIter::new(configuration) {
+        let bytes = descriptor.ok()?.raw_bytes();
+        match (bytes[1], bytes.len()) {
+            (4, 9..) if hub => return None,
+            (4, 9..) => hub = bytes[3] == 0 && bytes[5] == 9,
+            (5, 7..) if hub => {
+                let packet = u16::from_le_bytes([bytes[4], bytes[5]]);
+                let valid = bytes[2] & 0xf0 == 0x80 && bytes[2] != 0x80 && bytes[3] & 3 == 3;
+                return (valid && (1..=1024).contains(&packet) && bytes[6] != 0).then_some((
+                    bytes[2] & 15,
+                    packet,
+                    bytes[6],
+                ));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+impl<A: Access> Controller<A> {
+    fn hub(&mut self, slot: u8) -> Option<&mut Hub> {
+        let index = usize::from(slot).checked_sub(1)?;
+        self.devices.get_mut(index)?.as_mut()?.hub.as_mut()
+    }
+    /// Failed attempts of a port. A hub that is gone has none.
+    pub(super) fn failures(&mut self, place: Place) -> Option<&mut u8> {
+        let port = usize::from(place.port);
+        if place.hub == 0 {
+            return self.failures.get_mut(port);
+        }
+        self.hub(place.hub)?.failures.get_mut(port)
+    }
+    /// Asks to look at a port.
+    pub(super) fn attend(&mut self, place: Place) {
+        if place.hub == 0 {
+            self.attention[usize::from(place.port / 32)] |= 1 << (place.port % 32);
+        } else if let Some(hub) = self.hub(place.hub) {
+            hub.changed |= 1 << place.port;
+        }
+    }
+    pub(super) fn way(&self, place: Place, speed: Speed) -> Way {
+        let hub = usize::from(place.hub).checked_sub(1);
+        match hub.and_then(|index| self.devices[index].as_ref()) {
+            Some(hub) => Way {
+                root: hub.way.root,
+                route: hub.way.route | u32::from(place.port) << (4 * hub.way.hubs),
+                hubs: hub.way.hubs + 1,
+                translator: match (speed, hub.speed) {
+                    (Speed::High, _) => [0, 0],
+                    (_, Speed::High) => [place.hub, place.port],
+                    _ => hub.way.translator,
+                },
+            },
+            None => Way {
+                root: place.port,
+                route: 0,
+                hubs: 0,
+                translator: [0, 0],
+            },
+        }
+    }
+
+    /// Everything behind a hub that leaves also leaves.
+    pub(super) fn spread(&mut self) {
+        for _ in 0..MAX_DEPTH {
+            for index in 0..DEVICES {
+                let Some(hub) = self.devices[index].as_ref().map(|d| d.place.hub) else {
+                    continue;
+                };
+                if self.leaves(hub) {
+                    if let Some(device) = self.devices[index].as_mut().filter(|d| d.ready) {
+                        device.leaving = true;
+                        device.gone = true;
+                    }
+                }
+            }
+        }
+        if let Some(hub) = self.job.map(|job| job.place.hub) {
+            let leaves = self.leaves(hub);
+            if let Some(job) = &mut self.job {
+                job.lost |= leaves;
+            }
+        }
+    }
+    fn leaves(&self, slot: u8) -> bool {
+        usize::from(slot)
+            .checked_sub(1)
+            .and_then(|index| self.devices[index].as_ref())
+            .is_some_and(|device| device.leaving)
+    }
+
+    /// The device is a hub, if it can be used as one.
+    pub(super) fn found_hub(&mut self, index: usize) -> bool {
+        let Some(device) = &mut self.devices[index] else {
+            return false;
+        };
+        if device.way.hubs >= MAX_DEPTH || device.speed == Speed::Low {
+            return false;
+        }
+        device.hub = Some(Hub::new(index));
+        true
+    }
+    pub(super) fn configure_hub(&mut self, job: &mut Job, bytes: &[u8], now: u64) -> Next {
+        let Some((endpoint, length, interval)) = status_endpoint(bytes) else {
+            return Next::Fail(Reason::Descriptor);
+        };
+        let Some(hub) = self.hub(job.slot) else {
+            return Next::Fail(Reason::Transfer);
+        };
+        hub.endpoint = endpoint * 2 + 1;
+        hub.length = length;
+        let found = (hub.endpoint, length, hub.ring, interval);
+        job.configuration = bytes[5];
+        self.add_endpoints(job, [Some(found), None], now);
+        Next::Wait
+    }
+
+    /// A request to the hub `job` works with. Port 0 is the hub itself.
+    fn port_request(&mut self, job: &mut Job, now: u64, request: u8, feature: u8, port: u8) {
+        let kind = if port == 0 { 0x20 } else { 0x23 };
+        self.control(job, now, [kind, request, feature, 0, port, 0, 0, 0]);
+    }
+    fn port_status(&mut self, job: &mut Job, now: u64) {
+        let port = job.place.port;
+        let kind = if port == 0 { 0xa0 } else { 0xa3 };
+        self.control(job, now, [kind, 0, 0, 0, port, 0, 4, 0]);
+    }
+    /// The state and the changes of a port, from the last answer.
+    fn status_word(&self, done: Done) -> Option<u32> {
+        (done.code == SUCCESS && done.value == 4).then(|| self.access.load32(DATA, 0))
+    }
+    /// A hub that worked for some time gets all its attempts back when it fails.
+    pub(super) fn forgive_hub(&mut self, index: usize, now: u64) {
+        let Some(device) = &self.devices[index] else {
+            return;
+        };
+        let since = device.hub.as_ref().map_or(now, |hub| hub.since);
+        if now.saturating_sub(since) >= PROVEN_TIME {
+            if let Some(failures) = self.failures(device.place) {
+                *failures = 0;
+            }
+        }
+    }
+    /// Turns off the port of a device that gets no use, before its slot is free. A device
+    /// that keeps its address could answer in place of the next one.
+    pub(super) fn close_port(&mut self, job: &mut Job, now: u64) {
+        job.step = Step::Hub(HubStep::Close);
+        self.port_request(job, now, CLEAR_FEATURE, FEATURE_ENABLE, job.place.port);
+    }
+    /// A hub that does not answer starts again, with all that is behind it.
+    fn hub_failed(&mut self, slot: u8) -> Next {
+        if let Some(index) = usize::from(slot).checked_sub(1) {
+            if let Some(device) = &mut self.devices[index] {
+                device.leaving = true;
+            }
+        }
+        Next::Done
+    }
+
+    /// Starts to look at a port of a hub.
+    pub(super) fn look_behind(&mut self, place: Place, now: u64) {
+        let mut job = Job::new(place, now);
+        self.port_status(&mut job, now);
+        job.step = Step::Hub(HubStep::Look);
+        self.job = Some(job);
+    }
+    pub(super) fn reset_behind(&mut self, job: &mut Job, now: u64) -> Next {
+        let bit = 1 << job.place.port;
+        if self
+            .hub(job.place.hub)
+            .is_none_or(|hub| hub.changed & bit != 0)
+        {
+            // The contact is not stable yet, so the port gets another look.
+            return Next::Done;
+        }
+        self.port_request(job, now, SET_FEATURE, FEATURE_RESET, job.place.port);
+        job.step = Step::Hub(HubStep::Reset);
+        Next::Wait
+    }
+    /// Asks a configured hub for its ports.
+    pub(super) fn describe_hub(&mut self, job: &mut Job, now: u64) {
+        self.control(job, now, [0xa0, 6, 0, 0x29, 0, 0, 8, 0]);
+        job.step = Step::Hub(HubStep::Descriptor);
+    }
+
+    pub(super) fn hub_step(
+        &mut self,
+        job: &mut Job,
+        step: HubStep,
+        done: Done,
+        elapsed: u64,
+        now: u64,
+    ) -> Next {
+        let good = done.code == SUCCESS;
+        let index = usize::from(job.slot).wrapping_sub(1);
+        match step {
+            HubStep::Descriptor => {
+                let mut bytes = [0; 8];
+                load(&self.access, DATA, 0, &mut bytes);
+                if !good || done.value < 7 || bytes[1] != 0x29 || bytes[2] == 0 {
+                    return Next::Fail(Reason::Transfer);
+                }
+                let Some(device) = &mut self.devices[index] else {
+                    return Next::Fail(Reason::Transfer);
+                };
+                let (way, high) = (device.way, device.speed == Speed::High);
+                let Some(hub) = &mut device.hub else {
+                    return Next::Fail(Reason::Transfer);
+                };
+                hub.ports = bytes[2].min(MAX_PORTS);
+                hub.power_time = POWER_LIMIT.max(u64::from(bytes[5]) * 2);
+                let last = u32::from(hub.endpoint);
+                // The controller needs the number of ports and the think time of the
+                // translator (6.2.2).
+                let think = if high {
+                    u32::from(bytes[3] >> 5 & 3)
+                } else {
+                    0
+                };
+                self.new_context(index, 1, last);
+                let first = way.route | self.speed_bits(index) | 1 << 26 | last << 27;
+                self.context(1, 0, first);
+                self.context(1, 1, u32::from(way.root) << 16 | u32::from(bytes[2]) << 24);
+                let [slot, port] = way.translator.map(u32::from);
+                self.context(1, 2, slot | port << 8 | think << 16);
+                let context = self.input_context();
+                self.command(job, now, CONFIGURE_ENDPOINT, context, 0);
+                job.step = Step::Hub(HubStep::Context);
+            }
+            HubStep::Context => {
+                if !good {
+                    return Next::Fail(Reason::Resources);
+                }
+                self.port_request(job, now, SET_FEATURE, FEATURE_POWER, 1);
+                job.step = Step::Hub(HubStep::Power(1));
+            }
+            HubStep::Power(port) => {
+                if !good {
+                    return Next::Fail(Reason::Transfer);
+                }
+                if self.hub(job.slot).is_some_and(|hub| port < hub.ports) {
+                    self.port_request(job, now, SET_FEATURE, FEATURE_POWER, port + 1);
+                    job.step = Step::Hub(HubStep::Power(port + 1));
+                } else {
+                    job.go(Step::Hub(HubStep::Powered), now);
+                }
+            }
+            HubStep::Powered => {
+                let Some(hub) = self.hub(job.slot) else {
+                    return Next::Fail(Reason::Transfer);
+                };
+                if elapsed >= hub.power_time {
+                    hub.changed = ((2u32 << hub.ports) - 1) as u16;
+                    hub.since = now;
+                    if let Some(device) = &mut self.devices[index] {
+                        device.ready = true;
+                    }
+                    self.listen(index);
+                    return Next::Done;
+                }
+            }
+            HubStep::Close => {
+                if !good {
+                    self.hub_failed(job.place.hub);
+                }
+                if job.slot == 0 {
+                    return Next::Finished;
+                }
+                self.stop(job, 0, now);
+            }
+            HubStep::Look => {
+                let Some(status) = self.status_word(done) else {
+                    return self.hub_failed(job.place.hub);
+                };
+                let changes = if job.place.port == 0 { 3 } else { 0x1f };
+                return self.acknowledge(job, status, (status >> 16) as u8 & changes, now);
+            }
+            HubStep::Acknowledge { status, left } => {
+                if !good {
+                    return self.hub_failed(job.place.hub);
+                }
+                return self.acknowledge(job, status, left, now);
+            }
+            HubStep::Reset => {
+                if !good {
+                    return self.hub_failed(job.place.hub);
+                }
+                job.go(Step::Hub(HubStep::Wait(0)), now);
+            }
+            HubStep::Wait(turn) => {
+                if elapsed >= RESET_POLL {
+                    self.port_status(job, now);
+                    job.step = Step::Hub(HubStep::Check(turn));
+                }
+            }
+            HubStep::Check(turn) => {
+                let Some(status) = self.status_word(done) else {
+                    return self.hub_failed(job.place.hub);
+                };
+                if status & (STATUS_RESET | STATUS_ENABLED) == STATUS_ENABLED {
+                    job.speed = Some(match status & (STATUS_LOW | STATUS_HIGH) {
+                        0 => Speed::Full,
+                        STATUS_LOW => Speed::Low,
+                        _ => Speed::High,
+                    });
+                    let port = job.place.port;
+                    self.port_request(job, now, CLEAR_FEATURE, FEATURE_RESET_CHANGE, port);
+                    job.step = Step::Hub(HubStep::Enabled);
+                } else if status & STATUS_CONNECTED == 0
+                    || u64::from(turn) >= PORT_RESET_LIMIT / RESET_POLL
+                {
+                    return Next::Fail(Reason::Transfer);
+                } else {
+                    job.go(Step::Hub(HubStep::Wait(turn + 1)), now);
+                }
+            }
+            HubStep::Enabled => {
+                if !good {
+                    return self.hub_failed(job.place.hub);
+                }
+                job.go(Step::Recover, now);
+            }
+        }
+        Next::Wait
+    }
+
+    /// Clears the changes in `left`, then uses the state of the port.
+    fn acknowledge(&mut self, job: &mut Job, status: u32, left: u8, now: u64) -> Next {
+        let place = job.place;
+        if left != 0 {
+            let first = if place.port == 0 {
+                0
+            } else {
+                FEATURE_CONNECT_CHANGE
+            };
+            let feature = first + left.trailing_zeros() as u8;
+            self.port_request(job, now, CLEAR_FEATURE, feature, place.port);
+            job.step = Step::Hub(HubStep::Acknowledge {
+                status,
+                left: left & (left - 1),
+            });
+            return Next::Wait;
+        }
+        if place.port == 0 {
+            return Next::Done;
+        }
+        let connected = status & STATUS_CONNECTED != 0;
+        let gone = !connected || status & STATUS_CONNECT_CHANGE != 0;
+        if let Some(failures) = self.failures(place).filter(|_| gone) {
+            *failures = 0;
+        }
+        let mut devices = self.devices.iter_mut().flatten();
+        if let Some(device) = devices.find(|device| device.place == place) {
+            if gone || status & STATUS_ENABLED == 0 {
+                device.leaving = true;
+                device.gone |= gone;
+            }
+            return Next::Done;
+        }
+        if connected && self.failures(place).is_some_and(|f| *f < ATTEMPTS) {
+            job.go(Step::Settle, now);
+            return Next::Wait;
+        }
+        if gone && status & STATUS_CONNECT_CHANGE != 0 {
+            // A device that came before the change was cleared left no other sign.
+            self.attend(place);
+        }
+        Next::Done
+    }
+
+    /// Asks the hub for its next change.
+    fn listen(&mut self, index: usize) {
+        let buffer = self.access.address(FIRST_DEVICE + 2 * index) + REPORTS as u64;
+        let Some(hub) = self.devices[index].as_mut().and_then(|d| d.hub.as_mut()) else {
+            return;
+        };
+        let length = u32::from(hub.length);
+        let entry = hub
+            .ring
+            .push(&mut self.access, buffer, length, INTERRUPT_TRANSFER);
+        hub.pending = Some(entry);
+        let endpoint = hub.endpoint;
+        self.ring_doorbell(index as u8 + 1, endpoint);
+    }
+    /// Takes a change report. Returns `false` when the event does not belong to a hub.
+    pub(super) fn hub_report(
+        &mut self,
+        index: usize,
+        endpoint: u8,
+        pointer: u64,
+        code: u8,
+        left: usize,
+    ) -> bool {
+        let Some(device) = self.devices.get_mut(index).and_then(Option::as_mut) else {
+            return false;
+        };
+        let Some(hub) = &mut device.hub else {
+            return false;
+        };
+        if hub.endpoint != endpoint || hub.pending != Some(pointer) || device.leaving {
+            return true;
+        }
+        hub.pending = None;
+        let length = usize::from(hub.length);
+        if !matches!(code, SUCCESS | SHORT_PACKET) || left > length {
+            device.leaving = true;
+            return true;
+        }
+        self.access.barrier();
+        // Only the bytes that arrived count.
+        let arrived = (1u32 << (8 * (length - left).min(2))) - 1;
+        let page = FIRST_DEVICE + 2 * index;
+        let report = (self.access.load32(page, REPORTS) & arrived) as u16;
+        let ports = ((2u32 << hub.ports) - 1) as u16;
+        hub.changed |= report & ports;
+        self.listen(index);
+        true
+    }
+}
+
+/// Steps with the control endpoint of a hub.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum HubStep {
+    // The start of a hub.
+    Descriptor,
+    Context,
+    Power(u8),
+    Powered,
+    // A change at a port.
+    Look,
+    Acknowledge { status: u32, left: u8 },
+    // The start of a device behind a hub.
+    Reset,
+    Wait(u8),
+    Check(u8),
+    Enabled,
+    // The end of a device behind a hub.
+    Close,
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "3250b14a8fbb42a19cddafa4f6dac7ddb1d46973",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/xhci-hubs",
+  "task": "USB hubs in the general xHCI driver",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The driver library also runs keyboards and mice behind hubs, tested against a hostile model and the full-speed hub of QEMU. The kernel does not use the driver yet and no physical hub was tested, so H02 stays open."
+}
