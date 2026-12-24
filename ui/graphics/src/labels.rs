@@ -261,7 +261,7 @@ catalog! {
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
     windows_beside_none: "No second window", "Geen tweede venster";
-    windows_beside_small: "Screen too small", "Scherm te klein";
+    windows_beside_room: "No room for both", "Geen plaats voor beide";
     show_windows: "Show all windows", "Alle vensters tonen";
     focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";

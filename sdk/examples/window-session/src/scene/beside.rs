@@ -120,11 +120,34 @@ impl Scene {
             (_, true) => false,
             _ => self.height > self.width || !fits(false),
         };
-        if fits(above) {
+        let grown = self.pair_places(index, above).map(|(second, place)| {
+            let body = self.fit_body(self.place_body_at(place, (0, 0)));
+            (if second { other } else { index }, body)
+        });
+        if fits(above) && self.can_go_back(&grown, true) {
             Ok((other, above))
         } else {
-            Err(UI.windows_beside_small)
+            Err(UI.windows_beside_room)
         }
+    }
+    /// The places of this window and of the other one, which has `true`.
+    fn pair_places(&self, index: usize, above: bool) -> [(bool, Place); 2] {
+        // A window that already is at the right or below stays there.
+        let second = match self.current_place(index) {
+            Some(Place(x, y)) => x > 0 || x == 0 && y > 0,
+            None => false,
+        };
+        [(false, second), (true, !second)].map(|(other, second)| {
+            let side = if second { 1 } else { -1 };
+            (
+                other,
+                if above {
+                    Place(0, side)
+                } else {
+                    Place(side, 0)
+                },
+            )
+        })
     }
     /// Puts both windows in place, or neither.
     pub(super) fn show_beside(&mut self, index: usize) -> Result<(), Invalid> {
@@ -133,22 +156,10 @@ impl Scene {
         };
         let pair = [index, other];
         let before = pair.map(|i| (self.coming_body(i), self.current_place(i)));
-        // A window that already is at the right or below stays there.
-        let second = match before[0].1 {
-            Some(Place(x, y)) => x > 0 || x == 0 && y > 0,
-            None => false,
-        };
+        let places = self.pair_places(index, above);
         let split = core::mem::take(&mut self.sizes.split);
-        let places = [second, !second].map(|second| {
-            let side = if second { 1 } else { -1 };
-            if above {
-                Place(0, side)
-            } else {
-                Place(side, 0)
-            }
-        });
         let mut all = true;
-        for (i, place) in pair.into_iter().zip(places) {
+        for (i, (_, place)) in pair.into_iter().zip(places) {
             let body = self.fit_body(self.place_body(place));
             self.want_body(i, body, Some(place));
             all &= self.coming_body(i) == body;

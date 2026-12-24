@@ -106,11 +106,15 @@ impl Scene {
             (self.dock().y as u32).saturating_sub(FRAME_BOTTOM * s + y),
         )
     }
-    pub(super) fn place_body(&self, Place(x, y): Place) -> Rect {
+    pub(super) fn place_body(&self, place: Place) -> Rect {
+        self.place_body_at(place, self.sizes.split)
+    }
+    /// The same with the shared line this far from the middle.
+    pub(super) fn place_body_at(&self, Place(x, y): Place, split: (i32, i32)) -> Rect {
         let s = self.scale;
         let mut body = self.work_body();
         if x != 0 {
-            let split = self.sizes.split.0;
+            let split = split.0;
             body.width =
                 (body.width / 2 - FRAME_SIDE * s).saturating_add_signed(-i32::from(x) * split);
             body.x += if x > 0 {
@@ -121,7 +125,7 @@ impl Scene {
         }
         if y != 0 {
             let half = (body.height + (TITLE_HEIGHT + FRAME_BOTTOM) * s) / 2;
-            let split = self.sizes.split.1;
+            let split = split.1;
             body.height = (half - (TITLE_HEIGHT + FRAME_BOTTOM) * s)
                 .saturating_add_signed(-i32::from(y) * split);
             body.y += if y > 0 { half as i32 + split } else { 0 };
@@ -195,22 +199,23 @@ impl Scene {
         let (x, y, w, h) = window_definition(index, self.width / s, self.height / s);
         Rect::new((x * s) as i32, (y * s) as i32, w * s, h * s)
     }
-    /// Whether every window can still go back to its own size after this one has
+    /// Whether every window can still go back to its own size after these have
     /// grown. The old picture stays in the store until the new one is whole.
-    fn can_go_back(&self, index: usize, len: usize, placed: bool) -> bool {
+    pub(super) fn can_go_back(&self, grown: &[(usize, Rect)], placed: bool) -> bool {
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
         for i in (0..self.active_count).filter(|&i| !self.shell.closed[i]) {
             let next = self.sizes.wanted[i].map_or(0, |w| area(w.body));
-            let mine = i == index;
-            total += if mine {
-                len
-            } else {
-                next.max(area(self.windows[i].body))
-            };
+            let mine = grown.iter().find(|g| g.0 == i);
+            total += mine
+                .map_or(next, |g| area(g.1))
+                .max(area(self.windows[i].body));
             if resizable(i) {
                 back = back.max(area(self.default_body(i)));
-                if mine && placed || !mine && self.current_place(i).is_some() {
+                if self.current_place(i).is_some() || mine.is_some() && placed {
                     back = back.max(area(self.sizes.normal[i]));
+                }
+                if self.current_place(i).is_none() && mine.is_some() && placed {
+                    back = back.max(area(self.coming_body(i)));
                 }
             }
         }
@@ -246,7 +251,7 @@ impl Scene {
             self.sizes.place[index] = place;
             return true;
         }
-        if area(body) > area(old) && !self.can_go_back(index, area(body), place.is_some()) {
+        if area(body) > area(old) && !self.can_go_back(&[(index, body)], place.is_some()) {
             return false;
         }
         let offset = self.free_backing(index, area(body));

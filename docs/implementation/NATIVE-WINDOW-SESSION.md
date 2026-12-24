@@ -73,6 +73,15 @@ the keyboard: Super with the arrows for halves, quarters and all of the desktop,
 and Alt+F8 with the arrows for any size. While a size is chosen only an outline
 moves; the app is asked once, when the person lets go.
 
+The third row of the window menu puts this window and the window before it side by
+side; pressed again it puts them one above the other. On a portrait or narrow
+desktop that order is reversed. The row names the other window, or says why there is none: no
+second window that can change its size, or no room for both. Windows on opposite
+halves or quarters share one line, however they got there. Dragging that line, or
+Alt+F8 with the arrows, sizes all of them at once. The line stays between 30 and 70
+percent of the desktop, and no window gets smaller than its smallest size. The line
+goes back to the middle when a window gets a half and none stands opposite.
+
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
 | `20, slot, width, height` | compositor, init | another size for this window |
@@ -98,7 +107,8 @@ moment. The compositor keeps the store without gaps. A window grows only while
 every window can still go back to its own size afterwards; otherwise it keeps its
 size. A smaller size waits until another change is finished. At 1280 by 720 one
 window can fill the desktop while a second one keeps its size; at 1920 by 1080
-none can fill it.
+none can fill it. Two windows that fill the desktop together need the same room, so
+at 1600 by 1000 with double-size text they stay as they are.
 
 When a person asks for another size while the app still draws the last one, the last
 wish follows. A window that is moved during a change stays where it was put. An app that never

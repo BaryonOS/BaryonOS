@@ -915,8 +915,8 @@
   "windows_beside_none": {
    "text": "No second window"
   },
-  "windows_beside_small": {
-   "text": "Screen too small"
+  "windows_beside_room": {
+   "text": "No room for both"
   },
   "show_windows": {
    "text": "Show all windows"

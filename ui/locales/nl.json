@@ -1373,9 +1373,9 @@
    "source": "5e84d4e1",
    "status": "machine-translated"
   },
-  "windows_beside_small": {
-   "text": "Scherm te klein",
-   "source": "3d3f52a6",
+  "windows_beside_room": {
+   "text": "Geen plaats voor beide",
+   "source": "f7b7d79f",
    "status": "machine-translated"
   },
   "show_windows": {
