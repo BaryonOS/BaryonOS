@@ -44,7 +44,7 @@ struct Runtime {
     started: u64,
     ready: u64,
     last_ready: u64,
-    #[cfg(feature = "usb-input")]
+    /// PS/2 gives no input: it is being reset, or it is not there.
     absent: bool,
     samples: u64,
     denied: u64,
@@ -57,7 +57,6 @@ static mut INPUT: Runtime = Runtime {
     started: 0,
     ready: 0,
     last_ready: 0,
-    #[cfg(feature = "usb-input")]
     absent: false,
     samples: 0,
     denied: 0,
@@ -121,6 +120,7 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             }
             let ticket = r.controller.begin_reset(s.ticks).map_err(error)?;
             r.started = r.started.saturating_add(1);
+            r.absent = true;
             Ok(ticket)
         }
         0x83 | 0x84 => {
@@ -164,15 +164,12 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
                     Ok(Progress::Absent(report))
                 });
                 let progress = progress.map_err(error)?;
-                #[cfg(feature = "usb-input")]
-                {
-                    r.absent = matches!(progress, Progress::Absent(_));
-                }
                 let (report, absent) = match progress {
                     Progress::Pending => return Err(-8),
                     Progress::Ready(report) => (report, false),
                     Progress::Absent(report) => (report, true),
                 };
+                r.absent = absent;
                 if !absent && r.last_ready != report.ticket {
                     r.last_ready = report.ticket;
                     r.ready = r.ready.saturating_add(1);
@@ -225,7 +222,10 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             // Without PS/2 and without USB nothing gives input: the input service must not
             // look healthy.
             #[cfg(feature = "usb-input")]
-            if runtime().absent && !crate::m2::xhci::running() {
+            let usb = crate::m2::xhci::running();
+            #[cfg(not(feature = "usb-input"))]
+            let usb = false;
+            if runtime().absent && !usb {
                 return Err(-14);
             }
             #[cfg(feature = "usb-input")]

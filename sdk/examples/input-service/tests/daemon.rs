@@ -217,6 +217,8 @@ struct Raw {
     samples: VecDeque<Result<Option<Sample>, RawError>>,
     changes: VecDeque<[u8; 4]>,
     waiting: bool,
+    without_usb: bool,
+    polls: u64,
 }
 impl RawInput for Raw {
     fn begin_reset(&mut self) -> Result<u64, RawError> {
@@ -224,6 +226,7 @@ impl RawInput for Raw {
         Ok(self.resets)
     }
     fn poll_reset(&mut self) -> Result<ResetProgress, RawError> {
+        self.polls += 1;
         if self.waiting {
             return Ok(ResetProgress::Pending);
         }
@@ -240,6 +243,9 @@ impl RawInput for Raw {
         self.samples.pop_front().unwrap_or(Ok(None))
     }
     fn read_change(&mut self) -> Result<Option<[u8; 4]>, RawError> {
+        if self.without_usb {
+            return Err(RawError::Runtime(Error::Kernel(-14)));
+        }
         Ok(self.changes.pop_front())
     }
 }
@@ -255,7 +261,8 @@ fn source(model: &Model) -> Source {
 /// A whole start or recovery, with one answer of the policy for each SYNC.
 fn synced(model: &mut Model, source: &mut Source, raw: &mut Raw, now: u64, epoch: u64) {
     for wanted in [
-        Progress::Open { ticket: epoch },
+        // The reset ended at once, so there was no time in which only USB worked.
+        Progress::Pending,
         Progress::Ready { raw_epoch: epoch },
     ] {
         for _ in 0..2 {
@@ -271,66 +278,89 @@ fn synced(model: &mut Model, source: &mut Source, raw: &mut Raw, now: u64, epoch
 fn ready(model: &mut Model, source: &mut Source, raw: &mut Raw) {
     synced(model, source, raw, 3, 1);
 }
+/// One exchange with a policy that answers late.
+fn late(
+    m: &mut Model,
+    s: &mut Source,
+    raw: &mut Raw,
+    now: &mut u64,
+) -> Result<Progress, source::Fatal> {
+    *now += 1;
+    assert_eq!(s.step(*now, raw, &mut m.ports[0]), Ok(Progress::Pending));
+    for _ in 0..150 {
+        *now += 1;
+        let polls = raw.polls;
+        assert_eq!(s.step(*now, raw, &mut m.ports[0]), Ok(Progress::Pending));
+        if raw.waiting {
+            // The driver gives a device 64 ticks for a step, so this goes on.
+            assert_eq!(raw.polls, polls + 1);
+            assert_eq!(s.wait_plan(*now + 1).unwrap(), source::wait::Action::Run);
+        }
+    }
+    m.step();
+    s.step(*now, raw, &mut m.ports[0])
+}
 fn usb_works_during_a_ps2_reset_impl() {
     let mut m = Model::new();
     let mut s = source(&m);
     let mut raw = Raw {
         waiting: true,
+        without_usb: true,
         ..Raw::default()
     };
     let mut now = 0;
-    let mut answer = |s: &mut Source, m: &mut Model, raw: &mut Raw| {
-        for _ in 0..2 {
-            now += 1;
-            assert_eq!(s.step(now, raw, &mut m.ports[0]), Ok(Progress::Pending));
-        }
-        m.step();
-        s.step(now, raw, &mut m.ports[0])
-    };
-    assert_eq!(
-        answer(&mut s, &mut m, &mut raw),
-        Ok(Progress::Open { ticket: 1 })
-    );
+    let pending = Ok(Progress::Pending);
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), pending);
+    // Nothing gives input yet, and the service does not say that something does.
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), pending);
+    raw.without_usb = false;
+    let open = |ticket| Ok(Progress::Open { ticket });
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), open(1));
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), pending);
+    let accepted = Ok(Progress::SampleAccepted);
     raw.changes.push_back([1, 4, 1, 0]);
-    assert_eq!(
-        answer(&mut s, &mut m, &mut raw),
-        Ok(Progress::SampleAccepted)
-    );
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), accepted);
     // No sample of PS/2 is read or accepted before its own reset is done.
     assert_eq!(raw.reads, 0);
     assert!(!m.policy.core().is_online());
+    // The reset can end during an exchange, and is asked for no more after that.
+    raw.changes.push_back([1, 4, 0, 0]);
+    s.step(now, &mut raw, &mut m.ports[0]).unwrap();
     raw.waiting = false;
-    assert_eq!(
-        answer(&mut s, &mut m, &mut raw),
-        Ok(Progress::Ready { raw_epoch: 1 })
-    );
+    s.step(now, &mut raw, &mut m.ports[0]).unwrap();
+    let polls = raw.polls;
+    m.step();
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), accepted);
+    let ready = Ok(Progress::Ready { raw_epoch: 1 });
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), ready);
+    assert_eq!(raw.polls, polls);
     assert!(m.policy.core().is_online());
-    // A controller that fails later holds USB up no more than one exchange.
+    // The controller fails later: USB goes on while it is reset again.
     raw.samples.push_back(Ok(Some(Sample {
         epoch: 1,
         sequence: 1,
         status: 0x81,
         byte: 0x1e,
     })));
+    let failed = Ok(Progress::Recovering { reason: 13 });
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), failed);
     raw.waiting = true;
-    assert_eq!(
-        answer(&mut s, &mut m, &mut raw),
-        Ok(Progress::Recovering { reason: 13 })
-    );
-    assert_eq!(
-        answer(&mut s, &mut m, &mut raw),
-        Ok(Progress::Open { ticket: 2 })
-    );
-    raw.changes.push_back([1, 4, 0, 0]);
-    assert_eq!(
-        answer(&mut s, &mut m, &mut raw),
-        Ok(Progress::SampleAccepted)
-    );
-    // The reset itself still has an end.
-    assert_eq!(
-        s.step(3_000, &mut raw, &mut m.ports[0]),
-        Err(source::Fatal::Deadline)
-    );
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), pending);
+    let second = now;
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), open(2));
+    // USB input without end does not take the end of the reset away.
+    let mut accepted = 0;
+    let end = loop {
+        raw.changes.push_back([3, 1, 0, 0]);
+        now += 1;
+        match s.step(now, &mut raw, &mut m.ports[0]) {
+            Ok(Progress::SampleAccepted) => accepted += 1,
+            Ok(_) => m.step(),
+            Err(error) => break error,
+        }
+    };
+    assert_eq!(end, source::Fatal::Deadline);
+    assert!(accepted > 100 && now - second <= source::RESET_TICKS);
 }
 fn usb_changes_go_through_after_waiting_samples_impl() {
     let mut m = Model::new();
@@ -412,10 +442,7 @@ fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
     }
     s.step(3, &mut raw, &mut m.ports[0]).unwrap();
     m.step();
-    assert_eq!(
-        s.step(4, &mut raw, &mut m.ports[0]),
-        Ok(Progress::Open { ticket: 1 })
-    );
+    assert_eq!(s.step(4, &mut raw, &mut m.ports[0]), Ok(Progress::Pending));
     assert_eq!(m.policy.counts().handled, 1);
     assert_eq!(s.counts().sync_acked, 0);
 }

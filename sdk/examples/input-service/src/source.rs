@@ -57,7 +57,7 @@ pub enum Fatal {
 pub enum Progress {
     Pending,
     Idle,
-    /// USB input goes through from here on; the PS/2 controller is still being reset.
+    /// USB gives input; the PS/2 controller is still being reset.
     Open {
         ticket: u64,
     },
@@ -86,6 +86,14 @@ struct Exchange {
     started: u64,
     sample_needs_reset: bool,
 }
+/// A PS/2 reset, until its SYNC is sent.
+struct Resetting {
+    ticket: u64,
+    started: u64,
+    done: Option<Reset>,
+    /// The kernel said that USB works.
+    usb: bool,
+}
 enum State {
     Begin,
     Exchange,
@@ -103,8 +111,7 @@ pub struct Source {
     config: Configuration,
     next_request: u64,
     raw_epoch: u64,
-    /// The PS/2 reset that runs: its ticket and its start.
-    resetting: Option<(u64, u64)>,
+    resetting: Option<Resetting>,
     last_tick: u64,
     state: State,
     pending: Option<Exchange>,
@@ -152,6 +159,11 @@ impl Source {
             }
         }
         .map_err(|_| Fatal::Clock)?;
+        // A PS/2 reset has to be asked for all the time, also during an exchange.
+        if self.resetting.as_ref().is_some_and(|r| r.done.is_none()) {
+            let next = self.last_tick.checked_add(1).ok_or(Fatal::Clock)?;
+            plan = Plan::until(next.min(plan.deadline())).map_err(|_| Fatal::Clock)?;
+        }
         if now >= plan.deadline() {
             return Ok(Action::Run);
         }
@@ -199,6 +211,23 @@ impl Source {
         self.state = self.exchange(now, Operation::Change, change, 0, false)?;
         Ok(true)
     }
+    /// The driver gives a device 0.64 seconds for a step, so no exchange may hold this up.
+    fn follow_reset(&mut self, now: u64, raw: &mut impl RawInput) -> Result<(), Fatal> {
+        let Some(reset) = self.resetting.as_mut().filter(|r| r.done.is_none()) else {
+            return Ok(());
+        };
+        if now.saturating_sub(reset.started) > RESET_TICKS {
+            return Err(Fatal::Deadline);
+        }
+        if let ResetProgress::Ready(report) = raw.poll_reset().map_err(Fatal::Raw)? {
+            if report.epoch == 0 || report.epoch <= self.raw_epoch {
+                return Err(Fatal::Protocol);
+            }
+            self.raw_epoch = report.epoch;
+            reset.done = Some(report);
+        }
+        Ok(())
+    }
     fn advance(
         &mut self,
         now: u64,
@@ -209,38 +238,45 @@ impl Source {
             return Err(Fatal::Clock);
         }
         self.last_tick = now;
+        self.follow_reset(now, raw)?;
         match &mut self.state {
             State::Begin => {
                 // A refused USB change does not start the reset again.
                 if self.resetting.is_none() {
                     let ticket = raw.begin_reset().map_err(Fatal::Raw)?;
-                    self.resetting = Some((ticket, now));
+                    self.resetting = Some(Resetting {
+                        ticket,
+                        started: now,
+                        done: None,
+                        usb: false,
+                    });
                     self.counts.reset_started = self.counts.reset_started.saturating_add(1);
                 }
                 self.state = self.exchange(now, Operation::Sync, wire::USB_PROFILE, 0, false)?;
                 Ok(Progress::Pending)
             }
             State::Reading if self.resetting.is_some() => {
-                let (_, started) = self.resetting.ok_or(Fatal::Protocol)?;
-                if now.saturating_sub(started) > RESET_TICKS {
-                    return Err(Fatal::Deadline);
+                let reset = self.resetting.as_mut().ok_or(Fatal::Protocol)?;
+                if let Some(report) = reset.done {
+                    self.resetting = None;
+                    // Without PS/2 the kernel gives only USB changes and says when they end.
+                    self.counts.reset_ready += u64::from(!report.absent);
+                    self.state =
+                        self.exchange(now, Operation::Sync, wire::PS2_PROFILE, 0, false)?;
+                    return Ok(Progress::Pending);
                 }
-                match raw.poll_reset().map_err(Fatal::Raw)? {
-                    ResetProgress::Pending => {
-                        self.forward_change(now, raw)?;
-                        Ok(Progress::Pending)
-                    }
-                    ResetProgress::Ready(Reset { epoch, absent, .. }) => {
-                        if epoch == 0 || epoch <= self.raw_epoch {
-                            return Err(Fatal::Protocol);
+                let (ticket, known) = (reset.ticket, reset.usb);
+                match self.forward_change(now, raw) {
+                    // USB does not work, or not yet. The reset decides what follows.
+                    Err(Fatal::Raw(RawError::Runtime(Error::Kernel(-14)))) => Ok(Progress::Pending),
+                    Err(error) => Err(error),
+                    Ok(true) => Ok(Progress::Pending),
+                    Ok(false) if known => Ok(Progress::Pending),
+                    Ok(false) => {
+                        if let Some(reset) = self.resetting.as_mut() {
+                            reset.usb = true;
                         }
-                        self.raw_epoch = epoch;
-                        self.resetting = None;
-                        // Without PS/2 the kernel gives only USB changes and says when they end.
-                        self.counts.reset_ready += u64::from(!absent);
-                        self.state =
-                            self.exchange(now, Operation::Sync, wire::PS2_PROFILE, 0, false)?;
-                        Ok(Progress::Pending)
+                        Ok(Progress::Open { ticket })
                     }
                 }
             }
@@ -305,8 +341,8 @@ impl Source {
                     let sync = exchange.request.operation == Operation::Sync;
                     self.pending = None;
                     self.state = State::Reading;
-                    if let (true, Some((ticket, _))) = (sync, self.resetting) {
-                        Ok(Progress::Open { ticket })
+                    if sync && self.resetting.is_some() {
+                        Ok(Progress::Pending)
                     } else if sync {
                         self.counts.sync_acked = self.counts.sync_acked.saturating_add(1);
                         Ok(Progress::Ready {

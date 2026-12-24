@@ -29,7 +29,8 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 2. Each change goes into a queue of 128 records in the kernel. When the queue is full,
    all records go and the reader first gets "release everything".
 3. Call 0x85 gives one record to the process that owns the input, or says that there
-   is none. Another process gets a refusal. A record has 4 bytes:
+   is none. Another process gets a refusal, and so does the owner while neither PS/2
+   nor USB gives input. A record has 4 bytes:
 
    | Bytes | Meaning |
    |---|---|

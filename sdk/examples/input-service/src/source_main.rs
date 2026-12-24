@@ -56,7 +56,6 @@ fn run() -> ! {
     let mut ready_started = 0;
     loop {
         let now = native::monotonic_ticks().unwrap_or_else(|_| fail(4, Some(&boot)));
-        let mut ready_blocked = false;
         if let Some(message) = &pending_ready {
             if now.saturating_sub(ready_started)
                 > nieuw_os_native_input_service::source::EXCHANGE_TICKS
@@ -66,30 +65,29 @@ fn run() -> ! {
             match io.send(boot.registry, message) {
                 Ok(()) => {
                     pending_ready = None;
-                    registered = true;
                     support::put(456, 1);
                 }
-                Err(error) if error.is_again() => {
-                    ready_blocked = true;
-                }
+                Err(error) if error.is_again() => {}
                 Err(_) => fail(5, Some(&boot)),
             }
-        } else {
-            match source.step(now, &mut raw, &mut io) {
-                Ok(Progress::Ready { raw_epoch }) => support::put(464, raw_epoch),
-                // The desktop does not wait for a PS/2 controller without a keyboard.
-                Ok(Progress::Open { ticket }) => {
-                    if !registered {
-                        ready_started = now;
-                        pending_ready = Some(
-                            boot::ready(1, boot.configuration.epoch, boot.generation, ticket)
-                                .unwrap_or_else(|_| fail(6, Some(&boot))),
-                        );
-                    }
-                }
-                Ok(_) => {}
-                Err(_) => fail(7, Some(&boot)),
+        }
+        let working = match source.step(now, &mut raw, &mut io) {
+            Ok(Progress::Ready { raw_epoch }) => {
+                support::put(464, raw_epoch);
+                Some(raw_epoch)
             }
+            // The desktop does not wait for a PS/2 controller without a keyboard.
+            Ok(Progress::Open { ticket }) => Some(ticket),
+            Ok(_) => None,
+            Err(_) => fail(7, Some(&boot)),
+        };
+        if let Some(number) = working.filter(|_| !registered) {
+            registered = true;
+            ready_started = now;
+            pending_ready = Some(
+                boot::ready(1, boot.configuration.epoch, boot.generation, number)
+                    .unwrap_or_else(|_| fail(6, Some(&boot))),
+            );
         }
         let c = source.counts();
         for (offset, value) in [
@@ -106,21 +104,7 @@ fn run() -> ! {
         }
         let action = if mode == Mode::Wait {
             let fresh = native::monotonic_ticks().unwrap_or_else(|_| fail(4, Some(&boot)));
-            if ready_blocked {
-                let deadline = wait::expires_after(
-                    ready_started,
-                    nieuw_os_native_input_service::source::EXCHANGE_TICKS,
-                )
-                .unwrap_or_else(|_| fail(10, Some(&boot)));
-                if fresh >= deadline {
-                    Action::Run
-                } else {
-                    let mut plan = Plan::until(deadline).unwrap_or_else(|_| fail(10, Some(&boot)));
-                    plan.add(Interest::Send(boot.registry))
-                        .unwrap_or_else(|_| fail(10, Some(&boot)));
-                    Action::Park(plan)
-                }
-            } else if pending_ready.is_some() {
+            if pending_ready.is_some() {
                 Action::Run
             } else {
                 source

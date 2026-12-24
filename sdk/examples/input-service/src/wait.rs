@@ -439,7 +439,8 @@ mod tests {
             s.step(now, raw, &mut m.peers[0]).unwrap();
         };
         sync(&mut s, &mut raw, &mut m, 0);
-        assert_eq!(parked(&s, 0).deadline(), 201);
+        // During a reset it wakes for the next question to the controller.
+        assert_eq!(parked(&s, 0).deadline(), 1);
         m.step();
         s.step(1, &mut raw, &mut m.peers[0]).unwrap();
         // The reset still has to be asked for.
