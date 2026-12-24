@@ -62,6 +62,11 @@ class FlashTests(unittest.TestCase):
                 self.assertLessEqual(result["most_flashes"], 2)
                 self.assertEqual((result["pixels_too_often"], result["passed"]), (0, passed))
 
+    def test_flashes_close_behind_each_other_are_not_all_one(self) -> None:
+        # Seven hundredths apart: every second one is more than a tenth after the start.
+        ends = flashes.Counter({at * 0.07: flashes.AREA for at in range(8)})
+        self.assertEqual(len(flashes.flashes_together(ends)), 4)
+
     def test_a_screen_that_is_painted_in_strips_is_one_change(self) -> None:
         frames = [(at / 30, flashes.measured(frame(WHITE, min(1.0, at / 20)))) for at in range(60)]
         result = flashes.judge(frames)

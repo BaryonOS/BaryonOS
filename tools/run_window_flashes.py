@@ -78,19 +78,23 @@ def turns(values: list[tuple[float, float]], bright: float) -> list[float]:
 
 def most_flashes(times: list[float]) -> int:
     """Within any one second."""
-    return max((sum(start <= moment <= start + 1 for moment in times[at:]) // 2 for at, start in enumerate(times)),
-               default=0)
+    most = first = 0
+    for at, moment in enumerate(times):
+        while moment - times[first] > 1:
+            first += 1
+        most = max(most, at - first + 1)
+    return most // 2
 
 
 def flashes_together(ends: Counter) -> list[float]:
     """When flashes ended that together cover enough; what ends within a tenth of a second is one."""
-    found, begin, last, area = [], 0.0, None, 0
+    found, begin, area = [], float("-inf"), 0
     for moment in sorted(ends):
-        if last is None or moment - last > 0.1:
+        if moment - begin > 0.1:
             begin, area = moment, 0
         if area < AREA <= area + ends[moment]:
             found.append(begin)
-        area, last = area + ends[moment], moment
+        area += ends[moment]
     return found
 
 
