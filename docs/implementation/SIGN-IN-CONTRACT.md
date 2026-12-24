@@ -227,7 +227,11 @@ Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin. No account has
 a PIN yet: the service refuses that method. The wire also has the method Recovery, with
-the 32 symbols of the key without spaces and hyphens; no page offers it yet.
+the 32 symbols of the key without spaces and hyphens; the service refuses it too.
+
+**A replaced screen** gets a new endpoint. The service answers only when the process that
+the kernel names as the screen is the one that asked, so no answer to an earlier screen
+reaches a later one.
 
 **One account for now.** The wire has room for 8 accounts, listed 5 at a time.
 Each account has its own epoch index in the TPM, so a second enrolment leaves the
