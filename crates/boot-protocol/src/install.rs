@@ -44,7 +44,7 @@ impl Install {
         let token: [u8; 32] = b[16..].try_into().unwrap();
         let read = match reason {
             0 if token != [0; 32] => Self(Ok(token)),
-            1..NO_RECORD | 9 => Self(Err(reason)),
+            1..=9 => Self(Err(reason)),
             _ => return Self(Err(NO_RECORD)),
         };
         if read.to_bytes() == *b {
