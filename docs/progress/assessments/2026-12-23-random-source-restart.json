@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "69777248b4454be1ea0cee9fbbb3b4ae91cc8891",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-faw8nw",
+  "task": "Prove that the network service returns after it ends during its request for random data",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A new native case ends the network service while its request for random data is pending, with a source that answers only after that end. One replacement gets a lease. Only the runner and its tests change. No criterion gained formal acceptance."
+}
