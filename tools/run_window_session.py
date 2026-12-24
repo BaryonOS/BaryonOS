@@ -831,6 +831,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
+    if xhci_session and av:
+        # Like many computers: every key and click must come through USB.
+        command[command.index("-machine") + 1] += ",i8042=off"
     if tpm is not None:
         from run_window_session_net import tpm_args
         command += tpm_args(tpm, directory)
@@ -1162,14 +1165,35 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     report["foreign_disk"] = {"variant": foreign_disk, "marked": foreign_marked, "writes": 0, "flushes": 0,
                                               "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
-                    # With --av both interrupt-IN pipes must be armed and live; without the
-                    # devices the session must report NO_DEVICE and still have booted above.
-                    raw = observe("xHCI session outcome", lambda raw: b"XHCI:SESSION:LIVE" in raw or b"XHCI:SESSION:NO_DEVICE:" in raw)
-                    live = b"USB:SESSION:READY" in raw and b"XHCI:SESSION:LIVE" in raw
-                    if live != av or b"XHCI:SESSION:QUIESCED" in raw:
-                        raise ValueError("Wrong xHCI session outcome for the device line")
-                    report["xhci_session"] = {"av": av, "live": live,
-                                              "scope": "Session boot with the USB HID pair armed, or NO_DEVICE without it; no input-delivery or U consumer claim."}
+                    lines = lambda raw: [line for line in raw.split(b"\n")[:-1] if line.startswith((b"USB:", b"PS2:"))]
+                    if av:
+                        raw = observe("USB keyboard and mouse", lambda raw: raw.count(b"USB:READY\n") == 2)
+                        if not {b"USB:STARTED", b"PS2:ABSENT"} <= set(lines(raw)):
+                            raise ValueError("USB is not the only input of this session")
+                        time.sleep(0.5)  # QEMU gives a device input only after its first poll.
+                        key("a")
+                        # A key that is held when its keyboard goes away is released for the application.
+                        before = app_input_progress(observed_serial())["MATERIAL"]["KEYS"]
+                        control.command("input-send-event", {"events": [
+                            {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "b"}}}]})
+                        observe("held USB key", lambda raw: app_input_progress(raw)["MATERIAL"]["KEYS"] == before + 1)
+                        control.command("device_del", {"id": "hid-kbd"})
+                        observe("release after unplug", lambda raw: b"USB:REMOVED\n" in raw
+                                and app_input_progress(raw)["MATERIAL"]["KEYS"] == before + 2)
+                        control.command("device_add", {"driver": "usb-kbd", "id": "hid-kbd-2", "bus": "xhci.0",
+                                                       "port": "1", "usb_version": 1})
+                        observe("second USB keyboard", lambda raw: raw.count(b"USB:READY\n") == 3)
+                        time.sleep(0.5)
+                        key("c")
+                        if any(line.startswith((b"USB:STOPPED", b"USB:REFUSED")) for line in lines(observed_serial())):
+                            raise ValueError("USB failed during the session")
+                    else:
+                        raw = observe("no USB controller", lambda raw: b"USB:UNAVAILABLE:0000000000000001\n" in raw)
+                        if b"PS2:ABSENT" in lines(raw):
+                            raise ValueError("The session has no input at all")
+                    report["xhci_session"] = {"av": av, "scope": (
+                        "Keys from a USB keyboard reach an application in a machine without a PS/2 controller"
+                        if av else "The session starts without a USB controller")}
                 control.command("quit")
             elif switcher:
                 def complete(raw, state):

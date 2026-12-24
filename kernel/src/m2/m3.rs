@@ -2067,7 +2067,7 @@ impl State {
             self.max_tick_gap = self.max_tick_gap.max(now.saturating_sub(self.last_tick));
         }
         // The timer runs at 100 Hz.
-        #[cfg(feature = "session-xhci-hid")]
+        #[cfg(feature = "usb-input")]
         super::xhci::tick(self.ticks.saturating_mul(10));
         self.last_tick = pcm_tick(now);
     }
@@ -2761,8 +2761,7 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
         let supervisor_call = supervisor_call
-            || matches!(number, 0x80..=0x84)
-            || cfg!(feature = "session-xhci-hid") && number == 0x85;
+            || matches!(number, 0x80..=0x85);
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2871,7 +2870,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x84) || cfg!(feature = "session-xhci-hid") && number == 0x85 {
+        if matches!(number, 0x80..=0x85) {
             let (rax, rdx) = if number <= 0x81 {
                 display::syscall(state, current, number, args)
             } else {

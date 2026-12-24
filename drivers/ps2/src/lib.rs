@@ -119,6 +119,8 @@ enum State {
     Running,
     Ready(ResetReport),
     Failed(u64, Fault),
+    /// The reset failed, and the computer goes on without this controller.
+    Absent(ResetReport),
     Closed,
 }
 
@@ -384,7 +386,9 @@ impl Controller {
     ) -> Result<Progress, Fault> {
         match self.state {
             State::Closed => return Err(Fault::CounterExhausted),
-            State::Ready(report) if report.ticket == ticket => return Ok(Progress::Ready(report)),
+            State::Ready(report) | State::Absent(report) if report.ticket == ticket => {
+                return Ok(Progress::Ready(report))
+            }
             State::Failed(id, fault) if id == ticket => return Err(fault),
             State::Running if ticket == self.ticket => {}
             _ => return Err(Fault::WrongTicket),
@@ -399,11 +403,30 @@ impl Controller {
         }
         result
     }
+    /// For a computer where the reset failed and other input works: the reset counts as done
+    /// and no byte comes, until the next [`Self::begin_reset`] tries again.
+    pub fn go_without(&mut self, ticket: u64) -> Result<ResetReport, Fault> {
+        match self.state {
+            State::Failed(id, _) if id == ticket => {}
+            _ => return Err(Fault::WrongTicket),
+        }
+        self.epoch = self.epoch.checked_add(1).ok_or(Fault::CounterExhausted)?;
+        let report = ResetReport {
+            ticket,
+            epoch: self.epoch,
+            discarded: self.discarded,
+            operations: self.operations,
+        };
+        self.state = State::Absent(report);
+        Ok(report)
+    }
     /// Exactly one status and at most one FIFO read. No keyboard/mouse byte
     /// rewriting. Error status is delivered once, then a reset is mandatory.
     pub fn read_sample(&mut self, io: &mut impl Ports) -> Result<Option<Sample>, Fault> {
-        if !matches!(self.state, State::Ready(_)) {
-            return Err(Fault::NeedsReset);
+        match self.state {
+            State::Ready(_) => {}
+            State::Absent(_) => return Ok(None),
+            _ => return Err(Fault::NeedsReset),
         }
         let Some(next) = self.sequence.checked_add(1) else {
             self.state = State::Closed;

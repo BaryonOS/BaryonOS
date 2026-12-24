@@ -209,6 +209,9 @@ impl Server {
 }
 struct Port(Rc<RefCell<Server>>);
 impl Transport for Port {
+    fn input_change(&mut self, _: InputSource, _: &mut [u8; 4]) -> Result<u64, RuntimeError> {
+        unreachable!()
+    }
     fn display_info(&mut self, _: DisplaySource, out: &mut [u8; 32]) -> Result<u64, RuntimeError> {
         *out = self.0.borrow().g.encode().unwrap();
         Ok(32)

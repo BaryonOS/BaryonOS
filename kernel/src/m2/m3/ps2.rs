@@ -74,7 +74,7 @@ pub fn detach(pid: u64) {
     if r.owner.is_some_and(|o| o.0 == pid) {
         r.owner = None;
         r.controller.detach();
-        #[cfg(feature = "session-xhci-hid")]
+        #[cfg(feature = "usb-input")]
         crate::m2::xhci::forget();
     }
 }
@@ -112,7 +112,7 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             if r.owner != Some((pid, key)) {
                 r.controller.detach();
                 r.owner = Some((pid, key));
-                #[cfg(feature = "session-xhci-hid")]
+                #[cfg(feature = "usb-input")]
                 crate::m2::xhci::forget();
             }
             let ticket = r.controller.begin_reset(s.ticks).map_err(error)?;
@@ -143,11 +143,19 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             let r = runtime();
             let mut hardware = Hardware;
             let bytes = if number == 0x83 {
-                let report = match r
-                    .controller
-                    .poll_reset(a[1], s.ticks, &mut hardware)
-                    .map_err(error)?
-                {
+                let progress = r.controller.poll_reset(a[1], s.ticks, &mut hardware);
+                // Many computers have no such controller. The input service still starts when
+                // USB gives input; without USB the failure stays visible.
+                #[cfg(feature = "usb-input")]
+                let progress = progress.or_else(|fault| {
+                    if !crate::m2::xhci::running() {
+                        return Err(fault);
+                    }
+                    let report = r.controller.go_without(a[1]).map_err(|_| fault)?;
+                    serial::write(b"PS2:ABSENT\n");
+                    Ok(Progress::Ready(report))
+                });
+                let report = match progress.map_err(error)? {
                     Progress::Pending => return Err(-8),
                     Progress::Ready(report) => report,
                 };
@@ -186,7 +194,6 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             Ok(SIZE as u64)
         }
         // One change of a USB keyboard or mouse for the same input owner, -8 when there is none.
-        #[cfg(feature = "session-xhci-hid")]
         0x85 => {
             const LENGTH: usize = 4;
             if a[2] != LENGTH as u64 || a[3..].iter().any(|n| *n != 0) {
@@ -197,7 +204,11 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             }
             let output = m4::plan(s, slot, a[1], LENGTH as u64, true).map_err(|_| -3)?;
             let mut out = [0; 320];
-            out[..LENGTH].copy_from_slice(&crate::m2::xhci::next().ok_or(-8)?);
+            #[cfg(feature = "usb-input")]
+            let change = crate::m2::xhci::next();
+            #[cfg(not(feature = "usb-input"))]
+            let change = None::<[u8; LENGTH]>;
+            out[..LENGTH].copy_from_slice(&change.ok_or(-8)?);
             m4::write_plan(&output, &out);
             Ok(LENGTH as u64)
         }

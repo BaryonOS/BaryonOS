@@ -385,6 +385,9 @@ mod tests {
         reads: usize,
     }
     impl RawInput for Raw {
+        fn read_change(&mut self) -> Result<Option<[u8; 4]>, RawError> {
+            Ok(None)
+        }
         fn begin_reset(&mut self) -> Result<u64, RawError> {
             self.epoch += 1;
             Ok(self.epoch)

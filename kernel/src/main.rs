@@ -106,7 +106,7 @@ mod memory;
 mod serial;
 #[cfg(all(
     feature = "native-xhci-probe",
-    not(feature = "session-xhci-hid"),
+    not(feature = "usb-input"),
     any(
         feature = "milestone-m3",
         feature = "native-smp",
@@ -121,7 +121,7 @@ compile_error!("native-xhci-probe exclusively owns the single-CPU IF0 DMA fixtur
 // The session variant lives beside milestone-m3/framebuffer but keeps the
 // single-CPU invariant: its live state is touched only under KERNEL at IF=0.
 #[cfg(all(
-    feature = "session-xhci-hid",
+    feature = "usb-input",
     any(
         feature = "native-smp",
         feature = "native-smp-legacy",
@@ -130,7 +130,7 @@ compile_error!("native-xhci-probe exclusively owns the single-CPU IF0 DMA fixtur
         feature = "native-acpi-s3"
     )
 ))]
-compile_error!("session-xhci-hid requires the single-CPU IF0 session");
+compile_error!("usb-input requires the single-CPU IF0 session");
 // Other native profiles reach this list through milestone-m3, framebuffer,
 // native-smp, native-xhci-probe or acpi-s3-core; a new profile that implies none
 // of them must be added here.

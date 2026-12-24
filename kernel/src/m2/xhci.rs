@@ -315,19 +315,24 @@ pub(super) fn tick(now: u64) {
     }
 }
 /// The next change of input.
-#[cfg(feature = "session-xhci-hid")]
+#[cfg(feature = "usb-input")]
 pub(super) fn next() -> Option<[u8; 4]> {
     live()?.queue.pop()
 }
 /// Another program reads the input from now on: it gets nothing that was for the last one.
-#[cfg(feature = "session-xhci-hid")]
+#[cfg(feature = "usb-input")]
 pub(super) fn forget() {
     if let Some(live) = live() {
         live.queue.lose();
     }
 }
+/// Whether USB can give input now or after its start.
+#[cfg(feature = "usb-input")]
+pub(super) fn running() -> bool {
+    live().is_some_and(|live| matches!(live.state, State::Reset | State::Run))
+}
 /// Before the computer turns off or restarts.
-#[cfg(feature = "session-xhci-hid")]
+#[cfg(feature = "usb-input")]
 pub(super) fn quiet() {
     if let Some(live) = live() {
         let _ = set_command(live.address, MEMORY | INT_DISABLE);
@@ -479,7 +484,7 @@ fn start(
 }
 
 /// USB for the desktop. Without it, the computer starts as before.
-#[cfg(feature = "session-xhci-hid")]
+#[cfg(feature = "usb-input")]
 pub(super) fn start_session(
     discovery: &Discovery,
     frames: &mut Frames<FRAME_COUNT>,
@@ -491,10 +496,10 @@ pub(super) fn start_session(
     }
 }
 
-#[cfg(not(feature = "session-xhci-hid"))]
+#[cfg(not(feature = "usb-input"))]
 pub(super) use probe::run;
 /// The test image: it shows every change on the serial line until Escape is released.
-#[cfg(not(feature = "session-xhci-hid"))]
+#[cfg(not(feature = "usb-input"))]
 mod probe {
     use super::*;
     use kernel_core::Owner;

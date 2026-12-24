@@ -525,3 +525,45 @@ fn each_partial_reset_reply_failure_requires_a_fresh_reset_before_input() {
         }
     }
 }
+
+#[test]
+fn a_computer_without_the_controller_goes_on_after_the_failed_reset() {
+    struct Nothing;
+    impl Ports for Nothing {
+        fn status(&mut self) -> u8 {
+            0xff
+        }
+        fn read_data(&mut self) -> u8 {
+            0xff
+        }
+        fn command(&mut self, _: u8) {}
+        fn data(&mut self, _: u8) {}
+    }
+    let mut c = Controller::new();
+    assert_eq!(c.go_without(0), Err(Fault::WrongTicket));
+    let mut last = 0;
+    for start in [0, 1000] {
+        let ticket = c.begin_reset(start).unwrap();
+        assert_eq!(c.go_without(ticket), Err(Fault::WrongTicket)); // not failed yet
+        let mut now = start;
+        while c.poll_reset(ticket, now, &mut Nothing) == Ok(Progress::Pending) {
+            now += 1;
+            assert!(
+                now < start + 100,
+                "too slow for the start of the input service"
+            );
+        }
+        assert!(c.go_without(ticket + 1).is_err());
+        let report = c.go_without(ticket).unwrap();
+        assert!(report.epoch > last);
+        assert_ne!(report.operations, 0, "the client refuses such a report");
+        last = report.epoch;
+        assert_eq!(
+            c.poll_reset(ticket, now, &mut Nothing),
+            Ok(Progress::Ready(report))
+        );
+        assert_eq!(c.read_sample(&mut Nothing), Ok(None));
+    }
+    c.detach();
+    assert_eq!(c.read_sample(&mut Nothing), Err(Fault::NeedsReset));
+}

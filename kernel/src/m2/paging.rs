@@ -1020,8 +1020,8 @@ impl Paging {
         feature = "if0-device-window"
     ))]
     pub fn begin_scratch(&mut self, frames: &mut Frames<FRAME_COUNT>) {
-        // session-xhci-hid activates the slots before M3 does; they are permanent.
-        #[cfg(feature = "session-xhci-hid")]
+        // usb-input activates the slots before M3 does; they are permanent.
+        #[cfg(feature = "usb-input")]
         if scratch_active() {
             return;
         }

@@ -16,6 +16,7 @@ pub trait RawInput {
     fn begin_reset(&mut self) -> Result<u64, RawError>;
     fn poll_reset(&mut self) -> Result<ResetProgress, RawError>;
     fn read(&mut self) -> Result<Option<Sample>, RawError>;
+    fn read_change(&mut self) -> Result<Option<[u8; 4]>, RawError>;
 }
 impl<T: Transport> RawInput for InputClient<T> {
     fn begin_reset(&mut self) -> Result<u64, RawError> {
@@ -23,6 +24,9 @@ impl<T: Transport> RawInput for InputClient<T> {
     }
     fn poll_reset(&mut self) -> Result<ResetProgress, RawError> {
         InputClient::poll_reset(self)
+    }
+    fn read_change(&mut self) -> Result<Option<[u8; 4]>, RawError> {
+        InputClient::read_change(self)
     }
     fn read(&mut self) -> Result<Option<Sample>, RawError> {
         InputClient::read(self)
@@ -210,8 +214,13 @@ impl Source {
             }
             State::Reading => match raw.read().map_err(Fatal::Raw)? {
                 None => {
-                    self.blocked = Blocked::RawIdle;
-                    Ok(Progress::Idle)
+                    let Some(change) = raw.read_change().map_err(Fatal::Raw)? else {
+                        self.blocked = Blocked::RawIdle;
+                        return Ok(Progress::Idle);
+                    };
+                    let change = u64::from(u32::from_le_bytes(change));
+                    self.state = self.exchange(now, Operation::Change, change, 0, false)?;
+                    Ok(Progress::Pending)
                 }
                 Some(sample) => {
                     if sample.epoch != self.raw_epoch {
@@ -275,8 +284,10 @@ impl Source {
                         self.counts.samples_acked = self.counts.samples_acked.saturating_add(1);
                         Ok(Progress::SampleAccepted)
                     }
-                } else if exchange.request.operation == Operation::Sample
-                    && (11..=15).contains(&status)
+                } else if matches!(
+                    exchange.request.operation,
+                    Operation::Sample | Operation::Change
+                ) && (11..=15).contains(&status)
                 {
                     // Core has explicitly invalidated the stream/generation.
                     // Never replay this already processed sample or invent one.
