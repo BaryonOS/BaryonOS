@@ -82,12 +82,12 @@ class Guest:
     """A guest that answers each step of the case; `change` may alter what it shows for a step."""
 
     def __init__(self, case, path, change=lambda step, lines: lines, fail_at=None, stay=False):
-        self.steps, self.path, self.change = probe.CASES[case][1], path, change
+        self.case, self.steps, self.path, self.change = case, probe.CASES[case][1], path, change
         self.fail_at, self.stay = fail_at, stay
         self.returncode, self.reaped, self.closed, self.trace = None, False, False, []
 
     def start(self, *_args, **_kwargs):
-        self.show(probe.START)
+        self.show(probe.start_of(self.case))
         self.answer(0)
         return self
 
@@ -200,7 +200,7 @@ class RunCaseTests(unittest.TestCase):
                 try:
                     probe.run_case("reports")
                 except ValueError:
-                    pass
+                    pass  # The report below must say that the run failed.
             return json.loads((build / "usb-hid-reports-report.json").read_text())["passed"]
 
     def test_only_an_unchanged_bound_run_passes(self):

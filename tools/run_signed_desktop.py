@@ -158,12 +158,13 @@ class UsbKey(net.RelinkFault):
         if self.actions or b"\nUSB:READY" not in serial or DISPLAY_SHOWN.search(serial) is None:
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
-        before = None
-        while (shown := self.screen()) != before:  # The desktop still draws: 10 s here, over 30 s on a hosted runner.
+        before, same = None, 0
+        while same < 3:  # The desktop still draws: 10 s here, over 30 s on a hosted runner.
             if time.monotonic() > self.deadline:
                 raise ValueError("the lock page keeps changing")
-            before = shown
             time.sleep(1)
+            shown = self.screen()
+            before, same = shown, same + 1 if shown == before else 0
         self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 50})
         # A clock or a cursor changes far less than one twentieth of the screen.
         while sum(a != b for a, b in zip(before, self.screen())) < len(before) // 20:
@@ -229,14 +230,12 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
 
 
 def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
-         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True, enrollment: bytes | None = None,
+         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
          control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
     """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
     `disks` adds the test disks of run_install.py."""
     directory.mkdir()
     shutil.copytree(rpb.OUT / "esp-desktop", directory / "esp")
-    if enrollment is not None:
-        (directory / "esp/ENROLL").write_bytes(enrollment)
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     (directory / "store.img").write_bytes(state[0])
@@ -342,12 +341,19 @@ def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, *
     report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 
 
+def registered(state: tuple[bytes, bytes], tpm: Path) -> tuple[bytes, bytes]:
+    """The computer as a finished installation leaves it: the firmware knows this TPM."""
+    name = tpm_seed.ek_name(*run_tpm.swtpm(), tpm)
+    import run_installer_kernel as ik  # Here, because that runner takes `table_machine` from this one.
+    return state[0], ik.posed(state[1], ik.record(ik.REGISTERED, ik.registered(name=name)))
+
+
 def run_failure_tpm(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     before = report["tpm_before"] = tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    enrollment = rpb.enroll(env, tpm, "own", tpm)
+    state = registered(state, tpm)
     with run_tpm.backend(report, tpm) as control:
-        run_failure(report, "failure-tpm", state, env, *machine, enrollment=enrollment, control=control)
+        run_failure(report, "failure-tpm", state, env, *machine, control=control)
     after = report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
     # The restart limit hides a release for one start; a rejection would be a record here.
     changed = [index for index in ("trial", "confirm", "floor", "gen") if after[index] != before[index]]
@@ -359,16 +365,14 @@ def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> 
     report["boots"] = []
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    keys = rpb.OUT / "desktop-trial"
-    keys.mkdir()
-    enrollment = rpb.enroll(env, keys, "own", tpm)
+    state = registered(state, tpm)
     digest = hashlib.sha256((rpb.OUT / "d3.bin").read_bytes()[:84]).digest()
     for number, (volume, lines, trial, runs) in enumerate(TRIAL, 1):
         result = {}
         report["boots"].append(result)
         with run_tpm.backend(result, tpm) as control:
             state = boot(rpb.OUT / f"desktop-trial-{number}", state, volume, env, *machine, result, lines, trial,
-                         runs, enrollment, control)
+                         runs, control)
         facts = result["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
         confirmed = facts["confirm"].get("value")
         if number == 1 and confirmed is not None:

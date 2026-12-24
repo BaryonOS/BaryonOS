@@ -8,6 +8,7 @@ pub mod acpi;
 pub mod boot_disk;
 pub mod disk;
 pub mod display_modes;
+pub mod dmar;
 pub mod firmware;
 pub mod floor;
 pub mod gpt;
