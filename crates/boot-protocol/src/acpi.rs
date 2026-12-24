@@ -246,6 +246,8 @@ pub struct Discovery {
     /// or duplicated. Only the header signature is checked here; consumers
     /// must read and validate the table themselves.
     pub fadt: u64,
+    /// The same for the watchdog action table (`WDAT`).
+    pub wdat: u64,
 }
 
 impl Discovery {
@@ -261,6 +263,7 @@ impl Discovery {
             dmar_has_other_structures: false,
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
+            wdat: 0,
         }
     }
 
@@ -320,6 +323,7 @@ impl Discovery {
         self.madt.local_apic_base = 0;
         self.madt.pcat_compat = false;
         self.fadt = 0;
+        self.wdat = 0;
     }
 }
 
@@ -415,6 +419,7 @@ fn discover_tables(
     let mut saw_dmar = false;
     let mut saw_madt = false;
     let mut saw_fadt = false;
+    let mut saw_wdat = false;
     let mut offset = ACPI_HEADER_SIZE;
     while offset < root_length {
         let address = if entry_size == 8 {
@@ -460,6 +465,10 @@ fn discover_tables(
             // A second FADT is ambiguous: no S5 source, other inventory stays.
             result.fadt = if saw_fadt { 0 } else { address };
             saw_fadt = true;
+        } else if signature == b"WDAT" {
+            // A second one is ambiguous: no watchdog, other inventory stays.
+            result.wdat = if saw_wdat { 0 } else { address };
+            saw_wdat = true;
         } else if signature == b"APIC" {
             // A second MADT is ambiguous: fail SMP closed, keep other inventory.
             // Parsed in place: no Madt temporaries on the 16-KiB kernel stack.
@@ -860,7 +869,7 @@ fn table_length(header: &[u8; ACPI_HEADER_SIZE]) -> Result<usize, Error> {
     Ok(length)
 }
 
-fn validate_table(table: &[u8], signature: &[u8; 4]) -> Result<(), Error> {
+pub(crate) fn validate_table(table: &[u8], signature: &[u8; 4]) -> Result<(), Error> {
     if table.len() < ACPI_HEADER_SIZE || &table[..4] != signature {
         return Err(Error::TableHeader);
     }
@@ -877,21 +886,21 @@ fn checksum(bytes: &[u8]) -> u8 {
     bytes.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte))
 }
 
-fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, Error> {
+pub(crate) fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(2).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
     Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
 }
 
-fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, Error> {
+pub(crate) fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(4).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
     Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
-fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, Error> {
+pub(crate) fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(8).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
@@ -1091,6 +1100,21 @@ mod tests {
         let discovered = discover(&handoff, &mut fixture);
         assert_eq!(discovered.fadt, 0);
         assert_eq!(discovered.mcfg_count, 1);
+    }
+
+    #[test]
+    fn single_watchdog_table_is_recorded_and_duplicates_fail_closed() {
+        let (handoff, mut fixture) = valid_fixture(false);
+        assert_eq!(discover(&handoff, &mut fixture).wdat, 0);
+        let mut xsdt_body = 0x2000u64.to_le_bytes().to_vec();
+        xsdt_body.extend_from_slice(&0x4000u64.to_le_bytes());
+        fixture.tables[0].1 = table(b"XSDT", &xsdt_body);
+        fixture.tables.push((0x4000, table(b"WDAT", &[0; 80])));
+        assert_eq!(discover(&handoff, &mut fixture).wdat, 0x4000);
+        xsdt_body.extend_from_slice(&0x4000u64.to_le_bytes());
+        fixture.tables[0].1 = table(b"XSDT", &xsdt_body);
+        let discovered = discover(&handoff, &mut fixture);
+        assert_eq!((discovered.wdat, discovered.mcfg_count), (0, 1));
     }
 
     #[test]

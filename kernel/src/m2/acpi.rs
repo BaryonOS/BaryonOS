@@ -96,6 +96,10 @@ fn discover_tables(
     };
     let mut reader = FirmwareReader { paging, map };
     acpi::discover_into(&handoff, &mut reader, scratch, result);
+    #[cfg(feature = "automatic-reset")]
+    if let Ok(map) = MemoryMap::new(map_bytes, info.descriptor_size, info.descriptor_version) {
+        super::session::find_watchdog(&mut reader, result.wdat, |page| is_device(&map, page));
+    }
     #[cfg(any(
         feature = "native-acpi-s5",
         feature = "native-system-power",
@@ -129,6 +133,19 @@ impl PhysicalRead for NoRead {
 
 fn covers_acpi(map: &MemoryMap<'_>, start: u64, end: u64) -> bool {
     covers_types(map, start, end, &[9, 10])
+}
+
+/// True when the firmware uses nothing in this page as memory: it may only be
+/// reserved (0) or device registers (11).
+#[cfg(feature = "automatic-reset")]
+fn is_device(map: &MemoryMap<'_>, page: u64) -> bool {
+    (0..map.len()).all(|index| {
+        map.descriptor(index).is_some_and(|descriptor| {
+            matches!(descriptor.memory_type, 0 | 11)
+                || Range::pages(descriptor.physical_start, descriptor.number_of_pages)
+                    .is_ok_and(|range| range.end <= page || range.start >= page + PAGE_SIZE)
+        })
+    })
 }
 
 /// True when every byte of `start..end` lies in UEFI descriptors of `types`

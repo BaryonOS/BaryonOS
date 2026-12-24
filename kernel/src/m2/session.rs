@@ -9,10 +9,15 @@ use crate::serial::{self, Line};
 use boot_protocol::session::{
     beat, Code, Handoff, Record, State, BEAT_OFFSET, PAGE, SESSION_OFFSET, SESSION_SIZE,
 };
-use boot_protocol::BootInfo;
+use boot_protocol::{
+    acpi::PhysicalRead,
+    wdat::{Action, Program, Register, Registers},
+    BootInfo,
+};
 use core::{
     arch::asm,
-    sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicU8, Ordering::Relaxed},
+    ptr,
+    sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed},
 };
 use kernel_core::Frames;
 use system_journal::{FaultClass, Incident, RestartOutcome};
@@ -30,17 +35,24 @@ static SECOND: AtomicU64 = AtomicU64::new(0);
 /// Seconds and code of the previous session, unless the user ended it.
 static PREVIOUS: [AtomicU64; 5] = [const { AtomicU64::new(NONE) }; 5];
 const NONE: u64 = u64::MAX;
-/// First port of the running ICH9 TCO timer, or 0.
+/// The running watchdog: the first port of the ICH9 TCO timer, `TABLE`, or 0.
 static WATCHDOG: AtomicU16 = AtomicU16::new(0);
-/// The port of the watchdog while a failure must leave the machine stopped.
+/// The same watchdog while a failure must leave the machine stopped.
 static WITHHELD: AtomicU16 = AtomicU16::new(0);
 const TCO_CONTROL: u16 = 8;
 const TCO_TIME: u16 = 0x12;
 const TCO_HALT: u16 = 1 << 11;
-/// In units of 0.6 s. The timer resets the machine when it runs out twice, so
-/// after 20 s. Until the first tick, a slow start gets 120 s.
-const HANG: u16 = 17;
-const SLOW_START: u16 = 100;
+/// Seconds until the watchdog resets the machine. Until the first tick, a slow
+/// start gets more.
+const HANG: u32 = 20;
+const SLOW_START: u32 = 120;
+/// Marks the watchdog that the firmware describes in `PROGRAM`; no timer has
+/// this port.
+const TABLE: u16 = 1;
+/// Written once by `find_watchdog`, before any other CPU or user code runs.
+static mut PROGRAM: Option<Program> = None;
+/// The time that runs in the watchdog of `PROGRAM`, or 0 while it stands still.
+static TABLE_TIME: AtomicU32 = AtomicU32::new(0);
 
 /// First thing in the kernel. A failure before the power tables are read still
 /// stops the machine: there is no validated reset register yet.
@@ -71,10 +83,6 @@ pub fn adopt(info: &BootInfo) {
         WATCHDOG.store(handoff.watchdog, Relaxed);
         watch(SLOW_START);
     }
-    if handoff.watchdog == 0 {
-        // A failure still restarts the machine; a complete hang does not.
-        serial::write(b"SESSION:NO_WATCHDOG\n");
-    }
     let mut line = Line::new();
     line.push(b"SESSION:RESTARTS=")
         .decimal(handoff.current.restarts.into())
@@ -97,10 +105,55 @@ pub fn adopt(info: &BootInfo) {
     serial::write(line.push(b"\n").as_bytes());
 }
 
+/// Keep the watchdog that the firmware describes, when its table is usable.
+/// `is_device` tells whether a page holds no memory.
+pub fn find_watchdog(reader: &mut impl PhysicalRead, table: u64, is_device: impl Fn(u64) -> bool) {
+    if table == 0 {
+        return;
+    }
+    match Program::read(table, reader) {
+        // SAFETY: The single BSP writes this once, with IF=0, before `prepare`
+        // makes the first reference to it.
+        Ok(program) if program.memory.is_none_or(is_device) => unsafe {
+            ptr::addr_of_mut!(PROGRAM).write(Some(program));
+        },
+        _ => serial::write(b"WATCHDOG:TABLE_REJECTED\n"),
+    }
+}
+
+fn program() -> Option<&'static Program> {
+    // SAFETY: Read-only since `find_watchdog`, see there.
+    unsafe { (*ptr::addr_of!(PROGRAM)).as_ref() }
+}
+
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut paging::Paging) {
-    if ADOPTED.load(Relaxed) {
-        kernel.map_session(frames, PAGE).expect("session page");
-        MAPPED.store(true, Relaxed);
+    if !ADOPTED.load(Relaxed) {
+        return;
+    }
+    kernel.map_session(frames, PAGE).expect("session page");
+    MAPPED.store(true, Relaxed);
+    let mapped = |program: &&Program| {
+        program
+            .memory
+            .is_none_or(|page| kernel.map_watchdog(frames, page).is_ok())
+    };
+    if let Some(program) = program().filter(mapped) {
+        // The firmware knows its machine better than the loader, and both may
+        // mean the same timer: stop that first.
+        unwatch();
+        for action in [Action::Stop, Action::ClearStatus, Action::AllowReset] {
+            program.run(action, 0, &mut Hardware);
+        }
+        serial::write(b"WATCHDOG:TABLE\n");
+        if current(State::Running, Code::NONE).exhausted() {
+            WITHHELD.store(TABLE, Relaxed);
+        } else {
+            WATCHDOG.store(TABLE, Relaxed);
+            watch(SLOW_START);
+        }
+    } else if WATCHDOG.load(Relaxed) | WITHHELD.load(Relaxed) == 0 {
+        // A failure still restarts the machine; a complete hang does not.
+        serial::write(b"SESSION:NO_WATCHDOG\n");
     }
 }
 
@@ -190,28 +243,95 @@ fn current(state: State, code: Code) -> Record {
 }
 
 /// Start the watchdog again with this time.
-fn watch(time: u16) {
-    let port = WATCHDOG.load(Relaxed);
-    if port != 0 {
-        power::out16(port + TCO_TIME, time);
-        power::out16(
-            port + TCO_CONTROL,
-            power::in16(port + TCO_CONTROL) & !TCO_HALT,
-        );
-        power::out16(port, 1);
+fn watch(seconds: u32) {
+    match (WATCHDOG.load(Relaxed), program()) {
+        (0, _) => {}
+        (TABLE, Some(program)) => {
+            let count = program.count(seconds);
+            if TABLE_TIME.swap(count, Relaxed) != count {
+                program.run(Action::SetCount, count, &mut Hardware);
+                program.run(Action::Start, count, &mut Hardware);
+            }
+            program.run(Action::Serve, count, &mut Hardware);
+        }
+        (port, _) => {
+            // In units of 0.6 s; the timer resets the machine when it runs out
+            // twice.
+            power::out16(port + TCO_TIME, (seconds * 10).div_ceil(12) as u16);
+            power::out16(
+                port + TCO_CONTROL,
+                power::in16(port + TCO_CONTROL) & !TCO_HALT,
+            );
+            power::out16(port, 1);
+        }
     }
 }
 
 /// The machine may stay off or stopped from here.
 fn unwatch() {
     WITHHELD.store(0, Relaxed);
-    let port = WATCHDOG.swap(0, Relaxed);
-    if port != 0 {
-        power::out16(
+    match (WATCHDOG.swap(0, Relaxed), program()) {
+        (0, _) => {}
+        (TABLE, Some(program)) => {
+            program.run(Action::Stop, 0, &mut Hardware);
+            TABLE_TIME.store(0, Relaxed);
+        }
+        (port, _) => power::out16(
             port + TCO_CONTROL,
             power::in16(port + TCO_CONTROL) | TCO_HALT,
-        );
+        ),
     }
+}
+
+/// The registers of `PROGRAM`.
+struct Hardware;
+
+impl Registers for Hardware {
+    fn read(&mut self, register: Register, width: u8) -> u32 {
+        // SAFETY: `Program` passes only its own registers, aligned to their
+        // width: ports outside the fixed devices of a PC, and offsets in the
+        // page that `prepare` mapped uncached before the first use.
+        unsafe {
+            match (register, width) {
+                (Register::Port(port), 1) => {
+                    let value: u8;
+                    asm!("in al, dx", in("dx") port, out("al") value, options(nomem, nostack, preserves_flags));
+                    value.into()
+                }
+                (Register::Port(port), 2) => power::in16(port).into(),
+                (Register::Port(port), _) => {
+                    let value: u32;
+                    asm!("in eax, dx", in("dx") port, out("eax") value, options(nomem, nostack, preserves_flags));
+                    value
+                }
+                (Register::Memory(offset), 1) => window::<u8>(offset).read_volatile().into(),
+                (Register::Memory(offset), 2) => window::<u16>(offset).read_volatile().into(),
+                (Register::Memory(offset), _) => window::<u32>(offset).read_volatile(),
+            }
+        }
+    }
+
+    fn write(&mut self, register: Register, width: u8, value: u32) {
+        // SAFETY: As in `read`.
+        unsafe {
+            match (register, width) {
+                (Register::Port(port), 1) => {
+                    asm!("out dx, al", in("dx") port, in("al") value as u8, options(nomem, nostack, preserves_flags));
+                }
+                (Register::Port(port), 2) => power::out16(port, value as u16),
+                (Register::Port(port), _) => {
+                    asm!("out dx, eax", in("dx") port, in("eax") value, options(nomem, nostack, preserves_flags));
+                }
+                (Register::Memory(offset), 1) => window::<u8>(offset).write_volatile(value as u8),
+                (Register::Memory(offset), 2) => window::<u16>(offset).write_volatile(value as u16),
+                (Register::Memory(offset), _) => window::<u32>(offset).write_volatile(value),
+            }
+        }
+    }
+}
+
+fn window<T>(offset: u16) -> *mut T {
+    (paging::WATCHDOG_WINDOW + u64::from(offset)) as *mut T
 }
 
 /// Record how the session ends.

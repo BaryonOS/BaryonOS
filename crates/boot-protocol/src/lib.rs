@@ -26,3 +26,4 @@ pub use legacy::*;
 pub use stable::*;
 pub mod session;
 pub mod trial;
+pub mod wdat;
