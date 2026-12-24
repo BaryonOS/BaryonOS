@@ -1,6 +1,6 @@
 # ADR-CONFLICT-COPY-20261224 — A document app keeps both versions without a right to create files
 
-**Status:** Proposed on 24 December 2026. A design; nothing of it is built. A first security reading by a second AI asked for changes; this text holds them, and it needs a second reading before any service code.
+**Status:** Proposed on 24 December 2026. A design; nothing of it is built. A first security reading by a second AI asked for changes; this text holds them, and the second reading had no more objections. The code needs its own reading.
 
 **Decision:** When a document changed while an app had it open, the volume service itself can store the content of the app as a second document. The service chooses the place and the name, does it only at a real conflict, and moves the right of the app to the new document. The app never gets a right to create, name or list documents.
 
@@ -33,7 +33,7 @@ Conditions, all checked by the service at BEGIN and again at COMMIT:
 
 When condition 2 fails, the answer is `Invalid`. Without a right it is `Access`, as for every other request. Only a right on one document (`Binding::Object`) can use `BESIDE`. Files (`Full`), a right to create one file (`CreateOnly`) and a right to read (`ReadOnly`) get `Access`, and no upload of theirs ends by it.
 
-**The right after the move** names the new document, but keeps the document and the revision that Files gave as its identity. Files ends a right by that pair, and does not know that the right moved. END_GRANT therefore matches the identity or the document that the right names now. Otherwise the right would stay after Files ended it, and would keep one of the two places.
+**The right after the move** names the new document, but keeps the document and the revision that Files gave as its identity. Files ends a right by that pair, and does not know that the right moved. END_GRANT therefore matches the identity, or the document that the right names now together with the revision of the copy at the move. Without that revision a late END_GRANT could end a newer right on the same document. Otherwise the right would stay after Files ended it, and would keep one of the two places.
 
 **The name.** At COMMIT the service takes the name of the source and puts a number before the extension: `Budget (2).csv`, or the first higher number that no document of domain 0 has at that moment. When the name becomes too long, the part before the number is shortened at a character boundary. A number needs no translation. The app sends no name, so it cannot place text in Files. It reads the chosen name with STAT after the move.
 
@@ -82,7 +82,7 @@ Files already shows older versions. It gets one action there for a table: *Open 
 
 ## Tests before a release
 
-- **Host, refused:** without a right; with a right to read only; without a conflict; after an own save, with the revision of before that save; a second copy directly after the first; a deleted document; no free place; too little space for Files; COMMIT after the conflict was solved by a new right; `BESIDE` from `Full`, `ReadOnly` and `CreateOnly`; `BESIDE` with a name; a target that RESTORE filled between BEGIN and COMMIT; an app that names the new place itself before COMMIT, and the first document after it.
+- **Host, refused:** without a right; with a right to read only; without a conflict; after an own save, with the revision of before that save; a second copy directly after the first; a deleted document; no free place; too little space for Files; COMMIT after the conflict was solved by a new right; `BESIDE` from `Full`, `ReadOnly` and `CreateOnly`; `BESIDE` with a name; a target whose purged place was purged again between BEGIN and COMMIT, which raises its revision; an app that names the new place itself before COMMIT, and the first document after it.
 - **Host, result:** the first document is byte for byte the same, with its labels and history; the name, also for long names, names with other scripts, names without an extension and `(2)` that exists; the right of another app does not move; a place with a deleted document that can come back is never the target, and that document still comes back; a purged place, with a first revision above 1; another document that got the expected name between BEGIN and COMMIT; END_GRANT of Files after the move ends the right and frees its place.
 - **Host, faults:** a power cut at every write, a failed write and a failed flush at every place, and the random test of all domains.
 - **Native:** Files changes an open table, Sheets keeps both, both files are correct after a cold start; the same with a lost answer; Files ended; the lock during the save.
