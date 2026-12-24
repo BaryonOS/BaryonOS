@@ -10,7 +10,7 @@ use super::{
     FLOOR_ATTRIBUTES, FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
 };
 use boot_protocol::{
-    disk::Disk,
+    boot_disk::BootDisk,
     install::Install,
     medium::{Medium, MEDIUM_SECTORS},
     session::image_name,
@@ -40,11 +40,11 @@ pub fn start(
     fw: &Firmware,
     store: &Store,
     boot: efi::Handle,
-    disk: Disk,
+    disk: BootDisk,
     scratch: u64,
     file_address: u64,
 ) -> Result<Loaded> {
-    if !matches!(disk, Disk::Installer { .. }) {
+    if !matches!(disk, BootDisk::Installer { .. }) {
         fail(b"MEDIUM_LAYOUT");
     }
     let uefi_floor = floor(fw, FLOOR_NAME)?;

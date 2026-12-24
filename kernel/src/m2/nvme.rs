@@ -12,9 +12,8 @@
 //!
 //! The GUID, the model and the serial number of the disk are never logged.
 //!
-//! Open before the volume may use this: two visible disks with the same GUID and size must be
-//! refused (issue 1755). This file looks only at the recorded path and cannot see a second one;
-//! the loader has to refuse them.
+//! This file looks only at the recorded path and cannot see a second disk with the same GUID and
+//! size. The loader refuses to record a disk when it sees such a copy (issue 1755).
 use super::paging::{Paging, NVME_BYTES, NVME_MMIO};
 use super::FRAME_COUNT;
 use boot_protocol::boot_disk::{Drive, Identity, Kind};

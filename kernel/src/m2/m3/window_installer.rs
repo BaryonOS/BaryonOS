@@ -130,7 +130,9 @@ mod start {
     }
 
     pub fn manifest(s: &State) {
-        let Disk::Installer { guid, sectors } = crate::m2::disk() else {
+        let disk = crate::m2::disk();
+        let (BootDisk::Installer { medium: identity }, Some(guid)) = (disk, disk.medium_guid())
+        else {
             return;
         };
         let [init, installer] = [INIT, VOLUME].map(|slot| s.processes[slot].pid);
@@ -164,7 +166,7 @@ mod start {
             (TARGET, target),
             (64, entropy),
             (88, init),
-            (SIZE, sectors),
+            (SIZE, identity.size().unwrap_or(0)),
         ] {
             put(s, VOLUME, at, value);
         }
@@ -417,7 +419,7 @@ mod start {
         }
     }
     fn of_medium(table: Option<[u8; 16]>) -> bool {
-        matches!(crate::m2::disk(), Disk::Installer { guid, .. } if table == Some(guid))
+        table.is_some() && table == crate::m2::disk().medium_guid()
     }
     fn give(
         s: &State,

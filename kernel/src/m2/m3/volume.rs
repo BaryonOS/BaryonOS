@@ -2949,7 +2949,7 @@ fn second_lane() -> bool {
 /// The system started from an installation medium.
 fn installing() -> bool {
     #[cfg(feature = "native-window-session-installer")]
-    if let boot_protocol::disk::Disk::Installer { .. } = crate::m2::disk() {
+    if let boot_protocol::boot_disk::BootDisk::Installer { .. } = crate::m2::disk() {
         return true;
     }
     false

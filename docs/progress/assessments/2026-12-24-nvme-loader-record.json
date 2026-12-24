@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "adcc52f6eb1b87d537fadaa14960e188eac8fbb8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/nvme-loader-179810147110134",
+  "task": "Let the loader record an NVMe boot disk and refuse a disk with a visible copy (issue 1755)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product loader records the place, sector size, size and GUID of the boot disk, also behind a PCI bridge. It offers every device to the firmware's drivers first, and refuses a disk when another one has the same GUID and size. A disk with 4,096-byte sectors and an NVMe installation medium stop with a clear reason. The volume does not use an NVMe disk yet, so no criterion changes."
+}

@@ -52,10 +52,10 @@ class VerdictTests(unittest.TestCase):
     def good(self, case):
         """A start as it must be."""
         drives, reason, marks, target = layouts.CASES[case]
-        ends = reason != "NO_STORE"
+        ends = reason not in layouts.STOPS
         return dict(
             loader=layouts.desktop.CASES["release"][1] if not reason else ["another start"],
-            refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and reason != "NO_STORE" else [],
+            refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and ends else [],
             kernel=marks + (["WINDOW:CASE:PASS", "POWER:S5:WRITE"] if ends else []),
             acks=[dict(count=1, object=0, length=6)] if target else [], status="shutdown" if ends else None,
             changed=[target] if target else [], written=[target] if target else [])

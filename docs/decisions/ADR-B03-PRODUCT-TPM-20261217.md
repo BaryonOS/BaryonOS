@@ -522,8 +522,9 @@ had a right to read the disk of the medium; the two do not exist side by side.
   other reserved range touches it, and never gives these pages out as free memory.
 - Only the installer reads the copy, one page at a time through the kernel. A write, a
   flush or any other request is refused.
-- **The medium is never a target.** The loader passes the GUID of the partition table of
-  the disk it started from. Before the kernel gives the right to write, it reads the
+- **The medium is never a target.** The loader passes the identity of the disk it started
+  from: its sector size, its size and the GUID of its partition table. It passes no place,
+  because the kernel never uses that disk. Before the kernel gives the right to write, it reads the
   first and the last partition table of the target. A table with a correct checksum and
   that GUID refuses the disk; a read error refuses it too. The installer does the same
   check to say why the disk cannot be chosen. When the medium itself is in the place of
