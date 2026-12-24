@@ -332,6 +332,8 @@ pub struct AuthService<R, S, I, M> {
     late: bool,
     /// A save got no answer in time: it can still be carried out.
     unanswered: bool,
+    /// In the trial of an update: the TPM gave a good answer, or when to ask it again.
+    tpm: Result<(), u64>,
 }
 
 impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
@@ -356,6 +358,26 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             places: [const { Place::EMPTY }; 2],
             late: false,
             unanswered: false,
+            tpm: Err(0),
+        }
+    }
+
+    /// In the trial of an update: whether a person could sign in with this release, or make
+    /// the first account after the next start. Nobody has to do so.
+    pub fn works(&self) -> bool {
+        self.tpm.is_ok() && self.desk.service.store() == Store::Read
+    }
+
+    /// Asks the TPM once a second until it gives a good answer.
+    fn ask_tpm(&mut self, tpm: &mut impl Tpm) {
+        let now = self.desk.now();
+        if self.desk.machine.branch() == Some(Branch::Open)
+            && self.tpm.is_err_and(|again| now >= again)
+        {
+            self.tpm = match protector::answers(tpm) {
+                true => Ok(()),
+                false => Err(self.desk.now().saturating_add(self.desk.hz)),
+            };
         }
     }
 
@@ -367,7 +389,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         }
         // The secrets stay in place: a move would leave a copy.
         let reply = match step {
-            None => return,
+            None => return self.ask_tpm(tpm),
             Some(Step::Verify {
                 verification,
                 account,

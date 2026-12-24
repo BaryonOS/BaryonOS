@@ -12,6 +12,8 @@ variables and the TPM of that start:
 - `damaged`: release 3 does not match its signature. Release 1 starts and the password opens.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
+- `ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service ends again and
+  again, cannot read the accounts, or gets no answer of the TPM. The kernel then does not confirm the release.
 - `no-account`: a trial start without an account makes none and shows no recovery key. The start after it does.
 
 Releases 1 and 3 hold the same program: this shows the states of the TPM and the loader, not a change of format. The
@@ -20,7 +22,10 @@ the speed of the machine; the report says it. TEST profile, TEST keys and dispos
 Nothing here shows encrypted files."""
 from __future__ import annotations
 import argparse
+import os
+import re
 import shutil
+import signal
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -38,7 +43,7 @@ ATTEMPT, CONFIRMED = b"UPDATE:TRIAL:ATTEMPT:", b"UPDATE:TRIAL:CONFIRMED"
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
 # The service answered "unavailable".
 UNAVAILABLE = b"WINDOW:SIGN_IN:REPLY_STATUS:%020d" % 4
-DONE = "no secret text in memory"
+RECORDS = b"O2STATE02"  # services/keyring/src/o2/records.rs
 RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
@@ -112,6 +117,32 @@ class NoAccount(rsi.First):
         self.gone(rsi.SECRET)
 
 
+class Ended(rsi.Person):
+    """The sign-in service ends each time that it has started."""
+
+    def steps(self):
+        for number in range(1, 100):
+            yield lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_RUNS:") == number
+            rsi.guest_memory(self.pid, rsi.END)
+            if number == 1:
+                self.note("sign-in service ended")
+
+
+class Unreadable(rsi.Person):
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        self.note("first page")
+
+
+class Silent(rsi.Person):
+    """The TPM stops before the sign-in service asks it anything."""
+
+    def __call__(self, serial, process):
+        if not self.actions and ATTEMPT in serial:
+            os.kill(rsi.tpm_process(), signal.SIGSTOP)
+            self.note("TPM silent")
+
+
 def machine_state(state, volume, tpm: Path) -> tuple:
     """A copy of what one computer keeps without power."""
     directory = run_tpm.fresh_state()
@@ -137,17 +168,16 @@ class Computer:
             rpb.ru.mutate(store, [("flip_image", "B", 1000)])
         self.state = bytes(store), self.state[1]
 
-    def boot(self, person, lines, trial=(), signed=True) -> dict:
+    def boot(self, person, lines, trial=(), signed=True, runs=True) -> dict:
+        """`runs`: the desktop goes on; otherwise the kernel resets the machine."""
         env, qemu, roms, timeout = self.options
         directory = rpb.OUT / f"update-{self.name}-{len(self.report['boots']) + 1}"
         result = dict(person=person.__name__)
         self.report["boots"].append(result)
         cut = person is PowerCut
-        last = "power cut" if cut else DONE
 
         def check(_case, _serial, evidence):
-            actions = evidence["actions"] if evidence else []
-            return bool(actions) and actions[-1]["step"] == last, "the steps did not finish"
+            return runs and bool(evidence) and evidence["done"], "the steps did not finish"
 
         with run_tpm.backend(result, self.tpm) as control:
             command = rsd.machine(directory, self.state, self.volume, qemu, roms, self.enrollment, control)
@@ -160,7 +190,7 @@ class Computer:
         decision, desktop = system(boot["serial"], signed)
         result.update(loader=decision, actions=boot["evidence"]["actions"], duration_s=boot["duration_s"],
                       raw_qemu_exit=boot["returncode"], trial=[line.decode() for line in rsd.TRIAL_LINE.findall(desktop)])
-        judge(result, boot, desktop, check(None, None, boot["evidence"]), lines, trial, cut)
+        judge(result, boot, desktop, lines, trial, "cut" if cut else "runs" if runs else "resets")
         self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = (directory / "volume.img").read_bytes()
         facts = self.facts()
@@ -173,13 +203,16 @@ def system(serial: bytes, signed: bool) -> tuple[list[str], bytes]:
     return rsd.split(serial) if signed else ([], serial)
 
 
-def judge(result, boot, desktop: bytes, steps, lines, trial, cut: bool) -> None:
+def judge(result, boot, desktop: bytes, lines, trial, end: str) -> None:
     """Refuse a boot whose person, loader or kernel did something else than the case says."""
     if boot["control_error"]:
         raise ValueError(boot["control_error"])
-    if not steps[0] or not cut and not (boot["settle_completed"] and boot["alive"]):
+    ended = {"cut": boot["evidence"]["done"],
+             "runs": boot["evidence"]["done"] and boot["settle_completed"] and boot["alive"],
+             "resets": bool(result["actions"]) and not boot["alive"] and boot["returncode"] == 0}
+    if not ended[end]:
         failure = net.FAILURE.search(desktop)
-        raise ValueError(failure.group().decode() if failure else steps[1])
+        raise ValueError(failure.group().decode() if failure else f"not the end that the case has: {end}")
     if result["loader"] != list(lines):
         raise ValueError(f"loader lines {result['loader']}")
     if result["trial"] != list(trial):
@@ -188,8 +221,8 @@ def judge(result, boot, desktop: bytes, steps, lines, trial, cut: bool) -> None:
         result["confirmed_before_desktop"] = desktop.index(CONFIRMED) < desktop.index(DESKTOP)
 
 
-def attempt(number: int, confirmed: bool) -> list[str]:
-    return [f"ATTEMPT:{number:020}", *["CONFIRMED"] * confirmed]
+def attempt(number: int, *verdict: str) -> list[str]:
+    return [f"ATTEMPT:{number:020}", *verdict]
 
 
 def expect(name: str, found, wanted) -> None:
@@ -199,7 +232,7 @@ def expect(name: str, found, wanted) -> None:
 
 def update(computer: Computer) -> None:
     computer.update()
-    trial = computer.boot(Trial, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, True))
+    trial = computer.boot(Trial, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, "CONFIRMED"))
     expect("the confirmation in the TPM", trial["confirmed"], True)
     final = computer.boot(Final, [rpb.RETIRED, *rpb.final(2)])
     expect("failed attempts in the TPM", [trial["tpm_failed_attempts"], final["tpm_failed_attempts"]], [0, 1])
@@ -210,7 +243,7 @@ def fallback(computer: Computer) -> None:
     computer.update()
     for number in (1, 2, 3):
         lines = [*(rpb.INSTALLED if number == 1 else ()), *rpb.trial(number + 1, number)]
-        result = computer.boot(PowerCut, lines, attempt(number, False))
+        result = computer.boot(PowerCut, lines, attempt(number))
         expect("the confirmation in the TPM", result["confirmed"], False)
     result = computer.boot(SignIn, [EXHAUSTED, *REFUSED])
     # A password in the old release does not bring the update back.
@@ -235,11 +268,32 @@ def unsigned(computer: Computer) -> None:
 def no_account(computer: Computer) -> None:
     computer.volume = "empty"
     computer.update()
-    computer.boot(NoAccount, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, True))
+    computer.boot(NoAccount, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, "CONFIRMED"))
     computer.boot(First, [rpb.RETIRED, *rpb.final(2)])
 
 
-CASES = {"update": update, "fallback": fallback, "damaged": damaged, "unsigned": unsigned, "no-account": no_account}
+def refused(person):
+    def case(computer: Computer) -> None:
+        computer.update()
+        if person is Unreadable:
+            computer.volume = without_accounts(computer.volume)
+        result = computer.boot(person, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, "UNHEALTHY"), runs=False)
+        expect("the confirmation in the TPM", result["confirmed"], False)
+    return case
+
+
+def without_accounts(volume: bytes) -> bytes:
+    """Damages every copy of the account records, and nothing else."""
+    changed = bytearray(volume)
+    places = [match.start() for match in re.finditer(RECORDS, volume)]
+    if not places:
+        raise ValueError("no account records on the disk")
+    for at in places:
+        changed[at] ^= 1
+    return bytes(changed)
+
+
+CASES = {"ended": refused(Ended), "unreadable": refused(Unreadable), "silent": refused(Silent), "update": update, "fallback": fallback, "damaged": damaged, "unsigned": unsigned, "no-account": no_account}
 
 
 def prepare(env) -> None:

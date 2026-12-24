@@ -373,12 +373,17 @@ class CutShown(Look):
         self.note("power cut at the recovery key")
 
 
+def tpm_process() -> int:
+    """The software TPM that this runner started."""
+    children = map(int, Path(f"/proc/self/task/{os.getpid()}/children").read_text().split())
+    return next(pid for pid in children if Path(f"/proc/{pid}/comm").read_text().startswith("swtpm"))
+
+
 class Silent(Look):
     """The TPM takes a request and gives no answer."""
     def steps(self):
         yield from self.form()
-        tpm = next(pid for pid in map(int, Path(f"/proc/self/task/{os.getpid()}/children").read_text().split())
-                   if Path(f"/proc/{pid}/comm").read_text().startswith("swtpm"))
+        tpm = tpm_process()
         os.kill(tpm, signal.SIGSTOP)
         try:
             self.type(SECRET)

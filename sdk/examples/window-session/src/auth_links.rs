@@ -27,6 +27,8 @@ const TO_STORE: u64 = 128;
 const STORE_PID: u64 = 136;
 /// The number of this link to the settings service.
 const STORE_LINK: u64 = 144;
+/// 1 while the kernel may confirm an update that is on trial.
+const WORKS: u64 = 544;
 /// Ticks of the kernel's clock in a second.
 const HZ: u64 = 100;
 /// Polls of the random device before it counts as absent.
@@ -216,5 +218,6 @@ pub fn run() -> ! {
     support::put(40, 1);
     loop {
         service.turn(&mut O2);
+        support::put(WORKS, u64::from(service.works()));
     }
 }
