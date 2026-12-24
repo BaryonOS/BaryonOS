@@ -570,9 +570,9 @@ catalog! {
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
     ins_incomplete: "Baryon OS is not complete on this drive.", "Baryon OS staat niet compleet op deze schijf.";
     ins_no_files: "No files of yours were on it.", "Er stonden geen bestanden van jou op.";
-    ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.";
+    ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "Het is niet zeker wat er nu op deze schijf staat. Sluit de computer af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start de computer dan opnieuw vanaf de installatieschijf.";
     ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
-    ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit af. Haal daarna de installatieschijf eruit en zet de computer aan.";
+    ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit de computer af. Haal daarna de installatieschijf eruit en zet de computer aan.";
     ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
     ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.";
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
@@ -644,7 +644,7 @@ catalog! {
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
     open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
     opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
-    sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op.";
+    sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
     sheets_closed_compact: "Spreadsheets is closed.", "Spreadsheets is gesloten.";
     calculator_expression: "Expression", "Berekening";
     calculator_history_empty: "No calculations yet", "Nog niets berekend";

@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "A aplicação está ocupada. Tente novamente.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Uma app não fechou. Inicie sessão para ver porquê.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Não é certo o que está agora neste disco. Reinicie para ver novamente.",
-   "source": "8d91b857",
+   "text": "Não é certo o que está agora neste disco. Encerre o computador, retire o disco de instalação e ligue o computador. Se o Baryon OS não arrancar, arranque novamente o computador a partir do disco de instalação.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "O computador está a encerrar. Se este ecrã não desaparecer, mantenha premido o botão de alimentação até o computador se desligar.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "O computador não encerrou. Tente novamente.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "O Baryon OS está instalado",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Retire o disco de instalação. Depois, reinicie.",
-   "source": "1b3fde9b",
+   "text": "Encerre o computador. Depois, retire o disco de instalação e ligue o computador.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Por fazer",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Abrir em Folhas de cálculo",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Aberto em Folhas de cálculo.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Folhas de cálculo está fechada. Reinicie para a usar.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Folhas de cálculo está fechada.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

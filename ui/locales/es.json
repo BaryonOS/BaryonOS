@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "La aplicación está ocupada. Inténtalo de nuevo.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Una app no se ha cerrado. Inicia sesión para ver por qué.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "No se sabe con certeza qué hay ahora en este disco. Reinicia para volver a mirar.",
-   "source": "8d91b857",
+   "text": "No se sabe con certeza qué hay ahora en este disco. Apaga el ordenador, quita el disco de instalación y enciende el ordenador. Si Baryon OS no arranca, arranca de nuevo el ordenador desde el disco de instalación.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "El ordenador se está apagando. Si esta pantalla no desaparece, mantén pulsado el botón de encendido hasta que el ordenador se apague.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "El ordenador no se ha apagado. Inténtalo de nuevo.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS está instalado",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Quita el disco de instalación. Después reinicia.",
-   "source": "1b3fde9b",
+   "text": "Apaga el ordenador. Después quita el disco de instalación y enciende el ordenador.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Pendiente",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Abrir en Hojas de cálculo",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Abierto en Hojas de cálculo.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Hojas de cálculo se ha cerrado. Reinicia para usarla.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Hojas de cálculo se ha cerrado.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

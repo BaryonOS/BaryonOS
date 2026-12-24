@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Rakendus on hõivatud. Proovi uuesti.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Üks rakendus ei sulgunud. Logi sisse, et näha, miks.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Ei ole kindel, mis sellel kettal nüüd on. Taaskäivita, et uuesti vaadata.",
-   "source": "8d91b857",
+   "text": "Ei ole kindel, mis sellel kettal nüüd on. Lülita arvuti välja, eemalda paigaldusketas ja lülita arvuti sisse. Kui Baryon OS ei käivitu, käivita arvuti uuesti paigalduskettalt.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Arvuti lülitub välja. Kui see kuva jääb püsima, hoia toitenuppu all, kuni arvuti on välja lülitunud.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Arvuti ei lülitunud välja. Proovi uuesti.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS on paigaldatud",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Eemalda paigaldusketas. Seejärel taaskäivita.",
-   "source": "1b3fde9b",
+   "text": "Lülita arvuti välja. Seejärel eemalda paigaldusketas ja lülita arvuti sisse.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Veel ees",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Ava Arvutustabelites",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Avatud Arvutustabelites.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Arvutustabelid on suletud. Kasutamiseks taaskäivita.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Arvutustabelid on suletud.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

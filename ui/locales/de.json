@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Die App ist beschäftigt. Versuche es erneut.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Eine App wurde nicht beendet. Melde dich an, um den Grund zu sehen.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Es ist nicht sicher, was jetzt auf diesem Datenträger ist. Starte neu, um erneut nachzusehen.",
-   "source": "8d91b857",
+   "text": "Es ist nicht sicher, was jetzt auf diesem Datenträger ist. Fahre den Computer herunter, entferne den Installationsdatenträger und schalte den Computer ein. Wenn Baryon OS nicht startet, starte den Computer erneut vom Installationsdatenträger.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Der Computer wird heruntergefahren. Bleibt dieser Bildschirm stehen, halte die Ein-/Aus-Taste gedrückt, bis der Computer aus ist.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Der Computer wurde nicht heruntergefahren. Versuche es erneut.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS ist installiert",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Entferne den Installationsdatenträger. Starte dann neu.",
-   "source": "1b3fde9b",
+   "text": "Fahre den Computer herunter. Entferne dann den Installationsdatenträger und schalte den Computer ein.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Steht noch aus",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "In Tabellen öffnen",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "In Tabellen geöffnet.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Tabellen ist geschlossen. Starte neu, um es zu verwenden.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Tabellen ist geschlossen.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {
