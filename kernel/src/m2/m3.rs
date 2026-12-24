@@ -176,7 +176,8 @@ compile_error!("the H03 audio bootstrap is a separate TEST fixture");
     feature = "test-session-principal",
     feature = "native-task-grant-volume",
     feature = "native-system-nas-probe",
-    feature = "test-window-session-assist"
+    feature = "test-window-session-assist",
+    feature = "test-window-session-sign-in"
 ))]
 mod session;
 #[cfg(all(
@@ -2179,15 +2180,25 @@ impl State {
     #[cfg(feature = "keyring-lock-core")]
     fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
         let code = system::lock(self, slot, args);
+        #[cfg(feature = "test-window-session-sign-in")]
+        window_session::sign_in::lock_asked(code);
         // K6: the lock epoch advances only here, under the same KERNEL hold.
         #[cfg(feature = "native-auth-signal")]
         if code == 0 {
             self.auth.lock();
+            #[cfg(feature = "test-window-session-sign-in")]
+            window_session::sign_in::epoch(self);
         }
         code
     }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
+        // `free` erases the pages of the process. The service stack can still hold bytes of a
+        // message of it, such as a password.
+        #[cfg(feature = "native-window-session-auth")]
+        system::wipe_stack();
+        #[cfg(feature = "test-window-session-sign-in")]
+        system::mark_stack(1);
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
         // An AUTH retire between T5f-1 and T5f-2 acts as LOCK: the instance that
@@ -2881,7 +2892,12 @@ fn event(source: *const u64) -> *const u64 {
                 ),
             };
             let code = state.auth.signal(caller, args, state.ticks);
-            if current == AUTH_SLOT && args == [0; 6] && code > 0 {
+            // The sign-in service asks in every turn.
+            if !cfg!(feature = "test-window-session-sign-in")
+                && current == AUTH_SLOT
+                && args == [0; 6]
+                && code > 0
+            {
                 serial::write(b"WINDOW:AUTH:EPOCH_QUERY:PASS\n");
             }
             state.processes[current].context[14] = code as u64;
@@ -2919,7 +2935,8 @@ fn event(source: *const u64) -> *const u64 {
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
-            feature = "test-window-session-assist"
+            feature = "test-window-session-assist",
+            feature = "test-window-session-sign-in"
         ))]
         let supervisor_call = supervisor_call
             || matches!(number, 0xd0..=0xd4)
@@ -2931,7 +2948,8 @@ fn event(source: *const u64) -> *const u64 {
             feature = "test-session-principal",
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
-            feature = "test-window-session-assist"
+            feature = "test-window-session-assist",
+            feature = "test-window-session-sign-in"
         ))]
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(

@@ -102,6 +102,11 @@ impl AuthSignal {
         }
     }
 
+    /// The lock epoch, also while there is no AUTH instance.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
     fn index(&self, slot: usize) -> Option<usize> {
         if slot == self.auth_slot {
             Some(0)

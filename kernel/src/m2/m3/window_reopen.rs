@@ -42,8 +42,17 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     let slot = APPS[place];
     // From the first LOCK call on, also while it waits. Without the gates nothing ends a
     // lock before the next start of the machine; with them only Gate 2 does.
-    #[cfg(feature = "keyring-lock-core")]
+    #[cfg(all(
+        feature = "keyring-lock-core",
+        not(feature = "test-window-session-sign-in")
+    ))]
     if system::lock_asked(KEY) {
+        return Err(-28);
+    }
+    // Behind a sign-in the Key Service does not start again, so its lock says nothing about
+    // the next session. The kernel takes the answer from the session that it opened itself.
+    #[cfg(feature = "test-window-session-sign-in")]
+    if !sign_in::signed_in(s) {
         return Err(-28);
     }
     #[cfg(feature = "native-key-gates")]
