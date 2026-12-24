@@ -128,10 +128,11 @@ class Ended(rsi.Person):
 
 
 class SettingsEnded(rsi.Person):
-    """The settings service ends once the screen has the list of accounts."""
+    """The settings service ends when the sign-in service has read the accounts."""
 
     def steps(self):
-        yield lambda: b"SIGN_IN:REPLY_STATUS:%020d" % (256 * rsi.LIST) in self.serial
+        yield self.at(rsi.LOCK)
+        yield lambda: b"WINDOW:SIGN_IN:STORE_ANSWERS:" in self.serial and self.waited(2)
         rsi.guest_memory(self.pid, rsi.END_STORE)
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
         self.note("the settings service ended")
