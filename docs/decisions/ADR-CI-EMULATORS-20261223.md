@@ -67,7 +67,11 @@ that head: 102 checks passed, five failed). It is a debug build:
 - it needs more memory, so the smallest guest of the memory gate cannot start;
 - it contains a path of the computer that built it, which the privacy scan of the packages refuses.
 
-The Debian build has none of the three.
+The Debian build has none of the three. For the first one that is because it is a release build: the
+firmware leaves out a block of data on every wake, whatever system slept, and only a debug build stops there.
+
+**Setup.** The packages of Ubuntu are installed only for the way back. The runner lacks two libraries of
+this QEMU, `libfdt1` and `liburing2`; they come from the same bundle by its hash, without APT.
 
 ## Limits
 

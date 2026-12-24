@@ -22,6 +22,8 @@ pub mod report {
     pub const DROPPED: u64 = 488;
     /// The number of the question that waits for the user, or 0.
     pub const ASKING: u64 = 496;
+    /// The operation of the last request that was answered.
+    pub const LAST: u64 = 504;
     /// Values of `STATE`.
     pub const SERVING: u64 = 1;
     pub const REFUSED: u64 = 2;

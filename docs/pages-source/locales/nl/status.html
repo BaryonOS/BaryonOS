@@ -1,8 +1,8 @@
-<!-- source: 9a3ada2f status: ai-verified -->
+<!-- source: bb7888a3 status: ai-verified -->
 <div class="wrap standalone-layout">
   <article class="guide-topic section-divider" aria-labelledby="guide-title">
     <h2>Is Baryon OS klaar voor installatie?</h2>
-    <p><strong>Nee.</strong> Baryon OS is software waaraan actief onderzoek en ontwikkeling plaatsvinden. Er is geen ondersteunde productierelease, geen installatieprogramma voor pc's en geen geaccepteerd hardwareprofiel voor dagelijks gebruik. De gedocumenteerde route om het uit te voeren is een geïsoleerde virtuele QEMU-machine.</p>
+    <p><strong>Nee.</strong> Baryon OS is software waaraan actief onderzoek en ontwikkeling plaatsvinden. Er is geen ondersteunde productierelease, geen ondersteund installatieprogramma voor pc's en geen geaccepteerd hardwareprofiel voor dagelijks gebruik. De gedocumenteerde route om het uit te voeren is een geïsoleerde virtuele QEMU-machine.</p>
 
     <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
       <span class="roadmap-heading"><strong>Geaccepteerde voortgang op de roadmap</strong><span>De brongebonden status openen <span aria-hidden="true">↗</span></span></span>
@@ -21,13 +21,15 @@
     <h2>Wat wordt er getest?</h2>
     <ul class="status-facts">
       <li><strong>Herstel na een storing</strong><span>Vervanging van een uitgevallen netwerkdienst, automatisch opnieuw opstarten met een limiet, en een storingslogboek dat na een herstart bewaard blijft. Getest met opzettelijk veroorzaakte storingen in een virtuele machine.</span></li>
-      <li><strong>Aanmeldsleutels</strong><span>Code voor een beveiligingschip en voor het opslaan van records met aanmeldgegevens. De code voor de chip heeft gedraaid in een testversie in een virtuele machine, met een softwareversie van de chip. De opslagcode is alleen getest op een ontwikkelcomputer. Het normale systeem gebruikt geen van beide onderdelen, en Baryon OS kan een gebruiker nog niet aanmelden.</span></li>
+      <li><strong>Installatieprogramma</strong><span>Een programma dat het systeem naar een lege schijf kopieert. In een virtuele machine startte het systeem daarna vanaf alleen die schijf. Het installatiemedium start nog niet op een nieuwe computer, en er is nog niets op een fysieke computer geïnstalleerd.</span></li>
+      <li><strong>Aanmelden</strong><span>Er zijn aanmeldschermen, een aanmelddienst en code voor een beveiligingschip. De code voor de chip heeft gedraaid in een testversie in een virtuele machine, met een softwareversie van de chip. De dienst is alleen getest op een ontwikkelcomputer. De onderdelen zijn in het normale systeem niet met elkaar verbonden, en Baryon OS kan een gebruiker nog niet aanmelden.</span></li>
+      <li><strong>Taal en invoer</strong><span>Een keuze uit 24 talen voor de interface, een schermtoetsenbord en een instelling om toetsencombinaties toets voor toets in te drukken. Deels getest in een virtuele machine en deels op een ontwikkelcomputer.</span></li>
     </ul>
     <p>Deze onderdelen zijn experimenteel en tellen niet mee als geaccepteerde resultaten op de roadmap. <a href="/docs/recovery/">Herstel en betrouwbaarheid</a> en <a href="/docs/profiles/">Profielen en toegankelijkheid</a> beschrijven hun beperkingen.</p>
 
     <h2>Wat is ontworpen maar nog niet aangetoond?</h2>
     <ul class="status-facts">
-      <li><strong>Productrichting</strong><span>Een vertrouwd bureaublad, het gegevensmodel Materiaal, expliciete bevoegdheden voor apps en een verbonden ervaring volgens ‘lokaal eerst’; nog niet van begin tot eind aangetoond.</span></li>
+      <li><strong>Productrichting</strong><span>Een vertrouwd bureaublad, documenten die niet van één app afhangen, expliciete bevoegdheden voor apps en een verbonden ervaring volgens ‘lokaal eerst’; nog niet van begin tot eind aangetoond.</span></li>
       <li><strong>Onderzoekslijnen</strong><span>Voor lokale AI en postquantumtransport bestaat werk aan de hostkant of gedeeltelijk werk; de native acceptatie ervan staat nog open.</span></li>
     </ul>
 

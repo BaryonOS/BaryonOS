@@ -97,6 +97,15 @@
         <h2>Warum wird die Installation auf physischer Hardware nicht unterstützt?</h2>
         <p>Zu den Release-Anforderungen gehören weiterhin eine Matrix der unterstützten Hardware, sichere Installation und Wiederherstellung, Nutzbarkeit von Grafik und Audio, Netzwerkhardware, Energiesparmodus und Aufwachen, Temperatur- und Akkuverhalten, DMA/IOMMU-Grenzen und wiederholte kombinierte Arbeitslasten. Diese Funktionen können auf eine Weise ausfallen, die eine virtuelle Maschine nicht abbildet.</p>
 
+        <h2>Wie weit ist das Installationsprogramm?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Der Entwicklungs-Build enthält ein Programm, das das System von seinem Installationsmedium installiert. Es fragt nach einer Bestätigung und erhält Schreibzugriff auf nur einen Datenträger. Alle Tests verwendeten virtuelle Datenträger in einer virtuellen Maschine:</p>
+        <ul>
+          <li><strong>Installation.</strong> Das Programm installierte das System auf einem leeren Datenträger, und das System startete danach allein von diesem Datenträger.</li>
+          <li><strong>Unterbrechung.</strong> In 34 Fällen wurde ein Stromausfall während des Kopierens simuliert. Danach ließ sich jeder Datenträger starten; in 33 der Fälle war dafür eine erneute Installation nötig.</li>
+          <li><strong>Ablehnung.</strong> Ein Datenträger, der bereits Daten enthielt oder zu klein war, wurde abgelehnt und blieb unverändert.</li>
+        </ul>
+        <p>Diese Ergebnisse zeigen nicht, dass die Installation auf einem physischen Computer funktioniert. Das Installationsmedium startet noch nicht auf einem neuen Computer. Das System kann keine NVMe-Datenträger verwenden, die in vielen heutigen Computern stecken, und auch keinen USB-Speicher: Ein Treiber für NVMe wurde nur mit emulierten Datenträgern getestet und ist noch nicht Teil des Systems, und einen Treiber für USB-Speicher gibt es nicht. Es gibt kein Werkzeug, mit dem Benutzer ein Installationsmedium erstellen können, und die Anmeldung nach einer Installation ist nicht möglich.</p>
+
         <h2>Was würde ein unterstütztes Gerät brauchen?</h2>
         <p>Für eine benannte Referenzkonfiguration müssen die genaue Firmware und die genauen Komponenten erfasst, die normalen Pfade und die Fehlerpfade getestet und die Einschränkungen veröffentlicht werden. Nachweise für ein Gerät bedeuten keine Unterstützung für jeden PC. Installationen auf echten Datenträgern oder Firmware-Operationen erfordern eine gesonderte ausdrückliche Genehmigung und Verfahren, die eine Wiederherstellung ermöglichen.</p>
 

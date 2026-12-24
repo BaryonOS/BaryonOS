@@ -193,8 +193,8 @@
       "status": "ai-verified"
     },
     "topic.mission.summary": {
-      "text": "Die europäische Forschungsfrage, die daraus entstandene Mission und das angestrebte künftige Nutzungserlebnis.",
-      "source": "c629c71f",
+      "text": "Wofür Baryon OS da ist, wie sich die Computernutzung bis 2051 verändern kann und was das Projekt jetzt wählt.",
+      "source": "a5b660a8",
       "status": "ai-verified"
     },
     "topic.independence.title": {
@@ -263,13 +263,13 @@
       "status": "ai-verified"
     },
     "topic.design.title": {
-      "text": "Desktop und Material",
-      "source": "8735b30c",
+      "text": "Desktop und Dateien",
+      "source": "e84b9210",
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Wie Orbit, vertraute Desktop-Interaktionen und das Dokumentmodell ineinandergreifen.",
-      "source": "6620e1c9",
+      "text": "Wie der Desktop funktioniert, wie frühere Versionen helfen und warum Dateien keiner App gehören.",
+      "source": "1c172033",
       "status": "ai-verified"
     },
     "topic.profiles.title": {

@@ -360,7 +360,7 @@ def fresh_snapshot():
 
 
 def awake(directory, done):
-    """QEMU 11.2.0 can lose the wake-up at the end of a TPM command, of the kernel too; any QMP command wakes it (#1792)."""
+    """For the whole start, the kernel too: QEMU 11.2.0 can lose the wake-up after a TPM command; any QMP command wakes it (#1792)."""
     # Through the open directory, because the whole path can be too long for a socket.
     place = os.open(directory, os.O_PATH | os.O_DIRECTORY)
     while not done.wait(1):

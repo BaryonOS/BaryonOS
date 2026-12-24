@@ -529,7 +529,11 @@ def one_key_at_a_time(start, image: bytes) -> None:
 
     with start("one key at a time", image) as files:
         saves(files, " first")
-        files.keys(*run_settings.STICKY_KEYS, "esc")
+        files.keys(*run_settings.STICKY_KEYS)
+        # A slow machine still has these keys to do: until then the old screen says "unsaved" too.
+        files.until("the setting is on", lambda: projects.desktop(files.serial())[-1] >> 56 == 1)  # saved
+        files.until("Settings is open", lambda: fingerprint(files.frame(), STATUS) != SAYS["unsaved"])
+        files.keys("esc")
         files.says("unsaved")
         ctrl_then_s(files)
         kept = files.stop()
@@ -635,7 +639,10 @@ def disturbed(start, report: dict) -> None:
         files.keys("ctrl+g")
         files.asks("export")
         files.until("the service ended", lambda: projects.ENDED in files.serial())
+        ended = time.monotonic()
         frame = files.says("lost")
+        # Files looks whether the service is there; the wait for an answer is 30 s.
+        expect("Files saw the end in time", time.monotonic() - ended < 10, True)
         expect("text after the fault", line(frame), first)
         image = files.stop()
     expect("revisions after the restore", revisions(image), [1, 3, 0])

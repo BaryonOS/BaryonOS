@@ -149,7 +149,8 @@ fn every_text_is_whole_and_readable() {
                     let mut model = model.clone();
                     for (contrast, light) in &THEMES[..if tag == "en" { 3 } else { 1 }] {
                         model.system_theme(*contrast, *light);
-                        for text in probe::unreadable(|| draw(&model, view)) {
+                        let drawn = probe::record(|| draw(&model, view));
+                        for text in probe::faults(&drawn) {
                             wrong.insert(format!("{tag} {width}x{height}@{scale} {name}: {text}"));
                         }
                         if model.history_focus().is_some() {
@@ -157,7 +158,7 @@ fn every_text_is_whole_and_readable() {
                         }
                         // Of the status, a sentence that does not fit may be left out.
                         let (status, mut shown) = (model.status(), 0);
-                        for t in probe::record(|| draw(&model, view)) {
+                        for t in &drawn {
                             let rest = status[shown..].trim_start();
                             if rest.starts_with(&t.text) {
                                 shown = status.len() - rest.len() + t.text.len();

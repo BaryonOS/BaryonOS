@@ -1,4 +1,4 @@
-<!-- source: e18b1597 status: ai-verified -->
+<!-- source: 202c1c49 status: ai-verified -->
 <h2>Wie sollte der erste Start aussehen?</h2>
 <p>Der Entwurf sieht eine wiedererkennbare lokale Einrichtung vor: Sprache, Tastatur, optionales Netzwerk, ein lokales Konto, Wiederherstellungsdaten, optionale PIN, Wahl des Speichers und eine kurze Tour. Ein Herstellerkonto ist nicht verpflichtend. Eine unterbrochene Einrichtung darf keine halb angelegte Identität und keine halb erzeugten Schlüssel hinterlassen.</p>
 
@@ -11,16 +11,26 @@
 <h2>Was ist implementiert?</h2>
 <p>Native Sitzungs- und UI-Komponenten sind vorhanden, aber der vollständige erste Start, die Authentifizierung, die Trennung der Schlüssel mehrerer Benutzer und die native Abnahme der Barrierefreiheit sind weiterhin offen. Browser-Prototypen können Interaktionsideen testen; sie belegen weder die Durchsetzung durch den Kernel noch das Verhalten assistiver Technologien im nativen Betriebssystem.</p>
 
+<h2>Welche Sprach- und Eingabefunktionen werden getestet?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Der Entwicklungs-Build enthält diese Funktionen. Sie wurden teils in einer virtuellen Maschine und teils auf einem Entwicklungsrechner getestet.</p>
+<ul>
+  <li><strong>Sprache der Oberfläche.</strong> Die Einstellungen bieten die 24 Amtssprachen der Europäischen Union. Der Desktop und die geöffneten Anwendungen wechseln die Sprache ohne Neustart. Die Übersetzungen wurden von KI-Modellen erstellt und geprüft; kein Mensch hat sie überprüft.</li>
+  <li><strong>Bildschirmtastatur.</strong> Mit einer Tastatur auf dem Bildschirm, die mit dem Zeiger bedient wird, lässt sich auf den Seiten des Systems und in Anwendungen tippen. Der Benutzer öffnet sie selbst; sie öffnet sich in einem Textfeld nicht von selbst.</li>
+  <li><strong>Tasten nacheinander.</strong> Mit dieser Einstellung bleibt eine Taste wie Umschalt oder Strg für die nächste Taste aktiv, sodass eine Kombination nicht gedrückt gehalten werden muss. Die Einstellung ist standardmäßig ausgeschaltet. Menschen mit einer motorischen Beeinträchtigung haben sie noch nicht ausprobiert.</li>
+</ul>
+
 <h2>Wie weit ist die Anmeldung?</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Baryon OS kann noch keinen Benutzer anmelden. Teile der Grundlage sind vorhanden und wurden einzeln getestet:</p>
 <ul>
   <li><strong>Sicherheitschip.</strong> Dieser Code erzeugt einen Kontoschlüssel und entsperrt ihn über einen Sicherheitschip (TPM). Ein separater Wiederherstellungsschlüssel öffnet denselben Kontoschlüssel ohne den Chip. Das Erzeugen und Entsperren des Schlüssels wurde in einer Testversion in einer virtuellen Maschine getestet. Der Wiederherstellungsschlüssel wurde nur auf einem Entwicklungsrechner getestet. Alle Tests verwendeten eine Softwareversion des Chips, keinen physischen Chip.</li>
   <li><strong>Speicherung von Anmeldedatensätzen.</strong> Dieser Code ersetzt einen Satz von Datensätzen in einem Schritt. Die Datensätze enthalten verschlüsselte Schlüssel, kein lesbares Geheimnis. Der Code wurde nur auf einem Entwicklungsrechner getestet.</li>
+  <li><strong>Anmeldedienst.</strong> Dieser Dienst legt das erste Konto mit einem Passwort und einem Wiederherstellungsschlüssel an und prüft beide bei der Anmeldung. Er wurde nur auf einem Entwicklungsrechner getestet.</li>
+  <li><strong>Bildschirme.</strong> Der Code des Desktops enthält Bildschirme für das erste Konto, die Liste der Konten und das Passwort. Die Bildschirme für das erste Konto und die Liste der Konten liefen noch nicht in einer virtuellen Maschine, weil ihnen dort kein Dienst antwortet.</li>
 </ul>
-<p>Das normale System verwendet diese Teile noch nicht. Der Anmeldebildschirm, die Verbindung zwischen den Teilen und Tests mit physischen Chips sind weiterhin offen.</p>
+<p>Das normale System verwendet den Anmeldedienst noch nicht. Die Verbindung zwischen den Teilen und Tests mit physischen Chips sind weiterhin offen.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Entwurf für Profile und Benutzer <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Anspruch an Gestaltung und Barrierefreiheit <span aria-hidden="true">↗</span></a>
-  <a href="/docs/design/">Desktop und Material <span aria-hidden="true">→</span></a>
+  <a href="/docs/design/">Desktop und Dateien <span aria-hidden="true">→</span></a>
 </div>

@@ -405,7 +405,10 @@ counts or exhausts. NV_Write atomicity for one command is assumed *[U4]*.
 - I3 A candidate executes at most 3 times; each execution is preceded by a
   durable attempt increment.
 - I4 After exhaustion or abandonment, a version ≤ `max_rejected` never runs as
-  a trial again.
+  a trial again. A trial start that is held for want of a recovery image
+  abandons nothing (24 December 2026, #1617,
+  [ADR-B03-RECOVERY-SLOTS-20261222](../decisions/ADR-B03-RECOVERY-SLOTS-20261222.md)
+  item 9): the earlier trial stays pending for its own image.
 - I5 With a valid known-good slot, a failed candidate never prevents booting
   the known-good release (no floor raise without confirmation).
 - I6 No path boots an image that fails manifest/digest verification or is

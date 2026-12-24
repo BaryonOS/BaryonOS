@@ -9,13 +9,14 @@ inputs:
     default: 'false'
   emulators:
     description: >-
-      Name of a file in tools/ci/emulators: that QEMU and swtpm replace those of the packages
-      (ADR-CI-EMULATORS-20261223), together with the firmware of firmware.sha256 there. Empty keeps the packages.
+      Name of a file in tools/ci/emulators: use that QEMU and swtpm (ADR-CI-EMULATORS-20261223), with the
+      firmware of firmware.sha256 there. Empty installs the packages of Ubuntu instead.
     default: qemu-11.2.0
 runs:
   using: composite
   steps:
     - name: Install pinned emulator packages
+      if: ${{ inputs.emulators == '' }}
       shell: bash
       env:
         INSTALL_SWTPM: ${{ inputs.swtpm }}
@@ -172,12 +173,22 @@ runs:
           sha256sum /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd \
             /usr/share/seabios/vgabios-stdvga.bin
         } | tee "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
-    - name: Make the directory of the newest emulators
+    - name: Prepare for the newest emulators
       if: ${{ inputs.emulators != '' }}
       shell: bash
       run: |
+        set -euo pipefail
         test "$(. /etc/os-release; echo "$VERSION_ID")" = 24.04
         sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/baryon-emulators
+        # The two libraries of this QEMU that the runner lacks, from the bundle described above; its hash pins
+        # both. dpkg needs no package lists: reading those took about half of this action.
+        cd "$(mktemp -d)"
+        curl -fsSL --retry 5 --retry-all-errors -o bundle.tar \
+          https://github.com/BaryonOS/BaryonOS/releases/download/ci-qemu-apt-20261111-r2/qemu-apt-noble.tar
+        echo 'f54c031bb8006aca7e8dab3dbd6e457e075e7b29d466a1df478bb0e55c4617d8  bundle.tar' | sha256sum --check
+        tar -xf bundle.tar ./pool/main/d/device-tree-compiler/libfdt1_1.7.0-2build1_amd64.deb \
+          ./pool/main/libu/liburing/liburing2_2.5-1build1_amd64.deb
+        sudo dpkg --install --recursive pool
     - name: Restore the newest emulators
       id: emulators
       if: ${{ inputs.emulators != '' }}
@@ -204,6 +215,7 @@ runs:
         "$bin/swtpm" --version | grep -Fw "version $SWTPM"
         echo "$bin" >> "$GITHUB_PATH"
         {
+          printf 'Runner image: %s / %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
           echo "Emulators first in PATH, built from the pinned sources; cache: ${CACHED:-false}"
           cat "$PINS"
           sha256sum "$bin/qemu-system-x86_64" "$bin/swtpm"
@@ -223,7 +235,11 @@ runs:
         (cd "$RUNNER_TEMP/firmware" && grep -v '^#' "$GITHUB_WORKSPACE/tools/ci/emulators/firmware.sha256" |
           awk '{print $2}' | xargs sudo dpkg --install)
         {
-          echo 'Firmware from the pinned Debian packages, in place of that of Ubuntu:'
+          echo 'OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd'
+          echo 'OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd'
+        } >> "$GITHUB_ENV"
+        {
+          echo 'Firmware from the pinned Debian packages:'
           dpkg-query -W ovmf ovmf-generic seabios
           sha256sum /usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd /usr/share/seabios/{bios-256k,vgabios-stdvga}.bin
         } | tee -a "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"

@@ -193,8 +193,8 @@
       "status": "ai-verified"
     },
     "topic.mission.summary": {
-      "text": "La pregunta de investigación europea, la misión que surgió de ella y la experiencia futura que se persigue.",
-      "source": "c629c71f",
+      "text": "Para qué sirve Baryon OS, cómo puede cambiar el uso del ordenador de aquí a 2051 y qué elige el proyecto ahora.",
+      "source": "a5b660a8",
       "status": "ai-verified"
     },
     "topic.independence.title": {
@@ -263,13 +263,13 @@
       "status": "ai-verified"
     },
     "topic.design.title": {
-      "text": "Escritorio y Material",
-      "source": "8735b30c",
+      "text": "Escritorio y archivos",
+      "source": "e84b9210",
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Cómo encajan Orbit, las interacciones de escritorio que resultan familiares y el modelo de documentos.",
-      "source": "6620e1c9",
+      "text": "Cómo funciona el escritorio, cómo ayudan las versiones anteriores y por qué los archivos no pertenecen a una aplicación.",
+      "source": "1c172033",
       "status": "ai-verified"
     },
     "topic.profiles.title": {

@@ -14,7 +14,8 @@ and `native-usb-hid-probe` kernel profiles use it, for one fixture controller,
 together with the profiles built on the latter (`native-usb-hid-reattach` and
 `native-usb-hid-mouse-reattach`, QEMU-only same-port keyboard and mouse
 reattach fixtures, and the
-`test-usb-hid-readonly-fault` negative profile).
+`test-usb-hid-readonly-fault` negative profile). Its module `controller` is a general
+driver for keyboards and mice on the root ports; the kernel does not use it yet.
 The NVMe driver in `drivers/nvme` is a library that the kernel does not use yet. A shared heterogeneous
 registry, interrupt broker and generic DMA/IOMMU resource broker are still
 absent.

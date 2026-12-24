@@ -91,7 +91,7 @@
     <div class="wrap standalone-layout">
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>Ist Baryon OS bereit zur Installation?</h2>
-        <p><strong>Nein.</strong> Baryon OS ist Software in aktiver Forschung und Entwicklung. Es gibt kein unterstütztes Release für den Produktiveinsatz, keinen Installer für PCs und kein abgenommenes Hardwareprofil für den täglichen Einsatz. Der dokumentierte Weg zur Ausführung ist eine isolierte virtuelle QEMU-Maschine.</p>
+        <p><strong>Nein.</strong> Baryon OS ist Software in aktiver Forschung und Entwicklung. Es gibt kein unterstütztes Release für den Produktiveinsatz, keinen unterstützten Installer für PCs und kein abgenommenes Hardwareprofil für den täglichen Einsatz. Der dokumentierte Weg zur Ausführung ist eine isolierte virtuelle QEMU-Maschine.</p>
 
         <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
           <span class="roadmap-heading"><strong>Abgenommener Fortschritt im Fahrplan</strong><span>Den an den Quellstand gebundenen Status öffnen <span aria-hidden="true">↗</span></span></span>
@@ -110,13 +110,15 @@
         <h2>Was wird getestet?</h2>
         <ul class="status-facts">
           <li><strong>Wiederherstellung nach einem Ausfall</strong><span>Ersatz eines ausgefallenen Netzwerkdienstes, automatischer Neustart mit einer Grenze und ein Ausfallprotokoll, das nach einem Neustart erhalten bleibt. Getestet mit gezielt herbeigeführten Ausfällen in einer virtuellen Maschine.</span></li>
-          <li><strong>Anmeldeschlüssel</strong><span>Code für einen Sicherheitschip und für die Speicherung von Anmeldedatensätzen. Der Code für den Chip lief in einer Testversion in einer virtuellen Maschine, mit einer Softwareversion des Chips. Der Speichercode wurde nur auf einem Entwicklungsrechner getestet. Das normale System verwendet keinen der beiden Teile, und Baryon OS kann noch keinen Benutzer anmelden.</span></li>
+          <li><strong>Installationsprogramm</strong><span>Ein Programm, das das System auf einen leeren Datenträger kopiert. In einer virtuellen Maschine startete das System danach allein von diesem Datenträger. Das Installationsmedium startet noch nicht auf einem neuen Computer, und auf einem physischen Computer wurde noch nichts installiert.</span></li>
+          <li><strong>Anmeldung</strong><span>Es gibt Anmeldebildschirme, einen Anmeldedienst und Code für einen Sicherheitschip. Der Code für den Chip lief in einer Testversion in einer virtuellen Maschine, mit einer Softwareversion des Chips. Der Dienst wurde nur auf einem Entwicklungsrechner getestet. Die Teile sind im normalen System nicht miteinander verbunden, und Baryon OS kann noch keinen Benutzer anmelden.</span></li>
+          <li><strong>Sprache und Eingabe</strong><span>24 wählbare Sprachen für die Oberfläche, eine Bildschirmtastatur und eine Einstellung, um Tastenkombinationen Taste für Taste zu drücken. Teils in einer virtuellen Maschine und teils auf einem Entwicklungsrechner getestet.</span></li>
         </ul>
         <p>Diese Teile sind experimentell und zählen nicht als abgenommene Ergebnisse im Fahrplan. <a href="/de/docs/recovery/">Wiederherstellung und Zuverlässigkeit</a> und <a href="/de/docs/profiles/">Profile und Barrierefreiheit</a> beschreiben ihre Grenzen.</p>
 
         <h2>Was ist entworfen, aber noch nicht nachgewiesen?</h2>
         <ul class="status-facts">
-          <li><strong>Produktrichtung</strong><span>Ein vertrauter Desktop, das Datenmodell Material, ausdrückliche Rechte für Apps und ein vernetztes Nutzungserlebnis, bei dem lokal zuerst gilt; noch nicht End-to-End nachgewiesen.</span></li>
+          <li><strong>Produktrichtung</strong><span>Ein vertrauter Desktop, Dokumente, die nicht von einer einzelnen App abhängen, ausdrückliche Rechte für Apps und ein vernetztes Nutzungserlebnis, bei dem „lokal zuerst“ gilt; noch nicht durchgängig nachgewiesen.</span></li>
           <li><strong>Forschungsstränge</strong><span>Zu lokaler KI und Post-Quanten-Transport gibt es Arbeiten auf dem Host oder Teilarbeiten; ihre native Abnahme ist weiterhin offen.</span></li>
         </ul>
 

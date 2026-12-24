@@ -6,8 +6,9 @@
 pub struct Erasure {
     /// LOCKED latched: the teardown ran and the exit-path scrub read back zero.
     pub locked: bool,
-    /// Successful LOCK calls.
-    pub locks: u64,
+    /// Whole-stack scrubs that were requested: one for each LOCK, and one for each
+    /// opening of the key users (Gate 2).
+    pub requested: u64,
     /// Whole-stack scrubs that `m3_restore` completed.
     pub scrubs: u64,
     /// Scrubs that read back a non-zero word.
@@ -23,9 +24,9 @@ pub struct Erasure {
 /// completed (project-owner decision of 26 November 2026).
 pub const fn erased(e: Erasure) -> bool {
     e.locked
-        && e.locks >= 1
+        && e.requested >= 1
         && !e.scrub_pending
-        && e.scrubs >= e.locks
+        && e.scrubs >= e.requested
         && e.residue == 0
         && e.broker_quiet
 }
@@ -36,7 +37,7 @@ mod tests {
 
     const DONE: Erasure = Erasure {
         locked: true,
-        locks: 1,
+        requested: 1,
         scrubs: 1,
         residue: 0,
         scrub_pending: false,
@@ -48,7 +49,7 @@ mod tests {
         assert!(erased(DONE));
         // Each LOCK needs its own scrub, also the one of a later instance.
         assert!(erased(Erasure {
-            locks: 2,
+            requested: 2,
             scrubs: 2,
             ..DONE
         }));
@@ -57,7 +58,10 @@ mod tests {
                 locked: false,
                 ..DONE
             },
-            Erasure { locks: 0, ..DONE },
+            Erasure {
+                requested: 0,
+                ..DONE
+            },
             Erasure { scrubs: 0, ..DONE },
             Erasure { residue: 1, ..DONE },
             Erasure {
@@ -68,7 +72,10 @@ mod tests {
                 broker_quiet: false,
                 ..DONE
             },
-            Erasure { locks: 2, ..DONE },
+            Erasure {
+                requested: 2,
+                ..DONE
+            },
         ] {
             assert!(!erased(missing), "{missing:?}");
         }

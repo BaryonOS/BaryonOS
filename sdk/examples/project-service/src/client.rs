@@ -51,8 +51,8 @@ fn main() -> ! {
     let handle = |at| Handle::from_raw(support::word(at)).unwrap_or_else(|_| fail(8));
     let mut service = Service {
         receive: ReceiveEndpoint::from_handle(handle(56)),
-        send: SendEndpoint::from_handle(handle(64)),
-        pid: support::word(176),
+        send: SendEndpoint::from_handle(handle(1016)),
+        pid: support::word(1008),
     };
     let status = run(&mut service).unwrap_or_else(|step| fail(step));
     support::put(STATUS, status);

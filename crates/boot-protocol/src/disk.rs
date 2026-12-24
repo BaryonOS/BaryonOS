@@ -42,7 +42,7 @@ pub struct Range {
 }
 
 impl Range {
-    fn end(self) -> Option<u64> {
+    pub(crate) fn end(self) -> Option<u64> {
         self.first.checked_add(self.count)
     }
 

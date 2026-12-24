@@ -1,4 +1,4 @@
-<!-- source: bad0b7e5 status: ai-verified -->
+<!-- source: 1d739003 status: ai-verified -->
 <h2>Was wird mit der Installation einer App erlaubt?</h2>
 <p>Die Installation sollte für sich genommen keinen allgemeinen Zugriff erlauben. Paketherkunft, Erlaubnis zur Installation, Erlaubnis zum Start, Zugriff auf ausgewählte Inhalte, Netzwerkziele und administrative Aktionen sind getrennte Entscheidungen. Ein signiertes Paket kann Herkunft und Integrität unter einem ausgewählten Schlüssel belegen; dass die App sicher ist, kann es nicht belegen.</p>
 
@@ -9,7 +9,7 @@
 <p>Der Paketentwurf erlaubt mehrere ausdrücklich gewählte Quellen. Rotation oder Widerruf einer Quelle kann neue Verifizierungen verhindern, ohne bereits installierte Apps stillschweigend zu löschen. Ein produktionsreifer Installer braucht noch eine dauerhafte Quellenautorität, native Speicherintegration, transaktionale Wiederherstellung, eine für Nutzer sichtbare Einwilligung und eine vollständige Abgrenzung beim App-Start.</p>
 
 <h2>Welches Anwendungsökosystem gibt es jetzt?</h2>
-<p>Das Repository enthält ein SDK, Beispielanwendungen sowie Kernkomponenten für Paketverifizierung und App-Verwaltung. Das Kriterium für ein öffentlich dokumentiertes SDK ist abgenommen, auf Grundlage von Nachweisen aus einer virtuellen Maschine. Native Installation, Aktualisierung und Entfernung, eine breite Abdeckung alltäglicher Anwendungen und integrierte Berechtigungen je Aufgabe sind weiterhin offen.</p>
+<p>Das Repository enthält ein SDK, Beispielanwendungen sowie Kernkomponenten für Paketverifizierung und App-Verwaltung. Das Kriterium für ein öffentlich dokumentiertes SDK ist abgenommen, auf Grundlage von Nachweisen aus einer virtuellen Maschine. Der Desktop im Entwicklungs-Build startet fünf Anwendungen: Dateien, Rechner, Fotos, Tabellen und Diagnose. Dateien kann eine einzelne Tabelle an die Anwendung Tabellen übergeben, die dann nur auf dieses Dokument Zugriff hat. Fotos kann noch keine Datei öffnen. Native Installation, Aktualisierung und Entfernung, eine breite Abdeckung alltäglicher Anwendungen und integrierte Berechtigungen je Aufgabe sind weiterhin offen.</p>
 
 <div class="guide-links">
   <a href="/docs/byuf/">Anwendungen und .byuf <span aria-hidden="true">→</span></a>

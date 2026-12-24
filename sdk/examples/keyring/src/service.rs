@@ -66,6 +66,8 @@ const EV_ADMIN_BAD_CALLER: u64 = 416;
 const RANDOM_DESCRIPTOR: u64 = u64::from_le_bytes(*b"BOSRNG01");
 const RANDOM_REPLY_POLLS: usize = 4096;
 const RANDOM_REPLY_TICKS: u64 = 100;
+/// How often an instance that waits for its clients looks at word 160.
+const OPENING_POLL_TICKS: u64 = 2;
 // B01-T2 requester-crash startup words (see kernel keyring.rs CRASH_ROLE).
 const CASE_REQUESTER_CRASH: u64 = 5;
 const CRASH_ROLE: u64 = 424;
@@ -361,7 +363,10 @@ fn send(endpoint: SendEndpoint, body: &[u8; wire::SIZE]) {
     }
 }
 
-fn random_ingress(legacy: &[ReceiveEndpoint; 2], reply: SendEndpoint) -> Option<RandomIngress> {
+fn random_ingress(
+    served: &[(usize, ReceiveEndpoint)],
+    reply: SendEndpoint,
+) -> Option<RandomIngress> {
     let magic = support::word(120);
     let words = [
         support::word(128),
@@ -386,9 +391,9 @@ fn random_ingress(legacy: &[ReceiveEndpoint; 2], reply: SendEndpoint) -> Option<
     if receive == send_reply
         || receive == reply.handle()
         || send_reply == reply.handle()
-        || legacy
+        || served
             .iter()
-            .any(|endpoint| endpoint.handle() == receive || endpoint.handle() == send_reply)
+            .any(|(_, endpoint)| endpoint.handle() == receive || endpoint.handle() == send_reply)
     {
         startup_error(7);
     }
@@ -413,7 +418,7 @@ fn random_ingress(legacy: &[ReceiveEndpoint; 2], reply: SendEndpoint) -> Option<
     })
 }
 
-fn admin_ingress(legacy: &[ReceiveEndpoint; 2], reply: SendEndpoint) -> Option<AdminIngress> {
+fn admin_ingress() -> Option<AdminIngress> {
     let words = [support::word(96), support::word(104), support::word(168)];
     if words[0] == 0 {
         if words[1] != 0 || words[2] != 0 {
@@ -432,13 +437,8 @@ fn admin_ingress(legacy: &[ReceiveEndpoint; 2], reply: SendEndpoint) -> Option<A
     }
     let receive = handle(words[0]);
     let send_reply = handle(words[1]);
-    if receive == send_reply
-        || receive == reply.handle()
-        || send_reply == reply.handle()
-        || legacy
-            .iter()
-            .any(|endpoint| endpoint.handle() == receive || endpoint.handle() == send_reply)
-    {
+    let clients = [56, 80, 88].map(support::word);
+    if receive == send_reply || clients.contains(&words[0]) || clients.contains(&words[1]) {
         startup_error(10);
     }
     Some(AdminIngress {
@@ -502,7 +502,7 @@ fn poll_admin(
     let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
     if let Some(relay) = relay {
         if let Some(opening) = &mut relay.opening {
-            let Some((reply, held)) = opening.receive(
+            let Some((mut reply, mut held)) = opening.receive(
                 message.sender(),
                 &header,
                 body,
@@ -513,6 +513,14 @@ fn poll_admin(
             ) else {
                 return;
             };
+            // First the kernel, then the caller, who asks for the clients next.
+            if held.is_some()
+                && native::auth_lock_epoch()
+                    .and_then(native::auth_unlock_ready)
+                    .is_err()
+            {
+                (reply, held) = (wire::reply(&header, Status::NotReady, &[]), None);
+            }
             if Header::decode(&reply).is_some_and(|sent| sent.status == Status::Ok.code()) {
                 support::put(EV_SECRET_SUPPLIED, 1);
             } else {
@@ -719,6 +727,16 @@ pub extern "C" fn _start() -> ! {
     main()
 }
 
+/// Startup entropy and health tests decide READY or BLOCKED; a blocked service
+/// keeps answering STATUS and refuses every key operation.
+fn start(service: &mut Service, broker: &mut Broker) {
+    let _ = service.start(broker);
+    evidence(service);
+    if service.state() == State::Starting {
+        startup_error(6);
+    }
+}
+
 fn main() -> ! {
     if native::check_abi().is_err() {
         startup_error(3);
@@ -729,11 +747,6 @@ fn main() -> ! {
     let mut broker = Broker {
         source: EntropyHandle::from_handle(handle(support::word(48))),
     };
-    let ingress = [
-        ReceiveEndpoint::from_handle(handle(support::word(56))),
-        ReceiveEndpoint::from_handle(handle(support::word(80))),
-    ];
-    let reply_to = SendEndpoint::from_handle(handle(support::word(88)));
     if support::word(112) == CASE_REQUESTER_CRASH {
         if support::word(CRASH_ROLE) == 1 {
             // Labelled B01 fault injection: die with one real request pending.
@@ -750,6 +763,27 @@ fn main() -> ! {
             let _ = native::yield_now();
         }
     }
+    let mut admin = admin_ingress();
+    let mut relay = relay(admin.as_ref(), support::word(120) != 0);
+    let mut service = Service::new();
+    let opening = relay.as_ref().is_some_and(|relay| relay.opening.is_some());
+    if let Some(ingress) = admin.as_mut().filter(|_| opening) {
+        start(&mut service, &mut broker);
+        // The kernel names the clients only after the opening, and word 160 last.
+        while support::word(160) == 0 {
+            poll_admin(&mut service, &mut broker, ingress, relay.as_mut());
+            tick();
+            let wake = native::monotonic_ticks().map(|now| now.saturating_add(OPENING_POLL_TICKS));
+            let conditions = [WaitCondition::receive(ingress.receive)];
+            if wake
+                .and_then(|wake| native::ipc_wait(&conditions, wake))
+                .is_err()
+            {
+                startup_error(7);
+            }
+        }
+    }
+    let reply_to = SendEndpoint::from_handle(handle(support::word(88)));
     // Word 184 names the key domain of the second ingress; 0 keeps domain 1.
     let projects = support::word(184) != 0;
     let second = match support::word(184) {
@@ -757,9 +791,15 @@ fn main() -> ! {
         domain if (2..keyring_core::DOMAINS as u64).contains(&domain) => domain as usize,
         _ => startup_error(5),
     };
-    let mut random = random_ingress(&ingress, reply_to);
-    let mut admin = admin_ingress(&ingress, reply_to);
-    let mut relay = relay(admin.as_ref(), random.is_some());
+    // Behind the gates the project service is the only client: no first ingress.
+    let served = [(0, if opening { 80 } else { 56 }), (second, 80)].map(|(domain, at)| {
+        (
+            domain,
+            ReceiveEndpoint::from_handle(handle(support::word(at))),
+        )
+    });
+    let served = &served[usize::from(opening)..];
+    let mut random = random_ingress(served, reply_to);
     // The administrative and RANDOM ingresses never share an endpoint handle.
     if let (Some(admin), Some(random)) = (&admin, &random) {
         let admin_handles = [admin.receive.handle(), admin.reply.handle()];
@@ -774,16 +814,11 @@ fn main() -> ! {
     let idle_wait = supports_ipc_wait(native::abi_info().unwrap_or_else(|_| startup_error(3)))
         && (projects || random.is_none() && admin.is_none());
     let app = support::word(160);
-    if app == 0 {
+    if app == 0 || admin.as_ref().is_some_and(|admin| admin.caller == app) {
         startup_error(5);
     }
-    let mut service = Service::new();
-    // Startup entropy and health tests decide READY or BLOCKED; a blocked
-    // service keeps answering STATUS and refuses every key operation.
-    let _ = service.start(&mut broker);
-    evidence(&service);
-    if service.state() == State::Starting {
-        startup_error(6);
+    if !opening {
+        start(&mut service, &mut broker);
     }
     let (mut legacy_polls, mut legacy_poll_errors) = (0u64, 0u64);
     loop {
@@ -803,9 +838,9 @@ fn main() -> ! {
             continue;
         }
         let mut received_any = false;
-        for (domain, endpoint) in [0, second].into_iter().zip(&ingress) {
+        for &(domain, endpoint) in served {
             tick();
-            let received = native::receive(*endpoint);
+            let received = native::receive(endpoint);
             match &received {
                 Ok(_) => legacy_polls = legacy_polls.saturating_add(1),
                 Err(error) if error.is_again() => legacy_polls = legacy_polls.saturating_add(1),
@@ -864,18 +899,18 @@ fn main() -> ! {
         // A waiting RANDOM reply is retried by polling, not by a receive event.
         let retry = random.as_ref().is_some_and(|ingress| ingress.has_pending);
         if idle_wait && !received_any && !retry {
-            let mut conditions = [WaitCondition::receive(ingress[0]); 4];
-            conditions[1] = WaitCondition::receive(ingress[1]);
-            let mut count = 2;
-            for receive in [
-                random
-                    .as_ref()
-                    .filter(|ingress| !ingress.retired)
-                    .map(|ingress| ingress.receive),
-                admin.as_ref().map(|ingress| ingress.receive),
-            ]
-            .into_iter()
-            .flatten()
+            let mut conditions = [WaitCondition::receive(served[0].1); 4];
+            let mut count = 0;
+            let clients = served.iter().map(|(_, endpoint)| Some(*endpoint));
+            for receive in clients
+                .chain([
+                    random
+                        .as_ref()
+                        .filter(|ingress| !ingress.retired)
+                        .map(|ingress| ingress.receive),
+                    admin.as_ref().map(|ingress| ingress.receive),
+                ])
+                .flatten()
             {
                 conditions[count] = WaitCondition::receive(receive);
                 count += 1;

@@ -71,6 +71,16 @@ profiles only: no product profile, production key or real disk uses it.
      a `FAULT` for the rest of that boot, so only the slot at the floor may run.
    - A failed write of the UEFI floor stops with `BOOT:FAIL:UEFI_FLOOR_WRITE`.
 
+9. **A held trial start abandons nothing** (24 December 2026, #1617). When the held
+   candidate replaced the image of a pending trial, that trial stays pending. The
+   floor never drops, and the trial record and its confirmation are bound to one
+   image by version and digest. Only that image can continue the trial, and the
+   attempts already made keep counting. Another image of the same version cannot:
+   the trial is then recorded as abandoned. Recording the abandonment during the held
+   start would write without the recovery image that the hold waits for. Test:
+   `a_held_trial_start_abandons_nothing` in
+   `crates/update-core/tests/trial_product.rs`.
+
 **Not decided or built here:**
 
 - The recovery environment. The TEST recovery image is the ordinary M1 test

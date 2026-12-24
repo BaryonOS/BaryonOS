@@ -1,0 +1,1483 @@
+//! Driver for one xHCI controller, for boot keyboards and boot mice on its USB 2 root ports.
+//!
+//! It works by polling and no function waits: each step gets the time in milliseconds and
+//! has a limit. Section numbers refer to the xHCI specification, revision 1.2c. Every value
+//! that the controller or a device supplies is untrusted.
+use crate::{ControllerCapabilities, Error as LayoutError, RegisterAccess};
+use nieuw_os_usb_core::{
+    boot_interface::{Protocol, Speed},
+    boot_session::{Changes, CompletionStatus, Lifetime, Session, Token},
+};
+
+/// Bytes of one DMA page, which is also the page size of the controller.
+pub const PAGE_BYTES: usize = 4096;
+/// Devices that can be in use at the same time.
+pub const DEVICES: usize = 8;
+
+// The use of the DMA pages. The controller writes EVENTS, DATA, the first page of each
+// device and the scratchpad pages, and only reads the others.
+const TABLES: usize = 0;
+const COMMANDS: usize = 1;
+const EVENTS: usize = 2;
+const DATA: usize = 3;
+const SCRATCHPADS: usize = 4;
+const FIRST_DEVICE: usize = 5;
+const FIRST_SCRATCHPAD: usize = FIRST_DEVICE + 2 * DEVICES;
+
+const SEGMENT_TABLE: usize = 2048; // in TABLES, behind the device context pointers
+const INPUT_CONTEXT: usize = 1024; // in COMMANDS, behind the command ring
+const REPORTS: usize = 2048; // in the first page of a device, behind its context
+const REPORT_BYTES: usize = 1024;
+const RING_BYTES: usize = 1024;
+const RING_ENTRIES: usize = RING_BYTES / 16;
+const EVENT_ENTRIES: usize = PAGE_BYTES / 16;
+const MAX_SCRATCHPADS: usize = PAGE_BYTES / 8;
+const MAX_CONFIGURATION: usize = 1024;
+const MAX_EXTENDED: usize = 64;
+/// Attempts to start one device before it is refused until it is plugged in again.
+const ATTEMPTS: u8 = 3;
+
+// Limits in milliseconds.
+const OWNER_LIMIT: u64 = 1_000;
+const HALT_LIMIT: u64 = 1_000;
+const HALT_TIME: u64 = 16; // 5.4.1.1; until then the status can still be the old one
+const RESET_LIMIT: u64 = 10_000;
+const COMMAND_LIMIT: u64 = 5_000;
+const TRANSFER_LIMIT: u64 = 1_000;
+const PORT_RESET_LIMIT: u64 = 1_000;
+const DEBOUNCE: u64 = 100; // USB 2.0, 7.1.7.3
+const PORT_RESET_TIME: u64 = 10; // USB 2.0, 7.1.7.5; until then the status can be the old one
+const RECOVERY: u64 = 10; // USB 2.0, 7.1.7.5 and 9.2.6.3
+const RESET_QUIET: u64 = 2; // some controllers answer nothing directly after a reset
+
+// Operational registers (5.4).
+const USBCMD: u64 = 0x00;
+const USBSTS: u64 = 0x04;
+const PAGESIZE: u64 = 0x08;
+const CRCR: u64 = 0x18;
+const DCBAAP: u64 = 0x30;
+const CONFIG: u64 = 0x38;
+const PORTSC: u64 = 0x400;
+const RING_RUNNING: u32 = 1 << 3; // in CRCR
+const RING_ABORT: u64 = 1 << 2;
+const RUN: u32 = 1;
+const RESET: u32 = 1 << 1;
+const HALTED: u32 = 1;
+const HOST_ERROR: u32 = 1 << 2;
+const NOT_READY: u32 = 1 << 11;
+const CONTROLLER_ERROR: u32 = 1 << 12;
+
+// Port status and control (5.4.8).
+const CONNECTED: u32 = 1;
+const ENABLED: u32 = 1 << 1;
+const PORT_RESET: u32 = 1 << 4;
+const POWER: u32 = 1 << 9;
+const CONNECT_CHANGE: u32 = 1 << 17;
+const CHANGES: u32 = 0x7f << 17;
+/// Fields that a write must repeat: power, indicators and wake.
+const KEEP: u32 = POWER | 3 << 14 | 7 << 25;
+
+// Transfer request blocks (6.4).
+const LINK: u32 = 6 << 10;
+const ENABLE_SLOT: u32 = 9;
+const DISABLE_SLOT: u32 = 10;
+const ADDRESS_DEVICE: u32 = 11;
+const CONFIGURE_ENDPOINT: u32 = 12;
+const EVALUATE_CONTEXT: u32 = 13;
+const STOP_ENDPOINT: u32 = 15;
+const NO_OPERATION: u32 = 23 << 10;
+const SUCCESS: u8 = 1;
+const NO_SLOTS: u8 = 9;
+const RING_STOPPED: u8 = 24;
+const SHORT_PACKET: u8 = 13;
+
+/// Registers and DMA pages of one controller. Every value read is untrusted.
+///
+/// All offsets are multiples of 4, and each call is one 32-bit access.
+pub trait Access {
+    /// Length of the mapped registers (BAR0). The driver asks for no offset outside it.
+    fn register_bytes(&self) -> u64;
+    /// Reads a register.
+    fn read32(&self, offset: u64) -> u32;
+    /// Writes a register.
+    fn write32(&mut self, offset: u64, value: u32);
+    /// Number of DMA pages, each of [`PAGE_BYTES`].
+    fn pages(&self) -> usize;
+    /// Address of a page, as the controller sees it.
+    fn address(&self, page: usize) -> u64;
+    /// Reads from a page.
+    fn load32(&self, page: usize, offset: usize) -> u32;
+    /// Writes to a page.
+    fn store32(&mut self, page: usize, offset: usize, value: u32);
+    /// Orders all earlier accesses, to memory and to registers, before all later ones.
+    fn barrier(&self);
+}
+
+/// Why the controller cannot be used, or not any more.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    /// The register layout is invalid or not that of an xHCI 1.x controller.
+    Layout(LayoutError),
+    /// The controller needs something that this driver does not offer.
+    Unsupported,
+    /// Too few DMA pages, or a page at an address that the controller cannot use.
+    Pages,
+    /// The controller did not answer within the limit.
+    Timeout,
+    /// The controller reported a fault, lost events, or its registers are gone.
+    Fault,
+    /// The controller broke the protocol.
+    Protocol,
+    /// The driver stopped after an earlier error, or was stopped.
+    Stopped,
+}
+
+/// Why a device is not used. It is tried again only after it was unplugged.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reason {
+    /// A hub. Devices behind it are not visible.
+    Hub,
+    /// It has no boot keyboard and no boot mouse.
+    NoInput,
+    /// Its descriptors are invalid or too long.
+    Descriptor,
+    /// It did not answer correctly, also when tried again.
+    Transfer,
+    /// The controller has no room or bandwidth for it.
+    Resources,
+}
+
+/// What [`Controller::poll`] reports.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Event {
+    /// A keyboard, a mouse, or a device that is both, can be used.
+    Ready(Lifetime),
+    /// New input. When a device leaves, this releases everything that was held down.
+    Input {
+        /// The device.
+        device: Lifetime,
+        /// What changed.
+        changes: Changes,
+    },
+    /// A device that was ready is gone. Everything that it held was released before.
+    Removed(Lifetime),
+    /// The device on this root port is not used.
+    Refused {
+        /// Root port, from 1.
+        port: u8,
+        /// The reason.
+        reason: Reason,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Phase {
+    /// The firmware still owns the controller.
+    Owner,
+    Halt,
+    Reset,
+    Start,
+    Run,
+    Failed,
+    Stop,
+    Stopped,
+}
+
+/// A transfer or command ring: one segment that ends in a link to its start.
+#[derive(Clone, Copy, Debug)]
+struct Ring {
+    page: usize,
+    offset: usize,
+    next: usize,
+    cycle: u32,
+}
+impl Ring {
+    const fn new(page: usize, offset: usize) -> Self {
+        Self {
+            page,
+            offset,
+            next: 0,
+            cycle: 1,
+        }
+    }
+    fn start<A: Access>(&self, access: &A) -> u64 {
+        access.address(self.page) + self.offset as u64
+    }
+    fn put<A: Access>(
+        &self,
+        access: &mut A,
+        index: usize,
+        parameter: u64,
+        status: u32,
+        control: u32,
+    ) -> u64 {
+        let at = self.offset + index * 16;
+        access.store32(self.page, at, parameter as u32);
+        access.store32(self.page, at + 4, (parameter >> 32) as u32);
+        access.store32(self.page, at + 8, status);
+        // The cycle bit gives the entry to the controller, so it goes last (4.9.2).
+        access.barrier();
+        access.store32(self.page, at + 12, control | self.cycle);
+        access.address(self.page) + at as u64
+    }
+    /// Goes on at an entry whose address fits in the command ring register. No entry is
+    /// used again soon, so a late event of an old one belongs to no new command. Commands
+    /// without an effect fill the gap, because an old entry there could look new again.
+    fn skip<A: Access>(&mut self, access: &mut A) {
+        while !self.next.is_multiple_of(4) {
+            self.push(access, 0, 0, NO_OPERATION);
+        }
+    }
+    /// Adds one entry and returns its address.
+    ///
+    /// The ring cannot overflow: at most three entries are in progress, because the
+    /// caller waits for the result of each command and each transfer.
+    fn push<A: Access>(&mut self, access: &mut A, parameter: u64, status: u32, kind: u32) -> u64 {
+        let address = self.put(access, self.next, parameter, status, kind);
+        self.next += 1;
+        if self.next == RING_ENTRIES - 1 {
+            let start = self.start(access);
+            self.put(access, self.next, start, 0, LINK | 1 << 1);
+            self.next = 0;
+            self.cycle ^= 1;
+        }
+        address
+    }
+}
+
+#[derive(Debug)]
+struct Input {
+    session: Session,
+    /// Device context index of the endpoint (4.5.1).
+    endpoint: u8,
+    length: u16,
+    ring: Ring,
+    pending: Option<(u64, Token)>,
+}
+
+#[derive(Debug)]
+struct Device {
+    port: u8,
+    speed: Speed,
+    lifetime: Lifetime,
+    control: Ring,
+    packet: u16,
+    /// A keyboard and a mouse; one receiver often has both.
+    inputs: [Option<Input>; 2],
+    ready: bool,
+    /// It must go: unplugged (`gone`) or faulty.
+    leaving: bool,
+    gone: bool,
+    /// Inputs whose held keys were already released.
+    released: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Step {
+    Settle,
+    Reset,
+    Recover,
+    Slot,
+    Address,
+    Addressed,
+    Head,
+    Packet,
+    Header,
+    Configuration,
+    Endpoints,
+    Configured,
+    Protocol(usize),
+    Stop(usize),
+    Disable,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Wait {
+    Nothing,
+    Command(u64),
+    /// The command ring is being stopped.
+    Abort,
+    Control {
+        /// Addresses of the setup, data and status entries; without data, that is 0.
+        entries: [u64; 3],
+        length: usize,
+        left: usize,
+    },
+}
+
+/// Result of a command or a control transfer.
+#[derive(Clone, Copy, Debug)]
+struct Done {
+    code: u8,
+    /// Slot of a command, or length of a transfer.
+    value: usize,
+}
+
+/// The one device that is being started or removed.
+#[derive(Clone, Copy, Debug)]
+struct Job {
+    port: u8,
+    /// 0 while the device has no slot.
+    slot: u8,
+    step: Step,
+    since: u64,
+    wait: Wait,
+    done: Option<Done>,
+    /// It was unplugged in the meantime.
+    lost: bool,
+    reason: Reason,
+}
+
+/// One controller with its devices.
+#[derive(Debug)]
+pub struct Controller<A: Access> {
+    access: A,
+    phase: Phase,
+    since: u64,
+    caps: ControllerCapabilities,
+    context_bytes: usize,
+    slots: u8,
+    scratchpads: usize,
+    /// Offset of the ownership register, or 0.
+    legacy: u64,
+    commands: Ring,
+    event: usize,
+    event_cycle: u32,
+    devices: [Option<Device>; DEVICES],
+    /// Ports to look at, one bit each.
+    attention: [u32; 8],
+    last_port: u8,
+    /// Failed attempts of each port.
+    failures: [u8; 256],
+    name: u64,
+    generation: u64,
+    job: Option<Job>,
+    refused: Option<Event>,
+}
+
+struct Registers<'a, A>(&'a A);
+impl<A: Access> RegisterAccess for Registers<'_, A> {
+    fn read_u32(&mut self, offset: u64) -> Result<u32, LayoutError> {
+        if offset + 4 > self.0.register_bytes() {
+            return Err(LayoutError::InvalidRegister);
+        }
+        Ok(self.0.read32(offset))
+    }
+}
+
+/// Scratchpad pages that the controller asks for (5.3.4).
+fn scratchpads<A: Access>(access: &A) -> Result<usize, Error> {
+    let value = Registers(access).read_u32(0x08).map_err(Error::Layout)?;
+    let count = ((value >> 21 & 31) << 5 | value >> 27) as usize;
+    if count > MAX_SCRATCHPADS {
+        return Err(Error::Unsupported);
+    }
+    Ok(count)
+}
+
+/// Number of DMA pages that [`Controller::start`] needs for this controller.
+pub fn pages_needed<A: Access>(access: &A) -> Result<usize, Error> {
+    Ok(FIRST_SCRATCHPAD + scratchpads(access)?)
+}
+
+/// Calls `visit` with the offset and the first value of each extended capability (7),
+/// until it returns something.
+fn extended<A: Access, T>(
+    access: &A,
+    caps: &ControllerCapabilities,
+    mut visit: impl FnMut(u64, u32) -> Option<T>,
+) -> Option<T> {
+    let mut offset = caps.extended_capability_offset?;
+    for _ in 0..MAX_EXTENDED {
+        // The longest part that the driver reads has 16 bytes.
+        if offset + 16 > access.register_bytes() {
+            return None;
+        }
+        let value = access.read32(offset);
+        if let Some(found) = visit(offset, value) {
+            return Some(found);
+        }
+        let next = u64::from(value >> 8 & 0xff) * 4;
+        if next == 0 {
+            return None;
+        }
+        offset += next;
+    }
+    None
+}
+
+/// Slot type of a USB 2 port (7.2), or nothing for another port.
+fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8) -> Option<u32> {
+    extended(access, caps, |offset, value| {
+        if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
+            return None;
+        }
+        let ports = access.read32(offset + 8);
+        let (first, count) = (ports & 0xff, ports >> 8 & 0xff);
+        (first..first + count)
+            .contains(&u32::from(port))
+            .then(|| access.read32(offset + 12) & 31)
+    })
+}
+
+impl<A: Access> Controller<A> {
+    /// Checks the controller and starts to take it over from the firmware.
+    ///
+    /// `name` becomes the `device` of each [`Lifetime`]. It must be another number for each
+    /// controller and for each start, so that no lifetime comes back.
+    ///
+    /// After an error, nothing was written to a register or a page.
+    pub fn start(mut access: A, name: u64, now: u64) -> Result<Self, Error> {
+        let bytes = access.register_bytes();
+        let caps = ControllerCapabilities::inspect(&mut Registers(&access), bytes)
+            .map_err(Error::Layout)?;
+        let parameters = access.read32(0x10);
+        let scratchpads = scratchpads(&access)?;
+        if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0
+            || !(1..=caps.max_ports).any(|port| usb2_slot_type(&access, &caps, port).is_some())
+        {
+            return Err(Error::Unsupported);
+        }
+        let limit = if parameters & 1 == 0 {
+            1 << 32
+        } else {
+            1 << 52
+        };
+        let pages = FIRST_SCRATCHPAD + scratchpads;
+        if access.pages() < pages
+            || (0..pages).any(|page| {
+                let address = access.address(page);
+                address == 0 || address % PAGE_BYTES as u64 != 0 || address >= limit
+            })
+        {
+            return Err(Error::Pages);
+        }
+        // 7.1.1: ask the firmware for the controller.
+        let legacy = extended(&access, &caps, |offset, value| {
+            (value & 0xff == 1).then_some((offset, value))
+        });
+        if let Some((offset, value)) = legacy {
+            access.write32(offset, value | 1 << 24);
+        }
+        Ok(Self {
+            access,
+            phase: Phase::Owner,
+            since: now,
+            caps,
+            context_bytes: if parameters & 1 << 2 == 0 { 32 } else { 64 },
+            slots: caps.max_slots.min(DEVICES as u8),
+            scratchpads,
+            legacy: legacy.map_or(0, |(offset, _)| offset),
+            commands: Ring::new(COMMANDS, 0),
+            event: 0,
+            event_cycle: 1,
+            devices: [const { None }; DEVICES],
+            attention: [u32::MAX; 8],
+            last_port: 0,
+            failures: [0; 256],
+            name,
+            generation: 0,
+            job: None,
+            refused: None,
+        })
+    }
+
+    /// Does the next work and reports at most one event. Call it again directly after an
+    /// event, and otherwise at least every few milliseconds.
+    ///
+    /// After an error the controller is not used any more: release everything that is held
+    /// down, call [`Self::begin_stop`], and start again if that is wanted.
+    pub fn poll(&mut self, now: u64) -> Result<Option<Event>, Error> {
+        let result = match self.phase {
+            Phase::Run => self.run(now),
+            Phase::Failed | Phase::Stop | Phase::Stopped => return Err(Error::Stopped),
+            _ => self.start_step(now).map(|()| None),
+        };
+        if result.is_err() {
+            self.phase = Phase::Failed;
+        }
+        result
+    }
+
+    /// Stops the controller, also after an error.
+    pub fn begin_stop(&mut self, now: u64) {
+        if self.phase != Phase::Stopped {
+            self.write(USBCMD, 0);
+            self.phase = Phase::Stop;
+            self.since = now;
+        }
+    }
+
+    /// Returns `true` when the controller has stopped. Only then may the DMA pages get
+    /// another use. After an error they stay reserved, and bus mastering must go off.
+    pub fn poll_stop(&mut self, now: u64) -> Result<bool, Error> {
+        match self.phase {
+            Phase::Stopped => return Ok(true),
+            Phase::Stop => {}
+            _ => return Err(Error::Stopped),
+        }
+        let status = self.status()?;
+        if status & HALTED != 0 && now.saturating_sub(self.since) >= HALT_TIME {
+            self.phase = Phase::Stopped;
+            return Ok(true);
+        }
+        self.within(now, HALT_LIMIT).map(|()| false)
+    }
+
+    fn read(&self, offset: u64) -> u32 {
+        self.access.read32(self.caps.operational_offset + offset)
+    }
+    fn write(&mut self, offset: u64, value: u32) {
+        self.access
+            .write32(self.caps.operational_offset + offset, value);
+    }
+    fn write64(&mut self, offset: u64, value: u64) {
+        self.access.write32(offset, value as u32);
+        self.access.write32(offset + 4, (value >> 32) as u32);
+    }
+    /// The status register. A controller that is gone reads as all ones.
+    fn status(&self) -> Result<u32, Error> {
+        match self.read(USBSTS) {
+            u32::MAX => Err(Error::Fault),
+            status => Ok(status),
+        }
+    }
+    fn within(&self, now: u64, limit: u64) -> Result<(), Error> {
+        if now.saturating_sub(self.since) > limit {
+            return Err(Error::Timeout);
+        }
+        Ok(())
+    }
+    fn enter(&mut self, phase: Phase, now: u64) {
+        self.phase = phase;
+        self.since = now;
+    }
+    fn clear(&mut self, page: usize) {
+        for offset in (0..PAGE_BYTES).step_by(4) {
+            self.access.store32(page, offset, 0);
+        }
+    }
+
+    fn start_step(&mut self, now: u64) -> Result<(), Error> {
+        match self.phase {
+            Phase::Owner => {
+                if self.legacy != 0 {
+                    let owner = self.access.read32(self.legacy);
+                    if owner & 1 << 16 != 0 {
+                        if self.within(now, OWNER_LIMIT).is_ok() {
+                            return Ok(());
+                        }
+                        // Firmware that does not answer loses the controller.
+                        self.access
+                            .write32(self.legacy, owner & !(1 << 16) | 1 << 24);
+                    }
+                    // 7.1.2: no more firmware interrupts; clear the three pending ones.
+                    let control = self.access.read32(self.legacy + 4);
+                    self.access
+                        .write32(self.legacy + 4, control & 0x000e_1fee | 7 << 29);
+                }
+                if self.status()? & NOT_READY != 0 {
+                    return self.within(now, RESET_LIMIT);
+                }
+                let command = self.read(USBCMD);
+                self.write(USBCMD, command & !RUN);
+                self.enter(Phase::Halt, now);
+            }
+            Phase::Halt => {
+                if self.status()? & HALTED == 0 {
+                    return self.within(now, HALT_LIMIT);
+                }
+                self.write(USBCMD, RESET);
+                self.enter(Phase::Reset, now);
+            }
+            Phase::Reset => {
+                if now.saturating_sub(self.since) < RESET_QUIET {
+                    return Ok(());
+                }
+                if self.read(USBCMD) & RESET != 0 || self.status()? & NOT_READY != 0 {
+                    return self.within(now, RESET_LIMIT);
+                }
+                self.prepare();
+                self.enter(Phase::Start, now);
+            }
+            _ => {
+                if self.status()? & HALTED != 0 {
+                    return self.within(now, HALT_LIMIT);
+                }
+                self.enter(Phase::Run, now);
+            }
+        }
+        Ok(())
+    }
+
+    /// 4.2: gives the reset controller its memory and lets it run.
+    fn prepare(&mut self) {
+        for page in 0..FIRST_SCRATCHPAD + self.scratchpads {
+            self.clear(page);
+        }
+        if self.scratchpads != 0 {
+            for index in 0..self.scratchpads {
+                let address = self.access.address(FIRST_SCRATCHPAD + index);
+                self.store64(SCRATCHPADS, index * 8, address);
+            }
+            let address = self.access.address(SCRATCHPADS);
+            self.store64(TABLES, 0, address);
+        }
+        let events = self.access.address(EVENTS);
+        self.store64(TABLES, SEGMENT_TABLE, events);
+        self.access
+            .store32(TABLES, SEGMENT_TABLE + 8, EVENT_ENTRIES as u32);
+        self.access.barrier();
+
+        let tables = self.access.address(TABLES);
+        let operational = self.caps.operational_offset;
+        self.write(CONFIG, u32::from(self.slots));
+        self.write64(operational + DCBAAP, tables);
+        self.write_command_ring(0);
+        let interrupter = self.caps.runtime_offset + 0x20;
+        self.access.write32(interrupter + 0x08, 1);
+        self.write64(interrupter + 0x18, events);
+        self.write64(interrupter + 0x10, tables + SEGMENT_TABLE as u64);
+        self.access.barrier();
+        self.write(USBCMD, RUN);
+    }
+    fn store64(&mut self, page: usize, offset: usize, value: u64) {
+        self.access.store32(page, offset, value as u32);
+        self.access.store32(page, offset + 4, (value >> 32) as u32);
+    }
+
+    fn run(&mut self, now: u64) -> Result<Option<Event>, Error> {
+        if self.status()? & (HALTED | HOST_ERROR | CONTROLLER_ERROR) != 0 {
+            return Err(Error::Fault);
+        }
+        if let Some(event) = self.refused.take() {
+            return Ok(Some(event));
+        }
+        // The controller can add events faster than they are handled, so this is bounded.
+        for _ in 0..EVENT_ENTRIES {
+            if let Some(event) = self.release() {
+                return Ok(Some(event));
+            }
+            let Some(event) = self.next_event() else {
+                break;
+            };
+            if let Some(event) = self.handle(event)? {
+                return Ok(Some(event));
+            }
+        }
+        if let Some(event) = self.release() {
+            return Ok(Some(event));
+        }
+        match self.job.take() {
+            Some(job) => self.advance(job, now),
+            None => self.choose(now).map(|()| None),
+        }
+    }
+
+    /// Releases what a leaving device held down, one input at a time.
+    fn release(&mut self) -> Option<Event> {
+        for device in self.devices.iter_mut().flatten() {
+            while device.leaving && device.released < device.inputs.len() {
+                let input = device.inputs[device.released].as_mut();
+                device.released += 1;
+                if let Some(changes) = input.map(|input| input.session.detach()) {
+                    if !unchanged(changes) {
+                        return Some(Event::Input {
+                            device: device.lifetime,
+                            changes,
+                        });
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Takes the next entry of the event ring (4.9.4).
+    fn next_event(&mut self) -> Option<[u32; 4]> {
+        let at = self.event * 16;
+        let control = self.access.load32(EVENTS, at + 12);
+        if control & 1 != self.event_cycle {
+            return None;
+        }
+        self.access.barrier();
+        let event = [0, 4, 8].map(|offset| self.access.load32(EVENTS, at + offset));
+        self.event += 1;
+        if self.event == EVENT_ENTRIES {
+            self.event = 0;
+            self.event_cycle ^= 1;
+        }
+        let next = self.access.address(EVENTS) + self.event as u64 * 16;
+        self.access.barrier();
+        self.write64(self.caps.runtime_offset + 0x38, next | 1 << 3);
+        Some([event[0], event[1], event[2], control])
+    }
+
+    /// An event that belongs to no work in progress has no effect.
+    fn handle(&mut self, event: [u32; 4]) -> Result<Option<Event>, Error> {
+        let pointer = u64::from(event[1]) << 32 | u64::from(event[0]);
+        let (code, left) = ((event[2] >> 24) as u8, (event[2] & 0xff_ffff) as usize);
+        let (slot, endpoint) = ((event[3] >> 24) as u8, (event[3] >> 16 & 31) as u8);
+        match event[3] >> 10 & 63 {
+            32 if event[3] & 1 << 2 == 0 => {
+                if endpoint != 1 {
+                    return Ok(self.input(slot, endpoint, pointer, code, left));
+                }
+                if let Some(job) = self.job.as_mut().filter(|job| job.slot == slot) {
+                    job.transfer(pointer, code, left);
+                }
+            }
+            33 if code != RING_STOPPED => {
+                if let Some(job) = &mut self.job {
+                    if matches!(job.wait, Wait::Command(expected) if expected == pointer) {
+                        job.done = Some(Done {
+                            code,
+                            value: usize::from(slot),
+                        });
+                    }
+                }
+            }
+            34 => {
+                let port = (event[0] >> 24) as u8;
+                if port != 0 && port <= self.caps.max_ports {
+                    self.look(port)?;
+                }
+            }
+            // The event ring was full (6.4.2.6): results are lost.
+            37 => return Err(Error::Fault),
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    fn input(
+        &mut self,
+        slot: u8,
+        endpoint: u8,
+        pointer: u64,
+        code: u8,
+        left: usize,
+    ) -> Option<Event> {
+        let index = usize::from(slot).checked_sub(1)?;
+        let device = self.devices.get_mut(index)?.as_mut()?;
+        let which = device.inputs.iter().position(|input| {
+            input.as_ref().is_some_and(|input| {
+                input.endpoint == endpoint && input.pending.is_some_and(|(at, _)| at == pointer)
+            })
+        })?;
+        if device.leaving || !device.ready {
+            return None;
+        }
+        let input = device.inputs[which].as_mut()?;
+        let (_, token) = input.pending.take()?;
+        let length = usize::from(input.length);
+        let mut report = [0; 8];
+        let mut actual = 0;
+        let mut status = CompletionStatus::Failed;
+        if matches!(code, SUCCESS | SHORT_PACKET) && left <= length {
+            actual = (length - left).min(8);
+            status = CompletionStatus::Success;
+            self.access.barrier();
+            let from = REPORTS + which * REPORT_BYTES;
+            load(&self.access, FIRST_DEVICE + 2 * index, from, &mut report);
+            if input.session.binding().protocol == Protocol::Mouse {
+                // Fast mice send -128, which is outside the range of a boot report.
+                for step in &mut report[1..3] {
+                    *step = if *step == 0x80 { 0x81 } else { *step };
+                }
+            }
+        }
+        match input
+            .session
+            .complete_input(token, status, &report[..actual])
+        {
+            Ok(changes) => {
+                let (device, port) = (device.lifetime, device.port);
+                self.failures[usize::from(port)] = 0;
+                self.submit(index, which);
+                (!unchanged(changes)).then_some(Event::Input { device, changes })
+            }
+            Err(_) => {
+                device.leaving = true;
+                None
+            }
+        }
+    }
+
+    /// Asks for the next report.
+    fn submit(&mut self, index: usize, which: usize) {
+        let page = FIRST_DEVICE + 2 * index;
+        let Some(device) = &mut self.devices[index] else {
+            return;
+        };
+        let Some(input) = &mut device.inputs[which] else {
+            return;
+        };
+        let Ok(submission) = input.session.begin_input() else {
+            device.leaving = true;
+            return;
+        };
+        let buffer = self.access.address(page) + (REPORTS + which * REPORT_BYTES) as u64;
+        // Interrupt on completion and on a short packet.
+        let entry = input.ring.push(
+            &mut self.access,
+            buffer,
+            u32::from(input.length),
+            1 << 10 | 1 << 5 | 1 << 2,
+        );
+        input.pending = Some((entry, submission.token));
+        let endpoint = input.endpoint;
+        self.ring_doorbell(index as u8 + 1, endpoint);
+    }
+    fn ring_doorbell(&mut self, slot: u8, target: u8) {
+        self.access.barrier();
+        self.access.write32(
+            self.caps.doorbell_offset + u64::from(slot) * 4,
+            u32::from(target),
+        );
+    }
+
+    fn port_offset(port: u8) -> u64 {
+        PORTSC + u64::from(port - 1) * 16
+    }
+
+    /// Reads a port, acknowledges its changes and marks work that lost its device.
+    fn look(&mut self, port: u8) -> Result<u32, Error> {
+        let offset = Self::port_offset(port);
+        let value = self.read(offset);
+        if value == u32::MAX {
+            return Err(Error::Fault);
+        }
+        let changes = value & CHANGES;
+        if changes != 0 || value & POWER == 0 {
+            // Writing 1 to the enabled bit would disable the port, so it is left out.
+            self.write(offset, value & KEEP | POWER | changes);
+        }
+        self.attention[usize::from(port / 32)] |= 1 << (port % 32);
+        let gone = value & CONNECTED == 0 || value & CONNECT_CHANGE != 0;
+        if gone {
+            self.failures[usize::from(port)] = 0;
+            if let Some(job) = self.job.as_mut().filter(|job| job.port == port) {
+                job.lost = true;
+            }
+        }
+        for device in self.devices.iter_mut().flatten() {
+            if device.port == port && device.ready && (gone || value & ENABLED == 0) {
+                device.leaving = true;
+                device.gone |= gone;
+            }
+        }
+        Ok(value)
+    }
+
+    /// Selects the next device to remove or to start.
+    fn choose(&mut self, now: u64) -> Result<(), Error> {
+        for index in 0..DEVICES {
+            if let Some(device) = self.devices[index].as_ref().filter(|d| d.leaving) {
+                let mut job = Job::new(device.port, now);
+                job.slot = index as u8 + 1;
+                job.lost = device.gone;
+                self.stop(&mut job, 0, now);
+                self.job = Some(job);
+                return Ok(());
+            }
+        }
+        for _ in 0..self.caps.max_ports {
+            self.last_port = self.last_port % self.caps.max_ports + 1;
+            let port = self.last_port;
+            let (word, bit) = (usize::from(port / 32), 1 << (port % 32));
+            if self.attention[word] & bit == 0 {
+                continue;
+            }
+            let connected = self.look(port)? & CONNECTED != 0;
+            self.attention[word] &= !bit;
+            if connected
+                && self.failures[usize::from(port)] < ATTEMPTS
+                && !self.devices.iter().flatten().any(|d| d.port == port)
+                && usb2_slot_type(&self.access, &self.caps, port).is_some()
+            {
+                self.job = Some(Job::new(port, now));
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    /// Tells the controller where the command ring goes on. A running ring ignores that,
+    /// and only takes `flags`.
+    fn write_command_ring(&mut self, flags: u64) {
+        let ring = &self.commands;
+        let next = ring.start(&self.access) + ring.next as u64 * 16;
+        let value = next | u64::from(ring.cycle) | flags;
+        self.write64(self.caps.operational_offset + CRCR, value);
+    }
+    fn command(&mut self, job: &mut Job, now: u64, kind: u32, parameter: u64, control: u32) {
+        let control = kind << 10 | u32::from(job.slot) << 24 | control;
+        let entry = self.commands.push(&mut self.access, parameter, 0, control);
+        job.begin(Wait::Command(entry), now);
+        self.ring_doorbell(0, 0);
+    }
+
+    /// A control transfer without data, or with data from the device (4.11.2.2).
+    fn control(&mut self, job: &mut Job, now: u64, setup: [u8; 8]) {
+        let length = usize::from(u16::from_le_bytes([setup[6], setup[7]]));
+        let buffer = self.access.address(DATA);
+        let index = usize::from(job.slot) - 1;
+        let Some(device) = &mut self.devices[index] else {
+            return;
+        };
+        let (kind, direction) = if length == 0 {
+            (0, 1 << 16)
+        } else {
+            (3 << 16, 0)
+        };
+        let ring = &mut device.control;
+        let first = ring.push(
+            &mut self.access,
+            u64::from_le_bytes(setup),
+            8,
+            2 << 10 | 1 << 6 | kind,
+        );
+        let data = if length == 0 {
+            0
+        } else {
+            ring.push(
+                &mut self.access,
+                buffer,
+                length as u32,
+                3 << 10 | 1 << 16 | 1 << 2,
+            )
+        };
+        let last = ring.push(&mut self.access, 0, 0, 4 << 10 | 1 << 5 | direction);
+        job.begin(
+            Wait::Control {
+                entries: [first, data, last],
+                length,
+                left: 0,
+            },
+            now,
+        );
+        self.ring_doorbell(job.slot, 1);
+    }
+    fn descriptor(&mut self, job: &mut Job, now: u64, kind: u8, length: usize) {
+        let [low, high] = (length as u16).to_le_bytes();
+        self.control(job, now, [0x80, 6, 0, kind, 0, 0, low, high]);
+    }
+
+    /// Writes one word of the input context: 0 is the control part, 1 the slot, and an
+    /// endpoint follows at its index plus one (6.2.5).
+    fn context(&mut self, index: usize, word: usize, value: u32) {
+        self.access.store32(
+            COMMANDS,
+            INPUT_CONTEXT + index * self.context_bytes + word * 4,
+            value,
+        );
+    }
+    fn new_context(&mut self, job: &Job, added: u32, last: u32, speed: Speed) {
+        for offset in (0..33 * self.context_bytes).step_by(4) {
+            self.access.store32(COMMANDS, INPUT_CONTEXT + offset, 0);
+        }
+        self.context(0, 1, added);
+        let speed = match speed {
+            Speed::Full => 1,
+            Speed::Low => 2,
+            Speed::High => 3,
+        };
+        self.context(1, 0, speed << 20 | last << 27);
+        self.context(1, 1, u32::from(job.port) << 16);
+    }
+    /// An endpoint with its ring; `average` is the average length of a transfer.
+    fn endpoint_context(&mut self, endpoint: u8, kind: u32, packet: u16, ring: Ring, average: u32) {
+        let index = usize::from(endpoint) + 1;
+        let start = ring.start(&self.access);
+        // Three attempts for each transfer.
+        self.context(index, 1, 3 << 1 | kind << 3 | u32::from(packet) << 16);
+        self.context(index, 2, start as u32 | 1);
+        self.context(index, 3, (start >> 32) as u32);
+        self.context(index, 4, average);
+    }
+    fn input_context(&self) -> u64 {
+        self.access.address(COMMANDS) + INPUT_CONTEXT as u64
+    }
+
+    fn advance(&mut self, mut job: Job, now: u64) -> Result<Option<Event>, Error> {
+        let elapsed = now.saturating_sub(job.since);
+        let removing = matches!(job.step, Step::Stop(_) | Step::Disable);
+        let done = match (job.wait, job.done.take()) {
+            (Wait::Command(_), None) => {
+                // This command waits for the device, so a silent device can block it.
+                if job.step == Step::Address && elapsed > TRANSFER_LIMIT {
+                    self.commands.skip(&mut self.access);
+                    self.write_command_ring(RING_ABORT);
+                    job.begin(Wait::Abort, now);
+                } else if elapsed > COMMAND_LIMIT {
+                    return Err(Error::Timeout);
+                }
+                self.job = Some(job);
+                return Ok(None);
+            }
+            (Wait::Abort, _) if self.read(CRCR) & RING_RUNNING != 0 => {
+                if elapsed > COMMAND_LIMIT {
+                    return Err(Error::Timeout);
+                }
+                self.job = Some(job);
+                return Ok(None);
+            }
+            (Wait::Abort, _) => {
+                self.write_command_ring(0);
+                Done { code: 0, value: 0 }
+            }
+            (Wait::Control { .. }, None) if !job.lost && elapsed <= TRANSFER_LIMIT => {
+                self.job = Some(job);
+                return Ok(None);
+            }
+            (_, done) => done.unwrap_or(Done { code: 0, value: 0 }),
+        };
+        job.wait = Wait::Nothing;
+        if job.lost && !removing && job.step != Step::Slot {
+            return Ok(self.fail(job, Reason::Transfer, now));
+        }
+        let next = self.step(&mut job, done, elapsed, now)?;
+        match next {
+            Next::Wait => self.job = Some(job),
+            Next::Fail(reason) => return Ok(self.fail(job, reason, now)),
+            Next::Ready(lifetime) => return Ok(Some(Event::Ready(lifetime))),
+            Next::Finished => return Ok(self.finish(job)),
+        }
+        Ok(None)
+    }
+
+    fn step(&mut self, job: &mut Job, done: Done, elapsed: u64, now: u64) -> Result<Next, Error> {
+        let good = done.code == SUCCESS;
+        let port = Self::port_offset(job.port);
+        let index = usize::from(job.slot).wrapping_sub(1);
+        match job.step {
+            Step::Settle => {
+                if elapsed >= DEBOUNCE {
+                    let value = self.read(port);
+                    self.write(port, value & KEEP | PORT_RESET);
+                    job.go(Step::Reset, now);
+                }
+            }
+            Step::Reset => {
+                if elapsed >= PORT_RESET_TIME && self.read(port) & (PORT_RESET | ENABLED) == ENABLED
+                {
+                    job.go(Step::Recover, now);
+                } else if elapsed > PORT_RESET_LIMIT {
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
+            }
+            Step::Recover => {
+                if elapsed >= RECOVERY {
+                    let Some(kind) = usb2_slot_type(&self.access, &self.caps, job.port) else {
+                        return Err(Error::Protocol);
+                    };
+                    self.command(job, now, ENABLE_SLOT, 0, kind << 16);
+                    job.step = Step::Slot;
+                }
+            }
+            Step::Slot => {
+                if !good {
+                    return Ok(Next::Fail(if done.code == NO_SLOTS {
+                        Reason::Resources
+                    } else {
+                        Reason::Transfer
+                    }));
+                }
+                let slot = done.value;
+                if slot == 0 || slot > usize::from(self.slots) || self.devices[slot - 1].is_some() {
+                    return Err(Error::Protocol);
+                }
+                job.slot = slot as u8;
+                let speed = match self.read(port) >> 10 & 15 {
+                    1 => Speed::Full,
+                    2 => Speed::Low,
+                    3 => Speed::High,
+                    _ => return self.unaddressed(job, now),
+                };
+                self.address(job, speed, now);
+            }
+            Step::Address => {
+                if !good {
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
+                job.go(Step::Addressed, now);
+            }
+            Step::Addressed => {
+                if elapsed >= RECOVERY {
+                    self.descriptor(job, now, 1, 8);
+                    job.step = Step::Head;
+                }
+            }
+            Step::Head => return Ok(self.device_head(job, done, now)),
+            Step::Packet => {
+                if !good {
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
+                self.descriptor(job, now, 2, 9);
+                job.step = Step::Header;
+            }
+            Step::Header => {
+                if !good {
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
+                let mut header = [0; 12];
+                load(&self.access, DATA, 0, &mut header);
+                let total = usize::from(u16::from_le_bytes([header[2], header[3]]));
+                if done.value != 9 || header[1] != 2 || !(9..=MAX_CONFIGURATION).contains(&total) {
+                    return Ok(Next::Fail(Reason::Descriptor));
+                }
+                self.descriptor(job, now, 2, total);
+                job.step = Step::Configuration;
+            }
+            Step::Configuration => {
+                if !good {
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
+                return Ok(self.configure(job, done.value, now));
+            }
+            Step::Endpoints => {
+                let binding = self.devices[index]
+                    .as_ref()
+                    .and_then(|device| device.inputs.iter().flatten().next())
+                    .map(|input| input.session.binding());
+                let (true, Some(binding)) = (good, binding) else {
+                    return Ok(Next::Fail(Reason::Resources));
+                };
+                self.control(job, now, [0, 9, binding.configuration_value, 0, 0, 0, 0, 0]);
+                job.step = Step::Configured;
+            }
+            Step::Configured => {
+                if !good {
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
+                return Ok(self.protocol(job, 0, now));
+            }
+            Step::Protocol(which) => {
+                let input = self.devices[index]
+                    .as_mut()
+                    .and_then(|device| device.inputs[which].as_mut());
+                let accepted = input.is_some_and(|input| {
+                    let (_, token) = input.pending.take().unzip();
+                    good && token.is_some_and(|token| {
+                        input
+                            .session
+                            .complete_protocol(token, CompletionStatus::Success, 0)
+                            .is_ok()
+                    })
+                });
+                if !accepted {
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
+                return Ok(self.protocol(job, which + 1, now));
+            }
+            // 4.6.4: nothing may run when the slot goes. An endpoint that was not running
+            // reports an error here, which is fine; the last command decides.
+            Step::Stop(which) => self.stop(job, which + 1, now),
+            Step::Disable => {
+                if !good {
+                    return Err(Error::Protocol);
+                }
+                self.store64(TABLES, usize::from(job.slot) * 8, 0);
+                return Ok(Next::Finished);
+            }
+        }
+        Ok(Next::Wait)
+    }
+
+    /// Creates the device in its new slot and gives it an address (4.3.3).
+    fn address(&mut self, job: &mut Job, speed: Speed, now: u64) {
+        let index = usize::from(job.slot) - 1;
+        let (output, rings) = (FIRST_DEVICE + 2 * index, FIRST_DEVICE + 2 * index + 1);
+        self.clear(output);
+        self.clear(rings);
+        self.generation += 1;
+        // A full-speed device may have a larger packet, which its descriptor tells.
+        let packet = if speed == Speed::High { 64 } else { 8 };
+        let control = Ring::new(rings, 0);
+        self.devices[index] = Some(Device {
+            port: job.port,
+            speed,
+            lifetime: Lifetime {
+                device: self.name,
+                generation: self.generation,
+            },
+            control,
+            packet,
+            inputs: [None, None],
+            ready: false,
+            leaving: false,
+            gone: false,
+            released: 0,
+        });
+        self.new_context(job, 3, 1, speed);
+        self.endpoint_context(1, 4, packet, control, 8);
+        let address = self.access.address(output);
+        self.store64(TABLES, usize::from(job.slot) * 8, address);
+        let context = self.input_context();
+        self.command(job, now, ADDRESS_DEVICE, context, 0);
+        job.step = Step::Address;
+    }
+    /// The speed is not one of USB 2: gives the new slot back.
+    fn unaddressed(&mut self, job: &mut Job, now: u64) -> Result<Next, Error> {
+        job.reason = Reason::Transfer;
+        self.command(job, now, DISABLE_SLOT, 0, 0);
+        job.step = Step::Disable;
+        Ok(Next::Wait)
+    }
+
+    fn device_head(&mut self, job: &mut Job, done: Done, now: u64) -> Next {
+        let mut head = [0; 8];
+        load(&self.access, DATA, 0, &mut head);
+        let index = usize::from(job.slot) - 1;
+        let Some(device) = self.devices[index]
+            .as_mut()
+            .filter(|_| done.code == SUCCESS)
+        else {
+            return Next::Fail(Reason::Transfer);
+        };
+        let packet = u16::from(head[7]);
+        // USB 2.0, table 9-8 and 5.5.3.
+        let allowed = match device.speed {
+            Speed::Low => packet == 8,
+            Speed::Full => matches!(packet, 8 | 16 | 32 | 64),
+            Speed::High => packet == 64,
+        };
+        if done.value != 8 || head[1] != 1 || !allowed {
+            return Next::Fail(Reason::Descriptor);
+        }
+        if head[4] == 9 {
+            return Next::Fail(Reason::Hub);
+        }
+        if packet == device.packet {
+            self.descriptor(job, now, 2, 9);
+            job.step = Step::Header;
+            return Next::Wait;
+        }
+        device.packet = packet;
+        let (speed, ring) = (device.speed, device.control);
+        self.new_context(job, 1 << 1, 1, speed);
+        self.endpoint_context(1, 4, packet, ring, 8);
+        let context = self.input_context();
+        self.command(job, now, EVALUATE_CONTEXT, context, 0);
+        job.step = Step::Packet;
+        Next::Wait
+    }
+
+    /// Selects the first boot keyboard and the first boot mouse and adds their endpoints.
+    fn configure(&mut self, job: &mut Job, length: usize, now: u64) -> Next {
+        let mut bytes = [0; MAX_CONFIGURATION];
+        load(&self.access, DATA, 0, &mut bytes);
+        let bytes = &bytes[..length];
+        if length < 9 || usize::from(u16::from_le_bytes([bytes[2], bytes[3]])) != length {
+            return Next::Fail(Reason::Descriptor);
+        }
+        let index = usize::from(job.slot) - 1;
+        let Some(device) = &mut self.devices[index] else {
+            return Next::Fail(Reason::Transfer);
+        };
+        let interfaces = bytes[4];
+        for number in 0..interfaces {
+            let Ok(session) = Session::new(device.lifetime, bytes, number, device.speed) else {
+                continue;
+            };
+            let binding = session.binding();
+            let which = usize::from(binding.protocol == Protocol::Mouse);
+            let endpoint = (binding.input_endpoint & 15) * 2 + 1;
+            if device.inputs[which].is_some()
+                || device
+                    .inputs
+                    .iter()
+                    .flatten()
+                    .any(|i| i.endpoint == endpoint)
+            {
+                continue;
+            }
+            device.inputs[which] = Some(Input {
+                session,
+                endpoint,
+                length: binding.max_packet_size,
+                ring: Ring::new(FIRST_DEVICE + 2 * index + 1, RING_BYTES * (1 + which)),
+                pending: None,
+            });
+        }
+        let speed = device.speed;
+        let found = [0, 1].map(|which| {
+            device.inputs[which].as_ref().map(|input| {
+                let interval = input.session.binding().interval_ms;
+                (input.endpoint, input.length, input.ring, interval)
+            })
+        });
+        let Some(last) = found.iter().flatten().map(|input| input.0).max() else {
+            return Next::Fail(Reason::NoInput);
+        };
+        let added = found
+            .iter()
+            .flatten()
+            .fold(1, |flags, input| flags | 1 << input.0);
+        self.new_context(job, added, u32::from(last), speed);
+        for (endpoint, packet, ring, interval) in found.into_iter().flatten() {
+            let packet_bytes = u32::from(packet);
+            self.endpoint_context(endpoint, 7, packet, ring, packet_bytes << 16 | packet_bytes);
+            // 6.2.3.6: a power of two, counted in units of 125 microseconds.
+            let exponent = match speed {
+                Speed::High => u32::from(interval) - 1,
+                _ => 3 + interval.ilog2(),
+            };
+            self.context(usize::from(endpoint) + 1, 0, exponent << 16);
+        }
+        let context = self.input_context();
+        self.command(job, now, CONFIGURE_ENDPOINT, context, 0);
+        job.step = Step::Endpoints;
+        Next::Wait
+    }
+
+    /// Sets the boot protocol of each input from `which` on, then asks for reports.
+    fn protocol(&mut self, job: &mut Job, which: usize, now: u64) -> Next {
+        let index = usize::from(job.slot) - 1;
+        let Some(device) = &mut self.devices[index] else {
+            return Next::Fail(Reason::Transfer);
+        };
+        for which in which..device.inputs.len() {
+            let Some(input) = &mut device.inputs[which] else {
+                continue;
+            };
+            let Ok(submission) = input.session.begin_protocol() else {
+                return Next::Fail(Reason::Transfer);
+            };
+            input.pending = Some((0, submission.token));
+            self.control(job, now, submission.request.setup());
+            job.step = Step::Protocol(which);
+            return Next::Wait;
+        }
+        device.ready = true;
+        let lifetime = device.lifetime;
+        for which in 0..2 {
+            self.submit(index, which);
+        }
+        Next::Ready(lifetime)
+    }
+
+    /// Stops the endpoints of the device from `which` on, then takes its slot.
+    fn stop(&mut self, job: &mut Job, which: usize, now: u64) {
+        let device = self.devices[usize::from(job.slot) - 1].as_ref();
+        let endpoints = device.map_or([0; 3], |device| {
+            let [first, second] =
+                [0, 1].map(|i| device.inputs[i].as_ref().map_or(0, |i| i.endpoint));
+            [1, first, second]
+        });
+        for (which, endpoint) in endpoints.into_iter().enumerate().skip(which) {
+            if endpoint != 0 {
+                self.command(job, now, STOP_ENDPOINT, 0, u32::from(endpoint) << 16);
+                job.step = Step::Stop(which);
+                return;
+            }
+        }
+        self.command(job, now, DISABLE_SLOT, 0, 0);
+        job.step = Step::Disable;
+    }
+
+    fn fail(&mut self, mut job: Job, reason: Reason, now: u64) -> Option<Event> {
+        job.reason = reason;
+        if job.slot == 0 {
+            return self.finish(job);
+        }
+        self.stop(&mut job, 0, now);
+        self.job = Some(job);
+        None
+    }
+
+    fn finish(&mut self, job: Job) -> Option<Event> {
+        let device = usize::from(job.slot)
+            .checked_sub(1)
+            .and_then(|index| self.devices[index].take());
+        let port = usize::from(job.port);
+        let failures = &mut self.failures[port];
+        if !job.lost {
+            *failures = match job.reason {
+                Reason::Transfer => *failures + 1,
+                _ => ATTEMPTS,
+            };
+        }
+        self.attention[port / 32] |= 1 << (port % 32);
+        let refused = (*failures >= ATTEMPTS).then_some(Event::Refused {
+            port: job.port,
+            reason: job.reason,
+        });
+        match device.filter(|device| device.ready) {
+            Some(device) => {
+                self.refused = refused;
+                Some(Event::Removed(device.lifetime))
+            }
+            None => refused,
+        }
+    }
+}
+
+enum Next {
+    Wait,
+    Fail(Reason),
+    Ready(Lifetime),
+    Finished,
+}
+
+impl Job {
+    fn new(port: u8, now: u64) -> Self {
+        Self {
+            port,
+            slot: 0,
+            step: Step::Settle,
+            since: now,
+            wait: Wait::Nothing,
+            done: None,
+            lost: false,
+            reason: Reason::Transfer,
+        }
+    }
+    fn go(&mut self, step: Step, now: u64) {
+        self.step = step;
+        self.since = now;
+    }
+    fn begin(&mut self, wait: Wait, now: u64) {
+        self.wait = wait;
+        self.since = now;
+        self.done = None;
+    }
+    /// An event of the control endpoint. A short data stage has its own event; only the
+    /// status stage ends the transfer (4.10.1.1).
+    fn transfer(&mut self, pointer: u64, code: u8, remaining: usize) {
+        let Wait::Control {
+            entries,
+            length,
+            left,
+        } = &mut self.wait
+        else {
+            return;
+        };
+        if pointer == 0 || !entries.contains(&pointer) || self.done.is_some() {
+            return;
+        }
+        if pointer == entries[1] && code == SHORT_PACKET && remaining <= *length {
+            *left = remaining;
+        } else if pointer == entries[2] || code != SUCCESS {
+            self.done = Some(Done {
+                code,
+                value: *length - *left,
+            });
+        }
+    }
+}
+
+fn unchanged(changes: Changes) -> bool {
+    match changes {
+        Changes::Keyboard(changes) => changes == Default::default(),
+        Changes::Mouse(changes) => changes == Default::default(),
+    }
+}
+
+/// Reads whole words; the length of `bytes` is a multiple of 4.
+fn load<A: Access>(access: &A, page: usize, offset: usize, bytes: &mut [u8]) {
+    for (i, word) in bytes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        *word = access.load32(page, offset + i * 4).to_le_bytes();
+    }
+}

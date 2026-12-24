@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d11f90c3092fab5ea196f3e4e7075de18344e199",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/bridge-qemu-ci-17980967545165",
+  "task": "Run the PCI bridge tests on emulated bridges in CI",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The job nvme-qemu also runs the three existing QEMU tests of pci_core::bridge. The kernel does not use that module yet, so no criterion changes."
+}

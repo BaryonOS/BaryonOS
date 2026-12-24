@@ -424,7 +424,7 @@ type Sent = Rc<RefCell<Vec<Vec<u8>>>>;
 fn files(test: impl FnOnce(&mut Files, &Wire, &Sent)) {
     files_on(|doc, link, sent, _| test(doc, link, sent));
 }
-fn files_on(test: impl FnOnce(&mut Files, &Wire, &Sent, &Shared)) {
+fn files_on(test: impl for<'b> FnOnce(&mut Files<'_, 'b>, &Wire<'b>, &Sent, &Shared)) {
     run_on(|link, host| {
         let sent = Sent::default();
         let mut mem: [Vec<u8>; 3] = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
@@ -602,6 +602,70 @@ fn documents_keep_working_when_the_project_service_ends() {
             only_documents(sent);
         });
     }
+}
+
+/// The service process ends and a new one starts on the same volume and keys.
+fn restart<'b>(doc: &mut Files<'_, 'b>, link: &Wire<'b>, host: &Shared) {
+    let mem: &'static mut [Vec<u8>; 3] =
+        Box::leak(Box::new(std::array::from_fn(|_| vec![0; MAX_LENGTH])));
+    let volume = document_in(host, mem, PROJECT_DOMAIN);
+    {
+        let l = &mut *link.0.borrow_mut();
+        l.service = Service::new(
+            FILES,
+            SHELL,
+            2,
+            true,
+            broker(host, Some(0), Some(2)),
+            volume,
+        );
+        l.replies.clear();
+        l.fault = Fault::Healthy;
+    }
+    let port = Both::Projects(link.clone());
+    let client = Client::new(port, SERVICE, common::send(), common::receive(), 10);
+    doc.replace_projects(client).unwrap();
+}
+
+#[test]
+fn an_open_project_continues_on_a_new_service() {
+    for (fault, stored) in [(Fault::EndedOnSend, false), (Fault::LosesChange, true)] {
+        files_on(|doc, link, sent, host| {
+            doc.create_project(b"Orchard").unwrap();
+            doc.replace_contents(SECRET.as_bytes()).unwrap();
+            doc.save().unwrap();
+            let before = projects(doc).unwrap()[0].revision;
+            doc.replace_contents(b"changed").unwrap();
+            link.0.borrow_mut().fault = fault;
+            doc.save().unwrap_err();
+            assert_eq!(doc.is_uncertain(), stored);
+
+            restart(doc, link, host);
+            assert!(!doc.is_uncertain() && !doc.is_conflicted());
+            assert_eq!(doc.is_dirty(), !stored);
+            assert_eq!(doc.draft().unwrap().contents, b"changed");
+            doc.replace_contents(b"changed again").unwrap();
+            doc.save().unwrap();
+            let after = projects(doc).unwrap()[0].revision;
+            assert_eq!(after, before + 1 + u64::from(stored));
+            doc.open(24).unwrap();
+            assert_eq!(doc.draft().unwrap().contents, b"changed again");
+            only_documents(sent);
+        });
+    }
+}
+
+#[test]
+fn a_document_does_not_notice_a_new_project_service() {
+    files_on(|doc, link, _, host| {
+        doc.create_available(3, b"note").unwrap();
+        doc.replace_contents(b"plain").unwrap();
+        doc.begin_save().unwrap();
+        restart(doc, link, host);
+        assert!(doc.is_saving());
+        while !matches!(doc.save_next().unwrap(), SaveProgress::Saved { .. }) {}
+        assert!(!doc.is_dirty() && projects(doc).unwrap().is_empty());
+    });
 }
 
 #[test]

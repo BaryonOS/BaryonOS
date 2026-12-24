@@ -29,6 +29,7 @@ import run_window_session_net as net
 import tpm_seed
 
 FEATURE = "test-window-session-installer"
+PROJECTS_FEATURE = "test-window-session-key-gates"
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
@@ -103,6 +104,8 @@ CASES = {
     **dict.fromkeys(CUTS, (KNOWN, "", "MEDIUM", GIVEN)),
     # The loader starts nothing.
     **dict.fromkeys(HALTS, (KNOWN, "", "MEDIUM", [])),
+    # An image with a sign-in, key and project service stops before it makes any process.
+    "projects": (KNOWN, "", "MEDIUM", []),
 }
 
 
@@ -245,7 +248,7 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         rpb.place(store, "recovery-0", "r2")
         rpb.place(store, "recovery-1", "i2")
     else:
-        rpb.place(store, "recovery-0", "s3" if name in ("old-release", "older-release") else "s2")
+        rpb.place(store, "recovery-0", {"old-release": "s3", "older-release": "s3", "projects": "p2"}.get(name, "s2"))
     path.unlink(missing_ok=True)
     normal = name == "installer-on-disk"
     install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
@@ -261,6 +264,10 @@ def prepare(env: dict, qemu: str) -> None:
                                  ("s3", 3, "installer")):
         shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / f"{image}.elf")
         rpb.sign(env, image, version, role)
+    # The same installer with a kernel that has a sign-in, key and project service.
+    build(SIGNED_DESKTOP_LOADER, PROJECTS_FEATURE, "signed-key-gates")
+    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "p2.elf")
+    rpb.sign(env, "p2", 2, "installer")
     rpb.pack(env, rpb.OUT / "store.img", (), "A")
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
@@ -292,7 +299,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     medium = directory / "medium.img"
-    if name in ("damaged-release", "no-release", "old-release", "older-release", *HALTS):
+    if name in ("damaged-release", "no-release", "old-release", "older-release", "projects", *HALTS):
         write_medium(medium, name)
     elif name.startswith("cut-"):
         write_medium(medium, name, name)
@@ -367,6 +374,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
+        if name == "projects":
+            # KS-01 is the first line of the kernel's own start, long before the first process.
+            good = b"WINDOW:FAIL:PROJECTS_ON_MEDIUM" in serial and b"KS-01:" not in serial
         return good, f"lines {found}, {answers} answers"
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
@@ -376,7 +386,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
         raise ValueError(result["control_error"] or error)
-    if not (result["alive"] and result["settle_completed"]):
+    if name != "projects" and not (result["alive"] and result["settle_completed"]):
         raise ValueError("the system stopped after the installer ended")
     if name == "other-medium":
         with (directory / "medium.img").open("r+b") as file:

@@ -32,7 +32,7 @@ const EMPTY: Condition = Condition {
 pub(super) struct WaitSet {
     pid: u64,
     registered_at: u64,
-    deadline: u64,
+    pub(super) deadline: u64,
     count: usize,
     conditions: [Condition; MAX_CONDITIONS],
 }

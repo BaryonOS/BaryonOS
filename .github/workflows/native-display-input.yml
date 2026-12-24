@@ -99,7 +99,7 @@ jobs:
           test -f "$OS_OVMF_VARS"
           test -f /usr/share/seabios/vgabios-stdvga.bin
           mkdir -p "$NOS_BUILD_DIR/logs"
-          dpkg-query -W qemu-system-x86 ovmf seabios > "$NOS_BUILD_DIR/logs/ci-packages.txt"
+          { qemu-system-x86_64 --version; dpkg-query -W ovmf seabios; } > "$NOS_BUILD_DIR/logs/ci-packages.txt"
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict | tee "$NOS_BUILD_DIR/logs/preflight.json"
       - name: Fetch locked dependencies before offline component and native builds

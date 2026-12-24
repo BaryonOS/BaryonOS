@@ -167,7 +167,11 @@ fn main() -> ! {
                 None => refuse(&message, config.files.peer),
             };
             match reply {
-                Some(reply) if send(config.files.send, &reply) => count(report::ANSWERED),
+                Some(reply) if send(config.files.send, &reply) => {
+                    let operation = message.payload().first().copied();
+                    support::put(report::LAST, operation.unwrap_or(0).into());
+                    count(report::ANSWERED);
+                }
                 Some(_) => {
                     count(report::DROPPED);
                     if let Some(service) = &mut service {

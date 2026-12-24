@@ -50,8 +50,12 @@ const APP_BYTES: u64 = 960;
 const APP_REFUSED: [u64; 2] = [10, 8];
 
 /// The processes a LOCK ends, wipes and proves erased, in this order. Every
-/// service that holds an unwrapped key belongs here.
+/// service that holds an unwrapped key belongs here. The protected project
+/// service holds document keys and open text.
+#[cfg(not(feature = "test-window-session-projects"))]
 const ERASED: [usize; 1] = [KEY];
+#[cfg(feature = "test-window-session-projects")]
+const ERASED: [usize; 2] = [KEY, window_session::PROJECTS];
 
 // Read and written by `m3_restore` (arch.rs) only when this module is built.
 #[no_mangle]
@@ -60,6 +64,10 @@ static mut m3_scrub_pending: u8 = 0;
 static mut m3_scrubs: u64 = 0;
 #[no_mangle]
 static mut m3_scrub_residue: u64 = 0;
+
+/// One second: an idle kernel that leaves a scrub for longer stops the machine.
+#[cfg(feature = "native-key-gates")]
+const SCRUB_TICKS: u64 = 100;
 
 struct LockState {
     /// The last instance started in each slot of `ERASED`. A slot forgets the
@@ -72,6 +80,15 @@ struct LockState {
     /// LOCKED: `gone` and the exit-path stack scrub read back zero (F1).
     locked: bool,
     locks: u64,
+    /// Scrubs of the service stack that were requested, for a LOCK or by Gate 2.
+    wipes: u64,
+    /// The sign-in service ended between the gates: the instance that it opened
+    /// ends as well, as soon as no random bytes are under way to it.
+    #[cfg(feature = "native-key-gates")]
+    revoked: bool,
+    /// Ticks that a scrub waits because no process is ready to run, and the most so far.
+    #[cfg(feature = "native-key-gates")]
+    idle: (u64, u64),
     log: [i64; 8],
     logged: usize,
     dropped: u64,
@@ -106,6 +123,11 @@ static mut LOCK_STATE: LockState = LockState {
     gone: false,
     locked: false,
     locks: 0,
+    wipes: 0,
+    #[cfg(feature = "native-key-gates")]
+    revoked: false,
+    #[cfg(feature = "native-key-gates")]
+    idle: (0, 0),
     log: [0; 8],
     logged: 0,
     dropped: 0,
@@ -179,7 +201,7 @@ pub(crate) fn erased() -> bool {
     let st = state();
     kernel_core::keylock::erased(kernel_core::keylock::Erasure {
         locked: st.locked,
-        locks: st.locks,
+        requested: st.wipes,
         scrubs,
         residue,
         scrub_pending: pending != 0,
@@ -201,8 +223,8 @@ pub(crate) fn latch() {
         st.canary.1 = count();
         require(st.canary.1 == 0, b"LOCK_CANARY_RESIDUE");
     }
-    // One scrub for each LOCK, so an earlier one never proves a later LOCK.
-    require(scrub_result() == (st.locks, 0, 0), b"LOCK_STACK_RESIDUE");
+    // One scrub for each request, so an earlier one never proves a later LOCK.
+    require(scrub_result() == (st.wipes, 0, 0), b"LOCK_STACK_RESIDUE");
     st.locked = true;
     serial::write(b"SYSTEM:LOCK:LOCKED\n");
 }
@@ -253,9 +275,14 @@ fn teardown(s: &mut State) {
     let canary = count();
     let entropy = m4::engine().stats().entropy_objects;
     // None for an instance that failed at its start; others can hold some.
-    let held = m4::engine()
-        .process_usage(s.processes[KEY].pid)
-        .map_or(0, |usage| usage.entropy_objects);
+    let held = ERASED
+        .map(|slot| {
+            m4::engine()
+                .process_usage(s.processes[slot].pid)
+                .map_or(0, |usage| usage.entropy_objects)
+        })
+        .iter()
+        .sum::<usize>();
     let words = (s.processes[KEY].status != Status::Dead)
         .then(|| KEY_WORDS.map(|offset| word(s, KEY, offset)));
     for (slot, pid) in ERASED.into_iter().zip(state().pids) {
@@ -282,8 +309,26 @@ fn teardown(s: &mut State) {
     } else {
         st.canary.0.min(canary)
     };
-    // KL4: `m3_restore` zeroes and verifies the whole service stack before the
-    // next ring-3 instruction. The noscrub red controls (S5 and S3) omit only this request.
+    st.gone = true;
+    // The scrub of an earlier LOCK proves nothing about this one.
+    st.locked = false;
+    st.locks += 1;
+    #[cfg(feature = "native-key-gates")]
+    {
+        st.revoked = false;
+    }
+    wipe_stack();
+    #[cfg(feature = "native-key-gates")]
+    window_session::keys_ended(s);
+}
+
+/// KL4: `m3_restore` zeroes and verifies the whole service stack before the
+/// next ring-3 instruction. The noscrub red controls (S5 and S3) omit only this
+/// request. One scrub answers every request of the same kernel entry.
+pub(crate) fn wipe_stack() {
+    if scrub_result().2 == 0 {
+        state().wipes += 1;
+    }
     #[cfg(not(any(
         feature = "test-system-lock-noscrub",
         feature = "test-system-s3-lock-noscrub"
@@ -292,10 +337,44 @@ fn teardown(s: &mut State) {
     unsafe {
         ptr::addr_of_mut!(m3_scrub_pending).write(1)
     };
-    st.gone = true;
-    // The scrub of an earlier LOCK proves nothing about this one.
-    st.locked = false;
-    st.locks += 1;
+}
+
+/// The boot manifest starts one process in every slot. Those of `ERASED` end here,
+/// before they run: each start of one belongs to an unlock.
+#[cfg(feature = "native-key-gates")]
+pub(crate) fn lock_at_boot(s: &mut State) {
+    state().asked = true;
+    teardown(s);
+}
+/// The sign-in service ended between the gates (`State::cleanup`). The epoch has
+/// advanced already, so nobody can open this instance any more; `settle` ends it.
+#[cfg(feature = "native-key-gates")]
+pub(crate) fn revoke() {
+    let st = state();
+    (st.asked, st.revoked) = (true, true);
+}
+/// Every event: the LOCK that `revoke` asked for. It waits as a LOCK of init does.
+#[cfg(feature = "native-key-gates")]
+pub(crate) fn settle(s: &mut State) {
+    // An idle kernel keeps the scrub for the next return to ring 3, because its own
+    // loop is on that stack. Init waits one tick at a time, so it soon comes. A scrub
+    // that an earlier call asked for is only still there after an idle tick.
+    let st = state();
+    st.idle.0 = if scrub_result().2 != 0 {
+        st.idle.0 + 1
+    } else {
+        0
+    };
+    st.idle.1 = st.idle.1.max(st.idle.0);
+    require(st.idle.0 <= SCRUB_TICKS, b"LOCK_SCRUB_LATE");
+    if st.revoked && quiet() {
+        teardown(s);
+    }
+}
+/// The longest that a scrub waited for a process that is ready, in ticks.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(crate) fn longest_scrub_wait() -> u64 {
+    state().idle.1
 }
 
 fn end_instance(s: &mut State, slot: usize) {
@@ -303,6 +382,8 @@ fn end_instance(s: &mut State, slot: usize) {
     record_frames(s, slot);
     // KL3: the teardown `finish` uses; `cleanup` asserts that no frame or page
     // table still names the instance as owner and zeroes every freed frame.
+    // A process handle must show the end, and that it was not a failure.
+    m4::engine().process_died(s.processes[slot].pid, capability_core::PROCESS_KILLED, 0);
     s.processes[slot].status = Status::Dying;
     s.cleanup(slot);
     require(s.processes[slot].status == Status::Dead, b"LOCK_TEARDOWN");

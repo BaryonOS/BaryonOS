@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d11f90c3092fab5ea196f3e4e7075de18344e199",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cold-reopen-limit",
+  "task": "Raise the time limit of the cold reopen step (#1813)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The step that reopens the packaged product three times may take 600 seconds instead of 360, and its step 12 minutes instead of 8, and the job 82 instead of 80 to keep its reserve. Every check in the step is unchanged. No criterion gained formal acceptance."
+}
