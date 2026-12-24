@@ -2,6 +2,8 @@
 //! Copies boot input before any frame reuse. The old loader allocations are retained.
 mod acpi;
 mod arch;
+#[cfg(any(feature = "virtio-snd-transport", feature = "native-nvme-probe"))]
+mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
 #[cfg(feature = "native-xhci-probe")]
@@ -10,6 +12,10 @@ mod iommu;
 pub(crate) mod lock;
 #[cfg(feature = "milestone-m3")]
 mod m3;
+#[cfg(feature = "nvme-disk")]
+mod nvme;
+#[cfg(feature = "native-nvme-probe")]
+mod nvme_probe;
 pub(crate) mod paging;
 #[cfg(any(
     feature = "native-acpi-s5",
@@ -233,6 +239,8 @@ extern "C" fn run() -> ! {
     // Pinned DMA pages are mapped while new tables are still identity-accessible.
     #[cfg(feature = "virtio-snd-transport")]
     let snd_pool = snd::prepare(frames, &mut paging);
+    #[cfg(feature = "native-nvme-probe")]
+    let nvme_pages = nvme::reserve(frames, &mut paging, zero);
     paging.prepare_firmware_scratch(frames);
     #[cfg(feature = "if0-device-window")]
     paging.prepare_native_devices(frames);
@@ -257,6 +265,12 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
         snd::run(frames, &mut paging, snd_pool);
+    }
+    #[cfg(feature = "native-nvme-probe")]
+    {
+        // Single BSP, IF=0: the same bounded scratch activation as above.
+        paging.begin_scratch(frames);
+        nvme_probe::run(frames, &mut paging, nvme_pages, &map);
     }
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);

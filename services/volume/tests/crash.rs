@@ -874,6 +874,7 @@ fn recovery_makes_the_chosen_copy_durable_before_writing() {
     );
     let before = *c.transport.service.table();
     // PURGE writes all table sectors, then its final flush fails: Unknown.
+    c.transport.disk.keeps_unflushed = true;
     c.transport.disk.fail_once_at =
         Some(c.transport.disk.mutating_ops + table::TABLE_SECTORS_USIZE);
     assert_eq!(c.purge(0, 3), Err((Status::Unknown, 0)));
