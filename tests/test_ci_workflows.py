@@ -4160,11 +4160,11 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(command[:4], [sys.executable, "-B", "-u", "tools/run_materiaal_cold.py"])
         self.assertTrue(options["check"])
         self.assertNotIn("shell", options)
-        self.assertEqual(options["timeout"], 390)
+        self.assertEqual(options["timeout"], 630)
         values = dict(zip(command[4::2], command[5::2]))
         self.assertEqual(set(values), {"--build-dir", "--product-bundle", "--expected-source",
                                      "--manifest-sha256", "--kernel-sha256", "--loader-sha256", "--timeout"})
-        self.assertEqual(values["--timeout"], "360")
+        self.assertEqual(values["--timeout"], "600")
         bundle = Path(values["--product-bundle"])
         self.assertEqual(bundle.parent, self.build)
         self.assertEqual(stat.S_IMODE(bundle.stat().st_mode), 0o700)
@@ -4261,8 +4261,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(self.step["if"], "${{ success() && matrix.scale == 1 }}")
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
-        self.assertEqual(self.step["timeout-minutes"], "8")
-        self.assertEqual(self.job["timeout-minutes"], "80")
+        self.assertEqual(self.step["timeout-minutes"], "12")
+        self.assertEqual(self.job["timeout-minutes"], "82")
         for scale, other in ((1, 2), (2, 1)):  # each leg runs its own steps only
             timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps
                               if step.get("if") != "${{ success() && matrix.scale == %d }}" % other)
