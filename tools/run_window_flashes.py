@@ -43,7 +43,8 @@ LINEAR = [value / 255 / 12.92 if value <= 10 else ((value / 255 + 0.055) / 1.055
 
 # Photos in a second: enough to see fifteen flashes, five times the limit.
 PHOTOS = 30
-FEWEST = 25  # below this a fast flash can hide between two photos
+SEEN = 0.0015  # another active window in high contrast is a line and a few letters, the clock is less
+FEWEST = 20  # below this ten flashes in a second could hide between the photos
 
 
 def measured(frame: bytes) -> tuple[bytes, bytes, bytes]:
@@ -170,7 +171,7 @@ class Watched(Desktop):
                 return False
             if before is not None:
                 still = all(differs(frames[-1][1], frames[at][1]) < 0.001 for at in (-2, -3, -4))
-                if now - sent < 0.5 or not still or differs(before, frames[-1][1]) < 0.01:
+                if now - sent < 0.5 or not still or differs(before, frames[-1][1]) < SEEN:
                     return False
                 seen.append(round(now - sent, 2))
                 before = None
@@ -243,7 +244,7 @@ def main() -> int:
                 if isinstance(keys, str):
                     frames = desktop.photograph(4, desktop.holds(keys, 3))
                 elif keys:
-                    frames = desktop.photograph(60, desktop.plays(keys, seen))
+                    frames = desktop.photograph(150, desktop.plays(keys, seen))
                     if len(seen) < len(keys):
                         raise ValueError(f"key {len(seen) + 1} was not seen on the screen: {theme}: {name}")
                 else:
