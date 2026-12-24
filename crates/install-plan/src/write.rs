@@ -140,8 +140,9 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
         let table = 2 * FRONT - 1;
         let token = STORE_AT + INBOX;
         let old = [FIRMWARE_AT..token, token + 1..DATA_AT];
-        // An installation of another version that never ran is recognised by its table and
-        // token only. So its copy goes first, and what is left then suits every version.
+        // An installation of another version with this store layout that never ran is
+        // recognised by its table and token only. So its copy goes first, and what is left
+        // then suits every version.
         let again = self.first_write == Left::Unclear;
         let clear = if again { DATA_AT - FIRMWARE_AT - 1 } else { 0 };
         self.start(Stage::Write, clear + table + 1 + DATA_AT - FIRMWARE_AT);

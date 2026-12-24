@@ -112,11 +112,18 @@ regions, their order, the image size and the header copy stay as decided.
 time. In version 2 the first header shared such a block with the first manifest,
 and each slot shared one with the next. A power cut during a write to one could
 then damage the other. This follows from the layout; it was not observed. In
-version 3 every region starts and ends on 4096 bytes.
+version 3 every region starts and ends on 4096 bytes, counted from the start of
+the store. That protects the neighbours on a disk that our installer made, where
+the store starts on 4096 bytes. The loader also accepts a store from sector 34 on,
+and there it does not hold. No trial ran on a disk with blocks of 4096 bytes.
+
+**Unused bytes.** Sectors 1 to 7 of a header and bytes 3500 to 4095 of a manifest
+are neither signed nor checked, and nothing interprets them.
 
 **No conversion.** A store with the older magic is no store: the loader does not
 find it, and there is no separate message for it. The layout changes before
 the first image that people install.
 
 **Rollback:** revert the change and make the store again. A version 2 loader does
-not find a version 3 store.
+not find a version 3 store. The installer does not recognise a version 2 disk either:
+it must be erased with another tool first.

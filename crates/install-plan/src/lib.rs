@@ -62,9 +62,9 @@ pub enum Classification {
     /// is still free. The complete reading does not recognise a copy that another
     /// version of the medium began.
     ///
-    /// Also a complete installation, of any version, that never ran: it has its token,
-    /// its own partition table, and nothing outside the copy. Its first start removes
-    /// the token before any system can run.
+    /// Also a complete installation, of any version with this layout of the update store,
+    /// that never ran: it has its token, its own partition table, and nothing outside the
+    /// copy. Its first start removes the token before any system can run.
     Interrupted,
     /// A recognised Baryon OS volume of the given format version.
     BaryonVolume { version: u32 },
