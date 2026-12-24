@@ -376,7 +376,7 @@ def backend(report, directory=None, tpm2=True):
     hides_cuts = tpm2 and "flags-opt-disable-auto-shutdown" in subprocess.check_output(
         [str(binary), "socket", "--tpm2", "--print-capabilities"], env=env, text=True)
     # Each child owns a new private state directory; do not require the optional
-    # `lock` flag that the CI-distributed swtpm 0.7.3 does not support.
+    # `lock` flag that the packaged swtpm 0.7.3 does not support.
     command = [str(binary), "socket", *(["--tpm2"] if tpm2 else []), "--tpmstate", f"dir={relative}/state",
                "--ctrl", f"type=unixio,path={relative}/ctrl.sock,mode=0600",
                "--flags", "startup-clear" + (",disable-auto-shutdown" if hides_cuts else "")]

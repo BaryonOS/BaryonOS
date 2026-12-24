@@ -151,13 +151,13 @@ pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
         (labels.devices, Icon::Apps),
         (labels.internet, Icon::Network),
         (labels.display, Icon::Maximize),
-        ("Apps", Icon::Apps),
+        (labels.settings_apps, Icon::Apps),
         (labels.users, Icon::User),
         (labels.storage, Icon::Folder),
         (labels.time_language, Icon::Refresh),
         (labels.accessibility, Icon::User),
         (labels.privacy, Icon::Shield),
-        ("Updates", Icon::Refresh),
+        (labels.settings_updates, Icon::Refresh),
     ]
 }
 const DISPLAY: usize = 3;
@@ -178,6 +178,7 @@ pub enum Target {
     PointerSize,
     KeepPointer,
     PrimaryButton,
+    StickyKeys,
     BlankTimer,
     LockTimer,
     Language,
@@ -217,6 +218,7 @@ impl Target {
             Self::BlankTimer => 91,
             Self::LockTimer => 92,
             Self::Language => 93,
+            Self::StickyKeys => 94,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -242,6 +244,7 @@ impl Target {
             91 => Self::BlankTimer,
             92 => Self::LockTimer,
             93 => Self::Language,
+            94 => Self::StickyKeys,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -271,6 +274,7 @@ impl Target {
             Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
             Self::KeepPointer => UI.keep_pointer,
             Self::PrimaryButton => UI.primary_left,
+            Self::StickyKeys => UI.sticky_keys,
             Self::BlankTimer => UI.blank_never,
             Self::LockTimer => UI.lock_5,
             Self::Language => UI.language,
@@ -296,6 +300,7 @@ impl Target {
             | Self::KeepPointer
             | Self::PointerSize
             | Self::PrimaryButton
+            | Self::StickyKeys
             | Self::BlankTimer
             | Self::LockTimer
             | Self::Language => Icon::Settings,
@@ -432,7 +437,7 @@ pub const SYNONYMS: [(usize, &str); 9] = [
     (4, "applications,programs,toepassingen,programmas"),
     (5, "accounts,profiles,switch user,profielen,wisselen"),
     (7, "keyboard,mouse,toetsenbord,muis"),
-    (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,lefthanded,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
+    (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,lefthanded,sticky keys,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig,plaktoetsen"),
     (PRIVACY, "safety,veiligheid"),
     (CATEGORIES, "information,informatie"),
 ];
@@ -472,6 +477,7 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
                     labels.pointer_standard,
                     labels.keep_pointer,
                     labels.primary_left,
+                    labels.sticky_keys,
                 ]
                 .into_iter()
                 .any(|label| name_matches(label, query))
@@ -526,9 +532,22 @@ fn matches(text: &str, query: &str) -> bool {
             .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
 }
 
+/// How the mouse buttons and the keys work.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Input {
+    pub right_primary: bool,
+    pub sticky_keys: bool,
+}
+impl Input {
+    const DEFAULT: Self = Self {
+        right_primary: false,
+        sticky_keys: false,
+    };
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
-    pub right_primary: bool,
+    pub input: Input,
     pub timers: Timers,
     pub language: Language,
     category: usize,
@@ -544,7 +563,7 @@ impl Default for Settings {
 impl Settings {
     pub const fn new() -> Self {
         Self {
-            right_primary: false,
+            input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             language: Language::NONE,
             category: SELECTED,
@@ -692,6 +711,7 @@ impl Settings {
                 Target::PointerSize,
                 Target::KeepPointer,
                 Target::PrimaryButton,
+                Target::StickyKeys,
             ],
             PRIVACY => &[Target::Access, Target::Lock, Target::Recovery],
             _ => &[],
@@ -733,7 +753,8 @@ impl Settings {
                 target,
                 bounds: physical(area, scale, l.bounds(target, row, rows)),
                 label: match target {
-                    Target::PrimaryButton if self.right_primary => UI.primary_right,
+                    Target::PrimaryButton if self.input.right_primary => UI.primary_right,
+                    Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
                     Target::BlankTimer => match self.timers.blank_minutes() {
                         0 => UI.blank_never,
                         1 => UI.blank_1,
@@ -752,6 +773,7 @@ impl Settings {
                 icon: match target {
                     Target::Motion if view.reduced_motion => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
+                    Target::StickyKeys if self.input.sticky_keys => Icon::Check,
                     _ => target.icon(),
                 },
             });
@@ -1051,8 +1073,11 @@ impl Client {
     pub(super) fn stored(&self) -> Option<record::Settings> {
         self.committed.filter(|_| self.persistent())
     }
-    pub fn right_primary(&self) -> bool {
-        self.committed.is_some_and(record::Settings::right_primary)
+    pub fn input(&self) -> Input {
+        self.committed.map_or(Input::DEFAULT, |settings| Input {
+            right_primary: settings.right_primary(),
+            sticky_keys: settings.sticky_keys(),
+        })
     }
     pub fn timers(&self) -> Timers {
         self.committed
@@ -1075,7 +1100,7 @@ impl Client {
             theme,
             reduced_motion,
             pointer,
-            self.right_primary(),
+            self.input(),
             self.timers(),
             self.language(),
         )
@@ -1089,7 +1114,7 @@ impl Client {
         theme: Theme,
         reduced_motion: bool,
         pointer: (PointerSize, bool),
-        right_primary: bool,
+        input: Input,
         timers: Timers,
         language: Language,
     ) -> Option<(Kind, [u8; proto::SIZE])> {
@@ -1109,7 +1134,8 @@ impl Client {
             .ok()?
             .with_contrast(contrast)
             .with_pointer(pointer.0, pointer.1)
-            .with_right_primary(right_primary)
+            .with_right_primary(input.right_primary)
+            .with_sticky_keys(input.sticky_keys)
             .with_timers(timers)
             .with_language(language);
         self.set_record(now, desired)

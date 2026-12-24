@@ -423,6 +423,12 @@ fn desktop_frames_dock_and_header_follow_window_state() {
         let status = find(&tree, sem1::HEADER_STATUS).unwrap();
         assert_eq!(status.label, Notice::Copied.label());
         assert_eq!(status.live, Live::Polite);
+        assert!(scene.set_app_is_busy(true) && !scene.set_app_is_busy(true));
+        let busy = nieuw_os_graphics::text::labels::UI.app_is_busy;
+        assert_eq!(
+            find(&nodes(&scene), sem1::HEADER_STATUS).unwrap().label,
+            busy
+        );
         round_trip(&scene);
     }
 }
