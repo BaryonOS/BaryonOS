@@ -2000,16 +2000,21 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("ret")
                         wait("leaf-loss-unlocked", lambda raw, s:
                              comp(raw).get("SHELL") == 4, material_retired=True)
-                        # The stopped app left a message that can be read and dismissed.
+                        # The stopped app left a message above the one of the clipboard, so the
+                        # panel is a row higher until it is dismissed. Look below the lower shadow.
                         before = captured["leaf-loss-unlocked"]
+                        panel, second_row = (820, 64, 424, 216), (820, 306, 424, 40)
                         shell_key("alt", "n")
                         wait("leaf-notice", lambda raw, s: comp(raw).get("SHELL") == 4,
-                             image_check=lambda image: crop(image, (820, 64, 424, 216)) !=
-                             crop(before, (820, 64, 424, 216)), material_retired=True)
-                        shell_key("delete"); shell_key("esc")
+                             image_check=lambda image: crop(image, second_row) != crop(before, second_row),
+                             material_retired=True)
+                        shell_key("delete")
+                        wait("leaf-notice-dismissed", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, second_row) == crop(before, second_row)
+                             and crop(image, panel) != crop(before, panel), material_retired=True)
+                        shell_key("esc")
                         wait("leaf-notice-gone", lambda raw, s: comp(raw).get("SHELL") == 4,
-                             image_check=lambda image: crop(image, (820, 64, 424, 216)) ==
-                             crop(before, (820, 64, 424, 216)) and
+                             image_check=lambda image: crop(image, panel) == crop(before, panel) and
                              crop(image, (300, 0, 600, 44)) != crop(before, (300, 0, 600, 44)),
                              material_retired=True)
                         report["leaf_loss_gate"] = True
