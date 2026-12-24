@@ -134,7 +134,10 @@ fn a_large_volume_answers_like_a_small_one() {
             let slot = 1 + random(2) as usize;
             let which = random(9) as usize;
             let ok = match which {
-                0 | 1 => save(&mut both, object, expected, random(4000) as usize).is_ok(),
+                0 | 1 => {
+                    let length = random(4000) * (random(4) != 0) as u64;
+                    save(&mut both, object, expected, length as usize).is_ok()
+                }
                 2 => both.rename(object, expected, b"other").is_ok(),
                 3 => both.delete(object, expected).is_ok(),
                 4 => both.purge(object, expected).is_ok(),
@@ -417,5 +420,125 @@ fn another_domain_does_not_make_a_failed_save_valid() {
             900,
             "change {number}"
         );
+    }
+}
+
+/// The newest root cannot be read for a moment: the volume opens with the one before, and
+/// nothing that only the newest one names is wiped.
+#[test]
+fn a_root_that_cannot_be_read_for_a_moment_costs_nothing() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    for (domain, revision) in [(2, 0), (2, 1), (0, 0), (0, 1), (1, 0), (2, 2)] {
+        let object = domain as u64 * 8;
+        save(
+            &mut client(&mut service, &mut first, domain, 1 + revision),
+            object,
+            revision,
+            900,
+        )
+        .unwrap();
+    }
+    let slot = Table::slot(service.table().generation);
+    let mut refused = 0;
+    for index in 0..66 {
+        let mut disk = Sparse::of(first.durable.clone());
+        disk.unreadable
+            .insert(volume_core::table::address_v7(slot, index));
+        let mut service = Box::new(Service::new(EPOCH, Table::EMPTY, false));
+        service.mount_large(&mut disk, SMALL, VOLUME).unwrap();
+        let saved = save(&mut client(&mut service, &mut disk, 2, 30), 16, 2, 10);
+        refused += usize::from(saved == Err(Status::Access));
+        disk.unreadable.clear();
+        let mut service = mount(&mut disk);
+        for (domain, revision) in [(0, 2), (1, 1), (2, 3)] {
+            let mut client = client(&mut service, &mut disk, domain, 60);
+            read(&mut client, domain as u64 * 8, revision, 900).unwrap();
+        }
+    }
+    assert!(refused > 0);
+}
+
+/// Reads, or one write, that fail for a moment, at every place of an operation: the service never shows an
+/// older state as the present one, and works on without a restart.
+#[test]
+fn a_moment_without_reads_never_shows_an_older_state() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    let step = |client: &mut Client<One>, step: usize| match step {
+        0 => save(client, 0, 1, 1200),
+        1 => client.rename(0, 1, b"other"),
+        2 => client.delete(0, 1).map_err(|(status, _)| status),
+        _ => client.purge(0, 1).map_err(|(status, _)| status),
+    };
+    let mut hidden = 0;
+    for operation in 0..4 {
+        for more in [0, 1, 3, 7] {
+            for number in 0.. {
+                let mut disk = Sparse::of(first.durable.clone());
+                let mut service = mount(&mut disk);
+                if more == 0 {
+                    disk.fail_change = Some(disk.changes + number);
+                } else {
+                    (disk.fail_read, disk.fail_more) = (Some(number), more);
+                }
+                let result = step(&mut client(&mut service, &mut disk, 0, 10), operation);
+                let done = disk.fail_read.take().is_some() || disk.fail_change.take().is_some();
+                disk.fail_more = 0;
+                if service.uncertain() {
+                    continue;
+                }
+                let mut again = client(&mut service, &mut disk, 0, 30);
+                let seen = |result| match result {
+                    Ok(volume_core::client::Stat { revision, .. }) => Some((Status::Ok, revision)),
+                    Err((Status::Io, _)) => None,
+                    Err((status, revision)) => Some((status, revision)),
+                };
+                let shown = seen(again.stat(0));
+                hidden += usize::from(shown.is_none());
+                if let (Some((_, revision)), Ok(new)) = (shown, result) {
+                    assert_eq!(revision, new, "{operation} {more} {number}");
+                }
+                let real = {
+                    let mut disk = Sparse::of(disk.durable.clone());
+                    let mut service = mount(&mut disk);
+                    let real = seen(client(&mut service, &mut disk, 0, 50).stat(0)).unwrap();
+                    real
+                };
+                assert!(
+                    shown.is_none_or(|shown| shown == real),
+                    "{operation} {more} {number}"
+                );
+                let last = save(&mut client(&mut service, &mut disk, 0, 40), 0, real.1, 30);
+                assert!(
+                    last.is_ok(),
+                    "{operation} {more} {number} {result:?} {last:?}"
+                );
+                if done {
+                    break;
+                }
+            }
+        }
+    }
+    assert!(hidden > 0);
+}
+
+/// A collection stays while a document that cannot be read may be in it.
+#[test]
+fn a_collection_stays_while_a_record_cannot_be_read() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    let mut setup = client(&mut service, &mut first, 0, 1);
+    save(&mut setup, 0, 0, 90).unwrap();
+    setup.collection(0, 1, 0, b"Work").unwrap();
+    setup.meta(0, 1, 0, 0, 1).unwrap();
+    for (number, forever) in (0..60).flat_map(|number| [(number, false), (number, true)]) {
+        let mut disk = Sparse::of(first.durable.clone());
+        let mut service = mount(&mut disk);
+        (disk.fail_read, disk.fail_more) = (Some(number), if forever { usize::MAX } else { 5 });
+        let _ = client(&mut service, &mut disk, 0, 10).rename(0, 2, b"other");
+        let removed = client(&mut service, &mut disk, 0, 20).collection(0, 1, 1, b"");
+        assert!(removed.is_err(), "{number} {forever}");
     }
 }

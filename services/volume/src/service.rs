@@ -351,7 +351,7 @@ struct Large {
     sectors: u64,
     /// The random number for a volume that is not made yet.
     volume: Volume,
-    /// Records of which no place can be read now.
+    /// Records of which the last state cannot be read now.
     unread: [bool; PER_DOMAIN],
 }
 
@@ -614,7 +614,10 @@ impl Service {
             Ok(()) => {
                 self.format_initialized = true;
                 self.settle(disk);
-                self.wipe_unused(disk);
+                // A newer root that cannot be read now may name what looks unused.
+                if !self.uncertain && self.store.health() != Health::Damaged {
+                    self.wipe_unused(disk);
+                }
                 Ok(false)
             }
             Err(Status::NotFound) => Ok(false),
@@ -633,17 +636,23 @@ impl Service {
     /// repaired now stays readable, and changes are refused.
     fn settle(&mut self, disk: &mut impl Disk) {
         let Some(large) = self.large else { return };
-        // A root that does not read back asks to open the volume again.
-        for _ in 0..2 {
-            if self.read_only || self.store.health() != Health::Damaged {
-                break;
-            }
-            let _ = self.store.repair(disk, &mut [[0; CHUNK]; 2], false);
-            if self.store.health() == Health::Uncertain
-                && self.store.open(disk, large.sectors, false).is_err()
-            {
-                self.uncertain = true;
-                return;
+        for _ in 0..4 {
+            match self.store.health() {
+                // A root that does not read back, or a clean-up after an answered removal.
+                Health::Uncertain => {
+                    if self
+                        .store
+                        .open(disk, large.sectors, self.read_only)
+                        .is_err()
+                    {
+                        self.uncertain = true;
+                        return;
+                    }
+                }
+                Health::Damaged if !self.read_only => {
+                    let _ = self.store.repair(disk, &mut [[0; CHUNK]; 2], false);
+                }
+                _ => break,
             }
         }
         self.uncertain |= self.store.health() == Health::Uncertain;
@@ -655,12 +664,19 @@ impl Service {
 
     /// Take over the record of a document after it changed.
     fn refresh(&mut self, object: usize, disk: &mut impl Disk) {
-        let record = self.store.record(disk, object as u32);
+        // Without a repair an older state is all there is to rescue.
+        let record = if self.read_only {
+            self.store
+                .record(disk, object as u32)
+                .map(|(record, _)| record)
+        } else {
+            self.store.current_record(disk, object as u32)
+        };
         if let Some(large) = &mut self.large {
             large.unread[object] = record.is_err();
         }
         self.cache.valid = false;
-        self.store.table.entries[object] = record.map_or(Entry::EMPTY, |(record, _)| view(&record));
+        self.store.table.entries[object] = record.map_or(Entry::EMPTY, |record| view(&record));
     }
 
     fn is_large(&self, domain: usize) -> bool {
@@ -707,13 +723,15 @@ impl Service {
         if !self.format_initialized {
             return Err((Status::NotFound, 0));
         }
-        let revision = self
-            .store
-            .change(disk, edits, request_id)
-            .map_err(|status| self.store_failed(status, disk))?;
-        for (document, ..) in edits {
-            self.refresh(*document as usize, disk);
+        let before = self.store.table.generation;
+        let result = self.store.change(disk, edits, request_id);
+        // A removal of more than one step can fail after its first one.
+        if self.store.table.generation != before {
+            for (document, ..) in edits {
+                self.refresh(*document as usize, disk);
+            }
         }
+        let revision = result.map_err(|status| self.store_failed(status, disk))?;
         self.counters.commits += 1;
         Ok(revision)
     }
@@ -933,7 +951,7 @@ impl Service {
         if self.uncertain {
             return Err(Status::Unknown);
         }
-        let entry = &self.store.table.entries[object];
+        let entry = self.entry(object).map_err(|(status, _)| status)?;
         if !entry.present {
             return Err(Status::NotFound);
         }
@@ -1215,16 +1233,24 @@ impl Service {
             Binding::Object(_) => self.object_rule(&request, body),
             _ => Ok(()),
         };
+        let damaged = |service: &Self| {
+            mutating
+                && request.operation != wire::SHUTDOWN
+                && service.large.is_some()
+                && service.format_initialized
+                && matches!(service.store.health(), Health::Damaged | Health::Uncertain)
+        };
+        if rule.is_ok() && !self.read_only && damaged(self) {
+            // The drive may read again.
+            self.settle(disk);
+            if self.uncertain {
+                return wire::error_reply(&request, self.epoch, Status::Unknown, 0);
+            }
+        }
         // Also a read: an empty list would hide that the disk is refused.
         let result = if let Some(status) = self.refused {
             Err((status, 0))
-        } else if mutating && self.read_only
-            || mutating
-                && request.operation != wire::SHUTDOWN
-                && self.large.is_some()
-                && self.format_initialized
-                && self.store.health() == Health::Damaged
-        {
+        } else if mutating && self.read_only || damaged(self) {
             Err((Status::Access, 0))
         } else if let Err(status) = rule {
             Err((status, 0))
@@ -2850,7 +2876,7 @@ impl Service {
                 &[],
             ));
         }
-        let entry = &self.store.table.entries[request.object as usize];
+        let entry = self.entry(request.object as usize)?;
         if entry.revision != request.revision {
             return Err(stale(entry.revision));
         }

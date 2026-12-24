@@ -416,6 +416,34 @@ impl Store {
         disk: &mut impl Disk,
         document: u32,
     ) -> Result<(Record, bool), Status> {
+        let (record, older) = self.read_record(disk, document)?;
+        Ok((record, record.recovered || older))
+    }
+
+    /// The record that the root names. When only an older one can be read, or none, the volume
+    /// needs a repair: nobody may take the older one for the last save.
+    pub(crate) fn current_record(
+        &mut self,
+        disk: &mut impl Disk,
+        document: u32,
+    ) -> Result<Record, Status> {
+        let status = match self.read_record(disk, document) {
+            Ok((record, false)) => return Ok(record),
+            Ok(_) => Status::Io,
+            Err(status) => status,
+        };
+        if self.health != Health::Uncertain {
+            self.health = Health::Damaged;
+        }
+        Err(status)
+    }
+
+    /// `true`: from the place that the root does not name.
+    fn read_record(
+        &mut self,
+        disk: &mut impl Disk,
+        document: u32,
+    ) -> Result<(Record, bool), Status> {
         let (page, range) = record_at(document);
         if (PER_DOMAIN as u32..FIRST_NEW).contains(&document) || document >= self.layout.documents {
             return Err(Status::Range);
@@ -425,8 +453,7 @@ impl Store {
         }
         let found = self.load(disk, page)?;
         let record = Record::decode(&self.page[range], self.table.clocks[0], self.layout.blocks)?;
-        let recovered = matches!(found, Found::Recovered | Found::Unread);
-        Ok((record, record.recovered || recovered))
+        Ok((record, matches!(found, Found::Recovered | Found::Unread)))
     }
 
     /// Read a map or content block into `out`. The only way to a block, so that nothing
@@ -565,6 +592,7 @@ impl Store {
         (upload.name_length, upload.length) = (name.len(), length);
         (upload.received, upload.content_sum) = (0, FNV_OFFSET);
         (upload.blocks.count, upload.next, upload.filled) = (0, 0, [0; 2]);
+        upload.top = (0, 0);
         upload.content.fill(0);
         upload.maps.iter_mut().for_each(page::empty_map);
         let wanted = needed(length);
