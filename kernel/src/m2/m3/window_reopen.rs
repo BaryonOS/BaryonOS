@@ -19,11 +19,18 @@ const STARTED: u64 = 752;
 const ENDPOINTS: usize = 3;
 const NODES: usize = 16;
 
-/// Files and Sheets hold a link with the volume service, and that service knows only the
+/// Files (place 0) and the document apps, now Sheets, hold a link with the volume service, and that service knows only the
 /// process of the start. They cannot open a document again yet, so they do not start. The
 /// test image with the assist broker uses `STARTED` on the page of the compositor itself.
 fn reopens(place: usize) -> bool {
-    matches!(place, 1 | 2 | 4) && !cfg!(feature = "test-window-session-assist")
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if documents::linked(place) {
+        return false;
+    }
+    place != 0 && !cfg!(feature = "test-window-session-assist")
 }
 
 /// TEST only: the time that each part of a start takes.
@@ -40,6 +47,12 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         .find(|&place| r.app_process[place] == a[1])
         .ok_or(-5)?;
     let slot = APPS[place];
+    // From the first LOCK call on, also while it waits. Without the gates nothing ends a
+    // lock before the next start of the machine; with them only Gate 2 does.
+    #[cfg(feature = "keyring-lock-core")]
+    if system::lock_asked(KEY) {
+        return Err(-28);
+    }
     #[cfg(feature = "native-key-gates")]
     if !keys::unlocked(s) {
         return Err(-28);
@@ -166,20 +179,22 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     require(m4::engine().check_invariants(), b"APP_START_ENGINE");
     clock(2);
     // The processes that this start changed. All of them would hold the interrupts off for
-    // too long, so only the images that nobody uses do that.
+    // too long, so only images for tests do that. The product image is tested as it is.
     for changed in [slot, INIT, COMP] {
         s.audit_process(changed);
     }
     clock(3);
+    print_number(b"WINDOW:APP_START_SLOT:", slot as u64);
+    print_number(b"WINDOW:APP_START_PID:", pid);
+    clock(4);
     if cfg!(any(
-        feature = "native-window-session-probe",
-        feature = "native-session-route",
         feature = "session-xhci-hid",
-        feature = "test-window-session-key-gates"
+        feature = "test-window-session-documents",
+        feature = "test-window-session-key-gates",
+        feature = "test-window-session-net-recovery",
+        feature = "test-window-session-projects"
     )) {
         s.audit();
     }
-    print_number(b"WINDOW:APP_START_SLOT:", slot as u64);
-    print_number(b"WINDOW:APP_START_PID:", pid);
     Ok(process)
 }

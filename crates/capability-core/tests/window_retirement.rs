@@ -208,6 +208,11 @@ fn retirement_requires_exact_init_launch_dead_process_and_canonical_phase_withou
         wrong = authority;
         wrong.compositor = 5;
         assert!(retirement::authorize(e, 1, &wrong, args).is_err());
+        // Phase 3 opens a service and phase 4 starts one app, never the whole group.
+        for phase in [2, 3, 4] {
+            let args = [authority.launch, authority.process, phase, 0, 0, 0];
+            assert_eq!(retirement::authorize(e, 1, &authority, args), Err(-1));
+        }
         assert_eq!(
             retirement::authorize(e, 1, &authority, args),
             Ok(Phase::Retire)
@@ -328,12 +333,13 @@ fn a_service_is_named_only_by_its_own_ended_process() {
         (1, [service, service, 2, 0, 0, 0]),
         (1, [launch, service, 0, 0, 0, 0]),
         (1, [launch, service, 1, 0, 0, 0]),
-        (1, [launch, service, 3, 0, 0, 0]),
         (1, [launch, service, 5, 0, 0, 0]),
         (1, [launch, service, 2, 8, 0, 0]),
     ] {
         assert!(ask(&e, caller, args).is_err());
     }
+    // It has no gates, so nothing opens it.
+    assert_eq!(ask(&e, 1, [launch, service, 3, 0, 0, 0]), Err(-1));
 }
 
 #[test]

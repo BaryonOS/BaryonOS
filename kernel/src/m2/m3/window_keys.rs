@@ -156,10 +156,10 @@ pub(super) fn open(s: &mut State, epoch: u64) -> Result<u64, i64> {
     Ok(0)
 }
 
-/// Between Gate 2 and the first LOCK call after it. A Key Service that ended on its own
+/// Gate 2 opened and no LOCK ended that. A Key Service that ended on its own
 /// needs a LOCK too, so that counts as locked.
 pub(super) fn unlocked(s: &State) -> bool {
-    links().open && !system::lock_asked(KEY) && s.processes[KEY].status != Status::Dead
+    links().open && s.processes[KEY].status != Status::Dead
 }
 
 /// A new compositor got its own handle on the project service that runs.

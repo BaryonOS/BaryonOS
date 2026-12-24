@@ -178,9 +178,9 @@ fn clock() -> u64 {
     unsafe { asm!("rdtsc", out("eax") low, out("edx") high, options(nomem, nostack)) };
     u64::from(high) << 32 | u64::from(low)
 }
-static mut APP_CLOCK: [u64; 4] = [0; 4];
-/// A start has loaded the process, linked it, checked the engine, or audited what it
-/// changed. The full audit after that is only in images like this one.
+static mut APP_CLOCK: [u64; 5] = [0; 5];
+/// A start has loaded the process, linked it, checked the engine, audited what it
+/// changed, or written its two lines to the serial port. The full audit after that is only in images like this one.
 pub(super) fn app_clock(part: usize) {
     // SAFETY: KERNEL held, IF=0, nonreentrant syscall path; the borrow ends here.
     unsafe { (*ptr::addr_of_mut!(APP_CLOCK))[part] = clock() };
@@ -254,6 +254,7 @@ fn app_again(s: &mut State, t: &Test) {
         (b"WINDOW:GATES:APP_US:LINK:", clocks[1]),
         (b"WINDOW:GATES:APP_US:ENGINE:", clocks[2]),
         (b"WINDOW:GATES:APP_US:AUDIT:", clocks[3]),
+        (b"WINDOW:GATES:APP_US:SERIAL:", clocks[4]),
     ] {
         print_number(label, (at - last) * 10_000 / tick.max(1));
         last = at;
@@ -418,6 +419,8 @@ fn advance(s: &mut State, t: &mut Test) {
         Step::Opening => {
             // The Key Service has nobody to serve yet, and init alone opens nothing.
             require(gate(s, 3, t.epoch) == -28, b"GATES_OPEN_EARLY");
+            // No app starts either, although this Key Service lives and no LOCK is asked.
+            require(start_app(s, CALCULATOR) == -28, b"GATES_APP_EARLY");
             let (init, process) = (s.processes[INIT].pid, word(s, INIT, 680));
             require(
                 m4::engine().check_process(init, process, KILL).is_err(),
