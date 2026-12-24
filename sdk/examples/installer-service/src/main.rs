@@ -58,7 +58,12 @@ fn request(
     let start = now();
     loop {
         match ask() {
-            Ok(ticket) => return native::block_wait(disk, ticket, out, usize::MAX).ok(),
+            // The number of resets says nothing here: the first one ends the right to write.
+            Ok(ticket) => {
+                return native::block_wait(disk, ticket, out, usize::MAX)
+                    .ok()
+                    .map(|_| ())
+            }
             Err(e) if e.is_again() && now() - start < BUSY => {
                 native::ipc_wait(&[], now() + 1).ok()?
             }

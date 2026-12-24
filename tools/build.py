@@ -52,7 +52,7 @@ VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red", "dest-export-tail"
 VOLUME_DEST_PORTAL_FEATURES = frozenset(f"test-volume-{case}" for case in VOLUME_DEST_EXPORT_CASES)
 VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", "dest-export-tail", "dest-export-2", "dest-restore",
                      "dest-verify", "dest-full", "dest-full-verify", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
-VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
+VOLUME_CASES = ("recover", "cut-data", "reset-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
                 *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_SEARCH_CASES, *VOLUME_DEST_CASES)
@@ -67,7 +67,7 @@ KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", 
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
 # B03 P1 product trial loaders (ADR-B03-PRODUCT-TPM-20261217): TEST-signed slots, no floor writes.
-PRODUCT_LOADERS = ("product-boot-test", "product-tpm-fault-test", "product-cut-test")
+PRODUCT_LOADERS = ("product-boot-test", "enroll-file-test", "product-tpm-fault-test", "product-cut-test")
 # The same decision in front of a product desktop image, which comes from a signed slot.
 SIGNED_DESKTOP_LOADER = "signed-desktop-test"
 # B04 TEST policy ingress loader: signers from a signed ESP policy envelope.

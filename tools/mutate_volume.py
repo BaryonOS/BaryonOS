@@ -25,7 +25,7 @@ from common import BUILD, ROOT, save_json, source_hash
 # Keep mutated artifacts inside the scratch tree even when the caller exports CARGO_TARGET_DIR.
 RUST = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--target-dir", "target", "-p", "volume-core",
         "--lib", "--test", "service", "--test", "history", "--test", "table_v3", "--test", "install",
-        "--test", "l2_restore", "--test", "archive_v2"]
+        "--test", "l2_restore", "--test", "archive_v2", "--test", "shared_disk"]
 PYTHON = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_volume_*.py"]
 # Lanes per suite for the four cores of a hosted runner; most of a mutant's time is one core.
 LANES = {"rust": 3, "python": 3}
@@ -66,8 +66,19 @@ MUTANTS = [
      "                || entry.revision > clock.saturating_add(entry.excess())\n", "rust"),
     ("restore-keeps-history", SERVICE, "let restored = entry.take_history(slot);",
      "let restored = entry.history[slot];", "rust"),
-    ("flush-after-recovery", SERVICE, "                self.flush(disk)?;\n            }\n            // What the previous",
-     "                self.counters.flushes += 1;\n            }\n            // What the previous", "rust"),
+    ("settle-before-table", SERVICE, "        self.settle(disk)?;\n        let generation", "        let generation", "rust"),
+    ("settle-before-marker", SERVICE, "        self.settle(disk)?;\n        if table::write", "        if table::write", "rust"),
+    ("settle-before-shutdown", SERVICE, "let settled = disk.settle();", "let settled = Ok::<(), Status>(());", "rust"),
+    ("shutdown-failed-flush", SERVICE, "settled.is_err_and(|status| status != Status::Stale)", "false", "rust"),
+    ("settle-ends-uploads", SERVICE, "            self.failed_flushes += 1;\n            (device(status), 0)", "            (device(status), 0)", "rust"),
+    ("same-copy-after-scan", TABLE, "if scanned != Some(out.generation) {", "if false {", "rust"),
+    ("same-copy-again", TABLE, "if out.generation != generation {", "if false {", "rust"),
+    ("read-again-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if false && self", "rust"),
+    ("read-again-only-after-reset", SERVICE, "if flushed == Err(Status::Stale) && self", "if flushed.is_err() && self", "rust"),
+    ("read-again-before-flush", SERVICE, "table::read_again(disk, &mut self.table, &mut self.cache.bytes)?;\n", "\n", "rust"),
+    ("flush-after-recovery", SERVICE, "let mut flushed = self.flush(disk);\n                // The disk was",
+     "let mut flushed = Ok(());\n                self.counters.flushes += 1;\n                // The disk was", "rust"),
+    ("retire-again-after-reset", SERVICE, "                    self.retire_first = self.change_lost;\n", "", "rust"),
     ("stat-version-nonzero", CLIENT, "                && version != 0\n", "", "rust"),
     ("stat-history-nonzero", CLIENT, "revision != 0 && revision < newer", "revision < newer", "rust"),
     ("list-cursor-gate", CLIENT, "let entries = if ok { count } else { 0 };",

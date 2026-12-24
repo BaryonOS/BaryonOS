@@ -201,6 +201,30 @@ fn a_save_of_another_domain_does_not_hide_a_lost_change() {
     assert_eq!(mounted(disk.settled()), Ok((4, false)));
 }
 
+/// Another program can have the disk reset while a mount reads it. That neither hides the
+/// lost change nor closes the volume, because everything read is on the disk already.
+#[test]
+fn a_reset_during_the_mount_does_not_hide_a_lost_change() {
+    let image = damaged(&images(4)[4], &[first_sector(4) + 1]);
+    let start = |at| {
+        let mut disk = SimDisk::from_image(image.clone());
+        disk.shared = true;
+        disk.reset_at_read = at;
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        service.mount(&mut disk).unwrap();
+        let lost = client(&mut service, &mut disk, 0).change_lost(0).unwrap();
+        assert_eq!(
+            (service.table().generation, lost),
+            (3, true),
+            "reset at {at:?}"
+        );
+        disk.ops
+    };
+    for at in 0..start(None) {
+        start(Some(at));
+    }
+}
+
 /// The sectors of the extension belong to the copy, wherever they lie.
 #[test]
 fn damage_in_an_extension_sector_counts_like_the_rest_of_its_copy() {
@@ -274,12 +298,20 @@ fn a_damaged_copy_does_not_come_back_without_its_content() {
             let sector = table::address(Table::slot(generation), index) as usize;
             let start = SimDisk::from_image(damaged(&disk.settled(), &[sector]));
             let base = table::address(Table::slot(generation), 0);
-            // Making the copy invalid works, fails once, or never works.
-            for (once, never) in [(None, None), (Some(0), None), (None, Some(base))] {
+            // Making the copy invalid works, fails once, never works, or is lost in a
+            // reset by another program just before (0) or after (1) its write.
+            for (once, never, reset) in [
+                (None, None, None),
+                (Some(0), None, None),
+                (None, Some(base), None),
+                (None, None, Some(0)),
+                (None, None, Some(1)),
+            ] {
                 // Every write and flush of the mount and of the save after it.
                 for crash_at in 0.. {
                     let mut disk = start.clone();
                     (disk.fail_once_at, disk.unwritable) = (once, never);
+                    (disk.shared, disk.reset_at) = (reset.is_some(), reset);
                     disk.crash_at = Some(crash_at);
                     if let Ok(mut service) = Service::recover(EPOCH, false, &mut disk) {
                         assert_eq!(service.table().generation, generation - 1);
@@ -298,7 +330,7 @@ fn a_damaged_copy_does_not_come_back_without_its_content() {
                         for tear in [None, Some(101)] {
                             let image = disk.crash_image(keep, tear);
                             if !whole(image, domain, first) {
-                                wrong.push((index, once, never, crash_at, keep, tear));
+                                wrong.push((index, once, never, reset, crash_at, keep, tear));
                             }
                         }
                     }

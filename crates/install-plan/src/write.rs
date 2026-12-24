@@ -4,7 +4,9 @@
 //! The order gives that: each step is on the disk before the next one starts. The
 //! partition table comes after its content was read back, and the first header,
 //! which makes the table valid, comes last.
-use crate::layout::{content, exactly, DATA_AT, FIRMWARE_AT, FLUSH_SECTORS, FRONT};
+use crate::layout::{
+    content, exactly, DATA_AT, FIRMWARE_AT, FLUSH_SECTORS, FRONT, INBOX, STORE_AT,
+};
 use crate::{
     Approved, Classification, DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, CHUNK,
     MIN_DATA_SECTORS, SECTOR,
@@ -136,12 +138,23 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
             return Err(Failure::Medium);
         }
         let table = 2 * FRONT - 1;
-        self.start(Stage::Write, table + DATA_AT - FIRMWARE_AT);
-        // What an interrupted installation left of the table. The headers go first,
-        // because they are recognised by the entries.
+        let token = STORE_AT + INBOX;
+        let old = [FIRMWARE_AT..token, token + 1..DATA_AT];
+        // An installation of another version that never ran is recognised by its table and
+        // token only. So its copy goes first, and what is left then suits every version.
+        let again = self.first_write == Left::Unclear;
+        let clear = if again { DATA_AT - FIRMWARE_AT - 1 } else { 0 };
+        self.start(Stage::Write, clear + table + 1 + DATA_AT - FIRMWARE_AT);
+        if again {
+            for range in &old {
+                self.write(from_ref(range), false)?;
+            }
+        }
+        // The headers go before the entries, because they are recognised by these.
         self.write(&[0..2, last..capacity], false)?;
         self.left = Left::Incomplete;
         self.write(&[2..FRONT, back..last], false)?;
+        self.write(from_ref(&(token..token + 1)), false)?;
         self.write(from_ref(&(FIRMWARE_AT..DATA_AT)), true)?;
         let all = FIRMWARE_AT..DATA_AT + MIN_DATA_SECTORS;
         self.start(Stage::Check, all.end - all.start);
