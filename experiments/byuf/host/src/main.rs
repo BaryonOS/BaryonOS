@@ -5,8 +5,6 @@ mod baseline;
 #[cfg(feature = "comparison")]
 mod measure;
 mod portable;
-#[cfg(any(test, feature = "comparison"))]
-mod quick;
 use adapter::{io, new_file, sync_parent, Keys, Store};
 use baryon_format::*;
 use std::{

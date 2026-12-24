@@ -1,49 +1,10 @@
 //! Compare one project as a folder, a packed archive, one plain file and BYUF.
 //! Every line on standard output is `situation,form,trial,nanoseconds,bytes`.
-//! Times start after the key service has started and include opening the file.
+//! Times start after the key service has started and include opening the file,
+//! except for recovery, where the unfinished save is put back first.
 use super::*;
-use crate::quick::{check_all, find, one_pass, resume, settle};
-use blake3::hazmat::{
-    left_subtree_len, merge_subtrees_non_root, merge_subtrees_root, HasherExt, Mode,
-};
 use std::{collections::HashMap, hint::black_box, os::unix::fs::FileExt, path::PathBuf};
 
-/// The same BLAKE3 value as one pass over `from..from + len`, with the tree split
-/// over `threads` threads. `at` is the place of this subtree in that range.
-pub fn subtree(file: &File, from: u64, at: u64, len: u64, threads: usize) -> Result<[u8; 32]> {
-    if threads < 2 || len <= 1 << 20 {
-        let mut hasher = blake3::Hasher::new();
-        hasher.set_input_offset(at);
-        let mut buf = vec![0; 1 << 17];
-        let mut pos = 0;
-        while pos < len {
-            let n = (len - pos).min(buf.len() as u64) as usize;
-            io(file.read_exact_at(&mut buf[..n], from + at + pos))?;
-            hasher.update(&buf[..n]);
-            pos += n as u64;
-        }
-        return Ok(hasher.finalize_non_root());
-    }
-    let (left, right) = halves(file, from, at, len, threads)?;
-    Ok(merge_subtrees_non_root(&left, &right, Mode::Hash))
-}
-fn halves(file: &File, from: u64, at: u64, len: u64, n: usize) -> Result<([u8; 32], [u8; 32])> {
-    let cut = left_subtree_len(len);
-    std::thread::scope(|scope| {
-        let left = scope.spawn(|| subtree(file, from, at, cut, n / 2));
-        let right = subtree(file, from, at + cut, len - cut, n - n / 2);
-        Ok((left.join().map_err(|_| Error::Io)??, right?))
-    })
-}
-fn digest(threads: usize) -> impl Fn(&mut Store, u64, u64) -> Result<[u8; 32]> {
-    move |s, from, stop| {
-        if threads < 2 || stop - from <= 1 << 20 {
-            return one_pass(s, from, stop);
-        }
-        let (left, right) = halves(&s.file, from, 0, stop - from, threads)?;
-        Ok(*merge_subtrees_root(&left, &right, Mode::Hash).as_bytes())
-    }
-}
 /// Ask the key service once per purpose instead of once per part.
 struct Cached<'a>(&'a mut Keys, HashMap<u8, Secret>);
 impl Keyring for Cached<'_> {
@@ -161,9 +122,8 @@ fn vault(root: &Path, name: &str) -> Result<Keys> {
     Keys::open(&root.join(name), true, false)
 }
 
-/// Recovery after an interrupted save, step by step from today to the proposal.
+/// Recovery after an interrupted save, step by step.
 fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Result<()> {
-    let label = |s: &str| format!("recover {s}");
     let mut k = vault(keys, "recovery")?;
     let path = dir.join("recovery.byuf");
     {
@@ -207,54 +167,38 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
         io(s.file.sync_all())?;
         Ok(s)
     };
-    let form = "byuf";
-    b.time(
-        &label("today"),
-        form,
-        || again(false),
-        |mut s| Project::recover(&mut s, &mut k),
-    )?;
-    b.time(
-        &label("+ large reads"),
-        form,
-        || again(true),
-        |mut s| Project::recover(&mut s, &mut k),
-    )?;
-    b.time(
-        &label("+ one key request"),
-        form,
-        || again(true),
-        |mut s| Project::recover(&mut s, &mut cached(&mut k)),
-    )?;
-    for threads in [1, 4] {
+    for (form, bulk) in [("byuf", false), ("byuf large reads", true)] {
         b.time(
-            &label(&format!("full check in one pass x{threads}")),
+            "recover: read only",
             form,
-            || again(true),
-            |mut s| settle(&mut s, &k, digest(threads)),
+            || again(bulk),
+            |mut s| Project::resume(&mut s, &mut k).map(|_| ()),
+        )?;
+        b.time(
+            "recover: read the table",
+            form,
+            || again(bulk),
+            |mut s| Project::resume(&mut s, &mut k)?.read(&mut s, &mut k, TABLE, 0),
+        )?;
+        b.time(
+            "recover: checked and ready to save",
+            form,
+            || again(bulk),
+            |mut s| Project::recover(&mut s, &mut k),
+        )?;
+        b.time(
+            "recover: head lost: proposal",
+            form,
+            || again(bulk),
+            |mut s| Project::last_complete(&mut s, &mut k).map(|_| ()),
+        )?;
+        b.time(
+            "recover: head lost: full check",
+            form,
+            || again(bulk),
+            |mut s| Project::last_complete(&mut s, &mut k)?.check(&mut s, &mut k),
         )?;
     }
-    b.time(
-        &label("proposal: back to work"),
-        form,
-        || again(true),
-        |mut s| resume(&mut s, &mut k),
-    )?;
-    b.time(
-        &label("proposal: table on screen"),
-        form,
-        || again(true),
-        |mut s| {
-            let p = resume(&mut s, &mut k)?;
-            p.read(&mut s, &mut k, TABLE, 0)
-        },
-    )?;
-    b.time(
-        &label("head lost"),
-        form,
-        || again(true),
-        |mut s| find(&mut s, &mut k),
-    )?;
     Ok(())
 }
 
@@ -298,20 +242,15 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
         size("size", form, weight(path)?);
     }
     let ready = || Ok(());
-    let get = |bulk| open(&f.byuf, bulk);
 
-    b.time(
-        "open",
-        "byuf",
-        || get(false),
-        |mut s| Project::open(&mut s, &mut k),
-    )?;
-    b.time(
-        "open",
-        "byuf reachable",
-        || get(true),
-        |mut s| Project::open(&mut s, &mut k),
-    )?;
+    b.time("open", "byuf", ready, |()| {
+        let mut s = open(&f.byuf, false)?;
+        Project::open(&mut s, &mut k)
+    })?;
+    b.time("open", "byuf large reads", ready, |()| {
+        let mut s = open(&f.byuf, true)?;
+        Project::open(&mut s, &mut k)
+    })?;
 
     b.time("read one part", "plain", ready, |()| {
         let mut buf = vec![0; 5123];
@@ -324,16 +263,12 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     b.time("read one part", "archive", ready, |()| {
         baseline::run("tar-read", &f.tar, none)
     })?;
-    for (form, bulk) in [("byuf", false), ("byuf reachable", true)] {
-        b.time(
-            "read one part",
-            form,
-            || get(bulk),
-            |mut s| {
-                let p = Project::open(&mut s, &mut k)?;
-                p.read(&mut s, &mut k, TABLE, 0)
-            },
-        )?;
+    for (form, bulk) in [("byuf", false), ("byuf large reads", true)] {
+        b.time("read one part", form, ready, |()| {
+            let mut s = open(&f.byuf, bulk)?;
+            let p = Project::open(&mut s, &mut k)?;
+            p.read(&mut s, &mut k, TABLE, 0)
+        })?;
     }
 
     b.time("read all", "plain", ready, |()| whole(&f.plain))?;
@@ -348,58 +283,55 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
         }
         Ok(())
     })?;
+    b.time("read all", "archive", ready, |()| {
+        let mut a = tar::Archive::new(io(zstd::Decoder::new(io(File::open(&f.tar))?))?);
+        let mut n = 0;
+        for e in io(a.entries())? {
+            n += io(std::io::copy(&mut io(e)?, &mut std::io::sink()))?;
+        }
+        Ok(n)
+    })?;
     let out = dir.join("unpacked");
     b.time(
         "read all",
-        "archive",
+        "archive to files",
         || {
             let _ = fs::remove_dir_all(&out);
             Ok(())
         },
         |()| baseline::run("tar-export", &f.tar, &out),
     )?;
-    b.time(
-        "read all",
-        "byuf",
-        || get(false),
-        |mut s| {
-            let p = Project::open(&mut s, &mut k)?;
-            every_part(&p, &mut s, &mut k)
-        },
-    )?;
-    b.time(
-        "read all",
-        "byuf reachable",
-        || get(true),
-        |mut s| {
-            let mut k = cached(&mut k);
-            let p = Project::open(&mut s, &mut k)?;
-            every_part(&p, &mut s, &mut k)
-        },
-    )?;
-
-    b.time(
-        "read all",
-        "byuf reachable x4",
-        || get(true),
-        |mut s| every_part_together(&mut s, &mut k, 4),
-    )?;
+    b.time("read all", "byuf", ready, |()| {
+        let mut s = open(&f.byuf, false)?;
+        let p = Project::open(&mut s, &mut k)?;
+        every_part(&p, &mut s, &mut k)
+    })?;
+    b.time("read all", "byuf large reads", ready, |()| {
+        let mut s = open(&f.byuf, true)?;
+        let p = Project::open(&mut s, &mut k)?;
+        every_part(&p, &mut s, &mut k)
+    })?;
+    // From here also one key request per purpose instead of one per part.
+    for threads in [1, 2, 4] {
+        b.time(
+            "read all",
+            &format!("byuf large reads one key x{threads}"),
+            ready,
+            |()| every_part_together(&mut open(&f.byuf, true)?, &mut k, threads),
+        )?;
+    }
     b.time("search word", "folder", ready, |()| {
         baseline::run("folder-search", &f.folder, none)
     })?;
     b.time("search word", "archive", ready, |()| {
         baseline::run("tar-search", &f.tar, none)
     })?;
-    for (form, bulk) in [("byuf", false), ("byuf reachable", true)] {
-        b.time(
-            "search word",
-            form,
-            || get(bulk),
-            |mut s| {
-                let p = Project::open(&mut s, &mut k)?;
-                p.search(&mut s, &mut k, WORD)
-            },
-        )?;
+    for (form, bulk) in [("byuf", false), ("byuf large reads", true)] {
+        b.time("search word", form, ready, |()| {
+            let mut s = open(&f.byuf, bulk)?;
+            let p = Project::open(&mut s, &mut k)?;
+            p.search(&mut s, &mut k, WORD)
+        })?;
     }
 
     let copy = dir.join("copy");
@@ -417,7 +349,11 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
         })?;
     }
     b.time("copy", "folder", clean, |()| {
-        baseline::run("folder-pack", &copy, &f.folder)
+        io(fs::create_dir(&copy))?;
+        ITEMS.iter().try_fold(0, |n, (name, _)| {
+            let mut from = io(File::open(f.folder.join(name)))?;
+            Ok(n + io(std::io::copy(&mut from, &mut new_file(&copy.join(name))?))?)
+        })
     })?;
     clean()?;
 
@@ -434,12 +370,13 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     b.time("change one part", "archive", &mut next, |e| {
         baseline::run("tar-update", &f.tar, e)
     })?;
-    for (form, bulk) in [("byuf", false), ("byuf reachable", true)] {
+    for (form, bulk) in [("byuf", false), ("byuf large reads", true)] {
         b.time(
             "change one part",
             form,
-            || Ok((get(bulk)?, table(next()?)?)),
-            |(mut s, data)| {
+            || table(next()?),
+            |data| {
+                let mut s = open(&f.byuf, bulk)?;
                 let p = Project::open(&mut s, &mut k)?;
                 p.replace(
                     &mut s,
@@ -463,22 +400,18 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     let mut text = io(fs::read(&long))?;
     let middle = text.len() / 2;
     let start = weight(&f.byuf)?;
-    b.time(
-        "change one letter in a long text",
-        "byuf",
-        || get(true),
-        |mut s| {
-            text[middle] ^= 1;
-            let p = Project::open(&mut s, &mut k)?;
-            let mut blocks = text.chunks(BLOCK);
-            p.replace_stream(&mut s, &mut k, TEXT, |buf| {
-                Ok(blocks.next().map(|d| {
-                    buf[..d.len()].copy_from_slice(d);
-                    d.len()
-                }))
-            })
-        },
-    )?;
+    b.time("change one letter in a long text", "byuf", ready, |()| {
+        let mut s = open(&f.byuf, true)?;
+        text[middle] ^= 1;
+        let p = Project::open(&mut s, &mut k)?;
+        let mut blocks = text.chunks(BLOCK);
+        p.replace_stream(&mut s, &mut k, TEXT, |buf| {
+            Ok(blocks.next().map(|d| {
+                buf[..d.len()].copy_from_slice(d);
+                d.len()
+            }))
+        })
+    })?;
     let edits = b.trials as u64 + 1;
     size(
         "growth per letter",
@@ -488,7 +421,7 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     let before = weight(&f.byuf)?;
     let saves = 100;
     for _ in 0..saves {
-        let mut s = get(true)?;
+        let mut s = open(&f.byuf, true)?;
         let p = Project::open(&mut s, &mut k)?;
         p.replace(
             &mut s,
@@ -574,10 +507,10 @@ fn damage(dir: &Path, keys: &Path, src: &Path, rounds: u64) -> Result<()> {
         let at = place(weight(&byuf)?);
         flip(&byuf, at)?;
         let mut s = open(&byuf, true)?;
-        let head = k.current()?.ok_or(Error::Locked)?;
-        noticed[2] += u64::from(check_all(&mut s, head, digest(4)).is_err());
+        let settled = Project::resume(&mut s, &mut k).and_then(|p| p.settle(&mut s, &mut k));
+        noticed[2] += u64::from(settled.is_err());
         let used = Project::open(&mut s, &mut k).and_then(|p| every_part(&p, &mut s, &mut k));
-        unnoticed[2] += u64::from(used.is_ok() && check_all(&mut s, head, digest(4)).is_ok());
+        unnoticed[2] += u64::from(used.is_ok() && settled.is_ok());
         drop(s);
         flip(&byuf, at)?;
     }
@@ -626,20 +559,24 @@ fn small(b: &Bench, dir: &Path, keys: &Path, text: &[u8]) -> Result<()> {
         let _ = fs::remove_file(path);
         Ok(())
     };
-    b.time(
-        "write 1000 small parts",
-        "folder",
-        || clean(&folder),
-        |()| {
-            io(fs::create_dir(&folder))?;
-            for i in 0..many {
-                let mut f = new_file(&folder.join(format!("{i:04}")))?;
-                io(f.write_all(part(i)))?;
-                io(f.sync_all())?;
-            }
-            io(io(File::open(&folder))?.sync_all())
-        },
-    )?;
+    for (form, each) in [("folder", true), ("folder without sync per file", false)] {
+        b.time(
+            "write 1000 small parts",
+            form,
+            || clean(&folder),
+            |()| {
+                io(fs::create_dir(&folder))?;
+                for i in 0..many {
+                    let mut f = new_file(&folder.join(format!("{i:04}")))?;
+                    io(f.write_all(part(i)))?;
+                    if each {
+                        io(f.sync_all())?;
+                    }
+                }
+                io(io(File::open(&folder))?.sync_all())
+            },
+        )?;
+    }
     b.time(
         "write 1000 small parts",
         "archive",
@@ -731,7 +668,7 @@ fn small(b: &Bench, dir: &Path, keys: &Path, text: &[u8]) -> Result<()> {
     )?;
     b.time(
         "read 1000 small parts",
-        "byuf reachable",
+        "byuf large reads",
         || open(&byuf, true),
         |mut s| {
             let mut k = cached(&mut k);
@@ -815,30 +752,4 @@ pub fn run(dir: &Path, keys: &Path, what: &str) -> Result<()> {
         "small" => small(&b, dir, keys, &text),
         _ => Err(Error::Unsupported),
     }
-}
-
-#[cfg(test)]
-#[test]
-fn a_split_digest_equals_one_pass() {
-    let mut f = io(tempfile()).unwrap();
-    let data: Vec<u8> = (0..5_300_001u32).map(|i| (i * 7 % 251) as u8).collect();
-    io(f.write_all(&data)).unwrap();
-    for len in [(2 << 20) + 1, 3 << 20, 5_300_001 - 512] {
-        for threads in [2, 3, 4, 8] {
-            let (l, r) = halves(&f, 512, 0, len, threads).unwrap();
-            let got = merge_subtrees_root(&l, &r, Mode::Hash);
-            assert_eq!(got, blake3::hash(&data[512..512 + len as usize]));
-        }
-    }
-}
-#[cfg(test)]
-fn tempfile() -> std::io::Result<File> {
-    let path = std::env::temp_dir().join(format!("byuf-digest-{}", std::process::id()));
-    let f = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(&path)?;
-    fs::remove_file(path)?;
-    Ok(f)
 }

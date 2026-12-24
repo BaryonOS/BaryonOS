@@ -5,5 +5,5 @@
   "branch": "claude/project-thread-34syxr",
   "task": "BYUF experiment: faster recovery after an interrupted save and a comparison with ordinary files",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Host experiment only. The format library, the stored layout and the native system did not change, and no criterion gained native evidence."
+  "summary": "49/100 unchanged. Host experiment only. The stored layout and the native system did not change, and no criterion gained native evidence."
 }

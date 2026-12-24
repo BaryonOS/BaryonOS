@@ -1,83 +1,78 @@
 # Faster recovery and the comparison with ordinary files
 
-24 December 2026. An experiment on the host, not native evidence. The library and
-the layout did not change. [Reproduction](measure.sh) · [Recovery code](host/src/quick.rs) ·
-[Numbers](evidence/faster/) · [Earlier report](REPORT.md)
+24 December 2026. Measurements on a host, not native evidence. The recovery functions are
+in [`sdk/baryon-format`](../../sdk/baryon-format/src/lib.rs). The stored layout did not
+change. [Reproduction](measure.sh) · [Numbers](evidence/faster/) · [Earlier report](REPORT.md)
 
 One machine: a cloud VM with 4 cores and ext4 on a virtual disk, Rust 1.100.0. Times are
 medians of 15 runs after one warm-up, in one process, without starting the program
 or the key service. Compare forms within this page only. The project is the
 synthetic one of the earlier report: 59.6 MB of parts, 48 MB as BYUF.
 
-## Where the recovery time went
+## Recovery after an interrupted save
 
-The earlier report measured 211 ms. The same program needs 198 ms here.
-`Project::recover` runs the full `verify` before it cuts the unfinished tail, and
-`verify` reads the file twice: once per save for the digest, and once per part to
-hash it again, decrypt it and unpack it. The harness reads per 512 bytes.
+The earlier report measured 211 ms. The same program needs 197 ms here. `recover` ran the
+full `verify`, which reads the file twice: once per save for the digest, and once per part
+to hash it again, decrypt it and unpack it. Now it has two steps:
 
-| Recovery of 48 MB | Time (ms) |
-|---|---:|
-| Today | 198 |
-| Large reads | 160 |
-| Every byte once against the trusted head, one thread | 20.8 |
-| The same, four threads | 7.8 |
-| Header, footer and directory only: back to work | 0.15 |
-| The same, and the table read and checked | 0.19 |
-| Trusted head lost: find the last complete save in the file | 0.22 |
+1. **Read at once.** The trusted head names the end of the confirmed version, and an append
+   never touches a byte before it. `resume` opens that version and writes nothing. Every
+   part is still checked when it is read. Saving is not possible yet.
+2. **Check, then save.** `settle` compares every confirmed byte with the head, without a key,
+   and then removes the unfinished save. After that, saving works again. On damage, a read
+   error or a complete later save, nothing is removed.
 
-The folder needed 0.13 ms and the archive 5.1 ms to remove their unfinished file.
-Neither looks at the content. Without the file cache, back to work takes 0.67 ms and
-the full check 26 ms. For files of 4 MB and 225 MB, back to work takes 0.03 and
-0.54 ms: only the directory grows, by 66 bytes for each 64 KiB. Those two projects
-(`inputs/mid`, `inputs/huge`) hold 1 MiB of the text and 3 or 220 MiB of random bytes as
-the image. The runs without the file cache need root on a disposable machine.
+| 48 MB, milliseconds | Before | Now | Now, large reads |
+|---|---:|---:|---:|
+| Content can be read | 197 | 0.17 | 0.14 |
+| The table is read | 197 | 0.23 | 0.19 |
+| Checked, saving is possible | 197 | 46 | 26 |
+| Head lost: version proposed | | 0.23 | 0.18 |
+| Head lost: proposal checked in full | | 200 | 161 |
 
-## Proposal for recovery
+"Large reads" asks the disk for a whole request at once. The harness normally reads per 512
+bytes. For a file of 4 MB the two steps take 0.03 and 3.6 ms, and for 225 MB 0.67 and 209 ms.
+Without the file cache, the 48 MB file takes 0.96 and 49 ms.
 
-1. **Resume.** The trusted head names the end of the confirmed version, and an append
-   never touches a byte before it. Open that version and leave the tail alone.
-   Nothing is written. Every part is still checked when it is read.
-2. **Settle.** Compare every confirmed byte with the head in one pass, then cut the
-   tail. The head fixes the last footer, and each footer fixes its own bytes and the
-   footer before it, so this needs no key. On damage nothing is cut.
+The folder needed 0.12 ms and the archive 5.6 ms to remove their unfinished file. Neither
+looks at the content. For BYUF, reading is about as fast, but saving has to wait for the check.
 
-Until step 2 is done, the system has to say that the rest is not checked yet. Older
-damage elsewhere in the file then shows up in step 2 or at reading, not before the
-file opens. Doing only step 2 before opening is the cautious variant.
+Until step 2 is done, the system has to say that the rest is not checked yet. Step 2 shows
+that the bytes are the ones that were saved, not that the writer encrypted them correctly.
+Reading still shows that per part, and `verify` remains for a file from elsewhere.
 
-One difference with today: step 2 does not decrypt. It proves that the bytes are the
-ones that were saved, not that the writer encrypted them correctly. Reading
-still proves that per part, and `verify` remains for a file from elsewhere.
-
-**Without the trusted head**, for example on a USB stick, the file is searched backwards
-for a commit whose directory is authentic and whose own bytes are complete. This costs
-the unfinished tail and the last save. No extra field is needed. It
-cannot show that no newer version existed, because anybody who can write the file can
-shorten it. The user has to accept the result. The key is always needed.
-
-Tests: a save cut at every byte, every byte of the file changed, every mix of written
-and lost sectors of the last save, a shorter or older file, and planted footers. A
-changed byte was never returned as content.
+**Without the trusted head**, for example on a USB stick, `last_complete` searches backwards
+for a complete save. It compares the bytes of that save only, so older parts can still be
+damaged: `check` has to run before a person decides. It cannot show that no newer version
+existed, because anybody who can write the file can shorten it. Anybody who can append can
+also add 65 false footers. The search then stops with an error and removes nothing. The key is always
+needed.
 
 ## All situations
 
-Milliseconds. "Trial" is measured with this experiment or with a local change of the
-library, "today" with the library as it is.
+Milliseconds. Every form includes opening its files.
 
-| Situation | Plain file | Folder | Packed archive | BYUF today | BYUF trial |
+| Situation | Plain file | Folder | Packed archive | BYUF | BYUF, large reads |
 |---|---:|---:|---:|---:|---:|
-| Read one part of 5 KB | 0.001 | 0.003 | 13.6 | 0.20 | 0.18 |
-| Read everything | 3.3 | 2.9 | 47.5 | 146 | 33 (4 threads) |
-| Read everything and check it | | 25.0 | | 146 | 33 (4 threads) |
-| Change a part of 5 KB | 47.3 | 0.34 | 193 | 0.75 | |
-| Change one letter in 14.7 MB of text | 50 | 12.1 | | 86 | 1.0 |
-| Search the prepared index | | 0.002 | 0.10 | 0.17 | 0.13 |
-| Copy | 12.0 | 37.4 | 7.6 | 7.9 | |
-| Write 1000 parts of 1 KB | | 183 | 4.2 | 26 | |
-| Read 1000 parts of 1 KB | | 4.1 | 1.5 | 15.8 | 12.6 |
-| Continue after an interrupted save | | 0.13 | 5.1 | 198 | 0.15 |
-| One changed byte noticed, of 100 | | 0 | 4 | 100 | |
+| Read one part of 5 KB | 0.001 | 0.003 | 14.1 | 0.21 | 0.18 |
+| Read everything | 5.8 | 6.9 | 22.6 | 155 | 138 |
+| Read everything and check it | | 29.0 | | 155 | 138 |
+| Change a part of 5 KB | 51 | 0.39 | 200 | 0.77 | 0.71 |
+| Change one letter in 14.7 MB of text | 52 | 13.7 | | | 88 |
+| Search the prepared index | | 0.002 | 0.11 | 0.18 | 0.15 |
+| Copy, not flushed to disk | 15.9 | 15.3 | 11.3 | 11.4 | |
+| Write 1000 parts of 1 KB | | 179 | 4.3 | 27 | |
+| Read 1000 parts of 1 KB | | 4.2 | 1.5 | 15.9 | 12.9 |
+| Read after an interrupted save | | 0.12 | 5.6 | 0.17 | 0.14 |
+| Save after an interrupted save | | 0.12 | 5.6 | 46 | 26 |
+| Changed byte noticed, of 100 | | 0 | 4 | 100 | |
+
+The folder flushes each of the 1000 files. With one flush for the directory only, it takes
+9.9 ms, but a power loss can then empty files.
+
+**Read everything, step by step.** Large reads alone bring 155 to 138 ms. One request per key
+instead of one per part changes nothing measurable (138). Two threads take 70 ms and four
+take 34 ms. A native process has one thread today, so BaryonOS cannot use that gain yet.
 
 | Size in bytes | Plain | Archive | BYUF |
 |---|---:|---:|---:|
@@ -89,20 +84,24 @@ library, "today" with the library as it is.
 | The project, DEFLATE level 6 | | | 46,681,088 |
 | 1000 parts of 1 KB, space on disk | 4,116,480 (folder) | 188,416 | 581,632 |
 
-Only BYUF was encrypted. The archive comes from one compressor at level 3 without a
-content checksum. Another archive format can have one.
+The levels come from changing the one number in `deflate`. The time to save at those levels
+was not measured. Only BYUF was encrypted. The archive comes from one compressor at level 3
+without a content checksum. Another archive format can have one.
 
 Where BYUF cannot win: reading plain bytes from memory costs almost nothing, and
-decryption and a check always cost something. The difference for one part is 0.2 ms.
-A note of 100 bytes needs a header, a key envelope and check values. On a disk with
-blocks of 4 KiB both take one block.
+decryption and a check always cost something. A note of 100 bytes needs a header, a key
+envelope and check values. On a disk with blocks of 4 KiB both take one block.
 
 ## What the current layout costs
 
+No layout change is needed for the recovery above. These points wait for one decision together.
+
 - **One changed block means a new copy of the whole part.** `validate` wants the records
   of a kind in the order of their place in the file, so a new block cannot take the
-  number of an old one. One letter in the long text adds 4 MB to the file and takes 86 ms.
-  A trial that sorts the places before the overlap check takes 1.0 ms and adds 78 KB. An older reader refuses such a file as damaged.
+  number of an old one. One letter in the long text adds 4 MB to the file.
+  A [trial](evidence/faster/one-block-trial.patch) that sorts the places before the overlap
+  check took 1.0 ms and added 78 KB, against 79 ms in the
+  [same run](evidence/faster/one-letter-trial.csv). An older reader refuses such a file as damaged.
 - **Inserting text moves everything after it.** The number of a block is part of its
   authentication. A stable block number, with the order in the directory, avoids that.
 - **Every save writes the whole directory.** A change of 5 KB adds 64 KB to this
@@ -119,6 +118,11 @@ blocks of 4 KiB both take one block.
 ## Not shown here
 
 Real power loss, a real disk, the native system, older processors, several computers. The
-native project service does not call `Project::recover`: it replaces a project of at most
+native project service does not call these functions: it replaces a project of at most
 64,896 bytes as a whole through the volume. The figures on the website need a new
 measurement with production code before they change.
+
+`inputs/mid` and `inputs/huge` hold 1 MiB of the text and 3 or 220 MiB of random bytes as the
+image. The runs without the file cache need root on a disposable machine. The "before" column
+is [recovery-before.csv](evidence/faster/recovery-before.csv), made with the code of
+`deb4bac0`; its lines marked "experiment" belong to a first version that was not kept.
