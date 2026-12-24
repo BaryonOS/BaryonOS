@@ -99,7 +99,7 @@ envelope and check values. On a disk with blocks of 4 KiB both take one block.
 A second round on the same day, on the same machine. It was slower than in the table above,
 so compare within this section only: [before](evidence/faster/before-replace-blocks.csv),
 [after](evidence/faster/replace-blocks.csv). The layout did not change, and a program
-from before this change read, verified and exported a file with 66 such saves.
+from before this change read, verified and exported a file with dozens of such saves.
 
 **Small changes in a long text.** `replace_stream` compressed, encrypted and wrote all 238
 blocks again for one letter. `replace_blocks` leaves the blocks before the change where they
