@@ -13,7 +13,7 @@ use chacha20poly1305::{
 use zeroize::Zeroizing;
 
 use crate::{
-    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, NONCE_BYTES, TAG_BYTES,
+    EntropySource, Service, Status, MAX_PLAINTEXT, MAX_SEALED, NONCE_BYTES, OPEN_DOMAINS, TAG_BYTES,
 };
 
 pub const RECORD_VERSION: u16 = 1;
@@ -63,7 +63,7 @@ pub struct RecordContext {
 
 impl RecordContext {
     pub(crate) fn validate(self, caller_domain: usize) -> Result<(), Status> {
-        if caller_domain >= DOMAINS
+        if caller_domain >= OPEN_DOMAINS
             || usize::from(self.domain) != caller_domain
             || usize::from(self.length) > MAX_PLAINTEXT
             || self.schema == 0
