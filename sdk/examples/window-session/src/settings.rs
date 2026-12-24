@@ -185,8 +185,6 @@ pub enum Target {
     TimeZone,
     Reset,
     UndoReset,
-    Access,
-    Recovery,
     Lock,
     Users,
     OpenApp(usize),
@@ -204,8 +202,6 @@ impl Target {
             Self::About => 76,
             Self::Theme => 77,
             Self::Motion => 78,
-            Self::Access => 79,
-            Self::Recovery => 80,
             Self::Lock => 81,
             Self::Users => 82,
             Self::Shutdown => 83,
@@ -231,8 +227,6 @@ impl Target {
             76 => Self::About,
             77 => Self::Theme,
             78 => Self::Motion,
-            79 => Self::Access,
-            80 => Self::Recovery,
             81 => Self::Lock,
             82 => Self::Users,
             83 => Self::Shutdown,
@@ -284,8 +278,6 @@ impl Target {
             Self::TimeZone => UI.zone_utc,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
-            Self::Access => UI.permissions,
-            Self::Recovery => UI.recovery,
             Self::Lock => UI.lock,
             Self::Users => UI.switch_user,
             Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label()),
@@ -310,7 +302,6 @@ impl Target {
             | Self::Language
             | Self::TimeZone => Icon::Settings,
             Self::Reset | Self::UndoReset => Icon::Settings,
-            Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
             Self::Users => Icon::User,
             Self::OpenApp(i) => window_slot(i).map_or(Icon::Apps, |a| a.icon),
@@ -487,15 +478,6 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
                 .into_iter()
                 .any(|label| name_matches(label, query))
         });
-    let extra_privacy = !category_matches(PRIVACY, query)
-        && [
-            ENGLISH.permissions,
-            DUTCH.permissions,
-            ENGLISH.recovery,
-            DUTCH.recovery,
-        ]
-        .into_iter()
-        .any(|label| matches(label, query));
     (0..CATEGORIES)
         .map(move |row| {
             if query.is_empty() {
@@ -506,7 +488,6 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         })
         .filter(move |&i| category_matches(i, query))
         .chain(about_matches(query).then_some(CATEGORIES))
-        .chain(extra_privacy.then_some(PRIVACY))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
         .chain(extra_display.then_some(DISPLAY))
 }
@@ -744,7 +725,7 @@ impl Settings {
                 Target::PrimaryButton,
                 Target::StickyKeys,
             ],
-            PRIVACY => &[Target::Access, Target::Lock, Target::Recovery],
+            PRIVACY => &[Target::Lock],
             _ => &[],
         };
         if self.category == 4 {
@@ -920,7 +901,6 @@ impl Settings {
                 Target::Category(7) => Symbol::Clock,
                 Target::Category(ACCESSIBILITY) => Symbol::Accessibility,
                 Target::OpenApp(i) => crate::apps::symbol(i),
-                Target::Access => Symbol::Access,
                 _ => entry.icon.symbol(),
             };
             c.symbol(

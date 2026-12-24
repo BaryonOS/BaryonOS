@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Nie można teraz pobrać uprawnień.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Ustawienia odzyskiwania są obecnie niedostępne.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Witaj",
    "source": "0e2226b5",
@@ -2351,16 +2341,6 @@
   "pointer_changed": {
    "text": "Zmieniono ustawienie wskaźnika.",
    "source": "732e2e95",
-   "status": "ai-verified"
-  },
-  "permissions": {
-   "text": "Pokaż uprawnienia",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Ustawienia odzyskiwania",
-   "source": "ce275bcf",
    "status": "ai-verified"
   },
   "lock": {

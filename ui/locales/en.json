@@ -968,14 +968,6 @@
   "theme_changed": {
    "text": "Appearance changed for this session."
   },
-  "rights_error": {
-   "text": "Cannot retrieve permissions right now.",
-   "critical": true
-  },
-  "recovery_error": {
-   "text": "Recovery settings are currently unavailable.",
-   "critical": true
-  },
   "lock_welcome": {
    "text": "Welcome"
   },
@@ -1601,12 +1593,6 @@
   },
   "pointer_changed": {
    "text": "Pointer setting changed."
-  },
-  "permissions": {
-   "text": "View permissions"
-  },
-  "recovery": {
-   "text": "Recovery settings"
   },
   "lock": {
    "text": "Lock screen"

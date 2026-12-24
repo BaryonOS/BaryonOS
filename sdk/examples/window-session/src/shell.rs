@@ -3225,8 +3225,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     UI.pointer_changed,
                 );
             }
-            SettingTarget::Access => self.set_settings_notice(UI.rights_error),
-            SettingTarget::Recovery => self.set_settings_notice(UI.recovery_error),
             SettingTarget::Lock => return self.activate(4),
             SettingTarget::Users => return self.activate(1),
             SettingTarget::OpenApp(index) => return self.activate_window(index),

@@ -1458,16 +1458,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Toegangsrechten kunnen nu niet worden opgehaald.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Herstelinstellingen zijn nu niet beschikbaar.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Welkom",
    "source": "0e2226b5",
@@ -2421,16 +2411,6 @@
   "pointer_changed": {
    "text": "Aanwijzerinstelling aangepast.",
    "source": "732e2e95",
-   "status": "ai-verified"
-  },
-  "permissions": {
-   "text": "Toegangsrechten bekijken",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Herstelinstellingen",
-   "source": "ce275bcf",
    "status": "ai-verified"
   },
   "lock": {

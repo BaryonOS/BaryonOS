@@ -5,7 +5,7 @@ use nieuw_os_graphics::{Canvas, Rect};
 use nieuw_os_window_session::{
     apps::{window_slot, APP_SLOTS, MAX_APPS},
     scene::{sem1::MAX_SHELL_NODES, Scene},
-    settings::{colors, Theme},
+    settings::{self, colors, Theme},
     shell::{Command, Control, Field, Page, Shell},
 };
 use ui_core::{
@@ -329,38 +329,45 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
     }
 }
 
+/// A row that only answers with a message is not a setting.
 #[test]
-fn permission_and_recovery_errors_are_real_not_mock_success_and_escape_is_safe() {
+fn every_row_of_settings_does_something() {
+    let d = DISPLAYS[1];
+    let labels = |shell: &Shell| -> Vec<String> {
+        controls(shell, d).iter().map(|c| c.label.into()).collect()
+    };
+    let mut rows = 0;
+    // The last page is About.
+    for page in 0..=settings::CATEGORIES {
+        let open = || {
+            let mut shell = enter(d);
+            let row = labels(&shell)[1 + page].clone();
+            click(&mut shell, d, &row);
+            shell
+        };
+        for row in 2 + settings::CATEGORIES..labels(&open()).len() - 1 {
+            let mut shell = open();
+            // Read again for every row: a press can change the language of the test.
+            let before = labels(&shell);
+            let command = click(&mut shell, d, &before[row]);
+            assert!(
+                command != Command::None
+                    || shell.page() != Page::Settings
+                    || labels(&shell) != before,
+                "{} on page {page}",
+                before[row]
+            );
+            rows += 1;
+        }
+    }
+    assert!(rows > 10, "{rows}");
+}
+
+#[test]
+fn escape_and_close_leave_settings() {
     for d in DISPLAYS {
         let mut shell = enter(d);
-        let theme = shell.settings().theme();
-        focus(
-            &mut shell,
-            d,
-            expected("View permissions", "Toegangsrechten bekijken"),
-        );
-        assert_eq!(key(&mut shell, d, PhysicalKey::Enter), Command::None);
-        assert_eq!(
-            shell.notice(),
-            expected(
-                "Cannot retrieve permissions right now.",
-                "Toegangsrechten kunnen nu niet worden opgehaald."
-            )
-        );
-        assert_eq!(shell.settings().theme(), theme);
         assert!(shell.blocks_apps());
-        click(
-            &mut shell,
-            d,
-            expected("Recovery settings", "Herstelinstellingen"),
-        );
-        assert_eq!(
-            shell.notice(),
-            expected(
-                "Recovery settings are currently unavailable.",
-                "Herstelinstellingen zijn nu niet beschikbaar."
-            )
-        );
         assert_eq!(shell.held_secret_bytes(), 0);
         key(&mut shell, d, PhysicalKey::Escape);
         assert_eq!(shell.page(), Page::Desktop);
@@ -463,15 +470,12 @@ fn tab_wraps_without_trap_and_no_match_search_retains_a_working_close_control() 
 }
 
 #[test]
-fn actual_scene_semantics_describe_settings_search_focus_and_errors_without_id_collisions() {
+fn actual_scene_semantics_describe_settings_search_focus_and_notices_without_id_collisions() {
     for d in DISPLAYS {
         let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
         scene.shell = enter(d);
-        focus(
-            &mut scene.shell,
-            d,
-            expected("View permissions", "Toegangsrechten bekijken"),
-        );
+        click(&mut scene.shell, d, UI.display);
+        focus(&mut scene.shell, d, UI.dark);
         key(&mut scene.shell, d, PhysicalKey::Enter);
         let mut nodes = [Node::default(); MAX_SHELL_NODES];
         let count = scene.sem1_nodes(&mut nodes).unwrap();
@@ -487,13 +491,11 @@ fn actual_scene_semantics_describe_settings_search_focus_and_errors_without_id_c
             .iter()
             .find(|n| n.states.contains(States::FOCUSED))
             .unwrap();
-        assert_eq!(
-            focused.label,
-            expected("View permissions", "Toegangsrechten bekijken")
-        );
-        let error = nodes.iter().find(|n| n.role == Role::Status).unwrap();
-        assert_eq!(error.label, scene.shell.notice());
-        assert_eq!(error.live, Live::Polite);
+        assert_eq!(focused.label, UI.light);
+        let notice = nodes.iter().find(|n| n.role == Role::Status).unwrap();
+        assert!(!notice.label.is_empty());
+        assert_eq!(notice.label, scene.shell.notice());
+        assert_eq!(notice.live, Live::Polite);
         for (i, n) in nodes.iter().enumerate() {
             assert!(nodes[..i].iter().all(|p| p.id != n.id));
         }
@@ -512,17 +514,15 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
         let mut shell = enter(d);
         assert_eq!(shell.network_status(), NetworkStatus::default());
         assert!(!shell.set_network_status(NetworkStatus::default()));
-        click(
-            &mut shell,
-            d,
-            expected("View permissions", "Toegangsrechten bekijken"),
-        );
+        click(&mut shell, d, UI.display);
+        click(&mut shell, d, UI.dark);
         let notice = shell.notice().to_string();
+        assert!(!notice.is_empty());
         assert!(shell.set_network_status(without(State::NoCable)));
         assert_eq!(
             shell.notice(),
             notice,
-            "a network refresh must not erase a pending error"
+            "a network refresh must not erase a notice"
         );
         click(
             &mut shell,
@@ -811,7 +811,7 @@ fn synonyms_match_from_the_start_after_names_and_once_per_page() {
     ] {
         assert_eq!(category_rows(query), rows, "{query}");
     }
-    assert_eq!(category_rows("w"), [2, 3, 9, 8]); // Names only, no synonym
+    assert_eq!(category_rows("w"), [2, 3, 8]); // Names only, no synonym
     assert_eq!(category_rows(""), [0, 3, 1, 2, 6, 4, 5, 9, 8, 7, 10, 11]);
 }
 
