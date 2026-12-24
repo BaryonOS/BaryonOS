@@ -267,7 +267,8 @@ def prepare(env: dict, qemu: str) -> None:
 
 
 # QEMU 11.2 can miss the end of a TPM command that the firmware waits for. The start then says
-# nothing until the firmware gives up after 90 s and offers no TPM. Seen in 1 of about 180 starts.
+# nothing until the firmware gives up after 90 s, and later commands fail too (EFI_DEVICE_ERROR).
+# Measured: 6 of 764 starts, with tpm-crb and with tpm-tis; one touch of the monitor socket ended it.
 SILENT_S = 60
 
 
