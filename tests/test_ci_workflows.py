@@ -3706,6 +3706,13 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         upload = steps["Preserve compact evidence and report archive availability"]["with"]
         self.assertIn(report, upload["required-paths"])
         self.assertIn("projects-files/run/*/failed-screen.png", upload["path"])
+        sheets = steps["A table from Files in Sheets (product profile)"]
+        self.assertIn("set -eo pipefail", sheets["run"])
+        self.assertIn("tools/build.py --kernel-feature native-window-session-net", sheets["run"])
+        self.assertIn("tools/run_window_sheets.py", sheets["run"])
+        self.assertNotIn("if", sheets)
+        self.assertTrue(sheets["env"]["NOS_BUILD_DIR"].endswith("/sheets"))
+        self.assertIn("sheets/window-sheets-native-window-session-net-report.json", upload["required-paths"])
         self.assertNotIn("window-files-projects", self.jobs["normal-and-package"]["needs"])
 
     def test_six_proof_artifacts_keep_unique_names(self):
