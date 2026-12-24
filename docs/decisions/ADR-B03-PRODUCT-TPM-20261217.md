@@ -397,12 +397,16 @@ without a TPM, and installing again over a finished registration.
   is a refusal. Every error of the TPM in this trial is the refusal "accepts no new
   records", also when the TPM is only busy. The serial port then names the step and
   the answer.
-- Without a token the installer still starts, for one of eight reasons. The reason
+- Before that trial the loader makes the endorsement key and lets the TPM prove it,
+  as the first start does. A TPM that cannot do so, as with an endorsement password,
+  is refused before anything is written.
+- Without a token the installer still starts, for one of nine reasons. The reason
   is on the serial port now; the screen of the installer shows it with the next
   change of the installer service. The reasons: no
   TPM, no random source, firmware variables that cannot be read or written, a
   registered computer, TPM records of an earlier installation, no valid release,
-  a release that is too old, or a TPM that accepts no new records.
+  a release that is too old, a TPM that accepts no new records, or a TPM that does
+  not prove its endorsement key.
 - A TPM that fails, or a PCR 13 that is not zero at the start, stops the loader
   before any write. This includes a firmware that has the ACPI table of a TPM but
   gives no way to use it: that is not a computer without a TPM. The screen then
@@ -442,10 +446,13 @@ screen says so, and the next start tries again.
 installation counts as unfinished while it has the token in its place, its own
 partition table, and nothing outside the copy, so also no personal data. The
 version of its release does not matter, because the consent is for a full new
-copy. The installer first erases both partition tables and the token, with a
-flush, before the first byte of the new copy. A power cut then leaves an
-unfinished installation. As before, only a medium of the same version recognises
-the rest of a copy that was cut. A disk without the token is never offered.
+copy. The installer first erases the old copy, while the table and the token still
+name the disk; then the two headers, the entries and the token; and only then it
+writes the new copy, with a flush after each step. So the medium that installs
+recognises the disk after a power cut at any moment. A medium of another version
+does so until the new copy begins, and again when the installation is complete; in
+between it treats the disk as unknown and does not offer it. A disk without the
+token is never offered.
 
 From then on `REGISTERED` names the TPM that must prove itself. A product loader
 no longer reads a signed `ENROLL` file: a file on the start disk never decides
@@ -461,6 +468,12 @@ while `REGISTERED` exists. Both together with different tokens can only come
 from a changed firmware store, and stop the start.
 
 **Remaining risk.**
+- A copy of all sectors that is made before the first start has the same token. On
+  the same computer it can register instead of the disk that was installed, while
+  `PENDING` is there.
+- In the trials with QEMU 11.2.0 a helper sends a command to QEMU every second for the
+  whole start, because that version can lose the wake-up after a TPM command. So
+  they do not show how a start behaves without that help.
 - The registration trusts the computer as it is at that moment. Firmware or a
   TPM that was changed before the installation is registered as it is.
 - It needs Secure Boot with a loader that the computer authenticates, and a
