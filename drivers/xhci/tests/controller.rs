@@ -1,7 +1,7 @@
 //! The driver against a model of a controller with devices, which can break every rule.
 use nieuw_os_usb_core::boot_session::Changes;
 use nieuw_os_xhci_probe::controller::{
-    pages_needed, Access, Controller, Error, Event, Reason, PAGE_BYTES,
+    pages_needed, written, Access, Controller, Error, Event, Reason, Takeover, PAGE_BYTES,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -120,6 +120,8 @@ struct World {
     hub_count: u8,
     /// Bytes of a port status that arrive.
     status_bytes: usize,
+    /// When a hub turned its last port on.
+    hub_power: BTreeMap<usize, u64>,
     /// The reset of this hub port never ends.
     endless: usize,
     slots: Vec<Option<Slot>>,
@@ -144,6 +146,8 @@ struct World {
     resetting: Option<(usize, u64)>,
     /// The firmware keeps the controller.
     firmware: bool,
+    /// The interrupts of the firmware cannot be turned off.
+    fixed_control: bool,
     /// The controller does not halt, reset or start.
     stuck: bool,
     /// Changes about one in this many values that the driver reads.
@@ -197,6 +201,7 @@ impl World {
         for (i, byte) in bytes.iter().enumerate() {
             let (page, word) = self.at((address + i as u64) & !3);
             let shift = (address as usize + i) % 4 * 8;
+            assert!(written(page), "the controller writes page {page}");
             let old = &mut self.memory[page][word];
             *old = *old & !(0xff << shift) | u32::from(*byte) << shift;
         }
@@ -209,6 +214,7 @@ impl World {
             let table = self.register64(RUNTIME + 0x30);
             let entry = self.long(table) + self.event.0 as u64 * 16;
             let (page, word) = self.at(entry);
+            assert!(written(page), "the controller writes page {page}");
             self.memory[page][word..word + 3].copy_from_slice(&[event[0], 0, event[1]]);
             self.memory[page][word + 3] = event[2] | self.event.1;
             self.event.0 += 1;
@@ -264,13 +270,16 @@ impl World {
         let state = self.hub_ports.get_mut(&place);
         let bit = 1 << (setup[2] % 32);
         match (setup[0], setup[1], setup[2]) {
-            (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 50, 0, 0, 0xff],
+            (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 75, 0, 0, 0xff],
             (0xa0, 0, _) => return vec![0; 4],
             (0xa3, 0, _) => {
+                let ready = self.hub_power[&hub] + 150;
+                assert!(self.clock >= ready, "the power is not good yet");
                 let state = state.map_or(0, |state| *state).to_le_bytes();
                 return state[..self.status_bytes].to_vec();
             }
             (0x23, 3, 8) => {
+                self.hub_power.insert(hub, self.clock);
                 let connected = self.usb.contains_key(&place);
                 let state = if connected { 0x1_0101 } else { 0x100 };
                 self.hub_ports.entry(place).or_insert(state);
@@ -447,7 +456,9 @@ impl World {
                     assert!(!strict || known, "the hub comes first");
                 }
                 let translator = self.word(input + 64 + 8) & 0xffff;
-                assert!(!strict || translator == self.translator(state.port, speed));
+                // Nothing is known here about a device that was just pulled.
+                let gone = !self.usb.contains_key(&state.port);
+                assert!(!strict || gone || translator == self.translator(state.port, speed));
                 if self.resetting.is_some() {
                     code = 4;
                 }
@@ -456,7 +467,8 @@ impl World {
             }
             12 => {
                 let added = self.word(input + 4);
-                let is_hub = self.usb.get(&state.port).is_some_and(|d| d.device[4] == 9);
+                // A device that was just pulled can have been a hub.
+                let is_hub = self.usb.get(&state.port).is_none_or(|d| d.device[4] == 9);
                 if self.word(input + 64) >> 26 & 1 == 1 {
                     assert!(!strict || is_hub && added == 1);
                     state.ports = self.word(input + 64 + 4) >> 24;
@@ -624,6 +636,7 @@ impl World {
                     self.command = (ring & !0x3f, ring as u32 & 1);
                 }
             }
+            0x504 if self.fixed_control => {}
             LEGACY if !self.firmware => self.registers[index] = value & !(1 << 16),
             _ => self.registers[index] = value,
         }
@@ -661,6 +674,7 @@ impl Model {
             race: 0,
             hub_count: HUB_PORTS as u8,
             status_bytes: 4,
+            hub_power: BTreeMap::new(),
             endless: 0,
             slots: vec![None; 33],
             command: (0, 0),
@@ -677,6 +691,7 @@ impl Model {
             slow_reset: false,
             resetting: None,
             firmware: false,
+            fixed_control: false,
             stuck: false,
             noise: 0,
             seed: 1,
@@ -717,6 +732,19 @@ impl Access for Model {
     fn barrier(&self) {}
 }
 
+/// Takes the controller over, and says how long that took.
+fn take_over(model: &Model) -> (Result<bool, Error>, u64) {
+    let mut access = model.clone();
+    let mut takeover = Takeover::start(&mut access, 0).unwrap();
+    for now in 0.. {
+        let result = takeover.poll(&mut access, now);
+        if result != Ok(false) {
+            return (result, now);
+        }
+    }
+    unreachable!()
+}
+
 struct Run {
     model: Model,
     controller: Controller<Model>,
@@ -725,6 +753,7 @@ struct Run {
 impl Run {
     fn new(model: Model) -> Self {
         assert_eq!(pages_needed(&model), Ok(40));
+        assert_eq!(take_over(&model).0, Ok(true));
         Self {
             controller: Controller::start(model.clone(), 7, 0).unwrap(),
             model,
@@ -820,22 +849,71 @@ fn a_receiver_is_a_keyboard_and_a_mouse_also_when_every_event_comes_twice() {
 }
 
 #[test]
-fn firmware_hands_over_or_loses_the_controller() {
-    for firmware in [false, true] {
-        let model = Model::new();
-        model.set(|world| {
-            world.firmware = firmware;
-            world.plug(4, keyboard());
-        });
-        let mut run = Run::new(model);
-        let events = run.events(1_500);
-        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
-        let (owner, control) = run
-            .model
-            .set(|w| (w.registers[LEGACY / 4], w.registers[LEGACY / 4 + 1]));
-        assert_eq!(owner >> 16 & 0x101, 0x100);
+fn firmware_hands_over_the_controller_before_it_stops() {
+    let model = Model::new();
+    let running = |world: &mut World| {
+        world.registers[OPERATIONAL / 4] = 1;
+        world.registers[STATUS / 4] = 0;
+    };
+    model.set(running);
+    assert_eq!(take_over(&model).0, Ok(true));
+    model.set(|world| {
+        assert_eq!(world.registers[LEGACY / 4] >> 16 & 0x101, 0x100);
+        let control = world.registers[LEGACY / 4 + 1];
         assert_eq!(control & 0xe011, 0, "no more firmware interrupts");
-    }
+        assert_eq!(world.registers[OPERATIONAL / 4] & 1, 0);
+        assert_eq!(world.memory[0][0], 0xaaaa_aaaa);
+    });
+
+    // Firmware that does not answer keeps it, and it goes on as it was.
+    let model = Model::new();
+    model.set(|world| {
+        running(world);
+        world.firmware = true;
+    });
+    assert_eq!(take_over(&model), (Err(Error::Firmware), 1_001));
+    model.set(|world| {
+        assert_ne!(world.registers[LEGACY / 4] & 1 << 16, 0);
+        assert_eq!(world.registers[LEGACY / 4 + 1], 0xe000_e011);
+        assert_eq!(world.registers[OPERATIONAL / 4], 1);
+    });
+
+    // Without the ownership register nobody else has it.
+    let model = Model::new();
+    model.set(|world| {
+        running(world);
+        world.registers[LEGACY / 4] = 8 << 8 | 9;
+    });
+    assert_eq!(take_over(&model).0, Ok(true));
+    model.set(|world| assert_eq!(world.registers[LEGACY / 4 + 1], 0xe000_e011));
+}
+
+#[test]
+fn a_takeover_without_proof_is_an_error() {
+    let refused = |change: fn(&mut World)| {
+        let model = Model::new();
+        model.set(change);
+        take_over(&model).0
+    };
+    // Its interrupts stay on, it does not stop, it is never ready, or it is gone.
+    assert_eq!(refused(|w| w.fixed_control = true), Err(Error::Firmware));
+    let stuck = |w: &mut World| {
+        w.stuck = true;
+        w.registers[STATUS / 4] = 0;
+    };
+    assert_eq!(refused(stuck), Err(Error::Timeout));
+    let never_ready = |w: &mut World| w.registers[STATUS / 4] = 1 << 11 | 1;
+    assert_eq!(refused(never_ready), Err(Error::Timeout));
+    let gone = |w: &mut World| w.registers[STATUS / 4] = u32::MAX;
+    assert_eq!(refused(gone), Err(Error::Fault));
+
+    // A list that goes on behind the registers can hide the ownership register.
+    let model = Model::new();
+    model.set(|world| world.registers[LEGACY / 4..].fill(0xffff_ff03));
+    let before = model.set(|world| world.registers.clone());
+    let result = Takeover::start(&mut model.clone(), 0);
+    assert_eq!(result.err(), Some(Error::Unsupported));
+    model.set(|world| assert_eq!(world.registers, before));
 }
 
 #[test]
@@ -868,12 +946,11 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
 
 #[test]
 fn a_controller_that_does_not_answer_ends_in_an_error() {
-    let model = Model::new();
-    model.set(|world| {
+    let mut run = Run::new(Model::new());
+    run.model.set(|world| {
         world.stuck = true;
         world.registers[STATUS / 4] = 0;
     });
-    let mut run = Run::new(model);
     assert_eq!(run.poll(3_000), Err(Error::Timeout));
     assert_eq!(run.poll(1), Err(Error::Stopped));
     run.controller.begin_stop(run.now);
@@ -1326,10 +1403,29 @@ fn a_noisy_hub_does_not_stop_other_ports() {
             for port in 2..=4 {
                 *world.hub_ports.get_mut(&behind(3, port)).unwrap() |= 0x1f << 16;
             }
+            world.report(3, 1, &[0b1_1100], 1, 0);
         });
         events.extend(run.events(1));
     }
     assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+}
+
+#[test]
+fn a_hub_that_reports_a_wrong_length_starts_again() {
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        world.plug(behind(3, 1), keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(ready(&run.events(1_500)), 1);
+    // More bytes are left than were asked for.
+    assert!(run.model.set(|world| world.report(3, 1, &[2], 1, 2)));
+    let events = run.events(3_000);
+    assert!(
+        matches!(events[..], [Event::Removed(_), Event::Ready(_)]),
+        "{events:?}"
+    );
 }
 
 #[test]
@@ -1558,4 +1654,35 @@ fn a_hub_with_a_strange_number_of_ports_is_harmless() {
             _ => assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}"),
         }
     }
+}
+
+#[test]
+fn the_controller_runs_only_after_the_kernel_can_turn_on_bus_mastering() {
+    let mut run = Run::with(3, keyboard());
+    let halted = |world: &mut World| world.registers[STATUS / 4] & 1 != 0;
+    let mut polls = 0;
+    while !run.controller.prepared() {
+        run.now += 1;
+        run.model.set(|world| world.tick(run.now));
+        assert_eq!(run.controller.poll(run.now), Ok(None));
+        polls += 1;
+        assert!(polls < 100);
+    }
+    assert!(
+        run.model.set(halted),
+        "it runs before its memory is allowed"
+    );
+    // It may read the event table as soon as it knows the address.
+    let addresses = run.model.set(|world| {
+        [
+            OPERATIONAL + 0x18,
+            OPERATIONAL + 0x30,
+            RUNTIME + 0x30,
+            RUNTIME + 0x38,
+        ]
+        .map(|register| world.register64(register))
+    });
+    assert_eq!(addresses, [0; 4], "it knows its memory already");
+    run.controller.poll(run.now + 1).unwrap();
+    assert!(!run.model.set(halted));
 }

@@ -1556,7 +1556,8 @@ class MachineShape(unittest.TestCase):
         run = Path("/b/run/window-net-x")
         self.assertEqual(runner.tpm_args(Path("/b/tpm/abc/ctrl.sock"), run),
                          ["-chardev", "socket,id=tpmsock,path=../../tpm/abc/ctrl.sock",
-                          "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"])
+                          "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0",
+                          "-qmp", "unix:../../tpm/abc/wake.sock,server=on,wait=off"])
         with self.assertRaisesRegex(ValueError, "socket"):
             runner.tpm_args(Path("/b/" + "x" * 120 + "/ctrl.sock"), run)
 

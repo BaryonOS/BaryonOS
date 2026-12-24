@@ -432,3 +432,14 @@ def firmware() -> tuple[Path, Path]:
             if code.is_file() and variables.is_file():
                 return code, variables
     raise RuntimeError("No matching OVMF CODE/VARS pair found; set OS_OVMF_CODE and OS_OVMF_VARS")
+
+
+def tpm_args(control: Path, directory: Path) -> list[str]:
+    """A CRB TPM on the swtpm control socket, and the QMP socket on which `run_tpm.backend` keeps QEMU awake.
+    QEMU runs in `directory`, so the paths are relative."""
+    socket_path = os.path.relpath(control, directory)
+    if len(os.fsencode(socket_path)) > 107:
+        raise ValueError("TPM control socket path exceeds the Unix socket limit")
+    return ["-chardev", f"socket,id=tpmsock,path={socket_path}",
+            "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0",
+            "-qmp", f"unix:{os.path.join(os.path.dirname(socket_path), 'wake.sock')},server=on,wait=off"]

@@ -215,7 +215,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             evidence().input_ticket = word(s, slot, TICKET);
         }
         2 => require(
-            word(s, slot, CAP_DENIED) == 6 && word(s, slot, UNCHANGED) == 4,
+            word(s, slot, CAP_DENIED) == 7 && word(s, slot, UNCHANGED) == 5,
             b"UNPRIVILEGED_REFUSALS",
         ),
         _ => require(false, b"NO_EXTRA_PROCESS"),
@@ -321,11 +321,11 @@ pub(super) fn poll(s: &mut State) {
             && e.resets == 2
             && e.ready == 2
             && e.samples == 16
-            && e.caps == 44
+            && e.caps == 46
             && e.closed == 4
             && e.old_denied == 2
             && e.pointers >= 18
-            && e.unchanged == e.pointers + 27
+            && e.unchanged == e.pointers + 29
             && e.pending >= 2,
         b"COMBINED_COUNTERS",
     );
@@ -335,7 +335,7 @@ pub(super) fn poll(s: &mut State) {
     );
     let input = ps2::counts();
     require(
-        input[0] == 2 && input[1] == 2 && input[2] == 16 && input[3] == e.pointers + 17,
+        input[0] == 2 && input[1] == 2 && input[2] == 16 && input[3] == e.pointers + 19,
         b"INPUT_KERNEL_COUNTERS",
     );
     require(s.timer_interrupts >= 2, b"REAL_PREEMPTION");

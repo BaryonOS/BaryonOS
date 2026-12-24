@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "c4a37ed96d91179d105eeda59908b45d32c5578d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/flush-limit",
+  "task": "Issue 1855, first step: a flush gets 7 seconds",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The limit for a flush of the data volume and of the update store goes from 5 to 7 seconds. Reads and writes keep theirs. A host check holds two flushes against the waits of the key service and of the storage clients. Score unchanged: no criterion is accepted. No criterion gained formal acceptance."
+}

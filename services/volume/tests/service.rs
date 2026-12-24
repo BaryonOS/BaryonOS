@@ -1409,7 +1409,7 @@ fn client_rejects_forged_own_read_replies() {
         assert_eq!(validate_reply(&request, &bad, EPOCH), Err(Status::Protocol));
     };
     // DOMAIN_STAT: data, count, name length, clock 0 with a generation.
-    forge(0, &|b| b[52] = 1);
+    forge(0, &|b| b[52] = 2);
     forge(0, &|b| b[48] = 1);
     forge(0, &|b| {
         b[40] = 1;

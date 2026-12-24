@@ -38,7 +38,7 @@ pub const MIN_DATA_SECTORS: u64 = 40;
 pub(crate) const FLUSH_SECTORS: u64 = 64;
 
 pub(crate) const FIRMWARE_AT: u64 = ALIGN;
-const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
+pub(crate) const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
 /// the recovery inbox, two recovery slots, and the second header.
@@ -298,7 +298,7 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
     if capacity == 0 {
         return Err(Failure::Disk);
     }
-    let (mut ids, mut done) = (None, 0);
+    let (mut ids, mut done, mut complete) = (None, 0, false);
     let (mut have, mut want) = ([0; CHUNK * SECTOR], [0; CHUNK * SECTOR]);
     for range in ranges {
         for first in range.clone().step_by(CHUNK) {
@@ -307,10 +307,14 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                 &mut have[..count as usize * SECTOR],
                 &mut want[..count as usize * SECTOR],
             );
-            // A byte that the read does not fill must not pass for zero.
-            have.fill(0xff);
-            exactly(target.read(first, have), have.len()).ok_or(Failure::Disk)?;
-            if have.iter().any(|byte| *byte != 0) {
+            // The consent is for a new copy, so the old one may be of any version.
+            let copy = complete && first >= FIRMWARE_AT && first + count <= DATA_AT;
+            if !copy {
+                // A byte that the read does not fill must not pass for zero.
+                have.fill(0xff);
+                exactly(target.read(first, have), have.len()).ok_or(Failure::Disk)?;
+            }
+            if !copy && (complete || have.iter().any(|byte| *byte != 0)) {
                 if capacity < MIN_TARGET_SECTORS {
                     return Ok(Classification::Unknown);
                 }
@@ -319,14 +323,19 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                 }
                 let ids = ids.as_ref().ok_or(Failure::Disk)?;
                 content(capacity, ids, medium, first, want).ok_or(Failure::Medium)?;
+                // The first header comes last: with it the installation is complete.
+                // Its first start removes the token, before any system can run.
+                let header = SECTOR..2 * SECTOR;
+                if first == 0 && have[header.clone()] == want[header] {
+                    if ids.1 == [0; 32] {
+                        return Ok(Classification::Unknown);
+                    }
+                    complete = true;
+                }
                 // A power cut leaves each byte old, which was zero, or new. `Ids::found`
                 // also needs pieces of at least 128 bytes, not smaller ones.
                 let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
-                // The first header comes last: with it the installation is complete.
-                let header = SECTOR..2 * SECTOR;
-                if !have.iter().zip(&*want).all(ours)
-                    || first == 0 && have[header.clone()] == want[header]
-                {
+                if !have.iter().zip(&*want).all(ours) {
                     return Ok(Classification::Unknown);
                 }
             }

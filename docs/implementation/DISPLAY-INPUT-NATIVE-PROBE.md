@@ -137,13 +137,13 @@ and performs hardware initialisation again.
 ## Counters and evidence boundary
 
 After two rounds, the fixed numbers are: BLITS=2, PIXELS=512,
-DISPLAY_DENIED=22, CAP_DENIED=44, RESETS=2, READY=2, SAMPLES=16, CLOSED=4,
+DISPLAY_DENIED=22, CAP_DENIED=46, RESETS=2, READY=2, SAMPLES=16, CLOSED=4,
 OLD_DENIED=2, EXITS=6, SLOT_REUSES=3, LIVE_PROCESSES=0 and
 FRAMES_RECOVERED=1. POINTER_DENIED is at least 18; OUTPUT_UNCHANGED is
-POINTER_DENIED+27. RESET_PENDING is at least 2. More empty reads are permitted,
+POINTER_DENIED+29. RESET_PENDING is at least 2. More empty reads are permitted,
 but each additional pointer rejection must also produce an unchanged prefix.
 The independent adapter counters are display `[2,512,35]` and input
-`[2,2,16,POINTER_DENIED+17,werkelijk_discarded]` (the final field is the
+`[2,2,16,POINTER_DENIED+19,werkelijk_discarded]` (the final field is the
 actual discarded count).
 
 Only after actual execution, an exactly validated marker/counter transcript,

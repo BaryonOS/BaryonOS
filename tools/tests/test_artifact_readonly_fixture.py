@@ -87,7 +87,7 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
 
     def test_conflicting_fixture_is_refused_before_qemu(self):
         for kwargs in ({"m5_case": "read"}, {"volume_variant": "empty"},
-                       {"xhci_case": "noop"}, {"s3_case": "cycles"},
+                       {"xhci_case": "fault"}, {"s3_case": "cycles"},
                        {"tpm_socket": "socket"}, {"cpus": 2}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 run.run_guest(artifact_readonly_image=self.image, **kwargs)
@@ -97,7 +97,7 @@ class ArtifactReadonlyFixtureTests(unittest.TestCase):
         for kwargs, reason in (
             ({}, "1536 MiB is reserved"),
             ({"m5_case": "read"}, "1536 MiB is reserved"),
-            ({"xhci_case": "noop"}, "xHCI DMA cases require"),
+            ({"xhci_case": "fault"}, "xHCI DMA cases require"),
             ({"s3_case": "cycles"}, "ACPI S3 requires"),
         ):
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, reason):

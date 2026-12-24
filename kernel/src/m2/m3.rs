@@ -1468,10 +1468,7 @@ impl State {
         self.spawn_process_from(slot, process_elf(slot));
         // Bind only fixed manifest launches. A supervisor child that reuses
         // a free slot through spawn_process_from must never inherit a role.
-        #[cfg(all(
-            feature = "native-auth-signal",
-            not(feature = "native-hid-input-probe")
-        ))]
+        #[cfg(feature = "native-auth-signal")]
         let _revoke_t5f1_grant = self.auth.launched(slot, self.processes[slot].pid);
         #[cfg(feature = "native-auth-tpm")]
         if slot == AUTH_SLOT {
@@ -2098,6 +2095,9 @@ impl State {
         if self.last_tick != 0 {
             self.max_tick_gap = self.max_tick_gap.max(now.saturating_sub(self.last_tick));
         }
+        // The timer runs at 100 Hz.
+        #[cfg(feature = "usb-input")]
+        super::xhci::tick(self.ticks.saturating_mul(10));
         self.last_tick = pcm_tick(now);
     }
     #[cfg(any(feature = "ipc-wait", feature = "test-h03-audio-pcm"))]
@@ -2789,9 +2789,7 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call
-            || matches!(number, 0x80..=0x84)
-            || cfg!(feature = "session-xhci-hid") && number == 0x85;
+        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x85);
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);
@@ -2900,7 +2898,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "display-input")]
-        if matches!(number, 0x80..=0x84) || cfg!(feature = "session-xhci-hid") && number == 0x85 {
+        if matches!(number, 0x80..=0x85) {
             let (rax, rdx) = if number <= 0x81 {
                 display::syscall(state, current, number, args)
             } else {
