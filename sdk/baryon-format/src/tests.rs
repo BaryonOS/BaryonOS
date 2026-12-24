@@ -440,7 +440,7 @@ fn deflate_writes_the_same_bytes_as_the_library_helper() {
             let data: Vec<u8> = (0..n).map(|_| noise() % spread).collect();
             let (ours, helper) = (
                 deflate(&data),
-                miniz_oxide::deflate::compress_to_vec(&data, 1),
+                miniz_oxide::deflate::compress_to_vec(&data, LEVEL),
             );
             if helper.len() <= n {
                 assert_eq!(ours, helper, "{n} {spread}");
