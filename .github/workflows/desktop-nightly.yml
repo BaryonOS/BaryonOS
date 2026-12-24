@@ -1,9 +1,9 @@
-name: Nightly desktop checks
+name: Nightly checks
 
-# Two checks of the native desktop that are too long for a pull request: slow leaks over rounds of
-# work (#1629) and flashes per theme (#1256). With KVM, because without it one round takes 5.5
-# minutes and the screen draws slower than a computer does. They replace no other check, are never
-# part of a merge, and a failure opens or updates one issue.
+# Checks that are too long for a pull request: slow leaks of the native desktop over rounds of work
+# (#1629), its flashes per theme (#1256), and disk faults in the volume service (#1861). The desktop
+# has KVM, because without it one round takes 5.5 minutes and the screen draws slower than a computer
+# does. They replace no other check, are never part of a merge, and a failure opens or updates one issue.
 
 on:
   schedule:
@@ -78,8 +78,40 @@ jobs:
             build/desktop-nightly/run/*/*/serial.txt
             build/desktop-nightly/run/*/*/stderr.txt
 
+  storage-faults:
+    # Disk errors, a full disk and power cuts while several programs save (#1861). The volume gate
+    # runs a fixed number of seeds; each night takes 40,000 that no other night has taken.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_TEST_OPT_LEVEL: "3"
+      CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: "true"
+      CARGO_PROFILE_TEST_OVERFLOW_CHECKS: "true"
+      NIGHT: ${{ github.run_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Rust
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: 40,000 seeds in four processes
+        run: |
+          cargo +1.100.0 test --locked -p volume-core --test concurrent_faults
+          pids=()
+          for part in 0 1 2 3; do
+            VOLUME_FAULT_SEEDS=10000 VOLUME_FAULT_START=$(((NIGHT * 4 + part) * 10000)) \
+              cargo +1.100.0 test --locked -p volume-core --test concurrent_faults > "faults-$part.txt" 2>&1 & pids+=("$!")
+          done
+          code=0
+          for part in 0 1 2 3; do
+            wait "${pids[$part]}" || code=1
+            tail -n 25 "faults-$part.txt"
+          done
+          exit "$code"
+
   report:
-    needs: desktop
+    needs: [desktop, storage-faults]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -89,7 +121,7 @@ jobs:
       - name: Open or update one issue
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: Nightly desktop checks failed
+          TITLE: Nightly checks failed
           BODY: "`${{ github.sha }}`: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -euo pipefail
