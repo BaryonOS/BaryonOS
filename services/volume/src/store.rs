@@ -19,11 +19,12 @@ use crate::page::{
     COMMIT_PAGES, ENTRIES, RECORDS_PER_PAGE,
 };
 use crate::table::{
-    address_v7, copy_sectors, recover_or_unclaimed, Making, Next, Recovered, Table, VERSION_V7,
+    self, address_v7, copy_sectors, recover_or_unclaimed, Collection, Entry, Making, Next,
+    Recovered, Table, VERSION_V7,
 };
 use crate::{
     checksum_update, valid_name, Disk, Status, CHUNK, COLLECTIONS, DATA_START, FNV_OFFSET, HISTORY,
-    NAME, PER_DOMAIN, SECTOR, TABLE_SECTORS,
+    LEGACY_DOMAINS, NAME, PER_DOMAIN, SECTOR, TABLE_SECTORS,
 };
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -100,6 +101,24 @@ fn next_epoch() -> u64 {
 }
 
 impl Upload {
+    /// No save; every use of it is refused.
+    pub const NONE: Self = Self {
+        document: 0,
+        expected: 0,
+        name: [0; NAME],
+        name_length: 0,
+        length: 0,
+        received: 0,
+        content_sum: 0,
+        blocks: Blocks::NONE,
+        next: 0,
+        content: [0; CHUNK],
+        maps: [[0; CHUNK]; 2],
+        filled: [0; 2],
+        top: (0, 0),
+        epoch: BROKEN,
+    };
+
     fn take(&mut self) -> Result<u32, Status> {
         let block = *self.blocks.as_slice().get(self.next).ok_or(Status::Full)?;
         self.next += 1;
@@ -152,7 +171,7 @@ enum Claim {
 }
 
 pub struct Store {
-    table: Table,
+    pub(crate) table: Table,
     layout: Layout,
     health: Health,
     /// The free map and the documents did not agree, so a repair counts every block.
@@ -196,18 +215,22 @@ fn write_block(disk: &mut impl Disk, first: u64, block: &Block) -> Result<(), St
 
 impl Store {
     /// No volume. A store is large, so it is filled where it lies.
-    pub const EMPTY: Self = Self {
-        table: Table::EMPTY,
-        layout: Layout::NONE,
-        health: Health::Uncertain,
-        recount: false,
-        page: [0; CHUNK],
-        spare: [0; CHUNK],
-        epoch: 0,
-    };
+    pub const EMPTY: Self = Self::with(Table::EMPTY);
+
+    pub(crate) const fn with(table: Table) -> Self {
+        Self {
+            table,
+            layout: Layout::NONE,
+            health: Health::Uncertain,
+            recount: false,
+            page: [0; CHUNK],
+            spare: [0; CHUNK],
+            epoch: 0,
+        }
+    }
 
     fn reset(&mut self, layout: Layout) {
-        self.table = Table::EMPTY;
+        self.table = table::EMPTY_TABLE;
         (self.layout, self.health, self.recount) = (layout, Health::Uncertain, false);
         self.epoch = next_epoch();
     }
@@ -504,6 +527,26 @@ impl Store {
         name: &[u8],
         length: u64,
     ) -> Result<Upload, Status> {
+        let mut upload = Upload::NONE;
+        let target = (document, expected);
+        self.begin_in(disk, &mut upload, others, target, name, length, 0)?;
+        Ok(upload)
+    }
+
+    /// `begin` in memory of the caller, because an upload is large. `room` more bytes must
+    /// stay free for another save.
+    #[allow(clippy::too_many_arguments)]
+    pub fn begin_in(
+        &mut self,
+        disk: &mut impl Disk,
+        upload: &mut Upload,
+        others: &[&Upload],
+        (document, expected): (u32, u64),
+        name: &[u8],
+        length: u64,
+        room: u64,
+    ) -> Result<(), Status> {
+        upload.epoch = BROKEN;
         if !valid_name(name) || length > ONE_COMMIT {
             return Err(Status::Range);
         }
@@ -516,27 +559,18 @@ impl Store {
         if record.revision != expected {
             return Err(Status::Stale);
         }
-        let mut upload = Upload {
-            document,
-            expected,
-            name: [0; NAME],
-            name_length: name.len(),
-            length,
-            received: 0,
-            content_sum: FNV_OFFSET,
-            blocks: Blocks::NONE,
-            next: 0,
-            content: [0; CHUNK],
-            maps: [[0; CHUNK]; 2],
-            filled: [0; 2],
-            top: (0, 0),
-            epoch: self.epoch,
-        };
+        (upload.document, upload.expected) = (document, expected);
+        upload.name = [0; NAME];
         upload.name[..name.len()].copy_from_slice(name);
+        (upload.name_length, upload.length) = (name.len(), length);
+        (upload.received, upload.content_sum) = (0, FNV_OFFSET);
+        (upload.blocks.count, upload.next, upload.filled) = (0, 0, [0; 2]);
+        upload.content.fill(0);
         upload.maps.iter_mut().for_each(page::empty_map);
         let wanted = needed(length);
+        let mut room = if room == 0 { 0 } else { needed(room) };
         let mut free = 0;
-        while upload.blocks.count < wanted {
+        while upload.blocks.count < wanted || room != 0 {
             if free == self.layout.free_pages {
                 return Err(Status::Full);
             }
@@ -546,11 +580,15 @@ impl Store {
             for block in first..end {
                 let taken = in_use(&self.page, block)
                     || others.iter().any(|o| o.blocks.as_slice().contains(&block));
-                if !taken {
+                if taken {
+                    continue;
+                }
+                if upload.blocks.count < wanted {
                     upload.blocks.push(block)?;
-                    if upload.blocks.count == wanted {
-                        break;
-                    }
+                } else if room != 0 {
+                    room -= 1;
+                } else {
+                    break;
                 }
             }
             free += 1;
@@ -559,7 +597,8 @@ impl Store {
         let mut after = record;
         self.drop_version(disk, &mut dropped, after.push_history())?;
         self.plan(disk, 1, &upload.blocks, &dropped)?;
-        Ok(upload)
+        upload.epoch = self.epoch;
+        Ok(())
     }
 
     /// Check, before the first write of a commit, every free map page that it writes again
@@ -730,7 +769,7 @@ impl Store {
     pub fn commit(
         &mut self,
         disk: &mut impl Disk,
-        upload: Upload,
+        upload: &Upload,
         request_id: u64,
     ) -> Result<u64, Status> {
         if upload.received != upload.length || request_id == 0 {
@@ -1229,7 +1268,7 @@ impl Store {
     }
 
     /// Whether a commit may begin, after the cleaning that it needs.
-    fn ready(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+    pub(crate) fn ready(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
         if self.health == Health::Unclean {
             self.scan(disk, true)?;
         }
@@ -1348,27 +1387,43 @@ impl Store {
         change: &Change,
         request_id: u64,
     ) -> Result<(), Status> {
+        self.write_root(disk, 0, &[], None, Some(change), request_id)
+    }
+
+    /// Commit a root. `objects` and `collections` belong to the domains that live in it; the
+    /// caller enters them in the table afterwards.
+    pub(crate) fn write_root(
+        &mut self,
+        disk: &mut impl Disk,
+        domain: usize,
+        objects: &[(usize, Entry)],
+        collections: Option<&[Collection; LEGACY_DOMAINS * COLLECTIONS]>,
+        change: Option<&Change>,
+        request_id: u64,
+    ) -> Result<(), Status> {
         if let Err(status) = self.flush(disk) {
             self.health = Health::Unclean;
             return Err(status);
         }
         let mut clocks = self.table.clocks;
-        clocks[0] += 1;
+        clocks[domain] += 1;
         let next = Next {
             format: VERSION_V7,
             generation: self.table.generation + 1,
             request_id,
             clocks,
-            objects: &[],
-            collections: &self.table.collections,
-            change: Some(change),
+            objects,
+            collections: collections.unwrap_or(&self.table.collections),
+            change,
         };
         match self.table.write_next(disk, &next) {
             Ok(()) => {
                 self.table.generation += 1;
                 self.table.request_id = request_id;
                 self.table.clocks = clocks;
-                self.table.root.apply(change);
+                if let Some(change) = change {
+                    self.table.root.apply(change);
+                }
                 Ok(())
             }
             Err(Some(status)) => {

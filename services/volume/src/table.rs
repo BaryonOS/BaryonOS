@@ -663,6 +663,9 @@ pub const fn version_for(domain: usize) -> u16 {
     }
 }
 
+/// The empty table is 34 KiB, so a program should hold it once.
+pub(crate) static EMPTY_TABLE: Table = Table::EMPTY;
+
 impl Table {
     /// An all-zero volume is the empty generation-0 state; nothing is formatted.
     pub const EMPTY: Self = Self {
@@ -848,7 +851,7 @@ impl Table {
         mut sector: impl FnMut(u64) -> Result<[u8; SECTOR], Status>,
         out: &mut Self,
     ) -> Result<(), Status> {
-        *out = Self::EMPTY;
+        *out = EMPTY_TABLE;
         let mut sealed = (0, 0);
         let mut digest = FNV_OFFSET;
         // The header decides whether the copy continues in its extension.
@@ -1407,7 +1410,7 @@ pub fn recover_or_unclaimed(
             }
         };
         if unfinished {
-            *out = Table::EMPTY;
+            *out = EMPTY_TABLE;
             return Ok(Recovered::Unfinished);
         }
     }
@@ -1421,7 +1424,7 @@ pub fn recover_or_unclaimed(
         // and LUKS2 secondary headers lie there).
         Err(Status::Corrupt) if torn => None,
         Err(Status::Corrupt) if !sealed => {
-            *out = Table::EMPTY;
+            *out = EMPTY_TABLE;
             return Ok(Recovered::Unclaimed);
         }
         chosen => chosen?,
@@ -1459,7 +1462,7 @@ pub fn recover_or_unclaimed(
                     }
                 }
                 if !empty {
-                    *out = Table::EMPTY;
+                    *out = EMPTY_TABLE;
                     return if sealed {
                         Err(Status::Corrupt)
                     } else {
@@ -1467,7 +1470,7 @@ pub fn recover_or_unclaimed(
                     };
                 }
             }
-            *out = Table::EMPTY;
+            *out = EMPTY_TABLE;
             if torn {
                 return Ok(Recovered::Unfinished);
             }
@@ -1477,7 +1480,7 @@ pub fn recover_or_unclaimed(
             Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
             // A range has one kind of table for its whole life; nothing converts it.
             if (out.format == VERSION_V7) != v7 || out.root.sectors > sectors {
-                *out = Table::EMPTY;
+                *out = EMPTY_TABLE;
                 return Err(Status::Corrupt);
             }
             let other = [one, zero][slot as usize];

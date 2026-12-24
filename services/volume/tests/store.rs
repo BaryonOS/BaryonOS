@@ -1,109 +1,17 @@
 //! Table v7 on a disk: saves, power cuts, broken-off attempts and lost pages.
 mod common;
-use std::collections::{BTreeMap, BTreeSet};
+#[path = "common/sparse.rs"]
+mod sparse;
+use sparse::{Image, Sparse};
 use volume_core::client::Client;
 use volume_core::page::{mark, record_at, seal, Kind, State, Version, BLOCKS_PER_PAGE};
 use volume_core::service::Service;
 use volume_core::store::{Edit, Health, Store, ONE_COMMIT};
 use volume_core::table::{self, Table};
-use volume_core::{Disk, Status, CHUNK, SECTOR, VOLUME_SECTORS_V5};
+use volume_core::{Status, CHUNK, SECTOR, VOLUME_SECTORS_V5};
 
 const SMALL: u64 = 16 * 2048 - 4;
 const VOLUME: [u8; 16] = [7; 16];
-
-type Image = BTreeMap<u64, [u8; SECTOR]>;
-
-/// A disk of any size: a sector that was never written is zero. Writes are durable only
-/// after a flush.
-#[derive(Clone, Default)]
-struct Sparse {
-    durable: Image,
-    pending: Vec<(u64, [u8; SECTOR])>,
-    changes: usize,
-    /// The number of the write or flush at which the power goes.
-    cut: Option<usize>,
-    off: bool,
-    /// Until they are written again, as a drive does with a bad sector.
-    unreadable: BTreeSet<u64>,
-    /// The drive confirms a write here and forgets it.
-    lost: BTreeSet<u64>,
-    /// Never readable, although writes succeed.
-    broken: BTreeSet<u64>,
-    /// The number of the read that fails, counted down.
-    fail_read: Option<usize>,
-    /// How many reads after it fail as well.
-    fail_more: usize,
-    refuse_writes: bool,
-}
-
-impl Sparse {
-    fn of(durable: Image) -> Self {
-        Self {
-            durable,
-            ..Self::default()
-        }
-    }
-    fn change(&mut self) -> Result<(), Status> {
-        self.off |= self.cut == Some(self.changes);
-        self.changes += 1;
-        if self.off || self.refuse_writes {
-            return Err(Status::Io);
-        }
-        Ok(())
-    }
-    /// What is on the disk when it kept the writes that `keep` names, and the first
-    /// `torn` bytes of one more.
-    fn after(&self, keep: impl Fn(usize) -> bool, torn: Option<(usize, usize)>) -> Image {
-        let mut image = self.durable.clone();
-        for (index, (sector, data)) in self.pending.iter().enumerate() {
-            let old = image.get(sector).copied().unwrap_or([0; SECTOR]);
-            let mut new = if keep(index) { *data } else { old };
-            if let Some((_, bytes)) = torn.filter(|(at, _)| *at == index) {
-                new[..bytes].copy_from_slice(&data[..bytes]);
-            }
-            image.insert(*sector, new);
-        }
-        image
-    }
-}
-
-impl Disk for Sparse {
-    fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
-        if let Some(left) = self.fail_read {
-            self.fail_read = match left {
-                0 if self.fail_more == 0 => None,
-                0 => Some(0),
-                left => Some(left - 1),
-            };
-            if left == 0 {
-                self.fail_more = self.fail_more.saturating_sub(1);
-                return Err(Status::Io);
-            }
-        }
-        if self.off || self.unreadable.contains(&sector) || self.broken.contains(&sector) {
-            return Err(Status::Io);
-        }
-        let pending = self.pending.iter().rev().find(|(at, _)| *at == sector);
-        *buffer = pending
-            .map(|(_, data)| *data)
-            .or_else(|| self.durable.get(&sector).copied())
-            .unwrap_or([0; SECTOR]);
-        Ok(())
-    }
-    fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
-        self.change()?;
-        self.unreadable.remove(&sector);
-        if !self.lost.contains(&sector) {
-            self.pending.push((sector, *buffer));
-        }
-        Ok(())
-    }
-    fn flush(&mut self) -> Result<(), Status> {
-        self.change()?;
-        self.durable.extend(self.pending.drain(..));
-        Ok(())
-    }
-}
 
 fn content(seed: u64, length: u64) -> Vec<u8> {
     (0..length)
@@ -123,7 +31,7 @@ fn save(
     for part in bytes.chunks(1000) {
         store.append(disk, &mut upload, part)?;
     }
-    store.commit(disk, upload, 5)
+    store.commit(disk, &upload, 5)
 }
 
 fn read(store: &Store, disk: &mut Sparse, version: &Version) -> Result<Vec<u8>, Status> {
@@ -231,8 +139,8 @@ fn uploads_at_the_same_time_never_share_a_block() {
         .unwrap();
     store.append(&mut disk, &mut first, &one).unwrap();
     store.append(&mut disk, &mut second, &two).unwrap();
-    store.commit(&mut disk, second, 1).unwrap();
-    store.commit(&mut disk, first, 2).unwrap();
+    store.commit(&mut disk, &second, 1).unwrap();
+    store.commit(&mut disk, &first, 2).unwrap();
     store = open(&mut disk);
     assert_eq!(versions(&mut store, &mut disk, 0), [one]);
     assert_eq!(versions(&mut store, &mut disk, 1), [two]);
@@ -473,7 +381,7 @@ fn an_attempt_that_failed_is_cleaned_before_the_next_commit() {
     store.append(&mut disk, &mut upload, b"new").unwrap();
     // The record page is written, the free map page is not.
     disk.cut = Some(disk.changes + 10);
-    assert_eq!(store.commit(&mut disk, upload, 9), Err(Status::Io));
+    assert_eq!(store.commit(&mut disk, &upload, 9), Err(Status::Io));
     assert_eq!(store.health(), Health::Unclean);
     (disk.off, disk.cut) = (false, None);
     for revision in 1..3 {
@@ -637,7 +545,7 @@ fn a_free_map_page_lost_while_open_stops_the_next_save_before_a_write() {
             store.append(&mut disk, &mut upload, b"new").unwrap();
             lose(&mut disk, &before, at);
             let changes = disk.changes;
-            let result = store.commit(&mut disk, upload, 9);
+            let result = store.commit(&mut disk, &upload, 9);
             assert_eq!(disk.changes, changes);
             result
         } else {
@@ -666,7 +574,7 @@ fn a_record_page_lost_while_open_is_not_built_upon() {
             let mut upload = store.begin(&mut disk, &[], 1, 0, b"a", 3).unwrap();
             store.append(&mut disk, &mut upload, b"new").unwrap();
             lose(&mut disk, &before, at);
-            store.commit(&mut disk, upload, 9)
+            store.commit(&mut disk, &upload, 9)
         } else {
             lose(&mut disk, &before, at);
             save(&mut store, &mut disk, 1, 0, b"new")
@@ -691,7 +599,7 @@ fn an_upload_ends_at_its_first_error() {
     disk.refuse_writes = false;
     let again = store.append(&mut disk, &mut upload, b"");
     assert_eq!(again, Err(Status::Io));
-    assert_eq!(store.commit(&mut disk, upload, 9), Err(Status::Io));
+    assert_eq!(store.commit(&mut disk, &upload, 9), Err(Status::Io));
     assert_eq!(versions(&mut store, &mut disk, 0), [b"first".to_vec()]);
     assert_eq!(save(&mut store, &mut disk, 0, 1, b"new"), Ok(2));
 }
@@ -706,11 +614,11 @@ fn a_failed_flush_ends_every_running_upload() {
     store.append(&mut disk, &mut two, b"two").unwrap();
     // The writes of two pages, then the flush. The drive drops all that it held.
     disk.cut = Some(disk.changes + 16);
-    assert_eq!(store.commit(&mut disk, two, 9), Err(Status::Io));
+    assert_eq!(store.commit(&mut disk, &two, 9), Err(Status::Io));
     assert!(disk.off);
     (disk.off, disk.cut) = (false, None);
     disk.pending.clear();
-    assert_eq!(store.commit(&mut disk, one, 10), Err(Status::Io));
+    assert_eq!(store.commit(&mut disk, &one, 10), Err(Status::Io));
     assert_eq!(versions(&mut store, &mut disk, 0), [b"first".to_vec()]);
     assert_eq!(save(&mut store, &mut disk, 0, 1, b"new"), Ok(2));
     let mut store = open(&mut disk);
