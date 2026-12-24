@@ -1041,15 +1041,16 @@ jobs:
           set -euo pipefail
           code=0
           roms=(--bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin)
-          run() { # runner, build command, options of the run
-            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/readonly-compile/$1"
+          run() { # runner, build folder, build command, options of the run
+            # Short, because the socket of the security chip has a limit on its path.
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/$2"
             # shellcheck disable=SC2086 # split on purpose
-            { python3 -B -u $2 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:3}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
+            { python3 -B -u $3 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:4}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
           }
-          run run_window_documents "tools/build.py --kernel-feature test-window-session-documents"
-          run run_window_sheets "tools/build.py --kernel-feature native-window-session-net"
+          run run_window_documents window_documents "tools/build.py --kernel-feature test-window-session-documents"
+          run run_window_sheets window_sheets "tools/build.py --kernel-feature native-window-session-net"
           # One case of each kind; the nightly run has all of them and the installation itself.
-          run run_installer_kernel "tools/run_installer_kernel.py --build ${roms[*]}" \
+          run run_installer_kernel i "tools/run_installer_kernel.py --build ${roms[*]}" \
             --case given --case other-identity --case changed --case write-error --case projects
           exit "$code"
       - name: Preserve tracked source integrity
@@ -1079,8 +1080,8 @@ jobs:
             build/window-session-ci/evidence/
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
-            build/window-session-ci/readonly-compile/run_window_*/*-report.json
-            build/window-session-ci/readonly-compile/run_installer_kernel/run/installer-kernel/*.json
+            build/window_*/*-report.json
+            build/i/run/installer-kernel/*.json
 
   normal-and-package:
     # Normal profiles are built and packaged in parallel with the read-only compile gate,
