@@ -1909,11 +1909,18 @@ python3() {
         self.assertEqual(mount["if"], "${{ inputs.run-in-memory == 'true' }}")
         self.assertIn('tmpfs "$NOS_BUILD_DIR/run"', mount["run"])
         for name, job in (("milestone-acceptance", "milestone-acceptance"),
-                          ("storage-resilience", "s08"), ("volume-acceptance", "m6e")):
+                          ("storage-resilience", "s08"), ("volume-acceptance", "m6e"),
+                          ("native-system", "native-system")):
             job = self.workflows[f".github/workflows/{name}.yml"]["jobs"][job]
             setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
-            self.assertEqual(setup["with"], {"run-in-memory": "true"})
+            self.assertEqual(setup["with"]["run-in-memory"], "true")
             self.assertIn("NOS_BUILD_DIR", job["env"])
+        # The network and TCP steps attach a volume in a build folder of their own.
+        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        mounted, = (step["run"] for step in steps if "mount -t tmpfs" in step.get("run", ""))
+        used = {folder for step in steps if re.search(r"tools/(run_net_link|test_net_system|test_tcp_system)\.py", step.get("run", ""))
+                for folder in re.findall(r"/build/([a-z-]+-ci)\b", step["run"] + step.get("env", {}).get("NOS_BUILD_DIR", ""))}
+        self.assertEqual(set(re.search(r"for name in ([a-z -]+);", mounted)[1].split()), used)
 
     def test_every_workspace_crate_has_a_hosted_test(self):
         """Name a new crate in "Root Rust host tests" of ci.yml, or in a component suite of the catalogue."""
