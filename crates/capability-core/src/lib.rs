@@ -2050,6 +2050,11 @@ impl Engine {
     /// message/usercopy validation and `true`, the matching [`send`](Self::send)
     /// or [`receive`](Self::receive) has no remaining fallible step.
     ///
+    /// Contract relied on by the kernel's refused-send fast path (m4.rs): for `SEND` and a valid
+    /// message without capabilities, `Ok(false)` means `send` would return `Again` without
+    /// changing any state. A check added to `send` before its queue test must be added here too.
+    /// (`wait_readiness_tests::refused_send_readiness_matches_send_without_state_change`)
+    ///
     /// This is deliberately separate from [`endpoint_queue_ready`]: IPC_WAIT
     /// remains advisory for general messages that may still fail a capability
     /// quota or revocation check.
@@ -4252,6 +4257,58 @@ mod wait_readiness_tests {
             e.revoke(1, root).unwrap();
             agree(e, 1, child, Error::Revoked);
             agree(e, 1, root, Error::Again);
+        });
+    }
+    /// The M4 syscall answers Again from `Ok(false)` without calling `send`, so both must agree
+    /// for every caller and neither may change the engine.
+    #[test]
+    fn refused_send_readiness_matches_send_without_state_change() {
+        run(|e| {
+            let root = e.create_endpoint(1).unwrap();
+            let sender = e.bootstrap_delegate(1, root, 2, SEND).unwrap();
+            e.register(3).unwrap();
+            let other = e.bootstrap_delegate(1, root, 3, SEND).unwrap();
+            let read_only = e.derive(1, root, RECV).unwrap();
+            let closed = e.derive(1, root, ALL_RIGHTS).unwrap();
+            e.close(1, closed).unwrap();
+            let revoked = e.derive(1, root, ALL_RIGHTS).unwrap();
+            let child = e.derive(1, revoked, SEND).unwrap();
+            e.revoke(1, revoked).unwrap();
+            let entropy = e.create_entropy(1).unwrap();
+            let (mut seen, mut kept) = ([0; 3], 0);
+            for _ in 0..=QUEUE_CAPACITY {
+                for (pid, handle) in [
+                    (1, root),
+                    (2, sender),
+                    (3, other),
+                    (1, read_only),
+                    (1, closed),
+                    (1, child),
+                    (1, entropy),
+                    (1, 0),
+                    (3, root),
+                ] {
+                    let ready = capless(e, pid, handle, SEND);
+                    let mut after = e.clone();
+                    let sent = after.send(pid, handle, &Message::new());
+                    match ready {
+                        Ok(true) => assert_eq!(sent, Ok(())),
+                        Ok(false) => assert_eq!(sent, Err(Error::Again)),
+                        Err(error) => assert_eq!(sent, Err(error)),
+                    }
+                    assert_eq!(sent.is_err(), after == *e);
+                    seen[ready.map_or(2, usize::from)] += 1;
+                    let free = e.stats().queued_messages < QUEUE_CAPACITY;
+                    kept += usize::from(ready == Ok(false) && free);
+                }
+                if e.send(2, sender, &Message::new()).is_err() {
+                    let _ = e.send(3, other, &Message::new());
+                }
+            }
+            assert!(
+                kept > 0 && seen.iter().all(|count| *count > 0),
+                "{seen:?} {kept}"
+            );
         });
     }
     #[test]

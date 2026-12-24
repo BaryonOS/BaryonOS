@@ -33,7 +33,7 @@ analysis.
 One shared `SnapshotLock` provides a non-blocking exclusive lease. The kernel
 checks IF=0 and acquires the lease before a mutable buffer borrow. Re-entry
 stops; it never reuses a snapshot that is still active. No borrow of the live
-`Engine` survives `dispatch`. M4 compares on every error; IPC-wait compared
+`Engine` survives `dispatch`. M4 compares on every error that is not a proven `Again` (see below); IPC-wait compared
 on **every** result, including successful parking; since 24 December 2026 only the build
 `native-ipc-wait` does (see below). All existing pointer,
 capability, return and separate user-output checks remain present.
@@ -117,6 +117,22 @@ The product no longer sees a write to the state from outside `wait.rs` during a 
 request, by a wild pointer in the kernel for example. The old comparison could find it, and
 the build `native-ipc-wait` still can. Waking a waiting process was never compared: there
 only the first two rows count.
+
+## A refused send without the copy (24 December 2026)
+
+A send into a queue without a place for it gets `Again`. The complete copy and comparison
+also ran for that answer. The kernel now proves the answer first, under the same address
+space lease as the operation, and then returns it without touching the state (#1896). All of
+these must hold: the length is 320 and the other arguments are 0, the caller may send on the
+endpoint in this generation, the message can be read and is valid, it passes on no
+capability, and the queue has no place for this caller. When one of them does not hold, the
+send takes the complete way as before.
+
+`capless_endpoint_ready` gives the last answer. A host test asks it and `send` the same for
+nine pairs of a process and a handle, with and without the right, at every length of the queue, and compares the
+result and the state, also while free places are kept for other senders. In the build `native-ipc-wait` the kernel also takes the complete way
+after each proven `Again`, for a send and for a receive, and compares the result, the state
+and the memory of the caller. Every other refusal still takes the complete way in the product.
 
 ## Limits and rollback
 

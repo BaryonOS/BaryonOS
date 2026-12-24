@@ -337,36 +337,71 @@ fn dispatch(
     }
 }
 
-/// Prove that a capability-free IPC operation has no remaining error path.
+/// Prove the result of a capability-free IPC operation: it succeeds, or a send meets a queue
+/// without a place for it and gets `Again`. `None` proves nothing.
 /// KERNEL and, on SMP, this process's ASPACE lease stay held through the real
 /// dispatch, so neither the queue nor the validated user bytes can change.
-/// Calls with capabilities, malformed input or an unavailable queue retain the
-/// complete exact authority snapshot below.
-fn capless_ipc_will_succeed(state: &State, slot: usize, number: u64, args: [u64; 6]) -> bool {
+/// Calls with capabilities and malformed input retain the complete exact authority
+/// snapshot below.
+fn capless_ipc_result(
+    state: &State,
+    slot: usize,
+    number: u64,
+    args: [u64; 6],
+) -> Option<Result<(), Error>> {
     if !matches!(number, 0x20 | 0x21)
         || args[2] != 320
         || args[3..].iter().any(|arg| *arg != 0)
         || cfg!(feature = "test-m4-snapshot")
     {
-        return false;
+        return None;
     }
     let pid = state.processes[slot].pid;
     if number == 0x20 {
-        let Some(message) = plan(state, slot, args[1], 320, false)
-            .ok()
-            .and_then(|copy| Message::decode(&read_plan(&copy)).ok())
-        else {
-            return false;
-        };
-        message.cap_count == 0 && engine().capless_endpoint_ready(pid, args[0], SEND) == Ok(true)
+        let copy = plan(state, slot, args[1], 320, false).ok()?;
+        let message = Message::decode(&read_plan(&copy)).ok()?;
+        if message.cap_count != 0 {
+            return None;
+        }
+        match engine().capless_endpoint_ready(pid, args[0], SEND).ok()? {
+            true => Some(Ok(())),
+            false => Some(Err(Error::Again)),
+        }
     } else {
-        plan(state, slot, args[1], 320, true).is_ok()
-            && engine().capless_endpoint_ready(pid, args[0], RECV) == Ok(true)
+        plan(state, slot, args[1], 320, true).ok()?;
+        (engine().capless_endpoint_ready(pid, args[0], RECV) == Ok(true)).then_some(Ok(()))
     }
 }
 
+/// The gate of the waits also takes the complete way for each `Again` that was proven without
+/// it, and compares the result, the state and the memory of the caller.
+#[cfg(feature = "native-ipc-wait")]
+fn complete_way_agrees(state: &mut State, slot: usize, number: u64, args: [u64; 6]) {
+    let memory = |state: &State| {
+        let copy = plan(state, slot, args[1], 320, false).expect("proven readable");
+        read_plan(&copy)
+    };
+    let message = memory(state);
+    let before = observe_authority();
+    let result = dispatch(state, slot, number, args, &mut None);
+    let unchanged = before.matches_current();
+    drop(before);
+    assert_eq!(
+        result,
+        Err(Error::Again),
+        "the complete way gives another result"
+    );
+    assert!(unchanged, "the complete way changes the state");
+    assert_eq!(
+        memory(state),
+        message,
+        "the complete way writes to the caller"
+    );
+}
+
 /// An empty receive can only return Again after the same authority and full
-/// usercopy checks as dispatch. All other failures retain the exact snapshot.
+/// usercopy checks as dispatch. Except for a refused send (above), all other failures retain
+/// the exact snapshot.
 /// The snapshot fixture must still exercise the full failure oracle.
 fn empty_receive_will_again(
     state: &State,
@@ -397,13 +432,19 @@ pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (
     #[cfg(feature = "native-smp-m3")]
     let _address = super::ASPACE[slot].lock_irqsave();
     let fast_again = empty_receive_will_again(state, slot, number, args);
-    let proven_again = fast_again.is_some();
-    let proven_success = !proven_again && capless_ipc_will_succeed(state, slot, number, args);
+    let proven = match fast_again {
+        Some(_) => Some(Err(Error::Again)),
+        None => capless_ipc_result(state, slot, number, args),
+    };
+    let proven_again = proven == Some(Err(Error::Again));
+    let proven_success = proven == Some(Ok(()));
     let before = (!proven_again && !proven_success).then(observe_authority);
     // On cross-page failure retain evidence for every readable output-prefix
     // byte, including a read-only second page. Nothing is copied to output yet.
     let mut output_before = fast_again;
     let result = if proven_again {
+        #[cfg(feature = "native-ipc-wait")]
+        complete_way_agrees(state, slot, number, args);
         Err(Error::Again)
     } else {
         dispatch(state, slot, number, args, &mut output_before)
