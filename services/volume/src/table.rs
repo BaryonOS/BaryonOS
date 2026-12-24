@@ -1160,18 +1160,32 @@ impl SlotScan {
         }
     }
 
+    /// A slot with a sector that cannot be read.
+    const UNREADABLE: Self = Self {
+        states: [SectorState::Invalid; TABLE_SECTORS_USIZE],
+        format_marker: false,
+        newer: false,
+        valid: None,
+        format: 0,
+    };
+
     /// Acceptable companion of a durable generation `g`: each sector is the
     /// previous copy `g-1` (zero when `g == 1`), a written sector of the
     /// interrupted next attempt `g+1`, or a torn sector.
-    fn compatible_with(&self, g: u64) -> bool {
+    ///
+    /// Next to a v7 copy every older sector will do: the drive may have lost a part of
+    /// `g-1`, and `g` is whole. The volume then opens as `suspect`.
+    fn compatible_with(&self, g: u64, format: u16) -> bool {
         if self.uniform() && self.valid.is_none() {
             return false;
         }
         self.states.iter().all(|state| match *state {
-            SectorState::Zero => g == 1,
+            SectorState::Zero => g == 1 || format == VERSION_V7,
             // Generations come from untrusted disk bytes: never overflow.
             SectorState::Valid(found, _) => {
-                found.checked_add(1) == Some(g) || g.checked_add(1) == Some(found)
+                found.checked_add(1) == Some(g)
+                    || g.checked_add(1) == Some(found)
+                    || format == VERSION_V7 && found < g
             }
             SectorState::Invalid => true,
         })
@@ -1188,7 +1202,8 @@ pub fn choose(slots: [SlotScan; 2]) -> Result<Option<u64>, Status> {
     }
     match (zero.valid, one.valid) {
         (Some(a), Some(b)) => {
-            if a.min(b).checked_add(1) == Some(a.max(b)) {
+            let v7 = zero.format == VERSION_V7 && one.format == VERSION_V7 && a != b;
+            if v7 || a.min(b).checked_add(1) == Some(a.max(b)) {
                 // Sticky format: no writer goes back from v3 to v2.
                 let (newer, older) = if a > b { (zero, one) } else { (one, zero) };
                 if newer.format < older.format {
@@ -1199,8 +1214,8 @@ pub fn choose(slots: [SlotScan; 2]) -> Result<Option<u64>, Status> {
                 Err(Status::Corrupt)
             }
         }
-        (Some(g), None) if one.compatible_with(g) => Ok(Some(0)),
-        (None, Some(g)) if zero.compatible_with(g) => Ok(Some(1)),
+        (Some(g), None) if one.compatible_with(g, zero.format) => Ok(Some(0)),
+        (None, Some(g)) if zero.compatible_with(g, one.format) => Ok(Some(1)),
         (None, None) => {
             // Only "never committed" is acceptable: slot 0 untouched and slot 1
             // either untouched or a torn attempt at generation 1.
@@ -1276,8 +1291,15 @@ pub fn recover_or_unclaimed(
         length: 0,
         bytes: buffer,
     };
-    let zero = SlotScan::scan(0, |index| ahead.table(disk, 0, index), out)?;
-    let one = SlotScan::scan(1, |index| ahead.table(disk, 1, index), out)?;
+    let mut unread = false;
+    let mut scan = |slot| match SlotScan::scan(slot, |index| ahead.table(disk, slot, index), out) {
+        Err(Status::Io) if !unread => {
+            unread = true;
+            Ok(SlotScan::UNREADABLE)
+        }
+        scan => scan,
+    };
+    let (zero, one) = (scan(0)?, scan(1)?);
     let sealed = [zero, one].iter().any(|scan| {
         scan.format_marker
             || scan
@@ -1286,6 +1308,10 @@ pub fn recover_or_unclaimed(
                 .any(|state| matches!(state, SectorState::Valid(..)))
     });
     let chosen = match choose([zero, one]) {
+        Err(Status::Newer) => return Err(Status::Newer),
+        // Only a whole v7 copy can do without the other one.
+        Ok(Some(slot)) if unread && [zero, one][slot as usize].format == VERSION_V7 => Some(slot),
+        _ if unread => return Err(Status::Io),
         // Our writer seals every table sector it writes, so table slots that
         // hold bytes but no seal or marker were never ours (#1209: md v1.2
         // and LUKS2 secondary headers lie there).
@@ -1335,6 +1361,7 @@ pub fn recover_or_unclaimed(
                 return Err(Status::Corrupt);
             }
             let other = [one, zero][slot as usize];
+            out.root.unread = unread;
             let first = out.generation == 1 && (other.all_zero() || other.format_marker_only());
             out.root.suspect = out.format == VERSION_V7
                 && !first

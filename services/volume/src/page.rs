@@ -58,6 +58,13 @@ pub struct Layout {
 }
 
 impl Layout {
+    pub const NONE: Self = Self {
+        documents: 0,
+        free_pages: 0,
+        content: 0,
+        blocks: 0,
+    };
+
     /// `None` when the range is too small for one free map page of content.
     pub fn of(sectors: u64) -> Option<Self> {
         // Block numbers have 32 bits: of a larger partition the first 16 TiB are used.
@@ -129,6 +136,8 @@ pub struct Root {
     /// The other table copy is not the commit before this one. A commit broke off
     /// there, or the newest root is damaged; the service cannot tell which. Not stored.
     pub suspect: bool,
+    /// The other table copy could not be read. It may hold a newer commit. Not stored.
+    pub unread: bool,
 }
 
 /// Payload of one root sector, and of the sector with the list.
@@ -148,6 +157,7 @@ impl Root {
         listed: [(0, 0); COMMIT_PAGES],
         count: 0,
         suspect: false,
+        unread: false,
     };
 
     pub fn second(&self, page: u32) -> bool {
@@ -263,7 +273,7 @@ impl Root {
         (self.records, self.free) = (change.records, change.free);
         self.repairing = change.repairing;
         (self.listed, self.count) = (change.listed, change.count);
-        self.suspect = false;
+        (self.suspect, self.unread) = (false, false);
     }
 }
 
