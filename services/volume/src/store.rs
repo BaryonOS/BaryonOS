@@ -7,13 +7,14 @@
 use crate::page::{
     self, block_sum, depth, in_use, map_end, map_entry, mark, put_map_entry, record_at, seal,
     Block, Change, Found, Kind, Layout, Record, State, Version, Volume, BLOCKS_PER_PAGE,
-    COMMIT_PAGES, ENTRIES, RECORD, RECORDS_PER_PAGE,
+    COMMIT_PAGES, ENTRIES, RECORDS_PER_PAGE,
 };
 use crate::table::{
     address, copy_sectors, recover_or_unclaimed, Next, Recovered, Table, VERSION_V7,
 };
 use crate::{
-    checksum_update, valid_name, Disk, Status, CHUNK, FNV_OFFSET, HISTORY, NAME, PER_DOMAIN, SECTOR,
+    checksum_update, valid_name, Disk, Status, CHUNK, COLLECTIONS, FNV_OFFSET, HISTORY, NAME,
+    PER_DOMAIN, SECTOR,
 };
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -97,6 +98,39 @@ impl Upload {
     }
 }
 
+/// One change of a document that writes no content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edit<'a> {
+    /// The document becomes the newest earlier version, so it can be restored.
+    Delete,
+    /// Remove the earlier versions; of a deleted document that is everything.
+    Purge,
+    Rename(&'a [u8]),
+    /// Make earlier version `slot` the current one; the current one takes its place.
+    Restore(usize),
+    Meta {
+        tags: u32,
+        kind: u16,
+        collection: u8,
+    },
+}
+
+/// Documents that one commit changes.
+pub const EDITS: usize = crate::TRANSACT_MAX;
+
+/// The versions that a commit drops.
+#[derive(Default)]
+struct Dropped {
+    versions: [Version; EDITS * HISTORY],
+    count: usize,
+}
+
+impl Dropped {
+    fn as_slice(&self) -> &[Version] {
+        &self.versions[..self.count]
+    }
+}
+
 /// What a repair found out about the blocks of a version.
 #[derive(PartialEq, Eq)]
 enum Claim {
@@ -132,12 +166,15 @@ fn needed(length: u64) -> usize {
     total
 }
 
-/// The first free map page from `from` on that covers a block of `new` or `dropped`.
-fn next_free(from: u32, new: &Blocks, dropped: &Blocks) -> Option<u32> {
-    let all = new.as_slice().iter().chain(dropped.as_slice());
-    all.map(|b| b / BLOCKS_PER_PAGE)
-        .filter(|p| *p >= from)
-        .min()
+/// Enter one change in a record.
+fn touch(record: &mut Record, request_id: u64, clock: u64) -> Result<(), Status> {
+    record.revision = record.revision.checked_add(1).ok_or(Status::Full)?;
+    record.request_id = request_id;
+    record.modified = clock;
+    if record.created == 0 {
+        record.created = clock;
+    }
+    Ok(())
 }
 
 fn write_block(disk: &mut impl Disk, first: u64, block: &Block) -> Result<(), Status> {
@@ -414,13 +451,6 @@ impl Store {
         Ok(())
     }
 
-    /// Every block of a version, content and map.
-    fn blocks_of(&self, disk: &mut impl Disk, version: &Version) -> Result<Blocks, Status> {
-        let mut blocks = Blocks::NONE;
-        self.walk(disk, version, |_, (block, _), _| blocks.push(block))?;
-        Ok(blocks)
-    }
-
     /// Begin a save of `length` bytes. `others` are the uploads that run at the same time;
     /// they keep their blocks. A full volume is refused here, before anything is written.
     pub fn begin(
@@ -483,13 +513,33 @@ impl Store {
             }
             free += 1;
         }
-        // One commit writes the record page and this many free map pages.
-        let dropped = self.dropped(disk, &record)?;
-        let (mut from, mut pages) = (0, 1);
-        while let Some(free) = next_free(from, &upload.blocks, &dropped) {
+        let mut dropped = Dropped::default();
+        let mut after = record;
+        self.drop_version(disk, &mut dropped, after.push_history())?;
+        self.plan(disk, 1, &upload.blocks, &dropped)?;
+        Ok(upload)
+    }
+
+    /// Check, before the first write of a commit, every free map page that it writes again
+    /// and that the root can name all its pages.
+    fn plan(
+        &mut self,
+        disk: &mut impl Disk,
+        records: usize,
+        new: &Blocks,
+        dropped: &Dropped,
+    ) -> Result<(), Status> {
+        let (mut from, mut pages) = (0, records);
+        while let Some(free) = self.next_free(disk, from, new, dropped)? {
             self.free_page(disk, free)?;
-            let mut old = dropped.as_slice().iter();
-            if old.any(|b| b / BLOCKS_PER_PAGE == free && !in_use(&self.page, *b)) {
+            let mut agree = true;
+            for version in dropped.as_slice() {
+                self.walk(disk, version, |_, (block, _), _| {
+                    agree &= block / BLOCKS_PER_PAGE != free || in_use(&self.page, block);
+                    Ok(())
+                })?;
+            }
+            if !agree {
                 return Err(self.disagree());
             }
             (from, pages) = (free + 1, pages + 1);
@@ -497,7 +547,32 @@ impl Store {
         if pages > COMMIT_PAGES {
             return Err(Status::Full);
         }
-        Ok(upload)
+        Ok(())
+    }
+
+    /// The first free map page from `from` on that covers a block of `new` or `dropped`.
+    fn next_free(
+        &self,
+        disk: &mut impl Disk,
+        from: u32,
+        new: &Blocks,
+        dropped: &Dropped,
+    ) -> Result<Option<u32>, Status> {
+        let mut first = None;
+        let mut visit = |block: u32| {
+            let page = block / BLOCKS_PER_PAGE;
+            if page >= from && first.is_none_or(|first| page < first) {
+                first = Some(page);
+            }
+        };
+        new.as_slice().iter().for_each(|block| visit(*block));
+        for version in dropped.as_slice() {
+            self.walk(disk, version, |_, (block, _), _| {
+                visit(block);
+                Ok(())
+            })?;
+        }
+        Ok(first)
     }
 
     /// The record of `document`, from a page that may be written again.
@@ -509,17 +584,28 @@ impl Store {
         Ok(self.record(disk, document)?.0)
     }
 
-    /// The blocks of the version that the next save of `record` drops.
-    fn dropped(&mut self, disk: &mut impl Disk, record: &Record) -> Result<Blocks, Status> {
-        if !record.present || record.history_count < HISTORY {
-            return Ok(Blocks::NONE);
+    /// Add a version whose blocks become free.
+    fn drop_version(
+        &self,
+        disk: &mut impl Disk,
+        dropped: &mut Dropped,
+        version: Option<Version>,
+    ) -> Result<(), Status> {
+        let Some(version) = version else {
+            return Ok(());
+        };
+        match self.walk(disk, &version, |_, _, _| Ok(())) {
+            // shortcut: the blocks of a damaged old version stay in use, until a repair
+            // counts them again. Refusing would stop every later save.
+            Err(Status::Corrupt) => return Ok(()),
+            result => result?,
         }
-        match self.blocks_of(disk, &record.history[HISTORY - 1]) {
-            // shortcut: the blocks of a damaged old version stay in use, until the repair
-            // commit counts them again. Refusing would stop every later save.
-            Err(Status::Corrupt) => Ok(Blocks::NONE),
-            blocks => blocks,
-        }
+        *dropped
+            .versions
+            .get_mut(dropped.count)
+            .ok_or(Status::Range)? = version;
+        dropped.count += 1;
+        Ok(())
     }
 
     /// Load free map page `free` into `page`; one that was never used is all free.
@@ -614,35 +700,21 @@ impl Store {
             return Err(Status::Stale);
         }
         let clock = self.table.clocks[0].checked_add(1).ok_or(Status::Full)?;
-        let dropped = self.dropped(disk, &record)?;
-        // Every page that this commit writes again is good, before the first write.
-        let mut from = 0;
-        while let Some(free) = next_free(from, &upload.blocks, &dropped) {
-            self.free_page(disk, free)?;
-            from = free + 1;
+        if !record.present {
+            // A new document never inherits the origin of a removed one.
+            record.end_incarnation();
         }
+        let mut dropped = Dropped::default();
+        self.drop_version(disk, &mut dropped, record.push_history())?;
+        self.plan(disk, 1, &upload.blocks, &dropped)?;
         // Also after a flush that failed just now.
         if upload.epoch != self.epoch {
             return Err(Status::Io);
         }
-        if record.present {
-            record.history.rotate_right(1);
-            record.history[0] = record.current;
-            record.history_count = HISTORY.min(record.history_count + 1);
-        } else {
-            // A new document never inherits the origin of a removed one.
-            (
-                record.origin_revision,
-                record.origin_created,
-                record.origin_modified,
-            ) = (0, 0, 0);
+        if record.state == State::Lost {
+            record.created = 0;
         }
-        record.revision = record.revision.checked_add(1).ok_or(Status::Full)?;
-        record.request_id = request_id;
-        record.modified = clock;
-        if record.created == 0 || record.state == State::Lost {
-            record.created = clock;
-        }
+        touch(&mut record, request_id, clock)?;
         record.present = true;
         (record.state, record.recovered) = (State::Ordinary, false);
         record.current = Version {
@@ -657,10 +729,130 @@ impl Store {
             top: upload.top.0,
             check: upload.top.1,
         };
+        let records = [(upload.document, record)];
+        self.finish(disk, &records, &upload.blocks, &dropped, request_id)?;
+        Ok(record.revision)
+    }
+
+    /// Change up to `EDITS` documents in one commit, or none of them. Each edit names the
+    /// document and the revision that it expects. The answer is the revision of the last.
+    pub fn change(
+        &mut self,
+        disk: &mut impl Disk,
+        edits: &[(u32, u64, Edit)],
+        request_id: u64,
+    ) -> Result<u64, Status> {
+        if edits.is_empty() || edits.len() > EDITS || request_id == 0 {
+            return Err(Status::Range);
+        }
+        self.ready(disk)?;
+        let clock = self.table.clocks[0].checked_add(1).ok_or(Status::Full)?;
+        let mut records = [(0, Record::default()); EDITS];
+        let mut dropped = Dropped::default();
+        let mut last = 0;
+        for (index, (document, expected, edit)) in edits.iter().enumerate() {
+            if records[..index].iter().any(|(other, _)| other == document) {
+                return Err(Status::Invalid);
+            }
+            let mut record = self.record_to_change(disk, *document)?;
+            let missing = match edit {
+                Edit::Purge => !record.used(),
+                Edit::Restore(slot) => *slot >= record.history_count,
+                _ => !record.present,
+            };
+            if missing {
+                return Err(Status::NotFound);
+            }
+            if record.revision != *expected {
+                return Err(Status::Stale);
+            }
+            match *edit {
+                Edit::Delete => {
+                    self.drop_version(disk, &mut dropped, record.push_history())?;
+                    record.present = false;
+                    record.current = Version::default();
+                    (record.collection, record.tags, record.kind) = (0, 0, 0);
+                }
+                Edit::Purge => {
+                    while record.history_count != 0 {
+                        let old = record.take_history(0);
+                        self.drop_version(disk, &mut dropped, Some(old))?;
+                    }
+                    if !record.present {
+                        record.end_incarnation();
+                        (record.state, record.recovered) = (State::Ordinary, false);
+                    }
+                }
+                Edit::Rename(name) => {
+                    if !valid_name(name) {
+                        return Err(Status::Range);
+                    }
+                    record.current.name = [0; NAME];
+                    record.current.name[..name.len()].copy_from_slice(name);
+                    record.current.name_length = name.len();
+                }
+                Edit::Restore(slot) => {
+                    let restored = record.take_history(slot);
+                    if restored.damaged {
+                        return Err(Status::Corrupt);
+                    }
+                    // There is room: the restored version left it.
+                    record.push_history();
+                    record.present = true;
+                    record.current = Version {
+                        revision: record.revision.checked_add(1).ok_or(Status::Full)?,
+                        ..restored
+                    };
+                }
+                Edit::Meta {
+                    tags,
+                    kind,
+                    collection,
+                } => {
+                    let place = usize::from(collection);
+                    if place > COLLECTIONS || place != 0 && !self.table.collection(0, place).present
+                    {
+                        return Err(Status::Range);
+                    }
+                    (record.tags, record.kind, record.collection) = (tags, kind, collection);
+                }
+            }
+            touch(&mut record, request_id, clock)?;
+            last = record.revision;
+            records[index] = (*document, record);
+        }
+        let records = &mut records[..edits.len()];
+        records.sort_unstable_by_key(|(document, _)| *document);
+        self.plan(disk, records.len(), &Blocks::NONE, &dropped)?;
+        self.finish(disk, records, &Blocks::NONE, &dropped, request_id)?;
+        if edits.iter().any(|(_, _, edit)| *edit == Edit::Purge) {
+            // The other place of the page still has the removed versions. The removal is
+            // durable, so an error here changes nothing for the person: the next commit
+            // cleans up, or asks for the volume to be opened again.
+            let _ = self.finish(
+                disk,
+                records,
+                &Blocks::NONE,
+                &Dropped::default(),
+                request_id,
+            );
+        }
+        Ok(last)
+    }
+
+    /// The commit itself: `records`, by rising number, and the free map.
+    fn finish(
+        &mut self,
+        disk: &mut impl Disk,
+        records: &[(u32, Record)],
+        new: &Blocks,
+        dropped: &Dropped,
+        request_id: u64,
+    ) -> Result<(), Status> {
         let mut change = Change::new(&self.table.root);
         let written = self
-            .write_record(disk, &mut change, upload.document, &record)
-            .and_then(|()| self.write_free(disk, &mut change, &upload.blocks, &dropped));
+            .write_records(disk, &mut change, records)
+            .and_then(|()| self.write_free(disk, &mut change, new, dropped));
         if let Err(status) = written {
             // Pages above the root may be on the disk now.
             if self.health == Health::Good {
@@ -668,8 +860,7 @@ impl Store {
             }
             return Err(status);
         }
-        self.publish(disk, &change, request_id)?;
-        Ok(record.revision)
+        self.publish(disk, &change, request_id)
     }
 
     /// Make a `Damaged` volume writable again. Afterwards every page is good, every version
@@ -886,25 +1077,28 @@ impl Store {
         }
     }
 
-    fn write_record(
+    fn write_records(
         &mut self,
         disk: &mut impl Disk,
         change: &mut Change,
-        document: u32,
-        record: &Record,
+        records: &[(u32, Record)],
     ) -> Result<(), Status> {
-        let (page, range) = record_at(document);
-        if page > self.table.root.records {
-            return Err(Status::Range);
+        for records in records.chunk_by(|a, b| record_at(a.0).0 == record_at(b.0).0) {
+            let page = record_at(records[0].0).0;
+            if page > self.table.root.records {
+                return Err(Status::Range);
+            }
+            if page == self.table.root.records {
+                self.page = [0; CHUNK];
+            } else {
+                self.current(disk, page)?;
+            }
+            for (document, record) in records {
+                record.encode(&mut self.page[record_at(*document).1]);
+            }
+            self.write_page(disk, change, page, false)?;
         }
-        if page == self.table.root.records {
-            self.page = [0; CHUNK];
-        } else {
-            self.current(disk, page)?;
-        }
-        debug_assert!(range.len() == RECORD);
-        record.encode(&mut self.page[range]);
-        self.write_page(disk, change, page, false)
+        Ok(())
     }
 
     /// Mark `new` used and `dropped` free, one page at a time by rising number.
@@ -913,21 +1107,30 @@ impl Store {
         disk: &mut impl Disk,
         change: &mut Change,
         new: &Blocks,
-        dropped: &Blocks,
+        dropped: &Dropped,
     ) -> Result<(), Status> {
         let mut from = 0;
-        while let Some(free) = next_free(from, new, dropped) {
+        while let Some(free) = self.next_free(disk, from, new, dropped)? {
             self.free_page(disk, free)?;
-            for (blocks, used) in [(new, true), (dropped, false)] {
-                for block in blocks.as_slice() {
-                    if block / BLOCKS_PER_PAGE == free {
-                        if in_use(&self.page, *block) == used {
-                            return Err(self.disagree());
-                        }
-                        mark(&mut self.page, *block, used);
-                    }
+            let mut page = self.page;
+            let mut agree = true;
+            let mut set = |block: u32, used: bool| {
+                if block / BLOCKS_PER_PAGE == free {
+                    agree &= in_use(&page, block) != used;
+                    mark(&mut page, block, used);
                 }
+            };
+            new.as_slice().iter().for_each(|block| set(*block, true));
+            for version in dropped.as_slice() {
+                self.walk(disk, version, |_, (block, _), _| {
+                    set(block, false);
+                    Ok(())
+                })?;
             }
+            if !agree {
+                return Err(self.disagree());
+            }
+            self.page = page;
             self.write_page(disk, change, self.layout.record_pages() + free, false)?;
             from = free + 1;
         }

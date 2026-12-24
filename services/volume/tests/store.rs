@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use volume_core::client::Client;
 use volume_core::page::{State, Version, BLOCKS_PER_PAGE};
 use volume_core::service::Service;
-use volume_core::store::{Health, Store, ONE_COMMIT};
+use volume_core::store::{Edit, Health, Store, ONE_COMMIT};
 use volume_core::table::Table;
 use volume_core::{Disk, Status, CHUNK, SECTOR, VOLUME_SECTORS_V5};
 
@@ -1050,4 +1050,196 @@ fn more_bad_pages_than_one_commit_can_name_are_repaired() {
         assert_eq!(revision(&mut store, &mut disk, last - 1), 1);
         assert_eq!(revision(&mut store, &mut disk, last - 2), 2);
     }
+}
+
+const TEXT: [&[u8]; 4] = [b"one", b"two", b"three", b"four"];
+
+#[test]
+fn a_document_is_deleted_restored_renamed_and_purged() {
+    let (mut store, mut disk) = created();
+    for revision in 0..3 {
+        save(&mut store, &mut disk, 0, revision, TEXT[revision as usize]).unwrap();
+    }
+    let edit = |store: &mut Store, disk: &mut Sparse, revision, edit| {
+        let result = store.change(disk, &[(0, revision, edit)], 9);
+        *store = open(disk);
+        assert_eq!(store.health(), Health::Good);
+        assert_free_map(store, disk);
+        result
+    };
+    let tagged = Edit::Meta {
+        tags: 5,
+        kind: 2,
+        collection: 0,
+    };
+    assert_eq!(edit(&mut store, &mut disk, 3, tagged), Ok(4));
+    let renamed = Edit::Rename(b"summer plan");
+    assert_eq!(edit(&mut store, &mut disk, 4, renamed), Ok(5));
+    let record = store.record(&mut disk, 0).unwrap().0;
+    assert_eq!((record.tags, record.kind), (5, 2));
+    assert_eq!(record.current.name[..11], *b"summer plan");
+    assert_eq!(
+        versions(&mut store, &mut disk, 0),
+        [b"three" as &[u8], b"two", b"one"]
+    );
+
+    // A deleted document is its own newest earlier version, and the oldest one goes.
+    assert_eq!(edit(&mut store, &mut disk, 5, Edit::Delete), Ok(6));
+    let record = store.record(&mut disk, 0).unwrap().0;
+    assert_eq!(
+        (record.present, record.tags, record.history_count),
+        (false, 0, 2)
+    );
+    assert_eq!(
+        edit(&mut store, &mut disk, 6, Edit::Delete),
+        Err(Status::NotFound)
+    );
+    assert_eq!(
+        edit(&mut store, &mut disk, 6, Edit::Restore(2)),
+        Err(Status::NotFound)
+    );
+    assert_eq!(edit(&mut store, &mut disk, 6, Edit::Restore(0)), Ok(7));
+    assert_eq!(
+        versions(&mut store, &mut disk, 0),
+        [b"three" as &[u8], b"two"]
+    );
+    // The current version and the restored one change places.
+    assert_eq!(edit(&mut store, &mut disk, 7, Edit::Restore(0)), Ok(8));
+    assert_eq!(
+        versions(&mut store, &mut disk, 0),
+        [b"two" as &[u8], b"three"]
+    );
+    assert_eq!(
+        edit(&mut store, &mut disk, 7, Edit::Delete),
+        Err(Status::Stale)
+    );
+
+    // Only the earlier versions, and then everything: no place keeps the name.
+    assert_eq!(edit(&mut store, &mut disk, 8, Edit::Purge), Ok(9));
+    assert_eq!(versions(&mut store, &mut disk, 0), [b"two"]);
+    assert_eq!(edit(&mut store, &mut disk, 9, Edit::Delete), Ok(10));
+    assert_eq!(edit(&mut store, &mut disk, 10, Edit::Purge), Ok(11));
+    let record = store.record(&mut disk, 0).unwrap().0;
+    assert_eq!((record.revision, record.versions().count()), (11, 0));
+    for second in [false, true] {
+        let first = store.layout().sector(0, second);
+        let page: Vec<u8> = (first..first + 8).flat_map(|s| disk.durable[&s]).collect();
+        for name in [b"winter plan", b"summer plan"] {
+            assert!(!page.windows(11).any(|bytes| bytes == name));
+        }
+    }
+    assert_eq!(save(&mut store, &mut disk, 0, 0, b"x"), Err(Status::Stale));
+    assert_eq!(save(&mut store, &mut disk, 0, 11, b"x"), Ok(12));
+}
+
+#[test]
+fn a_change_that_is_refused_writes_nothing() {
+    let (mut store, mut disk) = created();
+    save(&mut store, &mut disk, 0, 0, b"one").unwrap();
+    save(&mut store, &mut disk, 32, 0, b"two").unwrap();
+    let changes = disk.changes;
+    let meta = |collection| Edit::Meta {
+        tags: 0,
+        kind: 0,
+        collection,
+    };
+    for (edits, status) in [
+        (vec![], Status::Range),
+        (vec![(0, 1, Edit::Delete); 5], Status::Range),
+        (vec![(0, 1, Edit::Delete); 2], Status::Invalid),
+        (
+            vec![(32, 1, Edit::Delete), (0, 2, Edit::Delete)],
+            Status::Stale,
+        ),
+        (
+            vec![(32, 1, Edit::Delete), (1, 0, Edit::Purge)],
+            Status::NotFound,
+        ),
+        (
+            vec![(32, 1, Edit::Delete), (9, 0, Edit::Delete)],
+            Status::Range,
+        ),
+        (vec![(0, 1, Edit::Rename(b""))], Status::Range),
+        (vec![(0, 1, meta(1))], Status::Range),
+        (vec![(0, 1, meta(5))], Status::Range),
+    ] {
+        assert_eq!(store.change(&mut disk, &edits, 1), Err(status));
+    }
+    assert_eq!(disk.changes, changes);
+    assert_eq!(store.health(), Health::Good);
+}
+
+#[test]
+fn a_power_cut_changes_all_documents_or_none() {
+    let (mut store, mut disk) = created();
+    for document in [0, 1, 32, 36] {
+        for revision in 0..3 {
+            save(
+                &mut store,
+                &mut disk,
+                document,
+                revision,
+                &content(revision, 5000),
+            )
+            .unwrap();
+        }
+    }
+    store.change(&mut disk, &[(1, 3, Edit::Delete)], 1).unwrap();
+    // Two of the documents share a page, and the order is not that of the pages.
+    let edits = [
+        (36, 3, Edit::Purge),
+        (1, 4, Edit::Purge),
+        (32, 3, Edit::Delete),
+        (0, 3, Edit::Rename(b"new name")),
+    ];
+    let action = |disk: &mut Sparse| {
+        let mut store = Store::open(disk, SMALL, true).unwrap();
+        let _ = store.change(disk, &edits, 7);
+    };
+    let (mut before, mut after) = (0, 0);
+    cuts(&disk, action, |image| {
+        let mut disk = Sparse::of(image);
+        let mut store = open(&mut disk);
+        if store.health() == Health::Damaged {
+            repair(&mut store, &mut disk).unwrap();
+        }
+        let done = [0, 1, 32, 36].map(|document| {
+            let (record, recovered) = store.record(&mut disk, document).unwrap();
+            assert!(!recovered);
+            let old = if document == 1 { 4 } else { 3 };
+            assert!(record.revision == old || record.revision == old + 1);
+            record.revision != old
+        });
+        assert!(done == [true; 4] || done == [false; 4], "{done:?}");
+        *(if done[0] { &mut after } else { &mut before }) += 1;
+        assert_free_map(&mut store, &mut disk);
+        if done[0] {
+            assert_eq!(store.record(&mut disk, 1).unwrap().0.versions().count(), 0);
+            assert_eq!(versions(&mut store, &mut disk, 36), [content(2, 5000)]);
+        }
+        save(&mut store, &mut disk, 37, 0, b"later").unwrap();
+    });
+    assert!(before > 100 && after > 100, "{before} {after}");
+}
+
+#[test]
+fn a_full_volume_can_still_be_cleaned_up() {
+    let (mut store, mut disk) = created();
+    let bytes = content(1, 200 * 1024);
+    let mut document = 32;
+    while save(&mut store, &mut disk, document, 0, &bytes).is_ok() {
+        document += 1;
+    }
+    assert_eq!(store.health(), Health::Good);
+    let refused = save(&mut store, &mut disk, 0, 0, &bytes);
+    assert_eq!(refused, Err(Status::Full));
+    store
+        .change(&mut disk, &[(32, 1, Edit::Delete)], 1)
+        .unwrap();
+    assert_eq!(save(&mut store, &mut disk, 0, 0, &bytes), Err(Status::Full));
+    store.change(&mut disk, &[(32, 2, Edit::Purge)], 1).unwrap();
+    save(&mut store, &mut disk, 0, 0, &bytes).unwrap();
+    let mut store = open(&mut disk);
+    assert!(versions(&mut store, &mut disk, 0) == [bytes.clone()]);
+    assert!(versions(&mut store, &mut disk, document - 1) == [bytes]);
 }

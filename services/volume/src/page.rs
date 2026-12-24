@@ -559,6 +559,32 @@ impl Record {
             .chain(&self.history[..self.history_count])
     }
 
+    /// Put the current version before the earlier ones. The answer is the version that no
+    /// longer fits.
+    pub fn push_history(&mut self) -> Option<Version> {
+        if !self.present {
+            return None;
+        }
+        self.history.rotate_right(1);
+        let last = core::mem::replace(&mut self.history[0], self.current);
+        self.history_count = HISTORY.min(self.history_count + 1);
+        (last.revision != 0).then_some(last)
+    }
+
+    /// Remove earlier version `slot` and return it.
+    pub fn take_history(&mut self, slot: usize) -> Version {
+        let taken = core::mem::take(&mut self.history[slot]);
+        self.history[slot..].rotate_left(1);
+        self.history_count -= 1;
+        taken
+    }
+
+    /// Nothing of an installed document is left.
+    pub fn end_incarnation(&mut self) {
+        (self.origin_revision, self.origin_created) = (0, 0);
+        self.origin_modified = 0;
+    }
+
     pub fn encode(&self, out: &mut [u8]) {
         assert!(out.len() == RECORD);
         out.fill(0);
