@@ -15,7 +15,7 @@ use volume_core::{
     service::Service,
     table::{self, Table},
     wire::{self, Header},
-    Status, CHUNK, DOMAINS, PER_DOMAIN, SECTOR,
+    Status, CHUNK, DOMAINS, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN,
 };
 
 const DEFAULT_SEEDS: u64 = 60;
@@ -82,6 +82,8 @@ struct World {
     /// The change that a damaged copy lost. A cut in the next save can put back
     /// exactly the damaged bytes, and then the change is there again.
     lost: Option<(u64, Known)>,
+    /// The domains with upload writes since the last change.
+    written: [bool; DOMAINS],
     uploads: [Option<Upload>; DOMAINS],
     failures: u64,
 }
@@ -98,6 +100,7 @@ impl World {
             open: None,
             before_last: None,
             lost: None,
+            written: [false; DOMAINS],
             uploads: [const { None }; DOMAINS],
             failures: 0,
         }
@@ -126,6 +129,7 @@ impl World {
     fn change(&mut self, object: u64, next: Known) {
         self.before_last = Some((object, self.known(object)));
         self.lost = None;
+        self.written = [false; DOMAINS];
         self.known.insert(object, next);
     }
 
@@ -256,15 +260,19 @@ impl World {
         assert!(self.change_lost(), "an older state without a warning");
         seen.change_lost += 1;
         let last = self.known.insert(object, previous).unwrap_or_default();
-        // A later upload may have reused the space that the lost change freed.
-        // Its checksum then refuses the old content; nothing else may suffer.
-        let unreadable = self.stored(object) == Err(Status::Corrupt);
+        // A later upload may have reused the space that the lost change freed, and
+        // the system domain wipes that space at once. The checksum then refuses the
+        // old content; nothing else may suffer.
+        let domain = object as usize / PER_DOMAIN;
+        let unreadable = (self.written[domain] || domain == SYSTEM_DOMAIN)
+            && self.stored(object) == Err(Status::Corrupt);
         self.check_except(unreadable.then_some(object));
         if unreadable {
             seen.reused += 1;
             self.disk = SimDisk::v5();
             self.service = Service::new(self.epoch, Table::EMPTY, false);
             self.known.clear();
+            self.lost = None;
         } else {
             self.lost = Some((object, last));
         }
@@ -327,6 +335,7 @@ impl World {
                     let data = upload.content[upload.sent..upload.sent + part].to_vec();
                     (next.operation, next.length) = (wire::APPEND, part as u32);
                     next.aux = upload.sent as u64;
+                    self.written[domain] = true;
                     match self.call(domain, &next, &data) {
                         Status::Ok => upload.sent += part,
                         Status::Io => {
