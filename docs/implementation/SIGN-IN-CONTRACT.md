@@ -288,13 +288,18 @@ screen keeps drawing while the service works. The answer goes to
 `EnrolFailure`, which is `Unavailable`, `Rejected` or the number of a group.
 The adapter gives each `begin` and `confirm` a number and drops an answer with an
 older number; `abandon` ends everything before it. The screen waits 60 seconds
-for an answer and 10 minutes for a matching copy; a wrong copy does not lengthen
-those 10 minutes, and a copy sent just before their end still gets its 60
-seconds. A clock that steps back ends first use. The two AUTH1 messages are
+for the key, 10 minutes for a matching copy and 240 seconds for the save after it.
+That is longer than the service, which waits up to 105 seconds for the save and as
+long to read it back, because a disk may take 30 seconds for each flush. A wrong copy
+does not lengthen the 10 minutes, and a copy sent just before their end still gets
+its 240 seconds. When the save has no answer or ends with `Rejected`, the screen says
+that the outcome is not known until the list is read; only an empty list means that
+no account was made. A clock that steps back ends first use. The two AUTH1 messages are
 `ENROL` (6), with the name and the password, and `CONFIRM` (8), with the length
 and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`,
 say that an account cannot be made on this machine now, restart and shut down
-only; `Rejected`, say that the account was not made and read the list again.
+only; `Rejected`, read the list again and say that the account was not made only when
+the list is empty.
 
 `AuthBroker::list_accounts` asks for the accounts and only sends too. The answer
 goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or
