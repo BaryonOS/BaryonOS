@@ -115,6 +115,14 @@ impl Desk {
         self.fill(index, width, height);
         (width, height)
     }
+    fn follow_any(&mut self) {
+        self.scene.compact(&mut self.backing);
+        let message = self.scene.take_size_request(|_| true).expect("a request");
+        let index = usize::from(message[1]);
+        self.bind(index);
+        let body = self.scene.coming_body(index);
+        self.fill(index, body.width, body.height);
+    }
     #[track_caller]
     fn asked(&mut self, index: usize) -> (u32, u32) {
         self.scene.compact(&mut self.backing);
@@ -997,4 +1005,51 @@ fn an_app_that_opens_again_stands_at_the_line_as_it_is_now() {
         .unwrap();
     settle(&mut desk);
     fill_the_desktop(&desk, 0, 1, false);
+}
+
+#[test]
+fn windows_grow_with_the_text_and_go_back_exactly() {
+    let step = |desk: &mut Desk, percent| {
+        desk.scene.shell.text_percent = percent;
+        desk.scene.settle_board(false, &mut desk.damage);
+    };
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 1), (1920, 1080, 2)] {
+        let mut desk = Desk::new(width, height, scale);
+        let first = [0, 1].map(|index| desk.scene.windows[index].body);
+        for (percent, wide) in [(150, 480), (200, 640), (125, 400), (100, 320)] {
+            step(&mut desk, percent);
+            let waiting = |desk: &Desk| {
+                [0, 1]
+                    .iter()
+                    .any(|&i| desk.scene.coming_body(i) != desk.scene.windows[i].body)
+            };
+            while waiting(&desk) {
+                desk.follow_any();
+            }
+            let bodies = [0, 1].map(|index| desk.scene.windows[index].body);
+            // The backing store has no room for every step on the largest screen.
+            let calculator = bodies[1].width;
+            assert!(calculator >= first[1].width && calculator <= wide * scale);
+            if (width, scale) == (1280, 1) {
+                assert_eq!(calculator, wide, "{percent}");
+            }
+            assert!(bodies[0].width >= first[0].width && bodies[0].height >= first[0].height);
+            for index in [0, 1] {
+                desk.frame_is_on_the_desktop(index);
+            }
+            step(&mut desk, percent);
+            assert_eq!(desk.scene.take_size_request(|_| true), None, "once");
+        }
+        assert_eq!([0, 1].map(|index| desk.scene.windows[index].body), first);
+    }
+}
+#[test]
+fn a_window_in_a_half_stays_there_when_the_text_grows() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.arrow(PhysicalKey::Left);
+    let half = desk.follow(0);
+    desk.scene.shell.text_percent = 200;
+    desk.scene.settle_board(false, &mut desk.damage);
+    assert_eq!(desk.scene.coming_body(0), desk.scene.windows[0].body);
+    assert_eq!(half.0, desk.scene.windows[0].body.width);
 }

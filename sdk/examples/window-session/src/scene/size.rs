@@ -6,6 +6,7 @@
 use super::*;
 use crate::shell::Run;
 use crate::window_size::{request, MIN};
+use nieuw_os_graphics::scale::TEXT_STEPS;
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
 /// How far outside the frame an edge can still be taken. Inside it is as thick as the
@@ -60,6 +61,16 @@ pub(super) struct Sizes {
     last: [Option<(Rect, Option<Place>)>; WINDOWS],
     /// Init refused a size at this time; a way back is asked again after the next input.
     refused: Option<Option<u64>>,
+    grown: [Option<Grown>; WINDOWS],
+}
+/// A window that changed size with the text.
+#[derive(Clone, Copy)]
+struct Grown {
+    percent: u16,
+    /// The text size and the body from before, and what the text made of it. As long as
+    /// the person leaves that alone, a way back is exact.
+    from: (u16, Rect),
+    to: Rect,
 }
 /// A window that makes room for the on-screen keyboard.
 #[derive(Clone, Copy)]
@@ -492,6 +503,51 @@ impl Scene {
             completed
         }
     }
+    /// A window takes the size of the text along, as far as the desktop and the backing
+    /// store have room; with less room it takes a smaller step. One in a half or a
+    /// quarter stays there.
+    pub(super) fn grow_with_text(&mut self, damage: &mut Damage) {
+        let percent = self.shell.text_percent;
+        // Files comes last: it is the largest and has the most use of a small window.
+        for index in (1..self.active_count).chain([0]) {
+            let grown = self.sizes.grown[index];
+            if grown.map_or(100, |g| g.percent) == percent
+                || self.shell.closed[index]
+                || !self.holds_pixels(index)
+                || !resizable(index)
+                || self.retired[index]
+                || self.sizes.lifted[index].is_some()
+                || self.sizes.wanted[index].is_some()
+            {
+                continue;
+            }
+            let now = self.windows[index].body;
+            let from = match grown {
+                Some(grown) if grown.to == now => grown.from,
+                grown => (grown.map_or(100, |g| g.percent), now),
+            };
+            let place = self.current_place(index);
+            let to = |percent: u16| {
+                let size = |length: u32| length * u32::from(percent) / u32::from(from.0);
+                self.fit_body(Rect {
+                    width: size(from.1.width),
+                    height: size(from.1.height),
+                    ..from.1
+                })
+            };
+            // shortcut: a window that got less room does not ask again when there is more.
+            let steps = TEXT_STEPS.map(to).into_iter().zip(TEXT_STEPS).rev();
+            let mut to = now;
+            for (body, _) in steps.filter(|step| place.is_none() && step.1 <= percent) {
+                if body == now || self.want_body(index, body, None) {
+                    to = body;
+                    break;
+                }
+            }
+            self.sizes.grown[index] = Some(Grown { percent, from, to });
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
+    }
     /// Where the pixels of the app go: its size and its part of the backing store.
     pub(super) fn target(&self, index: usize) -> (Rect, usize) {
         self.sizes.wanted[index]
@@ -611,6 +667,7 @@ impl Scene {
         }
     }
     pub(super) fn forget_size(&mut self, index: usize) {
+        self.sizes.grown[index] = None;
         self.sizes.wanted[index] = None;
         self.sizes.next[index] = None;
         if self.sizes.sizing.is_some_and(|s| s.index == index) {
