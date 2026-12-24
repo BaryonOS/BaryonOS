@@ -97,6 +97,15 @@
         <h2>Pourquoi l’installation physique n’est-elle pas prise en charge ?</h2>
         <p>Les exigences de publication comprennent encore une matrice du matériel pris en charge, une installation et une récupération sûres, un affichage graphique et un son utilisables, le matériel réseau, la mise en veille et la reprise, le comportement thermique et celui de la batterie, les frontières DMA/IOMMU et des charges de travail combinées répétées. Ces fonctions peuvent échouer d’une manière qu’une machine virtuelle ne modélise pas.</p>
 
+        <h2>Où en est le programme d’installation ?</h2>
+        <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> La version de développement contient un programme qui installe le système à partir de son support d’installation. Il demande une confirmation et ne reçoit un accès en écriture qu’à un seul disque. Tous les tests ont utilisé des disques virtuels dans une machine virtuelle :</p>
+        <ul>
+          <li><strong>Installation.</strong> Le programme a installé le système sur un disque vide, et le système a ensuite démarré à partir de ce seul disque.</li>
+          <li><strong>Interruption.</strong> Des coupures de courant pendant la copie ont été simulées dans 34 cas. Ensuite, chaque disque a pu être démarré ; dans 33 des cas, une nouvelle installation a été nécessaire.</li>
+          <li><strong>Refus.</strong> Un disque qui contenait déjà des données ou qui était trop petit a été refusé et est resté inchangé.</li>
+        </ul>
+        <p>Ces résultats ne démontrent pas que l’installation fonctionne sur un ordinateur physique. Le support d’installation ne démarre pas encore sur un nouvel ordinateur. Le système ne peut utiliser ni les disques NVMe, présents dans de nombreux ordinateurs actuels, ni le stockage USB : un pilote pour NVMe n’a été testé que sur des disques émulés et ne fait pas encore partie du système, et il n’existe pas de pilote pour le stockage USB. Aucun outil ne permet aux utilisateurs de créer un support d’installation, et il n’est pas possible d’ouvrir une session après une installation.</p>
+
         <h2>Que faudrait-il pour qu’un appareil soit pris en charge ?</h2>
         <p>Pour une configuration de référence désignée, il faut consigner le micrologiciel et les composants exacts, tester les parcours normaux et les parcours d’échec, et publier les limites. Les preuves relatives à un appareil n’impliquent pas la prise en charge de tous les PC. L’installation sur un disque réel ou les opérations sur le micrologiciel nécessitent une autorisation explicite distincte et des procédures permettant la récupération.</p>
 

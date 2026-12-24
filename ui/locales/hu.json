@@ -49,7 +49,7 @@
    "status": "ai-verified"
   },
   "calc_paste": {
-   "text": "Csak számokat és + - * / ( ) jeleket illesszen be.",
+   "text": "Csak számok és + - * / ( ) illeszthetők be.",
    "source": "3f89f717",
    "status": "ai-verified"
   },
@@ -2281,6 +2281,26 @@
   "primary_right": {
    "text": "Elsődleges egérgomb · Jobb",
    "source": "8fe90e25",
+   "status": "ai-verified"
+  },
+  "sticky_keys_on": {
+   "text": "Billentyűk egyenként · Be",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Billentyűk egyenként · Ki",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Lenyomva marad a következő billentyűhöz",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Lenyomva marad, amíg újra meg nem nyomja",
+   "source": "64a7e51d",
    "status": "ai-verified"
   },
   "blank_never": {
