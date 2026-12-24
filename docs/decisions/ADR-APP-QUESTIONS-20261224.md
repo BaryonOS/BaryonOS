@@ -1,6 +1,6 @@
 # ADR-APP-QUESTIONS-20261224 — One system window asks the person what an app may have
 
-**Status:** Draft of 24 December 2026. Nothing of it is built. Builder agreed with the split of roles, and a security reading of the first version asked for changes; both sets of points are in this version, which still needs their second reading. The appearance and the words are decided in the design work, not here.
+**Status:** Draft of 24 December 2026. Nothing of it is built. Builder agreed with the split of roles, and a security reading approved the design after changes. Both are readings by a second AI, not a human audit. The appearance and the words are decided in the design work, not here.
 
 **Decision:** An app never shows its own window to choose a document or to ask for a right. It sends a request without content. The display service draws one question window for the whole system, and the person chooses: this one, something else, nothing, or later. The service that owns the data gives the right, on the one thing that was chosen. The window itself holds no right and gives none.
 
@@ -34,10 +34,10 @@ Files stays the only app with access to all documents. The display service gets 
 
 | Step | What travels | Check by the receiver |
 | --- | --- | --- |
-| Display service to init | number of the shown state, document, revision, read or save, choice | the sender is the display service that is running; everything equals what init sent for that state; the same person is signed in, and the screen has not been locked since the question appeared. The question is then over, and a second answer does nothing |
-| Init to Files | number, app, "this one" or "something else", read or save | the sender is init; Files has no other open request. Files never acts on a message of the display service or of an app |
+| Display service to init | number of the shown state, document, revision, read or save, choice | the sender is the display service that is running; everything equals what init sent for that state; the same person is signed in, and the screen has not been locked since the question appeared. That shown state is then over, and a second answer to it does nothing. The question itself ends with a right or with "none"; after "something else" it can come back as a new state |
+| Init to Files | number, app, "this one" with the document and the revision that the person saw, or "something else"; read or save | the sender is init; Files has no other open request. Files never acts on a message of the display service or of an app |
 | Files to the volume service | the right for this app on this document and revision | the existing rules for a right |
-| Files to init | the existing notice, or "nothing chosen" | the sender is the Files process that is running; the number is the request that init sent |
+| Files to init | the existing notice, or "nothing chosen" | the sender is the Files process that is running; the number is the request that init sent. After "this one" the document and the revision must equal the choice of the person; otherwise init ends the right, passes nothing on and the app gets "none" |
 | Init to the app | the existing notice (VOLUME-ENDPOINT-BINDINGS, section 5.2a), or "none" | the app accepts it only from init |
 
 The right is for the process that asked. When that process has ended, init answers nobody, tells Files to stop, and ends a right that the volume service gave in the meantime. A new process of the same app gets nothing from an old question.
@@ -86,7 +86,7 @@ Closing the window, the Escape key, locking, switching to another person, the en
 - **Host:** every row of the two tables of steps; every end that is not a choice; the pause; an old number; a changed revision; hostile names; a silent Files; a replaced display service; a right that is taken back twice; one answer for every refusal of rule 4.
 - **Native, who may ask, each as a refused attempt:** an app that is not in front; an app without a press of the person; an app under the lock; a second app; an app that leaves the front while Files looks for a proposal; an app that stops and starts during its pause.
 - **Native, no accidental yes, each as a refused attempt:** Tab and Enter typed without pause across the first second; a click at the moment the proposal changes; a key held down from before; Enter held into the list of Files; a press on an imitation of the window; a press that lands when the question closes by itself.
-- **Native, false or late messages, each as a refused attempt:** an app that sends an answer itself; an app that draws, takes the focus or sends without pause while the window is open; Files that asks for a right without an open question; an app that ends and starts again between question and right; the old answer after the same person locked and unlocked; a display service that stops with a question open; Files that stops after "something else".
+- **Native, false or late messages, each as a refused attempt:** an app that sends an answer itself; an app that draws, takes the focus or sends without pause while the window is open; Files that asks for a right without an open question; Files that gives a right on another document or revision than the person chose; an app that ends and starts again between question and right; the old answer after the same person locked and unlocked; a display service that stops with a question open; Files that stops after "something else".
 - **Native, the right itself, each as a refused attempt:** a save with a right to read only; a right taken back before the last step of a save; a right taken back, then lock and unlock.
 - **Native, as a whole route:** ask, choose, open, save, see the right in Haven, take it back, and a refused save after that.
 - **Accessibility:** keyboard only, high contrast, the 2x interface, and every choice available to assistive reading.
