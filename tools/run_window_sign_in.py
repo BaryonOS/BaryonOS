@@ -619,7 +619,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enr
     if not passed or not result["settle_completed"]:
         failure = net.FAILURE.search(rsd.split(result["serial"])[1])
         raise ValueError(failure.group().decode() if failure else error)
-    if kept := set(re.findall(rb"SIGN_IN:STACK_KEPT:0*(\d+)", result["serial"])):
+    if kept := set(re.findall(rb"SIGN_IN:STACK_KEPT:0*(\d+)\r?\n", result["serial"])):
         when = {b"1": "when a process ended", b"2": "after a message of the sign-in service"}
         raise ValueError(f"the kernel stack was not erased {' and '.join(when[kind] for kind in sorted(kept))}")
     report["stack"] = max(int(used) for used in re.findall(rb"SIGN_IN:STACK:(\d+)", result["serial"]))
