@@ -49,6 +49,12 @@ class FlushLimitTests(unittest.TestCase):
         self.assertLess(constant("sdk/examples/settings-volume/src/service.rs", "LIMIT"),
                         SHARED["SYSTEM_REPLY_TICKS"])
 
+    def test_the_page_of_a_new_account_waits_longer_than_the_service(self):
+        # One save and one read back; then the page reads the list, which decides.
+        session = "sdk/examples/window-session/src/"
+        self.assertGreater(constant(session + "shell.rs", "SAVE_MS"),
+                           2 * constant(session + "auth_service.rs", "STORE_SECS") * 1000)
+
     def test_the_relay_trial_uses_the_limit_of_the_keyring(self):
         limit = SHARED["COMMIT_TICKS"]
         self.assertLess(limit, constant("sdk/examples/system/src/init.rs", "RELAY_PHASE_TICKS"))

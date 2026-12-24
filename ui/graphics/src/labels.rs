@@ -327,6 +327,8 @@ catalog! {
     profile_created: "Profile created. Sign in.", "Profiel aangemaakt. Meld je aan.";
     setup_unavailable: "Profile creation is unavailable in this build.", "In deze versie kun je nog geen profiel aanmaken.";
     setup_failed: "Could not create the profile.", "Profiel aanmaken is niet gelukt.";
+    setup_slow: "Saving takes longer than usual. Leave the computer on.", "Opslaan duurt langer dan normaal. Laat de computer aan.";
+    setup_unknown: "It is not known whether the profile was saved.", "Het is niet bekend of het profiel is opgeslagen.";
     setup_next: "Next", "Volgende";
     confirm_password: "Confirm password", "Bevestig wachtwoord";
     create_profile: "Create profile", "Profiel aanmaken";

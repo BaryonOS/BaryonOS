@@ -1197,6 +1197,12 @@
    "text": "Could not create the profile.",
    "critical": true
   },
+  "setup_slow": {
+   "text": "Saving takes longer than usual. Leave the computer on."
+  },
+  "setup_unknown": {
+   "text": "It is not known whether the profile was saved."
+  },
   "recovery_key": {
    "text": "Your recovery key"
   },
