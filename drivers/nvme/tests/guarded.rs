@@ -225,3 +225,16 @@ fn an_unreadable_table_is_no_table() {
     assert!(seen.borrow().checks.is_empty());
     is_closed(&bus, &seen, &mut disk);
 }
+
+#[test]
+fn a_disk_that_shut_down_is_closed_without_a_reset() {
+    let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
+    assert_eq!(finish(&mut disk, 0), Ok(()));
+    let device = disk.device().unwrap();
+    device.begin_shutdown(10).unwrap();
+    while !device.poll_shutdown(10).unwrap() {}
+    let writes = bus.0.borrow().writes;
+    disk.close(10);
+    assert_eq!(bus.0.borrow().writes, writes);
+    is_closed(&bus, &seen, &mut disk);
+}

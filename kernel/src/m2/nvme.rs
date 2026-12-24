@@ -4,12 +4,17 @@
 //! Trust model: every value from the controller, the bridges and the disk is untrusted.
 //! There is no IOMMU here, so a controller with bus mastering reaches all memory; the checks
 //! bound what this driver asks for, not what a malicious controller does. That right exists
-//! only between a confirmed stop and the next stop.
+//! only between a confirmed stop and the next stop. A bridge or controller that keeps it after
+//! a close is reported on the serial port; nothing more can be done about it.
 //!
 //! The six DMA pages belong to the kernel until the computer restarts, also after the disk
 //! was closed: a controller that did not confirm its stop may still write to them.
 //!
-//! The GUID, the model and the serial number of the disk never leave this file.
+//! The GUID, the model and the serial number of the disk are never logged.
+//!
+//! Open before the volume may use this: two visible disks with the same GUID and size must be
+//! refused (issue 1755). This file looks only at the recorded path and cannot see a second one;
+//! the loader has to refuse them.
 use super::paging::{Paging, NVME_BYTES, NVME_MMIO};
 use super::FRAME_COUNT;
 use boot_protocol::boot_disk::{Drive, Identity, Kind};
@@ -111,11 +116,17 @@ impl Found {
                 Ok(Guarded::new(port, now_ms, START_LIMIT_MS))
             }
             Err(refused) => {
-                // Nothing was started; a bridge that does not close cannot be helped here.
-                let _ = self.route.close(&mut pci);
+                close(&self.route, &mut pci);
                 Err(refused)
             }
         }
+    }
+}
+
+/// Takes the way to the controller away again. The DMA pages stay reserved in both cases.
+fn close(route: &Route, pci: &mut Mechanism1) {
+    if route.close(pci).is_err() {
+        crate::serial::write(b"NVME:ROUTE_STILL_OPEN\n");
     }
 }
 
@@ -160,8 +171,7 @@ impl Host for Port {
         self.route.set_bus_mastering(&mut config(), on).is_ok()
     }
     fn close(&mut self) {
-        // It goes on after an error. The pages stay reserved in both cases.
-        let _ = self.route.close(&mut config());
+        close(&self.route, &mut config());
     }
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool {
         let sectors = disk.capacity / (u64::from(disk.sector_bytes) / 512);

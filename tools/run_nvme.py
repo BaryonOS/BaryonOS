@@ -3,7 +3,7 @@
 
 One case per disposable guest, all with the kernel feature native-nvme-probe. The disk sits
 on bus 0 or behind a root port and has sectors of 512 or 4096 bytes. The firmware starts the
-controller first, so the kernel meets a controller that was in use.
+controller first, and the kernel reports that it found the controller running.
 
 Oracles independent of the kernel's own report:
 - the exact serial lines after the single EBS handoff and raw exit 33;
@@ -63,7 +63,7 @@ def table(size: int, sector: int, guid: bytes) -> dict[int, bytes]:
 
 
 def place(case: str) -> int:
-    # Every refused disk is behind a root port with a 512-byte record, so both bridges close again.
+    # Every refused disk is behind a root port with a 512-byte record, so the port and the disk close again.
     return PASSING.get(case, 2)
 
 
@@ -75,10 +75,12 @@ def image(case: str) -> bytes:
     guid = b"synthetic-disk-2" if case == "other-disk" else GUID
     for offset, part in table(size, sector, guid).items():
         data[offset:offset + len(part)] = part
-    if case == "damaged-table":
-        data[sector + 40] ^= 1
-    elif case == "no-table":
-        data[sector:sector + 8] = bytes(8)
+    # The firmware repairs one table from the other, so both headers are damaged.
+    for header in (sector, size - sector):
+        if case == "damaged-table":
+            data[header + 40] ^= 1
+        elif case == "no-table":
+            data[header:header + 8] = bytes(8)
     return bytes(data)
 
 
@@ -101,7 +103,7 @@ def expected_lines(case: str) -> list[str]:
         raise ValueError("unknown NVMe case")
     if case == "no-device":
         return ["NVME:BEGIN", "NVME:ABSENT"]
-    lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}"]
+    lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", "NVME:FOUND:RUNNING"]
     if case in REFUSED:
         return lines + ["NVME:REFUSED:OTHER_DISK"]
     flush = "UNKNOWN" if case == "flush-error" else "OK"
@@ -143,12 +145,13 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
                 {"event": "none", "iotype": "flush", "errno": 5, "once": True}]})]
     else:
         args += ["-blockdev", json.dumps({"driver": "file", "node-name": "medium", "filename": f"{rel}/disk.img"})]
+    # A place in the boot order makes the firmware start the controller.
     args += ["-blockdev", json.dumps({"driver": "raw", "node-name": "disk", "file": "medium"})]
     where = f"addr={device:#x}"
     if port:
         args += ["-device", f"pcie-root-port,id=above,chassis=1,addr={device:#x}"]
         where = "bus=above"
-    return args + ["-device", f"nvme,serial=synthetic,drive=disk,{where},"
+    return args + ["-device", f"nvme,serial=synthetic,drive=disk,bootindex=1,{where},"
                               f"logical_block_size={sector},physical_block_size={sector}"]
 
 

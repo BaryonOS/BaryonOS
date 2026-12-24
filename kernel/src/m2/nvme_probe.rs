@@ -5,7 +5,7 @@
 //! afterwards. This is no evidence for a physical disk.
 use super::clock::Clock;
 use super::nvme::{self, NvmeDisk, Pages, Refused};
-use super::paging::Paging;
+use super::paging::{Paging, NVME_MMIO};
 use super::FRAME_COUNT;
 use crate::serial;
 use boot_protocol::boot_disk::{Drive, Guid, Identity, Kind, Path};
@@ -171,7 +171,17 @@ pub fn run(
         serial::write(b"\n");
         let now = clock.now();
         match found.open(frames, paging, pages, memory, now) {
-            Ok(disk) => with_disk(Trial { disk, clock }),
+            Ok(disk) => {
+                // SAFETY: `open` mapped the registers here and nothing uses them before the
+                // first `poll`. CC is at 0x14, aligned, and reading it changes nothing.
+                let cc = unsafe { ((NVME_MMIO + 0x14) as *const u32).read_volatile() };
+                serial::write(if cc & 1 == 1 {
+                    b"NVME:FOUND:RUNNING\n"
+                } else {
+                    b"NVME:FOUND:STOPPED\n"
+                });
+                with_disk(Trial { disk, clock })
+            }
             Err(Refused::Overlap) => serial::write(b"NVME:REFUSED:OVERLAP\n"),
             Err(_) => serial::write(b"NVME:REFUSED:ROUTE\n"),
         }

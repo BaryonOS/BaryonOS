@@ -5,7 +5,7 @@
 //! something else. It is therefore stopped with bus mastering off before each start.
 
 use crate::access::PAGE_BYTES;
-use crate::{Access, Completion, Device, Disk, Error, Identity, Operation, SECTOR_BYTES};
+use crate::{Access, Completion, Device, Disk, Error, Identity, Operation, State, SECTOR_BYTES};
 
 /// What only the kernel can do, and what only it knows.
 pub trait Host {
@@ -93,13 +93,15 @@ impl<H: Host> Guarded<H> {
         }
     }
 
-    /// Closes the disk for good.
+    /// Closes the disk for good. After an orderly shutdown the controller stays as it is: a
+    /// reset could wake it just before the power goes off.
     pub fn close(&mut self, now_ms: u64) {
         if self.phase == Phase::Closed {
             return;
         }
         self.phase = Phase::Closed;
-        if let Some(device) = &mut self.device {
+        let running = |device: &&mut Device<H::Access>| device.state != State::Halted;
+        if let Some(device) = self.device.as_mut().filter(running) {
             device.begin_reset(now_ms);
         }
         self.host.close();

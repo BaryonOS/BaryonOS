@@ -130,15 +130,19 @@ impl fmt::Debug for Guid {
 pub struct Identity {
     /// Bytes of one logical sector: 512 or 4096.
     pub sector_bytes: u32,
-    /// The size of the disk in those logical sectors. A virtio disk reports its size in units
-    /// of 512 bytes instead.
+    /// The size of the disk in those logical sectors, for every kind of disk. A virtio device
+    /// reports its size in units of 512 bytes, so whoever reads it there converts it first.
     pub sectors: u64,
     pub guid: Guid,
 }
 
 impl Identity {
-    /// The range of a partition from its table, which counts logical sectors.
+    /// The range of a partition from its table, which counts logical sectors. `None` for a
+    /// sector size that is not supported.
     pub fn range(&self, first: u64, count: u64) -> Option<Range> {
+        if !matches!(self.sector_bytes, 512 | 4096) {
+            return None;
+        }
         let unit = u64::from(self.sector_bytes) / SECTOR;
         Some(Range {
             first: first.checked_mul(unit)?,

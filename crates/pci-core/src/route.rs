@@ -43,9 +43,9 @@ impl From<ConfigError> for RouteError {
     }
 }
 
-/// Physical addresses of the registers behind BAR 0. The caller still checks with
-/// [`Self::apart_from`] that they are not RAM or another device: this module does not know
-/// the memory map.
+/// Physical addresses of the registers behind BAR 0. This module knows neither the memory
+/// map nor the registers of other devices: the caller checks the ranges that it must not touch
+/// with [`Self::apart_from`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Registers {
     /// First address, a multiple of `size`.

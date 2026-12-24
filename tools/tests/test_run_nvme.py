@@ -52,8 +52,9 @@ class Nvme(unittest.TestCase):
         self.assertEqual(len(gate.image("other-size")), 2 * len(good))
         self.assertEqual(gate.image("other-sectors")[4096:4104], b"EFI PART")
         damaged = gate.image("damaged-table")
-        self.assertEqual([at for at in range(1024) if damaged[at] != good[at]], [552])
-        self.assertEqual(gate.image("no-table")[512:520], bytes(8))
+        self.assertEqual([at for at in (*range(1024), *range(len(good) - 512, len(good)))
+                          if damaged[at] != good[at]], [552, len(good) - 512 + 40])
+        self.assertNotIn(b"EFI PART", gate.image("no-table"))
 
     def test_the_disk_is_an_image_of_the_run(self):
         for case in gate.CASES:
