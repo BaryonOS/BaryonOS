@@ -205,6 +205,11 @@ def foreign_owner(tpm):
     tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_OWNER), password(), b2(os.urandom(32)))
 
 
+def foreign_endorsement(tpm):
+    """An endorsement password of someone else: no endorsement key without it."""
+    tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_ENDORSEMENT), password(), b2(os.urandom(32)))
+
+
 def owner_squat_empty(tpm):
     """Probe S1 squat: an owner AUTHREAD | AUTHWRITE HAUTH under the empty ownerAuth."""
     tpm.define(RH_OWNER, HAUTH, AUTHWRITE | AUTHREAD | NO_DA)
@@ -355,6 +360,11 @@ def probe_taken(tpm):
     tpm.define(RH_OWNER, PROBE + 2, AUTHWRITE | AUTHREAD | NO_DA)
 
 
+def trial_taken(tpm):
+    """An index of somebody else at the number of TRIAL."""
+    tpm.define(RH_OWNER, TRIAL, AUTHWRITE | AUTHREAD | NO_DA)
+
+
 def nv_full(tpm):
     """Room for two more indices like TRIAL, and not for a third."""
     index = 0x01C10000
@@ -398,8 +408,8 @@ def update_cleared(tpm):
 
 
 SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_cleared,
-         "probe-taken": probe_taken, "nv-full": nv_full, "nv-four": nv_four,
-         "squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_squat,
+         "probe-taken": probe_taken, "trial-taken": trial_taken, "nv-full": nv_full, "nv-four": nv_four,
+         "squat": squat, "foreign-owner": foreign_owner, "foreign-endorsement": foreign_endorsement, "owner-squat": owner_squat,
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
          "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut, "da-cut": da_cut,

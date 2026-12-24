@@ -220,8 +220,9 @@ fn an_installed_disk_holds_the_medium_and_an_empty_data_partition() {
 #[test]
 fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
     let complete = installed(1);
+    // Every byte of its copy is another one; with 3 the firmware part would be the same.
     let newer = || Usb {
-        version: 3,
+        version: 4,
         ..usb()
     };
     assert_eq!(kind(&complete, &mut usb()), Classification::Interrupted);
@@ -252,7 +253,9 @@ fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
         }
     }
 
-    // The new copy starts only after both tables and the token are gone.
+    // The old copy goes first, then the headers, the entries and the token, and only then
+    // comes the new copy. So the medium that installs recognises the disk after every cut,
+    // and the older medium until the new copy begins.
     let mut disk = Disk::new(complete.clone());
     run(&mut disk, 9, &mut newer(), |disk| disk.cuts = Some(vec![])).unwrap();
     let copy = |bytes: &[u8]| {
@@ -260,12 +263,35 @@ fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
         copy[token - FIRMWARE_AT as usize * SECTOR..][..SECTOR].fill(0);
         copy
     };
-    let (old, mut begun) = (copy(&complete), 0);
+    let old_copy = copy(&complete);
+    let (mut clearing, mut headers, mut copying, mut unknown_to_old) = (0, 0, 0, 0);
     for bytes in disk.cuts.take().unwrap() {
-        if copy(&bytes) == old {
+        assert_ne!(kind(&bytes, &mut newer()), Classification::Unknown);
+        let old_medium = kind(&bytes, &mut usb());
+        let copy = copy(&bytes);
+        let begun = copy
+            .iter()
+            .zip(&old_copy)
+            .any(|(now, old)| *now != 0 && now != old);
+        let same = |range: core::ops::Range<usize>| bytes[range.clone()] == complete[range];
+        let token_there = same(token..token + SECTOR);
+        let (first, last) = (
+            same(SECTOR..2 * SECTOR),
+            same(end + 32 * SECTOR..complete.len()),
+        );
+        if !begun {
+            assert_ne!(old_medium, Classification::Unknown);
+            assert!(copy.iter().all(|byte| *byte == 0) || first && last && token_there);
+            clearing += usize::from(first && token_there && copy != old_copy);
+            let some_left =
+                |range: core::ops::Range<usize>| bytes[range].iter().any(|byte| *byte != 0);
+            let left =
+                some_left(SECTOR..2 * SECTOR) || some_left(end + 32 * SECTOR..complete.len());
+            headers += usize::from(left && !(first && last));
             continue;
         }
-        begun += 1;
+        copying += 1;
+        unknown_to_old += usize::from(old_medium == Classification::Unknown);
         for old in [
             SECTOR..34 * SECTOR,
             end..complete.len(),
@@ -279,7 +305,7 @@ fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
             }
         }
     }
-    assert!(begun > 50);
+    assert!(clearing > 20 && headers > 0 && copying > 50 && unknown_to_old > 20);
 }
 
 #[test]
@@ -497,7 +523,9 @@ fn a_stop_tells_what_is_on_the_disk() {
         let mut whole = Disk::new(start.clone());
         run(&mut whole, 2, &mut usb(), |_| ()).unwrap();
         let requests = whole.log.len();
-        let cleared = whole.log.iter().position(|r| *r == Request::Flush).unwrap();
+        // The headers are gone after the first flush, or after the three of the old copy.
+        let mut flushes = (0..requests).filter(|i| whole.log[*i] == Request::Flush);
+        let cleared = flushes.nth(if used { 3 } else { 0 }).unwrap();
         for at in 0..=2 * requests {
             let mut disk = Disk::new(start.clone());
             let approved = approve(&mut disk, &mut usb());
