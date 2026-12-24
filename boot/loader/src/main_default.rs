@@ -597,6 +597,10 @@ impl Frozen {
 fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let (device, loader_start, loader_len) = fw.loaded_image(image)?;
     let session = session::Session::claim(&fw);
+    // A firmware that starts quickly connects only the disk that it boots from. `disk::find`
+    // must see them all. A display that starts here may change the mode, so this comes first.
+    #[cfg(feature = "product-boot-test")]
+    signed::connect_all(&fw)?;
     #[cfg(feature = "framebuffer")]
     let framebuffer = graphics::prepare(&fw)?;
     fw.pages(

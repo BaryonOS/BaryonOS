@@ -9,7 +9,7 @@
 //! itself, for the GUID of the disk. That GUID is never printed.
 use super::{
     aligned, check, serial,
-    signed::{connect_all, media},
+    signed::media,
     Failure, Firmware, Result,
 };
 use boot_protocol::{
@@ -88,16 +88,14 @@ struct RootBridge {
 
 /// The record for the kernel. `store` is the handle that the store was found
 /// on, `boot` the one that this loader was read from, `scratch` one page of our own.
+/// The caller has offered every device to every driver, so that a copy of this disk is seen
+/// when the firmware can use it.
 pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) -> BootDisk {
-    // The search for a copy of this disk, and for the kernel's disk beside a store outside
-    // a partition, must see every disk. A firmware that starts quickly may have connected
-    // only the one that it boots from.
-    let connected = connect_all(fw);
     // SAFETY: Live boot services at application level. Events at TPL_CALLBACK, where
     // firmware usually handles a device that comes or goes, wait until the data is
     // read. Events at TPL_NOTIFY and above still run.
     let level = unsafe { (fw.services().raise_tpl)(efi::TPL_CALLBACK) };
-    let disk = connected.and_then(|()| ranges(fw, store, boot, scratch));
+    let disk = ranges(fw, store, boot, scratch);
     // SAFETY: Restores the level that the call above returned.
     unsafe { (fw.services().restore_tpl)(level) };
     disk.unwrap_or_else(|reason| {

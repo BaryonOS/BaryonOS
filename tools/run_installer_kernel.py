@@ -343,6 +343,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             raise ValueError("the loader did not stop, or it wrote the firmware")
         if (digest(medium), digest(target)) != before[:2]:
             raise ValueError("a disk was written")
+        if b"BOOT:DISK:REJECTED" in serial and name == "nvme-medium" or probes(tpm):
+            raise ValueError("another reason came first, or the loader wrote the TPM")
         return
     if name.startswith("cut-"):
         # A new start goes on from there.
