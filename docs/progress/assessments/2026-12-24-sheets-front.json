@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d11f90c3092fab5ea196f3e4e7075de18344e199",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sheets-front",
+  "task": "Bring the window of Sheets to the front when it opens a table or refuses a shutdown",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When Files opens a table in Sheets, the window of Sheets comes to the front by itself, and so does its question when it refuses a shutdown for unsaved cells. A person who went on with another app keeps that window. Shown in the product image by the native trial of Sheets, which no longer switches windows itself for this. Closing Sheets still ends it. QEMU with KVM only, no hardware. No criterion or acceptance requirement changes."
+}
