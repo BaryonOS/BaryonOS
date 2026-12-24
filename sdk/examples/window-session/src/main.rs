@@ -20,9 +20,12 @@ use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, SHOW_APP, STOP_REFUSED},
+    app_exit::{
+        CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SESSION_OPEN, SHOW_APP,
+        STOP_REFUSED,
+    },
     apps::MAX_APPS,
-    boot::{AppEnd, Bootstrap, CONTROL},
+    boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
@@ -95,7 +98,7 @@ const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 /// The RTC reading for the status clock. Pixel-oracle gate builds keep
 /// `--:--`: their host oracle frames carry no wall clock.
 fn wall_clock() -> Option<i64> {
-    if cfg!(any(feature = "fault-injection", feature = "hid-probe")) {
+    if cfg!(feature = "fault-injection") {
         return None;
     }
     native::wall_clock_utc().ok().map(|r| r.unix_seconds)
@@ -383,8 +386,8 @@ pub extern "C" fn _start() -> ! {
 fn run() -> ! {
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(1))).unwrap_or_else(|_| fail(1));
-    let words = core::array::from_fn(|i| support::word(i as u64 * 8));
-    let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
+    let mut words = core::array::from_fn(|i| support::word(i as u64 * 8));
+    let mut boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
     support::open_language_file(|file| {
         nieuw_os_graphics::text::labels::open_languages(file).is_ok()
     });
@@ -479,6 +482,7 @@ fn run() -> ! {
                     scene
                         .retire_leaf(index, &mut damage)
                         .unwrap_or_else(|_| fail(40));
+                    scene.app_stopped(index);
                     record_retirement(index, boot.app_count);
                 }
             }
@@ -848,6 +852,7 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Open(index) => scene.ask_open(index),
                     ShellCommand::Type(key, shift) => {
                         scene.type_into_front(key, shift, queues);
                     }
@@ -896,6 +901,8 @@ fn run() -> ! {
                                 queues[scene.focused]
                                     .push(event)
                                     .unwrap_or_else(|_| fail(19));
+                            } else {
+                                scene.stopped_key(key);
                             }
                         }
                         Event::Cancel(reason) => {
@@ -1310,6 +1317,49 @@ fn run() -> ! {
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     continue;
                 }
+                if let &[OPEN_ANSWER, slot, outcome] = message.payload() {
+                    let index = usize::from(slot);
+                    let at = STARTED_AT as u64;
+                    let started = core::array::from_fn(|i| support::word(at + i as u64 * 8));
+                    let previous = scene.focused;
+                    if outcome == 0 {
+                        support::put(at + 56, 0);
+                    }
+                    if !scene.is_starting(index) {
+                        continue;
+                    }
+                    let geometry = (outcome == 0
+                        && boot.take_started(&mut words, index, started).is_ok())
+                    .then(|| boot.apps[index].surface_epoch)
+                    .and_then(|epoch| scene.reopen(index, epoch, backing, &mut damage).ok());
+                    if let Some(geometry) = geometry {
+                        let app = boot.apps[index];
+                        surfaces[index] =
+                            Receiver::new(app.pid, geometry, 200).unwrap_or_else(|_| fail(10));
+                        queues[index] = Queue::new(app.pid, app.client, app.input_epoch)
+                            .unwrap_or_else(|_| fail(11));
+                        pending[index] = None;
+                        clipboard.restart(index);
+                        if previous != index {
+                            // Outside the input loop: keys and a held button of the app
+                            // that loses the focus end here.
+                            for owner in [&mut app_pointer_capture, &mut app_pointer_hover] {
+                                owner.take_if(|slot| *slot == previous);
+                            }
+                            if scene.focused != previous && boot.apps[previous].ended.is_none() {
+                                queues[previous]
+                                    .leave(CancelReason::FocusLost)
+                                    .unwrap_or_else(|_| fail(23));
+                                clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
+                            }
+                        }
+                        // Every app hears the colours again, so the new one does too.
+                        appearance = None;
+                    } else {
+                        scene.open_refused(index, outcome, &mut damage);
+                    }
+                    continue;
+                }
                 if let &[SHOW_APP, slot] = message.payload() {
                     scene
                         .show_app(
@@ -1331,7 +1381,9 @@ fn run() -> ! {
                     if index < boot.app_count {
                         // Init reconciles ends after replacement readiness,
                         // including those already in the kernel boot record.
-                        if scene.shell.closed[index] {
+                        // Init answers a start before it reports an end, so an app that is
+                        // starting hears here of its earlier process.
+                        if scene.shell.closed[index] || scene.is_starting(index) {
                             continue;
                         }
                         pending[index] = None;
@@ -1358,6 +1410,9 @@ fn run() -> ! {
                                 scene,
                                 &mut damage,
                             );
+                        }
+                        if kind != 0 {
+                            scene.app_stopped(index);
                         }
                         continue;
                     }
@@ -1549,6 +1604,10 @@ fn run() -> ! {
         }
         scene.settle_board(app_pointer_capture.is_some(), &mut damage);
         scene.compact(backing);
+        if let Some(request) = scene.take_open_request(&mut damage) {
+            let request = Outgoing::new(CONTROL, &request).unwrap_or_else(|_| fail(18));
+            send(boot.registry, &request);
+        }
         if let Some(request) = scene.take_size_request(|i| {
             surfaces
                 .get(i)

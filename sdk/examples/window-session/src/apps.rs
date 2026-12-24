@@ -35,6 +35,12 @@ impl AppSlot {
     }
 }
 
+/// Whether the kernel starts this app again after it ended (`window_reopen.rs`).
+/// shortcut: Files and Sheets stay out until the volume service accepts a new process.
+pub const fn opens_again(index: usize) -> bool {
+    matches!(index, 1 | 2 | 4)
+}
+
 /// Maximum app records in WINCOMP1. Capacity does not mean installed apps.
 pub const MAX_APPS: usize = 8;
 

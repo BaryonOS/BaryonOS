@@ -892,10 +892,8 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
         assert_eq!((entry.label, entry.enabled), (UI.open_in_sheets, true));
         activate(ui, SemanticId::OpenInSheets);
         assert_eq!(grants(host), [(1, 1, 0, 1)]);
-        assert_eq!(ui.view().screen, Screen::Material);
-        assert_eq!(ui.view().status, Status::OpenedInSheets);
-        // Files keeps no copy of a document that Sheets may change now.
-        assert!(ui.view().contents.is_none());
+        // Nothing is said before the notice went out.
+        assert_ne!(ui.view().status, Status::OpenedInSheets);
         let notice = Notice {
             app: 0,
             object: 1,
@@ -903,6 +901,44 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
         };
         assert_eq!(ui.take_handover(), Some(notice));
         assert_eq!(ui.take_handover(), None);
+        ui.handed_over(notice, true).unwrap();
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::OpenedInSheets);
+        // Files keeps no copy of a document that Sheets may change now.
+        assert!(ui.view().contents.is_none());
+    });
+}
+
+#[test]
+fn a_notice_that_is_not_sent_ends_the_right_and_a_busy_app_gets_none() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        let notice = ui.take_handover().unwrap();
+        ui.handed_over(notice, false).unwrap();
+        assert_eq!(ui.view().status, Status::SheetsClosed);
+        assert!(!ui.view().sheets && ui.view().contents.is_some());
+        let last = *host.borrow().requests.last().unwrap();
+        assert_eq!(
+            (last.operation, last.count, last.revision),
+            (wire::END_GRANT, 2, 1)
+        );
+    });
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        {
+            let host = &mut *host.borrow_mut();
+            for object in [2, 3] {
+                host.seed(object, b"other");
+                host.service.grant(0, object as usize, 1, true).unwrap();
+            }
+        }
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        assert_eq!(ui.view().status, Status::SheetsSaving);
+        assert_eq!(ui.take_handover(), None);
+        assert!(ui.view().sheets && ui.view().contents.is_some());
     });
 }
 
