@@ -455,12 +455,13 @@ windows; a person who went on with something else keeps that window. When the
 shutdown was refused under the lock, the window comes to the front after the
 sign-in.
 
-### 5.3 A client that starts again *[built for the project service and for Sheets]*
+### 5.3 A client that starts again *[built for the project service, Sheets and Files]*
 
 The first client that can start again without a restart of the machine is the
 project service, which ends at every lock and starts again at the unlock. Sheets
-starts again when a person opens it after it ended. Files follows the same form in
-the service, but the kernel does not start it again yet. It holds for every client,
+and Files start again when a person opens them after they ended. In an image with the
+project service Files does not, because its links with that service are not made again
+yet. It holds for every client,
 because each one is known only by its ingress and its process number. The kernel
 writes the words below (`place` in `window_session.rs` for the project service); the
 volume service, Files and the shell read them.

@@ -97,8 +97,9 @@ class Desktop(files.Desktop):
         return [(e["revision"], e["name"], bytes(v.content(volume, e))) for e in versions if e["revision"]]
 
     def saved(self, *texts: bytes) -> None:
+        """Every text that was ever saved, newest first; the disk keeps the last three."""
         name = b"cijfers.csv"
-        wanted = [(len(texts) - at, name, text) for at, text in enumerate(texts)]
+        wanted = [(len(texts) - at, name, text) for at, text in enumerate(texts)][:3]
 
         def look():
             try:

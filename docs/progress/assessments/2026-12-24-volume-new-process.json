@@ -2,8 +2,8 @@
   "date": "2026-12-24",
   "source_commit": "796b90bd2e398db0e7ba1dbb58dfb1382a797a48",
   "assessment_basis": "parent_commit",
-  "branch": "claude/volume-new-process",
-  "task": "Let the volume service accept a new process of Files or a document app",
+  "branch": "claude/files-reopen",
+  "task": "Open Sheets and Files again after they closed or stopped",
   "previous_score": 49,
-  "summary": "49/100 unchanged. After init has reported the end of Files or a document app, the volume service can take the next process in that place, with a new reply endpoint and process number that only the kernel writes. The new process starts without a right. Host tests of the service and of init; the kernel does not start these apps again yet, so the product behaves as before. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. A person can open Sheets and Files again without a restart of the machine. The kernel makes new links with the volume service, and the new process starts without a right on any file. Run natively with KVM on the product image: both apps closed and reopened twice with the same number of handles, and a table saved by the new Sheets and then by the new Files. Not covered: an image with the project service, where Files does not start again, and real hardware. No criterion or acceptance requirement changes."
 }
