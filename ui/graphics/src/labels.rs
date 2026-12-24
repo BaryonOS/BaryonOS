@@ -261,6 +261,7 @@ catalog! {
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
     windows_beside_none: "No second window", "Geen tweede venster";
+    windows_beside_fixed: "Fixed size", "Vaste grootte";
     windows_beside_room: "No room for both", "Geen plaats voor beide";
     show_windows: "Show all windows", "Alle vensters tonen";
     focus_window: "Focus this window", "Dit venster activeren";

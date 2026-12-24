@@ -74,13 +74,15 @@ and Alt+F8 with the arrows for any size. While a size is chosen only an outline
 moves; the app is asked once, when the person lets go.
 
 The third row of the window menu puts this window and the window before it side by
-side; pressed again it puts them one above the other. On a portrait or narrow
-desktop that order is reversed. The row names the other window, or says why there is none: no
-second window that can change its size, or no room for both. Windows on opposite
-halves or quarters share one line, however they got there. Dragging that line, or
-Alt+F8 with the arrows, sizes all of them at once. The line stays between 30 and 70
-percent of the desktop, and no window gets smaller than its smallest size. The line
-goes back to the middle when a window gets a half and none stands opposite.
+side; pressed again it puts them one above the other. On a desktop that is higher
+than wide, or too narrow for two windows, that order is reversed. The row names the
+other window or says why nothing can happen: this window has a fixed size, there is
+no second window that can change its size, or there is no room for both. Windows on
+opposite halves or quarters share one line, however they got there. Dragging that
+line, or Alt+F8 with the arrows, sizes all of them at once. The line stays between
+30 and 70 percent of the desktop, and no window gets smaller than its smallest size.
+It starts in the middle again when a window gets a place there and no other open
+window has one.
 
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|

@@ -107,6 +107,9 @@ impl Scene {
     /// The window that comes beside this one, and whether they come above each other.
     /// Windows that already stand beside each other change over. The error says why not.
     pub(super) fn beside(&self, index: usize) -> Result<(usize, bool), &'static str> {
+        if !resizable(index) {
+            return Err(UI.windows_beside_fixed);
+        }
         let able = |i: usize| self.visible(i) && !self.retired[i] && resizable(i);
         let mut open = self.order[..self.active_count].iter().rev().copied();
         let other = open
@@ -172,6 +175,8 @@ impl Scene {
             return Ok(());
         }
         self.focus(other)?;
+        // It can come from behind a third window without another frame or focus.
+        self.sizes.raised = Some(other);
         self.focus(index)
     }
 }

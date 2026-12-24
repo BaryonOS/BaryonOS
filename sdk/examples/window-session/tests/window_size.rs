@@ -903,3 +903,53 @@ fn a_locked_desktop_keeps_the_line() {
     assert_eq!(desk.scene.take_size_request(|_| true), None);
     assert_eq!(desk.scene.frame(1).x, x);
 }
+#[test]
+fn a_large_window_in_a_corner_gets_its_own_size_back() {
+    let mut desk = Desk::new(1920, 1080, 1);
+    let frame = desk.scene.frame(0);
+    let (x, y) = (
+        frame.x + frame.width as i32 - 1,
+        frame.y + frame.height as i32 - 1,
+    );
+    let body = desk.scene.windows[0].body;
+    desk.pointer(x, y, true, true);
+    let to = (x + 1100 - body.width as i32, y + 700 - body.height as i32);
+    desk.pointer(to.0, to.1, false, true);
+    desk.pointer(to.0, to.1, false, false);
+    assert_eq!(desk.follow(0), (1100, 700));
+    desk.repaint();
+    let large = desk.scene.windows[0].body;
+    let title = (large.x + 300, large.y - 20);
+    desk.pointer(title.0, title.1, true, true);
+    desk.pointer(0, 1000, false, true);
+    desk.pointer(0, 1000, false, false);
+    assert!(desk.follow(0).0 < 1100);
+    desk.repaint();
+    desk.arrow(PhysicalKey::Down);
+    assert_eq!(desk.follow(0), (1100, 700));
+}
+#[test]
+fn a_full_store_never_leaves_the_line_half_moved() {
+    let mut kept = 0;
+    for (width, height) in [(1366, 768), (1440, 900), (1600, 900), (1920, 1080)] {
+        let mut desk = Desk::new(width, height, 1);
+        let before = [0, 1].map(|i| desk.scene.windows[i].body);
+        beside(&mut desk);
+        settle(&mut desk);
+        if [0, 1].map(|i| desk.scene.windows[i].body) == before {
+            continue;
+        }
+        fill_the_desktop(&desk, 0, 1, false);
+        for by in [40, 200, 400, -700] {
+            let line = desk.scene.frame(1).x;
+            let y = height as i32 / 2;
+            desk.pointer(line, y, true, true);
+            desk.pointer(line + by, y, false, true);
+            desk.pointer(line + by, y, false, false);
+            settle(&mut desk);
+            fill_the_desktop(&desk, 0, 1, false);
+            kept += u32::from(desk.scene.frame(1).x == line);
+        }
+    }
+    assert!(kept > 0, "no display here fills the store");
+}

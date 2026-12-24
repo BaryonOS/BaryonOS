@@ -820,7 +820,8 @@ impl Scene {
             self.windows[self.window_menu_target]
                 .body
                 .y
-                .clamp(52 * s as i32, (self.height - 304 * s) as i32),
+                .min(self.height as i32 - 348 * s as i32)
+                .max(52 * s as i32),
             300 * s,
             272 * s,
         )
@@ -1767,7 +1768,7 @@ impl Scene {
         Ok(recipient)
     }
     fn mark_window_changes(
-        &self,
+        &mut self,
         frames: [Rect; WINDOWS],
         states: [bool; WINDOWS],
         focus: usize,
@@ -1777,8 +1778,10 @@ impl Scene {
         if focus != self.focused || states != self.shell.hidden {
             damage.mark(self.dock());
         }
+        let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
-            if frame != self.paint_bounds(index)
+            if raised == Some(index)
+                || frame != self.paint_bounds(index)
                 || focus != self.focused
                 || mode != self.mode
                 || states[index] != self.shell.hidden[index]

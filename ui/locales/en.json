@@ -915,6 +915,9 @@
   "windows_beside_none": {
    "text": "No second window"
   },
+  "windows_beside_fixed": {
+   "text": "Fixed size"
+  },
   "windows_beside_room": {
    "text": "No room for both"
   },

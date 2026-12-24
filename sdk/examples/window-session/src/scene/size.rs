@@ -49,6 +49,8 @@ pub(super) struct Sizes {
     place: [Option<Place>; WINDOWS],
     /// How far the line between two places is from the middle: right and down.
     pub(super) split: (i32, i32),
+    /// A window that came forward and has to be drawn again.
+    pub(super) raised: Option<usize>,
     /// The body from before the window got a place.
     normal: [Rect; WINDOWS],
     sizing: Option<Sizing>,
@@ -211,7 +213,8 @@ impl Scene {
                 .max(area(self.windows[i].body));
             if resizable(i) {
                 back = back.max(area(self.default_body(i)));
-                if self.current_place(i).is_some() || mine.is_some() && placed {
+                // A window that leaves its place gets its own size now.
+                if mine.map_or(self.current_place(i).is_some(), |_| placed) {
                     back = back.max(area(self.sizes.normal[i]));
                 }
                 if self.current_place(i).is_none() && mine.is_some() && placed {
