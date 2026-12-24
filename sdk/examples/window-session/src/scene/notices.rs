@@ -1,0 +1,294 @@
+//! The messages of the system in the panel at the top: what the clipboard did and
+//! which app stopped by itself. Apps cannot post here.
+use super::*;
+use notification_core::{
+    MessageReference, Notification, NotificationCore, NotificationId, Priority, ProducerIdentity,
+    Visibility,
+};
+
+/// The panel shows this many messages; a small display has no room for more.
+const ROWS: usize = 3;
+const ROW: u32 = 64;
+const CLIPBOARD: u32 = 1;
+/// The message of the first app; the next numbers are the other apps.
+const APP: u32 = 2;
+
+pub(super) struct Notices {
+    core: NotificationCore<{ WINDOWS + 1 }>,
+    /// The id of the last message, and the clock: messages do not expire.
+    last: u64,
+    /// A row, or Close after the last one.
+    focus: usize,
+}
+impl Notices {
+    pub(super) fn new() -> Self {
+        Self {
+            core: NotificationCore::new(1, 1).expect("nonzero limits"),
+            last: 0,
+            focus: 0,
+        }
+    }
+    fn withdraw(&mut self, message: u32) {
+        let mut all = (0..=WINDOWS).filter_map(|nth| self.core.newest(nth, false));
+        if let Some(view) = all.find(|view| view.message.get() == message) {
+            let _ = self.core.dismiss(view.id);
+        }
+    }
+    /// There is room for one message of each kind, so withdraw the older one first.
+    fn post(&mut self, message: u32, visibility: Visibility) {
+        self.last += 1;
+        let posted = (|| {
+            let notification = Notification {
+                id: NotificationId::new(self.last)?,
+                producer: ProducerIdentity::new(1)?,
+                priority: Priority::Normal,
+                visibility,
+                expires_at: u64::MAX,
+                message: MessageReference::new(message)?,
+                action: None,
+            };
+            self.core.post(notification, self.last).ok()
+        })();
+        debug_assert!(posted.is_some());
+    }
+}
+impl Scene {
+    pub fn notification_is_present(&self) -> bool {
+        self.notification(0).is_some()
+    }
+    pub fn notifications_bounds(&self) -> Rect {
+        let s = self.scale;
+        Rect::new(
+            (self.width - 468 * s) as i32,
+            56 * s as i32,
+            440 * s,
+            (232 + ROW * self.more_rows()) * s,
+        )
+    }
+    /// Room for every row, so that it also covers the panel from before a change.
+    pub fn notifications_paint_bounds(&self) -> Rect {
+        let mut r = self.notifications_bounds();
+        r.height = (232 + ROW * (ROWS as u32 - 1)) * self.scale;
+        let pad = 12 * self.scale;
+        Rect::new(
+            r.x - pad as i32,
+            r.y - pad as i32,
+            r.width + 2 * pad,
+            r.height + 2 * pad,
+        )
+    }
+    pub fn notification_close_button(&self) -> Rect {
+        let r = self.notifications_bounds();
+        let s = self.scale;
+        Rect::new(r.x + 396 * s as i32, r.y + 12 * s as i32, 32 * s, 32 * s)
+    }
+    pub fn notification_dismiss_button(&self) -> Rect {
+        let r = self.notifications_bounds();
+        let s = self.scale;
+        let y = 144 + ROW * self.more_rows();
+        Rect::new(r.x + 280 * s as i32, r.y + (y * s) as i32, 136 * s, 36 * s)
+    }
+    pub(super) fn open_notifications(&mut self, damage: &mut Damage) {
+        if !self.overlay_is_open() {
+            self.cancel_pointer();
+            self.notifications_open = true;
+            self.focus_newest_notification();
+            damage.mark(self.notifications_paint_bounds());
+            damage.mark(self.dock());
+        }
+    }
+    pub(super) fn close_notifications(&mut self, damage: &mut Damage) {
+        if self.notifications_open {
+            self.notifications_open = false;
+            damage.mark(self.notifications_paint_bounds());
+            damage.mark(self.dock());
+        }
+    }
+    /// The newest message has the focus, or Close when there is none.
+    pub(super) fn focus_newest_notification(&mut self) {
+        self.notices.focus = 0;
+    }
+    pub(super) fn notification_close_has_focus(&self) -> bool {
+        self.notices.focus >= self.notification_rows()
+    }
+    /// Over the messages and Close, and round.
+    pub(super) fn next_notification(&mut self, back: bool) {
+        let stops = self.notification_rows() + 1;
+        self.notices.focus = (self.notices.focus + if back { stops - 1 } else { 1 }) % stops;
+    }
+    pub(super) fn press_notification(&mut self, x: i32, y: i32) {
+        let pressed = |&row: &usize| self.notification_row(row).contains(x, y);
+        if let Some(row) = (0..self.notification_rows()).find(pressed) {
+            self.notices.focus = row;
+        }
+    }
+    /// The message with the focus goes, or the newest one from Close.
+    pub(super) fn dismiss_notification(&mut self) {
+        let row = if self.notification_close_has_focus() {
+            0
+        } else {
+            self.notices.focus
+        };
+        if let Some(view) = self.notices.core.newest(row, self.shell.blocks_apps()) {
+            self.change_notices(|notices| {
+                let _ = notices.core.dismiss(view.id);
+            });
+        }
+    }
+    /// The focus stays at its message or at Close, whatever comes and goes.
+    fn change_notices(&mut self, change: impl FnOnce(&mut Notices)) {
+        let locked = self.shell.blocks_apps();
+        let id = |notices: &Notices, row| Some(notices.core.newest(row, locked)?.id);
+        let close = self.notification_close_has_focus();
+        let at = id(&self.notices, self.notices.focus);
+        change(&mut self.notices);
+        let rows = self.notification_rows();
+        self.notices.focus = if close {
+            rows
+        } else {
+            (0..rows)
+                .find(|&row| id(&self.notices, row) == at)
+                .unwrap_or(self.notices.focus.min(rows.saturating_sub(1)))
+        };
+    }
+    /// Set the clipboard notice and report whether its visible state changed.
+    pub fn set_clipboard_notice(&mut self, notice: ClipboardNotice) -> bool {
+        if self.clipboard_notice == notice {
+            return false;
+        }
+        self.clipboard_notice = notice;
+        self.change_notices(|notices| {
+            notices.withdraw(CLIPBOARD);
+            if notice != ClipboardNotice::None {
+                notices.post(CLIPBOARD, Visibility::Public);
+            }
+        });
+        true
+    }
+    /// An app that stopped by itself leaves a message, until it is dismissed or its
+    /// window closes. Its name stays private behind the lock.
+    pub(super) fn note_app(&mut self, index: usize, stopped: bool, damage: &mut Damage) {
+        self.change_notices(|notices| {
+            notices.withdraw(APP + index as u32);
+            if stopped {
+                notices.post(APP + index as u32, Visibility::Private);
+            }
+        });
+        damage.mark(self.clipboard_notice_bounds());
+        if self.notifications_open {
+            damage.mark(self.notifications_paint_bounds());
+        }
+    }
+    /// Where a message comes from and what it says, the newest first.
+    pub(super) fn notification(&self, row: usize) -> Option<(&'static str, &'static str)> {
+        let view = self.notices.core.newest(row, self.shell.blocks_apps())?;
+        Some(match view.message.get() {
+            CLIPBOARD => (UI.clipboard_title, self.clipboard_notice.label()),
+            app => (app_name((app - APP) as usize), UI.not_responding),
+        })
+    }
+    /// Older messages come into view when a newer one goes.
+    fn notification_rows(&self) -> usize {
+        (0..ROWS)
+            .take_while(|&row| self.notification(row).is_some())
+            .count()
+    }
+    fn more_rows(&self) -> u32 {
+        self.notification_rows().saturating_sub(1) as u32
+    }
+    pub fn notification_row(&self, row: usize) -> Rect {
+        let r = self.notifications_bounds();
+        let s = self.scale;
+        let y = 64 + ROW * row as u32;
+        Rect::new(r.x + 12 * s as i32, r.y + (y * s) as i32, 416 * s, ROW * s)
+    }
+    pub(super) fn render_notifications(&self, c: &mut Canvas<'_>) {
+        if !self.notifications_are_open()
+            || !self.notifications_paint_bounds().intersects(c.bounds())
+        {
+            return;
+        }
+        let p = self.shell.chrome().palette;
+        let r = self.notifications_bounds();
+        let s = self.scale;
+        let small = Font::new(Size::Small, Weight::Regular, s == 2);
+        let body = Font::new(Size::Body, Weight::Regular, s == 2);
+        c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
+            .expect("validated workspace scale and nonempty notifications");
+        c.rounded_rect(r, 8 * s, p.border);
+        c.rounded_rect(
+            Rect::new(
+                r.x + s as i32,
+                r.y + s as i32,
+                r.width - 2 * s,
+                r.height - 2 * s,
+            ),
+            7 * s,
+            p.surface,
+        );
+        c.text(
+            r.x + 24 * s as i32,
+            r.y + 18 * s as i32,
+            UI.system_notifications,
+            Font::new(Size::Body, Weight::Semibold, s == 2),
+            p.text,
+        );
+        let close = self.notification_close_button();
+        c.rounded_rect(close, 6 * s, p.background);
+        c.symbol(
+            Rect::new(
+                close.x + 8 * s as i32,
+                close.y + 8 * s as i32,
+                16 * s,
+                16 * s,
+            ),
+            Symbol::Close,
+            p.text,
+        );
+        if self.notification_close_has_focus() {
+            c.stroke_rounded_rect(close, 6 * s, 3 * s, p.accent);
+        }
+        if self.notification_is_present() {
+            for (row, (from, text)) in
+                (0..ROWS).map_while(|row| Some((row, self.notification(row)?)))
+            {
+                let area = self.notification_row(row);
+                if self.more_rows() > 0 && row == self.notices.focus {
+                    c.fill_rect(area, p.accent_soft);
+                    c.fill_rect(Rect::new(area.x, area.y, 3 * s, area.height), p.accent);
+                }
+                let x = r.x + 24 * s as i32;
+                c.text(x, area.y + 6 * s as i32, from, small, p.muted);
+                c.text(x, area.y + 36 * s as i32, text, body, p.text);
+            }
+            let dismiss = self.notification_dismiss_button();
+            c.rounded_rect(dismiss, 4 * s, p.accent_soft);
+            c.stroke_rounded_rect(dismiss, 4 * s, s, p.border);
+            if !self.notification_close_has_focus() {
+                c.stroke_rounded_rect(dismiss, 4 * s, 3 * s, p.accent);
+            }
+            c.text(
+                dismiss.x + 14 * s as i32,
+                dismiss.y + 8 * s as i32,
+                UI.dismiss_notice,
+                small,
+                p.text,
+            );
+        } else {
+            c.text(
+                r.x + 24 * s as i32,
+                r.y + 88 * s as i32,
+                UI.no_notifications,
+                body,
+                p.text,
+            );
+        }
+        c.text(
+            r.x + 24 * s as i32,
+            r.y + ((202 + ROW * self.more_rows()) * s) as i32,
+            UI.notice_hint,
+            small,
+            p.muted,
+        );
+    }
+}

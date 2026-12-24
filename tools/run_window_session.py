@@ -2000,6 +2000,18 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("ret")
                         wait("leaf-loss-unlocked", lambda raw, s:
                              comp(raw).get("SHELL") == 4, material_retired=True)
+                        # The stopped app left a message that can be read and dismissed.
+                        before = captured["leaf-loss-unlocked"]
+                        shell_key("alt", "n")
+                        wait("leaf-notice", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, (820, 64, 424, 216)) !=
+                             crop(before, (820, 64, 424, 216)), material_retired=True)
+                        shell_key("delete"); shell_key("esc")
+                        wait("leaf-notice-gone", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, (820, 64, 424, 216)) ==
+                             crop(before, (820, 64, 424, 216)) and
+                             crop(image, (300, 0, 600, 44)) != crop(before, (300, 0, 600, 44)),
+                             material_retired=True)
                         report["leaf_loss_gate"] = True
                 key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))

@@ -3,6 +3,7 @@ use nieuw_os_graphics::{Font, Rect, Size, Weight};
 use nieuw_os_window_session::{
     clipboard::Notice,
     scene::{Damage, Scene, MAX_PIXELS},
+    shell::Page,
 };
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
@@ -253,5 +254,74 @@ fn panel_controls_labels_and_modifier_scope_are_bounded_on_every_display() {
         tap(&mut scene, &mut damage, PhysicalKey::N, true);
         assert!(scene.keyboard_move_is_active() && !scene.notifications_are_open());
         tap(&mut scene, &mut damage, PhysicalKey::Escape, false);
+    }
+}
+
+#[test]
+fn a_stopped_app_and_the_clipboard_have_their_own_message() {
+    for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let backing = vec![0xabcdef; MAX_PIXELS];
+        let mut screen = vec![0; (w * h) as usize];
+        damage.mark(Rect::new(0, 0, w, h));
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        let one = scene.notifications_bounds().height;
+        scene.set_clipboard_notice(Notice::Copied);
+        damage.mark(scene.clipboard_notice_bounds());
+        tap(&mut scene, &mut damage, PhysicalKey::N, true);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        assert_eq!(scene.notifications_bounds().height, one);
+        // Both apps stop while the panel is open: newer ones come above.
+        for index in [1, 0, 0] {
+            scene.retire_leaf(index, &mut damage).unwrap();
+            repaint(&scene, &mut damage, &mut screen, &backing);
+        }
+        assert_eq!(scene.notifications_bounds().height, one + 2 * 64 * s);
+        assert!(scene.notifications_bounds().y as u32 + one + 2 * 64 * s <= h);
+        // The focus stayed at the clipboard, the last row, so Close comes next.
+        tap(&mut scene, &mut damage, PhysicalKey::Delete, false);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        assert!(!scene.set_clipboard_notice(Notice::Copied));
+        assert_eq!(scene.notifications_bounds().height, one + 64 * s);
+        // The pointer chooses a row, and the button dismisses that one.
+        let row = scene.notification_row(1);
+        click(&mut scene, &mut damage, row);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        let dismiss = scene.notification_dismiss_button();
+        click(&mut scene, &mut damage, dismiss);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        assert_eq!(scene.notifications_bounds().height, one);
+        assert!(scene.notification_is_present());
+        // A window that closes takes its message along.
+        scene.close_leaf(1, &mut damage).unwrap();
+        assert!(scene.notification_is_present());
+        scene.close_leaf(0, &mut damage).unwrap();
+        assert!(!scene.notification_is_present());
+    }
+}
+
+#[test]
+fn the_name_of_a_stopped_app_waits_behind_the_lock() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.shell.open(Page::Lock);
+    scene.retire_leaf(1, &mut damage).unwrap();
+    assert!(!scene.notification_is_present());
+    scene.set_clipboard_notice(Notice::Cleared);
+    assert!(scene.notification_is_present());
+    scene.set_clipboard_notice(Notice::None);
+    assert!(!scene.notification_is_present());
+    scene.shell.open(Page::Desktop);
+    assert!(scene.notification_is_present());
+}
+
+#[test]
+fn messages_never_run_out() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    for turn in 0..70_000 {
+        let notice = [Notice::Copied, Notice::Cleared][turn % 2];
+        assert!(scene.set_clipboard_notice(notice));
+        assert!(scene.notification_is_present());
     }
 }

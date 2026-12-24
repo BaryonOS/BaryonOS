@@ -106,6 +106,17 @@ answers keeps its old size and picture, and its part of the store. An app that
 cannot open its surface after a change keeps its work, but it draws no more until
 the display is replaced.
 
+## System messages
+
+The panel behind the header status (Alt+N) lists at most three messages, the newest
+first; older ones come into view when a newer one goes. Two things leave a message:
+the clipboard, and an app that stopped by itself. Tab and the arrows go over the
+messages and Close, Delete dismisses the message with the focus. The message of an
+app goes when its window closes, and it is private: while the session is locked
+the panel and the header know nothing of it. The messages are kept in memory by
+`crates/notification-core`, are gone after a restart of the display, and an app
+cannot post one.
+
 ## Acceptance
 
 First host tests for geometry, bounds, focus, offer/ACK, malformed messages
