@@ -2269,6 +2269,20 @@
    "text": "Clear history",
    "context": "Button: remove all earlier calculations from the list"
   },
+  "calculator_memory": {
+   "text": "Memory",
+   "context": "Heading: the list of values that Calculator keeps"
+  },
+  "calculator_memory_empty": {
+   "text": "Nothing in memory"
+  },
+  "calculator_memory_store": {
+   "text": "Store",
+   "context": "Button: keep the answer as a new value in the memory of Calculator"
+  },
+  "calculator_memory_full": {
+   "text": "Memory is full. Clear it first."
+  },
   "photos_denied": {
    "text": "Access to this image was denied.",
    "context": "The app has no permission for this file",
