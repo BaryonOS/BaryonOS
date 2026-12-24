@@ -619,7 +619,11 @@ impl Service {
                 method,
                 secret,
             } => {
-                if self.state != State::Locked {
+                if method == Method::Recovery {
+                    // Only the recovery environment accepts the key (ADR-O2-RECOVERY,
+                    // item 5). The secret is not examined, so this is no failure.
+                    INVALID
+                } else if self.state != State::Locked {
                     self.fail(now);
                     INVALID
                 } else if self.checking.is_some() || self.reading() {

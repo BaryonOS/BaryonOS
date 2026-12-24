@@ -411,12 +411,11 @@ password is refused, because the recovery key must also open the epoch secret of
 Until files are encrypted with keys that depend on the sign-in, a sign-in protects a
 running computer and not its disk.
 
-**Sign-in with the recovery key.** The service opens the recovery record with the key,
-without the TPM. One attempt at a time, the count of failures and the growing delay are
-those of a password; the key has 128 random bits, so that count is not what protects it.
-It only signs in: it sets no new password and changes no record. The state of the boot
-is not checked on this way, which is why it also works after the TPM or the firmware
-changed.
+**Sign-in with the recovery key.** There is none in an ordinary start. Only the
+recovery environment accepts the key (`ADR-O2-RECOVERY`, item 5). `VERIFY` with that
+method is answered `INVALID` before any work on the key and without counting a failure.
+The service opens a recovery record in one case: at first use it checks the record that
+it just made.
 
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.

@@ -300,7 +300,9 @@ class StoreEnded(EndedSaving):
         self.order(END_STORE, WRITE)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
-        yield from self.look("the settings service ended during the save of the records")
+        # The screen keeps the typed copy until the answer, for which AUTH takes up to 30 s.
+        yield lambda: b"WINDOW:SIGN_IN:REPLIES:00000000000000000003" in self.serial or self.waited(90)
+        yield from self.look("the settings service ended during the save of the records", 3)
         if self.page in (WELCOME, LANGUAGE, NAME, PASSWORD):
             raise RuntimeError("a lost store opened first use")
         self.gone(SECRET, key, key.replace("-", ""))
