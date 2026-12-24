@@ -26,7 +26,8 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 
 With kernel feature test-window-session-projects-files-end the service faults after it has the text
 of a first save and before it stores it. The text must stay on screen, no protected file may exist,
-and after that an ordinary document must still be saved.
+and after that an ordinary document must still be saved. Then the disk takes no more writes during
+another save: Files says that the save is uncertain, and leaving asks first and says so too.
 
 With kernel feature test-window-session-projects-files-shell the kernel disturbs four questions, in
 the name of the process that could do the same:
@@ -83,6 +84,8 @@ QUESTIONS = {
     "export": "3fa7e08657a6bf61",  # Export without protection?
 }
 ANSWERS = (0, 405, 1280, 706)  # from the first answer to the last line of the screen
+UNKNOWN = (60, 310, 880, 338)  # the sentence of the question on closing
+UNKNOWN_ASKED = "8d7fda533fc45aeb"  # It is not known whether the last change was stored.
 WHOLE = {
     "restore": "71a175d197b04c45",
     "recover": "46fc5d3221f78a8f",
@@ -104,6 +107,7 @@ SAYS = {
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "unsaved nl": "0d83ba599d37346c",  # Niet-opgeslagen wijzigingen.
     "saved nl": "680e8c76a3bc7522",  # Op dit apparaat opgeslagen.
+    "unknown": "eb2e863da0642a14",  # Save uncertain. Text stays open.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
@@ -559,6 +563,18 @@ def faults(start, report: dict) -> None:
         files.says("unavailable")
         files.keys("tab", "tab", "tab")
         files.ordinary("plain words")
+        files.type(" more")
+        files.says("unsaved")
+        # The disk takes no more writes, and the kernel gives up on this one after 5 s.
+        files.control.command("block_set_io_throttle", {"device": "volume", "bps": 0, "bps_rd": 0, "bps_wr": 1,
+                                                        "iops": 0, "iops_rd": 0, "iops_wr": 0})
+        files.keys("ctrl+s")
+        files.says("unknown")
+        files.keys("esc")
+        files.settle()
+        expect("the question after an unknown answer", fingerprint(files.last, UNKNOWN), UNKNOWN_ASKED)
+        files.keys("ret")  # Cancel has the focus
+        files.says("unknown")
         image = files.stop()
     expect("objects after the fault", projects.objects(image, 0), (1, 0, 1))
     absent(image, "orchard notes")
