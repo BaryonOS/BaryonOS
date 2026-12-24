@@ -43,7 +43,7 @@ Sources and actual version checked on 30 October 2026.
   reinitialisation return errors before allocator state or previous work changes.
 - No automatic growth, host malloc, virtual-memory backend or syscall fallback.
   The kernel agent is working on fallible growth of the process's own heap;
-  v1 uses only an already confirmed arena. The development quota below 8 MiB
+  v1 uses only an already confirmed arena. The development quota below 12 MiB
   is not a product limit; the library fixes no such capacity.
 - The profile has one user thread per process, with pre-emption permitted.
   An atomic lock protects the engine/metrics; no syscalls, yields, callbacks

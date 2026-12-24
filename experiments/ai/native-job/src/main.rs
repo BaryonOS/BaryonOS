@@ -59,7 +59,7 @@ const REPS: u64 = 128;
 const HEAP: u64 = 0x6000_0000;
 /// Mirrors kernel `HEAP` plus its 16 initial heap pages, and `USER_QUOTA`.
 const HEAP_GROWN_BASE: u64 = HEAP + 16 * 4096;
-const QUOTA_PAGES: u64 = 2048;
+const QUOTA_PAGES: u64 = 3072;
 const QUOTA_REFUSED: i64 = -7;
 /// Budget poll that waits for the kernel's cancel signal: inside the third
 /// token of the four-token prompt (a full request polls 556 times).

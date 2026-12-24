@@ -12,7 +12,7 @@ import test_memory_system as matrix
 
 def evidence(case="normal", image_pages=6):
     lives = 16 if case == "oom" else 3
-    pages = 12800 if case == "oom" else (2048 - image_pages - 32) * lives
+    pages = 12800 if case == "oom" else (3072 - image_pages - 32) * lives
     values = dict(CLEAN_STARTS=lives, GROWN_PAGES=pages, ZERO_BYTES=pages * 4096,
                   ARG_DENIED=7 * lives, QUOTA_DENIED=8 if case == "oom" else 6,
                   PRIVATE_CHECKS=lives, COLLECTION_RUNS=lives, ALLOC_OOM_DENIED=lives,

@@ -115,7 +115,7 @@ impl Observer {
             || binding.slot != 4
             || binding.elf_bytes == 0
             || binding.initial_mappings < 32
-            || binding.initial_mappings > 2048
+            || binding.initial_mappings > 3072
         {
             return self.reject(Failure::Binding);
         }
@@ -168,7 +168,7 @@ impl Observer {
             || facts.heap_pages != 16 + GROWTH_PAGES
             || facts.owned_heap_maps != facts.heap_pages
             || b.initial_mappings.checked_add(GROWTH_PAGES) != Some(facts.mappings)
-            || facts.mappings > 2048
+            || facts.mappings > 3072
             || !facts.map_rights_and_owners
         {
             return self.reject(Failure::Heap);

@@ -32,7 +32,7 @@ pc-q35-8.2/qemu64/TCG/1CPU/256MiB regression profile. Three lives include a
 new PID in the reused first process slot. Every life checks
 513 pages of growth across a page table boundary, argument errors, a refused
 oversized growth followed by exactly contiguous successful growth, the existing
-total 2048-frame quota, its own content and the preserved old heap. In negative
+total 3072-frame quota, its own content and the preserved old heap. In negative
 cases only the first process then executes a real faulting
 instruction: NX `#PF` with error21, writing the unwritten suffix with error6,
 or reading a physical frame of the other live process with error5.

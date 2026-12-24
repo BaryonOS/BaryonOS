@@ -639,7 +639,7 @@ static SCHED_STATE: [AtomicU32; MAX] = [const { AtomicU32::new(sched::DEAD) }; M
 static QUEUED: [AtomicBool; MAX] = [const { AtomicBool::new(false) }; MAX];
 #[cfg(feature = "native-smp-m3")]
 static ON_CPU: [AtomicBool; MAX] = [const { AtomicBool::new(false) }; MAX];
-const MAPS: usize = 2048;
+const MAPS: usize = kernel_core::USER_QUOTA;
 const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
 const NX: u64 = 1 << 63;
 #[derive(Clone, Copy, PartialEq, Eq)]

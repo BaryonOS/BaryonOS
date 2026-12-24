@@ -25,7 +25,7 @@ numeric-profile mismatch.
   because the kernel source fingerprint does not cover these trees.
 - Memory quota (L01 R9, slice 3): working memory comes only from kernel heap
   growth (syscall 4, enabled in this profile by `process-memory`). Each job lifetime
-  asks for `USER_QUOTA` (2048) more pages. The kernel refuses this with -7 before
+  asks for `USER_QUOTA` (3072) more pages. The kernel refuses this with -7 before
   allocating any frame, so no decoding starts and nothing is published. The job
   then asks for one page, which the kernel grants at the first address after the
   16 initial heap pages; the job checks that the page reads zero and accepts a write.
@@ -86,4 +86,4 @@ a rerun of this negative on 27f6bb51 (2026-12-03, local QEMU TCG) printed
 `AIJOB:FAIL:JOB_REPORTED_FAILURE` after job code 8, with raw exit 35 and no runner timeout.
 
 Evidence limits: QEMU only, no physical hardware. A single CPU only, with no
-SMP or sleep/wake claim. Full Qwen does not fit `USER_QUOTA` (8 MiB per process).
+SMP or sleep/wake claim. Full Qwen does not fit `USER_QUOTA` (12 MiB per process).

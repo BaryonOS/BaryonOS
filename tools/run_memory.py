@@ -117,7 +117,7 @@ def validate_sequence(stdout: str, case: str, image_pages: int) -> dict:
             or numbers["KERNEL_TABLES_RETAINED"] > 256
             or numbers["CLEANUP_ZERO_BYTES"] != numbers["ZERO_BYTES"] + lives * 65536):
         raise ValueError("Incomplete memory/zeroing/preemption evidence")
-    maximum = 2048 - (image_pages + 16 + 16)  # Program, initial heap and user stack.
+    maximum = 3072 - (image_pages + 16 + 16)  # Program, initial heap and user stack.
     if case == "oom":
         if (not 1 <= numbers["OOM_FAILURES"] <= 16
                 or numbers["QUOTA_DENIED"] + numbers["OOM_FAILURES"] != 16

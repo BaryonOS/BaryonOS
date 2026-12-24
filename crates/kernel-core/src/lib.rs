@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 //! Fixed-capacity ownership and physical-alias policy. No physical dereferences.
 pub const PAGE: u64 = 4096;
-pub const USER_QUOTA: usize = 2048;
+pub const USER_QUOTA: usize = 3072;
 /// Pages all artifact frames together may own (ADR-L01-ARTIFACT-MAP-20261127;
 /// phase 1 has one artifact), counted separately from [`USER_QUOTA`].
 /// shortcut: a fixed 12 MiB phase-1 bound for the synthetic S1 artifact; S3
@@ -736,8 +736,8 @@ mod tests {
     fn quota_no_partial_allocation() {
         // Heap allocation avoids the Windows test runner's small thread stack.
         extern crate std;
-        let mut p = std::boxed::Box::new(pool::<2051>());
-        for _ in 0..2048 {
+        let mut p = std::boxed::Box::new(pool::<{ USER_QUOTA + 3 }>());
+        for _ in 0..USER_QUOTA {
             p.allocate(Owner::User(1, Kind::Data), |_| {}).unwrap();
         }
         assert_eq!(
@@ -785,7 +785,7 @@ mod tests {
     #[test]
     fn batch_quota_is_total_per_pid_and_failure_is_atomic() {
         extern crate std;
-        let mut p = std::boxed::Box::new(pool::<2051>());
+        let mut p = std::boxed::Box::new(pool::<{ USER_QUOTA + 3 }>());
         let mut output = [0; USER_QUOTA];
         let mut zeros = 0;
         p.allocate_many(Owner::User(1, Kind::Data), &mut output, |_| zeros += 1)

@@ -73,7 +73,7 @@ The kernel reads 15 fixed u64 words within the private startup page:
 The heap claim is also checked against the kernel: 1040 total heap pages
 (16 existing + 1024 new), exactly 1024 additional user mappings relative
 to bind, owner PID / Kind::Data, user/RW/NX and a mapping count within the
-unchanged 2048-page quota. The user stack has 16 RW/NX/Kind::Stack pages,
+general 3072-page quota. The user stack has 16 RW/NX/Kind::Stack pages,
 with inaccessible lower/upper boundaries; the end of the heap suffix also
 remains unmapped. Neither heap, stack nor quota is enlarged for this test.
 
