@@ -1388,8 +1388,8 @@ pub fn recover_or_unclaimed(
         disk.read(0, &mut first)?;
         let rest = &zero.states[1..];
         let unfinished = match Making::of(&first) {
-            // Before the old copies are gone. The person already agreed to that.
-            Some(Making::Erasing) => true,
+            // Before the old copies are gone. A newer version still says so itself.
+            Some(Making::Erasing) => !one.newer,
             Some(Making::Writing) => {
                 rest.iter().all(|state| *state == SectorState::Zero)
                     && one.states.iter().all(|state| {

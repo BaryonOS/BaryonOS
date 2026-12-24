@@ -1631,6 +1631,16 @@ fn a_mark_never_hides_a_volume() {
         let opened = open_with(&mut disk, SMALL, false);
         assert_eq!(opened.err(), Some(Status::Foreign));
     }
+    // A newer version whose first copy is already gone.
+    let (store, mut disk) = three_versions();
+    let mut newer = *store.table();
+    (newer.format, newer.generation) = (8, newer.generation | 1);
+    mark[8] = 1;
+    disk.durable.insert(0, mark);
+    disk.durable
+        .insert(table::address_v7(1, 0), newer.encode_sector(0));
+    let opened = open_with(&mut disk, SMALL, false);
+    assert_eq!(opened.err(), Some(Status::Newer));
     // Something else on the range is not a volume that broke off.
     for (sector, data) in [(0, *b"BRYNMAKX"), (0, *b"XRYNMAKE"), (40, *b"BRYNMAKE")] {
         let mut other = [0; SECTOR];
