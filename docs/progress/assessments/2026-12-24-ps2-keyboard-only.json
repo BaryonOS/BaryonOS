@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "48cdf07649f924dda2866081156ee5fe38c2e8ec",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ps2-keyboard-only",
+  "task": "PS/2 keyboard without a working mouse port (issue #1851)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The reset of the PS/2 controller goes on with the keyboard when the second port or its mouse fails. Host tests cover every reply; a desktop start with a kernel that was changed locally to see a failed port test took keys. Not seen on a physical computer. No criterion gained formal acceptance."
+}
