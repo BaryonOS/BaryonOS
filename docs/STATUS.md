@@ -15,7 +15,7 @@ Five measures are reported separately and are not interchangeable.
 |---|---|
 | Implementation | Code exists for most tracks, often on host or behind TEST kernel features. |
 | Native integration | The ordinary product image (`native-window-session-net`, loader `desktop-mode`) contains the window session with five apps, settings service, keyring, volume, network link and TCP, S5 poweroff, the TPM CRB core, automatic restart after a failure with a limit, and the installer that an installation medium starts. It contains no sign-in, no NVMe driver, no TLS service, no audio path, no accessibility broker, no local model and no application installer. |
-| Verification | Native QEMU runs pass in hosted CI for the product legs and many TEST legs. Some trials of the installer and of reopening apps run only locally. No physical-hardware or human evidence exists. |
+| Verification | Native QEMU runs pass in hosted CI for the product legs and many TEST legs. The installer's virtual-machine trials and the trial for reopening apps run only locally. No physical-hardware or human evidence exists. |
 | Formal weighted acceptance | 49/100. No other open criterion has sufficient evidence at this source. |
 | Integrated release readiness | Not reached: an installed system does not start on a new computer, no sign-in, no release signing chain, no independent reproduction, no external security review. |
 
