@@ -65,16 +65,22 @@ The device needs exactly one IOMMU that covers it, and the ID of its requests mu
 its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
 
 - All 256 entries of bus 0 are valid from the start and refuse memory. The other buses
-  lie beyond the size of the table. Interrupts of a function end at its entry, except
+  lie beyond the size of the table, which the hardware refuses by its specification. QEMU
+  11.2 does not check that size, and no case has a device on another bus. Interrupts of a function end at its entry, except
   those of the interrupt controllers and timers that the firmware lists.
-- An IOMMU that already runs, or whose control register has a bit this driver does not
+- An IOMMU that already runs, that lets a range of memory through untranslated, or whose control register has a bit this driver does not
   know, is refused; nothing is taken over.
 - Each change invalidates the entries and everything else, and waits until the hardware
   has stored a new number in a page of the kernel.
 - The first event stays in the log. A full log, or an event other than a page fault,
   fails the transfer.
 - For a page that is not there the hardware does not say whether the access was a read
-  or a write. The refused write then rests on the unchanged guard page.
+  or a write, and QEMU never says it. `amd-fault` therefore shows a refused access at the
+  right address and an unchanged guard page, not that the access was a write.
+
+The encodings come from the specification as remembered and from the QEMU sources; the
+current text could not be downloaded. No case covers the blocked interrupts, a full event
+log, the exclusion range or the direction of a fault.
 
 Not covered: several IOMMUs, a table for more than bus 0, interrupt remapping, memory
 that the firmware reserves for a device, and a physical AMD computer.

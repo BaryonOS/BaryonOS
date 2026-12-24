@@ -3,8 +3,8 @@
 //!
 //! Every entry of the device table is valid from the start. An entry without a grant
 //! points to an empty page table and has no read or write right, so nothing depends on
-//! what the hardware does with an entry that is not valid. The table covers bus 0; the
-//! IOMMU refuses the other buses because they lie beyond its size.
+//! what the hardware does with an entry that is not valid. The table covers bus 0. By
+//! the specification the IOMMU refuses an ID beyond its size; QEMU 11.2 does not check that.
 //!
 //! Encodings: AMD I/O Virtualization Technology (IOMMU) Specification, document 48882,
 //! sections 2.2 (tables), 2.4 (commands), 2.5 (events) and 3.4 (registers). The current
@@ -22,6 +22,8 @@ const DEVICE_TABLE: u64 = 0x00;
 const COMMAND_BASE: u64 = 0x08;
 const EVENT_BASE: u64 = 0x10;
 const CONTROL: u64 = 0x18;
+/// A range that devices reach without translation, whatever their entries say.
+const EXCLUSION: u64 = 0x20;
 const FEATURES: u64 = 0x30;
 const COMMAND_HEAD: u64 = 0x2000;
 const COMMAND_TAIL: u64 = 0x2008;
@@ -89,9 +91,13 @@ impl Iommu {
         if registers.read64(FEATURES) & INVALIDATE_ALL == 0 {
             return Err(Error::Unsupported);
         }
-        // No takeover of an IOMMU that already runs, in any mode.
+        // No takeover of an IOMMU that already runs, in any mode, or that lets a range
+        // through.
         let control = registers.read64(CONTROL);
-        if control & !TRANSPORT != 0 || registers.read64(STATUS) & RUNNING != 0 {
+        if control & !TRANSPORT != 0
+            || registers.read64(STATUS) & RUNNING != 0
+            || registers.read64(EXCLUSION) != 0
+        {
             return Err(Error::Busy);
         }
         let mut owned = [0; FRAMES];
