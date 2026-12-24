@@ -1439,10 +1439,7 @@ impl State {
         self.spawn_process_from(slot, process_elf(slot));
         // Bind only fixed manifest launches. A supervisor child that reuses
         // a free slot through spawn_process_from must never inherit a role.
-        #[cfg(all(
-            feature = "native-auth-signal",
-            not(feature = "native-hid-input-probe")
-        ))]
+        #[cfg(feature = "native-auth-signal")]
         let _revoke_t5f1_grant = self.auth.launched(slot, self.processes[slot].pid);
         #[cfg(feature = "native-auth-tpm")]
         if slot == AUTH_SLOT {
@@ -2760,8 +2757,7 @@ fn event(source: *const u64) -> *const u64 {
         #[allow(unused_variables)]
         let supervisor_call = false;
         #[cfg(feature = "display-input")]
-        let supervisor_call = supervisor_call
-            || matches!(number, 0x80..=0x85);
+        let supervisor_call = supervisor_call || matches!(number, 0x80..=0x85);
         #[cfg(feature = "native-supervisor")]
         if matches!(number, 0x30 | 0x50..=0x52) {
             let (rax, rdx) = supervisor::syscall(state, current, number, args);

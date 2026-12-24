@@ -8,17 +8,15 @@ from run_fpu import private_path, publish, publish_json
 
 
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
-                hid_probe=False, image_viewer=False, auth=False, assist=False, project_keys=False,
+                image_viewer=False, auth=False, assist=False, project_keys=False,
                 document_close=False, auth_tpm_test=False, installer=False, installer_test=False):
-    if auth and (not window_session or probe or fault_injection or session_preview or hid_probe):
+    if auth and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("AUTH requires its separate window-session build profile")
-    if assist and (not window_session or auth or probe or fault_injection or session_preview or hid_probe
+    if assist and (not window_session or auth or probe or fault_injection or session_preview
                    or image_viewer):
         raise ValueError("The ASSIST broker requires its separate window-session TEST profile")
-    if image_viewer and (not window_session or probe or session_preview or hid_probe):
+    if image_viewer and (not window_session or probe or session_preview):
         raise ValueError("Photos requires the interactive networked app profile")
-    if hid_probe and (not window_session or probe or fault_injection or session_preview):
-        raise ValueError("HID IPC probe requires its separate window-session build profile")
     # A second writer inside the probe app, for run_materiaal_probe.py --case conflict.
     save_conflict = os.environ.get("NOS_TEST_SAVE_CONFLICT") == "1"
     if save_conflict and not probe:
@@ -56,9 +54,6 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         ]
     if probe:
         specifications.append(("desktop-init", "desktop-controller", "NOS_DESKTOP_CONTROLLER_ELF"))
-    if hid_probe:
-        specifications += [("input-service", "input-hid-source", "NOS_HID_SOURCE_ELF"),
-                           ("window-session", "window-hid-probe", "NOS_HID_PROBE_ELF")]
     # Check all destinations before the first external command. In particular,
     # run_logged writes its three files on both success and failure; a later
     # per-component check would already be too late for an earlier linked log.
@@ -85,7 +80,6 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and document_close: command.append("--test-document-close")
             if package=="window-session" and fault_injection: command.append("--fault-injection")
             if package == "window-session" and session_preview: command.append("--session-preview")
-            if package in ("input-service", "window-session") and hid_probe: command.append("--hid-probe")
             if save_conflict and package == "materiaal": command.append("--test-save-conflict")
             run_logged(command,
                        "build-materiaal-" + package,
@@ -99,8 +93,6 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         extra_env[variable] = str(destination)
     report = {"passed": True, "native_runtime_performed": False,
               "probe_controller": probe, "apps": applications}
-    if hid_probe:
-        report["hid_synthetic_probe"] = True
     if save_conflict:
         report["save_conflict_fixture"] = True
     publish_json(output / "build-report.json", report)
