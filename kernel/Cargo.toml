@@ -562,6 +562,8 @@ test-m3-b-exit = ["milestone-m3"]
 test-m3-invalid-rsp = ["milestone-m3"]
 test-m3-idle = ["milestone-m3"]
 test-m3-syscall-spin = ["milestone-m3"]
+# An interrupt of a vector without a gate waits when the kernel first accepts interrupts.
+test-m3-stray-interrupt = ["milestone-m3"]
 test-m3-large-image = ["milestone-m3"]
 milestone-m4 = ["milestone-m3"]
 test-m4-copy = ["milestone-m4"]

@@ -3377,6 +3377,8 @@ fn out8(port: u16, value: u8) {
     }
 }
 fn timer_init() {
+    #[cfg(not(feature = "native-smp"))]
+    arch::hold_message_interrupts();
     out8(0x20, 0x11);
     out8(0xa0, 0x11);
     out8(0x21, 0x20);
