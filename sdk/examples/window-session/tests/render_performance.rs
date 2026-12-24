@@ -1,7 +1,12 @@
 //! Exact raster contracts for the native compositor's opaque-body shortcut.
-//! The reference is the unchanged full composite path, not a timing benchmark.
-use nieuw_os_graphics::Rect;
-use nieuw_os_window_session::scene::{Scene, MAX_PIXELS};
+//! The reference is the full composite path, which skips only what a window hides; the last
+//! test compares that with a picture in one piece. This is not a timing benchmark.
+use nieuw_os_graphics::{text::labels::UI, Rect};
+use nieuw_os_window_session::{
+    scene::{Damage, Scene, MAX_PIXELS},
+    settings::{self, Theme},
+    shell::Page,
+};
 
 fn backing() -> Vec<u32> {
     (0..MAX_PIXELS)
@@ -297,5 +302,85 @@ fn optimized_path_preserves_short_backing_buffer_and_geometry_errors() {
         ] {
             compare(&scene, invalid, &pixels);
         }
+    }
+}
+
+/// Presses the first of `labels` that is on the page.
+fn click(scene: &mut Scene, labels: &[&str]) {
+    let (w, h, s) = (scene.width, scene.height, scene.scale);
+    let controls = scene.shell.controls(w, h, s);
+    let found = |label| controls.iter().flatten().find(|c| c.label == label);
+    let b = labels
+        .iter()
+        .find_map(|l| found(*l))
+        .expect(labels[0])
+        .bounds;
+    let p = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+    scene.shell.mouse(p, true, true, w, h, s);
+    scene.shell.mouse(p, false, false, w, h, s);
+}
+
+/// A tile that one window hides is drawn without what is below it. No window hides the whole
+/// screen, so a picture made in one piece draws everything.
+#[test]
+fn what_a_window_hides_changes_no_pixel() {
+    let backing = backing();
+    let same = |scene: &Scene, what: &str| {
+        let (width, height) = (scene.width, scene.height);
+        let mut whole = vec![0; (width * height) as usize];
+        scene
+            .render_reference(Rect::new(0, 0, width, height), &mut whole, &backing)
+            .unwrap();
+        for y in (0..height).step_by(8) {
+            for x in (0..width).step_by(32) {
+                let tile = Rect::new(x as i32, y as i32, 32.min(width - x), 8.min(height - y));
+                let mut pixels = vec![0; (tile.width * tile.height) as usize];
+                scene.render(tile, &mut pixels, &backing).unwrap();
+                for (row, line) in pixels.chunks(tile.width as usize).enumerate() {
+                    let at = ((y + row as u32) * width + x) as usize;
+                    assert!(
+                        line == &whole[at..at + line.len()],
+                        "{what}: tile {x},{y} row {row}"
+                    );
+                }
+            }
+        }
+    };
+    for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+        let mut damage = Damage::new(width, height).unwrap();
+        for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
+            if scene.shell.settings().theme() != theme {
+                scene.shell.open(Page::Settings);
+                let accessibility = settings::categories(&UI)[8].0;
+                click(&mut scene, &[accessibility]);
+                // A small page has one button that goes to the next theme.
+                let next = if theme == Theme::Light {
+                    UI.light
+                } else {
+                    UI.contrast
+                };
+                click(&mut scene, &[next, UI.dark, UI.light]);
+                scene.shell.open(Page::Desktop);
+            }
+            assert_eq!(scene.shell.settings().theme(), theme);
+            for front in [0, 1] {
+                scene.select(front).unwrap();
+                same(&scene, &format!("{theme:?}, window {front} in front"));
+            }
+        }
+        // The front window over the other one, with its corners inside it.
+        let (frame, other) = (scene.frame(1), scene.frame(0));
+        let (x, y) = ((frame.x + 90) as u32, (frame.y + 15) as u32);
+        scene.mouse(x, y, true, true).unwrap();
+        let to = (other.x + 200, other.y + 90);
+        scene.mouse(to.0 as u32, to.1 as u32, false, true).unwrap();
+        scene.mouse(to.0 as u32, to.1 as u32, false, false).unwrap();
+        assert!(scene.frame(1).x < frame.x, "the window did not move");
+        same(&scene, "one window over the other");
+        scene.retire_leaf(1, &mut damage).unwrap();
+        same(&scene, "a stopped app over the other");
+        scene.minimize(1, &mut damage).unwrap();
+        same(&scene, "one window hidden");
     }
 }
