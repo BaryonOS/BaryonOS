@@ -265,7 +265,7 @@ def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qe
 
 def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
          report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
-         control: Path | None = None, failure: str | None = None, disks=None) -> tuple[bytes, bytes]:
+         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
     """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
     `disks` adds the test disks of run_install.py."""
     command = machine(directory, state, volume, qemu, roms, control)
