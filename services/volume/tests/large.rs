@@ -5,7 +5,7 @@ mod sparse;
 use sparse::Sparse;
 use volume_core::client::{Client, Transport};
 use volume_core::service::{Binding, Service};
-use volume_core::table::Table;
+use volume_core::table::{self, Table};
 use volume_core::wire::{self, Header};
 use volume_core::{Status, CHUNK, DOMAINS, MAX_LENGTH, PER_DOMAIN, SECTOR, VOLUME_SECTORS_V5};
 
@@ -595,4 +595,49 @@ fn a_failed_write_or_flush_of_one_domain_never_makes_another_lose_what_it_saved(
         }
     }
     assert!(ended > 0);
+}
+
+/// A repair at the start overwrites the damaged root. The answer stays (#1862).
+#[test]
+fn a_damaged_newest_root_is_reported_and_an_older_one_is_not() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    for revision in 0..3 {
+        save(
+            &mut client(&mut service, &mut disk, 0, 1 + revision),
+            0,
+            revision,
+            90,
+        )
+        .unwrap();
+    }
+    let newest = service.table().generation;
+    let lost = |sectors: &[u64]| {
+        let mut disk = Sparse::of(disk.durable.clone());
+        for sector in sectors {
+            disk.durable.get_mut(sector).unwrap()[100] ^= 0x40;
+        }
+        let mut service = mount(&mut disk);
+        assert!(!service.uncertain(), "{sectors:?}");
+        let answers: Vec<_> = (0..DOMAINS)
+            .map(|domain| {
+                client(&mut service, &mut disk, domain, 90)
+                    .change_lost(domain)
+                    .unwrap()
+            })
+            .collect();
+        assert!(answers.iter().all(|answer| *answer == answers[0]));
+        answers[0]
+    };
+    let copy = |generation| {
+        let count = table::copy_sectors(service.table().format);
+        (0..count).map(move |index| table::address_v7(Table::slot(generation), index))
+    };
+    assert!(!lost(&[]));
+    for sector in copy(newest) {
+        assert!(lost(&[sector]), "{sector}");
+    }
+    for sector in copy(newest - 1) {
+        assert!(!lost(&[sector]), "{sector}");
+    }
 }

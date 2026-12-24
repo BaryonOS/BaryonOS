@@ -174,6 +174,9 @@ pub struct Store {
     pub(crate) table: Table,
     layout: Layout,
     health: Health,
+    /// Found when a volume was opened, and kept when it is opened again: a repair or the
+    /// first save overwrites the damaged copy (#1862).
+    pub change_lost: bool,
     /// The free map and the documents did not agree, so a repair counts every block.
     recount: bool,
     page: Block,
@@ -222,6 +225,7 @@ impl Store {
             table,
             layout: Layout::NONE,
             health: Health::Uncertain,
+            change_lost: false,
             recount: false,
             page: [0; CHUNK],
             spare: [0; CHUNK],
@@ -292,8 +296,10 @@ impl Store {
     ) -> Result<(), Status> {
         self.reset(Layout::of(sectors).ok_or(Status::Range)?);
         match recover_or_unclaimed(disk, &mut self.table, sectors, &mut self.page)? {
-            Recovered::Mounted(_) if self.table.format == VERSION_V7 => {}
-            Recovered::Mounted(_) | Recovered::Unfinished => return Err(Status::NotFound),
+            Recovered::Mounted { change_lost, .. } if self.table.format == VERSION_V7 => {
+                self.change_lost |= change_lost;
+            }
+            Recovered::Mounted { .. } | Recovered::Unfinished => return Err(Status::NotFound),
             Recovered::Unclaimed => return Err(Status::Foreign),
         }
         // A larger range than the volume was made for is not used.

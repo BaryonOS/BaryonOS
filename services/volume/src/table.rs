@@ -1220,6 +1220,22 @@ impl SlotScan {
             SectorState::Invalid => true,
         })
     }
+
+    /// Beside the recovered generation `g` (0: none) this copy may be a
+    /// complete later one that was damaged. A save rewrites every sector of a
+    /// copy, so one sector left of the state before `g` shows that the later
+    /// save never finished, or that only the old copy is damaged. The reverse
+    /// is not certain: a save cut off with only new or torn sectors, and an old
+    /// copy damaged in every sector, count as lost too. A finished save with a
+    /// sector that the drive never wrote looks interrupted and does not count.
+    fn may_be_later(&self, g: u64) -> bool {
+        self.valid.is_none()
+            && self.states.iter().all(|state| match *state {
+                SectorState::Zero => false,
+                SectorState::Valid(found, _) => found > g,
+                SectorState::Invalid => true,
+            })
+    }
 }
 
 /// Decide which copy (if any) holds the durable table. `None` = empty volume.
@@ -1290,7 +1306,7 @@ pub fn recover_with_state_scoped(
     sectors: u64,
 ) -> Result<bool, Status> {
     match recover_or_unclaimed(disk, out, sectors, &mut [0; CHUNK])? {
-        Recovered::Mounted(initialized) => Ok(initialized),
+        Recovered::Mounted { initialized, .. } => Ok(initialized),
         Recovered::Unclaimed | Recovered::Unfinished => Err(Status::Corrupt),
     }
 }
@@ -1300,7 +1316,11 @@ pub fn recover_with_state_scoped(
 pub enum Recovered {
     /// The scope is ours or blank: `true` once the format marker or a table
     /// is present, as `recover_with_state_scoped` returns it.
-    Mounted(bool),
+    Mounted {
+        initialized: bool,
+        /// The other copy may have held a later, saved state (#1862).
+        change_lost: bool,
+    },
     /// No format marker and no sealed table sector in either copy, yet the
     /// scope is not zero: it holds data that was never ours. `out` is left
     /// empty. A torn copy of our own (any sealed sector) stays `Corrupt`.
@@ -1474,7 +1494,10 @@ pub fn recover_or_unclaimed(
             if torn {
                 return Ok(Recovered::Unfinished);
             }
-            Ok(Recovered::Mounted(initialized))
+            Ok(Recovered::Mounted {
+                initialized,
+                change_lost: one.may_be_later(0),
+            })
         }
         Some(slot) => {
             Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
@@ -1489,7 +1512,10 @@ pub fn recover_or_unclaimed(
             out.root.suspect = out.format == VERSION_V7
                 && !first
                 && other.valid.and_then(|older| older.checked_add(1)) != Some(out.generation);
-            Ok(Recovered::Mounted(true))
+            Ok(Recovered::Mounted {
+                initialized: true,
+                change_lost: other.may_be_later(out.generation),
+            })
         }
     }
 }

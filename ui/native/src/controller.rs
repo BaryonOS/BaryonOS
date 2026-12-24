@@ -94,6 +94,8 @@ pub enum Focus {
 pub enum Status {
     Ready,
     ReadOnly,
+    /// Damage may have removed the last saved change (#1862).
+    ChangeLost,
     Opened,
     Dirty,
     Saving {
@@ -1042,6 +1044,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                     && matches!(self.status, Status::Failed(Error::Storage(e)) if unusable(e))
                 {
                     self.status = self.idle_status;
+                }
+                // Asked once. A service that does not answer it reports no loss.
+                if !self.list_loaded && self.document.change_lost() == Ok(true) {
+                    if self.status == self.idle_status {
+                        self.status = Status::ChangeLost;
+                    }
+                    if !self.read_only {
+                        self.idle_status = Status::ChangeLost;
+                    }
                 }
                 self.unfiltered = objects;
                 self.unfiltered_count = count;

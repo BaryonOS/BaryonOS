@@ -23,7 +23,9 @@ each row of starts has its own copy of the disk, and three rows run at the same 
 * the language is changed in Settings while a changed text is open. Files says in Dutch that it is
   not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text;
 * "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
-  between, and after the next start it works again.
+  between, and after the next start it works again;
+* with a damaged sector in the newest copy of the volume's table Files opens the state before it,
+  says that the last saved change may be missing, and changes nothing on the disk.
 
 With kernel feature test-window-session-projects-files-end the service faults after it has the text
 of a first save and before it stores it. The text must stay on screen, no protected file may exist,
@@ -103,6 +105,7 @@ SAYS = {
     "ask later": "7e08614027c2f310",  # Asked too often. Try again in a few minutes.
     "no export now": "8dac61647e4c9b71",  # The same, under the editor.
     "restored": "877245240813114a",  # Earlier content saved as a new revision.
+    "change lost": "1414168a596dddef",  # The last saved change may be missing. Check your latest files.
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "unsaved nl": "0d83ba599d37346c",  # Niet-opgeslagen wijzigingen.
     "saved nl": "680e8c76a3bc7522",  # Op dit apparaat opgeslagen.
@@ -496,9 +499,18 @@ def works(start, report: dict) -> None:
         expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 3, 1, 1))
         expect("protected bytes with damaged keys", stored(image), stored(refused))
 
+    def lost_change() -> None:
+        image, newest = bytearray(saved), v.choose(entries(saved)[0], allow_v5=True)["generation"]
+        image[(v.FIRST + newest % 2 * v.TABLE_SECTORS + 1) * v.SECTOR + 9] ^= 0x40
+        expect("generation left", v.choose(entries(image)[0], allow_v5=True)["generation"], newest - 1)
+        with start("lost-change", bytes(image)) as files:
+            files.ready(1)
+            files.says("change lost")
+            expect("disk after a lost change", files.stop() == image, True)
+
     # The longest first.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             searches, recovery, damaged_keys)
+             searches, recovery, damaged_keys, lost_change)
 
 
 def language(start, image: bytes) -> None:

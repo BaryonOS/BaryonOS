@@ -568,7 +568,13 @@ impl Service {
         let mounted = table::recover_or_unclaimed(disk, &mut self.store.table, sectors, buffer)
             .and_then(|recovered| {
                 let initialized = match recovered {
-                    table::Recovered::Mounted(initialized) => initialized,
+                    table::Recovered::Mounted {
+                        initialized,
+                        change_lost,
+                    } => {
+                        self.store.change_lost = change_lost;
+                        initialized
+                    }
                     table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
                     table::Recovered::Unclaimed | table::Recovered::Unfinished => {
                         return Err(Status::Corrupt)
@@ -1904,6 +1910,9 @@ impl Service {
 
     /// The caller's own clock and generation only: never `table.generation`,
     /// the global sum of all clocks, which would reveal other domains' commits.
+    /// `count` 1: this mount may show an older state than the last saved one.
+    /// The damaged copy does not tell whose change it was, so every domain
+    /// gets the same answer.
     fn domain_stat(&self, domain: usize, request: &Header) -> [u8; SIZE] {
         let generation = self.store.table.domain_generation(domain);
         reply(
@@ -1911,7 +1920,7 @@ impl Service {
             self.epoch,
             generation,
             self.store.table.clocks[domain],
-            0,
+            u32::from(self.store.change_lost),
             &[],
         )
     }
