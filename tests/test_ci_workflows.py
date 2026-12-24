@@ -1314,13 +1314,20 @@ tar() { echo extracted; exit 99; }
         ):
             self.assertNotIn(excluded, commands)
 
-        # The only automatic KVM use is the native-scale2 twin (PDCA cycle 2, #494): exactly one
+        # The only automatic KVM use in a gate is the native-scale2 twin (PDCA cycle 2, #494): exactly one
         # occurrence, in that job's env, never a needs of another job. Since the owner decision of
         # 16 December 2026 it is required (rwa) beside the TCG leg, which stays rwa too, so it adds
         # a gate and can never replace the TCG acceptance leg.
+        # The nightly desktop checks also use it. They have no TCG leg to replace: no pull request, push
+        # or merge group starts them, and their class can never be required.
+        nightly_path = ".github/workflows/desktop-nightly.yml"
+        self.assertEqual(set(self.workflows[nightly_path]["on"]), {"schedule", "workflow_dispatch"})
+        self.assertEqual({job["class"] for row in tomllib.loads(
+            (ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["workflow"]
+            if row["path"] == nightly_path for job in row["job"]}, {"operational"})
         twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
-            if other_path == path:
+            if other_path in (path, nightly_path):
                 continue
             with self.subTest(path=other_path):
                 text = (ROOT / other_path).read_text(encoding="utf-8")
@@ -1579,6 +1586,12 @@ python3() {
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
                     self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
                     self.assertEqual(permissions, {"actions": "write", "contents": "read", "issues": "write"})
+                elif (path, job_id) == (".github/workflows/desktop-nightly.yml", "report"):
+                    # Never on a pull request, and it runs no repository code: only names the failed run.
+                    self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
+                    self.assertEqual(job["if"], "${{ failure() && github.ref == 'refs/heads/main' }}")
+                    self.assertFalse([step for step in job["steps"] if "uses" in step])
+                    self.assertEqual(permissions, {"issues": "write"})
                 elif (path, job_id) == (".github/workflows/tool-versions.yml", "compare"):
                     # Never on a pull request: keeps one issue about outdated tools.
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
