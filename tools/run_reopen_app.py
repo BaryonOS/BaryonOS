@@ -9,7 +9,7 @@ With kernel feature native-window-session-net, for Calculator, Photos and Diagno
 * Files closes as well, but does not start again: the volume service knows only its first process.
 
 With kernel feature test-window-session-net-recovery the input source faults after Calculator was opened
-again. On the new display it still takes keys, and it can close and open once more.
+again and closed. The new display opens it, and it can close and open once more.
 
 A crashed app, a locked session, pointer input and other languages and sizes are outside this gate."""
 from __future__ import annotations
@@ -112,9 +112,12 @@ def faults(d: Desktop, report: dict) -> None:
     d.ready()
     d.choose("calculator")
     d.again("calculator")
+    d.does("calculator closes", ("alt+f4",))
     if REPLACED in d.serial():
-        raise ValueError("the display failed before the app was opened again")
+        raise ValueError("the display failed before the app was closed")
     d.until("a new display", lambda: REPLACED in d.serial())
+    d.choose("calculator")
+    d.until("calculator starts", lambda: d.starts() == 2)
     d.settle()
     d.choose("files")
     d.settle()
