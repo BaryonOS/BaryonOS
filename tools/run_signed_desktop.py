@@ -34,7 +34,6 @@ from pathlib import Path
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import incident_log
-import run_installer_kernel as ik
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -304,6 +303,7 @@ def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, *
 def registered(state: tuple[bytes, bytes], tpm: Path) -> tuple[bytes, bytes]:
     """The computer as a finished installation leaves it: the firmware knows this TPM."""
     name = tpm_seed.ek_name(*run_tpm.swtpm(), tpm)
+    import run_installer_kernel as ik  # Here, because that runner takes `table_machine` from this one.
     return state[0], ik.posed(state[1], ik.record(ik.REGISTERED, ik.registered(name=name)))
 
 
