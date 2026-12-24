@@ -2403,6 +2403,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy_compact": {
+   "text": "Rakendus on hõivatud.",
+   "source": "9e8418d7",
+   "status": "ai-verified"
+  },
   "app_is_busy": {
    "text": "Rakendus on hõivatud. Proovi uuesti.",
    "source": "dec5fb1d",
@@ -3166,6 +3171,16 @@
   "sheets_closed_compact": {
    "text": "Arvutustabelid on suletud.",
    "source": "6efec93d",
+   "status": "ai-verified"
+  },
+  "sheets_saving": {
+   "text": "Arvutustabelid alles salvestab. Proovi uuesti.",
+   "source": "6789447d",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "Arvutustabelid alles salvestab.",
+   "source": "3436a345",
    "status": "ai-verified"
   },
   "calculator_expression": {

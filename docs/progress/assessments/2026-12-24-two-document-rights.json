@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "1a922914f36000a95d215133ba6293cf3d339e94",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/two-document-rights",
+  "task": "Issue 1800: an app holds two documents while it saves",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. An app can hold the right on two documents for a short time. Sheets saves changed cells by itself before it opens the next table, a request that ends a right names the document and the granted revision, and Files says that a table opened only after the notice went out. Host tests and one native fixture show it. No criterion gained formal acceptance."
+}

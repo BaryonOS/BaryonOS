@@ -10,7 +10,7 @@ The other route was that Files reads the document and passes the content on, and
 
 ## The right
 
-- One right per app, on one document in the person's document domain, to read or to read and save. Opening another document replaces it.
+- One right per app, on one document in the person's document domain, to read or to read and save. Opening another document replaces it. Changed on 24 December 2026 (issue #1800): an app may hold the right on two documents for a short time, so that it can save the one it works on before it opens the next one; a third is refused until it gives one up.
 - The volume service recognises the app by the sender that the kernel stamps on each message, never by something the app sends. The app receives no secret that it could pass on.
 - Settings and protected projects cannot be opened this way. Protected projects in other apps need their own decision, see [ADR-BYUF-PROJECT-SERVICE-20261222](ADR-BYUF-PROJECT-SERVICE-20261222.md).
 - A save keeps the stored name. The service refuses another name; renaming stays with Files.

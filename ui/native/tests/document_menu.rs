@@ -13,7 +13,7 @@ use nieuw_os_materiaal::{
 };
 use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
-use volume_core::{notice::Notice, wire, Status as VolumeStatus, PER_DOMAIN};
+use volume_core::{notice::Notice, service::Binding, wire, Status as VolumeStatus, PER_DOMAIN};
 
 fn scenario(
     mode: EditMode,
@@ -892,17 +892,65 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
         assert_eq!((entry.label, entry.enabled), (UI.open_in_sheets, true));
         activate(ui, SemanticId::OpenInSheets);
         assert_eq!(grants(host), [(1, 1, 0, 1)]);
-        assert_eq!(ui.view().screen, Screen::Material);
-        assert_eq!(ui.view().status, Status::OpenedInSheets);
-        // Files keeps no copy of a document that Sheets may change now.
-        assert!(ui.view().contents.is_none());
         let notice = Notice {
             app: 0,
             object: 1,
             revision: 1,
         };
+        // Files says nothing before the notice went out.
+        assert_ne!(ui.view().status, Status::OpenedInSheets);
         assert_eq!(ui.take_handover(), Some(notice));
         assert_eq!(ui.take_handover(), None);
+        ui.handed_over(notice, true).unwrap();
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::OpenedInSheets);
+        // Files keeps no copy of a document that Sheets may change now.
+        assert!(ui.view().contents.is_none());
+    });
+}
+
+fn app_may_read(host: &Rc<RefCell<Host>>, object: u64) -> bool {
+    let host = &mut *host.borrow_mut();
+    let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, object), &[]);
+    let app = Binding::Object(0);
+    let answer = host.service.handle_bound(0, app, &stat, &mut host.disk);
+    wire::header(&answer).status == 0
+}
+
+#[test]
+fn a_notice_that_does_not_go_out_leaves_no_right() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        assert!(app_may_read(host, 1));
+        let notice = ui.take_handover().unwrap();
+        ui.handed_over(notice, false).unwrap();
+        assert!(!app_may_read(host, 1));
+        assert_eq!(ui.view().status, Status::AppBusy);
+        assert!(ui.view().contents.is_some() && ui.view().sheets);
+    });
+}
+
+#[test]
+fn a_third_table_waits_until_sheets_is_done() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        for object in [2, 3] {
+            let host = &mut *host.borrow_mut();
+            host.seed_named(object, b"more.csv", b"1");
+            host.service.grant(0, object as usize, 1, true).unwrap();
+        }
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        assert_eq!(ui.view().status, Status::SheetsSaving);
+        assert_eq!(ui.take_handover(), None);
+        assert!(ui.view().contents.is_some() && !app_may_read(host, 1));
+        // The app gives one up, and Files can try again.
+        host.borrow_mut().service.end_grant(0);
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        assert!(ui.take_handover().is_some() && app_may_read(host, 1));
     });
 }
 

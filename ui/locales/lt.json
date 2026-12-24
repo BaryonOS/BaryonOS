@@ -2403,6 +2403,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy_compact": {
+   "text": "Programa užimta.",
+   "source": "9e8418d7",
+   "status": "ai-verified"
+  },
   "app_is_busy": {
    "text": "Programa užimta. Bandykite dar kartą.",
    "source": "dec5fb1d",
@@ -3166,6 +3171,16 @@
   "sheets_closed_compact": {
    "text": "Programa Skaičiuoklės užverta.",
    "source": "6efec93d",
+   "status": "ai-verified"
+  },
+  "sheets_saving": {
+   "text": "Programa Skaičiuoklės dar įrašo. Bandykite dar kartą.",
+   "source": "6789447d",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "Programa Skaičiuoklės dar įrašo.",
+   "source": "3436a345",
    "status": "ai-verified"
   },
   "calculator_expression": {

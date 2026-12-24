@@ -2403,6 +2403,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy_compact": {
+   "text": "Die App ist beschäftigt.",
+   "source": "9e8418d7",
+   "status": "ai-verified"
+  },
   "app_is_busy": {
    "text": "Die App ist beschäftigt. Versuche es erneut.",
    "source": "dec5fb1d",
@@ -3166,6 +3171,16 @@
   "sheets_closed_compact": {
    "text": "Tabellen ist geschlossen.",
    "source": "6efec93d",
+   "status": "ai-verified"
+  },
+  "sheets_saving": {
+   "text": "Tabellen speichert noch. Versuche es erneut.",
+   "source": "6789447d",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "Tabellen speichert noch.",
+   "source": "3436a345",
    "status": "ai-verified"
   },
   "calculator_expression": {

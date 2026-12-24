@@ -6,7 +6,7 @@ product gets. It makes every check itself and stops at the first that fails. One
 
 * an app reads and saves the one document that Files opened in it, and nothing else; it
   cannot give, renew or end a right, close the volume, or send a capability;
-* its access is gone after Files ends the right, and after Files opens another document in it;
+* its access is gone after Files ends the right, and Files can open no third document in it;
 * while it fills its queue without a pause, Files saves, init ends the right of the second
   app, which never reported ready to init and ended in the middle of a save, and init closes
   the volume, all within a bound;

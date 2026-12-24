@@ -1067,6 +1067,8 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::Purged,
         Status::OpenedInSheets,
         Status::SheetsClosed,
+        Status::SheetsSaving,
+        Status::AppBusy,
     ]
     .into_iter()
     .chain(failures())

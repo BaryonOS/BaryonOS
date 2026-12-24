@@ -2403,6 +2403,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy_compact": {
+   "text": "L-app hija okkupata.",
+   "source": "9e8418d7",
+   "status": "ai-verified"
+  },
   "app_is_busy": {
    "text": "L-app hija okkupata. Erġa' pprova.",
    "source": "dec5fb1d",
@@ -3166,6 +3171,16 @@
   "sheets_closed_compact": {
    "text": "Spreadsheets ingħalqet.",
    "source": "6efec93d",
+   "status": "ai-verified"
+  },
+  "sheets_saving": {
+   "text": "Spreadsheets għadha qed tissejvja. Erġa' pprova.",
+   "source": "6789447d",
+   "status": "ai-verified"
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets għadha qed tissejvja.",
+   "source": "3436a345",
    "status": "ai-verified"
   },
   "calculator_expression": {

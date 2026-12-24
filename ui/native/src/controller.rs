@@ -141,6 +141,10 @@ pub enum Status {
     OpenedInSheets,
     /// Sheets ended, so it can open nothing until the next start.
     SheetsClosed,
+    /// Sheets still has the right on two documents.
+    SheetsSaving,
+    /// Init did not take the notice for the app.
+    AppBusy,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -535,9 +539,29 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn offer_sheets(&mut self) {
         self.sheets = true;
     }
-    /// The document that an app got the right to, once.
+    /// The document that an app got the right to, once. `handed_over` must follow.
     pub fn take_handover(&mut self) -> Option<Notice> {
         self.handover.take()
+    }
+    /// The notice went out, so the app will open the document. If it did not, the app
+    /// would keep a right that it does not know about.
+    pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
+        if sent {
+            // Not two editors of one file, and no old copy that stays here.
+            self.document
+                .release()
+                .map_err(|e| self.failed(Error::Storage(e)))?;
+            self.workspace.metadata = None;
+            self.history.clear();
+            self.request_back()?;
+            self.status = Status::OpenedInSheets;
+        } else {
+            self.document
+                .end_in_app(notice.app.into(), notice.object, notice.revision)
+                .map_err(|e| self.failed(Error::Storage(e)))?;
+            self.status = Status::AppBusy;
+        }
+        self.invalidate()
     }
     fn open_in_sheets(&mut self) -> Result<(), Error> {
         if self.document.is_dirty() {
@@ -559,14 +583,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                     object,
                     revision,
                 });
-                // Not two editors of one file, and no old copy that stays here.
-                self.document
-                    .release()
-                    .map_err(|e| self.failed(Error::Storage(e)))?;
-                self.workspace.metadata = None;
-                self.history.clear();
-                self.request_back()?;
-                self.status = Status::OpenedInSheets;
+            }
+            Err(StorageError::Service(volume_core::Status::Busy)) => {
+                self.status = Status::SheetsSaving;
             }
             // Here this says that the app ended, not that Files lost the volume.
             Err(StorageError::Service(volume_core::Status::Access)) => {

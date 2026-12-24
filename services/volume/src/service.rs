@@ -164,7 +164,7 @@ pub enum Binding {
     /// Restore portal: reads plus creation under the state rules of 4.2. The
     /// identifier is issued by `Service::open_create_only`.
     CreateOnly(u32),
-    /// Document app `n`: the one document of its live grant, nothing without
+    /// Document app `n`: the documents of its live grants, nothing without
     /// one (4.4). The number is the app that the kernel-stamped sender names.
     Object(usize),
 }
@@ -202,6 +202,8 @@ struct Grant {
     /// From the same never-reused counter as the `CreateOnly` identifiers.
     id: u32,
     object: usize,
+    /// As Files gave it. With the object, this names the grant in END_GRANT.
+    revision: u64,
     write: bool,
 }
 
@@ -359,8 +361,8 @@ pub struct Service {
     next_upload_token: [u32; DOMAINS],
     /// Live `CreateOnly` bindings; identifiers are never reused (3.1).
     bindings: [Option<CreateOnly>; CREATE_ONLY_BINDINGS],
-    /// The live grant of each document app.
-    grants: [Option<Grant>; DOCUMENT_APPS],
+    /// The live grants of each document app: the document it works on, and the next one.
+    grants: [[Option<Grant>; 2]; DOCUMENT_APPS],
     /// The document apps and Files that ended, as init reported. Nothing starts
     /// them again yet; the step that will (5.3) clears the mark.
     ended: [bool; DOCUMENT_APPS + 1],
@@ -417,7 +419,7 @@ impl Service {
             uncertain: false,
             next_upload_token: [1; DOMAINS],
             bindings: [None; CREATE_ONLY_BINDINGS],
-            grants: [None; DOCUMENT_APPS],
+            grants: [[None; 2]; DOCUMENT_APPS],
             ended: [false; DOCUMENT_APPS + 1],
             next_binding: 1,
             counters: Counters::default(),
@@ -725,8 +727,8 @@ impl Service {
 
     /// GRANT, admitted only from Files: give document app `app` the right to read, and
     /// with `write` also to save, `object` of domain 0 as it is at `revision`
-    /// (3.4). The new grant replaces the app's previous one and discards its
-    /// staged upload. A refusal changes nothing.
+    /// (3.4). A new grant for the same document replaces the earlier one and discards
+    /// its staged upload; one for a third document is `Busy`. A refusal changes nothing.
     pub fn grant(
         &mut self,
         app: usize,
@@ -750,29 +752,53 @@ impl Service {
         if entry.revision != revision {
             return Err(Status::Stale);
         }
+        let places = &self.grants[app];
+        let place = places
+            .iter()
+            .position(|g| g.is_some_and(|g| g.object == object))
+            .or_else(|| places.iter().position(Option::is_none))
+            .ok_or(Status::Busy)?;
         let id = self.next_binding;
         self.next_binding = id.checked_add(1).ok_or(Status::Busy)?;
-        self.end_grant(app);
-        self.grants[app] = Some(Grant { id, object, write });
+        let new = Grant {
+            id,
+            object,
+            revision,
+            write,
+        };
+        if let Some(old) = self.grants[app][place].replace(new) {
+            self.end_binding(old.id);
+        }
         Ok(())
     }
 
-    /// END_GRANT, or the end of the document: end the grant of `app` and
-    /// discard its staged upload. Idempotent.
+    /// END_GRANT without a document: end every grant of `app` and discard its staged
+    /// upload. Idempotent.
     pub fn end_grant(&mut self, app: usize) {
-        if let Some(grant) = self.grants.get_mut(app).and_then(Option::take) {
-            self.end_binding(grant.id);
+        self.end_grants(|owner, _| owner == app);
+    }
+
+    fn end_grants(&mut self, ends: impl Fn(usize, &Grant) -> bool) {
+        for app in 0..DOCUMENT_APPS {
+            for place in 0..self.grants[app].len() {
+                if let Some(grant) = self.grants[app][place].take_if(|g| ends(app, g)) {
+                    self.end_binding(grant.id);
+                }
+            }
         }
+    }
+
+    /// The live grant of `app` on `object`.
+    fn granted(&self, app: usize, object: u64) -> Option<Grant> {
+        let grants = self.grants.get(app)?.iter().flatten();
+        grants.copied().find(|g| g.object as u64 == object)
     }
 
     /// A grant ends with its document: a new document in the same slot needs
     /// a new grant.
     fn end_grants_of_deleted(&mut self) {
-        for app in 0..DOCUMENT_APPS {
-            if self.grants[app].is_some_and(|g| !self.table.entries[g.object].present) {
-                self.end_grant(app);
-            }
-        }
+        let present: [bool; PER_DOMAIN] = core::array::from_fn(|o| self.table.entries[o].present);
+        self.end_grants(|_, grant| !present[grant.object]);
     }
 
     /// The live `CreateOnly` binding `id` of `domain` (I5), by position.
@@ -817,13 +843,12 @@ impl Service {
                 }
             }
             Binding::Object(app) => {
-                let Some(grant) = self.grants.get(app).copied().flatten() else {
+                let Some(grant) = self.granted(app, request.object) else {
                     return Err(Status::Access);
                 };
                 let own = owner == Some(grant.id);
                 let writes = operation == wire::BEGIN || continues(operation);
-                if request.object != grant.object as u64
-                    || writes && !grant.write
+                if writes && !grant.write
                     // Older versions are not part of the opened document.
                     || operation == wire::READ && request.name_length != 0
                     || continues(operation) && !own
@@ -847,7 +872,12 @@ impl Service {
             }
             Binding::Full => {
                 let foreign = owner.is_some_and(|owner| owner != 0);
-                let app = self.grants.iter().flatten().any(|g| owner == Some(g.id));
+                let app = self
+                    .grants
+                    .iter()
+                    .flatten()
+                    .flatten()
+                    .any(|g| owner == Some(g.id));
                 if operation == wire::BEGIN && foreign
                     || matches!(operation, wire::INSTALL_BEGIN | wire::INSTALL_COLLECTION) && app
                 {
@@ -1051,13 +1081,14 @@ impl Service {
                     self.ended[place] |= domain == 1;
                     if place == wire::FILES {
                         self.end_client(0);
-                    } else if request.count == 0
-                        || self.grants[place]
-                            .is_some_and(|g| g.object + 1 == request.count as usize)
-                    {
+                    } else if request.count == 0 {
                         self.end_grant(place);
+                    } else {
+                        // A later grant for the same document has another revision.
+                        let named = (request.count as usize - 1, request.revision);
+                        self.end_grants(|app, g| app == place && (g.object, g.revision) == named);
                     }
-                    Ok(reply(&request, self.epoch, 0, 0, 0, &[]))
+                    Ok(reply(&request, self.epoch, request.revision, 0, 0, &[]))
                 }
                 wire::COLLECTION_STAT => Ok(self.collection_stat(domain, &request)),
                 wire::TRANSACT => self.transact(domain, &request, body, disk),
@@ -1083,7 +1114,7 @@ impl Service {
                 match binding {
                     Binding::CreateOnly(id) => self.record(domain, id, &request),
                     Binding::Object(app) => {
-                        if let Some(grant) = self.grants[app] {
+                        if let Some(grant) = self.granted(app, request.object) {
                             self.record(domain, grant.id, &request);
                         }
                     }

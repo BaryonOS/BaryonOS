@@ -1585,6 +1585,9 @@
   "app_is_busy": {
    "text": "App is busy. Try again."
   },
+  "app_is_busy_compact": {
+   "text": "App is busy."
+  },
   "app_stop_locked": {
    "text": "An app did not close. Sign in to see why."
   },
@@ -2193,6 +2196,13 @@
   },
   "sheets_closed_compact": {
    "text": "Spreadsheets is closed."
+  },
+  "sheets_saving": {
+   "text": "Spreadsheets is still saving. Try again.",
+   "context": "Status in Files after Open in Spreadsheets: that app still saves an earlier table"
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is still saving."
   },
   "calculator_expression": {
    "text": "Expression",

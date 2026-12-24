@@ -646,6 +646,8 @@ catalog! {
     opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
     sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
     sheets_closed_compact: "Spreadsheets is closed.", "Spreadsheets is gesloten.";
+    sheets_saving: "Spreadsheets is still saving. Try again.", "Spreadsheets is nog aan het opslaan. Probeer het opnieuw.";
+    sheets_saving_compact: "Spreadsheets is still saving.", "Spreadsheets is nog aan het opslaan.";
     calculator_expression: "Expression", "Berekening";
     calculator_history_empty: "No calculations yet", "Nog niets berekend";
     calculator_history_session: "Results stay in this session.", "Resultaten blijven in deze sessie.";
@@ -799,6 +801,7 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    app_is_busy_compact: "App is busy.", "De app is bezig.";
 }
 
 /// The words of the current language. Read them again for every frame.

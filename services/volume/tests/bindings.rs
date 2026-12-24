@@ -1485,7 +1485,7 @@ fn a_grant_ends_with_its_document() {
 }
 
 #[test]
-fn only_a_valid_new_grant_replaces_the_old_one() {
+fn only_a_valid_new_grant_replaces_the_one_on_the_same_document() {
     let (mut s, mut d) = opened();
     let (h, data) = save(70, 2, 1);
     let token = call7(&mut s, &mut d, APP, &h, &data, 0).1;
@@ -1506,25 +1506,16 @@ fn only_a_valid_new_grant_replaces_the_old_one() {
     assert_eq!(snapshot(&s, &d), before);
     let (h, data) = append(70, 0, 2, 0, b"x");
     assert_eq!(call7(&mut s, &mut d, APP, &h, &data, token).0, Status::Ok);
-    // A valid one ends the right on the old document and its staged save.
-    s.grant(0, 1, 1, true).unwrap();
+    // A valid one for the same document ends its staged save.
+    s.grant(0, 0, 2, true).unwrap();
     assert!(s.staged(0).is_none());
     let (h, data) = commit(70, 0, 2, 1);
     assert_eq!(
         call7(&mut s, &mut d, APP, &h, &data, token).0,
         Status::Access
     );
-    refused(
-        &mut s,
-        &mut d,
-        APP,
-        &plain(wire::STAT, 0, 0, 0),
-        Status::Access,
-    );
-    assert_eq!(
-        bound(&mut s, &mut d, 0, APP).stat(1).unwrap().name[..4],
-        *b"Buur"
-    );
+    s.end_grant(0);
+    s.grant(0, 1, 1, true).unwrap();
     // Ending it, also twice, leaves the app with nothing.
     let (mut h, data) = named(wire::BEGIN, 71, 1, 1, b"Buur");
     h.aux = 1;
@@ -1541,6 +1532,61 @@ fn only_a_valid_new_grant_replaces_the_old_one() {
             &plain(wire::STAT, 1, 0, 0),
             Status::Access,
         );
+    }
+}
+
+/// Files opens the next document while the app still saves the first one (#1800).
+#[test]
+fn an_app_holds_two_documents_and_never_a_third() {
+    let (mut s, mut d) = opened();
+    let stat = |object| plain(wire::STAT, object, 0, 0);
+    full(&mut s, &mut d, 0)
+        .write(7, 0, b"Derde", 5, fill(7, 1))
+        .unwrap();
+    // The save of the first document goes on after the grant of the next one.
+    let (h, data) = save(75, 2, 1);
+    let token = call7(&mut s, &mut d, APP, &h, &data, 0).1;
+    let second = give(0, 1, 1, 0);
+    assert_eq!(
+        call_in(&mut s, &mut d, 0, Binding::Full, &second),
+        Status::Ok
+    );
+    let third = give(0, 7, 1, 1);
+    refused(&mut s, &mut d, Binding::Full, &third, Status::Busy);
+    refused(&mut s, &mut d, APP, &stat(7), Status::Access);
+    // Each grant has its own right to write, and only one save runs at a time.
+    let (mut other, name) = named(wire::BEGIN, 76, 1, 1, b"Buur");
+    other.aux = 1;
+    let other = (other, name);
+    refused(&mut s, &mut d, APP, &other, Status::Access);
+    s.grant(0, 1, 1, true).unwrap();
+    refused(&mut s, &mut d, APP, &other, Status::Busy);
+    for (h, data) in [append(75, 0, 2, 0, b"x"), commit(75, 0, 2, 1)] {
+        assert_eq!(call7(&mut s, &mut d, APP, &h, &data, token).0, Status::Ok);
+    }
+    assert_eq!(call(&mut s, &mut d, APP, &other.0, &other.1), Status::Ok);
+    // The app gives up the first one, by the revision that Files gave it at.
+    let mut end = plain(wire::END_GRANT, 0, 2, 0);
+    end.0.count = 1;
+    assert_eq!(call(&mut s, &mut d, APP, &end.0, &end.1), Status::Ok);
+    refused(&mut s, &mut d, APP, &stat(0), Status::Access);
+    assert!(s.staged(0).is_some());
+    assert_eq!(
+        call_in(&mut s, &mut d, 0, Binding::Full, &third),
+        Status::Ok
+    );
+    // A deleted document takes only its own grant along.
+    full(&mut s, &mut d, 0).delete(1, 1).unwrap();
+    refused(&mut s, &mut d, APP, &stat(1), Status::Access);
+    assert_eq!(bound(&mut s, &mut d, 0, APP).stat(7).unwrap().revision, 1);
+    // The end of the app ends both.
+    s.grant(0, 0, 3, true).unwrap();
+    assert_eq!(
+        call_in(&mut s, &mut d, 1, Binding::Full, &ended(0)),
+        Status::Ok
+    );
+    for object in [0, 7] {
+        refused(&mut s, &mut d, APP, &stat(object), Status::Access);
     }
 }
 
@@ -1752,8 +1798,8 @@ fn a_grant_is_ended_by_files_by_init_and_by_its_own_app_only() {
 
 #[test]
 fn a_named_document_ends_only_the_right_on_that_document() {
-    let named = |object: usize| {
-        let mut end = plain(wire::END_GRANT, 0, 0, 0);
+    let named = |object: usize, revision| {
+        let mut end = plain(wire::END_GRANT, 0, revision, 0);
         end.0.count = object as u32 + 1;
         end
     };
@@ -1763,18 +1809,23 @@ fn a_named_document_ends_only_the_right_on_that_document() {
         assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
         // The app gives up documents that it does not have (any more).
         for other in 1..PER_DOMAIN {
-            let status = call_in(&mut s, &mut d, 0, binding, &named(other));
+            let status = call_in(&mut s, &mut d, 0, binding, &named(other, 2));
+            assert_eq!(status, Status::Ok);
+        }
+        // Nor does the end of an earlier or later grant of the same document count.
+        for revision in [1, 3] {
+            let status = call_in(&mut s, &mut d, 0, binding, &named(0, revision));
             assert_eq!(status, Status::Ok);
         }
         assert!(s.staged(0).is_some());
         assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 2);
-        let status = call_in(&mut s, &mut d, 0, binding, &named(0));
+        let status = call_in(&mut s, &mut d, 0, binding, &named(0, 2));
         assert_eq!(status, Status::Ok);
         assert!(s.staged(0).is_none());
         let stat = plain(wire::STAT, 0, 0, 0);
         refused(&mut s, &mut d, APP, &stat, Status::Access);
         // An app cannot name the right of the other one.
-        let mut foreign = named(1);
+        let mut foreign = named(1, 1);
         foreign.0.aux = 1;
         refused(&mut s, &mut d, APP, &foreign, Status::Access);
     }
@@ -1844,8 +1895,11 @@ fn malformed_grant_requests_are_invalid() {
     // A name length without the name itself.
     let mut nameless = give(0, 0, 2, 1);
     nameless.0.name_length = 5;
-    let mut counted = plain(wire::END_GRANT, 0, 0, 0);
+    let mut counted = plain(wire::END_GRANT, 0, 2, 0);
     counted.0.count = PER_DOMAIN as u32 + 1;
+    // A document without the revision of its grant.
+    let mut unversioned = plain(wire::END_GRANT, 0, 0, 0);
+    unversioned.0.count = 1;
     for request in [
         give(apps, 0, 2, 1),
         give(u64::MAX, 0, 2, 1),
@@ -1857,12 +1911,13 @@ fn malformed_grant_requests_are_invalid() {
         plain(wire::END_GRANT, 0, 2, 0),
         plain(wire::END_GRANT, 1, 0, 0),
         counted,
+        unversioned,
     ] {
         refused(&mut s, &mut d, Binding::Full, &request, Status::Invalid);
     }
     // Init reports an ended app, and never one document.
     let mut one = ended(0);
-    one.0.count = 1;
+    (one.0.count, one.0.revision) = (1, 2);
     let status = call_in(&mut s, &mut d, 1, Binding::Full, &one);
     assert_eq!(status, Status::Invalid);
     assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 2);

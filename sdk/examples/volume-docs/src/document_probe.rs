@@ -162,7 +162,14 @@ fn files() {
     done(0, 2);
     wait(OTHERS + 8, 2);
     wait(OTHERS + 16, 1);
+    // An app can hold two documents and no third. A right ends by the revision that
+    // it was given at.
+    check!(d.ask(wire::GRANT, 0, 2, 0, 1) == Status::Ok);
     check!(d.ask(wire::GRANT, 1, 1, 0, 0) == Status::Ok);
+    check!(d.ask(wire::GRANT, 2, 1, 0, 1) == Status::Busy);
+    check!(d.ask(wire::END_GRANT, 0, 1, 0, 1) == Status::Ok);
+    check!(d.ask(wire::GRANT, 2, 1, 0, 1) == Status::Busy);
+    check!(d.ask(wire::END_GRANT, 0, 2, 0, 1) == Status::Ok);
     check!(d.ask(wire::GRANT, 2, 1, 1, 1) == Status::Ok);
     done(0, 3);
     wait(OTHERS + 8, 3);

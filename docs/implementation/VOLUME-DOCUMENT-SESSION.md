@@ -39,8 +39,8 @@ the existing volume and remains an open product limit for the full test release.
 | `metadata()` | Returns current STAT including type, labels, collection and version history. Never silently replaces the loaded CAS baseline. |
 | `list(out)` | Paged LIST of own domain. Only a complete list with the same domain clock is published into `out`. |
 | `discard_changes()` | Restores only the last loaded/confirmed local baseline; a new unsaved object is released locally. Does not silently resolve uncertainty or conflict. |
-| `open_in_app(app, object, revision, write)` | GRANT: gives document app `app` the right to one stored document. Files only. Without an answer the right may exist; the session then sends END_GRANT and closes. |
-| `end_in_app(app, object)` | END_GRANT for that document app on that document. A right on another document stays. An app can end only its own right. The loaded document stays. |
+| `open_in_app(app, object, revision, write)` | GRANT: gives document app `app` the right to one stored document. Files only. The app keeps its right on one other document; with two, the service refuses with `Busy`. Without an answer the right may exist; the session then sends END_GRANT and closes. |
+| `end_in_app(app, object, revision)` | END_GRANT for that document app on that document, as Files gave it at that revision. Every other right stays. An app can end only its own right. The loaded document stays. |
 | `close()` | Attempts both endpoint closes once; draft remains readable and locally editable. Sends no COMMIT. No hidden syscalls or retries in Drop. |
 
 During upload, content changes and other document operations return `Busy`,

@@ -151,18 +151,22 @@ fn tick() {
     support::put(8, next);
 }
 fn send(to: SendEndpoint, bytes: &[u8]) {
+    offer(to, bytes).unwrap_or_else(|step| fail(step))
+}
+/// The step that failed when the message did not go out.
+fn offer(to: SendEndpoint, bytes: &[u8]) -> Result<(), u64> {
     let outgoing = Outgoing::new(TAG, bytes).unwrap_or_else(|_| fail(90));
     for _ in 0..POLL {
         tick();
         match native::send(to, &outgoing) {
-            Ok(()) => return,
+            Ok(()) => return Ok(()),
             Err(e) if e.is_again() => {
                 let _ = native::yield_now();
             }
-            Err(_) => fail(91),
+            Err(_) => return Err(91),
         }
     }
-    fail(92)
+    Err(92)
 }
 /// The next request of init.
 fn control(config: &Bootstrap) -> Option<u8> {
@@ -475,7 +479,8 @@ pub extern "C" fn materiaal_main() -> ! {
         }
         // The service gave the right; init passes the notice on.
         if let Some(notice) = app.controller_mut().take_handover() {
-            send(config.registry_send, &notice.encode());
+            let sent = offer(config.registry_send, &notice.encode()).is_ok();
+            let _ = app.controller_mut().handed_over(notice, sent);
         }
         if !listed && app.evidence().ready {
             // The window is on the screen before storage is asked for anything. A list

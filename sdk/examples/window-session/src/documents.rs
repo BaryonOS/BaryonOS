@@ -22,8 +22,9 @@ pub struct Documents<T: Transport> {
     apps: [u8; DOCUMENT_APPS + 1],
     ended: u8,
     retry: u64,
-    /// The last notice for each document app, until the app has it.
-    notices: [Option<Notice>; DOCUMENT_APPS],
+    /// The notices for each document app, oldest first, until the app has them. One for
+    /// each document, so none can be lost: the app must know every right that it holds.
+    notices: [[Option<Notice>; PER_DOMAIN]; DOCUMENT_APPS],
 }
 impl<T: Transport> Documents<T> {
     pub fn new(store: Client<T>, apps: [u8; DOCUMENT_APPS]) -> Self {
@@ -35,7 +36,7 @@ impl<T: Transport> Documents<T> {
             apps: places,
             ended: 0,
             retry: 0,
-            notices: [None; DOCUMENT_APPS],
+            notices: [[None; PER_DOMAIN]; DOCUMENT_APPS],
         }
     }
     /// Take a notice that Files sent. False for one that names no living app.
@@ -47,9 +48,21 @@ impl<T: Transport> Documents<T> {
         if app >= DOCUMENT_APPS || self.apps[app] & !gone == 0 {
             return false;
         }
-        // A newer right replaced the older one, so only the last notice counts.
-        self.notices[app] = Some(notice);
-        true
+        let notices = &mut self.notices[app];
+        // A newer right on the same document replaced the older one.
+        if let Some(old) = notices
+            .iter()
+            .position(|n| n.is_some_and(|n| n.object == notice.object))
+        {
+            notices[old..].rotate_left(1);
+            notices[PER_DOMAIN - 1] = None;
+        }
+        let free = notices.iter_mut().find(|n| n.is_none());
+        // The notice names a document of domain 0, so there is a place for each.
+        free.is_some_and(|free| {
+            *free = Some(notice);
+            true
+        })
     }
     /// The document apps, one bit for each in init's list of apps.
     pub fn apps(&self) -> u8 {
@@ -58,12 +71,13 @@ impl<T: Transport> Documents<T> {
     /// Pass the notices on. `send` gets the place in the list of apps, and says whether
     /// the app has the message. If not, the next call tries again.
     pub fn pass_on(&mut self, gone: u8, mut send: impl FnMut(usize, &[u8]) -> bool) {
-        for (notice, bit) in self.notices.iter_mut().zip(self.apps) {
-            let Some(found) = *notice else {
-                continue;
-            };
-            if bit & !gone == 0 || send(bit.trailing_zeros() as usize, &found.encode()) {
-                *notice = None;
+        for (notices, bit) in self.notices.iter_mut().zip(self.apps) {
+            while let Some(found) = notices[0] {
+                if bit & !gone != 0 && !send(bit.trailing_zeros() as usize, &found.encode()) {
+                    break;
+                }
+                notices[0] = None;
+                notices.rotate_left(1);
             }
         }
     }
@@ -149,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn an_app_gets_the_last_notice_once_and_an_ended_app_gets_none() {
+    fn an_app_gets_every_notice_once_and_an_ended_app_gets_none() {
         let store = Client::new(Link(Rc::default()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);
         let notice = |app, object| {
@@ -168,18 +182,34 @@ mod tests {
         assert!(!d.opened(&[1], 0));
         assert_eq!(d.apps(), 1 << 3);
         d.pass_on(0, |_, _| panic!("nothing to send"));
-        // A full queue keeps the notice. The next document takes its place.
-        assert!(d.opened(&notice(0, 2), 0));
+        // A full queue keeps the notices, one for each document and in their order.
+        // Another right on the same document takes the place of its older notice.
+        let newer = |object| {
+            let mut bytes = notice(0, object);
+            bytes[10] = 6;
+            bytes
+        };
+        for object in [2, 4, 0, 1, 3, 5, 6, 7] {
+            assert!(d.opened(&notice(0, object), 0));
+        }
+        assert!(d.opened(&newer(2), 0));
         d.pass_on(0, |_, _| false);
-        assert!(d.opened(&notice(0, 4), 0));
         let mut sent = Vec::new();
-        for _ in 0..2 {
+        for _ in 0..3 {
+            let before = sent.len();
             d.pass_on(0, |place, bytes| {
-                sent.push((place, bytes.to_vec()));
-                true
+                let room = sent.len() < before + 5;
+                if room {
+                    sent.push((place, bytes.to_vec()));
+                }
+                room
             });
         }
-        assert_eq!(sent, [(3, notice(0, 4).to_vec())]);
+        let mut expected: Vec<_> = [4, 0, 1, 3, 5, 6, 7]
+            .map(|object| (3, notice(0, object).to_vec()))
+            .into();
+        expected.push((3, newer(2).to_vec()));
+        assert_eq!(sent, expected);
         // The app ended before it read the notice.
         assert!(d.opened(&notice(0, 2), 0));
         d.pass_on(1 << 3, |_, _| panic!("an ended app reads nothing"));

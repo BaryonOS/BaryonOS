@@ -162,19 +162,23 @@ For every request the order is:
 
 `Object(app)` is the binding of a document app: a small number that the
 adapter takes from the kernel-stamped sender. What the app may do is not in
-the binding but in the service: at most one live **grant** per app, with one
-object of domain 0, a write flag and an identifier.
+the binding but in the service: at most two live **grants** per app, each with one
+object of domain 0, the revision that Files gave it at, a write flag and an
+identifier. The second one exists so that an app can save the document it works on
+while Files has already opened the next one (24 December 2026, #1800).
 
 - `grant(app, object, revision, write) -> Result<(), Status>` refuses an app
   beyond `DOCUMENT_APPS` (2), an app that init reported as ended and an object
   outside domain 0 with `Access`, an
   absent object with `NotFound` and another revision than the current one with
-  `Stale`. A refusal changes nothing, so the app keeps its earlier grant. A new
-  grant replaces the earlier one and discards the app's staged upload.
-- `end_grant(app)` ends the grant and discards the app's staged upload. It is
+  `Stale`. A new grant on the same document replaces the earlier one and discards
+  its staged upload; the grant on another document stays. A third document is
+  refused with `Busy`. A refusal changes nothing.
+- `end_grant(app)` ends both grants and discards the app's staged upload. It is
   idempotent.
-- The identifier comes from the counter of 3.1 and tags the app's staged
-  upload. Neither the app nor Files sees it.
+- The identifier comes from the counter of 3.1 and tags the staged upload that was
+  begun under the grant, so an upload of one document never continues under the
+  other grant. Neither the app nor Files sees it.
 - A grant ends by itself when its document is deleted. A new document in the
   same slot needs a new grant. A save of Files over a present document keeps
   the grant: the right follows the object, not its content. Files therefore
@@ -193,11 +197,15 @@ and carries nothing else.
 | Operation | Fields | Accepted from |
 |---|---|---|
 | GRANT (25) | object, revision, app in `aux`, 1 in `count` to save as well | `Full` on domain 0, which is Files |
-| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES`. On domain 0 `count` can name one document, as its object plus one; 0 means any | `Full` on domain 0 or 1 (Files, init), or that app itself |
+| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES`. On domain 0 `count` can name one document, as its object plus one, with the revision that Files gave the grant at; 0 for both means every grant of the app | `Full` on domain 0 or 1 (Files, init), or that app itself |
 
-A request that names a document leaves a right on another document alone and is
-answered with `Ok`. Sheets always names the document that it gives up: Files can
-have opened the next one before Sheets has read the notice about the first.
+A request that names a document ends only the right that Files gave on that document
+at that revision, and is answered with `Ok` also when there is none. A document
+without a revision, or a revision without a document, is `Invalid`. Sheets and Files
+always name both: Files can have opened the next document, or a newer version of the
+same one, before Sheets has read the notice about the first. One case is left: Files
+opens a document again at the same revision while the person closes it in Sheets. That
+request then ends the new right as well, and the person opens the document once more.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named
@@ -208,10 +216,10 @@ The revision is checked when the grant is given. Later saves are guarded by
 the revision in each BEGIN and COMMIT, as for every other client.
 
 When Files gets no answer to GRANT, the right may exist. The session of Files
-(`DocumentSession::open_in_app`) then sends END_GRANT before it closes its
+(`DocumentSession::open_in_app`) then sends END_GRANT for that document before it closes its
 endpoints. The service takes the requests of one sender in order, so the right
 ends after it was given. After a refusal nothing is sent: a refused GRANT
-gives no right, and the app keeps the earlier one.
+gives no right, and the app keeps what it had.
 
 ## 4. Rules per binding
 
@@ -289,7 +297,7 @@ a `CreateOnly` binding began on the same domain:
 ### 4.4 Object(app)
 
 Permitted: STAT, READ, BEGIN, APPEND, COMMIT and ABORT, and only on the object
-of the live grant; and END_GRANT for the app itself. Everything else is refused with `Access`, also without a
+of a live grant; and END_GRANT for the app itself. Everything else is refused with `Access`, also without a
 grant, so an app cannot tell an absent object from one it may not reach.
 
 | Operation | Rule |
@@ -409,9 +417,11 @@ Files asks the service for the right (GRANT, 3.4) and then sends init one notice
 of 18 bytes on its registry endpoint: the number 22, the number of the document
 app, the object and the revision (`services/volume/src/notice.rs`). Init accepts
 it only from the Files process that is running, and only for a document app that
-is still alive. It passes the same bytes to that app and keeps the last notice
-for each app until the app has room for it; a newer one replaces it, as the newer
-right did. An app accepts it only from init.
+is still alive. It passes the same bytes to that app, and keeps the notices for each
+app in their order until the app has room for them. A newer one on the same document
+replaces the older, as the newer right did. No notice on another document is dropped:
+an app that does not know about a right would never give it up. An app accepts a
+notice only from init.
 
 A notice gives no access. The service decides at every request, so an app that
 gets a false notice is refused. Files offers this for a plain file that can be
@@ -420,15 +430,20 @@ names Sheets. It goes
 back to its list afterwards. When the app has ended, the service answers `Access`;
 Files then says that the app is closed and keeps its own link.
 
-Files says that the document was opened when the service gave the right and the
-notice went out. Sheets can still decide otherwise: with unsaved cells of another
-table it keeps those, gives the new right back and asks the person to open the
-table from Files again. The first table has then lost its right too; its cells
-stay, and can be saved after it is opened again.
+Files says that the document was opened only after the service gave the right and the
+notice went out. When init does not take the notice, Files ends the right again and
+says that the app is busy.
+
+With unsaved cells of another table, Sheets first saves those by itself, then ends the
+right on that table and opens the new one. This needs nothing from Files, which can be
+closed in the meantime. While Sheets holds two rights, Files says that it is still
+saving. When the cells cannot be saved, for example after a conflict, they stay in the
+window with the reason, and the new table opens once the person has saved or dropped
+them. Sheets does not repeat a failed save by itself.
 
 Sheets asks before it closes with unsaved cells, also when the session stops.
 Init asks the document apps to stop before Files, because such an app may need
-Files to open its table again. When Files then refuses, the document apps have
+Files to open its table again after a conflict or a lost connection. When Files then refuses, the document apps have
 already ended, without unsaved work. While init replaces the display Sheets has no
 time limit and keeps its cells. When Sheets loses its display and init replaces
 nothing within a minute, it ends and unsaved cells are lost; otherwise it would
@@ -529,7 +544,7 @@ mutation run, 2 December 2026).
 allow-list; every other operation and every other object; older versions; a
 save under another name; a read-only grant; a change, a rename and a save in
 Files during a save of the app; deletion and a new document in the same slot;
-a refused, a replacing and an ended grant; two apps; and a power cut at every
+a refused, a replacing and an ended grant; two documents of one app and a third; two apps; and a power cut at every
 device write of a save, after which the old or the new document exists and no
 grant does. For the wire operations: a grant that does not come from Files, an
 app that ends another app's grant, malformed requests, and every sender on every
@@ -545,7 +560,7 @@ service, and the end of a right whose answer was lost
 `test-window-session-documents` starts the desktop with one fixture in the place
 of Files and of two document apps, on the links of 5.2. An app opens and saves
 the document it got and is refused everything else, also after the right ended
-and after Files opened another document in it. While it fills its queue without
+and after Files opened another document in it. The service refuses it a third document while it holds two. While it fills its queue without
 a pause, Files saves, init ends the right of the other app, which never reported
 ready and ended during a save, and init closes the volume. Init gets two seconds
 for both together. The runner then compares the disk with the saved versions. A restart of an app or of the volume service
