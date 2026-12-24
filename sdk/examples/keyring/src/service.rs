@@ -72,6 +72,9 @@ const OPENING_POLL_TICKS: u64 = 2;
 const CASE_REQUESTER_CRASH: u64 = 5;
 const CRASH_ROLE: u64 = 424;
 const RELEASE: u64 = 432;
+/// 1 between two turns. The kernel of a TEST image then looks at the stack
+/// (`window_erased_stacks.rs`).
+const BETWEEN: u64 = 976;
 // ADR-B02-KEY1-RELAY-20261123 (test profile): only the kernel's relay branch
 // writes these three startup words; all zero keeps every existing path.
 const RELAY_COMMIT_SEND: u64 = 496;
@@ -465,39 +468,81 @@ fn admin_evidence(ingress: &AdminIngress) {
     }
 }
 
-/// One administrative request per turn. Sender, capability count, tag and
+/// Receives and answers one request of a client. Not inlined, as every function that `main`
+/// calls and that handles a secret: what they leave on the stack is erased after each turn.
+#[inline(never)]
+fn serve(
+    service: &mut Service,
+    broker: &mut Broker,
+    relay: Option<&mut Relay>,
+    domain: usize,
+    endpoint: ReceiveEndpoint,
+    (app, reply_to): (u64, SendEndpoint),
+) -> Result<(), Error> {
+    let message = native::receive(endpoint)?;
+    if message.cap_count() != 0 {
+        let _ = native::close_received_caps(&message);
+        return Ok(());
+    }
+    if message.sender() != app || message.tag() != wire::TAG {
+        return Ok(());
+    }
+    let Some(header) = Header::decode(message.payload()) else {
+        return Ok(());
+    };
+    let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
+    let reply = if let Some(Relay { store, held, .. }) = relay {
+        let Some(secret) = held else {
+            startup_error(12);
+        };
+        let mut durable = wire::Durable {
+            volume: &RELAY_VOLUME,
+            secret: secret.secret(),
+            store,
+        };
+        wire::dispatch_domain_durable(service, broker, domain, &header, body, &mut durable)
+    } else {
+        wire::dispatch_domain(service, broker, domain, &header, body)
+    };
+    evidence(service);
+    send(reply_to, &reply);
+    Ok(())
+}
+
+/// One administrative request per turn; false if there was none. Sender, capability count, tag and
 /// header are checked before request bytes reach the recovery/persistence code.
+#[inline(never)]
 fn poll_admin(
     service: &mut Service,
     broker: &mut Broker,
     ingress: &mut AdminIngress,
     relay: Option<&mut Relay>,
-) {
+) -> bool {
     let message = match native::receive(ingress.receive) {
         Ok(message) => message,
-        Err(_) => return,
+        Err(_) => return false,
     };
     ingress.seen = ingress.seen.saturating_add(1);
     if message.cap_count() != 0 {
         let _ = native::close_received_caps(&message);
         ingress.denied = ingress.denied.saturating_add(1);
         admin_evidence(ingress);
-        return;
+        return true;
     }
     if message.sender() != ingress.caller {
         ingress.bad_caller = ingress.bad_caller.saturating_add(1);
         admin_evidence(ingress);
-        return;
+        return true;
     }
     if message.tag() != wire::TAG {
         ingress.denied = ingress.denied.saturating_add(1);
         admin_evidence(ingress);
-        return;
+        return true;
     }
     let Some(header) = Header::decode(message.payload()) else {
         ingress.denied = ingress.denied.saturating_add(1);
         admin_evidence(ingress);
-        return;
+        return true;
     };
     let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
     if let Some(relay) = relay {
@@ -511,7 +556,7 @@ fn poll_admin(
                 &RELAY_VOLUME,
                 &mut relay.store,
             ) else {
-                return;
+                return true;
             };
             // First the kernel, then the caller, who asks for the clients next.
             if held.is_some()
@@ -534,7 +579,7 @@ fn poll_admin(
             evidence(service);
             admin_evidence(ingress);
             send(ingress.reply, &reply);
-            return;
+            return true;
         }
         let held = &mut relay.held;
         // Init as the caller: one SUPPLY_SECRET per instance; every other opcode,
@@ -562,7 +607,7 @@ fn poll_admin(
         };
         admin_evidence(ingress);
         send(ingress.reply, &wire::reply(&header, status, &[]));
-        return;
+        return true;
     }
     let mut reply = wire::dispatch_management(service, broker, &header, body);
     let status = Header::decode(&reply).map(|h| h.status);
@@ -579,6 +624,7 @@ fn poll_admin(
     admin_evidence(ingress);
     send(ingress.reply, &reply);
     keyring_core::random::clear_bytes(&mut reply);
+    true
 }
 
 fn random_evidence(ingress: &RandomIngress) {
@@ -665,34 +711,36 @@ fn send_random(ingress: &mut RandomIngress) {
     random_evidence(ingress);
 }
 
-fn poll_random(service: &mut Service, broker: &mut Broker, ingress: &mut RandomIngress) {
+/// False if there was nothing to do.
+#[inline(never)]
+fn poll_random(service: &mut Service, broker: &mut Broker, ingress: &mut RandomIngress) -> bool {
     if ingress.retired {
-        return;
+        return false;
     }
     if ingress.has_pending {
         send_random(ingress);
-        return;
+        return true;
     }
     let message = match native::receive(ingress.receive) {
         Ok(message) => message,
-        Err(_) => return,
+        Err(_) => return false,
     };
     ingress.seen = ingress.seen.saturating_add(1);
     random_evidence(ingress);
     if message.cap_count() != 0 {
         let _ = native::close_received_caps(&message);
-        return;
+        return true;
     }
     if message.sender() != ingress.caller {
         ingress.bad_caller = ingress.bad_caller.saturating_add(1);
         random_evidence(ingress);
-        return;
+        return true;
     }
     if message.tag() != wire::TAG {
-        return;
+        return true;
     }
     let Some(header) = Header::decode(message.payload()) else {
-        return;
+        return true;
     };
     let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
     // Validate all format/opcode fields BEFORE consulting a clock or entropy.
@@ -719,6 +767,7 @@ fn poll_random(service: &mut Service, broker: &mut Broker, ingress: &mut RandomI
     random_evidence(ingress);
     evidence(service);
     send_random(ingress);
+    true
 }
 
 #[no_mangle]
@@ -729,6 +778,7 @@ pub extern "C" fn _start() -> ! {
 
 /// Startup entropy and health tests decide READY or BLOCKED; a blocked service
 /// keeps answering STATUS and refuses every key operation.
+#[inline(never)]
 fn start(service: &mut Service, broker: &mut Broker) {
     let _ = service.start(broker);
     evidence(service);
@@ -769,9 +819,12 @@ fn main() -> ! {
     let opening = relay.as_ref().is_some_and(|relay| relay.opening.is_some());
     if let Some(ingress) = admin.as_mut().filter(|_| opening) {
         start(&mut service, &mut broker);
+        native::erase_stack();
         // The kernel names the clients only after the opening, and word 160 last.
         while support::word(160) == 0 {
-            poll_admin(&mut service, &mut broker, ingress, relay.as_mut());
+            if poll_admin(&mut service, &mut broker, ingress, relay.as_mut()) {
+                native::erase_stack();
+            }
             tick();
             let wake = native::monotonic_ticks().map(|now| now.saturating_add(OPENING_POLL_TICKS));
             let conditions = [WaitCondition::receive(ingress.receive)];
@@ -819,9 +872,11 @@ fn main() -> ! {
     }
     if !opening {
         start(&mut service, &mut broker);
+        native::erase_stack();
     }
     let (mut legacy_polls, mut legacy_poll_errors) = (0u64, 0u64);
     loop {
+        support::put(BETWEEN, 0);
         // B01-LOCK red control (A5): the instance exits on its own once the
         // kernel fixture asks; the kernel must report UNEXPECTED_EXIT.
         #[cfg(feature = "test-exit-before-lock")]
@@ -831,7 +886,9 @@ fn main() -> ! {
         // Relay: no domain receive without the secret.
         if relay.as_ref().is_some_and(|relay| relay.held.is_none()) {
             if let Some(ingress) = &mut admin {
-                poll_admin(&mut service, &mut broker, ingress, relay.as_mut());
+                if poll_admin(&mut service, &mut broker, ingress, relay.as_mut()) {
+                    native::erase_stack();
+                }
             }
             tick();
             let _ = native::yield_now();
@@ -840,65 +897,43 @@ fn main() -> ! {
         let mut received_any = false;
         for &(domain, endpoint) in served {
             tick();
-            let received = native::receive(endpoint);
-            match &received {
-                Ok(_) => legacy_polls = legacy_polls.saturating_add(1),
+            let clients = (app, reply_to);
+            let served = serve(
+                &mut service,
+                &mut broker,
+                relay.as_mut(),
+                domain,
+                endpoint,
+                clients,
+            );
+            match &served {
+                Ok(()) => legacy_polls = legacy_polls.saturating_add(1),
                 Err(error) if error.is_again() => legacy_polls = legacy_polls.saturating_add(1),
                 Err(_) => legacy_poll_errors = legacy_poll_errors.saturating_add(1),
             }
             support::put(EV_LEGACY_POLLS, legacy_polls);
             support::put(EV_LEGACY_POLL_ERRORS, legacy_poll_errors);
-            let message = match received {
-                Ok(message) => {
-                    received_any = true;
-                    message
-                }
+            match served {
+                Ok(()) => received_any = true,
                 Err(error) if idle_wait && !error.is_again() => startup_error(7),
-                Err(_) => continue,
-            };
-            if message.cap_count() != 0 {
-                let _ = native::close_received_caps(&message);
-                continue;
+                Err(_) => {}
             }
-            if message.sender() != app || message.tag() != wire::TAG {
-                continue;
-            }
-            let Some(header) = Header::decode(message.payload()) else {
-                continue;
-            };
-            let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
-            let reply = if let Some(Relay { store, held, .. }) = &mut relay {
-                let Some(secret) = held else {
-                    startup_error(12);
-                };
-                let mut durable = wire::Durable {
-                    volume: &RELAY_VOLUME,
-                    secret: secret.secret(),
-                    store,
-                };
-                wire::dispatch_domain_durable(
-                    &mut service,
-                    &mut broker,
-                    domain,
-                    &header,
-                    body,
-                    &mut durable,
-                )
-            } else {
-                wire::dispatch_domain(&mut service, &mut broker, domain, &header, body)
-            };
-            evidence(&service);
-            send(reply_to, &reply);
         }
+        let mut handled = received_any;
         if let Some(ingress) = &mut random {
-            poll_random(&mut service, &mut broker, ingress);
+            handled |= poll_random(&mut service, &mut broker, ingress);
         }
         if let Some(ingress) = &mut admin {
-            poll_admin(&mut service, &mut broker, ingress, relay.as_mut());
+            handled |= poll_admin(&mut service, &mut broker, ingress, relay.as_mut());
         }
         // A waiting RANDOM reply is retried by polling, not by a receive event.
         let retry = random.as_ref().is_some_and(|ingress| ingress.has_pending);
-        if idle_wait && !received_any && !retry {
+        let wait = idle_wait && !received_any && !retry;
+        if handled || wait {
+            native::erase_stack();
+            support::put(BETWEEN, 1);
+        }
+        if wait {
             let mut conditions = [WaitCondition::receive(served[0].1); 4];
             let mut count = 0;
             let clients = served.iter().map(|(_, endpoint)| Some(*endpoint));
