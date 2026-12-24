@@ -1,6 +1,7 @@
 //! The first registration of a computer and its TPM
 //! (ADR-B03-PRODUCT-TPM-20261217, amendment of 23 December 2026): the two
-//! firmware variables, and what the loader of an installation medium may do.
+//! firmware variables, what the loader of an installation medium may do, and the
+//! one registration at the first start of the new disk.
 //! Both variables are NV and boot services only, like the version floor.
 use crate::trial::{FloorRecord, TrialRecord, RECORD_LEN};
 
@@ -233,8 +234,144 @@ pub fn medium(found: &Found) -> Result<Start, Refusal> {
     })
 }
 
+/// In front of the token in the first sector of the update inbox of a new disk
+/// (`install_plan::TOKEN_MAGIC`); no version of a manifest starts like this.
+pub const REQUEST_MAGIC: [u8; 16] = *b"BARYON-INSTALL-1";
+
+/// The token that the installer left, if this is such a sector.
+pub fn request(sector: &[u8; 512]) -> Option<&[u8; 32]> {
+    (sector[..16] == REQUEST_MAGIC && sector[48..] == [0; 464])
+        .then(|| sector[16..].first_chunk().unwrap())
+}
+
+/// Why a start with a `PENDING` stops. All but `Write` and `Proof` stop before
+/// this start has written anything, and every one of them keeps `PENDING`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Stop {
+    /// A variable cannot be read or is no record.
+    Store = 1,
+    /// This disk has no request, or the request of another start of a medium.
+    Token = 2,
+    /// `REGISTERED` is of another registration or another TPM.
+    Registered = 3,
+    /// The disk has not exactly the one release that the medium installed, or a
+    /// floor is above it.
+    Release = 4,
+    /// The TPM holds more than this registration can have left.
+    TpmRecords = 5,
+    /// No TPM, one that fails, or PCR 13 is in use.
+    Tpm = 6,
+    /// A write did not arrive.
+    Write = 7,
+    /// The proven session reads something else than what was written.
+    Proof = 8,
+}
+
+/// Does this start register? `None`: there is no `PENDING`, so a request on the
+/// disk counts for nothing. `token`: hash of the request. `releases`: the
+/// versions of the verified releases in both slots.
+pub fn begin(
+    pending: Variable<Pending>,
+    registered: Variable<Registered>,
+    token: Option<TokenHash>,
+    releases: [Option<u64>; 2],
+) -> Result<Option<Pending>, Stop> {
+    let pending = match (pending, registered) {
+        (Variable::Bad, _) | (_, Variable::Bad) => return Err(Stop::Store),
+        (Variable::Absent, _) => return Ok(None),
+        (Variable::Is(pending), _) => pending,
+    };
+    if token != Some(pending.token) {
+        return Err(Stop::Token);
+    }
+    if releases != [Some(pending.minimum), None] {
+        return Err(Stop::Release);
+    }
+    Ok(Some(pending))
+}
+
+/// What the registration looks at before each write.
+#[derive(Clone, Copy, Debug)]
+pub struct Progress {
+    pub registered: Variable<Registered>,
+    pub uefi_floor: u64,
+    pub indices: Indices,
+}
+
+/// The writes in their order. After a cut the next start goes on at the first
+/// one that is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Registered(Registered),
+    UefiFloor(u64),
+    DefineTrial,
+    DefineConfirm,
+    DefineFloor,
+    DefineGeneration,
+    Trial,
+    Floor(FloorRecord),
+    Generation,
+    /// Prove it all in one session, and then delete `PENDING`.
+    Finish(Registered),
+}
+
+/// The next write of the registration that `pending` allows on the TPM with
+/// this endorsement key.
+pub fn next(pending: &Pending, ek_name: [u8; 34], found: &Progress) -> Result<Step, Stop> {
+    let ours = Registered {
+        token: pending.token,
+        minimum: pending.minimum,
+        ek_name,
+    };
+    let started = match found.registered {
+        Variable::Absent => false,
+        Variable::Is(registered) if registered == ours => true,
+        Variable::Is(_) => return Err(Stop::Registered),
+        Variable::Bad => return Err(Stop::Store),
+    };
+    let floor = match found.indices.content() {
+        Content::None => None,
+        // Without `REGISTERED` only the medium can say that these are left over.
+        Content::Unfinished(floor) if started || pending.unfinished => floor,
+        _ => return Err(Stop::TpmRecords),
+    };
+    if found.uefi_floor > pending.minimum || floor > Some(pending.minimum) {
+        return Err(Stop::Release);
+    }
+    let Indices {
+        trial,
+        confirm,
+        floor: floor_index,
+        generation,
+        ..
+    } = found.indices;
+    Ok(if !started {
+        Step::Registered(ours)
+    } else if found.uefi_floor != pending.minimum {
+        Step::UefiFloor(pending.minimum)
+    } else if trial == Index::Absent {
+        Step::DefineTrial
+    } else if confirm == Index::Absent {
+        Step::DefineConfirm
+    } else if floor_index == Index::Absent {
+        Step::DefineFloor
+    } else if generation == Index::Absent {
+        Step::DefineGeneration
+    } else if trial == Index::Unwritten {
+        Step::Trial
+    } else if floor != Some(pending.minimum) {
+        Step::Floor(first_floor(pending.minimum))
+    } else if generation == Index::Unwritten {
+        Step::Generation
+    } else {
+        Step::Finish(ours)
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
 
     const PENDING: Pending = Pending {
@@ -446,5 +583,194 @@ mod tests {
         found = blank();
         found.registered = Variable::Bad;
         assert_eq!(medium(&found), Err(Refusal::Store));
+    }
+
+    /// A computer that does what a step says, as the loader does.
+    fn take(found: &mut Progress, step: Step) {
+        match step {
+            Step::Registered(r) => found.registered = Variable::Is(r),
+            Step::UefiFloor(version) => found.uefi_floor = version,
+            Step::DefineTrial => found.indices.trial = Index::Unwritten,
+            Step::DefineConfirm => found.indices.confirm = Index::Unwritten,
+            Step::DefineFloor => found.indices.floor = Index::Unwritten,
+            Step::DefineGeneration => found.indices.generation = Index::Unwritten,
+            Step::Trial => {
+                found.indices.trial = Index::Written(TrialRecord::provisioned().encode())
+            }
+            Step::Floor(record) => found.indices.floor = Index::Written(record.encode()),
+            Step::Generation => found.indices.generation = Index::Written([1; RECORD_LEN]),
+            Step::Finish(_) => unreachable!(),
+        }
+    }
+    const NEW: Progress = Progress {
+        registered: Variable::Absent,
+        uefi_floor: 0,
+        indices: NONE,
+    };
+    /// Every state from here to the end, the first one included.
+    fn states(pending: &Pending, mut found: Progress) -> std::vec::Vec<Progress> {
+        let mut all = std::vec![found];
+        loop {
+            match next(pending, [9; 34], &found).unwrap() {
+                Step::Finish(ours) => {
+                    assert_eq!(ours, REGISTERED);
+                    return all;
+                }
+                step => take(&mut found, step),
+            }
+            all.push(found);
+            assert!(all.len() < 12);
+        }
+    }
+
+    #[test]
+    fn a_registration_goes_on_after_a_cut_at_every_write() {
+        let marks = [false, true].map(|unfinished| Pending {
+            unfinished,
+            ..PENDING
+        });
+        for pending in marks {
+            let all = states(&pending, NEW);
+            assert_eq!(all.len(), 10);
+            assert_eq!(all[9].indices, written());
+            assert_eq!(all[9].uefi_floor, 4);
+            for (done, cut) in all.iter().enumerate() {
+                assert_eq!(states(&pending, *cut).len(), 10 - done);
+                // Another TPM, or another registration, at any moment.
+                let other = next(&pending, [8; 34], cut);
+                assert_eq!(other.is_err(), done > 0, "{done}");
+                // A medium that starts now makes the same end possible again.
+                let again = medium(&Found {
+                    pending: Variable::Is(pending),
+                    registered: cut.registered,
+                    indices: cut.indices,
+                    uefi_floor: cut.uefi_floor,
+                    release: Some(4),
+                    installer: 4,
+                })
+                .unwrap();
+                assert_eq!(again.clear, done > 0);
+                let pending = Pending {
+                    unfinished: again.unfinished,
+                    ..PENDING
+                };
+                let rest = Progress {
+                    registered: Variable::Absent,
+                    ..*cut
+                };
+                assert_eq!(states(&pending, rest).last().unwrap().indices, written());
+            }
+        }
+    }
+
+    #[test]
+    fn a_newer_medium_raises_what_an_older_one_left_and_never_lowers() {
+        let left = Progress {
+            registered: Variable::Absent,
+            uefi_floor: 3,
+            indices: Indices {
+                floor: Index::Written(first_floor(3).encode()),
+                ..written()
+            },
+        };
+        let end = *states(&PENDING, left).last().unwrap();
+        assert_eq!((end.uefi_floor, end.indices), (4, written()));
+        for (uefi_floor, floor) in [(5, 4), (4, 5)] {
+            let mut found = left;
+            found.uefi_floor = uefi_floor;
+            found.indices.floor = Index::Written(first_floor(floor).encode());
+            assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::Release));
+        }
+    }
+
+    #[test]
+    fn records_in_the_tpm_need_the_mark_or_the_same_registration() {
+        let unmarked = Pending {
+            unfinished: false,
+            ..PENDING
+        };
+        let mut found = Progress {
+            indices: written(),
+            ..NEW
+        };
+        assert_eq!(next(&unmarked, [9; 34], &found), Err(Stop::TpmRecords));
+        assert!(next(&PENDING, [9; 34], &found).is_ok());
+        found.registered = Variable::Is(REGISTERED);
+        assert!(next(&unmarked, [9; 34], &found).is_ok());
+        let foreign: [fn(&mut Indices); 5] = [
+            |i| i.other = true,
+            |i| i.generation = Index::Foreign,
+            |i| i.confirm = Index::Written([0; RECORD_LEN]),
+            |i| i.trial = Index::Written([1; RECORD_LEN]),
+            |i| i.floor = Index::Written([1; RECORD_LEN]),
+        ];
+        for change in foreign {
+            let mut found = found;
+            change(&mut found.indices);
+            assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::TpmRecords));
+        }
+        for registered in [
+            Registered {
+                token: [8; 32],
+                ..REGISTERED
+            },
+            Registered {
+                minimum: 3,
+                ..REGISTERED
+            },
+        ] {
+            found.registered = Variable::Is(registered);
+            assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::Registered));
+        }
+        found.registered = Variable::Bad;
+        assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::Store));
+    }
+
+    #[test]
+    fn only_a_pending_with_the_token_of_this_disk_starts_a_registration() {
+        let (is, known) = (Variable::Is(PENDING), Variable::Is(REGISTERED));
+        let (token, one) = (Some([7; 32]), [Some(4), None]);
+        assert_eq!(begin(is, Variable::Absent, token, one), Ok(Some(PENDING)));
+        assert_eq!(begin(is, known, token, one), Ok(Some(PENDING)));
+        // Without `PENDING` a request counts for nothing, whatever else is there.
+        for registered in [Variable::Absent, known] {
+            for token in [None, token] {
+                assert_eq!(begin(Variable::Absent, registered, token, one), Ok(None));
+            }
+            for token in [None, Some([8; 32])] {
+                assert_eq!(begin(is, registered, token, one), Err(Stop::Token));
+            }
+            for releases in [
+                [None, None],
+                [Some(3), None],
+                [Some(5), None],
+                [Some(4), Some(4)],
+                [None, Some(4)],
+            ] {
+                let refused = begin(is, registered, token, releases);
+                assert_eq!(refused, Err(Stop::Release));
+            }
+            assert_eq!(
+                begin(Variable::Bad, registered, token, one),
+                Err(Stop::Store)
+            );
+        }
+        for pending in [Variable::Absent, is] {
+            assert_eq!(begin(pending, Variable::Bad, token, one), Err(Stop::Store));
+        }
+    }
+
+    #[test]
+    fn a_request_is_exactly_its_sector() {
+        let mut sector = [0; 512];
+        assert_eq!(request(&sector), None);
+        sector[..16].copy_from_slice(&REQUEST_MAGIC);
+        sector[16..48].fill(7);
+        assert_eq!(request(&sector), Some(&[7; 32]));
+        for at in [0, 15, 48, 511] {
+            let mut other = sector;
+            other[at] ^= 1;
+            assert_eq!(request(&other), None, "{at}");
+        }
     }
 }

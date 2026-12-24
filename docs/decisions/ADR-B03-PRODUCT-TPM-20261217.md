@@ -395,6 +395,50 @@ system. This is part of completing the one registration that the owner decision
 allows. A finished registration has no `PENDING` and is never cleared. TPM
 records without a `PENDING` stop the medium, and it writes nothing.
 
+**First start of the new disk** (`boot/loader/src/first_start.rs`). The loader
+registers only with a valid `PENDING`, the token with that hash on the start
+disk, and in slot A the verified release of exactly the version in `PENDING`,
+with slot B empty. It proves the endorsement key, and then writes `REGISTERED`,
+the firmware floor, the four update indices and their first records. Before each
+write it reads what is there, so after a power cut the next start goes on at the
+first write that is missing. It reads all indices back in one proven session,
+deletes `PENDING`, reads that back too, and only then starts the system. It
+never writes the disk. Any other state with a `PENDING` stops the start with
+`BOOT:REGISTRATION:STOPPED:<n>`: no release and no recovery image starts, and
+`PENDING` stays. The screen says to start the installation medium. Without a
+`PENDING` the token on the disk counts for nothing.
+
+**The token goes away before any process runs**
+(`kernel/src/m2/m3/volume_token.rs`). At every start from an installed disk the
+kernel reads the first sector of the update inbox with its own block driver. When
+it begins with `BARYON-INSTALL-1`, the kernel writes zeros to that one sector,
+flushes, and reads it back, before any process exists. It does this only on the
+disk that the loader recorded, never on the medium or another disk. A start after
+a power cut in between does it again. When a step fails, no process starts, the
+screen says so, and the next start tries again.
+
+**A disk that never ran is offered again** (`crates/install-plan`). A complete
+installation counts as unfinished while it has the token in its place, its own
+partition table, and nothing outside the copy, so also no personal data. The
+version of its release does not matter, because the consent is for a full new
+copy. The installer first erases both partition tables and the token, with a
+flush, before the first byte of the new copy. A power cut then leaves an
+unfinished installation. As before, only a medium of the same version recognises
+the rest of a copy that was cut. A disk without the token is never offered.
+
+From then on `REGISTERED` names the TPM that must prove itself. A product loader
+no longer reads a signed `ENROLL` file: a file on the start disk never decides
+which TPM belongs to a computer. Only the TEST feature `enroll-file-test` does.
+
+**A `PENDING` that is left over** exists when a medium was started and the
+installation was cancelled, failed, or never started from its new disk. It is
+not cleared. It counts only for a disk with its token and exactly its version;
+the next start of a medium replaces it; it cannot lower a floor, because a
+floor above its version stops the registration. It cannot block a registered
+computer: a finished registration has deleted it, and a medium writes none
+while `REGISTERED` exists. Both together with different tokens can only come
+from a changed firmware store, and stop the start.
+
 **Remaining risk.**
 - The registration trusts the computer as it is at that moment. Firmware or a
   TPM that was changed before the installation is registered as it is.
@@ -407,12 +451,10 @@ records without a `PENDING` stop the medium, and it writes nothing.
   old system.
 - Starting the medium again after a good installation, before its first start,
   replaces the token; an automatic restart with the medium still in the computer
-  does that too. The new disk then never registers. Installing on it again is not
-  possible yet: it holds a complete system, and the installer refuses a disk that
-  is not blank. The change with the first start must solve that.
+  does that too. The new disk then does not start. The installer offers it again.
 - After a finished registration a broken disk blocks the computer. Installing
   again over a registration and a real recovery image are conditions for a
   public release.
 
-**State.** The rules for the medium are built. The registration at the first
-start is not, so a computer cannot yet complete an installation.
+**State.** Both halves are built and run in QEMU with a software TPM and the TEST
+keys. No physical TPM and no firmware of a physical computer was used.

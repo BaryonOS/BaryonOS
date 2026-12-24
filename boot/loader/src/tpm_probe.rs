@@ -404,7 +404,7 @@ pub(super) fn classify(
         Ok(Response::Pcr { digest, .. }) if digest == [0; 32] => match enrollment {
             None => unproven(Identity::Unenrolled),
             Some(Err(_)) => unproven(Identity::Mismatch),
-            Some(Ok(record)) => match prove(fw, protocol, record) {
+            Some(Ok(record)) => match prove(fw, protocol, &record.ek_name) {
                 Ok((digest, anchor)) if digest == [0; 32] => Tpm::Ready(anchor),
                 Ok(_) => Tpm::PcrDirty,
                 Err(Error::Transport(_) | Error::Entropy) => Tpm::Fault,
@@ -483,6 +483,32 @@ impl Tpm {
         })
     }
 
+    /// Name of the endorsement key. It proves nothing before [`prove`].
+    pub(super) fn endorsement(&self) -> Result<tpm_session::Name, Fail> {
+        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+            exchange(self.protocol, self.submit, command, response)
+        };
+        let (handle, public) =
+            tpm_session::create_ek(&mut submit).map_err(|_| (b"EK" as &[u8], 0))?;
+        self.command(Request::FlushObject { handle })?;
+        Ok(tpm_session::ek_name(&public))
+    }
+
+    /// One update index, with the empty owner password of a new TPM.
+    pub(super) fn define(&self, spec: &update_core::trial_tpm::NvSpec) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvDefinition, NvIndex, Password};
+        self.command(Request::NvDefineSpace {
+            owner_auth: Password::new(&[]).map_err(codec_fail)?,
+            public: NvDefinition {
+                index: NvIndex::new(spec.handle).map_err(codec_fail)?,
+                attributes: spec.attributes,
+                auth_policy: spec.auth_policy.as_ref(),
+                size: spec.size,
+            },
+        })
+        .map(drop)
+    }
+
     fn has(&self, index: nieuw_os_tpm_crb::codec::NvIndex) -> Result<bool, Fail> {
         match self.command(Request::NvIndexPresent { index })? {
             Response::NvIndexPresent(present) => Ok(present),
@@ -544,7 +570,7 @@ const fn unproven(identity: update_core::trial::Identity) -> update_core::trial:
 pub(super) fn prove(
     fw: &Firmware,
     protocol: *mut Tcg2,
-    record: &update_core::enroll::Enrollment,
+    ek_name: &tpm_session::Name,
 ) -> Result<([u8; 32], update_core::trial::AnchorRead), tpm_session::Error<Fail>> {
     use tpm_session::{identify, Error, ENTROPY};
     use update_core::trial_tpm::PCR_PHASE;
@@ -557,7 +583,7 @@ pub(super) fn prove(
         exchange(protocol, submit, command, response)
     };
     // `identify` wipes the entropy.
-    identify(&mut submit, &mut bytes, &record.ek_name, PCR_PHASE as u8, anchors)
+    identify(&mut submit, &mut bytes, ek_name, PCR_PHASE as u8, anchors)
 }
 
 /// One planned write of an update index. Only the loader phase may do it:

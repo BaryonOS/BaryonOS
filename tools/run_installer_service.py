@@ -3,7 +3,8 @@
 
 A new computer starts from a signed installation medium beside one other disk. The keys choose
 that disk and agree. An empty disk must afterwards hold exactly the installed layout and the
-token. The first start of that disk is a separate change, so nothing starts it here. A disk that
+token. The computer must then start from that disk alone, and only the token and the
+data partition may change. A disk that never started is offered again. A disk that
 is in use, has content somewhere, or is too small must keep every byte, and so must every disk of
 a computer without a token. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
@@ -12,6 +13,7 @@ same keys must then complete the installation, or the disk must already be compl
 from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import os
 import re
 import shutil
@@ -40,6 +42,7 @@ START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it. In a restart all end with code 0.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SEEN = "INSTALLER:TARGET:"
+STOPPED = b"SESSION:STOPPED:RESTART_LIMIT"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
 LATER = {"step": DONE[3].encode(), "done": DONE[-1].encode()}
@@ -100,6 +103,16 @@ class Picture(net.RelinkFault):
             self.actions.append(dict(picture="desktop"))
 
 
+class Text(net.RelinkFault):
+    """A picture of the text that stays when the computer may not restart any more."""
+
+    def __call__(self, serial, process):
+        if not self.actions and STOPPED in serial:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("screendump", {"filename": "text.ppm"})
+            self.actions.append(dict(picture="text"))
+
+
 class Restarted(Person):
     """Restarts at the end, with the medium still in the computer."""
 
@@ -150,9 +163,19 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
-# The first start of an installed disk will use this.
 def started(_case, serial, evidence):
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
+
+
+def kept(kind: str):
+    """The kernel stopped at the token, every time, and before any process."""
+    def check(_case, serial, evidence):
+        passed = b"INSTALL_TOKEN:FAIL:" + kind.upper().encode() in serial and b"WINDOW:" not in serial
+        passed = passed and b"INSTALL_TOKEN:ERASED" not in serial
+        if kind == "flush":  # The firmware cannot flush either, so it does not start the system again.
+            return passed and b"SESSION:RESTART\n" in serial.replace(b"\r", b""), "the start did not stop at the token"
+        return passed and STOPPED in serial and bool(evidence["actions"]), "the start did not stop at the token"
+    return check
 
 
 def steps(serial: bytes) -> list[str]:
@@ -172,7 +195,7 @@ class Bench:
         self.tpm = run_tpm.fresh_state()
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, person: type = Person) -> dict:
+              random: bool = True, person: type = Person, fault: str = "") -> dict:
         """One start that must pass `check` and stay alive; its files keep the name."""
         own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
@@ -197,6 +220,12 @@ class Bench:
             (self.directory / "target.log").touch(exist_ok=False)
             source = ("driver=blklogwrites,file.driver=file,file.filename=target.img,"
                       "log.driver=file,log.filename=target.log")
+        if fault:
+            source = ("driver=blkdebug,werror=report,image.driver=raw,image.file.driver=file,image.file.filename=target.img,"
+                      f"inject-error.0.event=none,inject-error.0.errno=5,inject-error.0.{fault}")
+            # As on a real computer: a failure restarts it, up to the limit.
+            place = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
+            del command[place - 1:place + 1]
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
                     f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
@@ -204,7 +233,7 @@ class Bench:
                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
         with run_tpm.backend({}, self.tpm):
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
-                                      FAILURE.search, hook=person if with_medium else Picture)
+                                      FAILURE.search, hook=person if with_medium or fault else Picture)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -271,6 +300,33 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
+def outside(path: Path, layout: dict) -> str:
+    """SHA-256 of everything but the data partition."""
+    result, (first, count) = hashlib.sha256(), layout["data"]
+    with path.open("rb") as file:
+        result.update(file.read(first * 512))
+        file.seek((first + count) * 512)
+        result.update(file.read())
+    return result.hexdigest()
+
+
+def first_starts(one: Bench, layout: dict) -> None:
+    """Two starts of the installed disk alone. The first erases the sector of the token and nothing else."""
+    if not layout["token"]:
+        raise ValueError("the installed disk has no token")
+    without = one.directory / "without-token.img"
+    shutil.copyfile(one.target, without)
+    with without.open("r+b") as file:
+        file.seek((layout["store"][0] + install_disk.INBOX_MANIFEST) * 512)
+        file.write(bytes(512))
+    wanted = outside(without, layout)
+    without.unlink()
+    for name in ("disk", "disk-again"):
+        one.start(name, started, with_medium=False)
+        if outside(one.target, layout) != wanted:
+            raise ValueError(f"{name}: something else than the token and the data partition changed")
+
+
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
     def bench(name: str) -> Bench:
         return Bench(directory / name, env, qemu, roms, timeout)
@@ -283,8 +339,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     first.empty()
     report["install"] = first.start("install", installed, log=True)
     report["disk"] = install_disk.check(first.target, store)
-    if not report["disk"]["token"]:
-        raise ValueError("the installed disk has no token")
+    first_starts(first, report["disk"])
     log = first.directory / "target.log"
     requests = entries(log)
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
@@ -320,7 +375,25 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def restart() -> dict:
         one = bench("restart")
         one.empty()
-        return one.start("install", restarted, person=Restarted)
+        one.start("install", restarted, person=Restarted)
+        # The medium has started again, so the token on this disk no longer counts.
+        result = one.start("never-started", installed)
+        first_starts(one, install_disk.check(one.target, store))
+        return result
+
+    def broken(kind: str) -> dict:
+        """The disk refuses to erase the token: no process starts, and a later start erases it."""
+        one = bench(f"token-{kind}")
+        one.empty()
+        one.start("install", installed)
+        layout = install_disk.check(one.target, store)
+        held, sector = medium.digest(one.target), layout["store"][0] + install_disk.INBOX_MANIFEST
+        fault = f"iotype={kind}" + (f",inject-error.0.sector={sector}" if kind == "write" else "")
+        result = one.start("broken", kept(kind), with_medium=False, person=Text, fault=fault)
+        if kind == "write" and medium.digest(one.target) != held:
+            raise ValueError("the disk was written")
+        first_starts(one, layout)
+        return result
 
     def content() -> dict:
         one = bench("content")
@@ -334,13 +407,14 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one = bench(f"cut-{upto}-{odd}")
         cut(log, requests, upto, one.target, odd)
         result = one.start("again", either)
-        install_disk.check(one.target, store)
+        first_starts(one, install_disk.check(one.target, store))
         result["again"] = result.pop("lines") != START
         one.target.unlink()
         return dict(result, after=upto, odd=odd)
 
     with ThreadPoolExecutor(3) as pool:
-        jobs = {"occupied": pool.submit(occupied), "restart": pool.submit(restart), "small": pool.submit(small),
+        jobs = {"occupied": pool.submit(occupied), "restart": pool.submit(restart),
+                "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
                 "content": pool.submit(content), "no-token": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]

@@ -61,6 +61,10 @@ pub enum Classification {
     /// and the partition table is not complete: a power cut stopped it. The disk
     /// is still free. The complete reading does not recognise the work of another
     /// version of the medium.
+    ///
+    /// Also a complete installation, of any version, that never ran: it has its token,
+    /// its own partition table, and nothing outside the copy. Its first start removes
+    /// the token before any system can run.
     Interrupted,
     /// A recognised Baryon OS volume of the given format version.
     BaryonVolume { version: u32 },
@@ -68,8 +72,8 @@ pub enum Classification {
     Foreign,
     /// A Baryon OS volume marker whose structure does not validate.
     Corrupt,
-    /// The scan could not read the target, or cannot say what it holds: also a
-    /// complete installation.
+    /// The scan could not read the target, or cannot say what it holds: also an
+    /// installation that ever ran.
     Unknown,
 }
 

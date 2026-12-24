@@ -44,6 +44,9 @@ use update_core::{
 };
 
 #[cfg(feature = "product-boot-test")]
+#[path = "first_start.rs"]
+mod first_start;
+#[cfg(feature = "product-boot-test")]
 #[path = "installer.rs"]
 mod installer;
 
@@ -719,9 +722,6 @@ fn product(
         return installer::start(fw, &store, disk, scratch, file_address);
     }
     let header = header(&store, scratch);
-    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
-    let enrollment = enrollment(fw, device, file_address)?;
-    let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
     let mut printed = [false; 2];
@@ -731,6 +731,18 @@ fn product(
             Err(reject) => report(slot, reject, &mut printed),
         }
     }
+    // Only the registration of an installation; a test build also takes a signed
+    // `ENROLL` when there is none.
+    let releases = manifests.map(|m| m.map(|m| m.version));
+    let enrollment = match first_start::registered(fw, &store, releases, scratch)? {
+        Some(record) => Some(Ok(record)),
+        #[cfg(feature = "enroll-file-test")]
+        None => enrollment(fw, device, file_address)?,
+        #[cfg(not(feature = "enroll-file-test"))]
+        None => None::<core::result::Result<_, Reject>>,
+    };
+    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
+    let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // A release that failed soon after every automatic restart: prefer the other
     // release or recovery, and come back to it when neither can start.
     let mut exhausted = [None; 2];
@@ -755,7 +767,7 @@ fn product(
     });
     // What a new proven session reads: PCR 13 and the anchors.
     let proven = |pcr: [u8; 32], anchor: Option<Tpm>| match (tcg2, &enrollment) {
-        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, record)
+        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, &record.ek_name)
             .is_ok_and(|(d, a)| d == pcr && anchor.is_none_or(|expected| Tpm::Ready(a) == expected)),
         _ => false,
     };
@@ -1020,7 +1032,7 @@ static CUT: AtomicI32 = AtomicI32::new(0);
 #[cfg(feature = "product-boot-test")]
 static CUT_KIND: AtomicU8 = AtomicU8::new(0);
 
-/// `\CUT` on the ESP: one decimal digit and the kind.
+/// `\CUT` on the ESP: one character, the count above `0`, and the kind.
 #[cfg(feature = "product-boot-test")]
 fn plan_cut(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<()> {
     if let EspFile::Read(2..) = esp_file(fw, device, utf16(b"\\CUT\0"), buffer)? {
@@ -1053,7 +1065,7 @@ fn tpm_write_fault(kind: u8) -> bool {
 
 /// The signed `ENROLL` record in the ESP root. `None` when it cannot be opened:
 /// a deleted record looks like a device that was never enrolled (REL-05 §10.5).
-#[cfg(feature = "product-boot-test")]
+#[cfg(feature = "enroll-file-test")]
 fn enrollment(
     fw: &Firmware,
     device: efi::Handle,
