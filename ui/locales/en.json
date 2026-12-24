@@ -1257,6 +1257,9 @@
   "undo_reset": {
    "text": "Undo reset"
   },
+  "undo_change": {
+   "text": "Undo last change"
+  },
   "settings_already_default": {
    "text": "Defaults already in use."
   },

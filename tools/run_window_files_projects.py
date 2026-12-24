@@ -20,7 +20,8 @@ each row of starts has its own copy of the disk, and three rows run at the same 
   history, and an export that is allowed saves an ordinary document with the text of the other file;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document;
-* the time zone is changed in Settings: the clock shows its hour, also after a restart;
+* the time zone is changed in Settings, undone and changed again: the clock shows its
+  hour, also after a restart;
 * the language is changed in Settings while a changed text is open. Files says in Dutch that it is
   not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text;
 * "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
@@ -554,6 +555,10 @@ def time_zone(start, image: bytes) -> None:
             # A key while the last choice is still being stored would ask for the same zone again.
             files.keys("ret")
             files.until(f"stored: {city}", lambda: zone(files) == number)
+        # The row after the zone undoes the last change, and pressed again brings it back.
+        for keys, city, number in ((("tab", "ret"), "Berlin", 4), (("ret",), "Athens", 5)):
+            files.keys(*keys)
+            files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock
         files.settle()
         files.until("the hour of Athens", lambda: hours(files) != universal)

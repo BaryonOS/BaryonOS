@@ -185,6 +185,7 @@ pub enum Target {
     TimeZone,
     Reset,
     UndoReset,
+    UndoChange,
     Lock,
     Users,
     OpenApp(usize),
@@ -217,6 +218,7 @@ impl Target {
             Self::Language => 93,
             Self::StickyKeys => 94,
             Self::TimeZone => 95,
+            Self::UndoChange => 96,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -242,6 +244,7 @@ impl Target {
             93 => Self::Language,
             94 => Self::StickyKeys,
             95 => Self::TimeZone,
+            96 => Self::UndoChange,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -278,6 +281,7 @@ impl Target {
             Self::TimeZone => UI.zone_utc,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
+            Self::UndoChange => UI.undo_change,
             Self::Lock => UI.lock,
             Self::Users => UI.switch_user,
             Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label()),
@@ -301,7 +305,7 @@ impl Target {
             | Self::LockTimer
             | Self::Language
             | Self::TimeZone => Icon::Settings,
-            Self::Reset | Self::UndoReset => Icon::Settings,
+            Self::Reset | Self::UndoReset | Self::UndoChange => Icon::Settings,
             Self::Lock => Icon::Lock,
             Self::Users => Icon::User,
             Self::OpenApp(i) => window_slot(i).map_or(Icon::Apps, |a| a.icon),
@@ -566,6 +570,8 @@ pub struct Settings {
     theme: Theme,
     focus_visible: bool,
     pub(super) undo: Option<record::Settings>,
+    /// What was stored before the last change, while Settings stays open.
+    pub(super) changed: Option<record::Settings>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -582,6 +588,7 @@ impl Settings {
             theme: Theme::Dark,
             focus_visible: false,
             undo: None,
+            changed: None,
         }
     }
     pub const fn theme(&self) -> Theme {
@@ -747,7 +754,16 @@ impl Settings {
                 Target::Reset
             });
         }
+        if self.can_undo_change() && self.changed.is_some() {
+            if let Some(slot) = out.iter_mut().find(|slot| slot.is_none()) {
+                *slot = Some(Target::UndoChange);
+            }
+        }
         out
+    }
+    /// The pages whose last change can go back.
+    fn can_undo_change(&self) -> bool {
+        matches!(self.category, DISPLAY | TIME_LANGUAGE | ACCESSIBILITY)
     }
     /// Tab order follows the two columns: search, categories, about, content,
     /// close. Filtering preserves target identity rather than renumbering it.
@@ -804,7 +820,9 @@ impl Settings {
         }
         if view.query.is_empty() {
             let content = self.content(view.app_count, view.persistent);
-            let count = content.iter().flatten().count();
+            // The undo row has its place from the start: no row moves when it comes.
+            let waits = self.can_undo_change() && view.persistent && self.changed.is_none();
+            let count = content.iter().flatten().count() + usize::from(waits);
             for (row, target) in content.into_iter().flatten().enumerate() {
                 add(target, row, count);
             }

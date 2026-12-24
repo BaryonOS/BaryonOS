@@ -335,6 +335,7 @@ catalog! {
     settings_defaulted: "No saved settings found. Defaults are in use.", "Geen opgeslagen instellingen gevonden. Standaardwaarden worden gebruikt.";
     reset_settings: "Restore defaults", "Standaard herstellen";
     undo_reset: "Undo reset", "Herstel ongedaan maken";
+    undo_change: "Undo last change", "Laatste wijziging ongedaan maken";
     settings_already_default: "Defaults already in use.", "Standaardwaarden al actief.";
     settings_reset: "Defaults restored.", "Standaardwaarden hersteld.";
     settings_restored: "Previous settings restored.", "Vorige instellingen hersteld.";

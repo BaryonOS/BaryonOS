@@ -1315,6 +1315,78 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
 }
 
 #[test]
+fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
+    let has_row = |shell: &Shell| {
+        shell
+            .controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .any(|c| c.label == UI.undo_change)
+    };
+    let before = committed_light();
+    let mut shell = connected(COMMITTED, before);
+    let places = |shell: &Shell| -> Vec<_> {
+        // The smallest screen, where the rows share the height.
+        let controls = shell.controls(800, 500, 1);
+        let rows = controls.iter().flatten();
+        rows.map(|c| c.bounds).collect()
+    };
+    click(&mut shell, UI.accessibility);
+    assert!(!has_row(&shell), "nothing changed yet");
+    let mut rows = places(&shell);
+    let close = rows.pop();
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    let after = set.value;
+    assert_ne!(after, before);
+    assert!(!has_row(&shell), "not stored yet");
+    assert!(deliver(&mut shell, &frame, COMMITTED, after));
+    assert!(has_row(&shell));
+    let now = places(&shell);
+    assert_eq!(&now[..rows.len()], &rows, "no row moved");
+    assert_eq!(now.last().copied(), close);
+
+    // Back, and again. The row stays, so that focus keeps its place.
+    for (wanted, other) in [(before, after), (after, before)] {
+        click(&mut shell, UI.undo_change);
+        let (undo, frame) = request(&mut shell);
+        assert_eq!((undo.op, undo.value), (proto::OP_SET, wanted));
+        assert_eq!(shell.settings_report(), other | settings::SHOWN);
+        assert!(deliver(&mut shell, &frame, COMMITTED, wanted));
+        assert_eq!(shell.settings_report(), wanted | settings::SHOWN);
+        assert_eq!(shell.notice(), UI.settings_restored);
+        assert!(has_row(&shell));
+    }
+
+    // A refused undo changes nothing and can be tried again.
+    click(&mut shell, UI.undo_change);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, FAILED, 0));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    deliver(&mut shell, &frame, COMMITTED, after);
+    assert_eq!(
+        shell.settings_report() & !settings::NOT_SAVED,
+        after | settings::SHOWN
+    );
+    assert!(has_row(&shell));
+
+    // A reset has its own undo, and leaving Settings ends both.
+    click(&mut shell, UI.reset_settings);
+    let (reset, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, reset.value));
+    assert!(!has_row(&shell));
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert!(has_row(&shell));
+    shell.open(Page::Desktop);
+    shell.open(Page::Settings);
+    click(&mut shell, UI.accessibility);
+    assert!(!has_row(&shell));
+}
+
+#[test]
 fn a_defaulted_or_lookalike_reply_cannot_confirm_reset() {
     for (status, value) in [
         (DEFAULTED, encode(proto::defaults())),

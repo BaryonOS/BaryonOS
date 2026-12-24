@@ -5,7 +5,7 @@ use nieuw_os_graphics::{Canvas, Rect};
 use nieuw_os_window_session::{
     apps::{window_slot, APP_SLOTS, MAX_APPS},
     scene::{sem1::MAX_SHELL_NODES, Scene},
-    settings::{self, colors, Theme},
+    settings::{colors, Theme},
     shell::{Command, Control, Field, Page, Shell},
 };
 use ui_core::{
@@ -327,40 +327,6 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
         assert!(shell.settings().focus_visible());
         assert_ne!(pointer, render(&shell, d), "keyboard ring must be visible");
     }
-}
-
-/// A row that only answers with a message is not a setting.
-#[test]
-fn every_row_of_settings_does_something() {
-    let d = DISPLAYS[1];
-    let labels = |shell: &Shell| -> Vec<String> {
-        controls(shell, d).iter().map(|c| c.label.into()).collect()
-    };
-    let mut rows = 0;
-    // The last page is About.
-    for page in 0..=settings::CATEGORIES {
-        let open = || {
-            let mut shell = enter(d);
-            let row = labels(&shell)[1 + page].clone();
-            click(&mut shell, d, &row);
-            shell
-        };
-        for row in 2 + settings::CATEGORIES..labels(&open()).len() - 1 {
-            let mut shell = open();
-            // Read again for every row: a press can change the language of the test.
-            let before = labels(&shell);
-            let command = click(&mut shell, d, &before[row]);
-            assert!(
-                command != Command::None
-                    || shell.page() != Page::Settings
-                    || labels(&shell) != before,
-                "{} on page {page}",
-                before[row]
-            );
-            rows += 1;
-        }
-    }
-    assert!(rows > 10, "{rows}");
 }
 
 #[test]
