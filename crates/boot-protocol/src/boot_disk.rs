@@ -1,0 +1,302 @@
+//! Version 2 of the disk record: also names an NVMe disk, one behind PCI bridges, and
+//! which disk it is (issue 1755).
+//!
+//! Nothing writes or reads this version yet. It takes the place of [`crate::disk`], at the
+//! same offset, when the loader writes it. Each version reads the other as rejected, so a
+//! loader and a kernel that do not match start without a volume.
+//!
+//! As in version 1, zeros read as [`BootDisk::Unavailable`] and any other doubt reads as
+//! [`BootDisk::Rejected`], never as unavailable.
+use crate::{
+    disk::{Range, DISK_OFFSET, KERNEL_SLOT, MIN_DATA_SECTORS, MIN_STORE_SECTORS},
+    PAGE_SIZE,
+};
+use core::fmt;
+
+/// Bytes of the record, at [`DISK_OFFSET`].
+pub const BOOT_DISK_SIZE: usize = 88;
+const MAGIC: [u8; 8] = *b"BOSDISK\0";
+const VERSION: u16 = 2;
+const _: () = assert!(DISK_OFFSET + BOOT_DISK_SIZE as u64 <= PAGE_SIZE);
+
+/// Bytes of the sectors that a [`Range`] counts, whatever the disk uses.
+const SECTOR: u64 = 512;
+/// Bytes that a partition table keeps for its entries.
+const TABLE: u64 = 16_384;
+
+/// Where the disk is: `device << 3 | function` of each bridge from the first root bus, and
+/// then of the disk itself. This is a place and not an identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Path {
+    steps: [u8; Self::MAX],
+    count: u8,
+}
+
+impl Path {
+    /// Most steps, as in `pci_core::bridge`.
+    pub const MAX: usize = 8;
+
+    /// `None` without a step or with more than [`Self::MAX`].
+    pub fn new(steps: &[u8]) -> Option<Self> {
+        let mut path = Self {
+            steps: [0; Self::MAX],
+            count: u8::try_from(steps.len()).ok()?,
+        };
+        path.steps.get_mut(..steps.len())?.copy_from_slice(steps);
+        (!steps.is_empty()).then_some(path)
+    }
+
+    pub fn steps(&self) -> &[u8] {
+        &self.steps[..usize::from(self.count)]
+    }
+}
+
+/// The driver that the disk needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Only directly on the first root bus.
+    Virtio,
+    Nvme {
+        namespace: u32,
+    },
+}
+
+/// Place and kind of the disk with this device path of the firmware, without its end node.
+/// `None` for every other kind of path. The path may hold an identifier of the namespace;
+/// that is not returned.
+pub fn locate(path: &[u8]) -> Option<(Path, Kind)> {
+    // An ACPI node, PNP0A03 or PNP0A08 with UID 0: the first root bus.
+    let [2, 1, 12, 0, 0xd0, 0x41, 0x03 | 0x08, 0x0a, 0, 0, 0, 0, nodes @ ..] = path else {
+        return None;
+    };
+    let mut rest = nodes;
+    let mut steps = [0; Path::MAX];
+    let mut count = 0;
+    while let [1, 1, 6, 0, function @ 0..8, device @ 0..32, more @ ..] = rest {
+        *steps.get_mut(count)? = device << 3 | function;
+        count += 1;
+        rest = more;
+    }
+    let kind = match *rest {
+        [] => Kind::Virtio,
+        // A messaging node of 16 bytes: the namespace and its 8-byte identifier.
+        [3, 23, 16, 0, a, b, c, d, _, _, _, _, _, _, _, _] => Kind::Nvme {
+            namespace: u32::from_le_bytes([a, b, c, d]),
+        },
+        _ => return None,
+    };
+    let path = Path::new(&steps[..count])?;
+    drives(path, kind).then_some((path, kind))
+}
+
+/// The kernel has a driver for this kind of disk at this place.
+fn drives(path: Path, kind: Kind) -> bool {
+    match kind {
+        Kind::Virtio => path.count == 1,
+        // 0 names no namespace and the highest value names all of them.
+        Kind::Nvme { namespace } => !matches!(namespace, 0 | u32::MAX),
+    }
+}
+
+/// The identifier of the disk in its partition table. It identifies a computer, so it has no
+/// readable form: it must never reach a log or the serial port.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Guid(pub [u8; 16]);
+
+impl fmt::Debug for Guid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Guid")
+    }
+}
+
+/// What the kernel compares with the disk itself before the first write, and again after a
+/// reset. It does not tell two copies of one disk apart: when two disks give the same
+/// answer, neither is used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// Bytes of one logical sector: 512 or 4096.
+    pub sector_bytes: u32,
+    /// The size of the disk in those logical sectors.
+    pub sectors: u64,
+    pub guid: Guid,
+}
+
+impl Identity {
+    /// Both ranges are whole logical sectors between the partition tables, are large enough
+    /// and share nothing.
+    fn fits(&self, store: Range, other: Range, minimum: u64) -> bool {
+        if !matches!(self.sector_bytes, 512 | 4096) || self.guid.0 == [0; 16] {
+            return false;
+        }
+        let bytes = u64::from(self.sector_bytes);
+        let Some(size) = self.sectors.checked_mul(bytes / SECTOR) else {
+            return false;
+        };
+        // The table ends the disk too, there without the protective MBR.
+        let backup = (bytes + TABLE) / SECTOR;
+        let first = bytes / SECTOR + backup;
+        let inside = |range: Range, minimum: u64| {
+            range.first >= first
+                && range.count >= minimum
+                && range.first.is_multiple_of(bytes / SECTOR)
+                && range.count.is_multiple_of(bytes / SECTOR)
+                && range
+                    .end()
+                    .is_some_and(|end| end <= size.saturating_sub(backup))
+        };
+        inside(store, MIN_STORE_SECTORS) && inside(other, minimum) && !store.overlaps(other)
+    }
+}
+
+/// One disk: where it is, what drives it and which one it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Drive {
+    pub path: Path,
+    pub kind: Kind,
+    pub identity: Identity,
+}
+
+/// The record; the state byte is 0, 1, 3 and 2 in the order of this list. Every [`Range`]
+/// counts sectors of 512 bytes, also on a disk with larger ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootDisk {
+    /// As [`crate::disk::Disk::Unavailable`]: a separate drive for each purpose.
+    Unavailable,
+    /// The system starts from `drive`, which also holds the volume.
+    Captured {
+        store: Range,
+        data: Range,
+        drive: Drive,
+    },
+    /// The system starts from an installation medium, `drive`, and has no volume.
+    /// `firmware` is the partition that the loader was read from.
+    Installer {
+        store: Range,
+        firmware: Range,
+        drive: Drive,
+    },
+    /// The ranges, the disk or the absence of partitions cannot be trusted.
+    Rejected,
+}
+
+impl BootDisk {
+    /// `Captured` only when every check passes.
+    pub fn new(store: Range, data: Range, drive: Drive) -> Self {
+        if !drives(drive.path, drive.kind) || !drive.identity.fits(store, data, MIN_DATA_SECTORS) {
+            return Self::Rejected;
+        }
+        Self::Captured { store, data, drive }
+    }
+
+    /// The record of a start from an installation medium. A virtio disk at [`KERNEL_SLOT`] is
+    /// the one that is installed to, so a medium there is refused.
+    pub fn installer(store: Range, firmware: Range, drive: Drive) -> Self {
+        let target = drive.kind == Kind::Virtio && drive.path.steps() == [KERNEL_SLOT];
+        if target || !drives(drive.path, drive.kind) || !drive.identity.fits(store, firmware, 1) {
+            return Self::Rejected;
+        }
+        Self::Installer {
+            store,
+            firmware,
+            drive,
+        }
+    }
+
+    /// The 512-byte sector of the kernel's block device from which the volume service counts,
+    /// when the service uses `needed` of them. `None`: no volume. `found` is what the kernel
+    /// itself read from the disk that it drives, and must be the recorded disk in full.
+    pub fn volume_start(&self, found: Option<Drive>, needed: u64) -> Option<u64> {
+        match *self {
+            Self::Unavailable => Some(0),
+            Self::Captured { data, drive, .. } if found == Some(drive) && needed <= data.count => {
+                Some(data.first)
+            }
+            _ => None,
+        }
+    }
+
+    /// The exact bytes that the loader writes at [`DISK_OFFSET`].
+    pub fn to_bytes(&self) -> [u8; BOOT_DISK_SIZE] {
+        let (state, content) = match *self {
+            Self::Unavailable => (0, None),
+            Self::Captured { store, data, drive } => (1, Some((store, data, drive))),
+            Self::Rejected => (2, None),
+            Self::Installer {
+                store,
+                firmware,
+                drive,
+            } => (3, Some((store, firmware, drive))),
+        };
+        let mut b = [0; BOOT_DISK_SIZE];
+        b[..8].copy_from_slice(&MAGIC);
+        b[8..10].copy_from_slice(&VERSION.to_le_bytes());
+        b[10..12].copy_from_slice(&(BOOT_DISK_SIZE as u16).to_le_bytes());
+        b[12] = state;
+        let Some((store, other, drive)) = content else {
+            return b;
+        };
+        let (kind, namespace) = match drive.kind {
+            Kind::Virtio => (1, 0),
+            Kind::Nvme { namespace } => (2, namespace),
+        };
+        b[13] = kind;
+        b[14] = drive.path.count;
+        b[16..24].copy_from_slice(&drive.path.steps);
+        b[24..28].copy_from_slice(&namespace.to_le_bytes());
+        b[28..32].copy_from_slice(&drive.identity.sector_bytes.to_le_bytes());
+        b[32..48].copy_from_slice(&drive.identity.guid.0);
+        let words = [
+            drive.identity.sectors,
+            store.first,
+            store.count,
+            other.first,
+            other.count,
+        ];
+        for (to, word) in b[48..].as_chunks_mut::<8>().0.iter_mut().zip(words) {
+            *to = word.to_le_bytes();
+        }
+        b
+    }
+
+    /// Validates a local copy of the record, all checks of the constructors included.
+    pub fn decode(b: &[u8; BOOT_DISK_SIZE]) -> Self {
+        if *b == [0; BOOT_DISK_SIZE] || *b == Self::Unavailable.to_bytes() {
+            return Self::Unavailable;
+        }
+        // Whatever this misreads, such as an unused step, gives other bytes below.
+        match Self::read(b) {
+            Some(disk) if disk.to_bytes() == *b => disk,
+            _ => Self::Rejected,
+        }
+    }
+
+    fn read(b: &[u8; BOOT_DISK_SIZE]) -> Option<Self> {
+        let half = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+        let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
+        let range = |at: usize| Range {
+            first: word(at),
+            count: word(at + 8),
+        };
+        let drive = Drive {
+            path: Path::new(b[16..24].get(..usize::from(b[14]))?)?,
+            kind: match b[13] {
+                1 => Kind::Virtio,
+                2 => Kind::Nvme {
+                    namespace: half(24),
+                },
+                _ => return None,
+            },
+            identity: Identity {
+                sector_bytes: half(28),
+                sectors: word(48),
+                guid: Guid(b[32..48].try_into().unwrap()),
+            },
+        };
+        let make = if b[12] == 3 {
+            Self::installer
+        } else {
+            Self::new
+        };
+        Some(make(range(56), range(72), drive))
+    }
+}
