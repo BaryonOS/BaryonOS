@@ -233,6 +233,11 @@ impl Entry {
         self.origin_modified = 0;
     }
 
+    /// No document, and none that RESTORE could bring back.
+    pub fn is_free(&self) -> bool {
+        !self.present && self.history_count == 0
+    }
+
     pub fn name(&self) -> &[u8] {
         self.current.name()
     }

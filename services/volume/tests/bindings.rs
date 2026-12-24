@@ -2113,3 +2113,372 @@ fn an_ended_client_takes_no_right_of_an_app_or_a_restore_along() {
 fn service_table(s: &Service) -> Table {
     *s.table()
 }
+
+// === A second document at a conflict (ADR-CONFLICT-COPY-20261224) =============
+
+/// BEGIN, APPEND and COMMIT of a second document; `known` is what the app has.
+fn beside(id: u64, known: u64, length: usize) -> [(Header, Vec<u8>); 3] {
+    let mut all = [
+        begin(id, 0, known, length),
+        append(id, 0, known, 0, &vec![b'c'; length]),
+        commit(id, 0, known, length),
+    ];
+    for at in [0, 2] {
+        all[at].0.count = wire::BESIDE;
+    }
+    (all[0].0.length, all[0].0.name_length) = (0, 0);
+    all[0].1.clear();
+    all
+}
+
+/// All three through app 0: the place, and the first revision there.
+fn copy(s: &mut Service, d: &mut SimDisk, id: u64, known: u64) -> Result<(u64, u64), Status> {
+    let mut place = 0;
+    let mut revision = 0;
+    for (h, data) in beside(id, known, 5) {
+        let answer = wire::header(&s.handle_bound(0, APP, &wire::encode(&h, &data), d));
+        match status(&answer) {
+            Status::Ok => {}
+            other => return Err(other),
+        }
+        if h.operation == wire::BEGIN {
+            place = u64::from(answer.count);
+        }
+        revision = answer.revision;
+    }
+    Ok((place, revision))
+}
+
+/// `opened`, and then Files saves slot 0 again (revision 3) with labels.
+fn changed() -> (Service, SimDisk) {
+    let (mut s, mut d) = opened();
+    full(&mut s, &mut d, 0).meta(0, 2, 5, 1, 0).unwrap();
+    (s, d)
+}
+
+#[test]
+fn a_conflict_can_become_a_second_document_and_the_right_moves() {
+    let (mut s, mut d) = changed();
+    s.grant(1, 0, 3, false).unwrap();
+    let first = s.table().entries[0];
+    assert_eq!(copy(&mut s, &mut d, 80, 2), Ok((3, 1)));
+    assert!(s.table().entries[0] == first);
+    let made = s.table().entries[3];
+    assert_eq!((made.name(), made.length()), (&b"Notes (2)"[..], 5));
+    assert_eq!((made.tags, made.kind, made.collection), (0, 0, 0));
+    assert_eq!(made.history_count, 0);
+    // The right is on the new document only, and its saves are ordinary ones.
+    refused(
+        &mut s,
+        &mut d,
+        APP,
+        &plain(wire::STAT, 0, 0, 0),
+        Status::Access,
+    );
+    assert_eq!(copy(&mut s, &mut d, 81, 2), Err(Status::Access));
+    let mut app = bound(&mut s, &mut d, 0, APP);
+    assert_eq!(app.stat(3).unwrap().revision, 1);
+    assert_eq!(app.write(3, 1, b"Notes (2)", 9, fill(0, 4)).unwrap().0, 2);
+    // The other app keeps its own right.
+    let other = Binding::Object(1);
+    assert_eq!(bound(&mut s, &mut d, 0, other).stat(0).unwrap().revision, 3);
+    // It is on the disk.
+    let mut again = Service::recover(EPOCH, false, &mut d).unwrap();
+    assert_eq!(full(&mut again, &mut d, 0).stat(3).unwrap().length, 9);
+}
+
+#[test]
+fn without_a_change_by_somebody_else_there_is_no_second_document() {
+    let (mut s, mut d) = opened();
+    for known in [1, 2, 3] {
+        refused(
+            &mut s,
+            &mut d,
+            APP,
+            &beside(82, known, 1)[0],
+            Status::Invalid,
+        );
+    }
+    // Its own saves are no conflict, also under the revision before them.
+    bound(&mut s, &mut d, 0, APP)
+        .write(0, 2, b"Notes", 9, fill(0, 3))
+        .unwrap();
+    for known in [2, 3] {
+        refused(
+            &mut s,
+            &mut d,
+            APP,
+            &beside(83, known, 1)[0],
+            Status::Invalid,
+        );
+    }
+    full(&mut s, &mut d, 0).rename(0, 3, b"Anders").unwrap();
+    // An app that already has the new revision can save as usual.
+    refused(&mut s, &mut d, APP, &beside(84, 4, 1)[0], Status::Invalid);
+    assert_eq!(copy(&mut s, &mut d, 85, 3), Ok((3, 1)));
+    assert_eq!(s.table().entries[3].name(), b"Anders (2)");
+    // A copy is a document like another: no conflict until somebody changes it.
+    let (mut h, data) = beside(86, 0, 1)[0].clone();
+    h.object = 3;
+    refused(&mut s, &mut d, APP, &(h, data), Status::Invalid);
+    // A new right on the changed document is no conflict either.
+    s.grant(0, 0, 4, true).unwrap();
+    refused(&mut s, &mut d, APP, &beside(87, 2, 1)[0], Status::Invalid);
+}
+
+#[test]
+fn a_second_document_needs_a_right_to_save_and_no_other_binding_can_ask() {
+    let (mut s, mut d) = changed();
+    let id = s.open_create_only(0).unwrap();
+    let token = stage_full(&mut s, &mut d, true);
+    for binding in [Binding::Full, Binding::ReadOnly, Binding::CreateOnly(id)] {
+        refused(
+            &mut s,
+            &mut d,
+            binding,
+            &beside(88, 2, 1)[0],
+            Status::Access,
+        );
+    }
+    refused(&mut s, &mut d, APP, &beside(88, 2, 1)[0], Status::Busy);
+    finish_full(&mut s, &mut d, token);
+    refused(
+        &mut s,
+        &mut d,
+        Binding::Object(1),
+        &beside(88, 2, 1)[0],
+        Status::Access,
+    );
+    let (mut h, _) = beside(88, 2, 1)[0].clone();
+    (h.length, h.name_length) = (3, 3);
+    refused(&mut s, &mut d, APP, &(h, b"Mij".to_vec()), Status::Invalid);
+    s.grant(0, 0, 3, false).unwrap();
+    full(&mut s, &mut d, 0).meta(0, 3, 6, 1, 0).unwrap();
+    refused(&mut s, &mut d, APP, &beside(88, 3, 1)[0], Status::Access);
+}
+
+#[test]
+fn begin_and_commit_of_a_second_document_belong_together() {
+    let (mut s, mut d) = changed();
+    let steps = beside(89, 2, 1);
+    let mut plain_commit = steps[2].clone();
+    plain_commit.0.count = 0;
+    for (h, data) in &steps[..2] {
+        assert_eq!(call(&mut s, &mut d, APP, h, data), Status::Ok);
+    }
+    let place = |request: &(Header, Vec<u8>)| {
+        let mut moved = request.clone();
+        moved.0.object = 3;
+        moved
+    };
+    // The app has no right on the place before COMMIT.
+    refused(
+        &mut s,
+        &mut d,
+        APP,
+        &plain(wire::STAT, 3, 0, 0),
+        Status::Access,
+    );
+    refused(&mut s, &mut d, APP, &place(&steps[2]), Status::Access);
+    let before = *s.table();
+    assert_eq!(
+        call(&mut s, &mut d, APP, &plain_commit.0, &[]),
+        Status::Invalid
+    );
+    assert!(*s.table() == before);
+    assert_eq!(call(&mut s, &mut d, APP, &steps[2].0, &[]), Status::Ok);
+    // An ordinary save cannot end as a second document.
+    let (mut s, mut d) = opened();
+    for (h, data) in [save(90, 2, 1), append(90, 0, 2, 0, b"x")] {
+        assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+    }
+    let last = beside(90, 2, 1)[2].clone();
+    let before = *s.table();
+    assert_eq!(call(&mut s, &mut d, APP, &last.0, &[]), Status::Invalid);
+    assert!(*s.table() == before);
+}
+
+#[test]
+fn a_second_document_takes_no_place_that_can_come_back() {
+    let (mut s, mut d) = changed();
+    let mut files = full(&mut s, &mut d, 0);
+    files.write(3, 0, b"Weg", 5, fill(3, 1)).unwrap();
+    files.delete(3, 1).unwrap();
+    files.write(4, 0, b"Leeg", 5, fill(4, 1)).unwrap();
+    files.delete(4, 1).unwrap();
+    files.purge(4, 2).unwrap();
+    // The purged place counts on.
+    assert_eq!(copy(&mut s, &mut d, 91, 2), Ok((4, 4)));
+    let mut files = full(&mut s, &mut d, 0);
+    files.restore(3, 2, 1).unwrap();
+    assert_eq!(&files.stat(3).unwrap().name[..3], b"Weg");
+    // The app can save the copy under the revision that it got.
+    bound(&mut s, &mut d, 0, APP)
+        .write(4, 4, b"Notes (2)", 1, fill(0, 5))
+        .unwrap();
+}
+
+#[test]
+fn a_change_between_begin_and_commit_is_seen() {
+    let (mut s, mut d) = changed();
+    let mut files = full(&mut s, &mut d, 0);
+    files.write(3, 0, b"Leeg", 5, fill(3, 1)).unwrap();
+    files.delete(3, 1).unwrap();
+    files.purge(3, 2).unwrap();
+    let steps = beside(92, 2, 1);
+    let start = |s: &mut Service, d: &mut SimDisk| {
+        for (h, data) in &steps[..2] {
+            assert_eq!(call(s, d, APP, h, data), Status::Ok);
+        }
+    };
+    start(&mut s, &mut d);
+    // Another document gets the name that the copy would have.
+    full(&mut s, &mut d, 0).rename(1, 1, b"Notes (2)").unwrap();
+    assert_eq!(call(&mut s, &mut d, APP, &steps[2].0, &[]), Status::Ok);
+    assert_eq!(s.table().entries[3].name(), b"Notes (3)");
+
+    let (mut s, mut d) = changed();
+    let mut files = full(&mut s, &mut d, 0);
+    files.write(3, 0, b"Leeg", 5, fill(3, 1)).unwrap();
+    files.delete(3, 1).unwrap();
+    files.purge(3, 2).unwrap();
+    start(&mut s, &mut d);
+    // The place is not the one of BEGIN any more.
+    full(&mut s, &mut d, 0).purge(3, 3).unwrap();
+    let before = *s.table();
+    assert_eq!(call(&mut s, &mut d, APP, &steps[2].0, &[]), Status::Stale);
+    assert!(*s.table() == before);
+    // The right stays on the first document.
+    assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 3);
+
+    // The first document goes: the right and the upload go with it.
+    start(&mut s, &mut d);
+    full(&mut s, &mut d, 0).delete(0, 3).unwrap();
+    assert_eq!(call(&mut s, &mut d, APP, &steps[2].0, &[]), Status::Access);
+}
+
+#[test]
+fn files_can_end_a_right_that_moved() {
+    // As Files gave it, as the document that it names now, and a late one.
+    for (count, revision, ends) in [(1, 2, true), (4, 1, true), (4, 2, false), (1, 3, false)] {
+        let (mut s, mut d) = changed();
+        assert_eq!(copy(&mut s, &mut d, 93, 2), Ok((3, 1)));
+        let mut end = plain(wire::END_GRANT, 0, revision, 0);
+        end.0.count = count;
+        assert_eq!(call(&mut s, &mut d, Binding::Full, &end.0, &[]), Status::Ok);
+        let stat = plain(wire::STAT, 3, 0, 0);
+        let expected = if ends { Status::Access } else { Status::Ok };
+        assert_eq!(call(&mut s, &mut d, APP, &stat.0, &[]), expected);
+    }
+    // Also after a second move.
+    let (mut s, mut d) = changed();
+    assert_eq!(copy(&mut s, &mut d, 94, 2), Ok((3, 1)));
+    full(&mut s, &mut d, 0).rename(3, 1, b"Notes (2)").unwrap();
+    let steps = beside(95, 1, 1).map(|(mut h, data)| {
+        h.object = 3;
+        (h, data)
+    });
+    for (h, data) in &steps {
+        assert_eq!(call(&mut s, &mut d, APP, h, data), Status::Ok);
+    }
+    assert_eq!(s.table().entries[4].name(), b"Notes (3)");
+    let mut end = plain(wire::END_GRANT, 0, 2, 0);
+    end.0.count = 1;
+    assert_eq!(call(&mut s, &mut d, Binding::Full, &end.0, &[]), Status::Ok);
+    refused(
+        &mut s,
+        &mut d,
+        APP,
+        &plain(wire::STAT, 4, 0, 0),
+        Status::Access,
+    );
+}
+
+#[test]
+fn a_full_store_refuses_a_second_document() {
+    let (mut s, mut d) = changed();
+    for object in 3..PER_DOMAIN as u64 {
+        let mut files = full(&mut s, &mut d, 0);
+        files.write(object, 0, b"Vol", 1, fill(object, 1)).unwrap();
+    }
+    refused(&mut s, &mut d, APP, &beside(96, 2, 1)[0], Status::Full);
+}
+
+#[test]
+fn the_number_comes_before_the_extension_and_the_name_always_fits() {
+    let long = "Een heel lange naam voor een tab";
+    for (name, expected) in [
+        ("Budget.csv", "Budget (2).csv"),
+        ("Budget", "Budget (2)"),
+        ("Budget (2).csv", "Budget (3).csv"),
+        ("Budget (999)", "Budget (1000)"),
+        ("Budget (1000)", "Budget (1000) (2)"),
+        ("Budget (0)", "Budget (2)"),
+        ("Budget ()", "Budget () (2)"),
+        (" (4)", " (4) (2)"),
+        (".csv", ".csv (2)"),
+        ("Jaar 1. deel", "Jaar 1. deel (2)"),
+        (long, "Een heel lange naam voor een (2)"),
+        ("ΣΣΣΣΣΣΣΣΣΣΣΣΣΣ.csv", "ΣΣΣΣΣΣΣΣΣΣΣΣ (2).csv"),
+        (
+            "a.0123456789012345678901234567",
+            "a.01234567890123456789012345 (2)",
+        ),
+    ] {
+        let (mut s, mut d) = opened();
+        full(&mut s, &mut d, 0)
+            .rename(0, 2, name.as_bytes())
+            .unwrap();
+        assert_eq!(copy(&mut s, &mut d, 97, 2), Ok((3, 1)));
+        let made = s.table().entries[3];
+        let made = core::str::from_utf8(made.name()).unwrap();
+        assert_eq!(made, expected, "{name}");
+    }
+}
+
+/// A cut or a failure at every write and flush of COMMIT leaves the first document
+/// and either all of the second one or nothing.
+#[test]
+fn a_second_document_is_stored_completely_or_not_at_all() {
+    let steps = beside(98, 2, 5);
+    for fail_once in [false, true] {
+        for at in 0.. {
+            let (mut s, mut d) = changed();
+            for (h, data) in &steps[..2] {
+                assert_eq!(call(&mut s, &mut d, APP, h, data), Status::Ok);
+            }
+            let first = s.table().entries[0];
+            let point = Some(d.mutating_ops + at);
+            if fail_once {
+                d.fail_once_at = point;
+            } else {
+                d.crash_at = point;
+            }
+            let answer = call(&mut s, &mut d, APP, &steps[2].0, &[]);
+            if answer == Status::Ok {
+                assert!(at > 4, "{at}");
+                break;
+            }
+            // Not stored for certain, or the instance closes.
+            assert_eq!(s.uncertain(), answer == Status::Unknown, "{answer:?}");
+            for keep in 0..=d.pending.len() {
+                for tear in [None, Some(256)] {
+                    let mut disk = SimDisk::from_image(d.crash_image(keep, tear));
+                    let mut after = Service::recover(EPOCH, false, &mut disk).unwrap();
+                    assert!(after.table().entries[0] == first);
+                    let made = after.table().entries[3];
+                    if made.present {
+                        assert_eq!(made.name(), b"Notes (2)");
+                        let mut content = vec![];
+                        full(&mut after, &mut disk, 0)
+                            .read(3, 1, 5, |_, bytes| content.extend_from_slice(bytes))
+                            .unwrap();
+                        assert_eq!(content, b"ccccc");
+                    } else {
+                        assert!(made == Table::EMPTY.entries[3]);
+                    }
+                }
+            }
+        }
+    }
+}

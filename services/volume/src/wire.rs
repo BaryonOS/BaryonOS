@@ -35,6 +35,10 @@ pub const COMMIT: u16 = 4;
 /// of the current one, which does not go to the history. Any other domain is
 /// refused. Older services refuse it too.
 pub const REPLACE: u32 = 1;
+/// `count` of a BEGIN and its COMMIT from a document app: at a conflict the content
+/// becomes a second document instead of the next version of the first
+/// (ADR-CONFLICT-COPY-20261224). The answer to BEGIN holds its place in `count`.
+pub const BESIDE: u32 = 2;
 pub const ABORT: u16 = 5;
 pub const READ: u16 = 6;
 pub const DELETE: u16 = 7;
@@ -376,11 +380,15 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
         || h.name_length as usize == length && length <= NAME && valid_name(&body[64..64 + length]);
     let ok = match h.operation {
         STAT => h.revision == 0 && length == 0 && h.name_length == 0 && h.count == 0 && h.aux == 0,
+        // The service chooses the name of a second document.
+        BEGIN if h.count == BESIDE => {
+            h.name_length == 0 && length == 0 && h.aux <= MAX_LENGTH as u64
+        }
         BEGIN => h.count == 0 && h.aux as usize <= MAX_LENGTH && named(),
         APPEND => h.count == 0 && h.name_length == 0 && length != 0 && h.aux < MAX_LENGTH as u64,
-        // `count` is `REPLACE` or 0.
+        // `count` is `REPLACE`, `BESIDE` or 0.
         COMMIT => {
-            h.count <= REPLACE && h.name_length == 0 && length == 0 && h.aux <= MAX_LENGTH as u64
+            h.count <= BESIDE && h.name_length == 0 && length == 0 && h.aux <= MAX_LENGTH as u64
         }
         ABORT | DELETE | PURGE => h.count == 0 && h.name_length == 0 && length == 0 && h.aux == 0,
         READ => {

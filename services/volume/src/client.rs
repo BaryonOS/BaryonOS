@@ -92,7 +92,11 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
         wire::BEGIN => {
             h.revision == request.revision
                 && h.aux == request.aux
-                && h.count as usize == (request.aux as usize).div_ceil(CHUNK)
+                && if request.count == wire::BESIDE {
+                    (h.count as usize) < PER_DOMAIN && u64::from(h.count) != request.object
+                } else {
+                    h.count as usize == (request.aux as usize).div_ceil(CHUNK)
+                }
                 && bare
         }
         wire::APPEND => {
@@ -100,6 +104,10 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 && h.aux == request.aux + u64::from(request.length)
                 && bare
                 && h.count == 0
+        }
+        // The first revision of another document.
+        wire::COMMIT if request.count == wire::BESIDE => {
+            h.revision != 0 && bare && h.count == 0 && h.aux == request.aux
         }
         wire::COMMIT | wire::DELETE | wire::RENAME | wire::RESTORE | wire::PURGE | wire::META => {
             h.revision == request.revision + 1

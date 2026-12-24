@@ -27,8 +27,13 @@ pub struct Session {
     /// The `CreateOnly` or grant identifier the session was begun under
     /// (0 = `Full`).
     pub binding: u32,
+    /// The document that each request names.
     pub object: usize,
     pub expected: u64,
+    /// The place that COMMIT writes and its revision at BEGIN: the same document,
+    /// or a free place for `BESIDE`.
+    pub target: usize,
+    pub target_revision: u64,
     pub request_id: u64,
     pub length: usize,
     pub received: usize,
@@ -202,9 +207,69 @@ struct Grant {
     /// From the same never-reused counter as the `CreateOnly` identifiers.
     id: u32,
     object: usize,
-    /// The one that Files named; a save does not change it.
+    /// The one that Files named, or the first of the copy that the right moved
+    /// to; a save does not change it.
     revision: u64,
     write: bool,
+    /// The revision when the right was given or after the last own save. Another
+    /// one on the volume means that somebody else changed the document.
+    known: u64,
+    /// The document and revision that Files gave, once the right has moved.
+    given: Option<(usize, u64)>,
+}
+
+/// `name` with the first number from 2 that is not `taken`, before the extension:
+/// `Budget (2).csv`. A name that has a number counts on from it.
+fn numbered(name: &[u8], taken: impl Fn(&[u8]) -> bool) -> ([u8; NAME], usize) {
+    let name = core::str::from_utf8(name).unwrap_or("");
+    let dot = name.rfind('.').filter(|dot| {
+        let extension = &name[dot + 1..];
+        // It leaves room for ` (1007)` and one character.
+        *dot > 0
+            && !extension.is_empty()
+            && !extension.contains(' ')
+            && name.len() - dot + 11 <= NAME
+    });
+    let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
+    let counted = stem.strip_suffix(')').and_then(|open| {
+        let (first, digits) = open.rsplit_once(" (")?;
+        let short = digits.len() <= 3 && digits.bytes().all(|byte| byte.is_ascii_digit());
+        let number = digits.parse::<u32>().ok().filter(|_| short)?;
+        (!first.is_empty()).then_some((first, number.max(1)))
+    });
+    let (stem, mut number) = counted.unwrap_or((stem, 1));
+    // One more than there are documents, so one of them is not taken.
+    loop {
+        number += 1;
+        let mut digits = [0; 4];
+        let mut rest = number;
+        let mut from = digits.len();
+        while rest != 0 {
+            from -= 1;
+            digits[from] = b'0' + (rest % 10) as u8;
+            rest /= 10;
+        }
+        let digits = &digits[from..];
+        let mut length = stem.len().min(NAME - 3 - digits.len() - extension.len());
+        while !stem.is_char_boundary(length) {
+            length -= 1;
+        }
+        let (mut out, mut end) = ([0; NAME], 0);
+        let parts = [
+            &stem.as_bytes()[..length],
+            b" (",
+            digits,
+            b")",
+            extension.as_bytes(),
+        ];
+        for part in parts {
+            out[end..end + part.len()].copy_from_slice(part);
+            end += part.len();
+        }
+        if !taken(&out[..end]) {
+            return (out, end);
+        }
+    }
 }
 
 /// The documents that one app can hold: the one that it still saves and the next.
@@ -790,6 +855,8 @@ impl Service {
             object,
             revision,
             write,
+            known: revision,
+            given: None,
         });
         Ok(())
     }
@@ -805,6 +872,20 @@ impl Service {
             let held = self.grants.get_mut(app).map(|held| &mut held[place]);
             if let Some(grant) = held.and_then(|held| held.take_if(|held| which(held))) {
                 self.end_binding(grant.id);
+            }
+        }
+    }
+
+    /// COMMIT of the upload under grant `id` stored `revision` of `object`. The right
+    /// follows a copy, and keeps what Files gave: Files does not know that it moved.
+    fn saved(&mut self, id: u32, object: usize, revision: u64) {
+        for held in self.grants.iter_mut().flatten().flatten() {
+            if held.id == id {
+                if held.object != object {
+                    held.given.get_or_insert((held.object, held.revision));
+                    (held.object, held.revision) = (object, revision);
+                }
+                held.known = revision;
             }
         }
     }
@@ -835,6 +916,11 @@ impl Service {
     fn admit(&mut self, domain: usize, binding: Binding, request: &Header) -> Result<(), Status> {
         let operation = request.operation;
         if !permitted(binding, operation) {
+            return Err(Status::Access);
+        }
+        // Only a document app needs it: the others may create a document.
+        let beside = request.count == wire::BESIDE;
+        if operation == wire::BEGIN && beside && !matches!(binding, Binding::Object(_)) {
             return Err(Status::Access);
         }
         let owner = self.sessions[domain].as_ref().map(Staged::binding);
@@ -957,6 +1043,7 @@ impl Service {
         let entry = &self.table.entries[request.object as usize];
         let current = &entry.current;
         if request.operation == wire::BEGIN
+            && request.count != wire::BESIDE
             && entry.revision == request.revision
             && wire::data(body, request.name_length as usize)
                 != &current.name[..current.name_length]
@@ -1118,8 +1205,10 @@ impl Service {
                     } else {
                         // A later grant on the same document is another right.
                         self.end_grants(place, |held| {
-                            held.object + 1 == request.count as usize
-                                && held.revision == request.revision
+                            let named = |(object, revision): (usize, u64)| {
+                                object + 1 == request.count as usize && revision == request.revision
+                            };
+                            named((held.object, held.revision)) || held.given.is_some_and(named)
                         });
                     }
                     Ok(reply(&request, self.epoch, request.revision, 0, 0, &[]))
@@ -1238,9 +1327,14 @@ impl Service {
         }
         let object = request.object as usize;
         let entry = &self.table.entries[object];
-        if entry.revision != request.revision {
+        let beside = request.count == wire::BESIDE;
+        let target = if beside {
+            self.beside(binding, request)?
+        } else if entry.revision != request.revision {
             return Err((Status::Stale, 0));
-        }
+        } else {
+            object
+        };
         let length = request.aux as usize;
         let needed = chunks_for(length);
         // An app leaves room for the largest document that Files can save, so
@@ -1263,6 +1357,8 @@ impl Service {
             binding: 0,
             object,
             expected: request.revision,
+            target,
+            target_revision: self.table.entries[target].revision,
             request_id: request.request_id,
             length,
             received: 0,
@@ -1300,9 +1396,27 @@ impl Service {
             self.epoch,
             request.revision,
             length as u64,
-            needed as u32,
+            if beside { target } else { needed } as u32,
             &[],
         ))
+    }
+
+    /// The place for a second document, only while somebody else has changed the
+    /// first: an app that saves by itself never makes one.
+    fn beside(&self, binding: Binding, request: &Header) -> Result<usize, (Status, u64)> {
+        let grant = match binding {
+            Binding::Object(app) => self.granted(app, request.object),
+            _ => None,
+        };
+        let grant = grant.ok_or((Status::Access, 0))?;
+        let stored = self.table.entries[grant.object].revision;
+        if stored == grant.known || stored == request.revision {
+            return Err((Status::Invalid, 0));
+        }
+        self.table.entries[..PER_DOMAIN]
+            .iter()
+            .position(Entry::is_free)
+            .ok_or((Status::Full, 0))
     }
 
     /// Is an install staged in `domain` (session matrix, 4.1)?
@@ -1416,13 +1530,17 @@ impl Service {
         if request.aux as usize != session.length || session.received != session.length {
             return Err((Status::Range, 0));
         }
+        let beside = request.count == wire::BESIDE;
+        if beside != (session.target != session.object) {
+            return Err((Status::Invalid, 0));
+        }
         let replace = request.count == wire::REPLACE;
         if replace && domain != PROJECT_DOMAIN {
             return Err((Status::Access, 0));
         }
         self.sessions[domain] = None;
-        let current = self.table.entries[session.object];
-        if current.revision != session.expected {
+        let current = self.table.entries[session.target];
+        if current.revision != session.target_revision || beside && !current.is_free() {
             self.counters.aborted_sessions += 1;
             return Err((Status::Stale, 0));
         }
@@ -1450,6 +1568,17 @@ impl Service {
         }
         let clock = self.next_clock(domain)?;
         let mut entry = current;
+        let (mut name, mut name_length) = (session.name, session.name_length);
+        if beside {
+            let places = &self.table.entries[..PER_DOMAIN];
+            let source = places[session.object].name();
+            (name, name_length) = numbered(source, |name| {
+                places
+                    .iter()
+                    .any(|entry| entry.present && entry.name() == name)
+            });
+            (entry.tags, entry.kind, entry.collection) = (0, 0, 0);
+        }
         if !entry.present {
             // A re-created object never inherits the old incarnation's origin.
             entry.end_incarnation();
@@ -1462,8 +1591,8 @@ impl Service {
             revision: current.revision.checked_add(1).ok_or((Status::Full, 0))?,
             length: session.length,
             chunk_count: session.chunk_count,
-            name_length: session.name_length,
-            name: session.name,
+            name_length,
+            name,
             content_sum: session.content_sum,
             chunks: session.chunks,
             sums: session.sums,
@@ -1475,10 +1604,11 @@ impl Service {
         self.touch(domain, &mut entry, request.request_id, clock)?;
         self.publish(
             domain,
-            &Patch::one(session.object, entry),
+            &Patch::one(session.target, entry),
             request.request_id,
             disk,
         )?;
+        self.saved(session.binding, session.target, entry.revision);
         Ok(reply(
             request,
             self.epoch,

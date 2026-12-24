@@ -302,7 +302,8 @@ grant, so an app cannot tell an absent object from one it may not reach.
 | STAT | as `Full`, but without older versions, and with 0 for the time of the last change, the last request ID, the labels, the kind and the collection |
 | READ | the current version only; a version selector is refused |
 | BEGIN | needs the write flag. Under the current revision the name must be the stored name, otherwise `Access`: renaming stays with Files. Another revision gives `Stale`. If another client has a staged upload: `Busy`. If fewer than 16 chunks, the largest document of Files, would stay free in domain 0: `Quota`. With a token, also `Quota` once half of the token counter of the domain is used |
-| APPEND, COMMIT, ABORT | need the write flag and an upload that was begun under this grant |
+| BEGIN with `BESIDE` | needs the write flag, no name, and a change of the document by somebody else since the grant or the last own save, otherwise `Invalid`. The upload goes to the lowest place without a document and without older versions, or gives `Full`. `Busy` and `Quota` as above. Every other binding gets `Access` |
+| APPEND, COMMIT, ABORT | need the write flag and an upload that was begun under this grant. COMMIT of a `BESIDE` upload stores a second document under a numbered name and moves the grant to it; END_GRANT still finds it as Files gave it ([ADR-CONFLICT-COPY-20261224](../decisions/ADR-CONFLICT-COPY-20261224.md)) |
 
 A `Full` BEGIN, INSTALL_BEGIN or INSTALL_COLLECTION replaces the app's staged
 upload, as in 4.3, so an app cannot block Files. The app's next APPEND is then
