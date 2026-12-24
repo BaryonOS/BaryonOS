@@ -679,6 +679,31 @@ fn undo_does_nothing_in_a_question_or_in_a_file_that_may_only_be_read() {
     assert_eq!((sheets.cells().edits(), sheets.is_unsaved()), (0, false));
 }
 
+/// Files opens a second table before Sheets has read that the first one is there.
+#[test]
+fn a_late_refusal_or_close_leaves_the_right_on_the_next_table() {
+    const NEXT: u64 = FILE + 1;
+    let (host, mut sheets) = granted(b"a,b\n1,2\n", true);
+    let revision = host.borrow_mut().save(NEXT, b"c,d\n3,4\n");
+    host.borrow_mut().grant(NEXT, revision, true);
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    sheets.open(NEXT, revision, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("3"));
+
+    // The person closes this one while Files already opened the first again.
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.request_close();
+    assert!(!sheets.is_open());
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    // Its own right does end.
+    sheets.request_close();
+    sheets.open(FILE, 1, true);
+    assert!(!sheets.is_open());
+}
+
 #[test]
 fn another_table_starts_without_a_history() {
     let nothing_left = |sheets: &mut Sheets| {
