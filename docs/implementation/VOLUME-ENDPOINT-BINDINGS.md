@@ -470,13 +470,26 @@ What the parts do for a document app or Files:
 | 3 | init | STARTED (27) on the base object of domain 1, with the place in `aux`. The service reads the words and answers `Ok`, or `Access` when the place still has a process, the words are 0 or the number belongs to another client |
 | 4 | init | lets the new process begin, only after that `Ok` |
 
+Init repeats STARTED until the answer is `Ok`, also when the new process has ended
+in the meantime, and only then reports that end with END_GRANT. Without this the
+place stays blocked: the words are filled, the service still holds no number, so
+END_GRANT clears nothing and the kernel starts no other process there. The service
+does not clear words that it never read, because a late repeat of the first
+END_GRANT would then remove the next process. In the same step init removes the app
+from its own list of ended apps; `Documents::started` does both.
+
+A change that lets the kernel start a client again needs a native test of the
+service process, because the host tests do not reach its words and handles: end,
+start, save, end again, start again; a start while the old process still lives; and
+a new process that ends before init has the answer to STARTED.
+
 STARTED never contains the process number. The service accepts END_GRANT and
 STARTED of init also when it has no usable volume, so that a new process gets its
 answers at once.
 
 1. **Who says so.** Only the kernel or init. The message carries init's number,
    which the kernel stamps on it, or stands in a start-up word that only the
-   kernel can write. Apps send on the same ingress, so the ingress alone does
+   kernel can fill. The service itself only sets its own words to 0. Apps send on the same ingress, so the ingress alone does
    not show that a message comes from init. No client can announce its own
    successor, and no request names a process number that authority depends on.
 2. **First the old process ends.** The kernel has ended it, so its number is
@@ -494,8 +507,10 @@ answers at once.
 5. **The new process starts with nothing.** A document app has no right until
    Files gives one. The project service gets the same domain, and no upload.
 
-A failure at any step leaves the place empty. A second notice for a number that
-is already gone changes nothing. The service itself may start again only with a
+A failure at any step leaves the place without a client, and it can be used again
+after the repeats above. A second notice for a number that
+is already gone changes nothing. The service itself cannot start again yet. That needs a
+start while the place of Files is empty (word 160 is 0, which it refuses today) and a
 new epoch in word 32, so that no request or answer of the time before can be
 mistaken for a new one.
 

@@ -93,12 +93,16 @@ impl<T: Transport> Documents<T> {
     }
     /// The kernel started a new process for `app`, one bit in init's list of apps, after
     /// `ended` named it. False when the service does not know it yet: then try again, and
-    /// let the app begin only after that.
-    pub fn started(&mut self, app: u8) -> bool {
+    /// let the app begin only after that. Try again also when the new process has ended
+    /// meanwhile: the service must know it before `end_rights` can report its end.
+    /// `gone` is init's list of ended apps, by now with the new process handle in use. Its
+    /// bit goes at the same moment, because `end_rights` would end the new process too.
+    pub fn started(&mut self, app: u8, gone: &mut u8) -> bool {
         let place = self.apps.iter().position(|bit| *bit == app);
         let done = place.is_none_or(|place| self.store.started(OWN, place).is_ok());
         if done {
             self.ended &= !app;
+            *gone &= !app;
         }
         done
     }
@@ -211,19 +215,24 @@ mod tests {
         let service = Rc::new(RefCell::new(Service::default()));
         let store = Client::new(Link(service.clone()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);
+        let mut gone = 1 | 1 << 1;
         for now in 0..3 {
-            d.end_rights(1, now);
+            d.end_rights(gone, now);
         }
         let files = (wire::END_GRANT, 8, FILES as u64);
         assert_eq!((d.ended(), &service.borrow().seen[..]), (1, &[files][..]));
         // It starts again, and its next end is reported too.
         service.borrow_mut().silent = true;
-        assert!(!d.started(1) && d.ended() == 1);
+        assert!(!d.started(1, &mut gone) && d.ended() == 1 && gone == 0b11);
+        d.end_rights(gone, 3);
         service.borrow_mut().silent = false;
         service.borrow_mut().seen.clear();
+        assert!(d.started(1, &mut gone) && d.ended() == 0 && gone == 1 << 1);
+        // Init goes on with the same list, which must not end the new process.
+        d.end_rights(gone, 4);
         // The Calculator has nothing at the volume service.
-        assert!(d.started(1) && d.ended() == 0 && d.started(1 << 1));
-        d.end_rights(1, 3);
+        assert!(d.started(1 << 1, &mut gone) && gone == 0);
+        d.end_rights(1, 5);
         let started = (wire::STARTED, 8, FILES as u64);
         assert_eq!(service.borrow().seen, [started, files]);
     }
