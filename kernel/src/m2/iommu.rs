@@ -31,6 +31,9 @@ pub(super) const IOVA_BASE: u64 = 0x10_0000;
 const MAX_PAGES: usize = 256;
 const _: () = assert!(IOVA_BASE as usize / PAGE as usize + MAX_PAGES <= 512);
 const LIMIT: usize = 1_000_000;
+/// For `deny_all`, which runs in the timer. The device is off by then, so an IOMMU that does
+/// not answer in this time costs no containment.
+const DENY_LIMIT: usize = 1_000;
 const TE: u32 = 1 << 31;
 const SRTP: u32 = 1 << 30;
 const INVALIDATE: u64 = 1 << 63;
@@ -67,6 +70,7 @@ struct Registers {
     iotlb: u64,
     fault_start: u64,
     fault_count: u16,
+    limit: usize,
 }
 
 enum Hardware {
@@ -214,6 +218,7 @@ pub(super) fn establish<'a>(
         iotlb: 0,
         fault_start: 0,
         fault_count: 0,
+        limit: LIMIT,
     };
     let devfn = usize::from(device) * 8 + usize::from(function);
     if let Some(unit) = amd {
@@ -375,6 +380,7 @@ impl Domain<'_> {
             } => (registers, *context, *cache_line),
             Hardware::Amd(iommu) => return iommu.deny(devfn),
         };
+        registers.limit = DENY_LIMIT;
         table_write(context, devfn * 2, 0);
         flush_table(context, cache_line);
         registers.invalidate()?;
@@ -419,7 +425,7 @@ impl Registers {
     }
 
     fn wait32(&self, offset: u64, mask: u32, expected: u32) -> Result<(), Error> {
-        for _ in 0..LIMIT {
+        for _ in 0..self.limit {
             if self.read32(offset) & mask == expected {
                 return Ok(());
             }
@@ -429,7 +435,7 @@ impl Registers {
     }
 
     fn wait_invalidation(&self, offset: u64, actual: u64) -> Result<(), Error> {
-        for _ in 0..LIMIT {
+        for _ in 0..self.limit {
             let value = self.read64(offset);
             if value & INVALIDATE == 0 {
                 return if value & (actual * 3) == actual {

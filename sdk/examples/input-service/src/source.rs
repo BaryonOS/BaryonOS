@@ -11,7 +11,9 @@ pub mod wait;
 use wait::{Action, Interest, Plan};
 
 pub const EXCHANGE_TICKS: u64 = 200;
-pub const RESET_TICKS: u64 = 500;
+/// Longer than the kernel can need: a computer without PS/2 waits here for its USB controller,
+/// whose steps may take 22 seconds together. A known failure ends the wait at once.
+pub const RESET_TICKS: u64 = 2_500;
 pub trait RawInput {
     fn begin_reset(&mut self) -> Result<u64, RawError>;
     fn poll_reset(&mut self) -> Result<ResetProgress, RawError>;

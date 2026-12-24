@@ -13,7 +13,7 @@
 
 use super::{
     flush_table, paging, ptr, table_write, Error, Fault, Frames, Granted, Ordering, Owner,
-    Registers, FRAME_COUNT, LIMIT, PAGE,
+    Registers, FRAME_COUNT, DENY_LIMIT, PAGE,
 };
 use boot_protocol::ivrs::Unit;
 use core::{ops::Range, sync::atomic::fence};
@@ -206,6 +206,7 @@ impl Iommu {
     }
 
     pub(super) fn deny(&mut self, requester: usize) -> Result<(), Error> {
+        self.registers.limit = DENY_LIMIT;
         let [root, domain, _] = denied(self.empty, false);
         device_word(self.device_table, requester, 0, root);
         device_word(self.device_table, requester, 1, domain);
@@ -232,7 +233,7 @@ impl Iommu {
         // Store the number at `done`, after everything before it.
         self.command([1 << 60 | self.done | 1, self.sequence]);
         self.registers.write64(COMMAND_TAIL, self.tail);
-        for _ in 0..LIMIT {
+        for _ in 0..self.registers.limit {
             if words(self.done)[0] == self.sequence {
                 fence(Ordering::Acquire);
                 return Ok(());

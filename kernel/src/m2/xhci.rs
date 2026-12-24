@@ -303,7 +303,8 @@ impl Live {
     }
 }
 
-/// Some work for the controller, from the timer; `now` in milliseconds. Never waits.
+/// Some work for the controller, from the timer; `now` in milliseconds. It waits for nothing,
+/// except once, for a short time, for the IOMMU when the controller goes off.
 pub(super) fn tick(now: u64) {
     let Some(live) = live() else { return };
     match live.state {
@@ -387,23 +388,18 @@ fn start(
                 Some((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES))
             })
     };
-    let (mut chosen, mut failed) = (false, false);
-    let found = nieuw_os_xhci::discover(Pci, |address| {
-        let first = !chosen && unit(address).is_some();
-        chosen |= first;
-        failed |= !first && set_command(address, INT_DISABLE).is_err();
-        first
-    });
-    if failed {
-        return Err(Error::Pci);
-    }
-    let found = found.map_err(|error| match error {
+    // The firmware may have left any of them with access to memory, also the chosen one.
+    let found = nieuw_os_xhci::discover(
+        Pci,
+        |address| set_command(address, INT_DISABLE).is_ok(),
+        |address| unit(address).is_some(),
+    )
+    .map_err(|error| match error {
         nieuw_os_xhci::Error::NotFound => Error::None,
         _ => Error::Pci,
     })?;
     let (address, bar) = (found.address(), found.bar0());
     let (base, bytes) = unit(address).ok_or(Error::None)?;
-    set_command(address, INT_DISABLE)?;
     mask_pci_interrupts(address)?;
     if bar.size() > paging::XHCI_BYTES
         || bar.base() < base + bytes && base < bar.base() + bar.size()

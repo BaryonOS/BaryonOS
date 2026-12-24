@@ -109,6 +109,8 @@ impl Discovery {
 
 /// Enumerates segment zero, matches the xHCI PCI class, and grants BAR0 of the
 /// first function that is `usable`: that the caller can contain. It touches no other one.
+/// `quiet` must keep a controller from memory. It is called for every one that is found,
+/// also when none is usable or the chosen one is refused.
 ///
 /// The generic scanner is read-only. BAR probing temporarily writes the
 /// matched function's BAR registers and attempts to restore them. A failed
@@ -118,6 +120,7 @@ impl Discovery {
 /// may leave the previous command state in place.
 pub fn discover<A: PciConfigAccess>(
     access: A,
+    mut quiet: impl FnMut(PciAddress) -> bool,
     mut usable: impl FnMut(PciAddress) -> bool,
 ) -> Result<Discovery, Error> {
     let mut access = access;
@@ -128,11 +131,13 @@ pub fn discover<A: PciConfigAccess>(
 
     let mut selected = None;
     let mut ambiguous = false;
+    let mut all_quiet = true;
     pci_core::enumerate(&mut access, |descriptor| {
         match registry.best_match(&descriptor) {
             Ok(Some(driver_match)) => {
-                // Asked for each one, also after the choice.
-                if usable(descriptor.address) && selected.is_none() {
+                // Every one, before anything about it can be refused.
+                all_quiet &= quiet(descriptor.address);
+                if selected.is_none() && usable(descriptor.address) {
                     selected = Some((descriptor, driver_match));
                 }
             }
@@ -142,6 +147,9 @@ pub fn discover<A: PciConfigAccess>(
     })
     .map_err(map_scan_error)?;
 
+    if !all_quiet {
+        return Err(Error::Pci);
+    }
     if ambiguous {
         return Err(Error::Ambiguous);
     }
