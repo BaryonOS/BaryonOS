@@ -175,7 +175,7 @@ def controlled_guest(args: list[str], *, cwd, env, timeout, run_dir, case: str) 
                                        stdout=subprocess.PIPE, stderr=stderr)
             control = QmpPipe(process, deadline)
             trace = control.trace
-            expected = list(START)
+            expected = list(start_of(case))
             for command, arguments, lines in CASES[case][1]:
                 if command is not None:
                     control.command(command, arguments)
