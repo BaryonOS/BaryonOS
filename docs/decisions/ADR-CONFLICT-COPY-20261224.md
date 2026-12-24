@@ -24,7 +24,7 @@ BEGIN gets a second meaning when `count` is 2 (`BESIDE`). `count` is 0 in every 
 
 **A free place** has no document and no older versions. A deleted document keeps its content as an older version until it is purged, so that its place can be restored; such a place is not free. A purged place keeps its revision number, so the first revision of the copy is not always 1. The right takes the revision from the stored entry.
 
-Conditions, all checked by the service at BEGIN and again at COMMIT:
+Conditions, all checked by the service at BEGIN. COMMIT checks the right and the free place again. It does not have to check the conflict and the space again: revisions only rise, so a conflict cannot disappear, and the upload has its space.
 
 1. The app has a right to save on the source, and the source is present.
 2. **There is a real conflict:** somebody else changed the source since the right was given or since the last own save under it. The service keeps the revision of that moment in a field of its own in the right; the request cannot supply it, and reading a newer version does not change it. An app that saves by itself never causes a conflict.
