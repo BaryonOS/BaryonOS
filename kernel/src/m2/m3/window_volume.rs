@@ -126,7 +126,8 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         (88, volume_reply),
         (72, volume_reply),
         (120, u64::from(readonly)),
-        (160, app),
+        // The service takes no 0 for a client. No process has this number.
+        (160, if app == files { app } else { u64::MAX }),
         (168, init),
         (176, volume),
         (216, probe),
@@ -134,7 +135,12 @@ pub(super) fn link(s: &State, start: Option<u64>, epoch: u64) {
         put(s, VOLUME, at, value);
     }
     if lives(s, MATERIAL) {
-        for (at, value) in [(72, doc_reply), (80, app_document), (168, volume)] {
+        for (at, value) in [
+            (32, epoch),
+            (72, doc_reply),
+            (80, app_document),
+            (168, volume),
+        ] {
             put(s, MATERIAL, at, value);
         }
     }
@@ -202,7 +208,7 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
     link(s, record().start, epoch);
     // It must not take a blank disk for a new one after a volume was there.
     // A write that did not finish may have left it blank.
-    let volume = record().volume || m5::broker_summary().1[1] != 0;
+    let volume = record().volume || m5::wrote();
     put(s, VOLUME, 240, u64::from(volume));
     if lives(s, settings::SLOT) {
         settings::manifest(s);

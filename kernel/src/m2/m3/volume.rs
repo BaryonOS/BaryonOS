@@ -197,6 +197,8 @@ struct Runtime {
     completions: [u64; 3],
     /// Requests that ran when their process ended; see `settle`.
     abandoned: [u64; 3],
+    /// Abandoned writes that are in `completions`.
+    settled_writes: u64,
     max_completion_ticks: u64,
     timeouts: u64,
     table_writes: u64,
@@ -235,6 +237,7 @@ static mut RUNTIME: Runtime = Runtime {
     publications: [0; 3],
     completions: [0; 3],
     abandoned: [0; 3],
+    settled_writes: 0,
     max_completion_ticks: 0,
     timeouts: 0,
     table_writes: 0,
@@ -4779,9 +4782,15 @@ pub(super) fn reusable() -> Result<(), i64> {
 #[cfg(feature = "native-system")]
 pub(super) fn settle() {
     let r = runtime();
+    r.settled_writes += r.abandoned[1];
     for (completions, abandoned) in r.completions.iter_mut().zip(&mut r.abandoned) {
         *completions += core::mem::take(abandoned);
     }
+}
+/// The disk completed a write.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn wrote() -> bool {
+    runtime().completions[1] > runtime().settled_writes
 }
 #[cfg(feature = "native-system")]
 pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {

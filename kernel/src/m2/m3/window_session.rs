@@ -57,9 +57,9 @@ pub(super) const PROJECTS: usize = projects::SLOT;
 pub(super) fn keys_ended(s: &State) {
     keys::ended(s);
 }
+#[cfg(feature = "native-window-session-net")]
 #[path = "window_silence.rs"]
 pub(super) mod silence;
-#[cfg(feature = "native-window-session-net")]
 #[path = "window_volume.rs"]
 mod volume;
 
@@ -1776,7 +1776,11 @@ pub(super) fn poll(s: &mut State) {
     // Bits 8..24 carry the head and bits 24..40 the unclaimed-scope
     // classification, reported as given.
     // A service that ended and was not replaced reports nothing any more.
-    if !installer::installing() && volume::alive(s) {
+    // Nor does its replacement while that still mounts: the disk was probed at the start.
+    if !installer::installing()
+        && volume::alive(s)
+        && (word(s, VOLUME, 32) == 1 || word(s, VOLUME, 192) != 0)
+    {
         let report = word(s, VOLUME, 224);
         let foreign = report & 0xff;
         let submitted = volume::submitted();

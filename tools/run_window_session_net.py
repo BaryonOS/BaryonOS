@@ -143,6 +143,8 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             # The storage service (slot 2): Files, init, Sheets and the settings service go on with the next one.
             "storage-fault": ("2 1 2000 1", 1, 0), "storage-exit": ("2 0 2000 1", 1, 0),
             "storage-limit": ("2 1 2000 9", 3, 0), "storage-and-display": ("2 1 2000 1;4 1 2000 1", 1, 1),
+            # Files ends before the storage service.
+            "storage-without-files": ("3 1 1500 1;2 1 2500 1", 1, 0),
             # The network service ends, and the storage service during the first disk write about that.
             "storage-write": ("8 1 2000 1;2 5 0 1", 2, 0),
             # Every new group fails before it is ready. Past three init ends the session.

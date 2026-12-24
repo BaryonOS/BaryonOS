@@ -95,6 +95,8 @@ pub struct VolumeMedia<T: Transport> {
     /// Block further writes and flushes unless COMMIT confirms publication
     /// or the service reports a definite I/O abort before publication.
     poisoned: bool,
+    /// The revision of the incident log before a write without a good answer.
+    pub log_write: Option<u64>,
 }
 
 impl<T: Transport> VolumeMedia<T> {
@@ -103,6 +105,7 @@ impl<T: Transport> VolumeMedia<T> {
             client,
             domain,
             poisoned: false,
+            log_write: None,
         }
     }
 

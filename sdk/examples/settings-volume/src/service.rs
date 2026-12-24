@@ -229,7 +229,17 @@ fn run() -> ! {
         if now != storage {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
+                let write = service.media_mut().log_write;
                 service.set_media(media(now.epoch(), pid, send, receive));
+                // The first of them can be on the disk without an answer: read that,
+                // because sent again it would count twice.
+                if unstored > 0
+                    && write.is_some_and(|before| service.media_mut().log_landed(before))
+                {
+                    unstored -= 1;
+                    support::put(264, support::word(264) + 1);
+                    support::put(272, support::word(272) - 1);
+                }
                 reported -= unstored;
                 support::put(272, support::word(272) - unstored);
                 unstored = 0;

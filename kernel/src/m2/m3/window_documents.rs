@@ -77,7 +77,9 @@ pub(super) fn manifest(s: &State) {
     }
     e.close(volume, shared).unwrap();
     // Files offers only the document apps of this image, one bit for each.
-    put(s, MATERIAL, 720, offered);
+    if !matches!(s.processes[MATERIAL].status, Status::Dead | Status::Dying) {
+        put(s, MATERIAL, 720, offered);
+    }
 }
 
 pub(super) fn poll(s: &State) {

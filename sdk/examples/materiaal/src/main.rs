@@ -470,6 +470,8 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
+    // Before the first handles: a replacement while Files starts counts too.
+    let mut storage = Storage::read(support::word);
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
     support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
@@ -493,7 +495,6 @@ pub extern "C" fn materiaal_main() -> ! {
     let mut listed = false;
     let window_session = support::word(656) == 1;
     let mut projects = config.projects;
-    let mut storage = Storage::read(support::word);
     let (mut paused, mut unsettled) = (false, false);
     if window_session && support::word(720) & 1 != 0 {
         app.controller_mut().offer_sheets();

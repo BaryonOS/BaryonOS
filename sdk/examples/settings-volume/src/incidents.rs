@@ -51,11 +51,17 @@ impl<T: Transport> VolumeMedia<T> {
         log.add(incident, now);
         let bytes = log.as_bytes();
         let object = self.object(SLOT);
+        self.log_write = Some(revision);
         self.client
             .write(object, revision, NAME, LOG_BYTES, |offset, part| {
                 part.copy_from_slice(&bytes[offset..offset + part.len()]);
             })
-            .map(|_| ())
+            .map(|_| self.log_write = None)
+    }
+
+    /// Whether a write that started at this revision is on the disk after all.
+    pub fn log_landed(&mut self, before: u64) -> bool {
+        self.load().is_ok_and(|(_, revision)| revision > before)
     }
 
     /// The log and its object revision; an empty log when nothing was ever

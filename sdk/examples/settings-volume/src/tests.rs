@@ -550,6 +550,22 @@ fn incident(name: u8) -> system_journal::Incident {
 
 /// The settings alone fill the pool of the system domain with their versions.
 #[test]
+fn an_incident_without_an_answer_is_looked_up_and_not_counted_twice() {
+    for landed in [true, false] {
+        let mut media = media(volume_core::SYSTEM_DOMAIN);
+        assert_eq!(media.append(incident(1), 5), Ok(()));
+        assert_eq!(media.log_write, None);
+        // The service ends before its answer.
+        media.client.transport.lost = vec![(wire::COMMIT, landed, Status::Unknown)];
+        assert!(media.append(incident(2), 6).is_err());
+        let before = media.log_write.unwrap();
+        media.client.transport.lost.clear();
+        assert_eq!(media.log_landed(before), landed);
+        assert_eq!(media.load().unwrap().0.len(), 1 + usize::from(landed));
+    }
+}
+
+#[test]
 fn the_settings_and_the_incident_log_both_always_find_room() {
     let mut media = media(volume_core::SYSTEM_DOMAIN);
     let mut store = SettingsStore::new();
