@@ -5,5 +5,5 @@
   "branch": "claude/flash-check",
   "task": "Count the flashes of the native desktop (#1256)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. A new runner photographs the native desktop in the emulator and counts flashes in three themes; no criterion gained formal acceptance. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. A new runner photographs the native desktop in the emulator and counts flashes in three themes; no criterion gained formal acceptance."
 }
