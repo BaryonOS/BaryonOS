@@ -810,6 +810,8 @@ catalog! {
     calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
     calculator_memory_store: "Store", "Opslaan";
     calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
+    sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
+    sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
 }
 
 /// The words of the current language. Read them again for every frame.

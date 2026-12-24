@@ -21,6 +21,7 @@ pub mod policy;
 pub mod policy_anchor;
 #[cfg(feature = "experimental-policy-test")]
 pub mod policy_envelope;
+pub mod registration;
 #[cfg(feature = "test-signing-anchors")]
 pub mod test_policy;
 pub mod trial;
@@ -41,6 +42,10 @@ pub const TARGET_KERNEL: u32 = 1;
 /// bytes, so a release image never verifies in a recovery slot (it could be a
 /// rejected trial) and a recovery image never verifies in a release slot.
 pub const TARGET_RECOVERY: u32 = 2;
+/// Signed role of the installer image. The loader starts it only from an
+/// installation medium, and starts nothing else from one
+/// (ADR-B03-PRODUCT-TPM-20261217, amendment of 23 December 2026).
+pub const TARGET_INSTALLER: u32 = 3;
 /// Manifest format; the store header has its own version.
 pub const FORMAT_VERSION: u32 = 1;
 /// Largest image a slot holds: 16 MiB = 32768 sectors (the desktop image is
@@ -728,31 +733,32 @@ mod tests {
 
     #[test]
     fn a_signed_role_never_verifies_as_the_other() {
-        let (bytes, release, anchors) = signed(3);
-        let recovery = Manifest {
-            target: TARGET_RECOVERY,
-            ..release
-        };
-        let recovery_bytes = keys().sign(&recovery).unwrap();
-        assert_eq!(
-            verify_role(&recovery_bytes, &anchors, TARGET_RECOVERY),
-            Ok(recovery)
-        );
-        assert_eq!(
-            verify_manifest(&recovery_bytes, &anchors),
-            Err(Reject::Format)
-        );
-        assert_eq!(
-            verify_role(&bytes, &anchors, TARGET_RECOVERY),
-            Err(Reject::Format)
-        );
-        // Relabelling the role breaks both signatures.
-        let mut relabelled = bytes;
-        relabelled[12] = TARGET_RECOVERY as u8;
-        assert_eq!(
-            verify_role(&relabelled, &anchors, TARGET_RECOVERY),
-            Err(Reject::Signature)
-        );
+        let (_, release, anchors) = signed(3);
+        let roles = [TARGET_KERNEL, TARGET_RECOVERY, TARGET_INSTALLER];
+        for role in roles {
+            let image = Manifest {
+                target: role,
+                ..release
+            };
+            let bytes = keys().sign(&image).unwrap();
+            for asked in roles {
+                let expected = if asked == role {
+                    Ok(image)
+                } else {
+                    Err(Reject::Format)
+                };
+                assert_eq!(verify_role(&bytes, &anchors, asked), expected);
+                // Relabelling the role breaks both signatures.
+                let mut relabelled = bytes;
+                relabelled[12] = asked as u8;
+                if asked != role {
+                    assert_eq!(
+                        verify_role(&relabelled, &anchors, asked),
+                        Err(Reject::Signature)
+                    );
+                }
+            }
+        }
     }
 
     #[test]

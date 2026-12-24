@@ -1,7 +1,10 @@
 //! What every sector of an installed disk holds
 //! (issue #1623): a GUID partition table with the
-//! firmware volume, the update store and the data volume. The first two are copies
-//! of the installation medium. Everything else is zero, and the first start makes
+//! firmware volume, the update store and the data volume. The firmware volume is a
+//! copy of the installation medium. The store has the header of the medium, and in
+//! slot A the release that waits in the inbox of the medium: the installer image
+//! itself is never copied. Its own inbox holds the token that the first start
+//! registers the computer with. Everything else is zero, and the first start makes
 //! the volume in the zeros of the data partition.
 use crate::{Classification, Failure, ReadOnlyTarget, CHUNK, SECTOR};
 use core::ops::Range;
@@ -37,6 +40,14 @@ pub(crate) const FLUSH_SECTORS: u64 = 64;
 pub(crate) const FIRMWARE_AT: u64 = ALIGN;
 const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
+/// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
+/// the recovery inbox, two recovery slots, and the second header.
+const SLOT: u64 = (STORE_SECTORS - 2) / 6;
+const SLOT_A: u64 = 1;
+/// `update_core::INBOX_MANIFEST`: no loader chooses a system from there.
+pub const INBOX: u64 = SLOT_A + 2 * SLOT;
+/// In front of the 32 bytes of the token, in the first sector of the inbox.
+pub const TOKEN_MAGIC: [u8; 16] = *b"BARYON-INSTALL-1";
 /// Sectors of the 128 partition entries; each copy has a header beside them.
 const ENTRIES: u64 = 32;
 /// Boot record, header and entries.
@@ -48,7 +59,7 @@ pub const MIN_TARGET_SECTORS: u64 = DATA_AT + MIN_DATA_SECTORS + BACK;
 
 const _: () = assert!(FRONT <= FIRMWARE_AT && ALIGN.is_multiple_of(CHUNK as u64));
 
-/// The two ranges of the medium that are copied.
+/// The two ranges of the medium that are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     /// `FIRMWARE_SECTORS` with the loader and the policy files.
@@ -65,14 +76,22 @@ pub trait Medium {
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize>;
 }
 
-/// The names of the disk and its three partitions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ids([[u8; 16]; 4]);
+/// The names of the disk and its three partitions, and the token of this start of
+/// the medium.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Ids([[u8; 16]; 4], [u8; 32]);
+
+/// Without the token, which is a secret until the first start.
+impl core::fmt::Debug for Ids {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("Ids").field(&self.0).finish_non_exhaustive()
+    }
+}
 
 impl Ids {
     /// Version 4 UUIDs in the byte order of the table. `None` when two are equal:
-    /// the source is not random.
-    pub fn from_random(random: [u8; 64]) -> Option<Self> {
+    /// the source is not random; or when the kernel gave no token.
+    pub fn from_random(random: [u8; 64], token: [u8; 32]) -> Option<Self> {
         let mut ids = [[0; 16]; 4];
         for (id, bytes) in ids.iter_mut().zip(random.as_chunks().0) {
             *id = *bytes;
@@ -80,13 +99,13 @@ impl Ids {
             id[8] = id[8] & 0x3f | 0x80;
         }
         let unique = (1..4).all(|i| !ids[..i].contains(&ids[i]));
-        unique.then_some(Self(ids))
+        (unique && token != [0; 32]).then_some(Self(ids, token))
     }
 
-    /// The names that an interrupted installation left, zero where it had none yet. A
-    /// name counts only behind the 16 bytes that this layout has in front of it.
+    /// What an interrupted installation left, zero where it had none yet. A name or the
+    /// token counts only behind the 16 bytes that this layout has in front of it.
     fn found<T: ReadOnlyTarget>(target: &mut T, capacity: u64) -> Option<Self> {
-        let unnamed = Self([[0; 16]; 4]);
+        let unnamed = Self([[0; 16]; 4], [0; 32]);
         let mut ids = unnamed;
         for (header, entries) in [(1, 2), (capacity - 1, capacity - BACK)] {
             for (id, sector, at) in [
@@ -102,6 +121,11 @@ impl Ids {
                     ids.0[id].copy_from_slice(&have[at..at + 16]);
                 }
             }
+        }
+        let mut have = [0xff; SECTOR];
+        exactly(target.read(STORE_AT + INBOX, &mut have), SECTOR)?;
+        if have[..16] == TOKEN_MAGIC {
+            ids.1.copy_from_slice(&have[16..48]);
         }
         Some(ids)
     }
@@ -123,15 +147,28 @@ pub(crate) fn content<M: Medium>(
 ) -> Option<()> {
     out.fill(0);
     let end = first + (out.len() / SECTOR) as u64;
-    for (part, at, count) in [
-        (Part::Firmware, FIRMWARE_AT, FIRMWARE_SECTORS),
-        (Part::Store, STORE_AT, STORE_SECTORS),
+    // From where on the medium, to where on this disk.
+    for (part, source, at, count) in [
+        (Part::Firmware, 0, FIRMWARE_AT, FIRMWARE_SECTORS),
+        (Part::Store, 0, STORE_AT, 1),
+        (Part::Store, INBOX, STORE_AT + SLOT_A, SLOT),
+        (
+            Part::Store,
+            STORE_SECTORS - 1,
+            STORE_AT + STORE_SECTORS - 1,
+            1,
+        ),
     ] {
         let (from, to) = (first.max(at), end.min(at + count));
         if from < to {
             let bytes = &mut out[(from - first) as usize * SECTOR..(to - first) as usize * SECTOR];
-            exactly(medium.read(part, from - at, bytes), bytes.len())?;
+            exactly(medium.read(part, source + from - at, bytes), bytes.len())?;
         }
+    }
+    if ids.1 != [0; 32] && (first..end).contains(&(STORE_AT + INBOX)) {
+        let bytes = &mut out[(STORE_AT + INBOX - first) as usize * SECTOR..];
+        bytes[..16].copy_from_slice(&TOKEN_MAGIC);
+        bytes[16..48].copy_from_slice(&ids.1);
     }
     for (sector, bytes) in (first..end).zip(out.as_chunks_mut::<SECTOR>().0) {
         table(capacity, ids, sector, bytes);
@@ -314,7 +351,7 @@ mod tests {
     #[test]
     fn the_table_has_the_bytes_of_the_specification() {
         for (capacity, boot_size) in [(MIN_TARGET_SECTORS + 5, 237_u32), (1 << 33, u32::MAX)] {
-            let names = Ids::from_random(core::array::from_fn(|i| i as u8 + 1)).unwrap();
+            let names = Ids::from_random(core::array::from_fn(|i| i as u8 + 1), [5; 32]).unwrap();
             let sector = |at| {
                 let mut out = [0; SECTOR];
                 table(capacity, &names, at, &mut out);

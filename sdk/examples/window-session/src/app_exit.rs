@@ -30,9 +30,10 @@ impl Refusal {
     pub fn clear(&mut self) {
         self.0 = None;
     }
-    /// A full queue keeps the answer for the next pass.
-    pub fn send(&mut self, send: impl FnOnce(&[u8]) -> bool) {
+    /// A full queue keeps the answer for the next pass. True when nothing waits.
+    pub fn send(&mut self, send: impl FnOnce(&[u8]) -> bool) -> bool {
         self.0.take_if(|message| send(message));
+        self.0.is_none()
     }
 }
 /// Init to compositor only: the session is open. Without it a new display stays locked.
