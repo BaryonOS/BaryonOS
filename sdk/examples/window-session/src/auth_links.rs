@@ -94,7 +94,9 @@ impl Screen for ScreenLink {
     fn reply(&mut self, to: u32, message: &[u8; auth_core::wire::SIZE]) -> bool {
         let peer = screen();
         let status = i32::from_le_bytes([message[12], message[13], message[14], message[15]]);
-        count(480, u64::from(status.unsigned_abs()));
+        // 256 * the operation that it answers added.
+        let op = u64::from(message[0] & !auth_core::wire::REPLY);
+        count(480, u64::from(status.unsigned_abs()) + 256 * op);
         // Each screen has its own endpoint, so no later one can read what is sent here.
         match peer.send() {
             Some(send) if peer.pid() == u64::from(to) => {

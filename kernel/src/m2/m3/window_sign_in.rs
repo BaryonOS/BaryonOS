@@ -62,6 +62,8 @@ struct Link {
     report: [u64; 7],
     /// The most stack that AUTH used, in bytes.
     stack: u64,
+    /// The marks for calls of AUTH, and for those of others on an endpoint of it.
+    marks: [u64; 2],
 }
 static mut LINK: Link = Link {
     init: 0,
@@ -75,6 +77,7 @@ static mut LINK: Link = Link {
     page: u64::MAX,
     report: [0; 7],
     stack: 0,
+    marks: [0; 2],
 };
 fn linked() -> &'static mut Link {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest, restart and syscall paths; no
@@ -194,6 +197,17 @@ pub(in crate::m2::m3) fn passed(s: &State, slot: usize, handle: u64) {
         || slot == COMP && m4::engine().endpoint_object(pid, handle) == Ok(linked().answers)
     {
         super::super::system::mark_stack(2);
+        let other = usize::from(slot != AUTH_SLOT);
+        let marks = &mut linked().marks[other];
+        *marks += 1;
+        // The runner needs to know that there were marks, not each of them.
+        if marks.is_power_of_two() {
+            let label = [
+                b"WINDOW:SIGN_IN:MARKS_FROM_AUTH:".as_slice(),
+                b"WINDOW:SIGN_IN:MARKS_OF_OTHERS:",
+            ];
+            super::print_number(label[other], *marks);
+        }
     }
 }
 
@@ -221,7 +235,8 @@ pub(super) fn poll(s: &mut State) {
         .into_iter()
         .enumerate()
         {
-            if now[index] != last[index] {
+            // Every reply has its status, also when it is that of the one before.
+            if now[index] != last[index] || index == 2 && now[1] != last[1] {
                 super::print_number(label, now[index]);
             }
         }
