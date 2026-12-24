@@ -275,7 +275,7 @@ impl Discovery {
 
     /// Whether this page belongs to an IOMMU or to PCI configuration space, or may do
     /// so: without a table of that space, with more than one segment, whose devices
-    /// nobody searches, or with an AMD IOMMU, whose places are not compared here.
+    /// nobody searches, or with an AMD IOMMU, which has no list of every unit here.
     pub fn claims(&self, page: u64) -> bool {
         let known = &self.mcfg[..usize::from(self.mcfg_count)];
         if self.has_ivrs || known.is_empty() || known.iter().any(|region| region.segment != 0) {

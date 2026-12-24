@@ -8,7 +8,7 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 
 ## Limits
 
-- The kernel uses only the first controller on PCI bus 0. It has at most 64 KiB of
+- The kernel uses only the first controller on PCI bus 0. It has at most 1 MiB of
   registers.
 - USB works only behind an IOMMU that can contain the controller. Intel: one unit clearly
   stands before it, and no other device behind that unit has reserved memory. AMD: exactly
@@ -17,6 +17,8 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 - There are no interrupts. The 100 Hz timer polls the controller.
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
+- On a computer with a PS/2 controller but without a working PS/2 keyboard and mouse
+  the input service does not start, so USB keys do not arrive either (#1851).
 - There is QEMU evidence only. No physical controller has been tried.
 
 ## From the device to the application
@@ -78,7 +80,8 @@ application, a held key is released on unplug, and a second keyboard works. With
 IOMMU, a USB keyboard and no PS/2 controller; a key must change the screen.
 
 `native-xhci.yml` runs the cases of `run_usb_hid.py` and `run_xhci.py`.
-`native-hid-input.yml` runs the host tests and both session runs.
+`native-hid-input.yml` runs the host tests and four session runs: plain, `--av`,
+`--no-input absent` and `--av --no-input stopped`.
 
 ## What replaced the synthetic HID image
 

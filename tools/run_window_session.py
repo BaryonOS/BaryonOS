@@ -1260,16 +1260,18 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         hold("shift", True); hold("b", True); app_keys(keys + 4)
                         control.command("send-key", {"keys": [{"type": "qcode", "data": k} for k in ("meta_l", "l")], "hold-time": 1})
                         page(0)
+                        # The app may have had the Super key just before the lock, and nothing after it.
+                        locked = settled()["MATERIAL"]["KEYS"]
+                        if locked - keys not in (4, 5):
+                            raise ValueError("The lock did not end the held keys")
                         hold("b", False); hold("shift", False); hold("x", True)
                         new_keyboard()
                         for shown in (1, 2, 4):
                             control.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 1})
                             page(shown)
-                        # The app may have had the Super key just before the lock, and nothing since.
-                        extra = settled()["MATERIAL"]["KEYS"] - (keys + 4)
-                        if extra not in (0, 1):
+                        if settled()["MATERIAL"]["KEYS"] != locked:
                             raise ValueError("The app got a key of the lock page")
-                        keys += extra
+                        keys = locked - 4
                         behind = app_input_progress(observed_serial())["CALCULATOR"]["KEYS"]
                         for code in ("b", "x"):
                             key(code)
