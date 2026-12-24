@@ -160,10 +160,11 @@ evidence = ["sdk/examples/calculator/src/render.rs:9", "ui/native/src/design.rs:
 
 [[crate_escape]]
 crate = "ui/graphics"
-# The test packs the language file with the real tool, which reads all of ui/locales.
-when = "root"
-inputs = ["tools/language_resource.py", "ui/locales/**"]
-evidence = ["ui/graphics/tests/language_file.rs:22"]
+# The text probe packs the language file with the real tool, for the tests of the apps that depend on
+# this crate; the test of the crate does the same. The tool reads all of ui/locales.
+when = "always"
+inputs = ["tools/check_ui_text.py", "tools/language_resource.py", "ui/locales/**"]
+evidence = ["ui/graphics/src/probe.rs:48", "ui/graphics/tests/language_file.rs:22"]
 
 [[crate_escape]]
 crate = "sdk/examples/tls-principal"
