@@ -56,7 +56,7 @@ pub fn start(
     };
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(tpm) => tpm,
-        Err(_) => fail(b"INSTALLER_TPM"),
+        Err(reason) => tpm_failed(fw, reason),
     };
     let found = match &tpm {
         None => Err(Refusal::NoTpm),
@@ -69,7 +69,7 @@ pub fn start(
                 release,
                 installer: installer.version,
             }),
-            Err(_) => fail(b"INSTALLER_TPM"),
+            Err(reason) => tpm_failed(fw, reason),
         },
     };
     // Also without a token, so that no seal of an account opens for an installer.
@@ -97,6 +97,22 @@ pub fn start(
         disk: Some(disk),
         install: Some(Install(token.map_err(|reason| reason as u64))),
     })
+}
+
+/// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing
+/// was written. The serial port names the step and its number, no secret.
+fn tpm_failed(fw: &Firmware, (step, number): tpm_probe::Fail) -> ! {
+    fw.show(&[
+        b"Baryon OS did not start.\r\n\r\n\
+          The TPM of this computer did not answer. Nothing was written.\r\n\
+          Switch the computer off and on again.\r\n",
+    ]);
+    serial::write(b"BOOT:INSTALLER_TPM:");
+    serial::write(step);
+    serial::write(b":");
+    serial::hex(number);
+    serial::write(b"\n");
+    fail(b"INSTALLER_TPM")
 }
 
 /// The token, once `PENDING` holds its hash. No refusal before the first write
