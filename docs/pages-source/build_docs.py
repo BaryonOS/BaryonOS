@@ -8,7 +8,6 @@ from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 from string import Template
-from textwrap import indent
 
 SOURCE = Path(__file__).resolve().parent
 SITE = SOURCE.parent / "pages"
@@ -51,8 +50,17 @@ class SearchTextParser(HTMLParser):
     def __init__(self):
         super().__init__()
         self.parts = []
+        self.data = False
+
+    def handle_starttag(self, tag, attrs):
+        self.data = tag == "script"
+
+    def handle_endtag(self, tag):
+        self.data = False
 
     def handle_data(self, data):
+        if self.data:
+            return
         text = " ".join(data.split())
         if text:
             self.parts.append(text)
@@ -63,13 +71,20 @@ class SearchTextParser(HTMLParser):
 
 # Topic slugs per group; the headings, titles and summaries are in locales/en.json.
 GROUPS = {
-    "fit": ["project", "mission", "independence", "fit", "capabilities", "choices", "progress", "faq"],
-    "experience": ["design", "profiles", "apps", "byuf", "haven", "storage", "privacy", "local-ai"],
+    "fit": ["mission", "future", "project", "independence", "fit", "capabilities", "choices", "functions", "mobile", "organisations", "progress", "faq"],
+    "experience": ["byuf", "design", "profiles", "apps", "haven", "storage", "privacy", "local-ai"],
     "system": ["architecture", "security", "recovery", "packages", "autoference", "research"],
     "verify": ["try", "hardware", "testing"],
     "project": ["workflow", "repository", "sources", "glossary"],
 }
 TOPICS = [slug for slugs in GROUPS.values() for slug in slugs]
+# The list behind "All pages": heading, then a page and the message that names it.
+PAGE_LIST = [
+    ("pages.understand", ["/", "/docs/mission/", "/docs/future/", "/docs/research/"]),
+    ("nav.how", ["/docs/byuf/", "/docs/functions/", "/docs/privacy/", "/docs/architecture/"]),
+    ("pages.whom", ["/docs/mobile/", "/docs/organisations/", "/status/", "/contribute/", "/docs/"]),
+]
+MAIN_PAGES = {"home": "/", "future": "/docs/future/", "how": "/docs/byuf/", "organisations": "/docs/organisations/", "status": "/status/"}
 # The pages with a translatable body; the search page and the moved Contribute page stay English.
 FRAGMENTS = {"/": "home.html", "/status/": "status.html", "/contribute/": "contribute.html"}
 FRAGMENTS |= {topic_route(slug): f"topics/{slug}.html" for slug in TOPICS}
@@ -92,6 +107,14 @@ def placeholders(text):
 def usable(critical, status, source, english):
     """A verified translation; critical text (licence, security) also has to match the current English text."""
     return status in SHOWN and (not critical or source == source_hash(english))
+
+
+ICON = re.compile(r"\[\[([a-z][a-z0-9-]*)\]\]")
+
+
+def icons(text):
+    """[[i-lock]] in a source is the drawing with that name in assets/symbols.svg."""
+    return ICON.sub(r'<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#\1"/></svg>', text)
 
 
 PAGE_LINK = re.compile(r'(<a\b[^>]*?\shref=")(/[^"#?]*)')
@@ -124,7 +147,7 @@ class Language:
                 if not usable(name in CRITICAL_FRAGMENTS, header[2], header[1], (SOURCE / name).read_bytes()):
                     continue
                 text = text[header.end():]
-            self.bodies[route] = text
+            self.bodies[route] = icons(text)
         self.routes = {*self.bodies, "/docs/"} | ({"/search/", "/docs/contribute/"} if self.english else set())
         for route, text in self.bodies.items():
             self.bodies[route] = PAGE_LINK.sub(lambda link: link[1] + self.url(link[2]), text)
@@ -148,14 +171,39 @@ def active_languages():
     return [language for language in (Language(*row) for row in LANGUAGES) if "/" in language.routes]
 
 
-def nav_state(active, route):
-    return {
-        "overview_current": ' aria-current="page"' if active == "overview" else "",
-        "docs_current": (' aria-current="page"' if route == "/docs/" else ' aria-current="true"') if active == "docs" else "",
-        "status_current": ' aria-current="page"' if active == "status" else "",
-        "contribute_current": ' aria-current="page"' if active == "contribute" else "",
-        "search_current": ' aria-current="page"' if active == "search" else "",
-    }
+def page_title(language, route):
+    """The name of a page in menus, search results and in what the browser remembers."""
+    named = {"/": "nav.start", "/docs/": "nav.docs", "/status/": "nav.status", "/contribute/": "nav.contribute"}
+    return language.text(named.get(route) or f"topic.{route.strip('/').split('/')[-1]}.title")
+
+
+def current_page(route, address):
+    return ' aria-current="page"' if route == address else ""
+
+
+def page_words(language, route):
+    """What a page is about, so that the filter finds it by more than its name."""
+    named = {"/": "home.description", "/docs/": "docs.description", "/status/": "status.description", "/contribute/": "contribute.description"}
+    return language.html(named.get(route) or f"topic.{route.strip('/').split('/')[-1]}.summary")
+
+
+def page_list(language, route):
+    return "\n".join(
+        f'<div><h3>{language.html(heading)}</h3><ul>' + "".join(
+            f'<li data-k="{page_words(language, address)}"><a href="{language.url(address)}"{current_page(route, address)}>{escape(page_title(language, address))}</a></li>'
+            for address in addresses
+        ) + "</ul></div>"
+        for heading, addresses in PAGE_LIST
+    )
+
+
+def more_pages(language, route):
+    """The subjects outside the short list; site-4.js shows those that match what a visitor types."""
+    listed = {address for _, addresses in PAGE_LIST for address in addresses}
+    return "".join(
+        f'<li data-k="{language.html(f"topic.{slug}.summary")}"><a href="{language.url(address)}"{current_page(route, address)}>{language.html(f"topic.{slug}.title")}</a></li>'
+        for slug, address in ((slug, topic_route(slug)) for slug in TOPICS) if address not in listed
+    )
 
 
 def alternates(route, languages):
@@ -165,14 +213,13 @@ def alternates(route, languages):
 
 
 def language_chooser(current, route, languages):
-    """The header menu and the footer list, or nothing while English is the only language."""
+    """The header button, its list and the note about translating, or nothing while English is the only language."""
     if len(languages) < 2:
-        return "", ""
-    links, options = [], []
+        return "", "", ""
+    options = []
     for language in languages:
         href = language.url(route if route in language.routes else "/")
-        state, mark = (' aria-current="true"', '<span aria-hidden="true">✓\u00a0</span>') if language is current else ("", "")
-        links.append(f'        <a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}>{mark}{language.name}</a>')
+        state = ' aria-current="true"' if language is current else ""
         # language.js suggests a language only for a page that exists in it, in words of that language.
         offer = ""
         if language is not current and route in language.routes and {"language.offer", "language.close", "language.heading"} <= language.translated.keys():
@@ -180,23 +227,14 @@ def language_chooser(current, route, languages):
                 f' data-{name}="{language.html(key)}"'
                 for name, key in (("offer", "language.offer"), ("close", "language.close"), ("label", "language.heading"))
             )
-        options.append(
-            f'                <li><a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}{offer}>{mark}{language.name}</a></li>'
-        )
-    items, options = "\n".join(links), "\n".join(options)
+        options.append(f'<li><a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}{offer}>{language.name}</a></li>')
+    heading, options = current.html("language.heading"), "\n".join(options)
     key = "translation.method"
     lang = "" if key in current.translated else ' lang="en"'
     return (
-        f'''
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">{current.html("language.heading")}: </span>{current.name}</summary>
-              <ul>
-{options}
-              </ul>
-            </details>
-          </li>''',
-        f'\n      <div id="languages">\n        <h2>{current.html("language.heading")}</h2>\n{items}\n        <p{lang}>{current.html(key)}</p>\n      </div>',
+        f'\n<button type="button" popovertarget="langs" aria-label="{heading}: {current.name} ({current.code.upper()})">[[sg-lang]]{current.code.upper()}</button>',
+        f'\n<nav id="langs" popover aria-label="{heading}"><div class="pagelist"><ul>\n{options}\n</ul></div></nav>',
+        f'\n<div class="stack">\n<h3>{heading}</h3>\n<p class="small quiet"{lang}>{current.html(key)}</p>\n</div>',
     )
 
 
@@ -208,8 +246,7 @@ class LayoutTemplate(Template):
 
 def structured_data(data):
     """A JSON-LD data block; the browser reads it as data and runs nothing."""
-    text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    return f'  <script type="application/ld+json">{text}</script>\n'
+    return f'  <script type="application/ld+json">{json_text(data)}</script>\n'
 
 
 def breadcrumb_data(*crumbs, **properties):
@@ -224,15 +261,17 @@ def breadcrumb_data(*crumbs, **properties):
     })
 
 
-def breadcrumb(language, route, parent, name):
-    return f'<p class="breadcrumb"><a href="{language.url(route)}">{language.html(parent)}</a><span aria-hidden="true">/</span>{language.html(name)}</p>'
+def json_text(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
-def render_page(template, language, languages, *, route, title, heading, description, breadcrumb, body, active,
-                interactive=False, intro=True, canonical=None, structured=""):
-    intro_template = Template((SOURCE / "intro.html").read_text(encoding="utf-8").rstrip("\n"))
-    language_link, language_list = language_chooser(language, route, languages)
-    return template.substitute(
+WORDS = ("found", "shown", "over", "yours", "time", "until", "none", "nothing", "kept", "language", "count", "still", "photo", "document", "light", "lights")
+
+
+def render_page(template, language, languages, *, route, title, heading, description, body,
+                scripts=(), canonical=None, structured=""):
+    language_button, language_menu, translation_note = language_chooser(language, route, languages)
+    return icons(template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
         site_url=SITE_URL,
         lang=language.code,
@@ -240,97 +279,111 @@ def render_page(template, language, languages, *, route, title, heading, descrip
         alternates="".join(
             f'\n  <link rel="alternate" hreflang="{code}" href="{href}">' for code, href in alternates(route, languages)
         ),
-        language_link=language_link,
-        language_list=language_list,
-        home_url=language.url("/"),
-        docs_url=language.url("/docs/"),
-        status_url=language.url("/status/"),
-        contribute_url=language.url("/contribute/"),
+        language_button=language_button,
+        language_menu=language_menu,
+        translation_note=translation_note,
+        page="home" if route == "/" else route.strip("/").replace("/", "-"),
+        pagelist=page_list(language, route),
+        more_pages=more_pages(language, route),
+        words=json_text({name: language.text(f"words.{name}") for name in WORDS}),
         title=title,
+        heading=heading,
         description=description,
         canonical=SITE_URL + (canonical or language.url(route)),
         structured=structured,
-        intro=intro_template.substitute(breadcrumb=breadcrumb, heading=heading, description=description) if intro else "",
         body=body,
-        csp_script="'self'" if interactive or language_link else "'none'",
-        csp_form="'self'",
         scripts="\n".join(
             f'<script src="/assets/{name}" defer></script>'
-            for name, used in (("search.js?v=site-search", interactive), ("language.js?v=1", language_link)) if used
+            for name in ("site-4.js?v=1", *(["language.js?v=2"] if language_menu else []), *scripts)
         ),
-        **nav_state(active, route),
-    )
+        **{f"{name}_url": language.url(address) for name, address in MAIN_PAGES.items()},
+        **{f"at_{name}": current_page(route, address) for name, address in MAIN_PAGES.items()},
+    ))
+
+
+def simple_page(heading, description, body=""):
+    return f"""<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">{heading}</h1>
+<p class="lead">{description}</p>
+{body}
+</div>
+</section>"""
 
 
 def directory(language):
-    groups = []
-    for group, slugs in GROUPS.items():
-        cards = "\n".join(
-            f'          <li id="{slug}"><a class="resource-card topic-card" href="{language.url(topic_route(slug))}">'
-            f'<strong>{language.html(f"topic.{slug}.title")} <span aria-hidden="true">→</span></strong>'
+    groups = "\n".join(
+        f"""<section class="chap" aria-labelledby="group-{group}">
+<div class="wrap">
+<h2 id="group-{group}">{language.html(f"group.{group}")}</h2>
+<ul class="subjects">
+""" + "\n".join(
+            f'<li id="{slug}"><a href="{language.url(topic_route(slug))}"><strong>{language.html(f"topic.{slug}.title")}</strong>'
             f'<span>{language.html(f"topic.{slug}.summary")}</span></a></li>'
             for slug in slugs
-        )
-        groups.append(f"""      <section class="topic-group section-divider">
-        <h2>{language.html(f"group.{group}")}</h2>
-        <ul class="topic-grid">
-{cards}
-        </ul>
-      </section>""")
-    sections = "\n".join(groups)
-    return f"""    <div class="wrap docs-directory" id="topics" tabindex="-1">
-{sections}
-    </div>"""
+        ) + "\n</ul>\n</div>\n</section>"
+        for group, slugs in GROUPS.items()
+    )
+    find = f"""<div class="filter" hidden>
+<label for="find-subject">{language.html("filter.label")}</label>
+<input id="find-subject" type="search" autocomplete="off" data-filter="#topics">
+<p role="status" data-none="{language.html("filter.none")}"></p>
+</div>"""
+    if language.english:
+        find += f'\n<p><a href="/search/">{language.html("search.full")}</a></p>'
+    return simple_page(language.html("nav.docs"), language.html("docs.description"), find) + f'\n<div id="topics" tabindex="-1">\n{groups}\n</div>'
 
 
-def topic_navigation(language, current_slug):
-    items = []
-    for group, slugs in GROUPS.items():
-        if current_slug not in slugs:
-            continue
-        items.append(f'          <li class="guide-topic-heading">{language.html(f"group.{group}")}</li>')
-        for slug in slugs:
-            current = ' aria-current="page"' if slug == current_slug else ""
-            title = language.html(f"topic.{slug}.title")
-            items.append(f'          <li><a href="{language.url(topic_route(slug))}"{current}>{title}</a></li>')
-        break
-    items.extend([
-        f'          <li class="guide-topic-heading">{language.html("docs.explore")}</li>',
-        f'          <li><a href="{language.url("/docs/")}#topics">{language.html("docs.all_topics")}</a></li>',
-    ])
-    return "\n".join(items)
+HEADING = re.compile(r"^<h2>(.*?)</h2>$", re.M)
+LINKS = re.compile(r'<div class="guide-links">\s*(.*?)\s*</div>', re.S)
+ARROW = re.compile(r'\s*<span aria-hidden="true">[→↗]</span>')
 
 
 def chapter(language, slug):
-    content = indent(language.bodies[topic_route(slug)].strip(), "        ")
-    return f"""    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-{content}
-        <div class="guide-return">
-          <a class="button button-secondary" href="{language.url("/docs/")}#topics"><span aria-hidden="true">←</span> {language.html("docs.all_topics")}</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="{language.html("docs.topics_label")}">
-        <p class="guide-topics-title">{language.html("docs.topics_title")}</p>
-        <ul>
-{topic_navigation(language, slug)}
-        </ul>
-      </nav>
-    </div>"""
-
-
-def standalone(fragment):
-    return indent(fragment.strip(), "    ")
-
-
-def legacy_contribute(language):
-    return f"""    <div class="wrap standalone-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>{language.html("moved.heading")}</h2>
-        <p>{language.html("moved.text")}</p>
-        <p><a class="button button-primary" href="/contribute/">{language.html("moved.link")} <span aria-hidden="true">→</span></a></p>
-      </article>
-    </div>"""
+    """A page with its own first heading is used as it is; any other becomes a page of questions and answers."""
+    body = language.bodies[topic_route(slug)].strip()
+    if "<h1" in body:
+        return body
+    links = "\n".join(f"<li>{ARROW.sub('', link)}</li>" for group in LINKS.findall(body) for link in re.findall(r"<a .*?</a>", group, re.S))
+    opening, *parts = HEADING.split(LINKS.sub("", body))
+    parts = list(zip(parts[::2], parts[1::2]))
+    contents = "\n".join(f'<li><a href="#part-{number}">{heading}</a></li>' for number, (heading, _) in enumerate(parts, 1))
+    label = language.html("reading.contents")
+    sections = "\n".join(
+        f'<section id="part-{number}" aria-labelledby="h-{number}">\n<h2 id="h-{number}">{heading}</h2>\n{text.strip()}\n</section>'
+        for number, (heading, text) in enumerate(parts, 1)
+    )
+    # The reading line: every page leads to one next page, and the last one to taking part.
+    line = [other for other in TOPICS if "<h1" not in language.bodies.get(topic_route(other), "<h1")]
+    following = line[line.index(slug) + 1:][:1]
+    route = topic_route(following[0]) if following else "/contribute/"
+    summary = language.html(f"topic.{following[0]}.summary" if following else "contribute.description")
+    more = f'\n<div class="onward">\n<h3>{language.html("reading.more")}</h3>\n<ul>\n{links}\n</ul>\n</div>' if links else ""
+    why = f"topic.{slug}.why"
+    why = f'\n<p class="why"><b>{language.html("reading.why")}.</b> {language.html(why)}</p>' if why in language.messages else ""
+    rail = f'<nav class="rail" aria-label="{label}">\n<ol>\n{contents}\n</ol>\n</nav>' if parts else "<div></div>"
+    inpage = f'\n<details class="fold inpage">\n<summary>{label}[[i-plus]]</summary>\n<ol>\n{contents}\n</ol>\n</details>' if parts else ""
+    return f"""<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">{language.html(f"topic.{slug}.title")}</h1>
+<p class="lead">{language.html(f"topic.{slug}.summary")}</p>{why}{inpage}
+</div>
+</section>
+<div class="wrap read">
+{rail}
+<article class="text">
+{opening.strip()}
+{sections}
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">{language.html("reading.next")}</p>
+<a class="go1" href="{language.url(route)}">
+<h2 id="h-next">{escape(page_title(language, route))}</h2>
+<span>{summary}</span>[[i-fwd]]</a>{more}
+</div>
+</section>"""
 
 
 def source_text(fragment):
@@ -342,14 +395,14 @@ def source_text(fragment):
 def search_entries(english):
     entries = [
         {
-            "title": english.text("nav.overview"),
+            "title": english.text("nav.start"),
             "route": "/",
             "group": english.text("search.group"),
             "summary": english.text("search.overview.summary"),
             "text": "Baryon OS Rust kernel familiar desktop app permissions roadmap QEMU research software",
         },
         {
-            "title": english.text("docs.title"),
+            "title": english.text("nav.docs"),
             "route": "/docs/",
             "group": english.text("search.group"),
             "summary": english.text("search.docs.summary"),
@@ -408,18 +461,15 @@ def not_found_page(languages):
     """The page the web server shows for an unknown address; English only, because it has no language of its own."""
     english = languages[0]
     page = render_page(
-        LayoutTemplate((SOURCE / "layout.html").read_text(encoding="utf-8")), english, languages,
+        LayoutTemplate((SOURCE / "layout-4.html").read_text(encoding="utf-8")), english, languages,
         route="/404.html",
         title=english.html("page.title", title=english.text("not_found.title")),
         heading=english.html("not_found.title"),
         description=english.html("not_found.description"),
-        active="",
-        breadcrumb=breadcrumb(english, "/", "nav.overview", "not_found.title"),
-        body=f"""    <div class="wrap standalone-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <p><a class="button button-primary" href="/docs/">{english.html("not_found.link")} <span aria-hidden="true">→</span></a></p>
-      </article>
-    </div>""",
+        body=simple_page(
+            english.html("not_found.title"), english.html("not_found.description"),
+            f'<p><a class="btn" href="/docs/">{english.html("not_found.link")}[[i-fwd]]</a></p>',
+        ),
     )
     return page.replace('  <link rel="canonical"', '  <meta name="robots" content="noindex">\n  <link rel="canonical"', 1)
 
@@ -445,7 +495,7 @@ def render():
 
 
 def render_language(language, languages):
-    template = LayoutTemplate((SOURCE / "layout.html").read_text(encoding="utf-8"))
+    template = LayoutTemplate((SOURCE / "layout-4.html").read_text(encoding="utf-8"))
     output = SITE / language.prefix.strip("/")
     text, html = language.text, language.html
     pages = {
@@ -455,10 +505,7 @@ def render_language(language, languages):
             title=html("home.title"),
             heading="Baryon OS",
             description=html("home.description"),
-            active="overview",
-            intro=False,
-            breadcrumb="",
-            body=standalone(language.bodies["/"]),
+            body=language.bodies["/"].strip(),
             structured=structured_data({
                 "@context": "https://schema.org",
                 "@type": "WebSite",
@@ -470,11 +517,9 @@ def render_language(language, languages):
         output / "docs" / "index.html": render_page(
             template, language, languages,
             route="/docs/",
-            title=html("docs.title"),
-            heading=html("docs.title"),
+            title=html("page.title", title=text("nav.docs")),
+            heading=html("nav.docs"),
             description=html("docs.description"),
-            active="docs",
-            breadcrumb=breadcrumb(language, "/", "breadcrumb.home", "nav.docs"),
             body=directory(language),
         ),
     }
@@ -490,10 +535,8 @@ def render_language(language, languages):
             title=html("page.title", title=text(f"nav.{name}")),
             heading=html(f"nav.{name}"),
             description=html(f"{name}.description"),
-            active=name,
-            interactive=name == "search",
-            breadcrumb=breadcrumb(language, "/", "breadcrumb.home", f"nav.{name}"),
-            body=standalone(body),
+            scripts=["search.js?v=site-search-2"] if name == "search" else [],
+            body=body.strip(),
         )
     if language.english:
         pages[DOCS_OUTPUT / "contribute" / "index.html"] = render_page(
@@ -503,9 +546,10 @@ def render_language(language, languages):
             title=html("page.title", title=text("moved.title")),
             heading=html("moved.title"),
             description=html("moved.description"),
-            active="docs",
-            breadcrumb=breadcrumb(language, "/docs/", "nav.docs", "nav.contribute"),
-            body=legacy_contribute(language),
+            body=simple_page(
+                html("moved.title"), html("moved.text"),
+                f'<p><a class="btn" href="/contribute/">{html("moved.link")}[[i-fwd]]</a></p>',
+            ),
         )
     for slug in TOPICS:
         route, title = topic_route(slug), f"topic.{slug}.title"
@@ -518,11 +562,9 @@ def render_language(language, languages):
                 (text("nav.docs"), language.url("/docs/")), (text(title), language.url(route)),
                 **({} if language.english else {"inLanguage": language.code}),
             ),
-            title=html("topic.page_title", title=text(title)),
+            title=html("page.title", title=text(title)),
             heading=html(title),
             description=html(f"topic.{slug}.summary"),
-            active="docs",
-            breadcrumb=breadcrumb(language, "/docs/", "nav.docs", title),
             body=chapter(language, slug),
         )
     return pages

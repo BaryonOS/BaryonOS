@@ -1,22 +1,72 @@
-<!-- source: 9dce1474 status: ai-verified -->
-<h2>Bedeutet „lokal zuerst“ offline?</h2>
-<p>Nein. Kernaufgaben sollen lokal funktionieren, während Internetzugang eine Produktanforderung bleibt. Nach den verbindlichen Datenschutzvorgaben ist die Netzwerkberechtigung von der Berechtigung getrennt, ein Dokument zu lesen oder ein NAS zu erreichen, und ein Remote-Dienst darf nicht zur stillschweigenden Ausweichlösung für persönlichen Speicher werden. Das sind Anforderungen; ihre Abnahme im nativen System ist noch offen.</p>
-
-<h2>Wer kontrolliert gemeinsam genutzten Speicher?</h2>
-<p>Der Entwurf erlaubt ausdrücklich gekoppelten persönlichen oder familiären NAS-Speicher und einen ausdrücklich gewählten externen Anbieter für auf dem Client verschlüsselte Objekte. Der NAS-Administrator darf Speicherplatz verwalten und gehostete Kopien entfernen, erhält aber weder einen Inhaltsschlüssel noch das Recht, lokale Kopien zu löschen. Verschlüsselung garantiert keine Verfügbarkeit und verbirgt nicht alle Metadaten zu Größe, Zeitpunkt und Verbindung. Native Kopplung, Synchronisierung und die Integration von Anbietern sind weiterhin offen.</p>
-
-<h2>Worauf kann eine App oder ein Assistent zugreifen?</h2>
-<p>Die Installation einer App darf keinen allgemeinen Zugriff auf Dateien, Geräte oder das Netzwerk gewähren. Rechte sollten auf die Ressource, die Operation und die Dauer begrenzt sein, die für die Aufgabe nötig sind. Die Inferenz der System-KI muss auf dem Gerät des Nutzers bleiben, ohne Netzwerkberechtigung und ohne Ausweichen auf die Cloud; ein nützlicher nativer KI-Assistent hat die Abnahme noch nicht erreicht. Die Grenze der Nachweise beschreiben die <a href="/docs/research/">Forschungsstränge</a>.</p>
-
-<h2>Kann eine Datenschutzeinstellung den Grundschutz abschalten?</h2>
-<p>Nein. Der Security Floor verlangt Prozessisolation, Durchsetzung von Capabilities, Schlüsselisolation, Speicherschutz sowie authentische Pakete und Updates, unabhängig von den Datenschutzeinstellungen. Das ist eine verbindliche Entwurfsanforderung und keine Behauptung, dass das gesamte Betriebssystem nachweislich sicher ist. Die Seite <a href="/docs/progress/">Fahrplan und Nachweise</a> verlinkt abgenommene Nachweise und verbleibende Arbeiten.</p>
-
-<h2>Was speichert diese Website?</h2>
-<p>Die Website setzt keine Cookies und lädt keine Werbe- oder Analyseskripte. Wenn du eine Sprache wählst oder den Sprachvorschlag schließt, vermerkt dein Browser auf deinem Gerät, dass der Vorschlag beantwortet wurde, damit er nicht erneut erscheint. Der Vermerk enthält keine Kennung und wird nicht an das Projekt gesendet. Die Website wird auf GitHub Pages gehostet; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub gibt an</a>, dass es die IP-Adresse von Besuchern zu Sicherheitszwecken protokolliert.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Verbindliche Datenschutzvorgaben <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Entwurf für NAS und Internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Abnahme und Nachweise <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Privacy-and-Local-first.md">Leseleitfaden zu „lokal zuerst“ <span aria-hidden="true">↗</span></a>
-</div>
+<!-- source: a6a0714b status: ai-verified -->
+<section class="open o-head o-privacy" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
+<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Wer kann was über dich sehen?</h1>
+<p class="lead">Vier Beispiele: was sie sehen und was für sie verschlossen bleibt.</p>
+<p class="label plan">Anforderungen an den Entwurf. Nur was über diese Website gesagt wird, trifft schon zu</p></div></div></section>
+<section id="look" class="chap wide" data-p aria-labelledby="h-look">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-look">Offen: was sie sehen. Verschlossen: was sie nicht sehen</h2></header>
+<ul class="viewers">
+<li>[[i-apps]]<h3>Eine App</h3>
+<p class="can">Nur das Foto, das sie von dir hat</p>
+<p class="cannot">[[i-lock]]<span>Alle deine anderen Dateien</span></p></li>
+<li>[[i-assistent]]<h3>Der Assistent</h3>
+<p class="can">Was du zu deiner Frage auswählst</p>
+<p class="cannot">[[i-lock]]<span>Alles, was du nicht ausgewählt hast</span></p></li>
+<li>[[i-archief]]<h3>Wer deinen Speicher verwaltet</h3>
+<p class="can">Wie groß deine Dateien sind, wann sie kommen und deine IP-Adresse</p>
+<p class="cannot">[[i-lock]]<span>Was darin steht</span></p></li>
+<li class="real">[[i-web]]<h3>Diese Website</h3>
+<p class="can" id="known">In diesem Tab: nichts.</p>
+<p class="can">GitHub, wo die Website liegt, sieht deine IP-Adresse.</p>
+<p class="cannot">[[i-lock]]<span>Wer du bist</span></p>
+<button type="button" class="btn soft" id="empty" hidden>Diesen Besuch vergessen</button></li></ul>
+<div class="under">
+<p class="res" role="status" id="known-said">Es gibt keine Cookies, und nichts wird gezählt.</p>
+<details class="fold">
+<summary>Was bleibt sichtbar?[[i-plus]]</summary>
+<div>
+<p>GitHub liefert diese Website aus und gibt an, dass es die IP-Adressen von Besuchern zu Sicherheitszwecken protokolliert.</p>
+<p>Während dieses Besuchs merkt sich dein Browser das Foto und das Dokument, die du gewählt hast, und die Lichter, die du gefunden hast. Deine Antwort auf den Sprachvorschlag bleibt, bis du die Daten in deinem Browser löschst.</p>
+<p>Verschlüsselung verbirgt nicht alles: Bei gemeinsamem Speicher bleiben Größe und Zeitpunkt sichtbar. Wer den Platz verwaltet, kann die dort gespeicherte Kopie entfernen.</p></div></details></div></div></section>
+<section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ask">Drei Fragen</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>Funktioniert es ohne Internet?</b><span>Das Wichtigste muss funktionieren. Noch nicht nachgewiesen</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>Kann ich den Schutz aus Versehen abschalten?</b><span>Nein, der Grundschutz bleibt immer an. So muss es sein</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>Was, wenn mein Speicher­dienst aufhört?</b><span>Du behältst deine eigenen Kopien. Der gemeinsame Speicher muss noch gebaut werden</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>Was umfasst dieser Schutz?[[i-plus]]</summary>
+<div>
+<p>Apps bleiben getrennt, Berechtigungen werden geprüft, und Updates müssen echt sein. Eine Datenschutzeinstellung ändert daran nichts. Das ist eine Anforderung, kein Beweis, dass alles sicher ist.</p>
+<p>Die Berechtigung, das Internet zu nutzen, ist getrennt von der Berechtigung, ein Dokument zu lesen.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Weiter</p><a class="go1" href="/contribute/">
+<h2 id="h-next">Mitwirken</h2><span>Ohne Programmieren.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Mehr dazu</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Die verbindlichen Datenschutz­regeln</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Entwurf für gemeinsamen Speicher und Internet</a></li>
+<li><a href="/docs/organisations/">Und bei der Arbeit?</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"photo": "welches Foto du gewählt hast",
+"document": "welches Dokument du gewählt hast",
+"lights": "welche Lichter du gefunden hast",
+"tab": "In diesem Tab: {x}.",
+"nothing": "In diesem Tab: nichts.",
+"join": ", ",
+"forgot": "Vergessen. In diesem Tab ist nichts mehr übrig."
+}</script>

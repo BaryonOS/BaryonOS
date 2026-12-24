@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Qué significa la independencia en cada capa, desde el uso diario hasta el alojamiento, y dónde quedan dependencias.">
+  <meta name="description" content="Baryon OS debe seguir funcionando para ti, decida lo que decida otra empresa.">
   <link rel="canonical" href="https://baryonos.org/es/docs/independence/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/independence/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/independence/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="es_ES">
-  <meta property="og:title" content="Independencia europea · Documentación de Baryon OS">
-  <meta property="og:description" content="Qué significa la independencia en cada capa, desde el uso diario hasta el alojamiento, y dónde quedan dependencias.">
+  <meta property="og:title" content="Independencia europea · Baryon OS">
+  <meta property="og:description" content="Baryon OS debe seguir funcionando para ti, decida lo que decida otra empresa.">
   <meta property="og:url" content="https://baryonos.org/es/docs/independence/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,152 +25,144 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Independencia europea · Documentación de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Independencia europea · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentación","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Independencia europea","item":"https://baryonos.org/es/docs/independence/"}],"inLanguage":"es"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Independencia europea","item":"https://baryonos.org/es/docs/independence/"}],"inLanguage":"es"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Saltar al contenido</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/es/" aria-label="Página de inicio de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navegación principal">
-        <ul class="nav-list">
-          <li><a href="/es/">Visión general</a></li>
-          <li><a href="/es/docs/" aria-current="true">Documentación</a></li>
-          <li><a href="/es/status/">Estado</a></li>
-          <li><a href="/es/contribute/">Contribuir</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Buscar en el sitio de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Buscar">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Idioma: </span>Español</summary>
-              <ul>
-                <li><a href="/docs/independence/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/independence/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/independence/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/independence/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/independence/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/es/docs/">Documentación</a><span aria-hidden="true">/</span>Independencia europea</p>
-        <h1 id="guide-title">Independencia europea</h1>
-        <p class="lead">Qué significa la independencia en cada capa, desde el uso diario hasta el alojamiento, y dónde quedan dependencias.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>¿Qué significa aquí la independencia?</h2>
-        <p>La independencia no es una sola propiedad. Un sistema puede ejecutarse sobre su propio kernel y aun así depender de una cuenta de un proveedor, y un escritorio respetuoso con la privacidad puede, pese a ello, estar construido sobre una infraestructura que el usuario no controla. Por eso, Baryon OS trata la independencia como un conjunto de capas, cada una con su propio requisito, su propia evidencia y su propia dependencia restante.</p>
-        <p><strong class="status-mark" data-status="planned">Estado: previsto en su conjunto.</strong> Ya existen partes: el cargador de arranque y el kernel se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Los requisitos sobre el uso diario, la IA local y las aplicaciones son decisiones de diseño vinculantes; la capa de datos es una dirección de diseño. La mayoría de estos requisitos aún no están implementados en una compilación que una persona pueda usar a diario, y ninguno está certificado.</p>
+<body data-page="docs-independence">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/es/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navegación principal"><a href="/es/">Inicio</a> <a href="/es/docs/future/">Futuro</a> <a href="/es/docs/byuf/">Cómo funciona</a> <a href="/es/docs/organisations/">Para organizaciones</a> <a href="/es/status/">Qué funciona</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button>
+<button type="button" popovertarget="langs" aria-label="Idioma: Español (ES)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
+</div>
+<p class="name glass" role="status" data-name="Tres partículas juntas forman un barión. De ahí viene el nombre."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-independence">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Independencia europea</h1>
+<p class="lead">Baryon OS debe seguir funcionando para ti, decida lo que decida otra empresa.</p>
+<p class="why"><b>Por qué importa.</b> Si tu ordenador depende de un solo proveedor, este puede cambiar las reglas. Esta página también indica en qué depende todavía Baryon OS de otros.</p>
+<details class="fold inpage">
+<summary>En esta página<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#part-1">¿Qué significa aquí la independencia?</a></li>
+<li><a href="#part-2">¿Qué capas se distinguen?</a></li>
+<li><a href="#part-3">¿Qué aporta la orientación europea?</a></li>
+<li><a href="#part-4">¿Dónde quedan dependencias?</a></li>
+<li><a href="#part-5">¿Qué se ha demostrado hasta ahora?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="En esta página">
+<ol>
+<li><a href="#part-1">¿Qué significa aquí la independencia?</a></li>
+<li><a href="#part-2">¿Qué capas se distinguen?</a></li>
+<li><a href="#part-3">¿Qué aporta la orientación europea?</a></li>
+<li><a href="#part-4">¿Dónde quedan dependencias?</a></li>
+<li><a href="#part-5">¿Qué se ha demostrado hasta ahora?</a></li>
+</ol>
+</nav>
+<article class="text">
 
-        <h2>¿Qué capas se distinguen?</h2>
-        <ul>
-          <li><strong>El propio sistema.</strong> La cadena de arranque y el kernel están escritos por el proyecto y no se basan en el kernel de un sistema operativo existente. <a href="/es/docs/project/">Acerca de Baryon OS</a> describe qué abarca esto y qué no.</li>
-          <li><strong>Uso diario.</strong> La instalación básica está pensada para funcionar con una cuenta local. El contrato de privacidad exige que el almacenamiento personal permanezca en el dispositivo, en un NAS personal o familiar emparejado de forma explícita y con cifrado de extremo a extremo, o como texto cifrado en un proveedor de almacenamiento elegido por el usuario; que ninguna nube de un proveedor sea obligatoria; que ningún servicio remoto se convierta en una alternativa que se activa sin avisar; y que el sistema operativo no envíe telemetría. <a href="/es/docs/privacy/">Privacidad y control de los datos</a> ofrece los detalles.</li>
-          <li><strong>IA local.</strong> Se exige que la inferencia de la IA del sistema se ejecute en el dispositivo, sin permiso de red. Consulta <a href="/es/docs/local-ai/">IA local</a>.</li>
-          <li><strong>Datos.</strong> Está previsto que el trabajo siga siendo localizable y portable entre herramientas reemplazables, sin quedar atado a una sola aplicación.</li>
-          <li><strong>Aplicaciones.</strong> Las aplicaciones de terceros siguen siendo posibles. La instalación no concede acceso por sí misma, y cada permiso es una decisión aparte. Consulta <a href="/es/docs/apps/">Aplicaciones y permisos</a>.</li>
-        </ul>
-
-        <h2>¿Qué aporta la orientación europea?</h2>
-        <p>Dos requisitos lo ilustran. Los requisitos de accesibilidad incluyen el manejo completo con el teclado, un foco claro, texto escalable, contraste suficiente, movimiento reducido y compatibilidad con lectores de pantalla. La tienda de aplicaciones prevista ha de dar preferencia a proveedores y ubicaciones de datos en la Unión Europea.</p>
-        <p>La orientación es una directriz de diseño. No es una certificación, una declaración de conformidad legal ni evidencia de que el producto sea privado o seguro. Esas afirmaciones necesitan sus propias pruebas.</p>
-
-        <h2>¿Dónde quedan dependencias?</h2>
-        <ul>
-          <li><strong>Hardware y firmware.</strong> Los procesadores, el firmware y los dispositivos conservan sus propias dependencias externas. Un kernel independiente no hace que el hardware sea auditable.</li>
-          <li><strong>Herramientas y bibliotecas.</strong> Los compiladores, el emulador utilizado para las pruebas y las bibliotecas de terceros revisadas no están escritos por el proyecto. Se registran la procedencia y las licencias de las dependencias con versión fijada; el inventario completo sigue en curso.</li>
-          <li><strong>Infraestructura del proyecto.</strong> El repositorio de código fuente, el sistema de seguimiento de incidencias y este sitio web están alojados en GitHub, una plataforma externa que el proyecto no controla. El historial del código sigue siendo portable gracias a Git.</li>
-          <li><strong>Licencias.</strong> El código fuente se puede leer públicamente, pero Baryon OS es software propietario con el código fuente disponible, no software de código abierto. Para compilarlo o ejecutarlo se necesita una licencia por escrito del propietario del proyecto.</li>
-          <li><strong>Aplicaciones con acceso a la red.</strong> Una aplicación que pueda tanto leer un documento como acceder a internet puede enviar ese documento a otro lugar. El diseño hace visible esa combinación; no promete que las fugas sean imposibles.</li>
-        </ul>
-
-        <h2>¿Qué se ha demostrado hasta ahora?</h2>
-        <p>El cargador de arranque y el kernel independientes se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Todavía no existe una instalación que una persona pueda usar a diario, por lo que su comportamiento en la red no se ha medido, y una compilación parcial no puede demostrar que una versión completa respete la privacidad. <a href="/es/docs/progress/">Hoja de ruta y evidencia</a> enumera lo que está aceptado.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrato de privacidad vinculante <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Condiciones de licencia <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEPENDENCIES.md">Procedencia de las dependencias <span aria-hidden="true">↗</span></a>
-          <a href="/es/docs/mission/">Misión y visión <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/es/docs/#topics"><span aria-hidden="true">←</span> Todos los temas de la documentación</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Temas de la documentación">
-        <p class="guide-topics-title">Temas de la documentación</p>
-        <ul>
-          <li class="guide-topic-heading">Decide si te encaja</li>
-          <li><a href="/es/docs/project/">Acerca de Baryon OS</a></li>
-          <li><a href="/es/docs/mission/">Misión y visión</a></li>
-          <li><a href="/es/docs/independence/" aria-current="page">Independencia europea</a></li>
-          <li><a href="/es/docs/fit/">¿Es Baryon OS para mí?</a></li>
-          <li><a href="/es/docs/capabilities/">Funciones previstas</a></li>
-          <li><a href="/es/docs/choices/">¿Por qué estas decisiones?</a></li>
-          <li><a href="/es/docs/progress/">Hoja de ruta y evidencia</a></li>
-          <li><a href="/es/docs/faq/">Preguntas frecuentes</a></li>
-          <li class="guide-topic-heading">Explorar</li>
-          <li><a href="/es/docs/#topics">Todos los temas de la documentación</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Investigación independiente sobre sistemas operativos</p>
-      <div>
-        <a href="/es/docs/">Documentación</a>
-        <a href="/es/status/">Estado</a>
-        <a href="/es/contribute/">Contribuir</a>
-        <a href="/search/">Búsqueda</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
-      </div>
-      <div id="languages">
-        <h2>Idioma</h2>
-        <a href="/docs/independence/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/independence/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/independence/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/independence/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/independence/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a>
-        <p>Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">¿Qué significa aquí la independencia?</h2>
+<p>La independencia no es una sola propiedad. Un sistema puede ejecutarse sobre su propio kernel y aun así depender de una cuenta de un proveedor, y un escritorio respetuoso con la privacidad puede, pese a ello, estar construido sobre una infraestructura que el usuario no controla. Por eso, Baryon OS trata la independencia como un conjunto de capas, cada una con su propio requisito, su propia evidencia y su propia dependencia restante.</p>
+<p><strong class="status-mark" data-status="planned">Estado: previsto en su conjunto.</strong> Ya existen partes: el cargador de arranque y el kernel se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Los requisitos sobre el uso diario, la IA local y las aplicaciones son decisiones de diseño vinculantes; la capa de datos es una dirección de diseño. La mayoría de estos requisitos aún no están implementados en una compilación que una persona pueda usar a diario, y ninguno está certificado.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">¿Qué capas se distinguen?</h2>
+<ul>
+  <li><strong>El propio sistema.</strong> La cadena de arranque y el kernel están escritos por el proyecto y no se basan en el kernel de un sistema operativo existente. <a href="/es/docs/project/">Acerca de Baryon OS</a> describe qué abarca esto y qué no.</li>
+  <li><strong>Uso diario.</strong> La instalación básica está pensada para funcionar con una cuenta local. El contrato de privacidad exige que el almacenamiento personal permanezca en el dispositivo, en un NAS personal o familiar emparejado de forma explícita y con cifrado de extremo a extremo, o como texto cifrado en un proveedor de almacenamiento elegido por el usuario; que ninguna nube de un proveedor sea obligatoria; que ningún servicio remoto se convierta en una alternativa que se activa sin avisar; y que el sistema operativo no envíe telemetría. <a href="/es/docs/privacy/">Privacidad y control de los datos</a> ofrece los detalles.</li>
+  <li><strong>IA local.</strong> Se exige que la inferencia de la IA del sistema se ejecute en el dispositivo, sin permiso de red. Consulta <a href="/es/docs/local-ai/">IA local</a>.</li>
+  <li><strong>Datos.</strong> Está previsto que el trabajo siga siendo localizable y portable entre herramientas reemplazables, sin quedar atado a una sola aplicación.</li>
+  <li><strong>Aplicaciones.</strong> Las aplicaciones de terceros siguen siendo posibles. La instalación no concede acceso por sí misma, y cada permiso es una decisión aparte. Consulta <a href="/es/docs/apps/">Aplicaciones y permisos</a>.</li>
+</ul>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">¿Qué aporta la orientación europea?</h2>
+<p>Dos requisitos lo ilustran. Los requisitos de accesibilidad incluyen el manejo completo con el teclado, un foco claro, texto escalable, contraste suficiente, movimiento reducido y compatibilidad con lectores de pantalla. La tienda de aplicaciones prevista ha de dar preferencia a proveedores y ubicaciones de datos en la Unión Europea.</p>
+<p>La orientación es una directriz de diseño. No es una certificación, una declaración de conformidad legal ni evidencia de que el producto sea privado o seguro. Esas afirmaciones necesitan sus propias pruebas.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">¿Dónde quedan dependencias?</h2>
+<ul>
+  <li><strong>Hardware y firmware.</strong> Los procesadores, el firmware y los dispositivos conservan sus propias dependencias externas. Un kernel independiente no hace que el hardware sea auditable.</li>
+  <li><strong>Herramientas y bibliotecas.</strong> Los compiladores, el emulador utilizado para las pruebas y las bibliotecas de terceros revisadas no están escritos por el proyecto. Se registran la procedencia y las licencias de las dependencias con versión fijada; el inventario completo sigue en curso.</li>
+  <li><strong>Infraestructura del proyecto.</strong> El repositorio de código fuente, el sistema de seguimiento de incidencias y este sitio web están alojados en GitHub, una plataforma externa que el proyecto no controla. El historial del código sigue siendo portable gracias a Git.</li>
+  <li><strong>Licencias.</strong> El código fuente se puede leer públicamente, pero Baryon OS es software propietario con el código fuente disponible, no software de código abierto. Para compilarlo o ejecutarlo se necesita una licencia por escrito del propietario del proyecto.</li>
+  <li><strong>Aplicaciones con acceso a la red.</strong> Una aplicación que pueda tanto leer un documento como acceder a internet puede enviar ese documento a otro lugar. El diseño hace visible esa combinación; no promete que las fugas sean imposibles.</li>
+</ul>
+</section>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">¿Qué se ha demostrado hasta ahora?</h2>
+<p>El cargador de arranque y el kernel independientes se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Todavía no existe una instalación que una persona pueda usar a diario, por lo que su comportamiento en la red no se ha medido, y una compilación parcial no puede demostrar que una versión completa respete la privacidad. <a href="/es/docs/progress/">Hoja de ruta y evidencia</a> enumera lo que está aceptado.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p>
+<a class="go1" href="/es/docs/fit/">
+<h2 id="h-next">¿Es Baryon OS para mí?</h2>
+<span>Por ahora, Baryon OS es algo que seguir y sobre lo que reflexionar con nosotros, no algo con lo que trabajar.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrato de privacidad vinculante</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Condiciones de licencia</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEPENDENCIES.md">Procedencia de las dependencias</a></li>
+<li><a href="/es/docs/mission/">Misión y visión</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Se recuerda durante esta visita:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Olvidar</button></div>
+<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
+<p class="quiet">Independiente, con código que se puede leer, en desarrollo.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
+<div class="stack">
+<h3>Idioma</h3>
+<p class="small quiet">Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Lugares fijos"><a href="/es/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Inicio</a><a href="/es/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Futuro</a><a href="/es/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organi­zaciones</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Páginas</button></nav>
+<nav id="pages" popover aria-label="Todas las páginas">
+<div class="filter" hidden>
+<label for="find-page">Buscar una página</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No coincide ninguna página. Esta es la lista completa."></p>
+</div>
+<div class="pagelist">
+<div><h3>Entender</h3><ul><li data-k="Un nuevo sistema operativo en el que tú decides qué aplicación ve qué. En desarrollo, aún no se puede instalar."><a href="/es/">Inicio</a></li><li data-k="Para qué sirve Baryon OS y cómo puedes comprobarlo."><a href="/es/docs/mission/">Misión y visión</a></li><li data-k="2031, 2036 y 2051: qué respalda la investigación, qué esperamos y qué elegimos."><a href="/es/docs/future/">El futuro del PC</a></li><li data-k="Qué se estudió para Baryon OS, qué resultó de ello y qué cambió."><a href="/es/docs/research/">Investigación</a></li></ul></div>
+<div><h3>Cómo funciona</h3><ul><li data-k="Por qué Baryon OS tiene su propio formato de archivo y qué ganas con él."><a href="/es/docs/byuf/">Archivos y .byuf</a></li><li data-k="Qué hace cada aplicación, por qué se diseñó así y en qué punto está."><a href="/es/docs/functions/">Decisiones por aplicación</a></li><li data-k="Quién llega a ver qué en Baryon OS y qué recuerda este sitio."><a href="/es/docs/privacy/">Privacidad</a></li><li data-k="Baryon OS se compone de partes pequeñas, cada una con su propia tarea. Así encajan entre sí."><a href="/es/docs/architecture/">Arquitectura del sistema</a></li></ul></div>
+<div><h3>Para quién</h3><ul><li data-k="Qué está previsto para teléfono y tableta, y por qué el PC va primero."><a href="/es/docs/mobile/">Teléfono y tableta</a></li><li data-k="Una propuesta para administrar ordenadores en el trabajo sin mirar archivos privados."><a href="/es/docs/organisations/">Organizaciones</a></li><li data-k="Qué funciona en un ordenador de pruebas, qué no y qué falta todavía."><a href="/es/status/">En qué punto está</a></li><li data-k="Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto."><a href="/es/contribute/">Participar</a></li><li data-k="Todo lo que hay en este sitio, por pregunta."><a href="/es/docs/">Todos los temas</a></li></ul></div>
+<div data-more hidden><h3>Más temas</h3><ul><li data-k="Baryon OS es un nuevo sistema operativo que construimos desde cero. Todavía no puedes instalarlo."><a href="/es/docs/project/">Acerca de Baryon OS</a></li><li data-k="Baryon OS debe seguir funcionando para ti, decida lo que decida otra empresa."><a href="/es/docs/independence/" aria-current="page">Independencia europea</a></li><li data-k="Por ahora, Baryon OS es algo que seguir y sobre lo que reflexionar con nosotros, no algo con lo que trabajar."><a href="/es/docs/fit/">¿Es Baryon OS para mí?</a></li><li data-k="Algún día deberías poder hacer tus tareas diarias con Baryon OS, desde navegar hasta ver fotos. La mayor parte está todavía por hacer."><a href="/es/docs/capabilities/">Funciones previstas</a></li><li data-k="Todo sistema toma decisiones por ti. Estas son las nuestras, con sus razones."><a href="/es/docs/choices/">¿Por qué estas decisiones?</a></li><li data-k="Solo contamos una parte cuando está terminada y hay pruebas de ello."><a href="/es/docs/progress/">Hoja de ruta y evidencia</a></li><li data-k="Respuestas breves a las preguntas que se hacen primero."><a href="/es/docs/faq/">Preguntas frecuentes</a></li><li data-k="El escritorio debe resultar familiar: ventanas, una barra de tareas y tus archivos donde los dejaste."><a href="/es/docs/design/">Escritorio y archivos</a></li><li data-k="Cada persona que usa el ordenador debe tener su propio espacio, configurado como le convenga."><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li><li data-k="Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla."><a href="/es/docs/apps/">Aplicaciones y permisos</a></li><li data-k="Haven es el lugar que planeamos para conseguir aplicaciones: sin publicidad y sin cuenta para las aplicaciones gratuitas."><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li><li data-k="Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda."><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li><li data-k="La IA de Baryon OS debe ayudar en tu propio dispositivo, solo cuando lo pides y solo con lo que eliges."><a href="/es/docs/local-ai/">IA local</a></li><li data-k="Cada parte del sistema debe poder hacer solo lo que necesita."><a href="/es/docs/security/">Modelo de seguridad</a></li><li data-k="Cuando algo falla, el sistema debe reparar esa parte y no tocar tu trabajo."><a href="/es/docs/recovery/">Recuperación y fiabilidad</a></li><li data-k="Antes de usar una aplicación nueva o una actualización, el sistema debe comprobar de dónde viene y si ha sido modificada."><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li><li data-k="Autoference debe encontrar los ajustes adecuados para tu ordenador, para que no tengas que hacerlo tú."><a href="/es/autoference/">Autoference en Baryon OS</a></li><li data-k="Todavía no hay una versión que puedas instalar en casa. Los desarrolladores hacen pruebas en un ordenador simulado por software."><a href="/es/docs/try/">La compilación de desarrollo</a></li><li data-k="Baryon OS todavía no está listo para un PC real. Aquí puedes leer qué tiene que ocurrir antes."><a href="/es/docs/hardware/">Hardware y preparación para publicar una versión</a></li><li data-k="Cada prueba demuestra algo, pero nunca todo. Aquí puedes leer qué nos dice cada tipo de prueba."><a href="/es/docs/testing/">Pruebas y evidencia</a></li><li data-k="Cambiamos Baryon OS en pasos pequeños, y cada paso se comprueba antes de añadirlo."><a href="/es/docs/workflow/">Flujo de trabajo de desarrollo</a></li><li data-k="Todo el código fuente se puede leer. Esta página te muestra dónde encontrar cada cosa."><a href="/es/docs/repository/">Guía del repositorio</a></li><li data-k="Lo que lees en este sitio procede de los documentos del propio proyecto. Aquí puedes ver de cuál de ellos."><a href="/es/docs/sources/">Fuentes y documentación</a></li><li data-k="Palabras difíciles, explicadas en lenguaje corriente."><a href="/es/docs/glossary/">Glosario</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Idioma"><div class="pagelist"><ul>
+<li><a href="/docs/independence/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/independence/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/independence/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/independence/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/independence/" lang="es" hreflang="es" aria-current="true">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

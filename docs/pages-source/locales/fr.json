@@ -17,44 +17,24 @@
       "source": "e1bfe7ec",
       "status": "ai-verified"
     },
-    "nav.overview": {
-      "text": "Vue d’ensemble",
-      "source": "d4b1ea57",
-      "status": "ai-verified"
-    },
     "nav.docs": {
-      "text": "Documentation",
-      "source": "7af023c4",
+      "text": "Tous les sujets",
+      "source": "23971def",
       "status": "ai-verified"
     },
     "nav.status": {
-      "text": "État",
-      "source": "920e413c",
+      "text": "Où en est le projet",
+      "source": "583bd269",
       "status": "ai-verified"
     },
     "nav.contribute": {
-      "text": "Contribuer",
-      "source": "97b0c61b",
+      "text": "Participer",
+      "source": "2cba40c2",
       "status": "ai-verified"
     },
     "nav.search": {
       "text": "Recherche",
       "source": "49c266ba",
-      "status": "ai-verified"
-    },
-    "search.label": {
-      "text": "Rechercher sur le site de Baryon OS",
-      "source": "c2311fa9",
-      "status": "ai-verified"
-    },
-    "search.placeholder": {
-      "text": "Rechercher",
-      "source": "49c266ba",
-      "status": "ai-verified"
-    },
-    "footer.tagline": {
-      "text": "Recherche indépendante sur les systèmes d’exploitation",
-      "source": "ea627e43",
       "status": "ai-verified"
     },
     "footer.source": {
@@ -92,69 +72,49 @@
       "source": "292d9670",
       "status": "ai-verified"
     },
-    "breadcrumb.home": {
-      "text": "Accueil",
-      "source": "3a786953",
-      "status": "ai-verified"
-    },
     "page.title": {
       "text": "{title} · Baryon OS",
       "source": "07f06a53",
       "status": "ai-verified"
     },
-    "topic.page_title": {
-      "text": "{title} · Documentation de Baryon OS",
-      "source": "3a50c94c",
-      "status": "ai-verified"
-    },
     "home.title": {
-      "text": "Baryon OS — recherche indépendante sur les systèmes d’exploitation",
-      "source": "0c83ac24",
+      "text": "Baryon OS · Un système d’exploitation où c’est vous qui décidez",
+      "source": "17d539bb",
       "status": "ai-verified"
     },
     "home.description": {
-      "text": "Baryon OS est un projet de recherche indépendant sur les systèmes d’exploitation. Explorez son architecture, l’orientation du produit et les preuves.",
-      "source": "167a7937",
-      "status": "ai-verified"
-    },
-    "docs.title": {
-      "text": "Documentation de Baryon OS",
-      "source": "d1b4a301",
+      "text": "Un nouveau système d’exploitation où vous décidez quelle application voit quoi. En développement, pas encore installable.",
+      "source": "89c9fb08",
       "status": "ai-verified"
     },
     "docs.description": {
-      "text": "Choisissez la question qui compte pour vous : adéquation, expérience, architecture, preuves ou développement.",
-      "source": "caf20fb4",
-      "status": "ai-verified"
-    },
-    "docs.all_topics": {
-      "text": "Tous les sujets de la documentation",
-      "source": "09a9f34c",
-      "status": "ai-verified"
-    },
-    "docs.topics_label": {
-      "text": "Sujets de la documentation",
-      "source": "9e332428",
-      "status": "ai-verified"
-    },
-    "docs.topics_title": {
-      "text": "Sujets de la documentation",
-      "source": "975d3df0",
-      "status": "ai-verified"
-    },
-    "docs.explore": {
-      "text": "Explorer",
-      "source": "3b73900b",
+      "text": "Tout ce qui se trouve sur ce site, par question.",
+      "source": "ee0e8ed7",
       "status": "ai-verified"
     },
     "status.description": {
-      "text": "Une vue directe de la progression acceptée, des limites encore ouvertes du produit et de l’état de préparation à la publication.",
-      "source": "b565ef57",
+      "text": "Ce qui fonctionne dans un ordinateur de test, ce qui ne fonctionne pas et ce qui manque encore.",
+      "source": "f3572533",
       "status": "ai-verified"
     },
     "contribute.description": {
       "text": "Apportez votre aide par des questions, des retours sur le produit et des signalements reproductibles. Les modifications du dépôt provenant de l’extérieur du projet ne sont pas encore acceptées.",
       "source": "46c2ee67",
+      "status": "ai-verified"
+    },
+    "search.overview.summary": {
+      "text": "Un nouveau système d’exploitation où vous décidez quelle application voit quoi. En développement, pas encore installable.",
+      "source": "89c9fb08",
+      "status": "ai-verified"
+    },
+    "search.docs.summary": {
+      "text": "Tout ce qui se trouve sur ce site, par question.",
+      "source": "ee0e8ed7",
+      "status": "ai-verified"
+    },
+    "search.status.summary": {
+      "text": "Ce qui fonctionne dans un ordinateur de test, ce qui ne fonctionne pas et ce qui manque encore.",
+      "source": "f3572533",
       "status": "ai-verified"
     },
     "not_found.title": {
@@ -168,8 +128,8 @@
       "status": "ai-verified"
     },
     "not_found.link": {
-      "text": "Ouvrir la documentation",
-      "source": "3cde5b83",
+      "text": "Tous les sujets",
+      "source": "23971def",
       "status": "ai-verified"
     },
     "group.fit": {
@@ -183,8 +143,8 @@
       "status": "ai-verified"
     },
     "topic.project.summary": {
-      "text": "Pourquoi le projet existe, ce que signifie son nom et ce qui rend le système d’exploitation indépendant.",
-      "source": "006a43b2",
+      "text": "Baryon OS est un nouveau système d’exploitation que nous construisons à partir de zéro. Vous ne pouvez pas encore l’installer.",
+      "source": "4747c082",
       "status": "ai-verified"
     },
     "topic.mission.title": {
@@ -193,8 +153,18 @@
       "status": "ai-verified"
     },
     "topic.mission.summary": {
-      "text": "À quoi sert Baryon OS, comment l’usage de l’ordinateur peut évoluer d’ici 2051 et ce que le projet choisit aujourd’hui.",
-      "source": "a5b660a8",
+      "text": "À quoi sert Baryon OS, et comment vous pouvez le vérifier.",
+      "source": "0c64604e",
+      "status": "ai-verified"
+    },
+    "topic.future.title": {
+      "text": "L’avenir du PC",
+      "source": "71c45fc9",
+      "status": "ai-verified"
+    },
+    "topic.future.summary": {
+      "text": "2031, 2036 et 2051 : ce que la recherche confirme, ce que nous prévoyons et ce que nous choisissons.",
+      "source": "d32195ee",
       "status": "ai-verified"
     },
     "topic.independence.title": {
@@ -203,8 +173,8 @@
       "status": "ai-verified"
     },
     "topic.independence.summary": {
-      "text": "Ce que signifie l’indépendance à chaque couche, de l’usage quotidien à l’hébergement, et où subsistent des dépendances.",
-      "source": "80f7c93d",
+      "text": "Baryon OS doit continuer à fonctionner pour vous, quoi que décide une autre entreprise.",
+      "source": "40767d9f",
       "status": "ai-verified"
     },
     "topic.fit.title": {
@@ -213,8 +183,8 @@
       "status": "ai-verified"
     },
     "topic.fit.summary": {
-      "text": "À qui le projet est utile aujourd’hui, qui devrait attendre et ce que la licence autorise.",
-      "source": "ba005098",
+      "text": "Pour l’instant, Baryon OS est un projet à suivre et auquel réfléchir avec nous, pas un outil de travail.",
+      "source": "3ad8aa8e",
       "status": "ai-verified"
     },
     "topic.capabilities.title": {
@@ -223,8 +193,8 @@
       "status": "ai-verified"
     },
     "topic.capabilities.summary": {
-      "text": "L’expérience produit visée, des applications du quotidien au stockage, au réseau et à la récupération.",
-      "source": "c64e222a",
+      "text": "Un jour, vous devriez pouvoir faire vos tâches quotidiennes avec Baryon OS, de la navigation sur le web aux photos. L’essentiel reste à créer.",
+      "source": "f7dba211",
       "status": "ai-verified"
     },
     "topic.choices.title": {
@@ -233,8 +203,38 @@
       "status": "ai-verified"
     },
     "topic.choices.summary": {
-      "text": "Les principales décisions relatives au produit et à la technologie, expliquées en langage courant et reliées à leurs preuves.",
-      "source": "a1d6a14d",
+      "text": "Tout système fait des choix à votre place. Voici les nôtres, avec leurs raisons.",
+      "source": "80878413",
+      "status": "ai-verified"
+    },
+    "topic.functions.title": {
+      "text": "Choix par application",
+      "source": "e51e354d",
+      "status": "ai-verified"
+    },
+    "topic.functions.summary": {
+      "text": "Ce que fait chaque application, pourquoi elle a été conçue ainsi et où elle en est.",
+      "source": "e783eb62",
+      "status": "ai-verified"
+    },
+    "topic.organisations.title": {
+      "text": "Organisations",
+      "source": "7bd34abb",
+      "status": "ai-verified"
+    },
+    "topic.organisations.summary": {
+      "text": "Une proposition pour gérer les ordinateurs au travail sans regarder dans les fichiers privés.",
+      "source": "8b9dc363",
+      "status": "ai-verified"
+    },
+    "topic.mobile.title": {
+      "text": "Téléphone et tablette",
+      "source": "ff37c9a8",
+      "status": "ai-verified"
+    },
+    "topic.mobile.summary": {
+      "text": "Ce qui est prévu pour téléphone et tablette, et pourquoi le PC passe en premier.",
+      "source": "88d19853",
       "status": "ai-verified"
     },
     "topic.progress.title": {
@@ -243,8 +243,8 @@
       "status": "ai-verified"
     },
     "topic.progress.summary": {
-      "text": "Comment la progression du développement est mesurée et comment interpréter les preuves disponibles.",
-      "source": "48ec91ac",
+      "text": "Nous ne comptons un élément que lorsqu’il est terminé et qu’il existe une preuve.",
+      "source": "3d4324e0",
       "status": "ai-verified"
     },
     "topic.faq.title": {
@@ -253,8 +253,8 @@
       "status": "ai-verified"
     },
     "topic.faq.summary": {
-      "text": "Réponses courtes sur Linux, l’installation, l’état de préparation, la confidentialité, les licences et l’assistance.",
-      "source": "53414548",
+      "text": "Des réponses courtes aux questions que l’on pose en premier.",
+      "source": "8c8d5f10",
       "status": "ai-verified"
     },
     "group.experience": {
@@ -268,8 +268,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Comment fonctionne le bureau, à quoi servent les versions antérieures et pourquoi un fichier n’appartient pas à une application.",
-      "source": "1c172033",
+      "text": "Le bureau doit sembler familier : des fenêtres, une barre des tâches et vos fichiers là où vous les avez laissés.",
+      "source": "e61d1212",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -278,8 +278,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "Le premier démarrage prévu, les comptes locaux, l’authentification de confiance et l’expérience adaptative.",
-      "source": "4fc83081",
+      "text": "Chaque personne qui utilise l’ordinateur doit avoir son propre espace, réglé comme cela lui convient.",
+      "source": "9dd7c8f9",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -288,18 +288,18 @@
       "status": "ai-verified"
     },
     "topic.apps.summary": {
-      "text": "Comment les applications, les paquets, l’accès aux données et les outils remplaçables sont censés rester séparés.",
-      "source": "ea9ea8a4",
+      "text": "Une application ne doit recevoir que ce que vous lui donnez, même après son installation.",
+      "source": "d00df345",
       "status": "ai-verified"
     },
     "topic.byuf.title": {
-      "text": "Applications et .byuf",
-      "source": "5a08cfdf",
+      "text": "Fichiers et .byuf",
+      "source": "986ade1d",
       "status": "ai-verified"
     },
     "topic.byuf.summary": {
-      "text": "Quelles applications il est prévu d’inclure dans la première version publiée, et comment fonctionne le format de fichier propre au projet.",
-      "source": "347345f5",
+      "text": "Pourquoi Baryon OS a son propre format de fichier, et ce que vous y gagnez.",
+      "source": "22287359",
       "status": "ai-verified"
     },
     "topic.haven.title": {
@@ -308,8 +308,8 @@
       "status": "ai-verified"
     },
     "topic.haven.summary": {
-      "text": "La boutique d’applications prévue : des applications gratuites sans compte, aucune publicité et aucun accès accordé par l’installation.",
-      "source": "2e3589f0",
+      "text": "Haven est le lieu que nous prévoyons pour obtenir des applications : sans publicité, et sans compte pour les applications gratuites.",
+      "source": "5c9de1da",
       "status": "ai-verified"
     },
     "topic.storage.title": {
@@ -318,18 +318,18 @@
       "status": "ai-verified"
     },
     "topic.storage.summary": {
-      "text": "Travail local, copies distantes chiffrées, rôles du NAS personnel, conflits et récupération.",
-      "source": "f96614f2",
+      "text": "Vos fichiers doivent rester chez vous, et une copie placée ailleurs doit être illisible pour la personne qui la conserve.",
+      "source": "35635111",
       "status": "ai-verified"
     },
     "topic.privacy.title": {
-      "text": "Confidentialité et contrôle des données",
-      "source": "acf430b3",
+      "text": "Confidentialité",
+      "source": "54a57c31",
       "status": "ai-verified"
     },
     "topic.privacy.summary": {
-      "text": "Où les données peuvent aller, quels choix restent explicites et ce que signifie réellement la priorité au local.",
-      "source": "9c4e6ad7",
+      "text": "Qui peut voir quoi dans Baryon OS, et ce que ce site retient.",
+      "source": "d79fdcf8",
       "status": "ai-verified"
     },
     "topic.local-ai.title": {
@@ -338,8 +338,8 @@
       "status": "ai-verified"
     },
     "topic.local-ai.summary": {
-      "text": "L’orientation de l’assistant sur l’appareil, les frontières des modèles et les limites actuelles des expériences.",
-      "source": "a3920966",
+      "text": "L’IA de Baryon OS doit aider sur votre propre appareil, seulement si vous le demandez et seulement avec ce que vous choisissez.",
+      "source": "18cf00e5",
       "status": "ai-verified"
     },
     "group.system": {
@@ -353,8 +353,8 @@
       "status": "ai-verified"
     },
     "topic.architecture.summary": {
-      "text": "Suivez la chaîne de démarrage, du micrologiciel et du noyau Rust jusqu’aux applications, en passant par les services.",
-      "source": "1191ac80",
+      "text": "Baryon OS se compose de petits éléments, chacun avec sa propre tâche. Voici comment ils s’assemblent.",
+      "source": "41621c07",
       "status": "ai-verified"
     },
     "topic.security.title": {
@@ -363,8 +363,8 @@
       "status": "ai-verified"
     },
     "topic.security.summary": {
-      "text": "Les capacités, l’isolation, le Security Floor, les limites du modèle de menace et celles des preuves.",
-      "source": "df2ea7f6",
+      "text": "Chaque élément du système ne doit pouvoir faire que ce dont il a besoin.",
+      "source": "2ac1b6c7",
       "status": "ai-verified"
     },
     "topic.recovery.title": {
@@ -373,8 +373,8 @@
       "status": "ai-verified"
     },
     "topic.recovery.summary": {
-      "text": "Comment un service défaillant devrait se rétablir, quelles règles sont fixées et ce qui a été démontré.",
-      "source": "dd0350a0",
+      "text": "Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail.",
+      "source": "fed53819",
       "status": "ai-verified"
     },
     "topic.packages.title": {
@@ -383,8 +383,8 @@
       "status": "ai-verified"
     },
     "topic.packages.summary": {
-      "text": "Provenance, installation, autorisations, mises à jour du système et travail d’intégration restant.",
-      "source": "ce39d89d",
+      "text": "Avant d’utiliser une nouvelle application ou une mise à jour, le système doit vérifier d’où elle vient et si elle a été modifiée.",
+      "source": "833e4b12",
       "status": "ai-verified"
     },
     "topic.autoference.title": {
@@ -393,18 +393,18 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Le pilote automatique des paramètres et l’outil de réglage de l’IA locale : ce qu’ils sont censés faire et ce qui existe aujourd’hui.",
-      "source": "5856a0b6",
+      "text": "Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire.",
+      "source": "f61eed71",
       "status": "ai-verified"
     },
     "topic.research.title": {
-      "text": "Axes de recherche",
-      "source": "276fab75",
+      "text": "Recherche",
+      "source": "979d6300",
       "status": "ai-verified"
     },
     "topic.research.summary": {
-      "text": "Explorez les travaux sur l’IA locale, la protection post-quantique et la simulation de circuits quantiques.",
-      "source": "3a649ff6",
+      "text": "Ce qui a été étudié pour Baryon OS, ce qui en est ressorti et ce que cela a changé.",
+      "source": "f0a30baa",
       "status": "ai-verified"
     },
     "group.verify": {
@@ -418,8 +418,8 @@
       "status": "ai-verified"
     },
     "topic.try.summary": {
-      "text": "Ce que montre le parcours isolé dans QEMU, et la licence écrite requise pour compiler ou exécuter cette version.",
-      "source": "caaec016",
+      "text": "Il n’existe pas encore de version à installer chez vous. Les développeurs testent sur un ordinateur simulé par un logiciel.",
+      "source": "59c04d04",
       "status": "ai-verified"
     },
     "topic.hardware.title": {
@@ -428,8 +428,8 @@
       "status": "ai-verified"
     },
     "topic.hardware.summary": {
-      "text": "Pourquoi la progression dans une machine virtuelle diffère de la prise en charge des PC et d’une version publiée et maintenue.",
-      "source": "f24071dc",
+      "text": "Baryon OS n’est pas encore prêt pour un vrai PC. Cette page explique ce qui doit d’abord se passer.",
+      "source": "3065a76d",
       "status": "ai-verified"
     },
     "topic.testing.title": {
@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Ce que peuvent établir les preuves issues de l’hôte, de la compilation, de QEMU, du matériel physique et des évaluations humaines.",
-      "source": "4957631c",
+      "text": "Chaque test prouve quelque chose, mais jamais tout. Vous pouvez lire ici ce que chaque type de test nous apprend.",
+      "source": "cd428fef",
       "status": "ai-verified"
     },
     "group.project": {
@@ -453,8 +453,8 @@
       "status": "ai-verified"
     },
     "topic.workflow.summary": {
-      "text": "Comment une modification délimitée passe de l’état actuel et des contrats aux preuves et à l’examen.",
-      "source": "4f6b1d9b",
+      "text": "Nous modifions Baryon OS par petites étapes, et chaque étape est vérifiée avant d’être ajoutée.",
+      "source": "8b15b4f7",
       "status": "ai-verified"
     },
     "topic.repository.title": {
@@ -463,8 +463,8 @@
       "status": "ai-verified"
     },
     "topic.repository.summary": {
-      "text": "Une carte du chargeur, du noyau, des services, des pilotes, du SDK, de l’interface utilisateur, des tests et des domaines de recherche.",
-      "source": "7ff02873",
+      "text": "Tout le code source peut être lu. Cette page vous montre où trouver chaque chose.",
+      "source": "96b963c1",
       "status": "ai-verified"
     },
     "topic.sources.title": {
@@ -473,8 +473,8 @@
       "status": "ai-verified"
     },
     "topic.sources.summary": {
-      "text": "Quelle source du projet répond à quelle question, et quel est le lien entre le site web et le wiki.",
-      "source": "3945988c",
+      "text": "Ce que vous lisez sur ce site vient des documents du projet lui-même. Vous pouvez voir ici de quel document il s’agit.",
+      "source": "9e6fdff7",
       "status": "ai-verified"
     },
     "topic.glossary.title": {
@@ -483,8 +483,363 @@
       "status": "ai-verified"
     },
     "topic.glossary.summary": {
-      "text": "Retrouvez des termes tels que noyau, capacité, NAS et QEMU, expliqués en langage clair.",
-      "source": "8eca5a3e",
+      "text": "Des mots difficiles, expliqués en langage courant.",
+      "source": "d45daaa8",
+      "status": "ai-verified"
+    },
+    "nav.start": {
+      "text": "Accueil",
+      "source": "e4bb9f1e",
+      "status": "ai-verified"
+    },
+    "nav.future": {
+      "text": "Avenir",
+      "source": "61636cde",
+      "status": "ai-verified"
+    },
+    "nav.how": {
+      "text": "Comment ça marche",
+      "source": "9c870aa6",
+      "status": "ai-verified"
+    },
+    "nav.works": {
+      "text": "Ce qui marche",
+      "source": "ea5522c7",
+      "status": "ai-verified"
+    },
+    "nav.pages": {
+      "text": "Toutes les pages",
+      "source": "90354212",
+      "status": "ai-verified"
+    },
+    "nav.more": {
+      "text": "Pages",
+      "source": "90354212",
+      "status": "ai-verified"
+    },
+    "nav.dock": {
+      "text": "Emplacements fixes",
+      "source": "5edac214",
+      "status": "ai-verified"
+    },
+    "pages.understand": {
+      "text": "Comprendre",
+      "source": "bc100440",
+      "status": "ai-verified"
+    },
+    "pages.whom": {
+      "text": "Pour qui",
+      "source": "619eaddd",
+      "status": "ai-verified"
+    },
+    "footer.site.title": {
+      "text": "Ce que ce site sait de vous",
+      "source": "f75953f9",
+      "status": "ai-verified"
+    },
+    "footer.site.text": {
+      "text": "Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.",
+      "source": "7237586b",
+      "status": "ai-verified"
+    },
+    "footer.state": {
+      "text": "Indépendant, ouvert à la lecture, en développement.",
+      "source": "d70fb7ac",
+      "status": "ai-verified"
+    },
+    "memory.offer": {
+      "text": "Voulez-vous continuer plus tard là où vous en étiez ? Ce navigateur doit alors retenir les pages que vous avez ouvertes et la partie que vous aviez atteinte. Personne d’autre ne reçoit cela.",
+      "source": "2c0196a9",
+      "status": "ai-verified"
+    },
+    "memory.on": {
+      "text": "Retenir où j’en suis",
+      "source": "3e102f9c",
+      "status": "ai-verified"
+    },
+    "memory.all": {
+      "text": "Voici tout ce que ce navigateur retient :",
+      "source": "8f783f2f",
+      "status": "ai-verified"
+    },
+    "memory.off": {
+      "text": "Tout oublier",
+      "source": "11d164a2",
+      "status": "ai-verified"
+    },
+    "words.found": {
+      "text": "Meilleure réponse :",
+      "source": "61176d1e",
+      "status": "ai-verified"
+    },
+    "words.shown": {
+      "text": "Déjà montrées :",
+      "source": "b1f57b5e",
+      "status": "ai-verified"
+    },
+    "words.over": {
+      "text": "Terminé de lui-même. Plus rien n’est en cours.",
+      "source": "a4374bcb",
+      "status": "ai-verified"
+    },
+    "words.yours": {
+      "text": "Vous avez pris la main.",
+      "source": "e58b613b",
+      "status": "ai-verified"
+    },
+    "words.time": {
+      "text": "16:#",
+      "source": "ccbb1e63",
+      "status": "ai-verified"
+    },
+    "words.until": {
+      "text": "jusqu’à 17:00",
+      "source": "c381424d",
+      "status": "ai-verified"
+    },
+    "words.none": {
+      "text": "Pas encore de réponse ici.",
+      "source": "0f1237e3",
+      "status": "ai-verified"
+    },
+    "words.nothing": {
+      "text": "rien",
+      "source": "1785cfc3",
+      "status": "ai-verified"
+    },
+    "words.kept": {
+      "text": "Conservé uniquement dans ce navigateur.",
+      "source": "262642b2",
+      "status": "ai-verified"
+    },
+    "words.language": {
+      "text": "Que vous avez répondu à la question sur la langue",
+      "source": "97f5ff8b",
+      "status": "ai-verified"
+    },
+    "reading.contents": {
+      "text": "Sur cette page",
+      "source": "b5658fc8",
+      "status": "ai-verified"
+    },
+    "reading.next": {
+      "text": "Ensuite",
+      "source": "1ff57a29",
+      "status": "ai-verified"
+    },
+    "reading.more": {
+      "text": "En savoir plus",
+      "source": "75c3e88b",
+      "status": "ai-verified"
+    },
+    "search.full": {
+      "text": "Chercher dans le texte de toutes les pages (en anglais)",
+      "source": "ab7fef15",
+      "status": "ai-verified"
+    },
+    "filter.label": {
+      "text": "Trouver une page",
+      "source": "1bdbcfb3",
+      "status": "ai-verified"
+    },
+    "filter.none": {
+      "text": "Aucune page ne correspond. Voici la liste complète.",
+      "source": "387fbe4a",
+      "status": "ai-verified"
+    },
+    "pages.more": {
+      "text": "Autres sujets",
+      "source": "c4768e4c",
+      "status": "ai-verified"
+    },
+    "topic.project.why": {
+      "text": "Un système d’exploitation se trouve entre vous et tout ce que vous faites sur un ordinateur. Il est donc utile de savoir qui le crée et pourquoi.",
+      "source": "b23d5938",
+      "status": "ai-verified"
+    },
+    "topic.independence.why": {
+      "text": "Si votre ordinateur dépend d’un seul fournisseur, celui-ci peut changer les règles. Cette page indique aussi où Baryon OS dépend encore d’autres acteurs.",
+      "source": "85fe84bd",
+      "status": "ai-verified"
+    },
+    "topic.fit.why": {
+      "text": "Vous savez ainsi d’avance s’il mérite votre temps et ce que la licence autorise.",
+      "source": "3bcfaa0b",
+      "status": "ai-verified"
+    },
+    "topic.capabilities.why": {
+      "text": "Une liste de projets n’est utile que si l’on voit ce qui est prévu et ce qui fonctionne déjà.",
+      "source": "1c7ab04d",
+      "status": "ai-verified"
+    },
+    "topic.choices.why": {
+      "text": "Quand vous connaissez la raison, vous pouvez juger vous-même si vous êtes d’accord.",
+      "source": "d60da62f",
+      "status": "ai-verified"
+    },
+    "topic.progress.why": {
+      "text": "Un pourcentage paraît vite plus flatteur que la réalité. Vous pouvez lire ici ce que notre score dit et ne dit pas.",
+      "source": "7ff44b1e",
+      "status": "ai-verified"
+    },
+    "topic.faq.why": {
+      "text": "Vous voyez vite ce qui est possible aujourd’hui et ce qui ne l’est pas.",
+      "source": "5d429847",
+      "status": "ai-verified"
+    },
+    "topic.design.why": {
+      "text": "Vous ne devriez pas avoir à tout réapprendre. Ce qui est nouveau doit vous aider quand quelque chose tourne mal.",
+      "source": "8cebfb5e",
+      "status": "ai-verified"
+    },
+    "topic.profiles.why": {
+      "text": "On partage des ordinateurs, et tout le monde ne voit pas, n’entend pas et ne tape pas de la même façon.",
+      "source": "9aebd80a",
+      "status": "ai-verified"
+    },
+    "topic.apps.why": {
+      "text": "Beaucoup de gens installent une application sans savoir ce qu’elle peut voir. Ici, cela doit être un choix distinct.",
+      "source": "fefb8dec",
+      "status": "ai-verified"
+    },
+    "topic.haven.why": {
+      "text": "Une boutique veut souvent en savoir beaucoup sur vous. Celle-ci doit fonctionner sans cela.",
+      "source": "302f48d7",
+      "status": "ai-verified"
+    },
+    "topic.storage.why": {
+      "text": "Un ordinateur peut tomber en panne ou être volé. Une copie aide alors, tant que personne d’autre ne peut la lire.",
+      "source": "e9219eba",
+      "status": "ai-verified"
+    },
+    "topic.local-ai.why": {
+      "text": "Si l’IA fonctionne ailleurs, votre texte y part aussi. Ici, cela ne devrait pas être nécessaire.",
+      "source": "05e50eb1",
+      "status": "ai-verified"
+    },
+    "topic.architecture.why": {
+      "text": "Si un élément tombe en panne ou est attaqué, le reste ne devrait pas tomber avec lui.",
+      "source": "6d26c38d",
+      "status": "ai-verified"
+    },
+    "topic.security.why": {
+      "text": "Une erreur dans une application risque alors moins de devenir un problème pour tout votre ordinateur.",
+      "source": "98ff33f5",
+      "status": "ai-verified"
+    },
+    "topic.recovery.why": {
+      "text": "Des problèmes surviennent sur tous les ordinateurs. Ce qui compte, c’est ce que vous perdez.",
+      "source": "6be66729",
+      "status": "ai-verified"
+    },
+    "topic.packages.why": {
+      "text": "Une mise à jour a accès à beaucoup de choses. Une fausse pourrait causer de gros dégâts.",
+      "source": "f358de59",
+      "status": "ai-verified"
+    },
+    "topic.autoference.why": {
+      "text": "La plupart des gens ne regardent jamais les réglages techniques, alors qu’ils influent sur la vitesse et l’autonomie. Cela n’existe pas encore dans Baryon OS.",
+      "source": "c65752fb",
+      "status": "ai-verified"
+    },
+    "topic.try.why": {
+      "text": "Une version d’essai peut perdre des données. Elle n’a donc pas sa place sur un ordinateur dont vous avez besoin.",
+      "source": "db671585",
+      "status": "ai-verified"
+    },
+    "topic.hardware.why": {
+      "text": "Ce qui fonctionne sur un ordinateur simulé peut malgré tout échouer sur un vrai.",
+      "source": "46d7974f",
+      "status": "ai-verified"
+    },
+    "topic.testing.why": {
+      "text": "« Testé » paraît rassurant. Cela n’a de sens que si l’on sait où et comment.",
+      "source": "2a89a21c",
+      "status": "ai-verified"
+    },
+    "topic.workflow.why": {
+      "text": "Une petite étape est plus facile à vérifier, et plus facile à annuler.",
+      "source": "e63bb9e2",
+      "status": "ai-verified"
+    },
+    "topic.repository.why": {
+      "text": "Vous n’avez pas à nous croire sur parole : vous pouvez regarder comment une chose a été faite.",
+      "source": "e05589e5",
+      "status": "ai-verified"
+    },
+    "topic.sources.why": {
+      "text": "Un site web est un résumé. S’il diffère de la source, c’est la source qui compte.",
+      "source": "6fe81f94",
+      "status": "ai-verified"
+    },
+    "topic.glossary.why": {
+      "text": "Vous devriez pouvoir suivre les pages techniques sans avoir fait d’études pour cela.",
+      "source": "7a6a245f",
+      "status": "ai-verified"
+    },
+    "reading.why": {
+      "text": "Pourquoi c’est important",
+      "source": "b8bda68d",
+      "status": "ai-verified"
+    },
+    "words.count": {
+      "text": "Pages affichées : #",
+      "source": "92415480",
+      "status": "ai-verified"
+    },
+    "words.still": {
+      "text": "Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet",
+      "source": "ccba0528",
+      "status": "ai-verified"
+    },
+    "memory.still": {
+      "text": "Arrêter les mouvements",
+      "source": "1e888126",
+      "status": "ai-verified"
+    },
+    "nav.organisations": {
+      "text": "Pour les organisations",
+      "source": "3aa8fabd",
+      "status": "ai-verified"
+    },
+    "nav.organisations.short": {
+      "text": "Organisations",
+      "source": "7bd34abb",
+      "status": "ai-verified"
+    },
+    "mark.name": {
+      "text": "Trois particules forment ensemble un baryon. C’est de là que vient le nom.",
+      "source": "40eec9c6",
+      "status": "ai-verified"
+    },
+    "memory.visit": {
+      "text": "Retenu pendant cette visite :",
+      "source": "374dbef9",
+      "status": "ai-verified"
+    },
+    "memory.forget": {
+      "text": "Oublier",
+      "source": "a6bd489d",
+      "status": "ai-verified"
+    },
+    "words.photo": {
+      "text": "votre photo",
+      "source": "aceda1b4",
+      "status": "ai-verified"
+    },
+    "words.document": {
+      "text": "votre document",
+      "source": "320e5e47",
+      "status": "ai-verified"
+    },
+    "words.light": {
+      "text": "un point lumineux",
+      "source": "ec4e8f0b",
+      "status": "ai-verified"
+    },
+    "words.lights": {
+      "text": "# points lumineux",
+      "source": "386c84ab",
       "status": "ai-verified"
     }
   }

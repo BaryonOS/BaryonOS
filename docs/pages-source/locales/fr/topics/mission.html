@@ -1,42 +1,95 @@
-<!-- source: 98d407a8 status: ai-verified -->
-<h2>Mission</h2>
-<p>Développer un système d’exploitation indépendant sur lequel chacun peut travailler normalement, voir où vont ses données et décider de ce que chaque application peut faire. Le projet a une orientation européenne et construit son propre noyau. Une meilleure protection de la vie privée ne doit pas se traduire par un ordinateur plus lent, moins connecté ou moins soigné.</p>
-
-<h2>Vision : qui décide de l’étape suivante ?</h2>
-<p>Le projet s’attend à ce que les ordinateurs préparent une part croissante du travail. Il devient alors plus important qu’une personne puisse comprendre une proposition, la modifier et la refuser. Baryon OS est conçu pour que l’utilisateur fixe l’objectif et garde la maîtrise de ses données, de son attention et de ses décisions.</p>
-<p>La vision décrit en trois étapes ce que le projet prévoit sur 25 ans. Les années sont des repères, et non des dates de sortie, et la prévision peut se révéler fausse :</p>
-<ul>
-  <li><strong>2031 : la proposition.</strong> Le système montre d’abord ce qui changerait. L’utilisateur peut modifier ou refuser la proposition avant que quoi que ce soit ne se produise.</li>
-  <li><strong>2036 : l’activité.</strong> Plusieurs outils servent un même objectif. Chaque outil ne peut utiliser que les données dont il a besoin.</li>
-  <li><strong>2051 : le contexte.</strong> L’utilisateur choisit, dans chaque situation, l’aide qu’il souhaite et le moment où la technologie s’efface.</li>
-</ul>
-<p>Ces années ne justifient pas de reporter ce qui est déjà utile et réalisable.</p>
-
-<h2>Qu’est-ce que cela signifie au quotidien ?</h2>
-<p>Ces choix guident la conception. Ils ne signifient pas que chaque fonction existe déjà ; la <a href="/status/">page d’état</a> montre ce qui fonctionne.</p>
-<ul>
-  <li><strong>Une prise en main familière.</strong> La barre des tâches, les fenêtres des applications, la recherche et les raccourcis fonctionnent de manière reconnaissable. Le passage à Baryon OS suit une voie sûre et compréhensible.</li>
-  <li><strong>Des fichiers qui appartiennent à l’utilisateur.</strong> Un document garde ses versions antérieures lorsqu’une autre application l’ouvre. Chaque application a besoin de sa propre autorisation.</li>
-  <li><strong>Les conséquences d’abord.</strong> Avant une modification importante ou un partage, le système montre ce qui va changer, qui reçoit quoi et ce qui ne pourra pas être annulé. Une modification simple et annulable est appliquée immédiatement.</li>
-  <li><strong>Connecté et privé.</strong> L’accès à Internet est un élément ordinaire du système. Le système est conçu pour que les données personnelles restent sur les appareils de l’utilisateur ou soient chiffrées avant d’être conservées ailleurs. Une application autorisée à la fois à lire un fichier et à utiliser Internet peut tout de même envoyer ce fichier.</li>
-  <li><strong>Une IA facultative.</strong> L’IA fonctionne sur l’appareil, avec les données choisies par l’utilisateur et sans accès au réseau. Il reste toujours possible de travailler à la main.</li>
-  <li><strong>La liberté de s’arrêter.</strong> Chacun peut emporter son travail, retirer un accès et terminer sans être entraîné vers une nouvelle tâche.</li>
-</ul>
-
-<h2>Pourquoi un bon principe ne suffit-il pas ?</h2>
-<p>Dans l’Eurobaromètre 2026 sur la décennie numérique, 58 % des personnes interrogées se sont dites d’accord avec l’idée qu’elles seraient prêtes à passer à un <em>fournisseur de services numériques</em> établi dans l’UE, même à un coût légèrement plus élevé. L’enquête ne demandait pas si elles installeraient un système d’exploitation européen.</p>
-<div class="decision-callout"><strong>La question de recherche :</strong> que doit offrir un système d’exploitation européen pour que l’on puisse changer sans renoncer à la rapidité, à la fiabilité, à ses habitudes de travail ou à une expérience soignée ?</div>
-<p>Les études examinées indiquent que l’origine et la vie privée ne sont pas seules en cause. Les applications nécessaires, le matériel, le transfert des données, les habitudes acquises, la collaboration, l’assistance et la maintenance à long terme peuvent tous influencer ce changement. Baryon OS considère donc la vie privée et un noyau indépendant comme une base, et non comme une raison suffisante d’utiliser le produit.</p>
-
-<h2>En quoi s’agit-il d’un programme de recherche ?</h2>
-<p>Chaque partie de la vision est une question qui exige des preuves. Des études publiées conduisent à une hypothèse, un contrat technique en fait une limite vérifiable, et un test montre si cette limite tient. Les résultats obtenus dans une machine virtuelle, sur un ordinateur physique et lors d’une étude avec des utilisateurs répondent à des questions différentes et sont présentés séparément.</p>
-
-<h2>Ce que la mission n’affirme pas</h2>
-<p>Le résultat de 58 % ne prédit pas combien de personnes passeraient à un système d’exploitation européen. Une origine européenne ne prouve ni la protection de la vie privée, ni la sécurité, ni la qualité. Le projet n’a démontré ni demande massive, ni parité avec les plateformes établies, ni version prise en charge pour un usage quotidien. Il faut pour cela de la compatibilité, un usage volontaire durable et une validation complète du produit.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Vision de l’avenir 2026–2051 <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/2026-11-02/european-adoption-barriers.md">Recherche sur l’adoption en Europe <span aria-hidden="true">↗</span></a>
-  <a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Publication officielle de l’Eurobaromètre <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Ambition de conception <span aria-hidden="true">↗</span></a>
-</div>
+<!-- source: b1b4cf7f status: ai-verified -->
+<section class="open o-head o-mission" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-mission-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-mission-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-mission-light.webp">
+<img src="/assets/stage-mission-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Vous décidez de ce que fait votre ordinateur</h1>
+<p class="lead">Les ordinateurs font de plus en plus de choses tout seuls. C’est pourquoi nous créons Baryon OS : il propose ; vous comprenez sa proposition, la modifiez ou la refusez.</p></div></div></section>
+<section id="sharing" class="chap wide" data-p aria-labelledby="h-sharing">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-sharing">Voir d’abord ce qui se passe</h2>
+<p>Imaginez : vous avez partagé une photo avec Noor et l’imprimeur. Voici ce qui se passe si vous arrêtez.</p></header>
+<div class="sharing" id="shared">
+<figure class="frame"><span>
+<img src="/assets/foto-5.webp" alt="Votre photo de la plage" width="420" height="280" loading="lazy" decoding="async"></span><figcaption>Votre ordinateur</figcaption></figure><span class="thread" aria-hidden="true"></span>
+<div class="others">
+<figure class="frame noor"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>Noor</b><em>Peut la regarder</em><small class="ahead">Après : ne voit plus rien</small></figcaption></figure>
+<figure class="frame press"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>L’imprimeur</b><em>A sa propre copie</em><small class="ahead">Après : garde cette copie</small></figcaption></figure></div></div>
+<div class="under">
+<div class="row">
+<button type="button" class="btn needs" id="unshare">Ne plus partager</button></div>
+<p class="res" role="status" id="shared-said">Noor et l’imprimeur ont votre photo.</p>
+<p class="label plan">Une maquette. Vous pouvez l’essayer ici</p></div></div></section>
+<section id="choices" class="chap wide" data-p aria-labelledby="h-choices">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-choices">Six questions pour nous juger</h2>
+<p>Aujourd’hui, la réponse est six fois : pas encore. Une case ne compte qu’une fois la preuve faite. <a href="/status/">Voir où en est le projet</a>.</p></header>
+<ul class="plates six">
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="22" width="34" height="46" rx="5"/><path class="g d" d="M54 45h20"/><rect class="g d" x="80" y="22" width="34" height="46" rx="5"/><rect class="g d" x="122" y="22" width="24" height="46" rx="5"/></svg><b>Voyez-vous à l’avance ce qui va se passer ?</b><span>Conçu, pas encore réalisé</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="p" x="10" y="54" width="140" height="22" rx="7"/><circle class="a" cx="30" cy="65" r="5"/><circle class="a" cx="50" cy="65" r="5"/><circle class="a" cx="70" cy="65" r="5"/><path class="g" d="M96 46l12-32 12 32M101 35h14M130 46l6-16 6 16M132 41h8"/></svg><b>Retrouvez-vous tout avec des lettres plus grandes ?</b><span>Conçu, pas encore réalisé</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="b" x="16" y="42" width="128" height="36" rx="7"/><circle class="bright" cx="80" cy="60" r="4"/><rect class="w" x="24" y="10" width="22" height="26" rx="3"/><rect class="w" x="54" y="10" width="22" height="26" rx="3"/><rect class="w" x="84" y="10" width="22" height="26" rx="3"/><rect class="w" x="114" y="10" width="22" height="26" rx="3"/></svg><b>Peut-on recevoir quatre photos et pas le reste ?</b><span>Non, Fichiers a encore accès à tout</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="12" y="28" width="34" height="34" rx="5"/><path class="g" d="M50 45h44M86 38l8 7-8 7"/><rect class="p" x="102" y="24" width="46" height="42" rx="8"/><path class="l" d="M110 38h30M110 50h20"/></svg><b>Voyez-vous où vont vos données ?</b><span>Conçu, pas encore réalisé</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g d" x="14" y="14" width="132" height="62" rx="10"/><path class="l" d="M28 32h84M28 44h60"/><circle class="a" cx="34" cy="61" r="6"/><circle class="a" cx="52" cy="61" r="6"/></svg><b>Voyez-vous ce qui est incertain ?</b><span>L’IA n’est pas encore utile</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M12 45h72"/><path class="g d faint" d="M96 45h52"/><rect class="a" x="80" y="35" width="20" height="20" rx="4"/></svg><b>Pouvez-vous continuer tout de suite par vous-même ?</b><span>Seulement dans la conception</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>Ce que nous voulons dire[[i-plus]]</summary>
+<div>
+<p>Ce sont des objectifs. La plupart ne fonctionnent pas encore.</p>
+<p><b>Les conséquences d’abord.</b> Avant une modification importante, ou avant de partager quelque chose, vous voyez ce qui va changer et ce qui ne peut pas être annulé. Ce qui est petit se fait tout de suite.</p>
+<p><b>En terrain connu.</b> La barre des tâches, les fenêtres, la recherche et les raccourcis devraient marcher comme vous en avez l’habitude, même sur un autre écran.</p>
+<p><b>Des fichiers qui sont à vous.</b> Un document devrait garder ses versions antérieures, même dans une autre application. <a href="/docs/future/#y2036">Essayez avec une exposition</a></p>
+<p><b>Connecté et privé.</b> Internet en fait simplement partie. Vos données restent sur vos propres appareils, ou sont mises sous clé avant d’être stockées ailleurs.</p>
+<p><b>L’IA seulement si vous le voulez.</b> Elle doit tourner sur votre propre appareil, avec ce que vous avez choisi, sans le réseau. Le faire à la main devrait toujours être possible.</p>
+<p><b>Libre d’arrêter.</b> Emportez votre travail, retirez l’accès et c’est fini. <a href="/docs/future/#y2051">Essayez : arrêtez à mi-chemin</a></p></div></details>
+<details class="fold">
+<summary>Les limites[[i-plus]]</summary>
+<div>
+<p>Une application qui peut lire un fichier et utiliser internet peut quand même envoyer ce fichier.</p></div></details></div></div></section>
+<section id="vision" class="chap wide" aria-labelledby="h-vision">
+<div class="wrap mid">
+<header class="say mid">
+<h2 id="h-vision">Où vont les choses, selon nous</h2>
+<p>En 2031 une proposition, en 2036 un seul but, en 2051 de l’aide à votre façon. Nous pouvons nous tromper.</p></header><nav class="years" aria-label="Trois moments"><a href="/docs/future/#y2031">2031</a><a href="/docs/future/#y2036">2036</a><a href="/docs/future/#y2051">2051</a></nav>
+<details class="fold">
+<summary>Le sens des années[[i-plus]]</summary>
+<div>
+<p>Les années sont des repères, pas des dates de sortie. Ce qui est utile et possible maintenant n’a pas à attendre.</p>
+<p>2031 : voir d’abord une proposition, et la modifier. 2036 : plusieurs outils, un seul but, chacun avec seulement ce qu’il lui faut. 2051 : vous choisissez l’aide, et quand elle s’efface.</p></div></details></div></section>
+<section id="not" class="chap" aria-labelledby="h-not">
+<div class="wrap">
+<header class="say">
+<h2 id="h-not">Ce que nous ne prétendons pas</h2></header>
+<ul class="open-dots">
+<li>Que c’est prêt pour un usage quotidien</li>
+<li>Que beaucoup de gens veulent changer</li>
+<li>Qu’« européen » veut forcément dire privé, sûr ou bon</li>
+<li>Qu’il sait faire tout ce que fait votre système actuel</li></ul>
+<details class="fold">
+<summary>Qui veut quelque chose d’européen ?[[i-plus]]</summary>
+<div>
+<p>Dans une enquête de 2026 dans l’UE, 58 % étaient d’accord pour dire qu’ils seraient prêts à passer à un service numérique de l’UE, même un peu plus cher (<a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Digital Decade 2026: Special Eurobarometer, Commission européenne</a>).</p>
+<p class="k may"><b>Les limites</b>Personne n’a été interrogé sur un système d’exploitation. Cela ne prédit pas combien de personnes changeraient.</p>
+<p class="k dot"><b>Ce que nous voulons découvrir</b>Que faut-il pour changer sans renoncer à la vitesse, à la fiabilité ni à ses habitudes de travail ?</p></div></details></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p><a class="go1" href="/status/">
+<h2 id="h-next">Où en est le projet</h2><span>Jusqu’où va chaque partie.</span>[[i-fwd]]</a></div></section>
+<script type="application/json" id="say">{
+"stop": "Ne plus partager",
+"again": "Repartager avec Noor",
+"sees": "Peut la regarder",
+"nothing": "Ne voit plus rien",
+"copy": "A sa propre copie",
+"keeps": "Celle-là, vous ne pouvez pas la reprendre",
+"both": "Noor et l’imprimeur ont votre photo.",
+"gone": "Noor ne l’a plus. L’imprimeur a sa propre copie, et celle-là reste. Pour vous, rien ne change."
+}</script>

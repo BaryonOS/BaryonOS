@@ -1,23 +1,9 @@
 (() => {
   "use strict";
 
-  const menu = document.querySelector(".language-menu details");
+  const menu = document.querySelector("#langs");
   if (!menu) return;
-  const summary = menu.querySelector("summary");
-
-  document.addEventListener("click", (event) => {
-    if (!menu.contains(event.target)) menu.open = false;
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !menu.open) return;
-    const inside = menu.contains(document.activeElement);
-    menu.open = false;
-    if (inside) summary.focus();
-  });
-  menu.addEventListener("focusout", (event) => {
-    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
-  });
-  window.addEventListener("pageshow", () => { menu.open = false; });
+  const button = document.querySelector('[popovertarget="langs"]');
 
   // Without storage an answer cannot be remembered, so nothing is suggested.
   const key = "language-suggestion";
@@ -40,7 +26,7 @@
     link.addEventListener("click", remember);
     link.addEventListener("auxclick", (event) => { if (event.button === 1) remember(); });
   };
-  for (const link of document.querySelectorAll(".language-menu a, #languages a")) rememberChoice(link);
+  for (const link of menu.querySelectorAll("a")) rememberChoice(link);
   if (answered) return;
 
   const page = document.documentElement.lang;
@@ -48,6 +34,9 @@
   const find = (language) => links.find((link) => link.hreflang === language && (link.dataset.offer || language === page));
   const target = navigator.languages.map((language) => find(language.toLowerCase().split("-")[0])).find(Boolean);
   if (!target || target.hreflang === page) return;
+  // A phone on its side has no free room. The language button in the header is always there.
+  const low = matchMedia("(orientation: landscape) and (max-height: 500px)");
+  if (low.matches) return;
 
   offer = document.createElement("aside");
   offer.className = "language-offer";
@@ -62,8 +51,22 @@
   close.textContent = target.dataset.close;
   close.addEventListener("click", () => {
     remember();
-    summary.focus();
+    button.focus();
   });
   offer.append(link, close);
-  document.querySelector(".site-header").after(offer);
+  document.querySelector(".top").after(offer);
+
+  // Reading on takes the suggestion away for this page view. That is not an answer, so nothing is stored.
+  // While the keyboard is in it, it stays, and it leaves once the focus has moved on.
+  let passed = false;
+  const leave = () => {
+    if (passed && !offer.contains(document.activeElement)) offer.remove();
+  };
+  const pass = () => {
+    passed = true;
+    leave();
+  };
+  window.addEventListener("scroll", pass, { once: true, passive: true });
+  low.addEventListener("change", pass, { once: true });
+  offer.addEventListener("focusout", () => setTimeout(leave));
 })();
