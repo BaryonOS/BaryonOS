@@ -59,7 +59,7 @@ const WIDEST: &str = "0000000000";
 /// The place where a text is cut off.
 const MARK: &str = "…";
 /// Before a cell with another text in the own version.
-const DIFFERS: &str = "≠ ";
+const DIFFERS: &str = "* ";
 const CARET: u32 = 2;
 
 /// Display-only text; a character that does not fit ends it.
@@ -507,7 +507,8 @@ impl<'a> Frame<'a> {
         let quiet = self.editor.draft().is_none() && self.status.reason.as_str().is_empty();
         if let Some(text) = self.other(self.editor.cursor()).filter(|_| quiet) {
             // A long text is cut at the end of the line.
-            let _ = write!(self.status.reason, "{DIFFERS}{}: {text}", UI.conflict_yours);
+            let (mine, stored) = (UI.conflict_yours, UI.conflict_theirs);
+            let _ = write!(self.status.reason, "{DIFFERS}{mine}: {text} · {stored}:");
         }
         self
     }
