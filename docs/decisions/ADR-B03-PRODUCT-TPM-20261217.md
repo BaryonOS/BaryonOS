@@ -396,8 +396,11 @@ without a TPM, and installing again over a finished registration.
   change of the installer service. The reasons: no
   TPM, no random source, firmware variables that cannot be read or written, a
   registered computer, TPM records of an earlier installation, no valid release,
-  a release that is too old, or a TPM that accepts no new records. A TPM that fails, or a PCR 13 that is not zero at
-  the start, stops the loader.
+  a release that is too old, or a TPM that accepts no new records.
+- A TPM that fails, or a PCR 13 that is not zero at the start, stops the loader
+  before any write. This includes a firmware that has the ACPI table of a TPM but
+  gives no way to use it: that is not a computer without a TPM. The screen then
+  asks to switch the computer off and on again.
 
 **Unfinished registration.** A new medium may delete `REGISTERED` only while
 `PENDING` has the same token hash and the TPM holds nothing but what the
