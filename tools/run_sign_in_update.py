@@ -40,8 +40,6 @@ import tpm_seed
 
 ATTEMPT, CONFIRMED = b"UPDATE:TRIAL:ATTEMPT:", b"UPDATE:TRIAL:CONFIRMED"
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
-# The service answered "unavailable".
-UNAVAILABLE = b"WINDOW:SIGN_IN:REPLY_STATUS:%020d" % 4
 RECORDS = b"O2STATE02"  # services/keyring/src/o2/records.rs
 RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
@@ -103,13 +101,14 @@ class Refused(rsi.Second):
         self.gone(rsi.SECRET)
 
 
-class NoAccount(rsi.First):
+class NoAccount(rsi.Look):
     def steps(self):
         yield from self.fill()
         self.press("ret")
         yield lambda: self.page == rsi.RECOVERY_KEY or self.waited(30)
-        if self.page == rsi.RECOVERY_KEY or UNAVAILABLE not in self.serial or self.key() is not None:
+        if self.page == rsi.RECOVERY_KEY or self.key() is not None:
             raise RuntimeError(f"page {self.page} for a new account in a trial start")
+        self.told(rsi.ENROL, rsi.UNAVAILABLE)
         self.note("new account refused")
         yield lambda: CONFIRMED in self.serial
         self.note("release confirmed")
