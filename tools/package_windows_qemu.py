@@ -19,7 +19,6 @@ from common import BUILD, ROOT, sha256, source_hash
 from hw_inventory_image import product_image
 
 PROFILE = "native-system-materiaal"
-SESSION_PROFILE = "native-system-session-preview"
 WINDOW_PROFILE = "native-window-session"
 # FR-N01 Friday candidate: the same window session plus the resident DHCP network service.
 WINDOW_NET_PROFILE = "native-window-session-net"
@@ -145,8 +144,9 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
                        if window_session else "framebuffer")
     names = WINDOW_APP_NAMES if window_session else APP_NAMES
     if manifest.get("kernel_feature") == WINDOW_NET_PROFILE:
-        names += EXTRA_APP_NAMES
-    if (manifest.get("kernel_feature") not in (PROFILE, SESSION_PROFILE, *WINDOW_PROFILES)
+        # Embedded, but only a start from the installation medium runs it.
+        names += ("installer-service", *EXTRA_APP_NAMES)
+    if (manifest.get("kernel_feature") not in (PROFILE, *WINDOW_PROFILES)
             or manifest.get("loader_feature") != expected_loader
             or manifest.get("source_fingerprint_version") != 3
             or type(manifest.get("source_fingerprint_version")) is not int

@@ -1,8 +1,8 @@
-<!-- source: 9a3ada2f status: ai-verified -->
+<!-- source: ca548ac7 status: ai-verified -->
 <div class="wrap standalone-layout">
   <article class="guide-topic section-divider" aria-labelledby="guide-title">
     <h2>¿Está Baryon OS listo para instalarse?</h2>
-    <p><strong>No.</strong> Baryon OS es software en fase activa de investigación y desarrollo. No hay ninguna versión de producción con soporte, ningún instalador para ordenadores personales ni ningún perfil de hardware aceptado para el uso diario. La vía de ejecución documentada es una máquina virtual aislada de QEMU.</p>
+    <p><strong>No.</strong> Baryon OS es software en fase activa de investigación y desarrollo. No hay ninguna versión de producción con soporte, ningún instalador con soporte para ordenadores personales ni ningún perfil de hardware aceptado para el uso diario. La vía de ejecución documentada es una máquina virtual aislada de QEMU.</p>
 
     <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
       <span class="roadmap-heading"><strong>Progreso aceptado de la hoja de ruta</strong><span>Abrir el estado vinculado al código fuente <span aria-hidden="true">↗</span></span></span>
@@ -21,7 +21,9 @@
     <h2>¿Qué se está probando?</h2>
     <ul class="status-facts">
       <li><strong>Recuperación tras un fallo</strong><span>Reemplazo de un servicio de red que ha fallado, reinicio automático con un límite y un registro de fallos que se conserva tras un reinicio. Probados con fallos provocados deliberadamente en una máquina virtual.</span></li>
-      <li><strong>Claves de inicio de sesión</strong><span>Código para un chip de seguridad y para almacenar los registros de datos de inicio de sesión. El código para el chip se ha ejecutado en una versión de prueba en una máquina virtual, con una versión de software del chip. El código de almacenamiento solo se ha probado en un ordenador de desarrollo. El sistema normal no utiliza ninguna de las dos partes, y Baryon OS todavía no puede iniciar la sesión de un usuario.</span></li>
+      <li><strong>Programa de instalación</strong><span>Un programa que copia el sistema en un disco vacío. En una máquina virtual, el sistema arrancó después únicamente desde ese disco. El medio de instalación todavía no arranca en un ordenador nuevo, y no se ha instalado nada en un ordenador físico.</span></li>
+      <li><strong>Inicio de sesión</strong><span>Existen pantallas de inicio de sesión, un servicio correspondiente y código para un chip de seguridad. El código para el chip se ha ejecutado en una versión de prueba en una máquina virtual, con una versión de software del chip. El servicio solo se ha probado en un ordenador de desarrollo. Las partes no están conectadas entre sí en el sistema normal, y Baryon OS todavía no puede iniciar la sesión de un usuario.</span></li>
+      <li><strong>Idioma y entrada</strong><span>24 idiomas a elegir para la interfaz, un teclado en pantalla y un ajuste para pulsar las combinaciones de teclas de una en una. Probados en parte en una máquina virtual y en parte en un ordenador de desarrollo.</span></li>
     </ul>
     <p>Estas partes son experimentales y no cuentan como resultados aceptados de la hoja de ruta. <a href="/docs/recovery/">Recuperación y fiabilidad</a> y <a href="/docs/profiles/">Perfiles y accesibilidad</a> describen sus límites.</p>
 

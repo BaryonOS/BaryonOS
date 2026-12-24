@@ -69,6 +69,7 @@ name = "nieuw-os-spreadsheet"
 version = "0.1.0"
 dependencies = [
  "nieuw-os-calculator",
+ "nieuw-os-graphics",
 ]
 
 [[package]]

@@ -900,6 +900,78 @@ jobs:
             build/window-session-ci/native-scale2-kvm/evidence/
             build/window-session-ci/native-scale2-kvm/window-session-report.json
 
+  # Protected files in Files (#1539): ten short starts. Its own job, so that they delay no other one.
+  window-files-projects:
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    # Setup and build about 5 min; a start that hangs ends after its own 10 min, within this limit.
+    timeout-minutes: 45
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/projects-files
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-projects-files-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-projects-files-host
+      CI_EVIDENCE_DIR: ${{ github.workspace }}/build/window-session-ci/projects-files/evidence
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Cache Cargo downloads only
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Protected files in Files (TEST profile)
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          set -eo pipefail
+          mkdir -p "$CI_EVIDENCE_DIR"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-projects-files \
+            2>&1 | tee "$CI_EVIDENCE_DIR/projects-files-build.txt"
+          python3 -B -u tools/run_window_files_projects.py \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            --timeout 600 \
+            2>&1 | tee "$CI_EVIDENCE_DIR/projects-files.txt"
+      - name: Preserve tracked source integrity
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: native-window-session-projects-files-evidence
+          required-paths: |
+            build/window-session-ci/projects-files/manifest.json
+            build/window-session-ci/projects-files/test-window-session-projects-files-report.json
+          path: |
+            build/window-session-ci/projects-files/evidence/
+            build/window-session-ci/projects-files/manifest.json
+            build/window-session-ci/projects-files/test-window-session-projects-files-report.json
+            build/window-session-ci/projects-files/run/*/failed-screen.png
+            build/window-session-ci/projects-files/run/*/*/serial.txt
+            build/window-session-ci/projects-files/run/*/*/stderr.txt
+
   readonly-compile:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
@@ -991,9 +1063,9 @@ jobs:
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     # Scale 1 budgets 18 min for network, 12 each for relink and write
-    # failure, 8 for cold UI, 8 for VM-FR and 15 for display modes.
+    # failure, 12 for cold UI, 8 for VM-FR and 15 for display modes.
     # Reserve another 5 min for setup, packaging and evidence collection.
-    timeout-minutes: 80
+    timeout-minutes: 82
     strategy:
       fail-fast: false
       matrix:
@@ -1260,10 +1332,10 @@ jobs:
           python3 -B tools/release_image_gate.py --package "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-package-gate.md"
       - name: Cold reopen the packaged product through its ordinary UI
         if: ${{ success() && matrix.scale == 1 }}
-        timeout-minutes: 8
+        timeout-minutes: 12
         # Three complete product boots with no NIC; 154 and 182 s on hosted runners with five
-        # apps. The separate network smoke above remains unchanged; neither scope
-        # substitutes for the other.
+        # apps, and more than 360 s on the slowest ones (#1813). The separate network smoke
+        # above remains unchanged; neither scope substitutes for the other.
         run: |
           python3 -B -u - <<'PY_PRODUCT_COLD'
           import json, os, re, stat, subprocess, sys, tempfile, zipfile
@@ -1363,9 +1435,9 @@ jobs:
                          "--build-dir", str(cold_build), "--product-bundle", str(bundle),
                          "--expected-source", source, "--manifest-sha256", manifest_sha256,
                          "--kernel-sha256", pins["kernel_sha256"],
-                         "--loader-sha256", pins["loader_sha256"], "--timeout", "360"]
+                         "--loader-sha256", pins["loader_sha256"], "--timeout", "600"]
               with private_path(evidence / "product-cold.txt").open("xb") as log:
-                  subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=390)
+                  subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=630)
               report = load_json(private_path(cold_build / "product-cold-result.json", regular=True), "product cold result", 1024 * 1024)
               if (report.get("passed") is not True or report.get("expected_source_commit") != source
                       or report.get("expected_manifest_sha256") != manifest_sha256

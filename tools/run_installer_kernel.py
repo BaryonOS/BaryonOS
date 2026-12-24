@@ -26,6 +26,7 @@ import run_window_session_net as net
 import tpm_seed
 
 FEATURE = "test-window-session-installer"
+PROJECTS_FEATURE = "test-window-session-key-gates"
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
@@ -34,7 +35,7 @@ MARK = b"INSTALLER-PROBE1".ljust(512, b"\0")
 KNOWN, OTHER = "BARYON-TEST-TARGET", "BARYON-TEST-OTHER"
 LINE = re.compile(rb"^((?:INSTALLER:|TEST:INSTALLER_(?!GRANT)|DISK:).*?)\r?$", re.M)
 # The kernel stops here, or a check of init failed.
-FAILURE = re.compile(rb"^(?:WINDOW:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
+FAILURE = re.compile(rb"^(?:WINDOW:FAIL|LANGUAGE_FILE:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SECTORS = SIZE // 512
 # The driver itself refuses to write the medium, which is attached writable.
 START = ["DISK:CAPTURED", "TEST:INSTALLER_MEDIUM_READ_ONLY", "INSTALLER:START"]
@@ -82,6 +83,8 @@ CASES = {
     # The loader wants the recovery image in the inbox for a trial, and may not install it on the medium.
     "inbox": (KNOWN, "", "MEDIUM", GIVEN),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
+    # An image with a sign-in, key and project service stops before it makes any process.
+    "projects": (KNOWN, "", "MEDIUM", []),
 }
 
 
@@ -187,10 +190,16 @@ def prepare(env: dict, qemu: str) -> None:
     rpb.pack(env, rpb.OUT / "store.img", ("a",), "A")
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
+    build(SIGNED_DESKTOP_LOADER, PROJECTS_FEATURE, "signed-key-gates")
+    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "i3.elf")
+    rpb.sign(env, "i3", 1)
+    projects = bytearray(store)
+    rpb.place(projects, "A", "i3")
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     image = esp_image.build_image(rpb.OUT / "esp-installer")
     install_disk.write(OUT / "medium.img", bytes(store), image, MEDIUM, medium=True)
+    install_disk.write(OUT / "projects-medium.img", bytes(projects), image, MEDIUM, medium=True)
     # The same release as version 2, with recovery images of versions 1 and 2.
     shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i2.elf")
     rpb.sign(env, "i2", 2)
@@ -211,7 +220,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     for image in ("medium.img", "OVMF_VARS.fd"):
-        shutil.copyfile(OUT / (f"raised-{image}" if name == "raised-floor" else image), directory / image)
+        shutil.copyfile(OUT / {("raised-floor", "medium.img"): "raised-medium.img",
+                               ("raised-floor", "OVMF_VARS.fd"): "raised-OVMF_VARS.fd",
+                               ("projects", "medium.img"): "projects-medium.img"}.get((name, image), image), directory / image)
     tpm = inbox_medium(directory, env) if name == "inbox" else None
     target = directory / "target.img"
     if name == "occupied":
@@ -253,6 +264,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         found = lines(serial)
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
+        if name == "projects":
+            # KS-01 is the first line of the kernel's own start, long before the first process.
+            good = b"WINDOW:FAIL:PROJECTS_ON_MEDIUM" in serial and b"KS-01:" not in serial
         if name == "raised-floor":
             good = good and b"BOOT:RECOVERY:0:RETIRE_FAILED" in serial and b":RETIRED" not in serial
         if name == "inbox":
@@ -267,7 +281,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
         raise ValueError(result["control_error"] or error)
-    if not (result["alive"] and result["settle_completed"]):
+    if name != "projects" and not (result["alive"] and result["settle_completed"]):
         raise ValueError("the system stopped after the installer ended")
     if name == "other-medium":
         with (directory / "medium.img").open("r+b") as file:

@@ -20,7 +20,9 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document;
 * the language is changed in Settings while a changed text is open. Files says in Dutch that it is
-  not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text.
+  not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text;
+* "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
+  between, and after the next start it works again.
 
 With kernel feature test-window-session-projects-files-end the service faults after it has the text
 of a first save and before it stores it. The text must stay on screen, no protected file may exist,
@@ -57,6 +59,7 @@ import time
 import uuid
 
 from common import BUILD, environment, sha256, source_hash
+from capture_graphics import encode_png
 from run_fpu import private_path, publish, publish_json
 import run_materiaal_preview as preview
 import run_settings
@@ -78,6 +81,12 @@ QUESTIONS = {
     "restore": "ddc4087fbb553a68",  # Restore an older version?
     "recover": "a957a33ce860584d",  # Recover a damaged file?
     "export": "3fa7e08657a6bf61",  # Export without protection?
+}
+ANSWERS = (0, 405, 1280, 706)  # from the first answer to the last line of the screen
+WHOLE = {
+    "restore": "71a175d197b04c45",
+    "recover": "46fc5d3221f78a8f",
+    "export": "2647b11da7a39801",
 }
 SAYS = {
     "unsaved": "bca558e5d96a7b87",  # Unsaved changes.
@@ -103,6 +112,10 @@ DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
+CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
+FIELD = (524, 176, 547, 200)  # the search text, without the caret
+LIST = (110, 226, 440, 350)  # the first two names in the list
+FOUND = ("d9d704b7df7f830f", "261bb7d5375f7de8")  # "r p", and only the file with "winter plan" in the list
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
@@ -122,13 +135,14 @@ def fingerprint(frame: bytes, box) -> str:
 class Desktop:
     """One start of a disk; every step waits for the screen, never for a guessed time."""
 
-    def __init__(self, directory: Path, image: bytes, args, qemu: Path, env: dict):
+    def __init__(self, directory: Path, image: bytes, args, qemu: Path, env: dict, extra: tuple = ()):
         directory.mkdir(parents=True)
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
         self.directory, self.deadline, self.steps = directory, time.monotonic() + args.timeout, []
         self.stderr = (directory / "stderr.txt").open("xb")
-        self.process = subprocess.Popen([*net.guest_command(qemu), "-nic", "none", "-qmp", "stdio"], cwd=directory,
+        self.process = subprocess.Popen([*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"],
+                                        cwd=directory,
                                         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr,
                                         bufsize=0)
         self.control = preview.QmpPipe(self.process, self.deadline)
@@ -182,12 +196,30 @@ class Desktop:
             return self.last if fingerprint(self.last, STATUS) == SAYS[name] else None
         return self.until(name, look)
 
+    def settle(self) -> None:
+        """Wait until the screen stayed the same for 2.5 seconds."""
+        self.last, still = self.frame(), time.monotonic()
+        while time.monotonic() - still < 2.5:
+            self.serial()
+            time.sleep(0.3)
+            before, self.last = self.last, self.frame()
+            if self.last != before:
+                still = time.monotonic()
+
     def asks(self, name: str) -> None:
         def look():
             self.last = self.frame()
             return fingerprint(self.last, ASKS) == QUESTIONS[name]
         self.until(f"question: {name}", look)
-        time.sleep(1.5)  # an allowance counts only a second after the question was visible
+        # The question takes no key before all of it is on the screen, and a slow computer
+        # shows the heading seconds earlier.
+        def whole():
+            self.last = self.frame()
+            return fingerprint(self.last, ANSWERS) == WHOLE[name]
+        self.until("its answers", whole)
+        # The compositor paints from where it was and goes on at the top, so another part can
+        # be the last one. An allowance counts only a second after that.
+        self.settle()
 
     def allow(self) -> None:
         self.keys("tab", "ret")
@@ -224,13 +256,23 @@ class Desktop:
         """From the start: open the choice of lists and take protected files."""
         self.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
         self.until("protected files", lambda: fingerprint(self.frame(), HEADING) == PROTECTED)
+        self.settle()  # the heading comes before the names
 
     def rows(self) -> bytes:
         return lit(self.frame(), ROWS)
 
     def search(self, text: str) -> None:
+        """Keep `text` short: the search runs at every key, and an app that has 16 key events waiting drops them."""
         self.keys("ctrl+f")
         self.type(text)
+
+    def finds(self) -> None:
+        """Search for a part of "winter plan", and send no other key before exactly that file is listed."""
+        def look():
+            frame = self.frame()
+            return (fingerprint(frame, FIELD), fingerprint(frame, LIST)) == FOUND
+        self.search("r p")
+        self.until("one file found", look)
 
     def new(self, text: str) -> None:
         self.keys("ret")
@@ -348,10 +390,11 @@ def works(start, report: dict) -> None:
     with start("search", saved) as files:
         files.ready(1)
         files.protected()
-        files.search("zebra")
+        files.search("zeb")
         files.until("no file", lambda: not any(files.rows()))
-        files.keys(*("backspace",) * 5)
-        files.search("nter pl")
+        files.keys(*("backspace",) * 3)
+        files.until("every file again", lambda: any(files.rows()))
+        files.finds()
         files.opens(second)  # Enter opens the first file that was found.
         expect("disk after the search", files.stop() == saved, True)
     with start("renamed", saved) as files:
@@ -420,7 +463,7 @@ def works(start, report: dict) -> None:
     with start("damaged-search", damaged) as files:
         files.ready(1)
         files.protected()
-        files.search("nter pl")
+        files.finds()
         files.says("not searched")
         files.opens(second)
         expect("disk after a search with a damaged file", files.stop() == damaged, True)
@@ -434,6 +477,7 @@ def works(start, report: dict) -> None:
     expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 3, 1, 1))
     expect("protected bytes with damaged keys", stored(image), stored(refused))
     language(start, saved)
+    one_key_at_a_time(start, saved)
 
 
 def language(start, image: bytes) -> None:
@@ -462,6 +506,38 @@ def language(start, image: bytes) -> None:
         files.keys("end")  # the caret hides part of a letter elsewhere
         files.until("the same text", lambda: line(files.frame()) == text)
         files.stop()
+
+
+def one_key_at_a_time(start, image: bytes) -> None:
+    """Save with Ctrl and then S; the setting is still on after the next start."""
+    def saves(files, word: str) -> None:
+        files.ready(1)
+        files.protected()
+        files.keys("tab", "ret")
+        files.says("opened")
+        files.keys("end")
+        files.type(word)
+        files.says("unsaved")
+
+    def ctrl_then_s(files) -> None:
+        bare = fingerprint(files.frame(), CHIP)
+        files.keys("ctrl")
+        files.until("Ctrl stays down", lambda: fingerprint(files.frame(), CHIP) != bare)
+        files.keys("s")
+        files.says("saved")
+        files.until("Ctrl is let go", lambda: fingerprint(files.frame(), CHIP) == bare)
+
+    with start("one key at a time", image) as files:
+        saves(files, " first")
+        files.keys(*run_settings.STICKY_KEYS, "esc")
+        files.says("unsaved")
+        ctrl_then_s(files)
+        kept = files.stop()
+    expect("a new revision", revisions(kept)[1], revisions(image)[1] + 1)
+    with start("still one key at a time", kept) as files:
+        saves(files, " second")
+        ctrl_then_s(files)
+        expect("a second revision", revisions(files.stop())[1], revisions(kept)[1] + 1)
 
 
 def faults(start, report: dict) -> None:
@@ -559,7 +635,10 @@ def disturbed(start, report: dict) -> None:
         files.keys("ctrl+g")
         files.asks("export")
         files.until("the service ended", lambda: projects.ENDED in files.serial())
+        ended = time.monotonic()
         frame = files.says("lost")
+        # Files looks whether the service is there; the wait for an answer is 30 s.
+        expect("Files saw the end in time", time.monotonic() - ended < 10, True)
         expect("text after the fault", line(frame), first)
         image = files.stop()
     expect("revisions after the restore", revisions(image), [1, 3, 0])
@@ -586,7 +665,7 @@ def main() -> int:
     blank = root / "blank.img"
     v.create_image(blank, "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, began_s={}, error=None)
     started = time.monotonic()
     running = None
 
@@ -594,6 +673,7 @@ def main() -> int:
         nonlocal running
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env)
         report["starts"][name] = running.steps
+        report["began_s"][name] = round(time.monotonic() - started, 1)
         return running
 
     try:
@@ -603,10 +683,13 @@ def main() -> int:
         report["error"] = f"{error}"
         if running and getattr(running, "last", None):
             report["status_line"] = fingerprint(running.last, STATUS)
-            report["screen"] = str((running.directory / f"screen-{len(running.steps):02}.ppm").relative_to(BUILD))
+        if running and (screens := sorted(running.directory.glob("screen-*.ppm"))):
+            # CI keeps this one screen, and no file above 1 MB; those of the other steps stay on the machine.
+            publish(root / "failed-screen.png", encode_png(screens[-1].read_bytes()))
+            report["screen"] = str(screens[-1].relative_to(BUILD))
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)
-    print(json.dumps({k: report[k] for k in ("feature", "passed", "error", "duration_s", "starts")}, indent=1))
+    print(json.dumps({k: report[k] for k in ("feature", "passed", "error", "duration_s", "began_s", "starts")}, indent=1))
     return 0 if report["passed"] else 1
 
 

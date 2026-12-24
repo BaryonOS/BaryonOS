@@ -571,6 +571,7 @@ version = "0.1.0"
 name = "nieuw-os-tpm-crb"
 version = "0.1.0"
 dependencies = [
+ "sha2 0.10.9",
  "zeroize",
 ]
 
@@ -587,6 +588,7 @@ name = "nieuw-os-xhci-probe"
 version = "0.1.0"
 dependencies = [
  "driver-core",
+ "nieuw-os-usb-core",
  "pci-core",
 ]
 
@@ -597,6 +599,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "nvme-driver"
+version = "0.1.0"
+dependencies = [
+ "virtio-core",
 ]
 
 [[package]]

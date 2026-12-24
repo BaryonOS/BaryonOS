@@ -27,7 +27,7 @@ use nieuw_os_input_core::{CancelReason, Event};
 pub(crate) use ui_core::us_character;
 use ui_core::{accented, us_accent};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
-use volume_core::PER_DOMAIN;
+use volume_core::{notice::Notice, PER_DOMAIN};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Screen {
@@ -138,6 +138,9 @@ pub enum Status {
     Undeleted,
     Purged,
     PurgeRefreshFailed,
+    OpenedInSheets,
+    /// Sheets ended, so it can open nothing until the next start.
+    SheetsClosed,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -172,7 +175,7 @@ enum Question {
 pub struct View<'a> {
     pub draw_pointer: bool,
     pub high_contrast: bool,
-    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+    #[cfg(not(target_os = "none"))]
     pub desktop: Option<&'a crate::desktop::Desktop>,
     pub viewport: Viewport,
     pub generation: u64,
@@ -208,11 +211,25 @@ pub struct View<'a> {
     pub app_close_requested: bool,
     pub cursor: Option<(u32, u32)>,
     pub document_menu: Option<DocumentMenu>,
+    /// This image has Sheets.
+    pub sheets: bool,
 }
 
 impl View<'_> {
+    /// The menu offers Sheets for a plain file with a name of a table that can be
+    /// changed: Sheets has no way yet to show that it may only read. It takes the
+    /// place of the reading mode, which has its own button above the text.
+    pub(crate) fn opens_in_sheets(&self) -> bool {
+        let name = self.title;
+        self.sheets
+            && self.editable
+            && !self.protected
+            && name.len() > 4
+            && name[name.len() - 4..].eq_ignore_ascii_case(b".csv")
+    }
     /// A version is shown to decide on. After a file changed, the person first
     /// chooses the version again: a second click must not replace unseen text.
+    #[inline(never)]
     pub(crate) fn can_restore(&self) -> bool {
         self.proposed.is_some() && self.can_save && !self.workspace.choose_again
     }
@@ -239,7 +256,8 @@ impl View<'_> {
         match index {
             2 => self.can_save,
             4 => self.can_save && !self.saving && self.revision != 0,
-            0 | 1 | 3 => true,
+            1 => !self.opens_in_sheets() || self.revision != 0,
+            0 | 3 => true,
             _ => false,
         }
     }
@@ -373,7 +391,7 @@ pub struct Controller<'a, T> {
     high_contrast: bool,
     /// Last system high-contrast value from the compositor, if any.
     system_contrast: Option<bool>,
-    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+    #[cfg(not(target_os = "none"))]
     desktop: Option<crate::desktop::Desktop>,
     document: DocumentSession<'a, T>,
     editable: bool,
@@ -416,6 +434,9 @@ pub struct Controller<'a, T> {
     back_after_save: bool,
     app_close: AppClose,
     document_menu: Option<DocumentMenu>,
+    sheets: bool,
+    /// What init must pass on to an app.
+    handover: Option<Notice>,
     menu_pressed: Option<usize>,
     /// A menu or accent command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
@@ -444,7 +465,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             draw_pointer: true,
             high_contrast: false,
             system_contrast: None,
-            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+            #[cfg(not(target_os = "none"))]
             desktop: None,
             document,
             editable: mode == EditMode::ReadWrite,
@@ -494,6 +515,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             back_after_save: false,
             app_close: AppClose::None,
             document_menu: None,
+            sheets: false,
+            handover: None,
             menu_pressed: None,
             consumed_keys: [false; 256],
             pending_accent: None,
@@ -507,6 +530,91 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn attach_projects(&mut self, client: byuf_client::Client<T>) {
         self.document.attach_projects(client);
         self.workspace.protected = true;
+    }
+
+    /// The project service ended, or was started again. An open text stays, a save
+    /// and a question of the old one are over, and the list is read again.
+    pub fn replace_projects(&mut self, client: byuf_client::Client<T>) -> Result<(), Error> {
+        let saving = self.document.is_saving();
+        let gone = client.is_gone();
+        let settled = self.document.replace_projects(client);
+        self.workspace.protected = true;
+        let ended = saving && !self.document.is_saving();
+        if ended {
+            self.back_after_save = false;
+            self.app_close = AppClose::None;
+        }
+        let asked = self.asking.take().is_some();
+        if let Err(error) = settled {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        if self.screen == Screen::Material && !self.document.is_saving() {
+            return self.refresh();
+        }
+        if self.document.is_project() && !self.document.is_saving() {
+            self.update_edit_status();
+            // Without this, a save or a question would end without a word.
+            if (gone || asked) && !matches!(self.status, Status::Failed(_)) {
+                self.status = Status::Failed(Error::Storage(StorageError::ProjectsUnavailable));
+            }
+        }
+        self.invalidate()
+    }
+    /// Again after `replace_projects` failed. The screen changes only on success.
+    pub fn settle_projects(&mut self) -> Result<(), Error> {
+        if !self.document.is_project() || !self.document.is_uncertain() {
+            return Ok(());
+        }
+        self.document.settle_projects().map_err(Error::Storage)?;
+        self.update_edit_status();
+        self.invalidate()
+    }
+    /// This image has Sheets as the first app that can open a document.
+    pub fn offer_sheets(&mut self) {
+        self.sheets = true;
+    }
+    /// The document that an app got the right to, once.
+    pub fn take_handover(&mut self) -> Option<Notice> {
+        self.handover.take()
+    }
+    fn open_in_sheets(&mut self) -> Result<(), Error> {
+        if self.document.is_dirty() {
+            self.status = Status::NeedsSave;
+            return self.invalidate();
+        }
+        let (object, revision) = self
+            .document
+            .draft()
+            .map(|d| (d.object, d.loaded_revision))
+            .ok_or(Error::InvalidInput)?;
+        match self
+            .document
+            .open_in_app(0, object, revision, self.editable)
+        {
+            Ok(()) => {
+                self.handover = Some(Notice {
+                    app: 0,
+                    object,
+                    revision,
+                });
+                // Not two editors of one file, and no old copy that stays here.
+                self.document
+                    .release()
+                    .map_err(|e| self.failed(Error::Storage(e)))?;
+                self.workspace.metadata = None;
+                self.history.clear();
+                self.request_back()?;
+                self.status = Status::OpenedInSheets;
+            }
+            // Here this says that the app ended, not that Files lost the volume.
+            Err(StorageError::Service(volume_core::Status::Access)) => {
+                // Until the next start, so the menu does not offer it again.
+                self.sheets = false;
+                self.status = Status::SheetsClosed;
+            }
+            Err(error) => return Err(self.failed(Error::Storage(error))),
+        }
+        self.invalidate()
     }
 
     fn invalidate(&mut self) -> Result<(), Error> {
@@ -651,7 +759,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         View {
             draw_pointer: self.draw_pointer,
             high_contrast: self.high_contrast,
-            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+            #[cfg(not(target_os = "none"))]
             desktop: self.desktop.as_ref(),
             viewport: self.viewport,
             generation: self.generation,
@@ -698,6 +806,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             app_close_requested: matches!(self.app_close, AppClose::Confirm | AppClose::Saving),
             cursor: self.cursor,
             document_menu: self.document_menu,
+            sheets: self.sheets,
         }
     }
     /// Presentation only: does not change input, document or storage authority.
@@ -772,19 +881,19 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.paint_damage
     }
     fn desktop_overlay(&self) -> bool {
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         {
             self.desktop.as_ref().is_some_and(|d| d.overlay())
         }
-        #[cfg(all(target_os = "none", not(feature = "session-preview")))]
+        #[cfg(target_os = "none")]
         {
             false
         }
     }
 
-    /// Explicit public VM profile only. This does not revoke document caps or
+    /// Only for host tests of the preview screens. This does not revoke document caps or
     /// protect data; secure login requires an independent native session broker.
-    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+    #[cfg(not(target_os = "none"))]
     pub fn enable_vm_desktop(&mut self) -> Result<(), Error> {
         if self.document.is_dirty() || self.document.is_saving() {
             return Err(Error::InvalidInput);
@@ -793,7 +902,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dismiss_document_menu();
         self.invalidate()
     }
-    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+    #[cfg(not(target_os = "none"))]
     fn desktop_action(&mut self, action: crate::desktop::Action) -> Result<(), Error> {
         if action == crate::desktop::Action::OpenMaterial {
             self.screen = Screen::Material;
@@ -805,7 +914,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn resize(&mut self, viewport: Viewport) -> Result<(), Error> {
         self.dismiss_document_menu();
         self.viewport = viewport;
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_pointer();
         }
@@ -840,11 +949,21 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Old PEEK/ACK work belongs to the old endpoint pair and must be closed by
     /// the adapter, never resent to the newly bound service.
     pub fn rebind_input(&mut self, new_epoch: u64) -> Result<(), Error> {
+        self.resize_input(new_epoch)?;
+        self.awaiting_input = true;
+        if self.sound() {
+            self.status = Status::InputLost;
+        }
+        Ok(())
+    }
+    /// The same endpoints under a later epoch, for another window size. The queue keeps
+    /// what was typed, so nothing is lost and the status stays.
+    pub fn resize_input(&mut self, new_epoch: u64) -> Result<(), Error> {
         if new_epoch == 0 || new_epoch == self.input_epoch {
             return Err(Error::InputEpoch);
         }
         self.dismiss_document_menu();
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_input();
         }
@@ -855,10 +974,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.focus_generation = 0;
         self.end_press();
         self.cursor = None;
-        self.awaiting_input = true;
-        if self.sound() {
-            self.status = Status::InputLost;
-        }
         self.invalidate()
     }
     /// Pointer left the assigned surface or its pointer stream was cancelled.
@@ -883,7 +998,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Drops press, drag, cursor and menu press; true when any was active.
     fn clear_pointer(&mut self) -> bool {
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_pointer();
         }
@@ -1644,6 +1759,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Move a Material row to "Recent verwijderd" (FR-O03). The row's listed
     /// revision is the CAS token: a document changed since listing is a
     /// Conflict, never a silent delete of newer content.
+    #[inline(never)]
     fn delete_object(&mut self, index: usize) -> Result<(), Error> {
         if self.document.is_dirty() {
             self.status = Status::NeedsSave;
@@ -1978,7 +2094,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.document_menu.is_some() {
             let index = match id {
                 SemanticId::SelectAll => 0,
-                SemanticId::DocumentTool => 1,
+                SemanticId::DocumentTool | SemanticId::OpenInSheets => 1,
                 SemanticId::Save => 2,
                 SemanticId::CancelDocumentMenu => 3,
                 SemanticId::DeleteDocument => 4,
@@ -1986,7 +2102,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             };
             return self.activate_menu_item(index);
         }
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         if let SemanticId::Desktop(target) = id {
             let desktop = self.desktop.as_mut().ok_or(Error::InvalidInput)?;
             let action = desktop.activate(target);
@@ -2078,7 +2194,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         value: &str,
     ) -> Result<(), Error> {
         let (enabled, actions) = self.semantic_actions(id, expected_generation)?;
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         if let SemanticId::Desktop(target) = id {
             if !enabled || !actions.set_value {
                 return Err(Error::InvalidInput);
@@ -2544,6 +2660,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.end_press();
         self.dismiss_document_menu()
     }
+    #[inline(never)]
     fn dismiss_document_menu(&mut self) -> bool {
         self.menu_pressed = None;
         self.document_menu.take().is_some()
@@ -2597,6 +2714,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.select_all();
                 Ok(())
             }
+            1 if self.view().opens_in_sheets() => self.open_in_sheets(),
             1 => self.switch_tool(),
             2 => self.save(),
             4 => self.delete_loaded(),
@@ -3513,7 +3631,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.cancelled_through = self.cancelled_through.max(envelope.generation);
             if envelope.generation >= self.focus_generation {
                 self.pending_accent = None;
-                #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+                #[cfg(not(target_os = "none"))]
                 if let Some(desktop) = &mut self.desktop {
                     desktop.cancel_input();
                 }
@@ -3537,7 +3655,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if envelope.generation != self.focus_generation {
             self.pending_accent = None;
-            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+            #[cfg(not(target_os = "none"))]
             if let Some(desktop) = &mut self.desktop {
                 desktop.cancel_input();
             }
@@ -3562,7 +3680,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match envelope.event {
             Event::PointerLeave => self.cancel_pointer(),
             Event::Appearance { .. } => Ok(()),
-            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+            #[cfg(not(target_os = "none"))]
             event if self.desktop_overlay() => {
                 self.dismiss_document_menu();
                 if let Event::Mouse { x, y, .. } = event {
@@ -3571,7 +3689,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let action = self.desktop.as_mut().unwrap().deliver(event, self.viewport);
                 self.desktop_action(action)
             }
-            #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+            #[cfg(not(target_os = "none"))]
             Event::Key(key)
                 if key.key == PhysicalKey::Escape
                     && key.action == KeyAction::Press

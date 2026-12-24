@@ -34,6 +34,7 @@ class ToolVersionTests(unittest.TestCase):
         self.assertEqual(tv.newest(["v9.2.0", "v11.2.0", "v11.10.0", "v12.0.0-rc1", "rel-1.17.0", "nightly"]), "11.10.0")
         with self.assertRaisesRegex(ValueError, "no stable version"):
             tv.newest(["v1.0.0-rc1"])
+        self.assertEqual(tv.newest(["edk2-stable202608", "edk2-stable202611", "edk2-stable202702-rc1"]), "202611")
 
     def test_state(self):
         held = ("trial runs", "2027-01-31")

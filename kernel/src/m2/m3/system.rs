@@ -14,12 +14,16 @@ mod keylock;
     not(feature = "test-system-s3-lock-busy")
 ))]
 pub(super) use keylock::lock;
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) use keylock::longest_scrub_wait;
 #[cfg(feature = "keyring-lock-core")]
 pub(super) use keylock::{
     asked as lock_asked, reserved as lock_reserved, started as process_started,
 };
 #[cfg(feature = "native-window-session-keylock")]
 pub(super) use keylock::{erased, latch};
+#[cfg(feature = "native-key-gates")]
+pub(super) use keylock::{lock_at_boot, revoke, settle, wipe_stack};
 
 // KL2 (ADR-KEYRING-LOCK-20261126): SUSPEND requires LOCKED; kernel/Cargo.toml
 // makes every S3 profile carry LOCK, this pins it.

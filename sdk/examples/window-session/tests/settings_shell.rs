@@ -58,14 +58,14 @@ fn enter(d: Display) -> Shell {
     assert_eq!(shell.page(), Page::Settings);
     shell
 }
-fn controls(shell: &Shell, d: Display) -> Vec<Control> {
+fn controls(shell: &Shell, d: Display) -> Vec<Control<'_>> {
     shell
         .controls(d.0, d.1, d.2)
         .into_iter()
         .flatten()
         .collect()
 }
-fn by_label(shell: &Shell, d: Display, label: &str) -> Control {
+fn by_label<'a>(shell: &'a Shell, d: Display, label: &str) -> Control<'a> {
     controls(shell, d)
         .into_iter()
         .find(|c| c.label == label)
@@ -630,7 +630,7 @@ fn keyboard_can_recover_the_primary_button_with_stable_semantics() {
                 .find(|n| n.states.contains(States::FOCUSED))
                 .unwrap();
             assert_eq!((node.id, node.label), (id, label));
-            assert_eq!(scene.shell.settings().right_primary, label == right);
+            assert_eq!(scene.shell.settings().input.right_primary, label == right);
         }
     }
 }

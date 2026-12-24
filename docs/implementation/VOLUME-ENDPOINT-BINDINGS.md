@@ -193,7 +193,11 @@ and carries nothing else.
 | Operation | Fields | Accepted from |
 |---|---|---|
 | GRANT (25) | object, revision, app in `aux`, 1 in `count` to save as well | `Full` on domain 0, which is Files |
-| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES` | `Full` on domain 0 or 1 (Files, init), or that app itself |
+| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES`. On domain 0 `count` can name one document, as its object plus one; 0 means any | `Full` on domain 0 or 1 (Files, init), or that app itself |
+
+A request that names a document leaves a right on another document alone and is
+answered with `Ok`. Sheets always names the document that it gives up: Files can
+have opened the next one before Sheets has read the notice about the first.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named
@@ -399,18 +403,54 @@ again, and a confirmed save is on the disk already. The epoch is the same number
 at every start of the machine, which is enough while the service starts once
 per start, together with all its clients (5.3).
 
-### 5.3 A client that starts again *[design, not built]*
+### 5.2a How an app hears which document it may use
 
-No client of the service can start again without a restart of the machine today,
-so only the end of a process is built (3.4), not its return. The first one that can (a document
-app, or the project service, which ends at every lock and starts again at the
-unlock) follows this form. It holds for every client, because each one is known
-only by its ingress and its process number.
+Files asks the service for the right (GRANT, 3.4) and then sends init one notice
+of 18 bytes on its registry endpoint: the number 22, the number of the document
+app, the object and the revision (`services/volume/src/notice.rs`). Init accepts
+it only from the Files process that is running, and only for a document app that
+is still alive. It passes the same bytes to that app and keeps the last notice
+for each app until the app has room for it; a newer one replaces it, as the newer
+right did. An app accepts it only from init.
 
-1. **Who says so.** Only the kernel or init. The message carries init's number,
-   which the kernel stamps on it, or stands in a start-up word that only the
-   kernel can write. Apps send on the same ingress, so the ingress alone does
-   not show that a message comes from init. No client can announce its own
+A notice gives no access. The service decides at every request, so an app that
+gets a false notice is refused. Files offers this for a plain file that can be
+changed and has a name that ends in `.csv`, and only in an image where word 720
+names Sheets. It goes
+back to its list afterwards. When the app has ended, the service answers `Access`;
+Files then says that the app is closed and keeps its own link.
+
+Files says that the document was opened when the service gave the right and the
+notice went out. Sheets can still decide otherwise: with unsaved cells of another
+table it keeps those, gives the new right back and asks the person to open the
+table from Files again. The first table has then lost its right too; its cells
+stay, and can be saved after it is opened again.
+
+Sheets asks before it closes with unsaved cells, also when the session stops.
+Init asks the document apps to stop before Files, because such an app may need
+Files to open its table again. When Files then refuses, the document apps have
+already ended, without unsaved work. While init replaces the display Sheets has no
+time limit and keeps its cells. When Sheets loses its display and init replaces
+nothing within a minute, it ends and unsaved cells are lost; otherwise it would
+refuse every shutdown without a visible question.
+
+The window of Sheets does not come to the front by itself yet, also not when it
+refuses a shutdown: then Files is in front, and the question is in the window of
+Sheets.
+
+### 5.3 A client that starts again *[built for the project service]*
+
+The first client that can start again without a restart of the machine is the
+project service, which ends at every lock and starts again at the unlock. Of a
+document app only the end is built (3.4), not its return; it can follow the same
+form. It holds for every client, because each one is known only by its ingress and
+its process number. The kernel writes the words below (`place` in
+`window_session.rs`); the volume service, Files and the shell read them.
+
+1. **Who says so.** Only the kernel, in three words of the startup page of each
+   receiver. No other process can write that page. The end of a document app comes
+   from init, with the number that the kernel stamps on the message; apps send on
+   the same ingress, so the ingress alone does not show that. No client can announce its own
    successor, and no request names a process number that authority depends on.
 2. **First the old process ends.** The kernel has ended it, so its number is
    never used again, and has revoked its send right to the service and the
@@ -420,12 +460,28 @@ only by its ingress and its process number.
    (`end_grant`) or restore right (`end_binding`), the requests that still wait
    in its queue, and the handles that the service holds for it. A saved document
    stays saved; an unfinished save did not happen.
-4. **Then the new number is accepted**, together with a new pair of endpoints.
-   For a document app this also clears the mark of 3.4.
-   Between 3 and 4 the service knows no client in that place and answers nobody
-   there.
+4. **Then the new number is accepted**, together with a new endpoint for the
+   replies. For a document app this also clears the mark of 3.4. Between 3 and 4
+   the service knows no client in that place and answers
+   nobody there. The ingress stays: a process that receives keeps its own
+   endpoint, and the new process gets a new right to send to it. So the receiver
+   sleeps on the same endpoints as before, and the first message wakes it.
 5. **The new process starts with nothing.** A document app has no right until
    Files gives one. The project service gets the same domain, and no upload.
+
+| Word | Meaning |
+|---|---|
+| 1000 | the number of the change: odd while the kernel writes, even when it is done, 0 when it never wrote |
+| 1008 | the process number of the project service; 0: nobody |
+| 1016 | the handle to send to it; 0: nobody |
+
+A receiver reads 1000, 1008, 1016 and 1000 again
+([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
+counts; otherwise the place is empty until the next look. It looks after it
+received a message and before it checks the sender. The kernel writes the words
+before the new process runs, so its first message is never refused. The place
+exists when the ingress is there: word 264 of the volume service, 56 of Files
+and 728 of the shell. The sign-in service finds the Key Service in the same way.
 
 A failure at any step leaves the place empty. A second notice for a number that
 is already gone changes nothing. The service itself may start again only with a

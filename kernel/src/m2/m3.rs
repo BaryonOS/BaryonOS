@@ -323,10 +323,7 @@ compile_error!("choose exactly one KS case");
 compile_error!("the local NAS probe requires its own diagnostic process manifest");
 #[cfg(all(
     feature = "native-window-session",
-    any(
-        feature = "native-system-materiaal-probe",
-        feature = "native-system-session-preview"
-    )
+    feature = "native-system-materiaal-probe"
 ))]
 compile_error!("window session and legacy desktop manifests are separate profiles");
 #[cfg(feature = "tpm-crb-core")]
@@ -799,9 +796,8 @@ struct State {
     #[cfg(feature = "ipc-wait")]
     wait_metrics: wait::Metrics,
     /// H05-T5f: lock epoch, AUTH/KEY launch records and the E1/E2 latches.
-    /// The post-wake read-only block grant (VOLUME-POST-WAKE-REMOUNT.md, Grant
-    /// (R1)) must call `auth.t5f1(ticks)` first and UNLOCK `auth.t5f2(ticks)`;
-    /// on -28 they grant nothing and perform no I/O. Neither site exists yet.
+    /// Gate 1 is the start of a Key Service for an unlock (window_services.rs),
+    /// Gate 2 connects its users (window_keys.rs); on -28 they do nothing.
     #[cfg(feature = "native-auth-signal")]
     auth: kernel_core::auth_signal::AuthSignal,
     /// Step 5d-2: M3 ticks taken from CPL3 and process switches, per CPU.
@@ -1544,6 +1540,8 @@ impl State {
         for va in (STACK..STACK_END).step_by(PAGE as usize) {
             self.add_user(&mut p, va, Kind::Stack, true, false, true);
         }
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::link(self.frames, slot, &mut p);
         let lower = 0x30000000 + slot as u64 * 0x6000;
         assert_eq!(self.kernel.leaf(lower), 0);
         assert_eq!(self.kernel.leaf(lower + 0x5000), 0);
@@ -1733,8 +1731,12 @@ impl State {
         // L01: PDPT entry 2 is empty or exactly the verified artifact link.
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::audit_window(p.pid, tables);
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::audit_process(i, tables);
     }
     fn audit(&self) {
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::audit(self.frames);
         for i in 0..self.amount {
             if self.processes[i].status != Status::Dead {
                 self.audit_process(i);
@@ -2141,13 +2143,28 @@ impl State {
             }
         }
     }
+    /// Syscall 0x92, also for the TEST fixtures that call it as init.
+    #[cfg(feature = "keyring-lock-core")]
+    fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
+        let code = system::lock(self, slot, args);
+        // K6: the lock epoch advances only here, under the same KERNEL hold.
+        #[cfg(feature = "native-auth-signal")]
+        if code == 0 {
+            self.auth.lock();
+        }
+        code
+    }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
-        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK; the post-wake
-        // grant it reports is revoked here once that grant site exists.
+        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK: the instance that
+        // Gate 1 started must end too.
         let _revoke_t5f1_grant = self.auth.retired(slot);
+        #[cfg(feature = "native-key-gates")]
+        if _revoke_t5f1_grant {
+            system::revoke();
+        }
         #[cfg(feature = "native-smp-m3")]
         if self.processes[slot].quarantined {
             return;
@@ -2815,12 +2832,7 @@ fn event(source: *const u64) -> *const u64 {
         // B01-LOCK (ADR-KEYRING-LOCK-20261126): init-only LOCK behind POWER.
         #[cfg(feature = "keyring-lock-core")]
         if number == 0x92 {
-            let code = system::lock(state, current, args);
-            // K6: the lock epoch advances only here, under the same KERNEL hold.
-            #[cfg(feature = "native-auth-signal")]
-            if code == 0 {
-                state.auth.lock();
-            }
+            let code = state.lock_keys(current, args);
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
         }

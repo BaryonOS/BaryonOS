@@ -36,6 +36,7 @@ execution result.
 |---|---|
 | PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
 | PR that changes only desktop sources (`policy.unrelated.desktop` in `.github/ci-impact.toml`) | Eleven native workflows that do not build the desktop do not start. The merge queue runs them all before the change reaches main ([ADR-CI-PR-SELECTION-20261223](decisions/ADR-CI-PR-SELECTION-20261223.md)) |
+| PR opened or changed, or its labels or milestone changed | `label-and-milestone` names a missing label or milestone. It starts no other test and is not required for a merge |
 | Draft PR marked ready for review | No rerun of the same source |
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |
@@ -79,6 +80,11 @@ included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` nam
 that still contain x86 code; the check fails when a listed library compiles, so the list only
 becomes shorter.
 
+The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme` against the NVMe
+controller of QEMU, and those of `pci_core::bridge` against its PCI bridges, when a change can
+affect one of them. It builds no kernel. A failure stops the
+merge. A pass is no evidence for the kernel or a physical disk.
+
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own
@@ -111,9 +117,9 @@ No component test or native test case was removed for this change.
 | cargo-deny licence gate on host-quality | [0.22.3](https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3), musl release archive with its SHA-256 pinned | `.github/workflows/ci.yml` |
 | Node | [26.15.1 LTS](https://nodejs.org/en/blog/release/v26.15.1) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
 | QEMU, swtpm and libtpms of the gates on Ubuntu 24.04 | `11.2.0`, `0.10.2` and `0.10.3`, built on `main` (ADR-CI-EMULATORS-20261223) | `tools/ci/emulators/qemu-11.2.0.env` |
-| QEMU x86/common/data, for its firmware and as the way back | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
-| OVMF | `2024.02-2ubuntu0.10` | Same QEMU setup |
-| SeaBIOS | `1.16.3-2` | Same QEMU setup |
+| QEMU x86/common/data, as the way back | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
+| OVMF and SeaBIOS of the gates on Ubuntu 24.04 | `2026.11+ds-1` and `1.17.0-1`, Debian packages with their SHA-256 | `tools/ci/emulators/firmware.sha256` |
+| OVMF and SeaBIOS, as the way back | `2024.02-2ubuntu0.10` and `1.16.3-2` | `.github/actions/setup-qemu/action.yml` |
 | iPXE-QEMU | `1.21.1+git-20220113.fbbdc3926-0ubuntu2` | Same QEMU setup |
 | swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | Installed beside the build where a job asks for `swtpm` |
 | JavaScript coverage | [c8 12.0.0](https://github.com/bcoe/c8/releases/tag/v12.0.0), locked registry packages | `.github/tools/coverage/` |

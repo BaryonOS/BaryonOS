@@ -39,7 +39,7 @@ CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace":
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
 RC_AUTH_FAIL = 0x98E
-# TPM_RC_RETRY: the command did not run; resend it. libtpms 0.9 (swtpm 0.7.3 in CI,
+# TPM_RC_RETRY: the command did not run; resend it. libtpms 0.9 (swtpm 0.7.3 of the packages,
 # USE_DA_USED) answers the first DA-checked authorization after Startup this way once.
 RC_RETRY, RETRIES = 0x922, 3
 # TPMA_NV (Part 2, 13.4) and the frozen templates of crates/update-core/src/trial_tpm.rs.

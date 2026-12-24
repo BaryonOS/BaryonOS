@@ -49,7 +49,7 @@ $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $network = $manifest.kernel_feature -ceq "native-window-session-net"
 $windowSession = $network -or $manifest.kernel_feature -ceq "native-window-session"
 if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -isnot [string] -or
-    (-not $windowSession -and $manifest.kernel_feature -cnotin @("native-system-materiaal", "native-system-session-preview"))) {
+    (-not $windowSession -and $manifest.kernel_feature -cne "native-system-materiaal")) {
     throw "Not a supported native desktop test bundle."
 }
 $expectedProcesses = if ($network) { 12 } else { 8 }

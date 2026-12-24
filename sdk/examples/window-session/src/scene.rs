@@ -24,9 +24,13 @@ use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
 use crate::settings;
 use crate::shell::{desktop_shortcut, Chrome, Shell};
+use crate::sticky::{self, Stay, StickyKeys};
+use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
+mod board;
 pub mod sem1;
+mod size;
 
 /// Fixed backing capacity under the native image's mapping budget. Every
 /// active surface and dock Frost must fit; larger manifest/viewport pairs are
@@ -34,6 +38,8 @@ pub mod sem1;
 pub const MAX_PIXELS: usize = 1_750_000;
 pub const WINDOWS: usize = MAX_APPS;
 const TITLE_HEIGHT: u32 = chrome::HEIGHT;
+/// Two presses within this many ticks are a double press.
+const DOUBLE_PRESS: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ / 2;
 const FRAME_RADIUS: u32 = chrome::RADIUS;
 // Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
@@ -190,15 +196,26 @@ impl ProgramPalette {
                 })
     }
 }
+/// One step of the input: `sticky` holds once the service has confirmed the offer.
+pub struct PreviewedKeys {
+    pub event: Option<Event>,
+    /// The event is a release that the desktop still gets; the offer has to wait.
+    pub owed: bool,
+    pub sticky: StickyKeys,
+}
+
 pub struct Scene {
     pub shell: Shell,
     last_activity: Option<u64>,
     revoked_keys: u128,
     drain_after_lock: bool,
     /// Whether the desktop was covered, and by a sign-in page, at the last check.
-    cover: (bool, bool),
+    cover: [bool; 3],
+    /// The page of the last check, on which the keys that stay down were pressed.
+    sticky_page: crate::shell::Page,
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
+    sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
     pub width: u32,
@@ -217,10 +234,16 @@ pub struct Scene {
     pointer_drawn_scale: u32,
     pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
+    /// The last press on a title, when and where, for a double press.
+    title_press: Option<(usize, u64, (u32, u32))>,
+    sizes: size::Sizes,
+    /// The on-screen keyboard for an app, as it is on screen.
+    board: Option<Rect>,
     pub moves: u64,
     pub switches: u64,
     mode: WorkspaceMode,
     clipboard_notice: ClipboardNotice,
+    app_is_busy: bool,
     palette: ProgramPalette,
     palette_keys: [bool; PhysicalKey::Menu as usize + 1],
     cancelled_keys: [bool; PhysicalKey::Menu as usize + 1],
@@ -374,12 +397,14 @@ impl Scene {
             window.geometry.validate().map_err(|_| Invalid)?;
         }
         Ok(Self {
+            sticky_page: shell.page(),
             shell,
             last_activity: None,
             revoked_keys: 0,
             drain_after_lock: false,
-            cover: (true, true),
+            cover: [true; 3],
             blanked: false,
+            sticky: StickyKeys::default(),
             dimmed: false,
             discard_button_tail: false,
             width,
@@ -405,6 +430,7 @@ impl Scene {
             switches: 0,
             mode: WorkspaceMode::Work,
             clipboard_notice: ClipboardNotice::None,
+            app_is_busy: false,
             palette: ProgramPalette::new(),
             palette_keys: [false; PhysicalKey::Menu as usize + 1],
             cancelled_keys: [false; PhysicalKey::Menu as usize + 1],
@@ -415,6 +441,9 @@ impl Scene {
             overlay_pointer: false,
             close_press: None,
             keyboard_move: None,
+            title_press: None,
+            sizes: size::Sizes::default(),
+            board: None,
             notifications_open: false,
             notice_dismissed: false,
             notification_focus_close: false,
@@ -591,6 +620,7 @@ impl Scene {
         self.palette_is_open()
             || self.window_menu_is_open()
             || self.keyboard_move_is_active()
+            || self.keyboard_size_is_active()
             || self.notifications_are_open()
     }
     /// Close every Veld overlay; a keyboard move returns to its origin.
@@ -603,6 +633,7 @@ impl Scene {
         self.close_window_menu(damage);
         self.close_notifications(damage);
         self.cancel_keyboard_move(damage);
+        self.finish_sizing(true);
         self.overlay_pointer = false;
     }
     pub fn notifications_are_open(&self) -> bool {
@@ -676,7 +707,13 @@ impl Scene {
     fn finish_keyboard_move(&mut self, cancel: bool) {
         if let Some(movement) = self.keyboard_move.take() {
             if cancel {
-                self.windows[movement.index].body = movement.origin;
+                // The size can have changed since the start.
+                let body = Rect {
+                    x: movement.origin.x,
+                    y: movement.origin.y,
+                    ..self.windows[movement.index].body
+                };
+                self.windows[movement.index].body = self.fit_body(body);
             }
         }
     }
@@ -712,8 +749,10 @@ impl Scene {
             || self.switcher_is_open()
             || self.overlay_is_open()
             || self.drag.is_some()
+            || self.sizing_is_active()
             || self.switcher_mouse_capture
             || (self.overlay_pointer && self.close_press.is_none())
+            || self.on_app_board(self.pointer.0, self.pointer.1)
         {
             return None;
         }
@@ -726,6 +765,7 @@ impl Scene {
         let bounds = [
             self.window_menu_button(index),
             self.minimize_button(index),
+            self.maximize_button(index),
             self.close_button(index),
         ]
         .into_iter()
@@ -754,10 +794,18 @@ impl Scene {
         )
     }
     pub fn window_menu_button(&self, index: usize) -> Rect {
-        self.title_button(index, 2)
+        self.title_button(index, 2 + u32::from(resizable(index)))
     }
     pub fn minimize_button(&self, index: usize) -> Rect {
-        self.title_button(index, 1)
+        self.title_button(index, 1 + u32::from(resizable(index)))
+    }
+    /// Empty for a window that has one size.
+    pub fn maximize_button(&self, index: usize) -> Rect {
+        if resizable(index) {
+            self.title_button(index, 1)
+        } else {
+            Rect::default()
+        }
     }
     pub fn close_button(&self, index: usize) -> Rect {
         self.title_button(index, 0)
@@ -905,16 +953,12 @@ impl Scene {
         self.cancel_pointer();
         self.mode = WorkspaceMode::Work;
         for index in 0..self.active_count {
-            let (x, y, _, _) =
-                window_definition(index, self.width / self.scale, self.height / self.scale);
-            let body = &mut self.windows[index].body;
-            body.x = (x * self.scale) as i32;
-            body.y = (y * self.scale) as i32;
+            self.restore_body(index);
         }
     }
     /// The header notice, Orbit clock and Windows control belong to Veld.
     pub fn desktop_control_at(&self, x: u32, y: u32) -> bool {
-        if self.shell.blocks_apps() {
+        if self.shell.blocks_apps() || self.on_app_board(x, y) {
             return false;
         }
         let (x, y) = (x as i32, y as i32);
@@ -971,9 +1015,10 @@ impl Scene {
     /// even over Orbit. A trusted cover always takes priority.
     pub fn veld_owns_pointer(&self, x: u32, y: u32) -> bool {
         self.overlay_is_open()
-            || self.desktop_control_at(x, y)
+            || (self.desktop_control_at(x, y) && !self.shell.holds_a_key())
             || self.switcher_owns_pointer()
-            || ((self.overlay_pointer || self.drag.is_some()) && !self.shell.blocks_apps())
+            || ((self.overlay_pointer || self.drag.is_some() || self.sizing_is_active())
+                && !self.shell.blocks_apps())
     }
 
     pub fn switcher_selected(&self) -> Option<usize> {
@@ -1324,6 +1369,7 @@ impl Scene {
         // shortcuts or the native shutdown/fault routes owned by the outer loop.
         if matches!(key.action, KeyAction::Press | KeyAction::Repeat) && trusted_shell_key(key) {
             self.close_overlays(damage);
+            self.shell.close_app_board();
             return Ok(false);
         }
         let index = key.key as usize;
@@ -1343,6 +1389,14 @@ impl Scene {
         // No workspace shortcut acts below the lock screen or another cover.
         if self.shell.blocks_apps() {
             return Ok(false);
+        }
+        // Physical input takes over from the on-screen keyboard.
+        if key.action == KeyAction::Press
+            && self.shell.close_app_board()
+            && key.key == PhysicalKey::Escape
+        {
+            self.palette_keys[index] = true;
+            return Ok(true);
         }
         let frames = core::array::from_fn(|i| self.paint_bounds(i));
         let states = self.shell.hidden;
@@ -1420,6 +1474,57 @@ impl Scene {
                 damage.mark(self.dock());
             }
             self.mark_window_changes(frames, states, focus, mode, damage);
+            return Ok(true);
+        }
+        if self.keyboard_size_is_active() {
+            if matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
+                self.palette_keys[index] = true;
+                let step = (if key.modifiers.shift() { 1 } else { 16 }) * self.scale as i32;
+                match key.key {
+                    PhysicalKey::Escape => self.finish_sizing(true),
+                    PhysicalKey::Enter | PhysicalKey::KeypadEnter
+                        if key.action == KeyAction::Press =>
+                    {
+                        self.finish_sizing(false)
+                    }
+                    arrow => self.size_key(arrow, step),
+                }
+            }
+            if !self.keyboard_size_is_active() {
+                damage.mark(self.header());
+                damage.mark(self.dock());
+            }
+            self.mark_window_changes(frames, states, focus, mode, damage);
+            return Ok(true);
+        }
+        let size_chord = key.key == PhysicalKey::F8
+            && key.modifiers.alt()
+            && !key.modifiers.control()
+            && !key.modifiers.shift()
+            && !key.modifiers.super_key();
+        let place_chord = matches!(
+            key.key,
+            PhysicalKey::Left | PhysicalKey::Right | PhysicalKey::Up | PhysicalKey::Down
+        ) && key.modifiers.super_key()
+            && !key.modifiers.alt()
+            && !key.modifiers.control()
+            && !key.modifiers.shift();
+        // An app that got the press before Super was held also gets the release.
+        let released = key.action == KeyAction::Release && !self.palette_keys[index];
+        if (size_chord || place_chord) && !released && !self.overlay_is_open() {
+            if key.action == KeyAction::Press && !self.palette_keys[index] {
+                self.palette_keys[index] = true;
+                self.cancel_pointer();
+                if size_chord {
+                    self.begin_sizing(self.focused, (1, 1), true);
+                    damage.mark(self.header());
+                    damage.mark(self.dock());
+                } else {
+                    self.shell.super_was_used();
+                    self.place_key(key.key);
+                    self.mark_window_changes(frames, states, focus, mode, damage);
+                }
+            }
             return Ok(true);
         }
         let move_chord = key.key == PhysicalKey::F7
@@ -1564,6 +1669,7 @@ impl Scene {
             || self.palette_is_open()
             || self.switcher_is_open()
             || self.shell.blocks_apps()
+            || self.on_app_board(self.pointer.0, self.pointer.1)
         {
             return None;
         }
@@ -1587,6 +1693,7 @@ impl Scene {
         self.close_window_menu(damage);
         self.close_notifications(damage);
         self.cancel_keyboard_move(damage);
+        self.finish_sizing(true);
         if self.palette_close() {
             damage.mark(self.palette_paint_bounds());
             damage.mark(self.dock());
@@ -1715,6 +1822,20 @@ impl Scene {
         true
     }
 
+    /// Say in the header that the focused app holds up a session action.
+    pub fn set_app_is_busy(&mut self, busy: bool) -> bool {
+        core::mem::replace(&mut self.app_is_busy, busy) != busy
+    }
+    pub(crate) fn header_status(&self) -> &'static str {
+        if self.app_is_busy {
+            UI.app_is_busy
+        } else if self.notification_is_present() {
+            self.clipboard_notice.label()
+        } else {
+            UI.notifications
+        }
+    }
+
     /// Return a window's repaint bounds, including its one-pixel contour.
     pub fn paint_bounds(&self, index: usize) -> Rect {
         if index >= self.active_count {
@@ -1811,7 +1932,7 @@ impl Scene {
     /// password they would tell which keys were pressed, so there are none.
     pub fn reported_pointer(&self, buttons: u64) -> [u64; 3] {
         let board = self.shell.keyboard(self.width, self.height, self.scale);
-        if self.shell.tells_a_letter() || board.is_some_and(|board| board.is_private()) {
+        if self.shell.tells_a_letter() || board.is_some_and(|board| board.is_quiet()) {
             [0; 3]
         } else {
             [self.pointer.0.into(), self.pointer.1.into(), buttons]
@@ -1838,6 +1959,10 @@ impl Scene {
         (was_blocked, was_hidden, previous_panel): (bool, [bool; N], Rect),
         damage: &mut Damage,
     ) {
+        if let Some(board) = self.settled_board() {
+            damage.mark(board);
+            return;
+        }
         damage.mark(self.shell_damage(was_blocked, was_hidden, previous_panel));
         if self.shell.entry_page() {
             damage.mark(crate::shell::power_area(
@@ -1957,7 +2082,7 @@ impl Scene {
                 // No window remains to focus: hand focus to Start, never past a lock.
                 self.shell.open(crate::shell::Page::Search);
                 // New for the next turn, also when this turn began on a page.
-                self.cover.0 = false;
+                self.cover[0] = false;
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
         }
@@ -1978,6 +2103,7 @@ impl Scene {
         {
             self.cancel_keyboard_move(damage);
         }
+        self.forget_size(index);
     }
 
     fn mark_leaves(&self, damage: &mut Damage) {
@@ -2000,11 +2126,14 @@ impl Scene {
                     || (key.key == PhysicalKey::I && desktop_shortcut(key))
             }
             Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
+                if self.on_app_board(x, y) {
+                    return false;
+                }
                 let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
                     || orbit.settings.contains(x as i32, y as i32)
                     || orbit.power.contains(x as i32, y as i32)
-                    || orbit.keyboard.contains(x as i32, y as i32)
+                    || (self.shell.front().is_none() && orbit.keyboard.contains(x as i32, y as i32))
             }
             _ => false,
         }
@@ -2039,6 +2168,11 @@ impl Scene {
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
         self.last_activity.get_or_insert(now);
+        // Writing the key down takes longer than some timers. The shell itself
+        // ends this page after ten minutes and the wait for one answer.
+        if self.shell.copies_recovery_key() {
+            self.last_activity = Some(now);
+        }
         let timers = self.shell.settings().timers;
         let blank = u64::from(timers.blank_minutes()) * 60;
         if !self.blanked && blank != 0 && self.idle_for(now, blank) {
@@ -2050,6 +2184,8 @@ impl Scene {
             damage.mark(Rect::new(0, 0, self.width, self.height));
         } else if !self.dimmed && blank != 0 && self.idle_for(now, blank - DIM_SECONDS) {
             self.dimmed = true;
+            // A key that was left down must not join what wakes the screen.
+            self.let_go(damage);
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         if matches!(
@@ -2128,9 +2264,11 @@ impl Scene {
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<AckDecision, Invalid> {
         let [capture, hover] = owners;
+        let held = capture.is_some();
         if self.lock_if_idle(now, damage, [&mut *capture, &mut *hover], queues, clipboard)? {
             return Ok(AckDecision::Locked);
         }
+        self.settle_board(held, damage);
         let Some(mut event) = event else {
             return Ok(AckDecision::Ignored);
         };
@@ -2167,6 +2305,10 @@ impl Scene {
             let blanked = core::mem::take(&mut self.blanked);
             if core::mem::take(&mut self.dimmed) || blanked {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
+            // The tap that wakes a black screen starts no combination.
+            if blanked {
+                self.let_go(damage);
             }
             // Dimmed content stays readable, so that press acts normally.
             if blanked && !attention_key(event) && self.absorb_waking_press(event) {
@@ -2245,12 +2387,38 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
-        let now = (self.shell.blocks_apps(), self.shell.signs_in());
+        // From the lock to the password no cover changes, but a key that stays down must
+        // not go along.
+        let page = self.shell.page();
+        if core::mem::replace(&mut self.sticky_page, page) != page {
+            self.let_go(damage);
+        }
+        let now = self.cover_now();
         let before = core::mem::replace(&mut self.cover, now);
-        if now.0 && !before.0 || now.1 && !before.1 {
-            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        if now.iter().zip(before).any(|(now, before)| *now && !before) {
+            self.end_app_input(false, damage, owners, queues, clipboard)?;
         }
         Ok(())
+    }
+
+    /// What a person typed just before one of these pages opened still belongs to the
+    /// app. Every other cover, a lock first of all, drops it, also when it follows one of
+    /// these.
+    fn keeps_typed(&self) -> bool {
+        use crate::shell::Page;
+        matches!(
+            self.shell.page(),
+            Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
+        )
+    }
+
+    /// Whether a page covers the apps, drops what was typed, and signs a person in.
+    fn cover_now(&self) -> [bool; 3] {
+        [
+            self.shell.blocks_apps(),
+            !self.keeps_typed(),
+            self.shell.signs_in(),
+        ]
     }
 
     /// Both local input and init messages can change the trusted cover.
@@ -2261,8 +2429,21 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
+        self.end_app_input(self.keeps_typed(), damage, owners, queues, clipboard)
+    }
+
+    fn end_app_input(
+        &mut self,
+        keeps_typed: bool,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
         // `revoke_new_cover` must not cancel once more for this cover.
-        self.cover = (self.shell.blocks_apps(), self.shell.signs_in());
+        self.cover = self.cover_now();
+        // Nor does a key that stays down go along to another page.
+        self.let_go(damage);
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }
@@ -2270,10 +2451,14 @@ impl Scene {
             *owner = None;
         }
         self.cancel_pointer();
+        let reason = nieuw_os_input_core::CancelReason::FocusLost;
         for queue in queues.iter_mut() {
-            queue
-                .cancel(nieuw_os_input_core::CancelReason::FocusLost)
-                .map_err(|_| Invalid)?;
+            if keeps_typed {
+                queue.leave(reason)
+            } else {
+                queue.cancel(reason)
+            }
+            .map_err(|_| Invalid)?;
         }
         // Copied text is for the next app, also when Search or the menu starts it.
         if self.shell.signs_in() {
@@ -2406,6 +2591,7 @@ impl Scene {
     pub fn cancel_pointer(&mut self) {
         self.close_press = None;
         self.drag = None;
+        self.finish_sizing(true);
     }
 
     /// Return the physical-pixel bounds that the pointer renderer can affect.
@@ -2433,10 +2619,13 @@ impl Scene {
         let blocked = self.shell.tells_a_letter()
             || self.close_press.is_some()
             || self.drag.is_some()
+            || self.sizing_is_active()
+            || self.size_is_bound(self.focused)
             || self.overlay_pointer
             || self.switcher_mouse_capture
             || self.switcher_is_open()
             || self.overlay_is_open()
+            || self.on_app_board(self.pointer.0, self.pointer.1)
             || self.shell.blocks_apps();
         let body = self.windows[self.focused].body;
         let inside = body.contains(self.pointer.0 as i32, self.pointer.1 as i32);
@@ -2454,6 +2643,8 @@ impl Scene {
                 .pointer_role((x, y), self.width, self.height, self.scale)
         } else if self.drag.is_some() {
             cursor::Role::Grabbing
+        } else if let Some(role) = self.sizing_role() {
+            role
         } else {
             cursor::Role::Default
         }
@@ -2578,9 +2769,10 @@ impl Scene {
             }
             return Ok(None);
         }
-        if self.keyboard_move_is_active() {
+        if self.keyboard_move_is_active() || self.keyboard_size_is_active() {
             if down {
                 self.finish_keyboard_move(true);
+                self.finish_sizing(true);
                 self.overlay_pointer = true;
             }
             return Ok(None);
@@ -2623,12 +2815,19 @@ impl Scene {
             }
             return Ok(None);
         }
+        if self.sizing_is_active() {
+            self.size_with_pointer(x, y, held);
+            return Ok(None);
+        }
         if let Some((index, dx, dy)) = self.drag {
             if !held {
                 self.drag = None;
+                self.drop_window(index);
                 return Ok(None);
             }
-            self.position_window(index, x as i32 - dx, y as i32 - dy)?;
+            if self.drag_out(index, x as i32 - dx, y as i32 - dy) {
+                self.position_window(index, x as i32 - dx, y as i32 - dy)?;
+            }
             return Ok(None);
         }
         if down {
@@ -2650,6 +2849,11 @@ impl Scene {
                     self.select(index)?;
                     return Ok(None);
                 }
+            }
+            if let Some((index, edge)) = self.edge_at(x, y) {
+                self.select(index)?;
+                self.begin_sizing(index, edge, false);
+                return Ok(None);
             }
             for index in self.order.into_iter().take(self.active_count).rev() {
                 if !self.visible(index) {
@@ -2685,6 +2889,27 @@ impl Scene {
                             self.overlay_pointer = true;
                             return Ok(None);
                         }
+                        if self.maximize_button(index).contains(x as i32, y as i32) {
+                            self.toggle_full(index);
+                            self.overlay_pointer = true;
+                            return Ok(None);
+                        }
+                        // `last_activity` is the time of this press.
+                        let press = self.last_activity.map(|now| (index, now, (x, y)));
+                        let near = 4 * self.scale;
+                        let last = core::mem::replace(&mut self.title_press, press);
+                        let again = last.zip(press).is_some_and(|(a, b)| {
+                            a.0 == b.0
+                                && b.1.saturating_sub(a.1) < DOUBLE_PRESS
+                                && a.2 .0.abs_diff(x) <= near
+                                && a.2 .1.abs_diff(y) <= near
+                        });
+                        if again {
+                            self.title_press = None;
+                            self.toggle_full(index);
+                            self.overlay_pointer = true;
+                            return Ok(None);
+                        }
                         let b = self.windows[index].body;
                         self.drag = Some((index, x as i32 - b.x, y as i32 - b.y));
                         return Ok(None);
@@ -2692,6 +2917,7 @@ impl Scene {
                     // Only app-local coordinates may cross the compositor boundary.
                     let hit = !self.shell.tells_a_letter()
                         && !self.retired[index]
+                        && !self.size_is_bound(index)
                         && self.windows[index].body.contains(x as i32, y as i32);
                     return Ok(hit.then_some(index));
                 }
@@ -2702,6 +2928,7 @@ impl Scene {
         let b = self.windows[self.focused].body;
         let hit = !self.shell.tells_a_letter()
             && self.focused_visible()
+            && !self.size_is_bound(self.focused)
             && b.contains(x as i32, y as i32);
         Ok(hit.then_some(self.focused))
     }
@@ -2742,8 +2969,8 @@ impl Scene {
         if index >= self.active_count {
             return Err(Invalid);
         }
-        let window = self.windows.get(index).ok_or(Invalid)?;
-        let (w, h) = (window.body.width, window.body.height);
+        let (body, offset) = self.target(index);
+        let (w, h) = (body.width, body.height);
         if rect.width == 0
             || rect.height == 0
             || rect
@@ -2755,7 +2982,7 @@ impl Scene {
                 .checked_add(u32::from(rect.height))
                 .is_none_or(|v| v > h)
             || pixels.len() != usize::from(rect.width) * usize::from(rect.height) * 4
-            || window.offset + w as usize * h as usize > backing.len()
+            || offset + w as usize * h as usize > backing.len()
         {
             return Err(Invalid);
         }
@@ -2771,15 +2998,13 @@ impl Scene {
         for row in 0..usize::from(rect.height) {
             for col in 0..usize::from(rect.width) {
                 let at = (row * usize::from(rect.width) + col) * 4;
-                backing[window.offset
-                    + (rect.y as usize + row) * w as usize
-                    + rect.x as usize
-                    + col] = u32::from_le_bytes(pixels[at..at + 4].try_into().unwrap());
+                backing[offset + (rect.y as usize + row) * w as usize + rect.x as usize + col] =
+                    u32::from_le_bytes(pixels[at..at + 4].try_into().unwrap());
             }
         }
         Ok(Rect::new(
-            window.body.x + rect.x as i32,
-            window.body.y + rect.y as i32,
+            body.x + rect.x as i32,
+            body.y + rect.y as i32,
             u32::from(rect.width),
             u32::from(rect.height),
         ))
@@ -2834,6 +3059,7 @@ impl Scene {
             self.shell
                 .render(&mut c, self.width, self.height, self.scale, self.focused);
             self.system_foreground(&mut c);
+            self.render_sticky(&mut c);
             self.pointer_foreground(&mut c);
             return Ok(());
         }
@@ -2849,7 +3075,10 @@ impl Scene {
             || !inside
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
+            || self.app_board().is_some_and(|board| rect.intersects(board))
             || rect.intersects(self.pointer_bounds())
+            || rect.intersects(self.sticky_bounds())
+            || self.outline().iter().any(|strip| rect.intersects(*strip))
             || (self.palette_is_open() && rect.intersects(self.palette_paint_bounds()))
             || (self.window_menu_is_open() && rect.intersects(self.window_menu_paint_bounds()))
             || (self.notifications_are_open() && rect.intersects(self.notifications_paint_bounds()))
@@ -2872,8 +3101,37 @@ impl Scene {
         }
         Ok(())
     }
-    /// Full composite path, retained as the original raster oracle for the
-    /// opaque-body optimization. It performs the same normal bounds checks.
+    /// The place in the stacking order of the highest window that hides all of `rect`: its
+    /// frame is opaque, except for the rounded corners. Nothing below it can be seen there.
+    fn covering_window(&self, rect: Rect) -> Option<usize> {
+        let corner = (FRAME_RADIUS * self.scale) as i32;
+        let within = |inner: Rect| {
+            rect.x >= inner.x
+                && rect.y >= inner.y
+                && i64::from(rect.x) + i64::from(rect.width)
+                    <= i64::from(inner.x) + i64::from(inner.width)
+                && i64::from(rect.y) + i64::from(rect.height)
+                    <= i64::from(inner.y) + i64::from(inner.height)
+        };
+        self.stacking_order().iter().rposition(|&index| {
+            let f = self.frame(index);
+            let cut = 2 * corner as u32;
+            self.visible(index)
+                && (within(Rect::new(
+                    f.x + corner,
+                    f.y,
+                    f.width.saturating_sub(cut),
+                    f.height,
+                )) || within(Rect::new(
+                    f.x,
+                    f.y + corner,
+                    f.width,
+                    f.height.saturating_sub(cut),
+                )))
+        })
+    }
+    /// Full composite path, the raster oracle for the opaque-body optimization. It skips only
+    /// what a window hides, and performs the normal bounds checks for what it draws.
     pub fn render_reference(
         &self,
         rect: Rect,
@@ -2908,13 +3166,14 @@ impl Scene {
                 && i64::from(rect.y) + i64::from(rect.height)
                     <= i64::from(dock.y) + i64::from(dock.height)
         });
-        if !under_frost {
+        let covered = self.covering_window(rect);
+        if !under_frost && covered.is_none() {
             theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
         }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
         let title_hover = self.title_hover();
-        for &index in self.stacking_order() {
+        for &index in &self.stacking_order()[covered.unwrap_or(0)..] {
             let body = self.windows[index].body;
             let frame = self.frame(index);
             if !self.visible(index) || !self.paint_bounds(index).intersects(rect) {
@@ -2981,8 +3240,19 @@ impl Scene {
             for (bounds, symbol) in [
                 (self.window_menu_button(index), Symbol::List),
                 (self.minimize_button(index), Symbol::Minimize),
+                (
+                    self.maximize_button(index),
+                    if self.is_full(index) {
+                        Symbol::Window
+                    } else {
+                        Symbol::Maximize
+                    },
+                ),
                 (self.close_button(index), Symbol::Close),
             ] {
+                if bounds.width == 0 {
+                    continue;
+                }
                 let control_ink = if let Some((_, _, pressed)) =
                     title_hover.filter(|&(i, button, _)| i == index && button == bounds)
                 {
@@ -3066,6 +3336,7 @@ impl Scene {
         );
         self.system_foreground(&mut c);
         self.render_switcher(&mut c, backing)?;
+        self.render_sticky(&mut c);
         self.pointer_foreground(&mut c);
         Ok(())
     }
@@ -3082,10 +3353,14 @@ impl Scene {
                 } else {
                     UI.move_hint_short
                 }
-            } else if self.notification_is_present() {
-                self.clipboard_notice.label()
+            } else if self.keyboard_size_is_active() {
+                if font.measure(UI.size_hint).saturating_add(8 * s) <= bounds.width {
+                    UI.size_hint
+                } else {
+                    UI.size_hint_short
+                }
             } else {
-                UI.notifications
+                self.header_status()
             };
             // A status label cannot overwrite Offline, time or system identity.
             if font.measure(label).saturating_add(8 * s) <= bounds.width {
@@ -3097,9 +3372,106 @@ impl Scene {
                     self.shell.chrome().palette.muted,
                 );
             }
+            for strip in self.outline() {
+                c.fill_rect(strip, self.shell.chrome().palette.accent);
+            }
             self.render_palette(c);
             self.render_window_menu(c);
             self.render_notifications(c);
+        }
+    }
+    pub fn sticky(&self) -> StickyKeys {
+        self.sticky
+    }
+    /// What the desktop gets for the next offer of the input service, if it has one.
+    pub fn preview_keys(&self, offered: Option<Event>) -> PreviewedKeys {
+        let mut sticky = self.sticky;
+        // What is typed while the lock drains the queue is dropped, so it starts nothing.
+        let on = self.shell.settings().input.sticky_keys && !self.drain_after_lock;
+        let release = sticky.release(offered.as_ref(), on);
+        PreviewedKeys {
+            owed: release.is_some(),
+            event: release.or_else(|| offered.and_then(|event| sticky.map(event, on))),
+            sticky,
+        }
+    }
+    fn let_go(&mut self, damage: &mut Damage) {
+        let mut sticky = self.sticky;
+        if sticky.shown()[3] != Stay::No {
+            // Only a person who presses Super again asks for Search.
+            self.shell.super_was_used();
+        }
+        sticky.let_go();
+        self.set_sticky(sticky, damage);
+    }
+    pub fn set_sticky(&mut self, sticky: StickyKeys, damage: &mut Damage) {
+        let old = (self.sticky.shown(), self.sticky_bounds());
+        self.sticky = sticky;
+        if old.0 != sticky.shown() {
+            damage.mark(old.1);
+            damage.mark(self.sticky_bounds());
+        }
+    }
+    fn sticky_font(&self) -> Font {
+        Font::new(Size::Small, Weight::Semibold, self.scale == 2)
+    }
+    /// The names of the keys that stay down, with their place.
+    pub(crate) fn sticky_keys(&self) -> impl Iterator<Item = (Stay, &'static str, Rect)> + '_ {
+        let s = self.scale;
+        let mut x = self.sticky_bounds().x + 4 * s as i32;
+        self.sticky_names().map(move |(stay, name, width)| {
+            let key = Rect::new(x, 12 * s as i32, width, 28 * s);
+            x += width as i32;
+            (stay, name, key)
+        })
+    }
+    fn sticky_names(&self) -> impl Iterator<Item = (Stay, &'static str, u32)> + '_ {
+        let font = self.sticky_font();
+        self.sticky
+            .shown()
+            .into_iter()
+            .zip(sticky::NAMES)
+            .filter(|(stay, _)| *stay != Stay::No)
+            .map(move |(stay, name)| (stay, name, font.measure(name) + 24 * self.scale))
+    }
+    /// At the top in the middle, over everything; empty while no key stays down.
+    pub fn sticky_bounds(&self) -> Rect {
+        let s = self.scale;
+        let names: u32 = self.sticky_names().map(|(_, _, width)| width).sum();
+        if names == 0 {
+            return Rect::new(0, 0, 0, 0);
+        }
+        let width = names + 8 * s;
+        Rect::new(
+            (self.width.saturating_sub(width) / 2) as i32,
+            8 * s as i32,
+            width,
+            36 * s,
+        )
+    }
+    fn render_sticky(&self, c: &mut Canvas<'_>) {
+        let r = self.sticky_bounds();
+        if !r.intersects(c.bounds()) {
+            return;
+        }
+        let p = self.shell.chrome().palette;
+        let s = self.scale;
+        let font = self.sticky_font();
+        c.rounded_rect(r, 8 * s, p.surface);
+        c.stroke_rounded_rect(r, 8 * s, s, p.border);
+        for (stay, name, key) in self.sticky_keys() {
+            // Filled for one key, with a line around it until it is pressed again.
+            c.rounded_rect(key, 6 * s, p.accent_soft);
+            if stay == Stay::Locked {
+                c.stroke_rounded_rect(key, 6 * s, 3 * s, p.accent);
+            }
+            c.text(
+                key.x + 12 * s as i32,
+                key.y + (key.height.saturating_sub(font.height()) / 2) as i32,
+                name,
+                font,
+                p.text,
+            );
         }
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
@@ -3376,13 +3748,13 @@ impl Scene {
                 p.text,
             );
         }
-        c.text(
-            r.x + 20 * s as i32,
-            r.y + 196 * s as i32,
-            UI.move_window,
-            Font::new(Size::Small, Weight::Regular, s == 2),
-            p.muted,
-        );
+        let small = Font::new(Size::Small, Weight::Regular, s == 2);
+        let (x, y) = (r.x + 20 * s as i32, r.y + 196 * s as i32);
+        c.text(x, y, UI.move_window, small, p.muted);
+        if resizable(self.window_menu_target) {
+            let x = x + (small.measure(UI.move_window) + 16 * s) as i32;
+            c.text(x, y, UI.size_window, small, p.muted);
+        }
     }
     fn render_palette(&self, c: &mut Canvas<'_>) {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
@@ -3494,6 +3866,7 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
+    outline: [Rect; 4],
     legacy_theme: (settings::Theme, &'static str),
     width: u32,
     height: u32,
@@ -3513,6 +3886,7 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
+            outline: [Rect::default(); 4],
             legacy_theme: (settings::Theme::Dark, ""),
             width,
             height,
@@ -3529,6 +3903,13 @@ impl Damage {
                 self.mark(bounds);
             }
             self.title_control = next;
+        }
+        let next = scene.outline();
+        if self.outline != next {
+            for strip in self.outline.into_iter().chain(next) {
+                self.mark(strip);
+            }
+            self.outline = next;
         }
     }
 

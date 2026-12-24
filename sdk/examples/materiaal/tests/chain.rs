@@ -2142,17 +2142,25 @@ fn the_channel_to_the_project_service_is_complete_or_absent() {
     const SEND: u64 = 22 | (1 << 32);
     let read = |pid, receive, send| {
         let mut w = startup();
-        (w[696 / 8], w[56 / 8], w[64 / 8]) = (pid, receive, send);
-        Bootstrap::read(|at| w[at as usize / 8])
+        w[56 / 8] = receive;
+        Bootstrap::read(|at| match at {
+            1000 => 2,
+            1008 => pid,
+            1016 => send,
+            _ => w[at as usize / 8],
+        })
     };
     let p = read(77, RECEIVE, SEND).unwrap().projects.unwrap();
-    assert_eq!((p.pid, p.receive.handle().raw()), (77, RECEIVE));
-    assert_eq!(p.send.handle().raw(), SEND);
+    assert_eq!((p.service.pid(), p.receive.handle().raw()), (77, RECEIVE));
+    assert_eq!(p.service.send().unwrap().handle().raw(), SEND);
+    // The place without a service: before the first unlock, or during a lock.
+    for (pid, send) in [(0, 0), (0, SEND), (77, 0)] {
+        let p = read(pid, RECEIVE, send).unwrap().projects.unwrap();
+        assert_eq!((p.service.pid(), p.service.send()), (0, None));
+    }
+    assert!(read(77, 0, SEND).unwrap().projects.is_none(), "no place");
     let w = startup();
     for (pid, receive, send) in [
-        (0, RECEIVE, SEND),
-        (77, 0, SEND),
-        (77, RECEIVE, 0),
         (77, 21, SEND),
         (77, SEND, SEND),
         // The volume service, or a handle of another channel.
@@ -3244,6 +3252,42 @@ fn damage_cache_rebind_requires_dense_frame() {
 scenario!(
     damage_cache_is_invalidated_by_compositor_replacement,
     damage_cache_rebind_requires_dense_frame
+);
+
+/// Another window size loses no input: the queue keeps it, and nobody has to press a key
+/// before the old status is back. A replaced display did lose its input.
+fn only_a_replaced_display_reports_lost_input() {
+    for (epoch, lost) in [
+        (INPUT_EPOCH + 1, true),
+        (INPUT_EPOCH + nieuw_os_surface_protocol::RESIZE_EPOCH, false),
+    ] {
+        let h = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut a = app(
+            &h,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        finish_paint(&mut a);
+        new_text(&h, &mut a);
+        let before = a.controller().view().status;
+        a.detach_presentation().unwrap();
+        let r = replace_services(&h, [COMP, SOURCE, POLICY], 7, epoch, geometry());
+        let (input, surface, g) = replacement_channels(&h, r, r.input_epoch);
+        a.rebind_presentation(input, surface, g).unwrap();
+        finish_paint(&mut a);
+        let status = a.controller().view().status;
+        assert_eq!(status == Status::InputLost, lost);
+        assert_eq!(status == before, !lost);
+        assert_eq!(a.controller().view().contents, Some("hi"));
+    }
+}
+scenario!(
+    another_window_size_keeps_the_status,
+    only_a_replaced_display_reports_lost_input
 );
 
 #[derive(Clone, Copy, Debug)]

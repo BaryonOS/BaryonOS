@@ -1385,9 +1385,10 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
                 .into_iter()
                 .flatten()
                 .find(|c| c.label.split(" · ").next() == label.split(" · ").next())
-                .unwrap();
+                .unwrap()
+                .bounds;
             for down in [true, false] {
-                let at = center(control.bounds);
+                let at = center(control);
                 scene.shell.mouse(at, down, down, 1280, 720, 1);
             }
         };
