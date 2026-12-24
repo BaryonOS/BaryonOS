@@ -713,9 +713,9 @@ dimension 64, intermediate 4,864, vocabulary 151,936):
 | ELF image | at most 11 MiB − 128 KiB | today's bound `USER_QUOTA − 32` pages; the real figure is measured in R4c |
 | Stack | 64 KiB | current default mapping (`kernel/src/m2/m3.rs`, `STACK`) |
 
-Sum: about 27 MiB of data plus the image and stack, at most about 35 MiB.
+Sum: about 27 MiB of data plus the image and stack, at most about 38 MiB.
 The proposed cap stays the owner's ceiling of 64 MiB (16,384 pages); the
-remaining about 29 MiB is headroom for measured image growth and allocator
+remaining about 26 MiB is headroom for measured image growth and allocator
 slack, not for a larger context. A larger context needs a new decision; the
 engine already refuses with `ContextLimit` instead of truncating. The
 tokenizer table should preferably travel inside the sealed artifact (read-only,
