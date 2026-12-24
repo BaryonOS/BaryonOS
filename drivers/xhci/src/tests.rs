@@ -444,7 +444,14 @@ fn skips_non_xhci_and_takes_the_first_usable_match() {
     assert_eq!(first.unwrap().address(), address(2));
     assert_eq!(quiet, [address(3)]);
     let mut quiet = Vec::new();
-    let none = discover(two(), |found| quiet.push(found) == (), |_| false);
+    let none = discover(
+        two(),
+        |found| {
+            quiet.push(found);
+            true
+        },
+        |_| false,
+    );
     assert_eq!(none, Err(Error::NotFound));
     assert_eq!(quiet, [address(2), address(3)]);
     // The kernel says which one it can contain.
