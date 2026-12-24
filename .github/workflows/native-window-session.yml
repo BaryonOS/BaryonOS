@@ -843,6 +843,8 @@ jobs:
           assert qemu_accel() == "kvm"
           PY
           echo kvm > "$CI_EVIDENCE_DIR/kvm-status.txt"
+          # KVM delivers interrupts differently on AMD and Intel, and GitHub gives either machine (#1866).
+          grep -m1 "model name" /proc/cpuinfo | tee "$CI_EVIDENCE_DIR/cpu.txt"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
       - name: Build the eight-process native window probe
@@ -1051,7 +1053,8 @@ jobs:
           run run_window_sheets window_sheets "tools/build.py --kernel-feature native-window-session-net"
           # One case of each kind; the nightly run has all of them and the installation itself.
           run run_installer_kernel i "tools/run_installer_kernel.py --build ${roms[*]}" \
-            --case given --case other-identity --case changed --case write-error --case projects
+            --case given --case other-identity --case changed --case write-error --case projects \
+            --case registered --case cut-1
           exit "$code"
       - name: Preserve tracked source integrity
         run: |

@@ -1937,9 +1937,11 @@ python3() {
             "run_smp_matrix": "native-smp.yml starts its cases one by one",
             "run_window_key_gates": "to be added once its layout is repaired (#1853)",
             **dict.fromkeys(("run_keyring", "run_m6b", "run_m6", "run_memory", "run_net_system", "run_qsim",
-                             "run_smp_legacy", "run_supervisor", "run_tcp_system", "run_update", "run_volume"), "started by another tool that a workflow names"),
+                             "run_smp_legacy", "run_supervisor", "run_system", "run_tcp_system", "run_update",
+                             "run_volume"), "started by another tool that a workflow names"),
         }
-        text = "\n".join((ROOT / path).read_text(encoding="utf-8") for path in self.workflows)
+        text = "\n".join(line for path in self.workflows for line in (ROOT / path).read_text(encoding="utf-8").splitlines()
+                         if not line.lstrip().startswith("#"))
         runners = {path.stem for path in (ROOT / "tools").glob("run_*.py")}
         self.assertEqual({name for name in runners if not re.search(rf"\b{name}\b", text)}, set(not_named))
 
