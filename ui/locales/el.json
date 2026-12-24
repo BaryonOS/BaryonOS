@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Το Baryon OS εκτελείται τώρα από αυτόν τον δίσκο.",
-   "source": "5ee25197",
+   "text": "Αυτός είναι δίσκος εγκατάστασης του Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

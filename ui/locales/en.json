@@ -2061,7 +2061,7 @@
    "context": "After the installation"
   },
   "ins_why_medium": {
-   "text": "Baryon OS starts from this drive now.",
+   "text": "This is an installation drive of Baryon OS.",
    "context": "Why a drive cannot be chosen"
   },
   "ins_why_not_empty": {

@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS körs från den här disken nu.",
-   "source": "5ee25197",
+   "text": "Det här är en installationsdisk för Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

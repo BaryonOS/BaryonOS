@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS sada radi s ovog diska.",
-   "source": "5ee25197",
+   "text": "Ovo je instalacijski disk sustava Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

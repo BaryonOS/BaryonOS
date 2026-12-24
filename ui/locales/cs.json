@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS je nyní spuštěn z tohoto disku.",
-   "source": "5ee25197",
+   "text": "Toto je instalační disk systému Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

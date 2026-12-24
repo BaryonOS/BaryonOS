@@ -3029,8 +3029,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS start nu vanaf deze schijf.",
-   "source": "5ee25197",
+   "text": "Dit is een installatieschijf van Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

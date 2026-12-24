@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS toimii nyt tältä levyltä.",
-   "source": "5ee25197",
+   "text": "Tämä on Baryon OS -asennuslevy.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

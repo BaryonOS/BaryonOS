@@ -501,6 +501,9 @@ dependencies = [
 [[package]]
 name = "kernel-core"
 version = "0.1.0"
+dependencies = [
+ "boot-protocol",
+]
 
 [[package]]
 name = "keyring-core"

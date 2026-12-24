@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "В момента Baryon OS работи от този диск.",
-   "source": "5ee25197",
+   "text": "Това е инсталационен диск на Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS pašlaik darbojas no šī diska.",
-   "source": "5ee25197",
+   "text": "Šis ir Baryon OS instalēšanas disks.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {

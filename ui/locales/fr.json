@@ -2994,8 +2994,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS fonctionne actuellement depuis ce disque.",
-   "source": "5ee25197",
+   "text": "C'est un disque d'installation de Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
