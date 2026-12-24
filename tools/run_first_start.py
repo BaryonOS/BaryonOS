@@ -27,6 +27,9 @@ REQUEST = b"BARYON-INSTALL-1" + TOKEN + bytes(464)
 WRITES = 10  # REGISTERED, the firmware floor, four indices, TRIAL, FLOOR, GEN, and the end of PENDING.
 NORMAL = ("BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1")
 DONE = "BOOT:REGISTRATION:DONE"
+# The firmware gave up on one command to the emulated TPM (EFI_DEVICE_ERROR), after the loader had spoken.
+# Measured by the review of #1792: 1 of 25 first starts, after 142 s without output; three new starts on it passed.
+TPM_STOP = "BOOT:REGISTRATION:TPM:INDICES:SUBMIT:8000000000000007"
 
 
 def pending(token=HASH, minimum=1, marked=0, attributes=3) -> bytes:
@@ -135,10 +138,16 @@ class Computer:
 
     def start(self, code: int, *said: str, loader: str = "strict", cut: str | None = None) -> str:
         before = (self.state / "store.img").read_bytes()
-        found = self.boot(loader, cut)
-        text = found.pop("stdout")
-        markers = [line for line in text.splitlines() if line.startswith("BOOT:")]
-        self.report["starts"].append(dict(found, markers=markers))
+        while True:
+            found = self.boot(loader, cut)
+            text = found.pop("stdout")
+            markers = [line for line in text.splitlines() if line.startswith("BOOT:")]
+            self.report["starts"].append(dict(found, markers=markers))
+            # Once per case, and only with the disk unchanged, a new start on the same state must do what this one did not.
+            if (TPM_STOP not in markers or found["timed_out"] or found["raw_qemu_exit"] != 35 or "tpm_stops" in self.report
+                    or (self.state / "store.img").read_bytes() != before):
+                break
+            self.report["tpm_stops"] = [dict(code=TPM_STOP, duration_s=found["duration_s"])]
         if found["timed_out"] or found["raw_qemu_exit"] != code or any(line not in markers for line in said):
             raise ValueError(f"exit {found['raw_qemu_exit']}, expected {code} with {said}: {markers}")
         # A person sees what to do; the console of the firmware is also on the serial port.
@@ -266,7 +275,8 @@ def main() -> int:
             report["error"] = report_error(error)
         passed &= report["passed"]
         save_json(OUT / f"{name}.json", report)
-        print(f"first start {name}: passed={report['passed']} silent={report.get('silent_starts', 0)} {report.get('error', '')}", flush=True)
+        print(f"first start {name}: passed={report['passed']} silent={report.get('silent_starts', 0)} "
+              f"tpm_stops={len(report.get('tpm_stops', ()))} {report.get('error', '')}", flush=True)
         print(f"  {build_reference(OUT / f'{name}.json', rpb.ROOT)}") if "error" in report else None
     return 0 if passed else 1
 
