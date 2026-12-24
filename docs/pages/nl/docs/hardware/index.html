@@ -97,6 +97,15 @@
         <h2>Waarom wordt fysieke installatie niet ondersteund?</h2>
         <p>De release-eisen omvatten nog steeds een matrix van ondersteunde hardware, veilige installatie en herstel, bruikbaar beeld en geluid, netwerkhardware, slaapstand en ontwaken, warmte- en accugedrag, DMA/IOMMU-grenzen en herhaalde gecombineerde werkbelasting. Die functies kunnen falen op manieren die een virtuele machine niet nabootst.</p>
 
+        <h2>Hoe ver is het installatieprogramma?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> De ontwikkelbuild bevat een programma dat het systeem vanaf het installatiemedium installeert. Het vraagt om bevestiging en krijgt schrijftoegang tot slechts één schijf. Alle tests gebruikten virtuele schijven in een virtuele machine:</p>
+        <ul>
+          <li><strong>Installatie.</strong> Het programma installeerde het systeem op een lege schijf, en daarna startte het systeem vanaf alleen die schijf.</li>
+          <li><strong>Onderbreking.</strong> In 34 gevallen is een stroomstoring tijdens het kopiëren gesimuleerd. Daarna kon elke schijf worden gestart; in 33 van de gevallen was daarvoor een nieuwe installatie nodig.</li>
+          <li><strong>Weigering.</strong> Een schijf waarop al gegevens stonden of die te klein was, werd geweigerd en bleef ongewijzigd.</li>
+        </ul>
+        <p>Deze resultaten tonen niet aan dat installatie op een fysieke computer werkt. Het installatiemedium start nog niet op een nieuwe computer. Het systeem kan geen NVMe-schijven gebruiken, die in veel huidige computers zitten, en ook geen USB-opslag: een stuurprogramma voor NVMe is alleen getest op geëmuleerde schijven en maakt nog geen deel uit van het systeem, en een stuurprogramma voor USB-opslag bestaat niet. Er is geen hulpmiddel waarmee gebruikers een installatiemedium kunnen maken, en aanmelden na een installatie is niet mogelijk.</p>
+
         <h2>Wat zou een ondersteund apparaat nodig hebben?</h2>
         <p>Van een met naam genoemde referentieconfiguratie moeten de exacte firmware en onderdelen worden vastgelegd, de normale paden en de foutpaden worden getest en de beperkingen worden gepubliceerd. Bewijs voor één apparaat betekent niet dat elke pc wordt ondersteund. Voor installatie op een echte schijf of firmwarebewerkingen zijn afzonderlijke, expliciete toestemming en herstelbare procedures nodig.</p>
 

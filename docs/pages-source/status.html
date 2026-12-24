@@ -1,7 +1,7 @@
 <div class="wrap standalone-layout">
   <article class="guide-topic section-divider" aria-labelledby="guide-title">
     <h2>Is Baryon OS ready to install?</h2>
-    <p><strong>No.</strong> Baryon OS is active research and development software. There is no supported production release, personal-computer installer or accepted daily-use hardware profile. The documented execution route is an isolated QEMU virtual machine.</p>
+    <p><strong>No.</strong> Baryon OS is active research and development software. There is no supported production release, supported installer for personal computers or accepted daily-use hardware profile. The documented execution route is an isolated QEMU virtual machine.</p>
 
     <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
       <span class="roadmap-heading"><strong>Accepted roadmap progress</strong><span>Open the source-bound status <span aria-hidden="true">↗</span></span></span>
@@ -20,7 +20,9 @@
     <h2>What is being tested?</h2>
     <ul class="status-facts">
       <li><strong>Recovery after a failure</strong><span>Replacement of a failed network service, automatic restart with a limit, and a failure log that remains after a restart. Tested with deliberately caused failures in a virtual machine.</span></li>
-      <li><strong>Sign-in keys</strong><span>Code for a security chip and for storing sign-in records. The code for the chip has run in a test build in a virtual machine, with a software version of the chip. The storage code has been tested only on a development computer. The normal system uses neither part, and Baryon OS cannot sign a user in yet.</span></li>
+      <li><strong>Installation program</strong><span>A program that copies the system to an empty disk. In a virtual machine, the system then started from that disk alone. The installation medium does not start on a new computer yet, and nothing has been installed on a physical computer.</span></li>
+      <li><strong>Sign-in</strong><span>Sign-in screens, a sign-in service and code for a security chip exist. The code for the chip has run in a test build in a virtual machine, with a software version of the chip. The service has been tested only on a development computer. The parts are not connected in the normal system, and Baryon OS cannot sign a user in yet.</span></li>
+      <li><strong>Language and input</strong><span>A choice of 24 interface languages, an on-screen keyboard and a setting to press key combinations one key at a time. Tested in part in a virtual machine and in part on a development computer.</span></li>
     </ul>
     <p>These parts are experimental and do not count as accepted roadmap results. <a href="/docs/recovery/">Recovery and reliability</a> and <a href="/docs/profiles/">Profiles and accessibility</a> describe their limits.</p>
 
