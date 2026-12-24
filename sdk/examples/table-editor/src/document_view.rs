@@ -284,27 +284,41 @@ impl<'a> View<'a> {
             self.physical(0, window::BAR_HEIGHT - 1, self.width + 1, 1),
             self.look.palette.border,
         );
-        let symbol_x = window::BAR_INSET_START;
-        let x = symbol_x + TITLE_SYMBOL + window::BAR_GAP;
-        let symbol = self.notice.map_or(Symbol::Sheet, symbol);
-        canvas.symbol(
-            self.physical(
-                symbol_x,
-                (window::BAR_HEIGHT - TITLE_SYMBOL) / 2,
-                TITLE_SYMBOL,
-                TITLE_SYMBOL,
-            ),
-            symbol,
-            self.look.palette.text,
-        );
         let status = match self.notice {
             Some(notice) => Some(words(notice, &UI)),
             None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
             // Like its name: only in the test profile, so not translated.
             None => self.sample.then_some("Not saved after restart."),
         };
+        let small = self.font(Size::Small, Weight::Regular);
+        let symbol_x = window::BAR_INSET_START;
+        let mut x = symbol_x + TITLE_SYMBOL + window::BAR_GAP;
+        let room = |x| self.title_end().saturating_sub(x) * self.scale;
+        // The first word of the full text says something else in some languages.
+        let status = match self.notice {
+            Some(Notice::Unsaved) if small.measure(UI.editor_unsaved) > room(x) => {
+                Some(UI.editor_unsaved_compact)
+            }
+            _ => status,
+        };
+        // The words matter more: long ones take the room of the symbol.
+        if status.is_some_and(|text| small.measure(text) > room(x)) {
+            x = symbol_x;
+        } else {
+            let symbol = self.notice.map_or(Symbol::Sheet, symbol);
+            canvas.symbol(
+                self.physical(
+                    symbol_x,
+                    (window::BAR_HEIGHT - TITLE_SYMBOL) / 2,
+                    TITLE_SYMBOL,
+                    TITLE_SYMBOL,
+                ),
+                symbol,
+                self.look.palette.text,
+            );
+        }
+        let room = room(x);
         let at = |y| (y * self.scale) as i32;
-        let room = self.title_end().saturating_sub(x) * self.scale;
         let mut line = |y, text, font, color| {
             write(canvas, (at(x), at(y)), fit(text, font, room), font, color);
         };
@@ -313,6 +327,20 @@ impl<'a> View<'a> {
             Some(_) => tokens::SPACE_2,
             None => (window::BAR_HEIGHT - tokens::TYPE_BODY_DENSE_LINE) / 2,
         };
+        // And then that of the name too.
+        if let Some((first, rest)) = status
+            .map(|text| wrap(text, small, room))
+            .filter(|(_, rest)| !rest.is_empty())
+        {
+            line(y, first, small, self.look.palette.text);
+            line(
+                y + tokens::TYPE_BODY_DENSE_LINE,
+                rest,
+                small,
+                self.look.palette.text,
+            );
+            return;
+        }
         line(
             y,
             self.name,
@@ -323,7 +351,7 @@ impl<'a> View<'a> {
             line(
                 y + tokens::TYPE_BODY_DENSE_LINE,
                 status,
-                self.font(Size::Small, Weight::Regular),
+                small,
                 self.look.palette.muted,
             );
         }

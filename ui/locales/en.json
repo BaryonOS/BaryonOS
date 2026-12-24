@@ -478,6 +478,11 @@
    "text": "Unsaved changes",
    "critical": true
   },
+  "editor_unsaved_compact": {
+   "text": "Not saved",
+   "critical": true,
+   "context": "State of the open file below its name, where the full words do not fit"
+  },
   "editor_close_app": {
    "text": "Close app"
   },
@@ -1499,6 +1504,22 @@
   "primary_right": {
    "text": "Primary mouse button · Right"
   },
+  "sticky_keys_on": {
+   "text": "Keys one at a time · On",
+   "context": "Setting: a modifier key such as Shift stays down until the next key, so that combinations need one key at a time"
+  },
+  "sticky_keys": {
+   "text": "Keys one at a time · Off",
+   "context": "Setting: a modifier key such as Shift stays down until the next key, so that combinations need one key at a time"
+  },
+  "sticky_once": {
+   "text": "Stays down for the next key",
+   "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
+  },
+  "sticky_locked": {
+   "text": "Stays down until you press it again",
+   "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
+  },
   "blank_never": {
    "text": "Blank screen · Never"
   },
@@ -1811,6 +1832,38 @@
   },
   "sheets_too_wide": {
    "text": "number too wide for the cell"
+  },
+  "sheets_cycle": {
+   "text": "circular cell reference",
+   "context": "Reason beside a cell whose formula depends on itself."
+  },
+  "sheets_unknown_name": {
+   "text": "unknown name",
+   "context": "Reason beside a cell: the formula uses a function or name that does not exist."
+  },
+  "sheets_bad_reference": {
+   "text": "cell reference outside A1:P256",
+   "context": "Reason beside a cell: the formula names a cell that a table cannot have."
+  },
+  "sheets_gone_reference": {
+   "text": "reference to a cell that is gone",
+   "context": "Reason beside a cell: a cell that the formula used was deleted with its row or column."
+  },
+  "sheets_unclear_comma": {
+   "text": "ambiguous comma; use ;",
+   "context": "Reason beside a cell: the comma in a formula can be a decimal comma or a separator; the person has to write a semicolon between the values."
+  },
+  "sheets_text_in_sum": {
+   "text": "text where a number is needed",
+   "context": "Reason beside a cell: the formula calculates with a cell that holds text."
+  },
+  "sheets_no_numbers": {
+   "text": "no numbers",
+   "context": "Reason beside a cell: the formula asks for an average, lowest or highest value of cells without numbers."
+  },
+  "sheets_too_much_work": {
+   "text": "too much calculation",
+   "context": "Reason beside a cell: the formula needs more calculation than the app allows."
   },
   "sheets_out_of_memory": {
    "text": "out of memory"

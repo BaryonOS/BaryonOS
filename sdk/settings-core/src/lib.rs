@@ -7,7 +7,7 @@
 use sha2::{Digest, Sha256};
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 6;
+pub const SCHEMA_VERSION: u32 = 7;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -18,6 +18,8 @@ const SCHEMA_V3: u32 = 3;
 const SCHEMA_V4: u32 = 4;
 /// Schema 5 adds the two timers to those flags.
 const SCHEMA_V5: u32 = 5;
+/// Schema 6 adds the language, in the low seven bits of the last byte.
+const SCHEMA_V6: u32 = 6;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -148,6 +150,7 @@ pub struct Settings {
     pointer_size: PointerSize,
     keep_pointer_visible: bool,
     right_primary: bool,
+    sticky_keys: bool,
     timers: Timers,
     language: Language,
 }
@@ -172,6 +175,7 @@ impl Settings {
             pointer_size: PointerSize::Standard,
             keep_pointer_visible: false,
             right_primary: false,
+            sticky_keys: false,
             timers: Timers::DEFAULT,
             language: Language::NONE,
         })
@@ -204,6 +208,18 @@ impl Settings {
 
     pub const fn right_primary(self) -> bool {
         self.right_primary
+    }
+
+    /// Key combinations can be pressed one key at a time.
+    pub const fn with_sticky_keys(self, sticky_keys: bool) -> Self {
+        Self {
+            sticky_keys,
+            ..self
+        }
+    }
+
+    pub const fn sticky_keys(self) -> bool {
+        self.sticky_keys
     }
 
     pub const fn with_timers(self, timers: Timers) -> Self {
@@ -447,7 +463,7 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
     bytes[6] = u8::from(settings.keep_pointer_visible)
         | u8::from(settings.right_primary) << 1
         | settings.timers.bits() << 2;
-    bytes[7] = settings.language.0;
+    bytes[7] = settings.language.0 | u8::from(settings.sticky_keys) << 7;
     bytes
 }
 
@@ -480,11 +496,15 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     if bytes[1] > 1 || bytes[6] & !allowed_flags != 0 {
         return None;
     }
-    let language = match (version, bytes[7]) {
-        (_, 0) => Language::default(),
-        (SCHEMA_VERSION, number) => Language::from_number(number)?,
-        _ => return None,
+    let allowed = match version {
+        SCHEMA_VERSION => 0xff,
+        SCHEMA_V6 => 0x7f,
+        _ => 0,
     };
+    if bytes[7] & !allowed != 0 {
+        return None;
+    }
+    let language = Language::from_number(bytes[7] & 0x7f)?;
     let timers = Timers::from_bits(bytes[6] >> 2)?;
     Settings::new(
         theme,
@@ -497,6 +517,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
             .with_contrast(contrast)
             .with_pointer(pointer_size, bytes[6] & 1 != 0)
             .with_right_primary(bytes[6] & 2 != 0)
+            .with_sticky_keys(bytes[7] >> 7 != 0)
             .with_timers(timers)
             .with_language(language)
     })
@@ -508,8 +529,10 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     // Older readers reject either slot with an unknown schema, even the inactive one.
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
-    let version = if needs(|settings| settings.language != Language::default()) {
+    let version = if needs(Settings::sticky_keys) {
         SCHEMA_VERSION
+    } else if needs(|settings| settings.language != Language::default()) {
+        SCHEMA_V6
     } else if needs(|settings| settings.timers != Timers::default()) {
         SCHEMA_V5
     } else if needs(Settings::right_primary) {

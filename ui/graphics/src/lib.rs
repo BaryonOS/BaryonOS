@@ -211,38 +211,24 @@ impl<'a> Canvas<'a> {
             return;
         };
         let radius = radius.min(r.width / 2).min(r.height / 2);
+        let inner = (stroke > 0
+            && r.width > stroke.saturating_mul(2)
+            && r.height > stroke.saturating_mul(2))
+        .then(|| {
+            let inset = stroke.min(i32::MAX as u32) as i32;
+            Rect::new(
+                r.x.saturating_add(inset),
+                r.y.saturating_add(inset),
+                r.width - 2 * stroke,
+                r.height - 2 * stroke,
+            )
+        });
         for y in t..bottom {
             for x in l..right {
-                let mut coverage = 0;
-                for sy in [1, 3] {
-                    for sx in [1, 3] {
-                        let px = i64::from(x) * 4 + sx;
-                        let py = i64::from(y) * 4 + sy;
-                        let outer = rounded_sample(r, radius, px, py);
-                        let inner = if stroke > 0
-                            && r.width > stroke.saturating_mul(2)
-                            && r.height > stroke.saturating_mul(2)
-                        {
-                            let inset = stroke.min(i32::MAX as u32) as i32;
-                            rounded_sample(
-                                Rect::new(
-                                    r.x.saturating_add(inset),
-                                    r.y.saturating_add(inset),
-                                    r.width - 2 * stroke,
-                                    r.height - 2 * stroke,
-                                ),
-                                radius.saturating_sub(stroke),
-                                px,
-                                py,
-                            )
-                        } else {
-                            false
-                        };
-                        if outer && (stroke == 0 || !inner) {
-                            coverage += 1;
-                        }
-                    }
-                }
+                let hidden = inner.map_or(0, |inner| {
+                    rounded_samples(inner, radius.saturating_sub(stroke), x, y)
+                });
+                let coverage = (rounded_samples(r, radius, x, y) & !hidden).count_ones();
                 self.blend_pixel(x, y, color, (coverage * u32::from(alpha) / 4) as u8);
             }
         }
@@ -356,6 +342,24 @@ pub fn rounded_coverage(rect: Rect, radius: u32, x: i32, y: i32) -> u8 {
     (count * 255 / 4) as u8
 }
 
+/// Which of the four samples of a pixel are inside, one bit for each.
+fn rounded_samples(r: Rect, radius: u32, x: i32, y: i32) -> u32 {
+    let (dx, dy) = (i64::from(x) - i64::from(r.x), i64::from(y) - i64::from(r.y));
+    let (width, height, edge) = (i64::from(r.width), i64::from(r.height), i64::from(radius));
+    if dx < 0 || dy < 0 || dx >= width || dy >= height {
+        return 0;
+    }
+    // Only the four corners need a closer look.
+    if (edge..width - edge).contains(&dx) || (edge..height - edge).contains(&dy) {
+        return 0b1111;
+    }
+    let mut inside = 0;
+    for (bit, (sx, sy)) in [(1, 1), (3, 1), (1, 3), (3, 3)].into_iter().enumerate() {
+        let (px, py) = (i64::from(x) * 4 + sx, i64::from(y) * 4 + sy);
+        inside |= u32::from(rounded_sample(r, radius, px, py)) << bit;
+    }
+    inside
+}
 fn rounded_sample(r: Rect, radius: u32, x: i64, y: i64) -> bool {
     let left = i64::from(r.x) * 4;
     let top = i64::from(r.y) * 4;
@@ -375,13 +379,21 @@ fn rounded_sample(r: Rect, radius: u32, x: i64, y: i64) -> bool {
     dx * dx + dy * dy <= radius * radius
 }
 pub fn blend(front: u32, back: u32, alpha: u8) -> u32 {
-    let a = u32::from(alpha);
-    let mut result = 0;
-    for shift in [0, 8, 16] {
-        let c = (((front >> shift) & 255) * a + ((back >> shift) & 255) * (255 - a) + 127) / 255;
-        result |= c << shift;
+    if alpha == 255 {
+        return front & !(0xff << 24);
     }
-    result
+    // Two channels at a time, sixteen bits each: a sum is at most 255 * 255. Adding 128 and
+    // the high byte divides by 255 and rounds to the nearest, without a division.
+    const ONE: u32 = 0xff;
+    const BOTH: u32 = ONE << 16 | ONE;
+    const HALF: u32 = 128 << 16 | 128;
+    let a = u32::from(alpha);
+    let mix = |channels: u32, shift: u32| {
+        let (f, b) = ((front >> shift) & channels, (back >> shift) & channels);
+        let sum = f * a + b * (255 - a) + (HALF & channels);
+        (((sum + ((sum >> 8) & channels)) >> 8) & channels) << shift
+    };
+    mix(BOTH, 0) | mix(ONE, 8)
 }
 #[derive(Clone, Copy)]
 struct FontRecord {

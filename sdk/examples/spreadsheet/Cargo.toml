@@ -14,6 +14,7 @@ locale-nl = ["nieuw-os-calculator/locale-nl"]
 
 [dependencies]
 nieuw-os-calculator = { path = "../calculator" }
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
 
 [[bin]]
 name = "sheet-calc"

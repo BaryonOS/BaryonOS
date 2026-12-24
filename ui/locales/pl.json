@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Niezapisane",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Zamknij aplikację",
    "source": "2e99a1bc",
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Klawisze po kolei · Włączone",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Klawisze po kolei · Wyłączone",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Pozostaje wciśnięty dla następnego klawisza",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Pozostaje wciśnięty, dopóki nie naciśniesz go ponownie",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Wygaszanie ekranu · Nigdy",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "Aplikacja się nie zamknęła. Esc, aby wrócić.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "Aplikacja jest zajęta. Spróbuj ponownie.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "odwołanie cykliczne",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "nieznana nazwa",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "odwołanie poza A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "odwołanie do usuniętej komórki",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "niejednoznaczny przecinek; użyj ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "tekst tam, gdzie potrzebna jest liczba",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "brak liczb",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "zbyt dużo obliczeń",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "za mało pamięci",
    "source": "01f16625",
@@ -2889,8 +2959,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Nie ma pewności, co jest teraz na tym dysku. Uruchom ponownie, aby sprawdzić jeszcze raz.",
-   "source": "8d91b857",
+   "text": "Nie ma pewności, co jest teraz na tym dysku. Wyłącz komputer, wyjmij dysk instalacyjny i włącz komputer. Jeśli Baryon OS się nie uruchomi, uruchom komputer ponownie z dysku instalacyjnego.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2903,14 +2973,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Komputer się wyłącza. Jeśli ten ekran nie zniknie, przytrzymaj przycisk zasilania, aż komputer się wyłączy.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Komputer się nie wyłączył. Spróbuj ponownie.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS jest zainstalowany",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Wyjmij dysk instalacyjny. Następnie uruchom ponownie.",
-   "source": "1b3fde9b",
+   "text": "Wyłącz komputer. Następnie wyjmij dysk instalacyjny i włącz komputer.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3066,6 +3146,26 @@
   "ins_to_come": {
    "text": "Do wykonania",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Otwórz w Arkuszach",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Otwarto w Arkuszach.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Aplikacja Arkusze jest zamknięta. Uruchom ponownie, aby jej użyć.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Aplikacja Arkusze jest zamknięta.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

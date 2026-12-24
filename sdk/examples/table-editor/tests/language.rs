@@ -98,4 +98,24 @@ fn another_language_changes_the_words_and_keeps_the_work() {
         sheets.system_language(Some(tag));
         assert_eq!(cells(&sheets) == english, tag == "en");
     }
+
+    // The reasons of a formula that fails.
+    use nieuw_os_spreadsheet::CellError::*;
+    let reasons = [
+        Cycle,
+        UnknownName,
+        InvalidReference,
+        Gone,
+        AmbiguousComma,
+        Text,
+        NoNumbers,
+        TooMuchWork,
+        Arithmetic(nieuw_os_spreadsheet::decimal::Kind::DivideByZero),
+    ];
+    let words = || reasons.map(|reason| reason.to_string());
+    let english = words();
+    set_language(Some("nl"));
+    for (dutch, english) in words().iter().zip(&english) {
+        assert_ne!(dutch, english);
+    }
 }
