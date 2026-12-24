@@ -1,4 +1,4 @@
-<!-- source: e18b1597 status: ai-verified -->
+<!-- source: 44e725d0 status: ai-verified -->
 <h2>¿Cómo debería ser el primer inicio?</h2>
 <p>El diseño pide una configuración local reconocible: idioma, teclado, red opcional, una cuenta local, material de recuperación, PIN opcional, elección de almacenamiento y un breve recorrido. No es obligatoria una cuenta de un proveedor. Una configuración interrumpida no debe dejar una identidad o unas claves a medio crear.</p>
 
@@ -11,13 +11,23 @@
 <h2>¿Qué está implementado?</h2>
 <p>Existen componentes nativos de sesión y de interfaz de usuario, pero siguen pendientes el primer inicio completo, la autenticación, la separación de claves entre varios usuarios y la aceptación de la accesibilidad nativa. Los prototipos en el navegador pueden poner a prueba ideas de interacción; no demuestran la aplicación de restricciones por parte del kernel ni el comportamiento de la tecnología de apoyo en el sistema operativo nativo.</p>
 
+<h2>¿Qué funciones de idioma y entrada se están probando?</h2>
+<p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> La compilación de desarrollo contiene estas funciones. Se han probado en parte en una máquina virtual y en parte en un ordenador de desarrollo.</p>
+<ul>
+  <li><strong>Idioma de la interfaz.</strong> Ajustes ofrece los 24 idiomas oficiales de la Unión Europea. El escritorio y las aplicaciones abiertas cambian de idioma sin reiniciar. Las traducciones las han hecho y comprobado modelos de IA; ninguna persona las ha revisado.</li>
+  <li><strong>Teclado en pantalla.</strong> Con un teclado en la pantalla, que se maneja con el puntero, se puede escribir en las páginas del sistema y en las aplicaciones. El usuario lo abre; no se abre por sí solo en un campo de texto.</li>
+  <li><strong>Teclas de una en una.</strong> Con este ajuste, una tecla como Mayús o Ctrl permanece activa para la tecla siguiente, de modo que no hace falta mantener pulsada una combinación. El ajuste está desactivado de forma predeterminada. Todavía no lo han probado personas con una discapacidad motriz.</li>
+</ul>
+
 <h2>¿En qué punto está el inicio de sesión?</h2>
 <p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> Baryon OS todavía no puede iniciar la sesión de un usuario. Algunas partes de la base existen y se han probado por separado:</p>
 <ul>
   <li><strong>Chip de seguridad.</strong> Este código crea una clave de cuenta y la desbloquea mediante un chip de seguridad (TPM). Una clave de recuperación aparte abre la misma clave de cuenta sin el chip. La creación y el desbloqueo de la clave se han probado en una versión de prueba en una máquina virtual. La clave de recuperación solo se ha probado en un ordenador de desarrollo. Todas las pruebas utilizaron una versión de software del chip, no un chip físico.</li>
   <li><strong>Almacenamiento de los registros de datos de inicio de sesión.</strong> Este código reemplaza un conjunto de registros en un solo paso. Los registros contienen claves cifradas, no un secreto legible. El código solo se ha probado en un ordenador de desarrollo.</li>
+  <li><strong>Servicio de inicio de sesión.</strong> Este servicio crea la primera cuenta con una contraseña y una clave de recuperación, y las comprueba al iniciar sesión. Solo se ha probado en un ordenador de desarrollo.</li>
+  <li><strong>Pantallas.</strong> El código del escritorio contiene pantallas para la primera cuenta, la lista de cuentas y la contraseña. Las pantallas de la primera cuenta y de la lista de cuentas todavía no se han ejecutado en una máquina virtual, porque allí ningún servicio les responde.</li>
 </ul>
-<p>El sistema normal todavía no utiliza estas partes. La pantalla de inicio de sesión, la conexión entre las partes y las pruebas con chips físicos siguen pendientes.</p>
+<p>El sistema normal todavía no utiliza el servicio de inicio de sesión. La conexión entre las partes y las pruebas con chips físicos siguen pendientes.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Diseño de perfiles y usuarios <span aria-hidden="true">↗</span></a>

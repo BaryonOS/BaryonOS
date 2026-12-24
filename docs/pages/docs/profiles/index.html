@@ -103,13 +103,23 @@
         <h2>What is implemented?</h2>
         <p>Native session and UI components exist, but the complete first-start, authentication, multi-user key separation and native accessibility acceptance remain open. Browser prototypes can test interaction ideas; they do not demonstrate kernel enforcement or assistive behaviour in the native OS.</p>
 
+        <h2>Which language and input functions are being tested?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> The development build contains these functions. They have been tested in part in a virtual machine and in part on a development computer.</p>
+        <ul>
+          <li><strong>Interface language.</strong> Settings offers the 24 official languages of the European Union. The desktop and the open applications change without a restart. The translations were made and checked by AI models; no person has reviewed them.</li>
+          <li><strong>On-screen keyboard.</strong> A keyboard on the screen, operated with the pointer, types in the pages of the system and in applications. The user opens it; it does not open by itself in a text field.</li>
+          <li><strong>Keys one at a time.</strong> With this setting, a key such as Shift or Ctrl stays active for the next key, so that a combination does not have to be held down. The setting is off by default. It has not yet been tried by people with a motor impairment.</li>
+        </ul>
+
         <h2>How far is sign-in?</h2>
         <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> Baryon OS cannot sign a user in yet. Parts of the foundation exist and have been tested separately:</p>
         <ul>
           <li><strong>Security chip.</strong> This code creates an account key and unlocks it through a security chip (TPM). A separate recovery key opens the same account key without the chip. Creating and unlocking the key has been tested in a test build in a virtual machine. The recovery key has been tested only on a development computer. All tests used a software version of the chip, not a physical one.</li>
           <li><strong>Storage of sign-in records.</strong> This code replaces a set of records in one step. The records hold encrypted keys, not a readable secret. The code has been tested only on a development computer.</li>
+          <li><strong>Sign-in service.</strong> This service makes the first account with a password and a recovery key, and checks them at sign-in. It has been tested only on a development computer.</li>
+          <li><strong>Screens.</strong> The desktop code contains screens for the first account, the list of accounts and the password. The screens for the first account and the list of accounts have not yet run in a virtual machine, because no service answers them there.</li>
         </ul>
-        <p>The normal system does not use these parts yet. The sign-in screen, the connection between the parts and tests with physical chips remain open.</p>
+        <p>The normal system does not use the sign-in service yet. The connection between the parts and tests with physical chips remain open.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Profiles and users design <span aria-hidden="true">↗</span></a>
