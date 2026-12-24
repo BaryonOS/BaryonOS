@@ -50,7 +50,7 @@ SEEN = "INSTALLER:TARGET:"
 # What the loader says during the registration, and when the TPM did not answer.
 SETTING_UP = b"Setting up this computer."
 GAVE_UP = b"BOOT:REGISTRATION:STOPPED:6"
-OFF_AND_ON = b"Switch the computer off and on again first."
+OFF_AND_ON = b"Turn the computer off completely, wait a moment and start it"
 NO_ANSWER_S = 900  # The firmware waits minutes for each command.
 STOPPED = b"SESSION:STOPPED:RESTART_LIMIT"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
@@ -188,7 +188,7 @@ class NoAnswer(Text):
 
 def gave_up(_case, serial, evidence):
     """The loader named the reason, and nothing was started."""
-    passed = GAVE_UP in serial and b"Reason: 6" in serial and OFF_AND_ON in serial and b"BOOT:EBS_OK" not in serial
+    passed = GAVE_UP in serial and b"Reason: L8 (REGISTRATION_6)" in serial and OFF_AND_ON in serial and b"BOOT:EBS_OK" not in serial
     return passed and bool(evidence["actions"]), "the loader did not stop for the TPM"
 
 
@@ -277,6 +277,7 @@ class Bench:
             command += ["-device",
                         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
         if with_medium:
+            command[command.index("-m") + 1] = medium.MEMORY
             # Nothing keeps the guest from a write to its medium except the kernel. The start with a log
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:

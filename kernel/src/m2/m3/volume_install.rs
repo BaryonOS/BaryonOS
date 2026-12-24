@@ -70,7 +70,7 @@ mod check {
         (lane.offline == 0).then_some(lane.device.as_ref()?.capacity)
     }
     /// Lane 1 answers from memory. Without a copy it stays off.
-    pub(in super::super) fn prepare(lane: &mut Lane) {
+    pub(in super::super) fn prepare_copy(lane: &mut Lane) {
         lane.offline = -14;
         if crate::m2::medium().is_some() {
             lane.policy.reset_completed(true).unwrap();

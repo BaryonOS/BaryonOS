@@ -578,9 +578,6 @@ impl Device {
         if self.pending || self.prepared {
             return Err(Error::Busy);
         }
-        if !self.function.admits(operation) {
-            return Err(Error::Unsupported);
-        }
         if operation
             .sector()
             .checked_add(operation.sectors())

@@ -4,8 +4,8 @@
 //! and, after the kernel gave the right to write, installs on the confirmed disk. It
 //! decides nothing about consent or rights. `install_plan` decides what may be written.
 use install_plan::{
-    install, plan, revalidate_target, scan, wire, wire::Message, DiskEntry, DiskIdentity, Failure,
-    Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget,
+    install, plan, revalidate_target, scan, table_guid, wire, wire::Message, DiskEntry,
+    DiskIdentity, Failure, Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget, SECTOR,
 };
 
 /// The messages between the screen, the installer and init carry this tag.
@@ -36,6 +36,8 @@ pub struct Installer<T, M> {
     medium: M,
     /// How the medium is shown: a disk that cannot be chosen.
     medium_drive: wire::Drive,
+    /// In the partition table of the medium. Two drives with the same image share it.
+    medium_guid: [u8; 16],
     /// `None` when the loader gave no token: then no disk can be chosen.
     ids: Option<Ids>,
     list: u32,
@@ -53,6 +55,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
         medium: M,
         name: wire::Name,
         sectors: u64,
+        guid: [u8; 16],
         ids: Option<Ids>,
     ) -> Self {
         Self {
@@ -64,6 +67,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
                 medium: true,
                 entry: None,
             },
+            medium_guid: guid,
             ids,
             list: 0,
             shown: None,
@@ -109,12 +113,18 @@ impl<T: Target, M: Medium> Installer<T, M> {
             if entry.is_some_and(|entry| entry.capacity_sectors != capacity) {
                 return None;
             }
-            let entry = entry.filter(|_| self.ids.is_some());
+            // The kernel looks for this again before it gives the right to write.
+            let medium = [1, capacity.checked_sub(1)?].into_iter().any(|at| {
+                let mut header = [0; SECTOR];
+                target.read(at, &mut header) == Some(SECTOR)
+                    && table_guid(&header) == Some(self.medium_guid)
+            });
+            let entry = entry.filter(|_| self.ids.is_some() && !medium);
             self.shown = entry;
             Some(wire::Drive {
                 name,
                 capacity_sectors: capacity,
-                medium: false,
+                medium,
                 entry,
             })
         });

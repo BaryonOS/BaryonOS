@@ -2900,7 +2900,7 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     if cfg!(feature = "test-volume-archive-device") {
         prepare_second_device(frames, kernel, virtio_blk_driver::Function::Archive);
     } else if installing() {
-        install::prepare(&mut runtime().lanes[1]);
+        install::prepare_copy(&mut runtime().lanes[1]);
     }
     let info = match virtio_blk_driver::discover() {
         Ok(i) => i,

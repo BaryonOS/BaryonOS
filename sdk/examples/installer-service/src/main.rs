@@ -8,6 +8,7 @@
 mod support;
 use baryon_os_installer_service::{Host, Installer, Target, TAG};
 use install_plan::{
+    packed,
     wire::{self, Message},
     DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, WritableTarget, SECTOR,
 };
@@ -22,8 +23,7 @@ const RECEIVE: u64 = 56;
 const ENTROPY: u64 = 64;
 const SEND: u64 = 72;
 const SCREEN: u64 = 80;
-const FIRMWARE_AT: u64 = 96;
-const STORE_AT: u64 = 104;
+const MEDIUM_SIZE: u64 = 96;
 /// Zero until the kernel gives the right. That is the order to begin.
 const WRITE: u64 = 112;
 const LENGTH: u64 = 128;
@@ -36,6 +36,7 @@ const LEFT: u64 = 232;
 /// Why the loader gave no token: 0 when it gave one. Any other number is a refusal.
 const REASON: u64 = 248;
 const TOKEN: u64 = 256;
+const GUID: u64 = 288;
 /// In ticks of 10 ms: how often the write right is looked for.
 const PASS: u64 = 10;
 /// How long another request on the same disk may hold it, for example that of init.
@@ -145,14 +146,12 @@ impl Target for Disk {
     }
 }
 
+/// The copy of the medium in memory, which has only what an installation reads.
 struct Stick(BlockDevice);
 impl Medium for Stick {
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
-        let start = support::word(match part {
-            Part::Firmware => FIRMWARE_AT,
-            Part::Store => STORE_AT,
-        });
-        read(self.0, start.checked_add(first)?, out)
+        let count = (out.len() / SECTOR) as u64;
+        read(self.0, packed(part, first, count)?, out)
     }
 }
 
@@ -241,9 +240,21 @@ fn run() -> ! {
             .unwrap_or_else(|| native::exit(4))
     });
     let medium = BlockDevice::from_handle(handle(MEDIUM).unwrap_or_else(|| native::exit(5)));
-    let drive = describe(medium).unwrap_or_else(|| native::exit(6));
+    // The medium itself is not asked: the kernel may have no driver for it.
+    let name = wire::Name::new("Baryon OS").unwrap_or_else(|| native::exit(6));
+    let mut guid = [0; 16];
+    for (at, part) in (GUID..).step_by(8).zip(guid.as_chunks_mut::<8>().0) {
+        *part = support::word(at).to_le_bytes();
+    }
     let target = handle(TARGET).map(|disk| Disk(BlockDevice::from_handle(disk)));
-    let mut installer = Installer::new(target, Stick(medium), drive.name, drive.sectors, ids);
+    let mut installer = Installer::new(
+        target,
+        Stick(medium),
+        name,
+        support::word(MEDIUM_SIZE),
+        guid,
+        ids,
+    );
     let mut given = false;
     loop {
         // Before the messages: from the right on, a screen that looks hears of the work.

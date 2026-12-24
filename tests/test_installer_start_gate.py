@@ -82,7 +82,7 @@ class InstallerStartGateTests(unittest.TestCase):
         for call in re.findall(r"tpm_stop\(([^,]*), ", source):
             self.assertRegex(call, r'^b"[A-Z]+"$')
         for call in re.findall(r"serial::\w+\((.*)\)", source):
-            self.assertRegex(call, r'^(b".*"|reason as u64)$')
+            self.assertRegex(call, r'^(b".*"|reason as u64|Medium::PAGES \* PAGE_SIZE)$')
 
 
 if __name__ == "__main__":
