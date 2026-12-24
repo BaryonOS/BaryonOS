@@ -104,7 +104,7 @@ mod start {
     }
 
     pub fn installing() -> bool {
-        matches!(crate::m2::disk(), BootDisk::Installer { .. })
+        crate::m2::from_medium()
     }
     fn alive(s: &State) -> bool {
         !matches!(s.processes[VOLUME].status, Status::Dead | Status::Dying)

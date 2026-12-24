@@ -14,7 +14,8 @@ and `native-usb-hid-probe` kernel profiles use it, for one fixture controller,
 together with the profiles built on the latter (`native-usb-hid-reattach` and
 `native-usb-hid-mouse-reattach`, QEMU-only same-port keyboard and mouse
 reattach fixtures, and the
-`test-usb-hid-readonly-fault` negative profile).
+`test-usb-hid-readonly-fault` negative profile). Its module `controller` is a general
+driver for keyboards and mice on the root ports; the kernel does not use it yet.
 The NVMe driver in `drivers/nvme` runs in the kernel only in the QEMU profile
 `native-nvme-probe`. The product loader records an NVMe boot disk with 512-byte
 sectors and its path through PCI bridges, but the volume and the installer do

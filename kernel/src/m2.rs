@@ -117,6 +117,13 @@ fn take_install() -> Install {
         install
     }
 }
+
+/// Whether the loader came from an installation medium, also in a kernel without
+/// the installer.
+#[cfg(feature = "native-window-session")]
+fn from_medium() -> bool {
+    matches!(disk(), BootDisk::Installer { .. })
+}
 extern "C" fn run() -> ! {
     arch::install();
     // SAFETY: INFO and MAP were initialized once before stack transfer and are
@@ -150,6 +157,12 @@ extern "C" fn run() -> ! {
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
+    // An installer start has no sign-in, key or project service: a TEST image with
+    // projects stops before it makes any process.
+    #[cfg(feature = "test-window-session-projects")]
+    if from_medium() {
+        serial::fail_in(b"WINDOW", b"PROJECTS_ON_MEDIUM");
+    }
     #[cfg(feature = "framebuffer")]
     boot_protocol::graphics::validate_graphics_memory_map(info, map_bytes)
         .expect("copied graphics map");
