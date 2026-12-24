@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "54a4b630a74974d8ab2b9aa5aa9fa51acb2a0d62",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/time-zone",
+  "task": "Local time on the clock, with summer time and a time zone in Settings",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The clock and the date show the time of the chosen zone instead of universal time, with summer time by the date; until somebody chooses, the language decides. The setting is stored in schema 8. Host tests and a native run with a restart pass. No criterion gained formal acceptance."
+}

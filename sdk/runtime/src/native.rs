@@ -663,6 +663,16 @@ pub fn input_read(source: Handle, out: &mut [u8; 32]) -> Result<u64, Error> {
     }
 }
 
+/// One change of a USB keyboard or mouse, for the holder of the same cap.
+pub fn input_change(source: Handle, out: &mut [u8; 4]) -> Result<u64, Error> {
+    let count = call(0x85, [source.raw(), out.as_mut_ptr() as u64, 4, 0, 0, 0])?;
+    if count == 4 {
+        Ok(count)
+    } else {
+        Err(Error::InvalidReturn)
+    }
+}
+
 /// H05 native-system-power: ask the kernel for S5. Returns only on refusal;
 /// profiles without this call answer ENOSYS (-2).
 pub fn power_off(power: Handle) -> Error {

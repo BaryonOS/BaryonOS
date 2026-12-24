@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "3e114b9cdfdce968a75c7c25ac2a299832ffc937",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/usb-kernel",
+  "task": "USB keyboards and mice through the general driver in the kernel",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel runs USB keyboards, mice and hubs with the general driver behind an IOMMU, in the product image and without a PS/2 controller. All evidence comes from QEMU. USB stays off where the present containment does not know the firmware tables, and no physical controller was tested, so H02 and H06 stay open."
+}
