@@ -15,21 +15,6 @@ pub(crate) const TAB_POSITION: [usize; 21] = [
     0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3,
 ];
 
-/// These four are not in the shared catalogue yet.
-fn own(english: &'static str, dutch: &'static str) -> &'static str {
-    if UI.language_tag == "nl" {
-        dutch
-    } else {
-        english
-    }
-}
-fn expression() -> &'static str {
-    own("Expression", "Berekening")
-}
-fn empty() -> &'static str {
-    own("No calculations yet", "Nog niets berekend")
-}
-
 fn mask(color: u32) -> u32 {
     color & 0x00ff_ffff
 }
@@ -210,7 +195,8 @@ impl Layout {
         Rect {
             x: self.x,
             y: self.status_y,
-            width: self.width,
+            // Long words go on to the edge of the window.
+            width: self.width + self.x - 4,
             height: Font::new(Size::Small, Weight::Regular, scale == 2)
                 .height()
                 .div_ceil(scale.max(1)),
@@ -627,7 +613,9 @@ impl Paint<'_> {
         let right = r.x + r.width - 8;
         let answer = model.calculation(0).map(|(_, a)| a);
         let value = answer.map(|a| a.value.format());
-        let label = value.as_ref().map_or(empty(), |v| v.as_str());
+        let label = value
+            .as_ref()
+            .map_or(UI.calculator_history_empty, |v| v.as_str());
         let prefix = if answer.is_some_and(|a| a.rounded) {
             "~"
         } else {
@@ -650,16 +638,8 @@ impl Paint<'_> {
         let p = self.palette;
         self.heading(layout.x, 1, UI.editor_history);
         if count == 0 {
-            self.heading(layout.x + 12, 44, empty());
-            self.small(
-                layout.x + 12,
-                70,
-                own(
-                    "Results stay in this session.",
-                    "Resultaten blijven in deze sessie.",
-                ),
-                p.muted,
-            );
+            self.heading(layout.x + 12, 44, UI.calculator_history_empty);
+            self.small(layout.x + 12, 70, UI.calculator_history_session, p.muted);
         }
         for id in 0..model.history_actions() {
             let r = layout.history_action(model, id);
@@ -670,7 +650,7 @@ impl Paint<'_> {
             let x = r.x + 12;
             let Some((formula, answer)) = model.calculation(id) else {
                 let label = if count != 0 && id == count {
-                    own("Clear history", "Geschiedenis wissen")
+                    UI.calculator_history_clear
                 } else {
                     UI.close
                 };
@@ -777,7 +757,9 @@ impl Paint<'_> {
         let label = Font::new(Size::Small, Weight::Regular, self.scale == 2);
         let label_x = layout.x + field::INSET;
         if !layout.compact
-            || (label_x + 12) * self.scale + label.measure(expression()) + font.measure("0")
+            || (label_x + 12) * self.scale
+                + label.measure(UI.calculator_expression)
+                + font.measure("0")
                 <= origin
         {
             let label_y = if layout.compact {
@@ -788,7 +770,7 @@ impl Paint<'_> {
             self.canvas.text(
                 (label_x * self.scale) as i32,
                 label_y as i32,
-                expression(),
+                UI.calculator_expression,
                 label,
                 self.palette.muted,
             );
@@ -846,19 +828,11 @@ impl Paint<'_> {
         if value.is_empty() || !area.intersects(self.canvas.bounds()) {
             return;
         }
-        let mut end = 0;
-        for (index, ch) in value.char_indices() {
-            if font.measure(&value[..index + ch.len_utf8()]) > layout.width * self.scale {
-                break;
-            }
-            end = index + ch.len_utf8();
-        }
-        self.canvas.text(
-            (layout.x * self.scale) as i32,
-            (layout.status_y * self.scale) as i32,
-            &value[..end],
-            font,
-            color,
-        );
+        // Without room for all of it, only the whole sentences that fit.
+        let ends = value.match_indices(". ").map(|(at, _)| at + 1);
+        let fits = |end: &usize| font.measure(&value[..*end]) <= area.width;
+        let end = ends.chain([value.len()]).take_while(fits).last();
+        let text = end.map_or(value, |end| &value[..end]);
+        self.canvas.text(area.x, area.y, text, font, color);
     }
 }

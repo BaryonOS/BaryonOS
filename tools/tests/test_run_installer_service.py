@@ -53,6 +53,15 @@ class PowerCuts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.requests(data)
 
+    def test_a_half_drawn_last_picture_is_refused(self):
+        def picture(*rows):
+            return b"P6\n1 9\n255\n" + b"".join(b"abc" if y in rows else b"\0\0\0" for y in range(9))
+
+        before = picture(3, 4, 5)
+        self.assertTrue(runner.whole(before, picture(2, 3, 4, 5, 6)))
+        for end in (before, picture(2, 3, 4, 5)):
+            self.assertFalse(runner.whole(before, end))
+
 
 if __name__ == "__main__":
     unittest.main()

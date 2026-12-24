@@ -1,9 +1,10 @@
-//! Presentation and hit targets for the desktop Search keyboard.
+//! Presentation and hit targets for the on-screen keyboard.
 //! Field ownership, disclosure and editing stay with the trusted shell.
 use crate::settings::Theme;
 use nieuw_os_graphics::{
     text::labels::UI, theme::rgb, tokens, Canvas, Font, Icon, Rect, Size, Weight,
 };
+use ui_core::{us_character, PhysicalKey};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Key {
@@ -52,6 +53,75 @@ impl Key {
             .chain([BOTTOM])
             .find_map(|row| row.find(ch).map(|pos| &row[pos..pos + ch.len_utf8()]))
     }
+
+    /// The key of a physical US keyboard that does the same in an app, and whether
+    /// Shift is down. No system key and no other modifier is among them.
+    pub fn physical(self) -> Option<(PhysicalKey, bool)> {
+        use PhysicalKey::*;
+        const TYPES: [PhysicalKey; 48] = [
+            A,
+            B,
+            C,
+            D,
+            E,
+            F,
+            G,
+            H,
+            I,
+            J,
+            K,
+            L,
+            M,
+            N,
+            O,
+            P,
+            Q,
+            R,
+            S,
+            T,
+            U,
+            V,
+            W,
+            X,
+            Y,
+            Z,
+            Digit1,
+            Digit2,
+            Digit3,
+            Digit4,
+            Digit5,
+            Digit6,
+            Digit7,
+            Digit8,
+            Digit9,
+            Digit0,
+            Minus,
+            Equal,
+            LeftBracket,
+            RightBracket,
+            Backslash,
+            Semicolon,
+            Quote,
+            Backquote,
+            Comma,
+            Period,
+            Slash,
+            Space,
+        ];
+        let typed = match self {
+            Self::Backspace => return Some((Backspace, false)),
+            Self::Left => return Some((Left, false)),
+            Self::Right => return Some((Right, false)),
+            Self::Search => return Some((Enter, false)),
+            Self::Text(ch) => u8::try_from(ch).ok(),
+            _ => None,
+        }?;
+        [false, true].into_iter().find_map(|shift| {
+            let mut keys = TYPES.into_iter();
+            let key = keys.find(|&key| us_character(key, shift, false) == Some(typed))?;
+            Some((key, shift))
+        })
+    }
 }
 
 /// One layout shared by the Search renderer, pointer routing and SEM1.
@@ -63,6 +133,7 @@ pub struct Keyboard {
     layout: Layout,
     upper: bool,
     private: bool,
+    app: bool,
     types: bool,
     sends: bool,
     wide: bool,
@@ -101,6 +172,7 @@ impl Keyboard {
             layout,
             upper,
             private: false,
+            app: false,
             types: true,
             sends: true,
             wide,
@@ -113,6 +185,20 @@ impl Keyboard {
     /// picture of which character was pressed.
     pub fn private(self, private: bool) -> Self {
         Self { private, ..self }
+    }
+
+    /// The board for the app in front: the characters of a physical US keyboard.
+    pub fn for_app(self, app: bool) -> Self {
+        Self { app, ..self }
+    }
+
+    /// Whether nothing may tell which character was pressed: no log, and no app.
+    pub fn is_quiet(&self) -> bool {
+        self.private || self.app
+    }
+
+    pub fn is_for_app(&self) -> bool {
+        self.app
     }
 
     /// Whether the field takes characters now, and whether the last key does something.
@@ -248,8 +334,8 @@ impl Keyboard {
         let letters = match self.layout {
             Layout::Abc if self.upper => UPPER,
             Layout::Abc => LOWER,
-            Layout::Numbers if self.private => PRIVATE_NUMBERS,
-            Layout::Symbols if self.private => PRIVATE_SYMBOLS,
+            Layout::Numbers if self.is_quiet() => PRIVATE_NUMBERS,
+            Layout::Symbols if self.is_quiet() => PRIVATE_SYMBOLS,
             Layout::Numbers => NUMBERS,
             Layout::Symbols => SYMBOLS,
         };
@@ -338,7 +424,7 @@ impl Keyboard {
                 self.wide && self.layout == Layout::Abc && matches!(key, Key::Text('0'..='9'));
             let shown = !(self.private && matches!(key, Key::Text(_) | Key::Device));
             let active = shown && Some(key) == pressed
-                || (key == Key::Search && self.sends)
+                || (key == Key::Search && self.sends && !self.app)
                 || (key == Key::Shift && self.upper);
             let label = if active { p.on_focus } else { p.label };
             let (dx, top, bottom) = if digit {
@@ -372,6 +458,7 @@ impl Keyboard {
             let (text, size, weight) = match key {
                 Key::Device if self.private => (UI.private_typing, Size::Small, Weight::Regular),
                 Key::Search if self.private => (UI.unlock, Size::Body, Weight::Semibold),
+                Key::Search if self.app => (UI.enter_key, Size::Body, Weight::Semibold),
                 Key::Device => (UI.system_keyboard, Size::Small, Weight::Regular),
                 Key::Text(' ') => (UI.space, Size::Body, Weight::Semibold),
                 Key::Text(_) => (

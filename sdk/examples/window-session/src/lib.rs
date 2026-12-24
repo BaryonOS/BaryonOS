@@ -37,3 +37,4 @@ pub mod window_size;
 pub mod session;
 pub mod settings;
 pub mod shell;
+pub mod sticky;
