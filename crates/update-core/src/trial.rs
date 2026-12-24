@@ -419,6 +419,8 @@ pub enum ConfirmReject {
 pub enum Phase {
     Open,
     Closed,
+    /// A recovery image.
+    Recovery,
 }
 
 /// BootInfo trial extension contents (section 8), copied by the kernel into `CONFIRM`.
@@ -1142,7 +1144,7 @@ fn restricted(
                 version: view.version,
                 digest: view.digest,
                 mode: Mode::Recovery,
-                extend,
+                extend: extend.and(Some(Phase::Recovery)),
                 class,
             });
         }
@@ -1163,7 +1165,8 @@ fn restricted(
 /// absent, faulty or dirty-PCR TPM boots only the slot at the UEFI floor,
 /// never one above it, else restricted recovery. Outside the Verified class
 /// nothing is written and no trial starts, and every handover except
-/// [`Tpm::Absent`] extends PCR 13 with `CLOSED`; a failed extend is reported
+/// [`Tpm::Absent`] extends PCR 13, a release with `CLOSED` and a recovery image
+/// with `RECOVERY`; a failed extend is reported
 /// with [`Plan::extend_failed`]. `enrolled`: an enrollment record is on the
 /// ESP. `recovery`: the two recovery slots, `None` when a check failed.
 pub fn product_step(
