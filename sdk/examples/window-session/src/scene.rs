@@ -2497,6 +2497,41 @@ impl Scene {
         Ok(true)
     }
 
+    /// Bring an app to the front that asks for it through init. Only while Files is in front,
+    /// or gone: a person who went on with something else keeps that window.
+    pub fn show_app(
+        &mut self,
+        index: usize,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        let gone = |scene: &Self, slot: usize| scene.shell.closed[slot] || scene.retired[slot];
+        let previous = self.focused;
+        if index >= self.active_count
+            || gone(self, index)
+            || previous != 0 && !gone(self, 0)
+            || self.shell.blocks_apps()
+            || self.switcher_is_open()
+            || self.overlay_is_open()
+        {
+            return Ok(());
+        }
+        self.select(index)?;
+        if self.focused != previous {
+            for owner in owners {
+                owner.take_if(|slot| *slot == previous);
+            }
+            queues[previous]
+                .leave(nieuw_os_input_core::CancelReason::FocusLost)
+                .map_err(|_| Invalid)?;
+            clipboard.revoke(queues).map_err(|_| Invalid)?;
+        }
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Ok(())
+    }
+
     /// Hand over a message of the project service, or only look whether the open
     /// question can still be answered. Like every other cover, a question takes
     /// all input from the apps when it comes and when it goes.

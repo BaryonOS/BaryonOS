@@ -434,9 +434,11 @@ time limit and keeps its cells. When Sheets loses its display and init replaces
 nothing within a minute, it ends and unsaved cells are lost; otherwise it would
 refuse every shutdown without a visible question.
 
-The window of Sheets does not come to the front by itself yet, also not when it
-refuses a shutdown: then Files is in front, and the question is in the window of
-Sheets.
+When the app has the notice, init asks the display service to bring its window to
+the front: the number 24 and the place of the app. Init does the same for an app
+that refuses a shutdown, so its question is visible. The display service does this
+only while Files is in front or has ended, and nothing covers the windows; a
+person who went on with something else keeps that window.
 
 ### 5.3 A client that starts again *[design, not built]*
 

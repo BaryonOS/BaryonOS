@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, STOP_REFUSED},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, SHOW_APP, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -1292,6 +1292,18 @@ fn run() -> ! {
                     // Repaint the failure notice without counting a completion.
                     rejected += 1;
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    continue;
+                }
+                if let &[SHOW_APP, slot] = message.payload() {
+                    scene
+                        .show_app(
+                            usize::from(slot),
+                            &mut damage,
+                            [&mut app_pointer_capture, &mut app_pointer_hover],
+                            queues,
+                            &mut clipboard,
+                        )
+                        .unwrap_or_else(|_| fail(23));
                     continue;
                 }
                 if let &[window_size::REFUSED, slot] = message.payload() {

@@ -114,8 +114,7 @@ def make(d: Desktop) -> bytes:
     d.keys("ctrl+a", *"cijfers", "dot", *"csv", "ret", "ctrl+s")
     d.says("saved")
     d.saved(FIRST)
-    d.open_in_sheets("opened in sheets")
-    d.window(3)
+    d.open_in_sheets("opened in sheets")  # Sheets comes to the front by itself
     return d.settled("the table in Sheets", lambda _: True)
 
 
@@ -132,7 +131,6 @@ def works(start) -> None:
         d.keys("tab", "tab", "tab", "tab", "ret")
         d.says("opened")
         d.open_in_sheets("opened in sheets")
-        d.window(3)
         d.settled("the same cells after a cold start", lambda now: now == changed)
         d.keys("down", "8", "ret")
         unsaved = d.settled("an unsaved cell", lambda now: now != changed)
@@ -140,9 +138,8 @@ def works(start) -> None:
         d.settled("a question before closing", lambda now: now != unsaved)
         d.keys("esc")
         d.settled("the unsaved cell again", lambda now: now == unsaved)
-        d.keys("f10")  # shut down: Sheets refuses, and Files comes to the front
+        d.keys("f10")  # shut down: Files comes to the front, and Sheets when it refuses
         time.sleep(3)
-        d.window(3)
         d.settled("the same question after a refused shutdown", lambda now: now not in (unsaved, changed))
         d.keys("esc")
         d.settled("the unsaved cell after it", lambda now: now == unsaved)

@@ -724,3 +724,44 @@ fn stop_while_moving_is_deferred_until_the_trusted_key_closes_the_overlay() {
     assert!(!scene.keyboard_move_is_active());
     assert!(scene.prepare_session_stop(1).unwrap());
 }
+
+#[test]
+fn an_app_that_asks_comes_to_the_front_only_in_place_of_files() {
+    use nieuw_os_window_session::{clipboard::Broker, input::Queue};
+    let desk = || {
+        let scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
+        (scene, Damage::new(1280, 720).unwrap())
+    };
+    // The window in front and the app that holds the pointer afterwards.
+    let show = |scene: &mut Scene, damage: &mut Damage, index| {
+        let mut queues = [1, 2, 3].map(|i| Queue::new(i + 9, i, 1).unwrap());
+        let mut capture = Some(0);
+        let owners = [&mut capture, &mut None];
+        scene
+            .show_app(index, damage, owners, &mut queues, &mut Broker::new())
+            .unwrap();
+        (scene.focused, capture)
+    };
+    let (mut scene, mut damage) = desk();
+    scene.minimize(1, &mut damage).unwrap();
+    assert_eq!(show(&mut scene, &mut damage, 1), (1, None));
+    assert!(scene.focused_visible());
+
+    // The person went on with another app, or opened something in front of the apps.
+    let (mut scene, mut damage) = desk();
+    scene.select(2).unwrap();
+    assert_eq!(show(&mut scene, &mut damage, 1), (2, Some(0)));
+    let (mut scene, mut damage) = desk();
+    for page in [Page::Search, Page::Lock] {
+        scene.shell.open(page);
+        assert_eq!(show(&mut scene, &mut damage, 1), (0, Some(0)));
+    }
+
+    // An app that is not there, one that ended, and one that asks after Files ended.
+    let (mut scene, mut damage) = desk();
+    assert_eq!(show(&mut scene, &mut damage, 3), (0, Some(0)));
+    scene.close_leaf(1, &mut damage).unwrap();
+    assert_eq!(show(&mut scene, &mut damage, 1), (0, Some(0)));
+    scene.close_leaf(0, &mut damage).unwrap();
+    assert_eq!(show(&mut scene, &mut damage, 2).0, 2);
+}
