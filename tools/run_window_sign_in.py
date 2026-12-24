@@ -10,11 +10,12 @@ exception. After use the runner looks for it, and for the password, in the memor
 keys, and nothing here shows encrypted files. TEST keys and disposable images only; no network device."""
 from __future__ import annotations
 import argparse
+import contextlib
 import json
 import os
 import re
 import shutil
-import signal
+import socket
 import sys
 import threading
 import time
@@ -40,7 +41,9 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL = 2, 6  # operations in services/auth/src/wire.rs
 WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE = 1, 2, 3, 4  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END = 1, 2, 3, 4, 5  # orders to the kernel; with 256 * operation: while AUTH handles that request
+# Two of the 16 pages stay free.
+STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
 
 
@@ -115,13 +118,16 @@ class Person(net.RelinkFault):
         if self.page != USERS:
             yield self.at(LOCK)
             self.press("ret")
-        yield self.at(USERS)
+        # The lock page of an open session asks for the password at once.
+        yield self.at(USERS, AUTH)
+        if self.page == AUTH:
+            return
         yield lambda: self.waited(5)  # until the list of the service is there
         self.press("ret")
         yield self.at(AUTH)
 
     def enter(self):
-        yield self.at(AUTH)
+        yield self.at(AUTH, DESKTOP)
         while self.page != DESKTOP:
             self.type(SECRET)
             self.press("ret")
@@ -190,6 +196,8 @@ class First(Person):
 
     def gone(self, *secrets):
         memory = guest_memory(self.pid)
+        if bytes(byte + 1 for byte in ORDER) in memory:
+            raise RuntimeError("the kernel stack was not erased when a process ended")
         # The place and the bytes in front of it tell whose copy it is; never the text itself.
         left = [f"{index} at {found.start():#x} after {memory[found.start() - 24:found.start()].hex()}"
                 for index, secret in enumerate(secrets) for found in re.finditer(re.escape(secret.encode()), memory)]
@@ -218,11 +226,7 @@ class Second(First):
         self.press("meta_l", "l")
         yield self.at(LOCK)
         self.note("locked")
-        self.press("ret")
-        yield self.at(AUTH, USERS)
-        if self.page == USERS:
-            self.press("ret")
-        yield self.at(AUTH)
+        yield from self.form()
         self.type(SECRET)
         self.press("ret")
         # The kernel locks once more between the check of init and its call.
@@ -302,7 +306,9 @@ class StoreEnded(EndedSaving):
         self.order(END_STORE, WRITE)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
-        yield from self.look("the settings service ended during the save of the records")
+        # The screen keeps the typed copy until the answer, for which AUTH takes up to 30 s.
+        yield lambda: b"WINDOW:SIGN_IN:REPLIES:00000000000000000003" in self.serial or self.waited(90)
+        yield from self.look("the settings service ended during the save of the records", 3)
         if self.page in (WELCOME, LANGUAGE, NAME, PASSWORD):
             raise RuntimeError("a lost store opened first use")
         self.gone(SECRET, key, key.replace("-", ""))
@@ -345,6 +351,23 @@ class EndedOpen(Look):
         self.gone(SECRET)
 
 
+class ScreenEnded(Look):
+    """The screen ends while AUTH checks the password: the new one is not signed in by the answer."""
+    def steps(self):
+        yield from self.form()
+        self.order(SCREEN_END, VERIFY)
+        self.type(SECRET)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:SCREEN_ENDED" in self.serial
+        ended = self.serial.index(b"WINDOW:SIGN_IN:SCREEN_ENDED")
+        yield from self.look("the screen ended while AUTH checked the password", 30)
+        if int(SHELL.findall(self.serial[ended:])[-1]) == DESKTOP:
+            raise RuntimeError("the new screen opened with the sign-in of the old one")
+        self.gone(SECRET)
+        yield from self.form()
+        yield from self.enter()
+
+
 class Raised(Look):
     def steps(self):
         yield from self.form()
@@ -378,18 +401,67 @@ class CutShown(Look):
         self.note("power cut at the recovery key")
 
 
-def tpm_process() -> int:
-    """The software TPM that this thread started: another thread can run another computer."""
-    children = map(int, Path(f"/proc/self/task/{threading.get_native_id()}/children").read_text().split())
-    return next(pid for pid in children if Path(f"/proc/{pid}/comm").read_text().startswith("swtpm"))
+# While it is clear, requests to the TPM wait in `relay` and get no answer.
+ANSWERS = threading.Event()
+ANSWERS.set()
+
+
+@contextlib.contextmanager
+def relay(control):
+    """A control socket in front of that of swtpm. Stopping swtpm itself would not do: QEMU then
+    waits for the answer to its own cancel, and the whole guest stands still."""
+    path = control.with_name("relay.sock")
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(os.path.relpath(path))
+    listener.listen(1)
+
+    def pump(source, target, held=False):
+        try:
+            while data := source.recv(4096):
+                if held:
+                    ANSWERS.wait()
+                target.sendall(data)
+        except OSError:
+            pass  # One of the two ended.
+        finally:
+            target.close()
+
+    def start(*args):
+        threading.Thread(target=pump, args=args, daemon=True).start()
+
+    def serve():
+        qemu, _ = listener.accept()
+        tpm = socket.socket(socket.AF_UNIX)
+        tpm.connect(os.path.relpath(control))
+        start(tpm, qemu)
+        while True:
+            data, given, _, _ = socket.recv_fds(qemu, 4096, 1)
+            if not data:
+                return tpm.close()
+            if not given:
+                tpm.sendall(data)
+                continue
+            # The channel for the requests themselves.
+            requests = socket.socket(fileno=given[0])
+            ours, theirs = socket.socketpair()
+            socket.send_fds(tpm, [data], [theirs.fileno()])
+            theirs.close()
+            start(requests, ours, True)
+            start(ours, requests)
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        yield path
+    finally:
+        listener.close()
+        path.unlink()
 
 
 class Silent(Look):
     """The TPM takes a request and gives no answer."""
     def steps(self):
         yield from self.form()
-        tpm = tpm_process()
-        os.kill(tpm, signal.SIGSTOP)
+        ANSWERS.clear()
         try:
             self.type(SECRET)
             self.press("ret")
@@ -397,7 +469,7 @@ class Silent(Look):
             if self.page == DESKTOP:
                 raise RuntimeError("the desktop opened without an answer of the TPM")
         finally:
-            os.kill(tpm, signal.SIGCONT)
+            ANSWERS.set()
         self.gone(SECRET)
 
 
@@ -435,12 +507,38 @@ class Guesses(Look):
 
 
 class Again(Look):
+    """The delay of the service starts again with the computer; the count of the TPM does not."""
     def steps(self):
         yield from self.form()
         self.type(SECRET)
         self.press("ret")
         yield from self.look("the right password just after a restart", 5)
         yield from self.enter()
+
+
+class LockedOut(Look):
+    """The TPM of this case takes three attempts: after them also the right password is refused."""
+    def steps(self):
+        yield from self.form()
+        for guess in range(3):
+            self.type(WRONG)
+            self.press("ret")
+            yield lambda: self.waited(9)
+        yield from self.refused()
+
+    def refused(self):
+        self.type(SECRET)
+        self.press("ret")
+        yield from self.look("the right password in a lockout of the TPM")
+        if self.page != AUTH:
+            raise RuntimeError(f"page {self.page} in a lockout of the TPM")
+        self.gone(SECRET, WRONG)
+
+
+class StillLockedOut(LockedOut):
+    def steps(self):
+        yield from self.form()
+        yield from self.refused()
 
 
 def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enrollment, control):
@@ -461,6 +559,9 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enr
     if not passed or not result["settle_completed"]:
         failure = net.FAILURE.search(rsd.split(result["serial"])[1])
         raise ValueError(failure.group().decode() if failure else error)
+    report["stack"] = max(int(used) for used in re.findall(rb"SIGN_IN:STACK:(\d+)", result["serial"]))
+    if report["stack"] > STACK:
+        raise ValueError(f"AUTH used {report['stack']} bytes of its stack")
     return ((directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()), \
         (directory / "volume.img").read_bytes()
 
@@ -473,29 +574,36 @@ CASES = {
     "ended-saving": (EndedSaving, After),
     "store-ended": (StoreEnded, After),
     "ended-open": (First, EndedOpen),
+    "screen-ended": (First, ScreenEnded),
     "lock-during": (First, Raised),
     "cut-making": (CutMaking, First),
     "cut-shown": (CutShown, First),
     "tpm-silent": (First, Silent),
     "tpm-absent": (First, Without),
     "delay": (First, Guesses, Again),
+    "lockout": (First, LockedOut, StillLockedOut),
 }
 
 
 def play(case, report, state, env, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    if case != "lockout":
+        with tpm_seed.server(*swtpm, tpm) as server:
+            tpm_seed.set_test_policy(server, (32, 600, 86400))  # what the product loader sets
     enrollment, volume = rpb.enroll(env, tpm, "own", tpm), "empty"
     report["boots"] = []
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
-        with run_tpm.backend(result, tpm) as control:
+        with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control) as control:
             state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result, enrollment,
                                  control if person.tpm else None)
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
     if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
         raise ValueError("the TPM did not count exactly the one wrong password")
+    if case == "delay" and report["boots"][1]["tpm_failed_attempts"] < 6:
+        raise ValueError("the TPM did not count the wrong passwords of the earlier start")
 
 
 def main() -> int:

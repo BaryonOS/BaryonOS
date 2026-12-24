@@ -2159,6 +2159,10 @@ impl State {
     }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
+        // `free` erases the pages of the process. The service stack can still hold bytes of a
+        // message of it, such as a password.
+        #[cfg(feature = "native-window-session-auth")]
+        system::wipe_stack();
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
         // An AUTH retire between T5f-1 and T5f-2 acts as LOCK: the instance that

@@ -65,6 +65,8 @@ struct Link {
     page: u64,
     /// The last printed report of AUTH.
     report: [u64; 7],
+    /// The most stack that AUTH used, in bytes.
+    stack: u64,
 }
 static mut LINK: Link = Link {
     init: 0,
@@ -76,6 +78,7 @@ static mut LINK: Link = Link {
     openings: 0,
     page: u64::MAX,
     report: [0; 7],
+    stack: 0,
 };
 fn linked() -> &'static mut Link {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest, restart and syscall paths; no
@@ -116,7 +119,7 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// TEST: what the runner asks for through the memory of the guest. The mark is how it finds
 /// the number: 1 ends AUTH, 2 raises the lock epoch as a lock does; with 256 * op added:
 /// not now, but while AUTH handles that request. 3 ends AUTH and 4 ends the settings
-/// service while a request `op` of AUTH to the store has no answer.
+/// service while a request `op` of AUTH to the store has no answer. 5 ends the screen.
 #[repr(C)]
 struct Order {
     mark: [u8; 24],
@@ -138,7 +141,7 @@ fn obey(s: &mut State) {
     // SAFETY: as above.
     let number = unsafe { order.read_volatile() };
     // Requests with the last operation, and the answers, of the screen or of the store.
-    let [asked, last, answered] = if number & 255 > 2 {
+    let [asked, last, answered] = if matches!(number & 255, 3 | 4) {
         [528, 536, 496]
     } else {
         [512, 520, 480]
@@ -146,7 +149,7 @@ fn obey(s: &mut State) {
     .map(|at| word(s, AUTH_SLOT, at));
     let (op, busy) = (number >> 8, asked != answered);
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=4)
+        || !matches!(number & 255, 1..=5)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
     {
@@ -159,13 +162,13 @@ fn obey(s: &mut State) {
         epoch(s);
         return serial::write(b"WINDOW:SIGN_IN:EPOCH_RAISED\n");
     }
-    let slot = if number & 255 == 4 {
-        serial::write(b"WINDOW:SIGN_IN:STORE_ENDED\n");
-        settings::SLOT
-    } else {
-        serial::write(b"WINDOW:SIGN_IN:AUTH_ENDED\n");
-        AUTH_SLOT
+    let (slot, line) = match number & 255 {
+        4 => (settings::SLOT, b"WINDOW:SIGN_IN:STORE_ENDED\n".as_slice()),
+        5 => (COMP, b"WINDOW:SIGN_IN:SCREEN_ENDED\n".as_slice()),
+        _ => (AUTH_SLOT, b"WINDOW:SIGN_IN:AUTH_ENDED\n".as_slice()),
     };
+    serial::write(line);
+    super::super::system::mark_stack(&mark);
     // An unmapped address, so it ends as after a fault of its own.
     s.processes[slot].context[17] = 0;
 }
@@ -191,6 +194,18 @@ pub(super) fn poll(s: &mut State) {
         {
             if now[index] != last[index] {
                 super::print_number(label, now[index]);
+            }
+        }
+        if now != last {
+            // A new process starts with a stack of zeros.
+            let untouched = (STACK..STACK_END)
+                .step_by(8)
+                .take_while(|va| read_word(s.processes[AUTH_SLOT].physical(*va)) == 0)
+                .count() as u64;
+            let used = STACK_END - STACK - untouched * 8;
+            if used > linked().stack {
+                linked().stack = used;
+                super::print_number(b"WINDOW:SIGN_IN:STACK:", used);
             }
         }
     }

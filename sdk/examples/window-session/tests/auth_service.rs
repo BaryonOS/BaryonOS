@@ -668,13 +668,10 @@ fn the_course_of_a_sign_in<T: Chip>(tpm: T) -> Computer<T> {
     computer.lock();
 
     let before = computer.world.borrow().operations;
-    computer.sign_in(account, Method::Recovery, &key);
-    computer.lock();
+    // The right recovery key signs nobody in here, and nothing is done with it.
+    let answer = computer.verify(account, Method::Recovery, &key);
+    assert_eq!((answer.status, answer.seen.failures), (wire::INVALID, 0));
     assert_eq!(computer.world.borrow().operations, before);
-    let mut wrong = key.clone();
-    wrong[0] = if key[0] == b'0' { b'1' } else { b'0' };
-    let answer = computer.verify(account, Method::Recovery, &wrong);
-    assert_eq!((answer.status, answer.seen.failures), (wire::DENIED, 1));
     computer
 }
 
@@ -707,9 +704,9 @@ fn power_cuts<T: Chip>(tpm: T) -> usize {
 }
 
 #[test]
-fn an_account_signs_in_after_a_restart_and_with_its_recovery_key() {
+fn an_account_signs_in_after_a_restart_and_only_with_its_own_tpm() {
     let mut computer = the_course_of_a_sign_in(Model::default());
-    // The TPM was replaced: only the recovery key is left.
+    // The TPM was replaced: only the recovery environment helps.
     computer.tpm = Model::default();
     let (account, _) = computer.list().unwrap()[0];
     let answer = computer.verify(account, Method::Password, PASSWORD);
@@ -978,15 +975,9 @@ fn the_same_with_a_software_tpm() {
 #[test]
 fn a_wrong_password_waits_longer_each_time_also_for_the_right_one() {
     let mut computer = new(Model::default());
-    let (account, key) = computer.first_use();
+    let (account, _) = computer.first_use();
     for failures in 1..=6 {
-        // The recovery key and the password share one count.
-        let (method, wrong) = if failures % 2 == 0 {
-            (Method::Recovery, [b'0'; 32])
-        } else {
-            (Method::Password, [b'x'; 32])
-        };
-        let answer = computer.verify(account, method, &wrong);
+        let answer = computer.verify(account, Method::Password, &[b'x'; 32]);
         assert_eq!(
             (answer.status, answer.seen.failures),
             (wire::DENIED, failures)
@@ -995,10 +986,8 @@ fn a_wrong_password_waits_longer_each_time_also_for_the_right_one() {
         assert_eq!(answer.seen.retry_after_ms, wait * 1000);
         if wait != 0 {
             let before = computer.world.borrow().operations;
-            for (method, right) in [(Method::Password, PASSWORD), (Method::Recovery, &key)] {
-                let early = computer.verify(account, method, right);
-                assert_eq!(early.status, wire::THROTTLED);
-            }
+            let early = computer.verify(account, Method::Password, PASSWORD);
+            assert_eq!(early.status, wire::THROTTLED);
             assert_eq!(computer.world.borrow().operations, before);
             computer.world.borrow_mut().now += wait * HZ;
         }
@@ -1566,7 +1555,7 @@ fn a_foreign_recovery_record_beside_the_password_opens_nothing() {
     let mut text = key.encode().to_vec();
     text.retain(|symbol| *symbol != b'-');
     let answer = computer.verify(account, Method::Recovery, &text);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!(answer.status, wire::INVALID);
     computer.sign_in(account, Method::Password, PASSWORD);
 }
 
@@ -1598,19 +1587,17 @@ fn a_disk_that_changes_between_two_readings_opens_and_replaces_nothing() {
     computer.world.borrow_mut().disk = [None, None];
     computer.restart();
     let (other, _) = computer.first_use();
-    let (_, other_key) = {
+    {
         // The service still lists `other`, and the disk gets the records of a third one.
         let mut third = new(Model::default());
         third.world.borrow_mut().entropy = Some(1000);
-        let made = third.first_use();
+        third.first_use();
         computer.world.borrow_mut().disk = third.world.borrow().disk.clone();
         computer.tpm = third.tpm;
-        made
-    };
-    assert_ne!(account, other);
-    for (method, secret) in [(Method::Password, PASSWORD), (Method::Recovery, &other_key)] {
-        assert_eq!(computer.verify(other, method, secret).status, wire::DENIED);
     }
+    assert_ne!(account, other);
+    let answer = computer.verify(other, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::DENIED);
 
     // Records that appear while the recovery key is on the screen are not replaced.
     let mut computer = new(Model::default());

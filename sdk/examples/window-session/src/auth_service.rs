@@ -516,13 +516,8 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let desk = &mut self.desk;
                 protector::unlock(&mut Watched { tpm, desk }, &slots, secret.as_bytes())?
             }
-            Method::Recovery => {
-                // Another key and a damaged record look the same.
-                let key = RecoveryKey::decode(secret.as_bytes()).map_err(|_| Error::WrongSecret)?;
-                protector::recover(&slots, &key).map_err(|_| Error::WrongSecret)?
-            }
-            // No account has one.
-            Method::LocalPin => return Err(Error::WrongSecret),
+            // No account has a PIN, and `Service` hands out no recovery key.
+            Method::LocalPin | Method::Recovery => return Err(Error::WrongSecret),
         };
         if state.account != account {
             return Err(Error::WrongSecret);
