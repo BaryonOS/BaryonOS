@@ -1,4 +1,4 @@
-<!-- source: d7911a1d status: ai-verified -->
+<!-- source: e7abfe11 status: ai-verified -->
 <h2>Welke omgeving is de basis voor de ontwikkeling?</h2>
 <p>Het eerste doel is x86_64 met UEFI-firmware in QEMU. Een vaste virtuele configuratie maakt native gedrag reproduceerbaar terwijl de kernel, de diensten en het product worden geïntegreerd. Ze toont geen ondersteuning aan voor een willekeurige laptop, desktopcomputer, gpu, wifi-adapter of voedingsregelaar.</p>
 
@@ -13,6 +13,7 @@
   <li><strong>Weigering.</strong> Een schijf waarop al gegevens stonden of die te klein was, werd geweigerd en bleef ongewijzigd.</li>
 </ul>
 <p>Deze resultaten tonen niet aan dat installatie op een fysieke computer werkt. Met de huidige versie start het installatiemedium ook op een virtuele computer die nieuw is voor het systeem. Voor de installatie is een beveiligingschip (TPM) nodig, en het geïnstalleerde systeem start nog niet. Het systeem kan geen NVMe-schijven gebruiken, die in veel huidige computers zitten, en ook geen USB-opslag: een stuurprogramma voor NVMe is alleen getest op geëmuleerde schijven en maakt nog geen deel uit van het systeem, en een stuurprogramma voor USB-opslag bestaat niet. Er is geen hulpmiddel waarmee gebruikers een installatiemedium kunnen maken, en aanmelden na een installatie is niet mogelijk.</p>
+<p>USB-toetsenborden en -muizen werken in een virtuele machine. Een fysieke USB-controller is nog niet geprobeerd, en op veel echte computers blijft USB uit, omdat het systeem die daar nog niet kan afschermen.</p>
 
 <h2>Wat zou een ondersteund apparaat nodig hebben?</h2>
 <p>Van een met naam genoemde referentieconfiguratie moeten de exacte firmware en onderdelen worden vastgelegd, de normale paden en de foutpaden worden getest en de beperkingen worden gepubliceerd. Bewijs voor één apparaat betekent niet dat elke pc wordt ondersteund. Voor installatie op een echte schijf of firmwarebewerkingen zijn afzonderlijke, expliciete toestemming en herstelbare procedures nodig.</p>

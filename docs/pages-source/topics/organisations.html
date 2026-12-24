@@ -1,0 +1,167 @@
+<section class="open o-organisations" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-organisations-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-organisations-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-organisations-light.webp">
+<img src="/assets/stage-organisations-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture>
+<div class="house" role="group" aria-label="Floors">
+<button type="button" class="floor" aria-pressed="true"><span>Lights on, second floor</span></button>
+<button type="button" class="floor" aria-pressed="true"><span>Lights on, first floor</span></button><svg class="lines" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path d="M45 48V82H8V262H22"/><path d="M142 48V82H8V262H22"/><path d="M238 48V82H8V262H22"/><path d="M335 48V82H8V262H22"/><path d="M45 148V182H8V262H22"/><path d="M142 148V182H8V262H22"/><path d="M238 148V182H8V262H22"/><path d="M335 148V182H8V262H22"/><path d="M142 250V284H60"/><path d="M238 250V284H60"/><path d="M335 250V284H60"/></svg><span class="keys">[[sys-key]]</span></div><i class="shine"></i>
+<button type="button" class="spark green" data-spark="2"><span class="sr">Green point of light</span></button></div>
+<div class="wrap front-say"><h1 id="h1">Your own server, your own keys</h1>
+<p class="lead">Your organisation decides about its own environment, and depends on others as little as possible.</p>
+<p class="res" role="status" id="lit">The server is in your building.</p>
+<p class="label plan">Proposal, not built</p>
+<details class="fold">
+<summary>What does your own server need?[[i-plus]]</summary>
+<div>
+<p>Someone to look after it, power, and a connection for people who work elsewhere. So doing entirely without others is not possible.</p></div></details></div></div></section>
+
+<section id="second" class="chap wide" aria-labelledby="h-second">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-second">One server is not enough</h2>
+<p>Fire, theft or a fault: also keep a copy in a second place.</p></header>
+<div class="second" id="place2">
+<div class="tower"><b>Your office</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20H300"/></svg>
+<p class="spare">[[sys-key]]<b>Spare key</b><span>kept elsewhere</span></p>
+<div class="tower other"><b>Second place</b><span class="cube">[[i-lock]][[i-check]]</span></div></div>
+<div class="under">
+<div class="row">
+<button type="button" class="btn" id="out">Let the server fail</button></div>
+<p class="res" role="status" id="out-said">The copy is locked. The spare key is not in the office.</p>
+<p class="label plan">Proposal, not built</p>
+<details class="fold">
+<summary>What do you need to watch?[[i-plus]]</summary>
+<div>
+<p>Without the keys, the copy cannot be opened either. Keep them separately and safely.</p>
+<p>The second place can be another branch. A backup only counts once restoring has worked.</p></div></details></div></div></section>
+
+<section id="two" class="chap wide" aria-labelledby="h-two">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-two">Lotte is ill. The customer is waiting</h2>
+<p>Only together, and with a reason, can colleagues reach her quote. <span class="needs">Press the three cards.</span></p></header>
+<div class="vault" id="vault"><ol class="locks">
+<li>
+<button type="button" class="lock" aria-pressed="false">[[i-notities]]<b>A reason</b><span>The customer is waiting for a price</span>[[i-lock]][[i-check]]</button></li>
+<li>
+<button type="button" class="lock" aria-pressed="false">[[i-user]]<b>Noor asks</b><span>She is taking over the work</span>[[i-lock]][[i-check]]</button></li>
+<li>
+<button type="button" class="lock" aria-pressed="false">[[i-check]]<b>Sam approves</b><span>Somebody other than Noor</span>[[i-lock]][[i-check]]</button></li></ol>
+<div class="lockers">
+<div class="locker for-work"><span class="shutter"></span><span class="doc"><b>Quote</b><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span><b>Lotte’s work</b></div>
+<div class="locker for-self"><span class="shutter"></span>[[i-lock]]<b>Lotte’s private files</b><small>always stays closed</small></div></div>
+<ul class="log">
+<li>[[v-mb-mail]]<span><b>Message to Lotte</b>Your quote was opened by Noor and Sam. The customer was waiting for a price.</span></li>
+<li>[[i-list]]<span><b>In the log</b>Quote, opened by two people</span></li></ul></div>
+<div class="under">
+<p class="res" role="status" id="vault-said">Three locks, still closed.</p>
+<p class="label plan">Decided, not built yet</p>
+<details class="fold">
+<summary>What are the rules?[[i-plus]]</summary>
+<div>
+<p>Work files only, always two people, always a reason, and the employee is always told.</p>
+<p>How the keys can make this possible still has to be designed.</p></div></details></div></div></section>
+
+<section id="see" class="chap" aria-labelledby="h-see">
+<div class="wrap duo flip">
+<header class="say">
+<h2 id="h-see">Managing is not looking in</h2>
+<p>Who sees what of Lotte’s work?</p>
+<div class="seg col" role="group" aria-label="Through whose eyes">
+<label><input type="radio" name="eyes" value="employee" checked><span>Lotte herself</span></label>
+<label><input type="radio" name="eyes" value="admin"><span>The administrator</span></label>
+<label><input type="radio" name="eyes" value="server"><span>The server</span></label></div>
+<p class="label plan">Proposal, not built</p>
+<details class="fold">
+<summary>What does that mean?[[i-plus]]</summary>
+<div>
+<p>The administrator sees whether computers are in order, not what is in work files. Only when a colleague is unavailable can two people open them, with a reason.</p>
+<p>The files are locked before they reach the server. It sees who saves something, when and how much, but cannot search the files or check them for harmful content.</p></div></details></header>
+<div class="table four">
+<ul>
+<li class="th-quote"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h26M8 24h26M46 24h6M8 32h22M46 32h6M8 40h28M46 40h6M34 50h18M34 54h18"/></svg></span><b>Quote</b><span class="veil">[[i-lock]]<span class="by-rest">out of reach</span><span class="by-server">only who, when and how much</span></span></li>
+<li class="th-rota"><span class="top3"><svg viewBox="0 0 60 62" aria-hidden="true"><path d="M8 14h44v38H8zM8 24h44M8 34h44M8 43h44M19 14v38M30 14v38M41 14v38"/></svg></span><b>Rota</b><span class="veil">[[i-lock]]<span class="by-rest">out of reach</span><span class="by-server">only who, when and how much</span></span></li>
+<li class="th-state"><span class="top3">[[i-device]]</span><b>Does her computer work?</b><span class="veil">[[i-lock]]<span class="by-rest">out of reach</span><span class="by-server">out of reach</span></span></li>
+<li class="th-private"><span class="top3">[[i-user]]</span><b>Private</b><span class="veil">[[i-lock]]<span class="by-rest">out of reach</span><span class="by-server">only who, when and how much</span></span></li></ul></div></div></section>
+
+<section id="admin" class="chap wide" data-p aria-labelledby="h-admin">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-admin">One action, everything arranged</h2>
+<p class="label plan">Proposal, not built</p></header>
+<div class="acts">
+<details class="fold act a0">
+<summary><span class="mini" aria-hidden="true">[[i-device]][[i-user]][[i-bestanden]][[i-apps]]</span><b>New colleague</b><span>Everything is ready at once</span>[[i-plus]]</summary>
+<div>
+<p>The account, computer, work areas and apps are prepared in one go. When somebody leaves, everything closes at once.</p></div></details>
+<details class="fold act a1">
+<summary><span class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><b>New rule</b><span>First see who will notice</span>[[i-plus]]</summary>
+<div>
+<p>An update starts with a small group, and you see how to go back.</p></div></details>
+<details class="fold act a2">
+<summary><span class="mini" aria-hidden="true">[[i-lock]]</span><b>Emergency</b><span>One person can close. Opening takes two</span>[[i-plus]]</summary>
+<div>
+<p>One person can shut off access. Other far-reaching steps need a second person.</p></div></details>
+<details class="fold act a3">
+<summary><span class="mini" aria-hidden="true">[[i-versies]][[i-check]]</span><b>Backup</b><span>Only counts once restoring worked</span>[[i-plus]]</summary>
+<div>
+<p>You see the date of the last recovery that worked, not just that a backup exists.</p></div></details></div></div></section>
+
+<section id="road" class="chap tall" data-p aria-labelledby="h-road">
+<div class="stick">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-road">Moving over, with a way back</h2>
+<p>Group by group. You can go back until the last step.</p></header>
+<div class="bridge">
+<div class="before"><b>Old computers</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><ol>
+<li>[[i-zoeken]]<b>Look</b></li>
+<li>[[i-user]]<b>Try</b></li>
+<li>[[i-coll]]<b>Move</b></li>
+<li>[[i-lock]]<b>Done</b></li></ol>
+<div class="after"><b>Baryon OS</b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<details class="fold">
+<summary>What happens at each step?[[i-plus]]</summary>
+<div>
+<p>Look: which people, folders, rules and programs are there? Nothing changes.</p>
+<p>Try and move: one group at a time, while the old computers stay ready. Only the fourth step closes the old environment.</p>
+<p>Scripts and programs made for another system do not move. Sometimes a web version or an old server is needed.</p>
+<p>Passwords do not move either. A large organisation may need both environments for years.</p>
+<p class="label plan">Proposal, not built</p></div></details></div></div></section>
+
+<section id="first" class="chap wide" aria-labelledby="h-first">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-first">First a system you can install</h2>
+<p>Then conversations with administrators. There is no date, no price and no offer.</p>
+<p><a class="btn soft" href="/contribute/">Are you an administrator? Share your thoughts</a></p></header></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p>
+<a class="go1" href="/docs/future/">
+<h2 id="h-next">Your computer in 5, 10 and 25 years</h2><span>One exhibition, three times, and you decide.</span>[[i-fwd]]</a></div></section>
+<script type="application/json" id="say">{
+"dark": "Lights out. The server stays on, and the private cabinets stay closed.",
+"lit": "Everything is on. The private cabinets stay closed.",
+"fail": "Let the server fail",
+"failed": "Your office is down",
+"out": [
+"Your office goes down. The copy is still locked.",
+"Somebody brings the spare key to the second place.",
+"The copy opens.",
+"Everything is back, from your own copy. The spare key is kept elsewhere again."
+],
+"closed": "The quote is closed again. Lotte keeps her message, and the log keeps its entry.",
+"locks": {
+"none": "Three locks, still closed.",
+"one": "Two more locks.",
+"reason": "Noor and Sam agree. The reason is still missing.",
+"sam": "Noor cannot do it alone. Sam has to agree too.",
+"noor": "Sam agrees, but nobody is asking yet.",
+"open": "Open: only her quote. Lotte is told straight away."
+}
+}</script>

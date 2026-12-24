@@ -1,0 +1,105 @@
+<!-- source: 293ba49e status: ai-verified -->
+<section class="open o-head o-functions" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-functions-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-functions-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-functions-light.webp">
+<img src="/assets/stage-functions-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Les applications de Baryon OS</h1>
+<p class="lead">Cinq s’ouvrent déjà dans un ordinateur de test : fichiers, calculatrice, tableur, photos et aide.</p>
+<p class="label plan">Pas encore prêt pour un usage quotidien</p></div></div></section>
+<section id="all" class="chap wide" data-p aria-labelledby="h-all">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-all">Une application ne voit votre adresse que si vous la collez</h2>
+<p>Vous avez copié votre adresse. <span class="needs">Appuyez sur une application pour l’y coller.</span></p></header>
+<div class="paste" id="paste">
+<p class="copied">[[i-loc]]4 allée des Tilleuls, Utrecht</p>
+<div role="group" aria-label="Coller dans une application">
+<button type="button" data-app="Fichiers" aria-pressed="false">[[i-bestanden]]<b>Fichiers</b><em>N’a rien vu</em></button>
+<button type="button" data-app="Tableur" aria-pressed="false">[[i-list]]<b>Tableur</b><em>N’a rien vu</em></button>
+<button type="button" data-app="Diagnostic" aria-pressed="false">[[v-mb-help]]<b>Diagnostic</b><em>N’a rien vu</em></button></div></div>
+<div class="under">
+<p class="res" role="status" id="paste-said">Aucune application n’a encore vu votre adresse.</p>
+<p class="label is">Fonctionne entre Fichiers et Calculatrice dans un ordinateur de test. Simulé ici avec d’autres applications</p>
+<details class="fold">
+<summary>Qu’est-ce qui est pareil dans chaque application ?[[i-plus]]</summary>
+<div>
+<p><b>Copier et coller.</b> Cela marche déjà entre Fichiers et Calculatrice dans un ordinateur de test.</p>
+<p><b>Rien ne se perd en silence.</b> Un document a changé entre-temps ? Alors le système le dit, et ne touche pas à la version la plus récente.</p>
+<p><b>Un fichier à la fois.</b> Une autre application reçoit le document que vous ouvrez avec elle. Fichiers, de son côté, a accès à tous les documents.</p>
+<p><b>Internet, comme d’habitude.</b> Internet en fait simplement partie. Chaque application devrait avoir besoin de sa propre autorisation. Voir et modifier cela pour chaque application n’a pas encore été réalisé.</p></div></details></div></div></section>
+<section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-apps">Cinq applications s’ouvrent déjà</h2>
+<p>Dans un ordinateur de test.</p></header>
+<ul class="plates five">
+<li class="is">[[i-bestanden]]<b>Fichiers</b><span>Trouver, ranger et modifier du texte. Texte seulement</span></li>
+<li class="is">[[v-calc]]<b>Calculatrice</b><span>Des calculs exacts, même avec des fractions</span></li>
+<li class="is">[[i-list]]<b>Tableur</b><span>Ouvrir un seul tableau simple (CSV)</span></li>
+<li class="is">[[i-image]]<b>Photos</b><span>N’ouvre pas encore de photo. Il faut d’abord que ce soit sûr</span></li>
+<li class="is">[[v-mb-help]]<b>Diagnostic</b><span>Fonctionne sans internet. Ne reçoit pas encore d’informa­tions</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>Pourquoi chaque application marche-t-elle ainsi ?[[i-plus]]</summary>
+<div>
+<p><b>Fichiers.</b> Un seul endroit pour chercher, revenir en arrière et voir qui a accès. Vous voyez deux versions côte à côte avant d’en remettre une. <a href="/#story">Remettez-en une vous-même</a></p>
+<p><b>Calculatrice.</b> Un tiers reste un tiers, donc 1 ÷ 3 × 3 fait exactement 1. C’est vrai tant que les nombres ne sont pas trop grands.</p>
+<p><b>Tableur.</b> L’application reçoit un seul tableau de Fichiers, pas tout ce que vous avez. Fermer le tableau met fin à cet accès.</p>
+<p><b>Photos.</b> Une image endommagée ne doit pas nuire au système. Seule une version de test a affiché une image, et celle-ci y était intégrée.</p>
+<p><b>Diagnostic.</b> C’est quand quelque chose ne marche pas que l’on a le plus besoin d’aide. Et « Je ne sais pas » vaut mieux qu’une réponse inventée.</p></div></details>
+<details class="fold">
+<summary>Qu’est-ce qui ne change pas ?[[i-plus]]</summary>
+<div>
+<p>La barre des tâches, le menu, les fenêtres et les raccourcis.</p>
+<p>Il y a 24 langues, créées et vérifiées par l’IA, pas par des personnes. Elles n’ont pas besoin de connexion.</p>
+<p>Les animations et la commande tactile ne sont pas encore dans le système, et un lecteur d’écran non plus. Le clavier à l’écran, lui, y est.</p>
+<p>Un message important contient toujours des mots, jamais seulement une couleur.</p></div></details></div></div></section>
+<section id="planned" class="chap wide" data-p aria-labelledby="h-planned">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-planned">Celles-ci s’ajouteront</h2></header>
+<ul class="plates small">
+<li class="plan">[[i-web]]<b>Navigateur</b></li>
+<li class="plan">[[v-mb-mail]]<b>Courrier</b></li>
+<li class="plan">[[i-klok]]<b>Calendrier</b></li>
+<li class="plan">[[i-doc]]<b>Documents</b></li>
+<li class="plan">[[try-play]]<b>Vidéo</b></li>
+<li class="plan">[[v-volume]]<b>Musique</b></li>
+<li class="plan">[[i-draw]]<b>Créer</b></li>
+<li class="plan">[[v-camera]]<b>Captures d’écran</b></li>
+<li class="plan">[[i-lock]]<b>VPN</b></li>
+<li class="plan">[[try-play]]<b>Jeux</b></li>
+<li class="plan">[[i-device]]<b>Votre PC, à distance</b></li></ul>
+<div class="under">
+<p class="label plan">Prévu</p>
+<details class="fold">
+<summary>Qu’est-ce que cela comprend ?[[i-plus]]</summary>
+<div>
+<p><b>Navigateur.</b> Avec un moteur tenu à jour. Un téléchargement demande d’abord votre accord. Le moteur n’a pas été choisi.</p>
+<p><b>Courrier et calendrier.</b> Pas de connexion ? Votre message attend alors en sécurité.</p>
+<p><b>Documents, vidéo et musique.</b> Si quelque chose ne peut pas s’ouvrir, le système le dit. L’original reste tel quel.</p>
+<p><b>Captures d’écran.</b> L’écran de verrouillage et tout ce que vous avez refusé restent hors de l’image.</p>
+<p><b>Jeux.</b> Testés pour chaque jeu et chaque ordinateur. Nous ne promettons pas que tous les jeux marcheront.</p>
+<p>Installer des applications d’autres créateurs viendra plus tard. De même pour les fonctions d’un serveur à la maison (NAS). Le PC passe en premier.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p><a class="go1" href="/docs/byuf/">
+<h2 id="h-next">Comment un fichier garde tout ensemble</h2><span>Un seul fichier pour le texte, les photos et de quoi les retrouver.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>En savoir plus</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md">Toutes les tâches et tous les tests prévus</a></li>
+<li><a href="/docs/profiles/">Profils et accessibilité</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"got": "A reçu votre adresse",
+"nothing": "N’a rien vu",
+"pasted": [
+"{app} a reçu votre adresse. Les deux autres ne savent rien.",
+"Deux applications ont maintenant votre adresse. La troisième ne sait rien.",
+"Toutes les trois ont maintenant votre adresse. Chaque fois, c’était votre choix."
+]
+}</script>

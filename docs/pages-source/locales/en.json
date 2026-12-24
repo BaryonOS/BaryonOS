@@ -17,44 +17,24 @@
       "context": "Announced name of the header navigation.",
       "critical": false
     },
-    "nav.overview": {
-      "text": "Overview",
-      "context": "Header link to the homepage; also its title in the search results.",
-      "critical": false
-    },
     "nav.docs": {
-      "text": "Docs",
-      "context": "Header link, footer link and breadcrumb for the documentation library.",
+      "text": "All subjects",
+      "context": "Name of the page that lists every subject, in menus and as its heading.",
       "critical": false
     },
     "nav.status": {
-      "text": "Status",
-      "context": "Header link, footer link, breadcrumb and heading of the Status page.",
+      "text": "How far along it is",
+      "context": "Name of the Status page in menus and search results.",
       "critical": false
     },
     "nav.contribute": {
-      "text": "Contribute",
-      "context": "Header link, footer link, breadcrumb and heading of the Contribute page.",
+      "text": "Get involved",
+      "context": "Name of the page about taking part, in menus and search results.",
       "critical": false
     },
     "nav.search": {
       "text": "Search",
       "context": "Footer link, breadcrumb and heading of the Search page, which exists in English only.",
-      "critical": false
-    },
-    "search.label": {
-      "text": "Search the Baryon OS site",
-      "context": "Announced name of the search field in the header.",
-      "critical": false
-    },
-    "search.placeholder": {
-      "text": "Search",
-      "context": "Placeholder in the search field in the header; keep it short.",
-      "critical": false
-    },
-    "footer.tagline": {
-      "text": "Independent operating system research",
-      "context": "Follows the project name in the footer.",
       "critical": false
     },
     "footer.source": {
@@ -92,63 +72,28 @@
       "context": "Below the list of languages in the footer of every page.",
       "critical": false
     },
-    "breadcrumb.home": {
-      "text": "Home",
-      "context": "Breadcrumb link to the homepage.",
-      "critical": false
-    },
     "page.title": {
       "text": "{title} · Baryon OS",
       "context": "Browser title of a page; {title} is the page heading.",
       "critical": false
     },
-    "topic.page_title": {
-      "text": "{title} · Baryon OS Docs",
-      "context": "Browser title of a documentation topic; {title} is the topic title.",
-      "critical": false
-    },
     "home.title": {
-      "text": "Baryon OS — independent operating system research",
+      "text": "Baryon OS · An operating system where you decide",
       "context": "Browser title of the homepage.",
       "critical": false
     },
     "home.description": {
-      "text": "Baryon OS is an independent operating system research project. Explore its architecture, product direction, and evidence.",
+      "text": "A new operating system where you decide which app sees what. In development, cannot be installed yet.",
       "context": "Description of the homepage for search engines and link previews.",
       "critical": false
     },
-    "docs.title": {
-      "text": "Baryon OS Docs",
-      "context": "Browser title and heading of the documentation index.",
-      "critical": false
-    },
     "docs.description": {
-      "text": "Choose the question that matters to you: suitability, experience, architecture, evidence or development.",
-      "context": "Introduction of the documentation index.",
-      "critical": false
-    },
-    "docs.all_topics": {
-      "text": "All Docs topics",
-      "context": "Link and return button to the list of all documentation topics.",
-      "critical": false
-    },
-    "docs.topics_label": {
-      "text": "Documentation topics",
-      "context": "Announced name of the topic navigation beside a guide.",
-      "critical": false
-    },
-    "docs.topics_title": {
-      "text": "Docs topics",
-      "context": "Visible title of the topic navigation beside a guide.",
-      "critical": false
-    },
-    "docs.explore": {
-      "text": "Explore",
-      "context": "Heading above the link to all topics in the topic navigation.",
+      "text": "Everything on this site, by question.",
+      "context": "Text below the heading of the page that lists every subject.",
       "critical": false
     },
     "status.description": {
-      "text": "A direct view of accepted progress, open product boundaries and release readiness.",
+      "text": "What works in a test computer, what does not and what is still needed.",
       "context": "Introduction of the Status page.",
       "critical": false
     },
@@ -168,17 +113,17 @@
       "critical": false
     },
     "search.overview.summary": {
-      "text": "The independent kernel, familiar desktop, current progress and main visitor routes.",
+      "text": "A new operating system where you decide which app sees what. In development, cannot be installed yet.",
       "context": "Summary of the homepage. Shown in the search results, which exist in English only.",
       "critical": false
     },
     "search.docs.summary": {
-      "text": "Browse every visitor guide by suitability, experience, system internals, evidence or project work.",
+      "text": "Everything on this site, by question.",
       "context": "Summary of the documentation index. Shown in the search results, which exist in English only.",
       "critical": false
     },
     "search.status.summary": {
-      "text": "Accepted roadmap progress, current boundaries and release readiness.",
+      "text": "What works in a test computer, what does not and what is still needed.",
       "context": "Summary of the Status page. Shown in the search results, which exist in English only.",
       "critical": false
     },
@@ -197,19 +142,14 @@
       "context": "Introduction. Page at the former Contribute address, which exists in English only.",
       "critical": false
     },
-    "moved.heading": {
-      "text": "Where to get involved",
-      "context": "Section heading. Page at the former Contribute address, which exists in English only.",
-      "critical": false
-    },
     "moved.text": {
-      "text": "Contribution routes now have their own primary page, separate from the documentation library.",
-      "context": "Body text. Page at the former Contribute address, which exists in English only.",
+      "text": "There is now one page for everyone who wants to take part.",
+      "context": "Text on the former address of the page about taking part; English only.",
       "critical": false
     },
     "moved.link": {
-      "text": "Open Contribute",
-      "context": "Button to the Contribute page. Page at the former Contribute address, which exists in English only.",
+      "text": "Get involved",
+      "context": "Button on the former address of the page about taking part; English only.",
       "critical": false
     },
     "not_found.title": {
@@ -223,8 +163,8 @@
       "critical": false
     },
     "not_found.link": {
-      "text": "Open Docs",
-      "context": "Button to the Docs index. Page for an unknown address, which exists in English only.",
+      "text": "All subjects",
+      "context": "Button on the page for an unknown address.",
       "critical": false
     },
     "group.fit": {
@@ -238,7 +178,7 @@
       "critical": false
     },
     "topic.project.summary": {
-      "text": "Why the project exists, what the name means and what makes the OS independent.",
+      "text": "Baryon OS is a new operating system that we are building from the ground up. It cannot be installed yet.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -248,7 +188,17 @@
       "critical": false
     },
     "topic.mission.summary": {
-      "text": "What Baryon OS is for, how using a computer may change by 2051 and what the project chooses now.",
+      "text": "What Baryon OS is for, and how you can check it.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.future.title": {
+      "text": "The future of the PC",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.future.summary": {
+      "text": "2031, 2036 and 2051: what research supports, what we expect and what we choose.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -258,9 +208,9 @@
       "critical": false
     },
     "topic.independence.summary": {
-      "text": "What independence means at each layer, from daily use to hosting, and where dependencies remain.",
+      "text": "Baryon OS is meant to keep working for you, whatever another company decides.",
       "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": false
+      "critical": true
     },
     "topic.fit.title": {
       "text": "Is Baryon OS for me?",
@@ -268,7 +218,7 @@
       "critical": false
     },
     "topic.fit.summary": {
-      "text": "Who the project is useful for today, who should wait, and what the licence allows.",
+      "text": "For now, Baryon OS is something to follow and think along with, not something to work on.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": true
     },
@@ -278,7 +228,7 @@
       "critical": false
     },
     "topic.capabilities.summary": {
-      "text": "The intended product experience, from everyday apps to storage, networking and recovery.",
+      "text": "One day you should be able to do your everyday work with Baryon OS, from browsing to photos. Most of that still has to be made.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -288,7 +238,37 @@
       "critical": false
     },
     "topic.choices.summary": {
-      "text": "The main product and technology decisions explained in everyday language and linked to their evidence.",
+      "text": "Every system makes choices for you. These are ours, with the reasons.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.functions.title": {
+      "text": "Choices per app",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.functions.summary": {
+      "text": "What each app does, why it was designed that way and how far along it is.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.organisations.title": {
+      "text": "Organisations",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.organisations.summary": {
+      "text": "A proposal for managing computers at work without looking into private files.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.mobile.title": {
+      "text": "Phone and tablet",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.mobile.summary": {
+      "text": "What is planned for phone and tablet, and why the PC comes first.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -298,9 +278,9 @@
       "critical": false
     },
     "topic.progress.summary": {
-      "text": "How development progress is measured and how to interpret the available evidence.",
+      "text": "We count a part only when it is finished and there is proof.",
       "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": false
+      "critical": true
     },
     "topic.faq.title": {
       "text": "Frequently asked questions",
@@ -308,7 +288,7 @@
       "critical": false
     },
     "topic.faq.summary": {
-      "text": "Short answers about Linux, installation, readiness, privacy, licensing and support.",
+      "text": "Short answers to the questions people ask first.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": true
     },
@@ -323,7 +303,7 @@
       "critical": false
     },
     "topic.design.summary": {
-      "text": "How the desktop works, how earlier versions help and why files do not belong to an app.",
+      "text": "The desktop should feel familiar: windows, a taskbar and your files where you left them.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -333,7 +313,7 @@
       "critical": false
     },
     "topic.profiles.summary": {
-      "text": "The intended first start, local accounts, trusted sign-in and adaptive experience.",
+      "text": "Everyone who uses the computer should get their own space, set up in a way that suits them.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -343,15 +323,19 @@
       "critical": false
     },
     "topic.apps.summary": {
-      "text": "How apps, packages, data access and replaceable tools are meant to remain separate.",
+      "text": "An app should get only what you give it, even after you have installed it.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
     "topic.byuf.title": {
-      "text": "Applications and .byuf"
+      "text": "Files and .byuf",
+      "context": "Title of this page.",
+      "critical": false
     },
     "topic.byuf.summary": {
-      "text": "Which applications the first release is planned to include, and how the project's own file format works."
+      "text": "Why Baryon OS has its own file format, and what you gain from it.",
+      "context": "One sentence below the title and in search results.",
+      "critical": false
     },
     "topic.haven.title": {
       "text": "Haven app store",
@@ -359,7 +343,7 @@
       "critical": false
     },
     "topic.haven.summary": {
-      "text": "The planned app store: free apps without an account, no advertising and no access granted by installing.",
+      "text": "Haven is our plan for a place to get apps: no advertising, and no account for free apps.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -369,17 +353,17 @@
       "critical": false
     },
     "topic.storage.summary": {
-      "text": "Local work, encrypted remote copies, personal NAS roles, conflicts and recovery.",
+      "text": "Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
     "topic.privacy.title": {
-      "text": "Privacy and data control",
+      "text": "Privacy",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.privacy.summary": {
-      "text": "Where data may go, which choices remain explicit and what local-first actually means.",
+      "text": "Who gets to see what in Baryon OS, and what this site remembers.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -389,7 +373,7 @@
       "critical": false
     },
     "topic.local-ai.summary": {
-      "text": "The on-device assistant direction, model boundaries and current experiment limits.",
+      "text": "AI in Baryon OS is meant to help on your own device, only when you ask and only with what you choose.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -404,7 +388,7 @@
       "critical": false
     },
     "topic.architecture.summary": {
-      "text": "Follow the boot chain from firmware and the Rust kernel through services to apps.",
+      "text": "Baryon OS is made of small parts, each with its own job. This is how they fit together.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -414,15 +398,17 @@
       "critical": false
     },
     "topic.security.summary": {
-      "text": "Capabilities, isolation, the Security Floor, threat boundaries and evidence limits.",
+      "text": "Every part of the system should be able to do only what it needs to do.",
       "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": false
+      "critical": true
     },
     "topic.recovery.title": {
       "text": "Recovery and reliability"
     },
     "topic.recovery.summary": {
-      "text": "How a failed service should recover, which rules are fixed and what has been demonstrated."
+      "text": "When something fails, the system should repair that part and leave your work alone.",
+      "context": "One sentence below the title and in search results.",
+      "critical": false
     },
     "topic.packages.title": {
       "text": "Packages and updates",
@@ -430,7 +416,7 @@
       "critical": false
     },
     "topic.packages.summary": {
-      "text": "Provenance, installation, permissions, system updates and remaining integration work.",
+      "text": "Before a new app or update is used, the system should check where it comes from and whether it was changed.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -440,17 +426,17 @@
       "critical": false
     },
     "topic.autoference.summary": {
-      "text": "The automatic settings pilot and the tuner for local AI: what they are meant to do and what exists today.",
+      "text": "Autoference is meant to find the right settings for your computer, so that you do not have to.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
     "topic.research.title": {
-      "text": "Research tracks",
+      "text": "Research",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.research.summary": {
-      "text": "Explore work on local AI, post-quantum protection and quantum-circuit simulation.",
+      "text": "What was studied for Baryon OS, what came out of it and what it changed.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -465,7 +451,7 @@
       "critical": false
     },
     "topic.try.summary": {
-      "text": "What the isolated QEMU route shows, and the written licence that building or running it requires.",
+      "text": "There is no version yet that you can install at home. Developers test on a computer simulated in software.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": true
     },
@@ -475,7 +461,7 @@
       "critical": false
     },
     "topic.hardware.summary": {
-      "text": "Why virtual-machine progress differs from PC support and a maintained release.",
+      "text": "Baryon OS is not ready for a real PC yet. This page says what still has to happen first.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -485,7 +471,7 @@
       "critical": false
     },
     "topic.testing.summary": {
-      "text": "What host, build, QEMU, physical-hardware and human evidence can establish.",
+      "text": "Every test proves something, but never everything. Here you can read what each kind of test tells us.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -500,9 +486,9 @@
       "critical": false
     },
     "topic.workflow.summary": {
-      "text": "How a bounded change moves from current state and contracts to evidence and review.",
+      "text": "We change Baryon OS in small steps, and each step is checked before it is added.",
       "context": "Summary on the topic card and introduction of the topic page.",
-      "critical": false
+      "critical": true
     },
     "topic.repository.title": {
       "text": "Repository guide",
@@ -510,7 +496,7 @@
       "critical": false
     },
     "topic.repository.summary": {
-      "text": "A map of the loader, kernel, services, drivers, SDK, UI, tests and research areas.",
+      "text": "All the source code can be read. This page shows you where to find what.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -520,7 +506,7 @@
       "critical": false
     },
     "topic.sources.summary": {
-      "text": "Which project source answers which question and how the website and wiki relate.",
+      "text": "What you read on this site comes from the project’s own documents. Here you can find which one.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -530,9 +516,348 @@
       "critical": false
     },
     "topic.glossary.summary": {
-      "text": "Look up terms such as kernel, capability, NAS and QEMU in plain English.",
+      "text": "Difficult words, explained in ordinary language.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
+    },
+    "nav.start": {
+      "text": "Start",
+      "context": "First fixed place in the header and on phones; the homepage.",
+      "critical": false
+    },
+    "nav.future": {
+      "text": "Future",
+      "context": "Header link to the page about the future of the PC. Short.",
+      "critical": false
+    },
+    "nav.how": {
+      "text": "How it works",
+      "context": "Header link and heading in the list of pages; leads to the page about files.",
+      "critical": false
+    },
+    "nav.works": {
+      "text": "What works",
+      "context": "Header link to the Status page. Short.",
+      "critical": false
+    },
+    "nav.pages": {
+      "text": "All pages",
+      "context": "Button that opens the list of pages, and the announced name of that list.",
+      "critical": false
+    },
+    "nav.more": {
+      "text": "All pages",
+      "context": "The same button in the bar at the bottom of a phone. Very short.",
+      "critical": false
+    },
+    "nav.dock": {
+      "text": "Fixed places",
+      "context": "Announced name of the bar at the bottom of a phone.",
+      "critical": false
+    },
+    "pages.understand": {
+      "text": "Understand",
+      "context": "Heading in the list of pages: what it is and why.",
+      "critical": false
+    },
+    "pages.whom": {
+      "text": "For whom",
+      "context": "Heading in the list of pages: phones, organisations, status, taking part.",
+      "critical": false
+    },
+    "footer.site.title": {
+      "text": "What this site knows about you",
+      "context": "Heading in the footer.",
+      "critical": false
+    },
+    "footer.site.text": {
+      "text": "It sets no cookies, counts nothing and loads nothing from others. As with every website, the company that hosts it can see your IP address and which page is requested.",
+      "context": "Footer text about privacy on this website.",
+      "critical": false
+    },
+    "footer.state": {
+      "text": "Independent, open to read, in development.",
+      "context": "Footer text below the name Baryon OS. Open to read is not open source.",
+      "critical": false
+    },
+    "memory.offer": {
+      "text": "Would you like to continue later where you left off? Then this browser has to remember which pages you opened and which part you had reached. Nobody else receives that.",
+      "context": "Footer text above the button memory.on.",
+      "critical": false
+    },
+    "memory.on": {
+      "text": "Remember my place",
+      "context": "Button; from then on the browser keeps the pages that were opened.",
+      "critical": false
+    },
+    "memory.all": {
+      "text": "This is everything this browser remembers:",
+      "context": "Heading above a list of the pages that were opened.",
+      "critical": false
+    },
+    "memory.off": {
+      "text": "Forget everything",
+      "context": "Button; removes everything the site keeps in the browser.",
+      "critical": false
+    },
+    "words.found": {
+      "text": "Best answer:",
+      "context": "Announced after typing a question; the question that fits best follows.",
+      "critical": false
+    },
+    "words.shown": {
+      "text": "Already shown:",
+      "context": "In the 2051 example; a list of photos follows.",
+      "critical": false
+    },
+    "words.over": {
+      "text": "Finished by itself. Nothing is running any more.",
+      "context": "In the 2051 example, when the guided tour ends.",
+      "critical": false
+    },
+    "words.yours": {
+      "text": "You have taken over.",
+      "context": "In the 2051 example, when the visitor stops the tour.",
+      "critical": false
+    },
+    "words.time": {
+      "text": "16:#",
+      "context": "Clock in the 2051 example; # becomes the minutes.",
+      "critical": false
+    },
+    "words.until": {
+      "text": "until 17:00",
+      "context": "After the clock in the 2051 example.",
+      "critical": false
+    },
+    "words.none": {
+      "text": "No answer here yet.",
+      "context": "Announced when no question fits what was typed.",
+      "critical": false
+    },
+    "words.nothing": {
+      "text": "nothing",
+      "context": "In the example with the invitation: nothing was added or removed.",
+      "critical": false
+    },
+    "words.kept": {
+      "text": "Kept in this browser only.",
+      "context": "Below the offer to continue where the visitor was.",
+      "critical": false
+    },
+    "words.language": {
+      "text": "That you answered the question about the language",
+      "context": "In the list memory.all.",
+      "critical": false
+    },
+    "reading.contents": {
+      "text": "On this page",
+      "context": "Heading and announced name of the list of parts of a page.",
+      "critical": false
+    },
+    "reading.next": {
+      "text": "Next",
+      "context": "Small word above the one next page at the end of every page.",
+      "critical": false
+    },
+    "reading.more": {
+      "text": "More about this",
+      "context": "Heading above further links at the end of a page.",
+      "critical": false
+    },
+    "search.full": {
+      "text": "Search the text of every page",
+      "context": "Link on the English page that lists every subject.",
+      "critical": false
+    },
+    "filter.label": {
+      "text": "Find a page",
+      "context": "Label of the field that filters the list of pages.",
+      "critical": false
+    },
+    "filter.none": {
+      "text": "No page matches. This is the whole list.",
+      "context": "Shown when nothing in the list of pages fits what was typed.",
+      "critical": false
+    },
+    "pages.more": {
+      "text": "More subjects",
+      "context": "Heading above the other subjects that fit what was typed.",
+      "critical": false
+    },
+    "topic.project.why": {
+      "text": "An operating system stands between you and everything you do on a computer. That is why it helps to know who makes it and what it is for.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.independence.why": {
+      "text": "If your computer depends on one supplier, that supplier can change the rules. This page also says where Baryon OS still depends on others.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.fit.why": {
+      "text": "You then know before you start whether it is worth your time, and what the licence allows.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.capabilities.why": {
+      "text": "A list of plans is only useful if you can see what is a plan and what already works.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.choices.why": {
+      "text": "If you know the reason, you can judge for yourself whether you agree.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.progress.why": {
+      "text": "A percentage can easily look better than it is. Here you can read what our score does and does not say.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.faq.why": {
+      "text": "You can see quickly what is possible now and what is not.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.design.why": {
+      "text": "You should not have to learn everything again. What is new should help you when something goes wrong.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.profiles.why": {
+      "text": "People share computers, and not everyone sees, hears or types in the same way.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.apps.why": {
+      "text": "Many people install an app without knowing what it can see. Here that should be a separate choice.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.haven.why": {
+      "text": "A shop often wants to know a lot about you. This one is meant to work without that.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.storage.why": {
+      "text": "A computer can break or be stolen. A copy helps, as long as nobody else can read it.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.local-ai.why": {
+      "text": "If AI runs elsewhere, your text goes there too. That should not be necessary here.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.architecture.why": {
+      "text": "If one part fails or is attacked, the rest should not have to go down with it.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.security.why": {
+      "text": "A mistake in one app then has less chance of becoming a problem for everything on your computer.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.recovery.why": {
+      "text": "Things go wrong on every computer. What counts is what you lose.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.packages.why": {
+      "text": "An update has access to a lot. A false one could do great damage.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.autoference.why": {
+      "text": "Most people never look at technical settings, although they affect speed and battery life. This does not exist in Baryon OS yet.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.try.why": {
+      "text": "A test version can lose data. That is why it does not belong on a computer you need.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.hardware.why": {
+      "text": "Something that works on a simulated computer may still fail on a real one.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.testing.why": {
+      "text": "“Tested” sounds safe. It only means something if you know where and how.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.workflow.why": {
+      "text": "A small step is easier to check, and easier to undo.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": true
+    },
+    "topic.repository.why": {
+      "text": "You do not have to take our word for it: you can look up how something was made.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.sources.why": {
+      "text": "A website is a summary. If it differs from the source, go by the source.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "topic.glossary.why": {
+      "text": "You should be able to follow the technical pages without having studied for it.",
+      "context": "Second paragraph of a topic page: why the subject matters to the reader, in plain words.",
+      "critical": false
+    },
+    "reading.why": {
+      "text": "Why it matters",
+      "context": "Bold words before the sentence that says why the subject of a page matters. A full stop follows.",
+      "critical": false
+    },
+    "words.count": {
+      "text": "Pages shown: #",
+      "context": "Said when the page list is filtered; # is the number of pages.",
+      "critical": false
+    },
+    "words.still": {
+      "text": "That you stopped the movement, until you close this tab",
+      "context": "Entry in the list of what this browser remembers.",
+      "critical": false
+    },
+    "memory.still": {
+      "text": "Stop the movement",
+      "context": "Button that stops all moving pictures on the site.",
+      "critical": false
+    },
+    "nav.organisations": {
+      "text": "For organisations",
+      "context": "Main menu: the page for companies and other organisations.",
+      "critical": false
+    },
+    "nav.organisations.short": {
+      "text": "Organisations"
+    },
+    "mark.name": {
+      "text": "Three particles together form one baryon. That is where the name comes from."
+    },
+    "memory.visit": {
+      "text": "Remembered during this visit:"
+    },
+    "memory.forget": {
+      "text": "Forget"
+    },
+    "words.photo": {
+      "text": "your photo"
+    },
+    "words.document": {
+      "text": "your document"
+    },
+    "words.light": {
+      "text": "one point of light"
+    },
+    "words.lights": {
+      "text": "# points of light"
     }
   }
 }

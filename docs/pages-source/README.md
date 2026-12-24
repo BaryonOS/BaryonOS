@@ -1,17 +1,32 @@
 # Editing the visitor docs
 
-The topic text is in `topics/` and the homepage in `home.html`. The shared layout and the page introduction are in `layout.html` and `intro.html`, the order of the topic directory is in `build_docs.py`, and every other visible text, including topic titles and summaries, is in `locales/en.json`. The generator also writes `sitemap.xml`, `robots.txt` and each page's canonical address from the host name in `docs/pages/CNAME`. After an edit, generate and check the committed site output from the repository root:
+The topic text is in `topics/` and the homepage in `home.html`. The shared frame is in `layout-4.html`. The order of the topics and of the list "All pages" is in `build_docs.py`, and every other visible text, including topic titles and summaries, is in `locales/en.json`. The generator also writes `sitemap.xml`, `robots.txt` and each page's canonical address from the host name in `docs/pages/CNAME`. After an edit, generate and check the committed site output from the repository root:
 
 ```sh
 python3 -B docs/pages-source/build_docs.py
 python3 -B docs/pages-source/build_docs.py --check
 ```
 
-The site consists of the files under `docs/pages/`. Keep the chapter summaries and source links current. The project contracts, roadmap and verification receipts remain authoritative for product claims. The website loads the generated roadmap graphic from `main`.
+The site consists of the files under `docs/pages/`. Keep the chapter summaries and source links current. The project contracts, roadmap and verification receipts remain authoritative for product claims.
+
+## The frame and the reading line
+
+Every page has one heading, one reading direction from top to bottom and at most one marked next step (`go1`). The next steps lead from any topic to the page about taking part; tests check that. There are two kinds of page:
+
+- A page whose fragment contains its own `<h1>` is used as it is, inside the shared frame.
+- Any other topic becomes a reading page: the title, one plain opening sentence (`topic.<name>.summary`) and why it matters (`topic.<name>.why`) come from `locales/en.json`, the list of parts is made from its `<h2>` headings (`#part-1`, `#part-2`), and the next step follows the order of the topics.
+
+`[[i-lock]]` in a fragment places the symbol `i-lock` from `assets/symbols.svg`. The list of all pages and the language chooser are popovers that work without scripts. The filter in the list of all pages only appears with scripts; it filters on the page and sends nothing. If nothing matches, the page says so and the whole list stays.
+
+Everything must keep working without scripts, with the keyboard only, at 200% text size, from a width of 320 pixels, in light and dark, and with reduced motion. The page asks no other host for anything; the content security policy allows only the site itself.
+
+The site stores nothing until a visitor uses something that needs it: the answer to the language suggestion and the choices made in the examples. The page shows what is stored and can erase it. These values stay in the browser.
+
+The origin of every picture is recorded in [PICTURES.md](PICTURES.md).
 
 ## Font
 
-The site serves `docs/pages/assets/inter-latin.woff2`, a Latin subset of the repository font `ui/design/fonts/Inter[opsz,wght].ttf` with both variable axes and unchanged outlines. The licence text `OFL-Inter.txt` stays beside it. The `unicode-range` in `site.css` lists the characters it contains; a test fails when a page uses any other character. To add characters, change that range, rebuild the file and update the digest in the test. Use fontTools 4.69.1 and Brotli 1.2.1:
+The site serves `docs/pages/assets/inter-latin.woff2`, a Latin subset of the repository font `ui/design/fonts/Inter[opsz,wght].ttf` with both variable axes and unchanged outlines. The licence text `OFL-Inter.txt` stays beside it. The `unicode-range` in `site-4.css` lists the characters it contains; a test fails when a page uses any other character. To add characters, change that range, rebuild the file and update the digest in the test. Use fontTools 4.69.1 and Brotli 1.2.1:
 
 ```sh
 pyftsubset 'ui/design/fonts/Inter[opsz,wght].ttf' --flavor=woff2 \
@@ -20,7 +35,7 @@ pyftsubset 'ui/design/fonts/Inter[opsz,wght].ttf' --flavor=woff2 \
   --output-file=docs/pages/assets/inter-latin.woff2
 ```
 
-Raise the font version (`?v=`) in `site.css` and `layout.html` after a rebuild, and the stylesheet version in `layout.html` after any change to `site.css`.
+Raise the font version (`?v=`) in `site-4.css` and `layout-4.html` after a rebuild, and the stylesheet version in `layout-4.html` after any change to `site-4.css`.
 
 ## Text
 
@@ -41,19 +56,19 @@ The rules are:
 - `status` is `machine-translated`, `ai-verified` or `human-reviewed`. `ai-verified` means that a second, different model assessed the translation independently; for critical text it also covers a back-translation, a comparison with the source and a repeat after each correction. `human-reviewed` is used only when a person has reviewed the text. A text that is only `machine-translated` is not shown.
 - Every locale file starts with `"format": 1`, then `locale` and `messages`; other fields are refused.
 - Critical text names a licence condition or a security route: the pages in `CRITICAL_FRAGMENTS` and the messages marked `critical`. Its translation is withdrawn as soon as the English text changes. One missing critical text does not hold back a language.
-- `assets/language.js` closes the language menu and offers a visitor one suggestion when the browser prefers another language in which the page exists. It never redirects. It stores only `language-suggestion` in the browser. Without scripts the menu and the footer list keep working.
-- No page or language carries a machine translation label. The text `translation.method` below the list of languages explains the method (project owner decision of 22 December 2026).
+- `assets/language.js` offers a visitor one suggestion when the browser prefers another language in which the page exists. It never redirects. It stores only `language-suggestion` in the browser. Without scripts the menu keeps working.
+- No page or language carries a machine translation label. The text `translation.method` in the language menu explains the method (project owner decision of 22 December 2026).
 - The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
 
-Known limit: search covers the English pages only, and the search form on a translated page opens the English search page. The page at the former address `/docs/contribute/` is also English only.
+Known limit: search covers the English pages only, and the links to it lead to the English search page. The page at the former address `/docs/contribute/` is also English only.
 
-The language chooser is a list in the footer, a menu in the header and one suggestion below the header. The project owner asked for the menu and the suggestion on 22 December 2026. The design workstream approved their form in its design review of 23 December 2026. That approval covers the form of the menu and the suggestion, not the translated pages or automatic publication. The chooser appears once a second language is active.
+The language chooser is one menu, opened from the header, and one suggestion below the header. The project owner asked for the menu and the suggestion on 22 December 2026. The design workstream approved their form in its design review of 23 December 2026. That approval covers the form of the menu and the suggestion, not the translated pages or automatic publication. The chooser appears once a second language is active.
 
 ## Design and implementation
 
 The visual design of the website belongs to the UI/UX design workstream, on the Orbital v2 design system (project owner decision of 22 December 2026). That covers visual identity, colour and typography, iconography, components, layout principles, motion and interaction, responsive principles and visual accessibility. The same division holds for the Autoference website.
 
-Website work implements that design. It owns the technical development of the website, the implementation of existing designs, content, information architecture, the wiki and documentation, search-engine optimisation, languages, performance, security, technical accessibility, automatic updating from canonical sources, hosting and deployment within the existing mandate, and its own tests. A change to text, documentation, a defect or a technical improvement inside the existing design needs no design review. A change that affects appearance, visual hierarchy, navigation, interaction or motion is agreed with the design workstream first. Existing components and tokens are used before a new component is proposed, and the design workstream decides whether a new one is needed. The theme colours in `docs/pages/assets/site.css` are written by `tools/gen_design_tokens.py` from `ui/design/system/tokens.source.json`; website work does not change the tokens.
+Website work implements that design. It owns the technical development of the website, the implementation of existing designs, content, information architecture, the wiki and documentation, search-engine optimisation, languages, performance, security, technical accessibility, automatic updating from canonical sources, hosting and deployment within the existing mandate, and its own tests. A change to text, documentation, a defect or a technical improvement inside the existing design needs no design review. A change that affects appearance, visual hierarchy, navigation, interaction or motion is agreed with the design workstream first. Existing components and tokens are used before a new component is proposed, and the design workstream decides whether a new one is needed. The theme colours in `docs/pages/assets/site-4.css` are written by `tools/gen_design_tokens.py` from `ui/design/system/tokens.source.json`; website work does not change the tokens.
 
 ## Publication
 

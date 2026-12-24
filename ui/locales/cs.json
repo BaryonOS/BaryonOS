@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Oprávnění teď nelze načíst.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Nastavení obnovení teď není k dispozici.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Vítejte",
    "source": "0e2226b5",
@@ -2351,16 +2341,6 @@
   "pointer_changed": {
    "text": "Nastavení ukazatele změněno.",
    "source": "732e2e95",
-   "status": "ai-verified"
-  },
-  "permissions": {
-   "text": "Zobrazit oprávnění",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Nastavení obnovení",
-   "source": "ce275bcf",
    "status": "ai-verified"
   },
   "lock": {

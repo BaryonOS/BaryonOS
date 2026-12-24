@@ -1,31 +1,85 @@
-<!-- source: 0dc481d9 status: ai-verified -->
-<h2>Welche Anwendungen sind geplant?</h2>
-<p>Das erste Release soll nach der Planung den projekteigenen Satz von Anwendungen über einen signierten, vom Projekt verwalteten Vertrieb ausliefern. Die allgemeine Installation von Apps anderer Entwickler ist ein späterer Schritt.</p>
-<p>Zu den Release-Anforderungen gehören ein Texteditor, ein Bildbetrachter, ein PDF-Reader, ein Browser, Audio- und Videoplayer, ein Taschenrechner, ein Screenshot-Werkzeug, ein Tabellenwerkzeug und ein Präsentationswerkzeug. Der Release-Umfang verlangt außerdem E-Mail, Kalender und Kontakte sowie eine Kreativanwendung mit einer Zeitleiste für Video und Audio.</p>
-<p><strong class="status-mark" data-status="planned">Status: als vollständiger Satz geplant.</strong> Das Bearbeiten eines Dokuments und die Nutzung eines Taschenrechners wurden in einer virtuellen Maschine nachgewiesen. Die Release-Anforderungen für den vollständigen Satz sind weiterhin offen.</p>
-<p>Der Taschenrechner berechnet ein gerundetes Ergebnis jetzt mit exakten Brüchen neu, wenn die Zahlen klein genug sind, sodass 1 ÷ 3 × 3 den Wert 1 ergibt. Hat ein Ergebnis mehr als neun Dezimalstellen, zeigt er auch den exakten Bruch an, wenn dieser hineinpasst. Er stellt noch keinen Text für einen Screenreader bereit.</p>
-
-<h2>Was ist das Format .byuf?</h2>
-<p>Baryon Universal Format, mit der Dateiendung <code>.byuf</code>, ist das eigene Dateiformat des Projekts für Dokumente und Projekte. Ein Projekt ist eine einzige Datei, die mehrere Teile enthält, etwa Text, ein Bild und einen Suchindex. Der Inhalt der Teile ist verschlüsselt. Der Header, der das Format kennzeichnet, lässt sich ohne Schlüssel lesen.</p>
-<p>Die Lesekomponente behandelt eine Datei ausschließlich als Daten. Sie führt keine Makros, keinen eingebetteten Code und keinen von der Datei mitgelieferten Decoder aus, und sie authentifiziert einen Teil, bevor sie ihn zurückgibt.</p>
-<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Das Format ist noch nicht Teil eines Release-Images. Die Aussagen hier beruhen auf Host-Tests, die auf einem Entwicklungsrechner laufen.</p>
-
-<h2>Was geschieht mit vorhandenen Dateien?</h2>
-<p><strong class="status-mark" data-status="planned">Status: geplant.</strong> Die Release-Anforderungen legen diese Regeln fest:</p>
+<!-- source: b1ffc75f status: ai-verified -->
+<section class="open o-head o-byuf" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
+<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Text und Foto in einer Datei</h1>
+<p class="lead">So bleibt nichts zurück, wenn du deine Einladung verschickst. Diese Art von Datei heißt .byuf.</p>
+<p class="label plan">Getestet, aber noch nicht im normalen System</p></div></div></section>
+<section id="who" class="chap wide" data-p aria-labelledby="h-who">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-who">Was öffnet sich, und für wen?</h2>
+<p>In der Datei stecken drei Umschläge. Wähle, wer sie öffnet.</p></header>
+<div class="choose">
+<div class="seg" role="group" aria-label="Wer die Datei öffnet">
+<label><input type="radio" name="key" value="1" checked><span>Jemand anderes</span></label>
+<label><input type="radio" name="key" value="2"><span>Die Suche</span></label>
+<label><input type="radio" name="key" value="3"><span>Eine Dateiliste</span></label>
+<label><input type="radio" name="key" value="4"><span>Du</span></label></div>
+<div class="cover" id="cover"><b><span data-a="1 2">Eine .byuf-Datei · 48 KB</span><span data-a="3 4">Oma wird 80!</span></b>
 <ul>
-  <li>Neue Dokumente und Projekte verwenden ab dem ersten Speichern standardmäßig <code>.byuf</code>.</li>
-  <li>Vorhandene Dateien behalten ihr eigenes Format. Das Öffnen einer Datei konvertiert sie niemals.</li>
-  <li>Eine Konvertierung schreibt eine separate Kopie und behält das Original.</li>
-  <li>Der Export in ein gewöhnliches Format, etwa Markdown oder PNG, ist eine separate und ausdrückliche Aktion.</li>
-  <li>Schlägt ein geschützter Speichervorgang fehl, bleibt die Arbeitsfassung verfügbar und wird niemals ersatzweise unverschlüsselt gespeichert.</li>
-</ul>
-
-<h2>Was ist die längerfristige Richtung?</h2>
-<p>Der Entwurf strebt eine einzige Projektdatei an, die auch Tabellen, Folien, Bilder mit Ebenen, Vektorzeichnungen, Zeitleisten, Audio, Video und 3D-Teile kombinieren kann. Das sind Ziele, keine Funktionen. Jedes davon braucht ein dokumentiertes Profil, einen Migrationsweg und einen gemessenen Nutzen, bevor es verwendet wird.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Entscheidung zum Release-Umfang <span aria-hidden="true">↗</span></a>
-  <a href="/docs/apps/">Apps und Berechtigungen <span aria-hidden="true">→</span></a>
-  <a href="/docs/capabilities/">Geplante Funktionen <span aria-hidden="true">→</span></a>
-  <a href="/docs/storage/">Speicher, Synchronisierung und NAS <span aria-hidden="true">→</span></a>
-</div>
+<li class="e0">[[i-zoeken]]<b>Wörter für die Suche</b><span class="veil">[[i-lock]]<span>verschlossen</span></span></li>
+<li class="e1">[[i-list]]<b>Name und Eigenschaften</b><span class="veil">[[i-lock]]<span>verschlossen</span></span></li>
+<li class="e2">[[i-doc]]<b>Der Text und das Foto</b><span class="veil">[[i-lock]]<span>verschlossen</span></span></li></ul></div>
+<p class="res" aria-live="polite"><span data-a="1">Jemand anderes sieht nur, was für eine Datei es ist, wie groß sie ist und wann sie geändert wurde. Das bleibt immer sichtbar.</span><span data-a="2">Die Suche bekommt einzelne Wörter und findet so deine Einladung. Der Text selbst bleibt zu.</span><span data-a="3">Die Liste zeigt Name, Datum und Größe. Was du geschrieben hast, bleibt zu.</span><span data-a="4">Mit deinem Schlüssel öffnet sich alles.</span></p></div>
+<div class="under">
+<p class="label plan">Außerhalb des Projekts hat noch niemand die Sicherheit geprüft</p>
+<details class="fold">
+<summary>Wo hört der Schutz auf?[[i-plus]]</summary>
+<div>
+<p>Der aktuelle Test sucht noch nicht auf diese Weise.</p>
+<p>Was du anforderst, wird geprüft, bevor es angezeigt wird. Wurde es manipuliert, bleibt es zu.</p>
+<p>Text, den du aus der Datei kopierst, ist nicht mehr verschlossen. Nach dem Löschen einer Datei bleiben verschlüsselte Reste auf dem Datenträger, bis der Platz wieder verwendet wird.</p>
+<p>Eine .byuf-Datei ist nie ein Programm: keine Makros und kein Code.</p></div></details></div></div></section>
+<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-why">Schnell zu ändern, langsam wieder­herzustellen</h2>
+<p>.byuf gewinnt, wenn du etwas änderst, und verliert, wenn etwas wiederhergestellt werden muss. Alles hier dauert weniger als eine Viertelsekunde.</p></header>
+<div class="measures">
+<div>
+<h3>Eine Tabelle ändern</h3>
+<ul>
+<li class="own"><span>.byuf</span><i><b class="w6"></b></i><em>6 ms</em></li>
+<li><span>Gewöhnlicher Ordner</span><i><b class="w10"></b></i><em>10 ms</em></li>
+<li><span>Komprimierter Ordner</span><i><b class="w107"></b></i><em>107 ms</em></li></ul></div>
+<div>
+<h3>Wieder­herstellen nach unter­brochenem Speichern</h3>
+<ul>
+<li class="own"><span>.byuf</span><i><b class="w211"></b></i><em>211 ms</em></li>
+<li><span>Gewöhnlicher Ordner</span><i><b class="w5"></b></i><em>5 ms</em></li>
+<li><span>Komprimierter Ordner</span><i><b class="w8"></b></i><em>8 ms</em></li></ul></div></div>
+<div class="under">
+<details class="fold">
+<summary>Warum ein eigenes Dateiformat?[[i-plus]]</summary>
+<div>
+<p>Eine Datei für eine Sache. Ihre Teile reisen mit, ihre Schlösser auch. Das System bewahrt frühere Versionen daneben auf.</p>
+<p>Andere Systeme kennen ein neues Dateiformat nicht. Darum gehört der Export in ein gewöhnliches Format dazu. Eine gewöhnliche Datei ist besser für einen Text, den alle öffnen können müssen, oder ein Foto für ein anderes Programm.</p></div></details>
+<details class="fold">
+<summary>Wie wurde das gemessen?[[i-plus]]</summary>
+<div>
+<p>Ein Testprojekt von etwa 48 MB auf einem Entwicklungsrechner, mit einer Forschungsversion von .byuf. Ein Ordner ist auch beim Lesen schneller, und sowohl ein Ordner als auch ein Archiv sind bei der Suche schneller. Keines von beiden war verschlüsselt.</p></div></details></div></div></section>
+<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-old">Deine alten Dateien bleiben, wie sie sind</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="28" y="16" width="42" height="56" rx="5"/><path class="k" d="M36 32h26M36 42h26M36 52h16"/><path class="g" d="M76 44h10"/><rect class="w" x="92" y="16" width="42" height="56" rx="5"/><path class="k" d="M100 32h26M100 42h26M100 52h16"/></svg><b>Eine alte Datei öffnen</b><span>Sie behält ihr eigenes Format</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="46" y="8" width="68" height="74" rx="9"/><rect class="w" x="56" y="18" width="30" height="34" rx="3"/><rect class="w" x="74" y="38" width="30" height="34" rx="3"/></svg><b>Etwas Neues erstellen</b><span>Das wird .byuf</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="12" y="14" width="52" height="60" rx="8"/><rect class="w" x="22" y="26" width="32" height="36" rx="3"/><path class="g d" d="M70 44h26"/><rect class="w" x="104" y="22" width="40" height="46" rx="4"/><path class="k" d="M112 36h24M112 46h16"/></svg><b>An ein anderes Programm</b><span>Als gewöhnlicher Text oder Foto. Du siehst vorher, was verloren geht</span></li></ul>
+<div class="under">
+<p class="label plan">Geplant. Ohne diese drei ist die erste Version nicht fertig</p>
+<details class="fold">
+<summary>Wie weit ist es schon?[[i-plus]]</summary>
+<div>
+<p>Kleine Dateien bis etwa 65 KB, einschließlich der Schlösser: Text und höchstens ein PNG-Bild. Sie lassen sich erstellen, lesen, prüfen und wiederherstellen, meist auf einem Entwicklungsrechner und in der App Dateien auch in einem Testcomputer.</p>
+<p>Danach soll .byuf das Standard-Dateiformat in jeder App von Baryon OS werden. Tabellen, Folien, Zeichnungen, Ton und Video kommen erst dazu, wenn sich bei jedem der Nutzen gezeigt hat.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Weiter</p><a class="go1" href="/docs/mobile/">
+<h2 id="h-next">Dasselbe, für eine Hand gemacht</h2><span>Was passiert mit deiner Arbeit, wenn jemand anruft?</span>[[i-fwd]]</a></div></section>

@@ -1,22 +1,72 @@
-<!-- source: 9dce1474 status: ai-verified -->
-<h2>¿«Lo local primero» significa estar sin conexión?</h2>
-<p>No. Las tareas básicas están pensadas para funcionar de forma local, mientras que el acceso a internet sigue siendo un requisito del producto. Según el contrato de privacidad vinculante, el permiso de red es independiente del permiso para leer un documento o acceder a un NAS, y un servicio remoto no debe convertirse en una alternativa que se activa sin avisar para el almacenamiento personal. Son requisitos; su aceptación en el sistema nativo sigue pendiente.</p>
-
-<h2>¿Quién controla el almacenamiento compartido?</h2>
-<p>El diseño permite el almacenamiento en un NAS personal o familiar emparejado de forma explícita y un proveedor externo elegido de forma explícita para objetos cifrados en el cliente. El administrador del NAS puede gestionar el espacio y eliminar las copias alojadas, pero no recibe ninguna clave de contenido ni ningún derecho a borrar las copias locales. El cifrado no garantiza la disponibilidad ni oculta todos los metadatos sobre tamaño, tiempos y conexión. El emparejamiento nativo, la sincronización y la integración con proveedores siguen siendo trabajo pendiente.</p>
-
-<h2>¿A qué puede acceder una aplicación o un asistente?</h2>
-<p>Instalar una aplicación no debe conceder acceso general a archivos, dispositivos o la red. Los derechos deberían limitarse al recurso, la operación y la duración necesarios para la tarea. Se exige que la inferencia de la IA del sistema permanezca en el dispositivo del usuario, sin permiso de red ni alternativa en la nube; un asistente de IA nativo útil aún no ha superado la aceptación. Consulta <a href="/docs/research/">Líneas de investigación</a> para conocer el límite de la evidencia.</p>
-
-<h2>¿Puede una preferencia de privacidad desactivar la protección básica?</h2>
-<p>No. El Security Floor exige el aislamiento de procesos, la aplicación obligatoria de las capacidades, el aislamiento de las claves, la protección de la memoria y la autenticidad de los paquetes y las actualizaciones, sean cuales sean las preferencias de privacidad. Es un requisito de diseño vinculante, no una afirmación de que se haya demostrado que todo el sistema operativo es seguro. La página <a href="/docs/progress/">Hoja de ruta y evidencia</a> enlaza con la evidencia aceptada y el trabajo pendiente.</p>
-
-<h2>¿Qué almacena este sitio web?</h2>
-<p>El sitio web no instala cookies ni carga scripts publicitarios o de análisis. Cuando eliges un idioma o cierras la sugerencia de idioma, tu navegador anota en tu dispositivo que la sugerencia ya se ha respondido, para que no vuelva a aparecer. La nota no contiene ningún identificador y no se envía al proyecto. El sitio web está alojado en GitHub Pages; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub indica</a> que la plataforma registra la dirección IP de los visitantes con fines de seguridad.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrato de privacidad vinculante <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Diseño del NAS e internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Aceptación y evidencia <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Privacy-and-Local-first.md">Guía de lectura sobre «lo local primero» <span aria-hidden="true">↗</span></a>
-</div>
+<!-- source: a6a0714b status: ai-verified -->
+<section class="open o-head o-privacy" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-privacy-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-privacy-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-privacy-light.webp">
+<img src="/assets/stage-privacy-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">¿Quién puede ver qué sobre ti?</h1>
+<p class="lead">Cuatro ejemplos: qué ven y qué sigue bajo llave para ellos.</p>
+<p class="label plan">Requisitos para el diseño. Solo lo que se dice sobre este sitio web ya es realidad</p></div></div></section>
+<section id="look" class="chap wide" data-p aria-labelledby="h-look">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-look">Abierto: lo que ven. Bajo llave: lo que no</h2></header>
+<ul class="viewers">
+<li>[[i-apps]]<h3>Una aplicación</h3>
+<p class="can">Solo la foto que le diste</p>
+<p class="cannot">[[i-lock]]<span>Todos tus demás archivos</span></p></li>
+<li>[[i-assistent]]<h3>El Asistente</h3>
+<p class="can">Lo que eliges junto con tu pregunta</p>
+<p class="cannot">[[i-lock]]<span>Todo lo que no elegiste</span></p></li>
+<li>[[i-archief]]<h3>Quien administra tu almacena­miento</h3>
+<p class="can">Cuánto ocupan tus archivos, cuándo llegan y tu dirección IP</p>
+<p class="cannot">[[i-lock]]<span>Qué hay dentro</span></p></li>
+<li class="real">[[i-web]]<h3>Este sitio web</h3>
+<p class="can" id="known">En esta pestaña: nada.</p>
+<p class="can">GitHub, que aloja el sitio, ve tu dirección IP.</p>
+<p class="cannot">[[i-lock]]<span>Quién eres</span></p>
+<button type="button" class="btn soft" id="empty" hidden>Olvidar esta visita</button></li></ul>
+<div class="under">
+<p class="res" role="status" id="known-said">No hay cookies y no se cuenta nada.</p>
+<details class="fold">
+<summary>¿Qué sigue siendo visible?[[i-plus]]</summary>
+<div>
+<p>GitHub entrega este sitio web e indica que registra las direcciones IP de los visitantes por seguridad.</p>
+<p>Durante esta visita, tu navegador recuerda la foto y el documento que elegiste y las luces que encontraste. Tu respuesta a la sugerencia de idioma se conserva hasta que borres los datos de tu navegador.</p>
+<p>El cifrado no lo oculta todo: en el almacenamiento compartido, el tamaño y la hora siguen siendo visibles. Quien administra el espacio puede eliminar la copia guardada allí.</p></div></details></div></div></section>
+<section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ask">Tres preguntas</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>¿Funciona sin internet?</b><span>Lo más importante tiene que funcionar. Aún no demostrado</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>¿Puedo desactivar la protección sin querer?</b><span>No, la protección básica siempre está activa. Así tiene que ser</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>¿Y si cierra mi servicio de almacena­miento?</b><span>Conservas tus propias copias. El almacena­miento compartido aún está por construir</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>¿Qué abarca esa protección?[[i-plus]]</summary>
+<div>
+<p>Las aplicaciones permanecen separadas, los permisos se comprueban y las actualizaciones tienen que ser auténticas. Una elección de privacidad no cambia eso. Es un requisito, no una demostración de que todo sea seguro.</p>
+<p>El permiso para usar internet es distinto del permiso para leer un documento.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p><a class="go1" href="/contribute/">
+<h2 id="h-next">Participar</h2><span>No hace falta programar.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Las reglas de privacidad vinculantes</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Diseño para el almacena­miento compartido e internet</a></li>
+<li><a href="/docs/organisations/">¿Y en el trabajo?</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"photo": "la foto que elegiste",
+"document": "el documento que elegiste",
+"lights": "las luces que encontraste",
+"tab": "En esta pestaña: {x}.",
+"nothing": "En esta pestaña: nada.",
+"join": ", ",
+"forgot": "Olvidado. No queda nada en esta pestaña."
+}</script>
