@@ -35,8 +35,9 @@ use process::{fail, receive, send, support, wait};
 const ARENA_BYTES: usize = 3 << 19;
 /// One turn of a wait for the volume, the keys or random data, in ticks.
 const TURN: u64 = 10;
-/// The sessions count their turns, so this is the time of one wait: 30 s.
-const TURNS: usize = (STORAGE_REPLY_TICKS / TURN) as usize;
+/// The sessions count their turns, so this is the time of one wait: 20 s. It is shorter
+/// than `STORAGE_REPLY_TICKS`, so that Files still hears why its request failed.
+const TURNS: usize = (STORAGE_REPLY_TICKS / TURN * 2 / 3) as usize;
 const KEYS: u16 = 3;
 /// After this time the shell hears a question again. When it has not confirmed
 /// the last message by then, the question ends and nothing is allowed.
