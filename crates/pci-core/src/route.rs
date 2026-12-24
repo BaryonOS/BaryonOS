@@ -1,0 +1,277 @@
+//! Opens the way from the processor to one function and back: memory decoding and bus
+//! mastering of the function and of every bridge above it.
+//!
+//! Firmware assigned the addresses. Nothing here moves a BAR or the window of a bridge: a
+//! function whose registers do not lie inside every window above it is refused.
+//!
+//! The values in configuration space are untrusted, and each bit that matters is read back.
+//! The caller keeps other users away from configuration space, and drives no other function
+//! behind the same bridges: [`Route::close`] closes the bridges as well.
+
+use crate::bridge::{walk, PathError, PciPath, MAX_PATH};
+use crate::{ConfigError, PciAddress, PciConfigAccess};
+
+const COMMAND: u8 = 0x04;
+const IO: u16 = 1;
+const MEMORY: u16 = 1 << 1;
+const BUS_MASTER: u16 = 1 << 2;
+const NO_INTERRUPT: u16 = 1 << 10;
+/// Status bit 4 in the upper half of the command register: there is a capability list.
+const CAPABILITIES: u32 = 1 << 20;
+const BAR0: u8 = 0x10;
+
+/// Why a function cannot be used.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RouteError {
+    /// A configuration access failed.
+    Config(ConfigError),
+    /// The path leads to no usable function.
+    Path(PathError),
+    /// BAR 0 is no memory of at least one page at an aligned address.
+    Registers,
+    /// A bridge does not pass the registers on.
+    Window,
+    /// The list of capabilities is malformed.
+    Capabilities,
+    /// A register did not take the value that was written.
+    Refused,
+}
+
+impl From<ConfigError> for RouteError {
+    fn from(error: ConfigError) -> Self {
+        Self::Config(error)
+    }
+}
+
+/// Physical addresses of the registers behind BAR 0. The caller still checks that they are
+/// not RAM or another device: this module does not know the memory map.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Registers {
+    /// First address, a multiple of `size`.
+    pub base: u64,
+    /// A power of two, at least 4096.
+    pub size: u64,
+}
+
+/// The function at one path and the bridges above it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Route {
+    addresses: [PciAddress; MAX_PATH],
+    /// Bridges before the function.
+    bridges: usize,
+}
+
+impl Route {
+    /// Finds the function as [`crate::bridge::resolve`] does, without a write.
+    pub fn new<A: PciConfigAccess>(
+        access: &mut A,
+        last_bus: u8,
+        path: &PciPath,
+        class: [u8; 3],
+    ) -> Result<Self, RouteError> {
+        const NOWHERE: PciAddress = PciAddress {
+            segment: 0,
+            bus: 0,
+            device: 0,
+            function: 0,
+        };
+        let mut route = Self {
+            addresses: [NOWHERE; MAX_PATH],
+            bridges: 0,
+        };
+        let mut next = route.addresses.iter_mut();
+        walk(access, last_bus, path, class, |address| {
+            if let Some(place) = next.next() {
+                *place = address;
+            }
+        })
+        .map_err(RouteError::Path)?;
+        route.bridges = path.steps().len() - 1;
+        Ok(route)
+    }
+
+    /// The function itself.
+    pub fn function(&self) -> PciAddress {
+        self.addresses[self.bridges]
+    }
+
+    fn bridges(&self) -> &[PciAddress] {
+        &self.addresses[..self.bridges]
+    }
+
+    /// Stops DMA, I/O and interrupts of the function and opens its registers. After an error
+    /// call [`Self::close`].
+    pub fn open<A: PciConfigAccess>(&self, access: &mut A) -> Result<Registers, RouteError> {
+        let function = self.function();
+        change(access, function, IO | MEMORY | BUS_MASTER, NO_INTERRUPT)?;
+        no_message_interrupts(access, function)?;
+        let registers = bar(access, function)?;
+        for &bridge in self.bridges() {
+            if !passes(access, bridge, registers)? {
+                return Err(RouteError::Window);
+            }
+        }
+        for &bridge in self.bridges() {
+            change(access, bridge, BUS_MASTER, MEMORY)?;
+        }
+        change(access, function, 0, MEMORY)?;
+        Ok(registers)
+    }
+
+    /// Lets the function reach memory by itself, or stops that. Turning it off goes on after
+    /// an error and then reports the first one.
+    pub fn set_bus_mastering<A: PciConfigAccess>(
+        &self,
+        access: &mut A,
+        on: bool,
+    ) -> Result<(), RouteError> {
+        if !on {
+            return self.clear(access, BUS_MASTER);
+        }
+        for &address in self.bridges().iter().chain([&self.function()]) {
+            change(access, address, 0, BUS_MASTER)?;
+        }
+        Ok(())
+    }
+
+    /// Closes the function and every bridge above it, for memory and for DMA. Goes on after an
+    /// error and then reports the first one: DMA may still be possible then.
+    pub fn close<A: PciConfigAccess>(&self, access: &mut A) -> Result<(), RouteError> {
+        self.clear(access, IO | MEMORY | BUS_MASTER)
+    }
+
+    fn clear<A: PciConfigAccess>(&self, access: &mut A, bits: u16) -> Result<(), RouteError> {
+        let mut result = Ok(());
+        // The function first, so that it stops before a bridge in front of it blocks it.
+        for &address in [&self.function()]
+            .into_iter()
+            .chain(self.bridges().iter().rev())
+        {
+            result = result.and(change(access, address, bits, 0));
+        }
+        result
+    }
+}
+
+/// Clears and sets bits of the command register, and checks that it took them.
+fn change<A: PciConfigAccess>(
+    access: &mut A,
+    address: PciAddress,
+    clear: u16,
+    set: u16,
+) -> Result<(), RouteError> {
+    // Only the lower half is written: a one in the upper half clears a status bit.
+    let wanted = access.read_u32(address, COMMAND)? as u16 & !clear | set;
+    access.write_u16(address, COMMAND, wanted)?;
+    let now = access.read_u32(address, COMMAND)? as u16;
+    if now & (clear | set) != set {
+        return Err(RouteError::Refused);
+    }
+    Ok(())
+}
+
+/// Turns MSI and MSI-X off. `change` has already turned INTx off.
+fn no_message_interrupts<A: PciConfigAccess>(
+    access: &mut A,
+    address: PciAddress,
+) -> Result<(), RouteError> {
+    if access.read_u32(address, COMMAND)? & CAPABILITIES == 0 {
+        return Ok(());
+    }
+    // The low two bits of a pointer are reserved.
+    let mut at = access.read_u32(address, 0x34)? as u8 & !3;
+    // As many as fit behind the header, so a loop ends.
+    for _ in 0..48 {
+        if at == 0 {
+            return Ok(());
+        }
+        if at < 0x40 {
+            return Err(RouteError::Capabilities);
+        }
+        let head = access.read_u32(address, at)?;
+        let (off, mask) = match head as u8 {
+            0x05 => (head & !(1 << 16), 1 << 16),
+            // Also the bit that masks all vectors.
+            0x11 => (head & !(1 << 31) | 1 << 30, 3 << 30),
+            _ => (head, 0),
+        };
+        if mask != 0 {
+            access.write_u32(address, at, off)?;
+            if (access.read_u32(address, at)? ^ off) & mask != 0 {
+                return Err(RouteError::Refused);
+            }
+        }
+        at = (head >> 8) as u8 & !3;
+    }
+    Err(RouteError::Capabilities)
+}
+
+/// Place and size of BAR 0. Memory decoding is off, so the probe moves nothing.
+fn bar<A: PciConfigAccess>(access: &mut A, address: PciAddress) -> Result<Registers, RouteError> {
+    let low = access.read_u32(address, BAR0)?;
+    let wide = match low & 7 {
+        0 => false,
+        4 => true,
+        _ => return Err(RouteError::Registers),
+    };
+    let high = if wide {
+        access.read_u32(address, BAR0 + 4)?
+    } else {
+        0
+    };
+    access.write_u32(address, BAR0, u32::MAX)?;
+    let low_mask = access.read_u32(address, BAR0);
+    access.write_u32(address, BAR0, low)?;
+    let mut high_mask = Ok(u32::MAX);
+    if wide {
+        access.write_u32(address, BAR0 + 4, u32::MAX)?;
+        high_mask = access.read_u32(address, BAR0 + 4);
+        access.write_u32(address, BAR0 + 4, high)?;
+        if access.read_u32(address, BAR0 + 4)? != high {
+            return Err(RouteError::Refused);
+        }
+    }
+    if access.read_u32(address, BAR0)? != low {
+        return Err(RouteError::Refused);
+    }
+    let mask = u64::from(high_mask?) << 32 | u64::from(low_mask? & !15);
+    let base = u64::from(high) << 32 | u64::from(low & !15);
+    let size = (!mask).wrapping_add(1);
+    if size < 4096
+        || !size.is_power_of_two()
+        || base == 0
+        || !base.is_multiple_of(size)
+        || base.checked_add(size).is_none()
+    {
+        return Err(RouteError::Registers);
+    }
+    Ok(Registers { base, size })
+}
+
+/// The registers lie inside the memory window or the prefetchable window of the bridge.
+fn passes<A: PciConfigAccess>(
+    access: &mut A,
+    bridge: PciAddress,
+    registers: Registers,
+) -> Result<bool, ConfigError> {
+    let end = registers.base + (registers.size - 1);
+    // Both windows count in units of 1 MiB; the limit is the last unit.
+    let holds = |window: u32, high: [u32; 2]| {
+        let first = u64::from(high[0]) << 32 | u64::from(window & 0xfff0) << 16;
+        let last = u64::from(high[1]) << 32 | u64::from(window & 0xfff0_0000) | 0xf_ffff;
+        first <= registers.base && end <= last
+    };
+    if holds(access.read_u32(bridge, 0x20)?, [0; 2]) {
+        return Ok(true);
+    }
+    let window = access.read_u32(bridge, 0x24)?;
+    let high = match window & 0x000f_000f {
+        0 => [0; 2],
+        0x0001_0001 => [
+            access.read_u32(bridge, 0x28)?,
+            access.read_u32(bridge, 0x2c)?,
+        ],
+        _ => return Ok(false),
+    };
+    Ok(holds(window, high))
+}

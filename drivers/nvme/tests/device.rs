@@ -155,25 +155,137 @@ fn requests_outside_the_contract_send_nothing() {
     );
 }
 
-#[test]
-fn large_sectors_refuse_a_part_of_a_sector() {
-    let (_, mut device) = started(Controller::new(12, 10));
-    let mut data = vec![0; 4096];
-    for operation in [read(0, 1), read(4, 8), read(8, 7), read(80, 8)] {
-        assert_eq!(
-            device.submit(operation, None, 0),
-            Err(Error::Range),
-            "{operation:?}"
-        );
+/// The transfers since `start`: true for a write.
+fn transfers(host: &Host, start: usize) -> Vec<bool> {
+    let state = host.0.borrow();
+    let commands = state.opcodes[start..].iter();
+    commands
+        .map(|(queue, opcode)| {
+            assert_eq!(*queue, 1);
+            *opcode == 1
+        })
+        .collect()
+}
+/// As `run`, for a request that takes several commands.
+fn run_parts(device: &mut Device<Host>, operation: Operation, bytes: &mut [u8]) -> Outcome {
+    let input = matches!(operation, Operation::Write { .. }).then(|| bytes.to_vec());
+    device.submit(operation, input.as_deref(), 0)?;
+    for _ in 0..4 {
+        match device.poll_into(0, bytes) {
+            Ok(None) => assert!(device.pending()),
+            outcome => return outcome,
+        }
     }
-    assert_eq!(
-        device.submit(write(0, 4), Some(&data[..2048]), 0),
-        Err(Error::Range)
-    );
-    assert_eq!(
-        run(&mut device, read(72, 8), &mut data),
-        Ok(Some(Completion::Success))
-    );
+    panic!("more than four commands");
+}
+
+#[test]
+fn a_part_of_a_large_sector_keeps_the_rest_of_it() {
+    const SECTORS: usize = 32;
+    let read_and_write = [false, true];
+    for count in 1..=8 {
+        for sector in 0..=SECTORS as u64 - count {
+            let (host, mut device) = started(Controller::new(12, SECTORS as u64 / 8));
+            let old: Vec<u8> = (0..SECTORS * 512)
+                .map(|i| (i / 512 * 5 + i) as u8)
+                .collect();
+            for (i, block) in old.chunks(4096).enumerate() {
+                host.0.borrow_mut().medium.insert(i as u64, block.to_vec());
+            }
+            let start = host.0.borrow().opcodes.len();
+            let (from, to) = (sector as usize * 512, (sector + count) as usize * 512);
+            let mut data = vec![0; to - from];
+            let success = Ok(Some(Completion::Success));
+            assert_eq!(
+                run_parts(&mut device, read(sector, count), &mut data),
+                success
+            );
+            assert!(data == old[from..to]);
+            let parts = (to.div_ceil(4096) - from / 4096).max(1);
+            assert_eq!(transfers(&host, start), vec![false; parts]);
+
+            let start = host.0.borrow().opcodes.len();
+            let mut new = old.clone();
+            new[from..to].iter_mut().for_each(|byte| *byte ^= 0x5a);
+            let mut data = new[from..to].to_vec();
+            assert_eq!(
+                run_parts(&mut device, write(sector, count), &mut data),
+                success
+            );
+            for (i, block) in new.chunks(4096).enumerate() {
+                assert!(
+                    host.0.borrow().sector(i as u64) == block,
+                    "{sector} {count}"
+                );
+            }
+            let sent = transfers(&host, start);
+            match parts {
+                1 if count == 8 => assert_eq!(sent, [true]),
+                1 => assert_eq!(sent, read_and_write),
+                _ => assert_eq!(sent, read_and_write.repeat(2)),
+            }
+        }
+    }
+    // A slice of one sector, and the end of the disk.
+    let (_, mut device) = started(Controller::new(12, 10));
+    let slice = Operation::Read {
+        sector: 79,
+        offset: 500,
+        length: 12,
+    };
+    let mut data = vec![1; 512];
+    let outcome = run_parts(&mut device, slice, &mut data);
+    assert_eq!(outcome, Ok(Some(Completion::Success)));
+    assert_eq!(data, [0; 512]);
+    for operation in [read(80, 1), read(73, 8), read(u64::MAX, 1)] {
+        assert_eq!(device.submit(operation, None, 0), Err(Error::Range));
+    }
+}
+
+#[test]
+fn a_fault_at_any_command_of_a_request_in_parts_ends_it() {
+    // Four commands: read, write, read, write. Two for the read.
+    for (operation, commands) in [(write(5, 8), 4), (read(5, 8), 2)] {
+        for before in 0..commands {
+            for (fault, closes) in [
+                (Fault::Status(0x280), false),
+                (Fault::Fatal, true),
+                (Fault::WrongHead, true),
+                (Fault::Removed, true),
+            ] {
+                let (host, mut device) = started(Controller::new(12, 10));
+                let start = host.0.borrow().opcodes.len();
+                host.0.borrow_mut().fault = Some(fault);
+                host.0.borrow_mut().good_before_fault = before;
+                let mut data = [7; 4096];
+                let outcome = run_parts(&mut device, operation, &mut data);
+                match (closes, operation.is_mutating()) {
+                    (false, _) => assert_eq!(outcome, Ok(Some(Completion::Io))),
+                    (true, true) => assert_eq!(outcome, Ok(Some(Completion::Unknown))),
+                    (true, false) => assert!(outcome.is_err()),
+                }
+                assert_eq!(data, [7; 4096], "nothing of a failed read");
+                assert_eq!(host.0.borrow().opcodes.len() - start, before as usize + 1);
+                assert_eq!(device.fault().is_some(), closes);
+                assert!(!device.pending());
+                if !closes {
+                    let again = run_parts(&mut device, operation, &mut data);
+                    assert_eq!(again, Ok(Some(Completion::Success)));
+                }
+            }
+        }
+    }
+    // Each command has its own time limit.
+    let (host, mut device) = started(Controller::new(12, 10));
+    let data = [1; 1024];
+    host.0.borrow_mut().fault = Some(Fault::Silent);
+    host.0.borrow_mut().good_before_fault = 1;
+    device.submit(write(1, 2), Some(&data), 0).unwrap();
+    assert_eq!(device.poll_into(COMMAND_LIMIT_MS, &mut []), Ok(None));
+    let last = 2 * COMMAND_LIMIT_MS;
+    assert_eq!(device.poll_into(last - 1, &mut []), Ok(None));
+    let outcome = device.poll_into(last, &mut []);
+    assert_eq!(outcome, Ok(Some(Completion::Unknown)));
 }
 
 #[test]
@@ -884,12 +996,12 @@ fn a_shutdown_ends_the_queues_and_is_confirmed() {
 #[test]
 fn pages_and_registers_outside_the_contract_are_refused() {
     #[repr(align(4096))]
-    struct Memory([[u8; 4096]; 7]);
-    let mut memory = Box::new(Memory([[0; 4096]; 7]));
+    struct Memory([[u8; 4096]; 8]);
+    let mut memory = Box::new(Memory([[0; 4096]; 8]));
     let base = (&raw mut memory.0).cast::<u8>();
     let at = |page: usize| base.wrapping_add(page * 4096);
     let registers = at(0);
-    let good: [(*mut u8, u64); 5] =
+    let good: [(*mut u8, u64); 6] =
         core::array::from_fn(|i| (at(i + 1), 0x10_0000 + i as u64 * 4096));
     // SAFETY: private memory of this test, larger than what `Mapped` may reach.
     let build = |registers, pages| unsafe { Mapped::new(registers, 8192, pages) };
@@ -897,12 +1009,12 @@ fn pages_and_registers_outside_the_contract_are_refused() {
     assert!(build(registers.wrapping_add(8), good).is_err());
     for (mapped, physical) in [
         (core::ptr::null_mut(), 0x20_0000),
-        (at(6).wrapping_add(16), 0x20_0000),
+        (at(7).wrapping_add(16), 0x20_0000),
         (good[0].0, 0x20_0000),
-        (at(6), 0),
-        (at(6), 0x20_0010),
-        (at(6), good[1].1),
-        (at(6), 1 << 52),
+        (at(7), 0),
+        (at(7), 0x20_0010),
+        (at(7), good[1].1),
+        (at(7), 1 << 52),
     ] {
         let mut pages = good;
         pages[4] = (mapped, physical);
