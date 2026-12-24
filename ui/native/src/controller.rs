@@ -648,6 +648,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
+    /// Another document can take the place of a deleted one, and the person did not open
+    /// that one in Sheets. Before the request, so a lost answer changes nothing here.
+    fn leaves_sheets(&mut self, object: u64) {
+        self.in_sheets = self.in_sheets.filter(|(open, _)| *open != object);
+    }
+
     /// The new service knows no right. The person opened this document in Sheets, so
     /// Sheets gets it again; when that fails, Sheets asks the person to open it.
     fn give_again(&mut self) {
@@ -1868,6 +1874,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             .get(index)
             .filter(|_| index < self.object_count)
             .ok_or(Error::InvalidInput)?;
+        self.leaves_sheets(entry.object);
         self.document
             .delete_listed(&entry)
             .map_err(|error| self.failed(Error::Storage(error)))?;
@@ -1894,11 +1901,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.status = Status::NeedsSave;
             return self.invalidate();
         }
-        let revision = self
+        let (object, revision) = self
             .document
             .draft()
-            .map(|d| d.loaded_revision)
+            .map(|d| (d.object, d.loaded_revision))
             .ok_or(Error::InvalidInput)?;
+        self.leaves_sheets(object);
         if let Err(error) = self.document.delete(revision) {
             return Err(self.failed(Error::Storage(error)));
         }

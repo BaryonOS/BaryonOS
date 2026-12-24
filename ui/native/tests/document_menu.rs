@@ -936,6 +936,43 @@ fn a_new_storage_service_gives_sheets_its_document_again() {
 }
 
 #[test]
+fn a_document_in_the_place_of_a_deleted_one_is_not_given_to_sheets() {
+    for from_list in [true, false] {
+        let mut sequence = 0;
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            table(host, ui, b"cijfers.csv");
+            activate(ui, SemanticId::DocumentMenu);
+            activate(ui, SemanticId::OpenInSheets);
+            let first = ui.take_handover().unwrap();
+            ui.handed_over(first, true).unwrap();
+            if from_list {
+                ui.refresh().unwrap();
+                let row = ui
+                    .view()
+                    .objects
+                    .iter()
+                    .position(|o| o.object == 1)
+                    .unwrap();
+                while ui.view().focus != nieuw_os_materiaal::controller::Focus::Object(row) {
+                    send(ui, &mut sequence, key(PhysicalKey::Tab, false, false));
+                }
+                send(ui, &mut sequence, key(PhysicalKey::Delete, false, false));
+            } else {
+                ui.open(1).unwrap();
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::DeleteDocument);
+            }
+            assert_eq!(ui.view().status, Status::Deleted);
+            host.borrow_mut().reuse(1, b"dagboek.txt", b"private");
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            assert_eq!(grants(&next), []);
+            assert_eq!(ui.take_handover(), None);
+        });
+    }
+}
+
+#[test]
 fn a_notice_that_is_not_sent_ends_the_right_and_a_busy_app_gets_none() {
     scenario(EditMode::ReadWrite, |host, ui| {
         table(host, ui, b"cijfers.csv");
