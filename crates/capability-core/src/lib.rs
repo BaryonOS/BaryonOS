@@ -833,6 +833,10 @@ pub struct Engine {
     sessions: [Session; MAX_SESSION_OBJECTS],
     last_pid: u64,
 }
+/// A shared `&Engine` is a proof that nothing changes only as long as no field can change
+/// behind it. A constant may not refer to such a field, so this line then stops the build.
+/// Every field is also copied as a `Copy` value in `snapshot_into`; none holds a reference.
+const _: &Engine = &Engine::new();
 /// Caller-owned comparison storage. Never used as an authority engine or
 /// restored into one. Initialize statically in a small-stack kernel.
 pub struct AuthoritySnapshot {
