@@ -2288,6 +2288,16 @@
    "source": "0824ef77",
    "status": "machine-translated"
   },
+  "sticky_once": {
+   "text": "Blijft ingedrukt voor de volgende toets",
+   "source": "87ee3900",
+   "status": "machine-translated"
+  },
+  "sticky_locked": {
+   "text": "Blijft ingedrukt tot je de toets weer indrukt",
+   "source": "64a7e51d",
+   "status": "machine-translated"
+  },
   "blank_never": {
    "text": "Zwart scherm · Nooit",
    "source": "c32ef2fe",

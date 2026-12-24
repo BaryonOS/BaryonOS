@@ -14,6 +14,7 @@
 use super::{app_name, work_names, Scene};
 use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
+use crate::sticky::{Stay, NAMES};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::Rect;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
@@ -55,12 +56,15 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
+/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
+pub const STICKY: u32 = 70;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
-/// Includes the Search panel, its results and up to 47 keyboard buttons.
-pub const MAX_SHELL_NODES: usize = 64;
+/// Includes the Search panel, its results and up to 47 keyboard buttons,
+/// and four keys that stay down.
+pub const MAX_SHELL_NODES: usize = 68;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -183,6 +187,23 @@ impl Scene {
             bounds: rect(self.clock_bounds())?,
             ..Node::default()
         })?;
+        for (stay, name, bounds) in self.sticky_keys() {
+            let index = NAMES.iter().position(|&known| known == name).unwrap_or(0);
+            out.push(Node {
+                id: STICKY + index as u32,
+                parent: ROOT,
+                role: Role::Status,
+                label: name,
+                description: Some(if stay == Stay::Locked {
+                    UI.sticky_locked
+                } else {
+                    UI.sticky_once
+                }),
+                bounds: rect(bounds)?,
+                live: Live::Polite,
+                ..Node::default()
+            })?;
+        }
         let shell = &self.shell;
         if !shell.blocks_apps() {
             out.push(Node {

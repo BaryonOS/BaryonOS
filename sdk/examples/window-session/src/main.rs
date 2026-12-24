@@ -603,36 +603,28 @@ fn run() -> ! {
                 .unwrap_or_else(|| fail(37));
             input_backlog = true;
             for _ in 0..4 {
-                let settings = scene.shell.settings().input;
-                let mut sticky = scene.sticky();
-                // The end of a combination that was pressed one key at a time.
-                let mut release = sticky.release(None, settings.sticky_keys);
                 let offer = match input.outstanding() {
-                    _ if release.is_some() => None,
                     Some(offer) => Some(offer),
                     None => match input.peek() {
-                        Ok(Peek::Empty) => {
-                            scene.input_drained();
-                            input_backlog = false;
-                            break;
-                        }
+                        Ok(Peek::Empty) => None,
                         Ok(Peek::Offer(o)) => Some(o),
                         Err(_) => fail(15),
                     },
                 };
-                // Without an answer the offer comes back after the release.
-                let offer = offer.filter(|offer| {
-                    release = sticky.release(Some(&offer.event()), settings.sticky_keys);
-                    release.is_none()
-                });
-                let mut next_primary = primary;
-                let event = match &offer {
-                    Some(offer) => sticky
-                        .map(offer.event(), settings.sticky_keys)
-                        .map(|event| next_primary.map(event, settings.right_primary)),
-                    None => release,
+                let keys = scene.preview_keys(offer.as_ref().map(|offer| offer.event()));
+                if offer.is_none() && keys.event.is_none() {
+                    scene.input_drained();
+                    input_backlog = false;
+                    break;
                 }
-                .and_then(|event| scene.prepare_input(event));
+                // Without an answer the offer comes back after the release.
+                let offer = offer.filter(|_| !keys.owed);
+                let mut next_primary = primary;
+                let right_primary = scene.shell.settings().input.right_primary;
+                let event = keys
+                    .event
+                    .map(|event| next_primary.map(event, right_primary))
+                    .and_then(|event| scene.prepare_input(event));
                 let mut refuse = false;
                 if !scene.shell.blocks_apps() && event.is_some_and(|e| scene.session_action(e)) {
                     match close_requests.before_session_action(
@@ -655,7 +647,7 @@ fn run() -> ! {
                     if superseded {
                         Default::default()
                     } else {
-                        sticky
+                        keys.sticky
                     },
                     &mut damage,
                 );

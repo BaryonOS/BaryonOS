@@ -1507,6 +1507,14 @@
    "text": "Keys one at a time · Off",
    "context": "Setting: a modifier key such as Shift stays down until the next key, so that combinations need one key at a time"
   },
+  "sticky_once": {
+   "text": "Stays down for the next key",
+   "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
+  },
+  "sticky_locked": {
+   "text": "Stays down until you press it again",
+   "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
+  },
   "blank_never": {
    "text": "Blank screen · Never"
   },

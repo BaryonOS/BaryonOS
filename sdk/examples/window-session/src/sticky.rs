@@ -1,6 +1,11 @@
 //! Key combinations, one key at a time. A modifier key stays down for the next
 //! key, and pressed twice until it is pressed again. The rest of the desktop
 //! sees an ordinary combination: the filter only holds back the release.
+//!
+//! A click completes a combination as a key does; a click on the on-screen keyboard is one.
+//! What stays down is part of the keyboard and not of an app, so the next window gets it, as
+//! with a finger on the key. Another page, a lock and a dimmed screen let go. The names on
+//! the screen also show Shift while a password is typed, as Caps Lock does.
 use nieuw_os_input_core::Event;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
@@ -54,11 +59,10 @@ impl StickyKeys {
         let mut key = match event {
             Event::Key(key) => key,
             Event::Mouse { input, .. } => {
-                if input.buttons.bits() & input.changed.bits() != 0 {
-                    let held = held(self.physical);
-                    for (modifier, held) in self.keys.iter_mut().zip(held) {
-                        modifier.used |= held && modifier.stay != Stay::No;
-                    }
+                // A click completes a combination just as a key does.
+                if input.changed.bits() != 0 {
+                    let pressed = input.buttons.bits() & input.changed.bits() != 0;
+                    self.other(pressed, !pressed);
                 }
                 return Some(event);
             }
@@ -78,19 +82,23 @@ impl StickyKeys {
                     return None;
                 }
             }
-            None => {
-                let held = held(self.physical);
-                for (modifier, held) in self.keys.iter_mut().zip(held) {
-                    match key.action {
-                        KeyAction::Press => modifier.used = modifier.stay != Stay::No,
-                        KeyAction::Release if !held => modifier.spend(),
-                        _ => {}
-                    }
-                }
-            }
+            None => self.other(
+                key.action == KeyAction::Press,
+                key.action == KeyAction::Release,
+            ),
         }
         key.modifiers = self.modifiers();
         Some(Event::Key(key))
+    }
+
+    /// Another key or a mouse button goes down or up.
+    fn other(&mut self, down: bool, up: bool) {
+        for (modifier, held) in self.keys.iter_mut().zip(held(self.physical)) {
+            modifier.used |= down && modifier.stay != Stay::No;
+            if up && !held {
+                modifier.spend();
+            }
+        }
     }
 
     /// The release of a modifier key that no longer stays down. Take these before

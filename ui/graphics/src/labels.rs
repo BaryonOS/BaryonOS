@@ -420,6 +420,8 @@ catalog! {
     primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
     sticky_keys_on: "Keys one at a time · On", "Toetsen één voor één · Aan";
     sticky_keys: "Keys one at a time · Off", "Toetsen één voor één · Uit";
+    sticky_once: "Stays down for the next key", "Blijft ingedrukt voor de volgende toets";
+    sticky_locked: "Stays down until you press it again", "Blijft ingedrukt tot je de toets weer indrukt";
     blank_never: "Blank screen · Never", "Zwart scherm · Nooit";
     blank_1: "Blank screen · After 1 minute", "Zwart scherm · Na 1 minuut";
     blank_5: "Blank screen · After 5 minutes", "Zwart scherm · Na 5 minuten";

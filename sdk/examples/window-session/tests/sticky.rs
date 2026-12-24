@@ -1,14 +1,31 @@
 //! Combinations pressed one key at a time, as the desktop sees them.
-use nieuw_os_graphics::Rect;
+use nieuw_os_graphics::{text::labels::UI, Rect};
 use nieuw_os_input_core::{CancelReason, Event};
+use nieuw_os_settings_core::Timers;
+use nieuw_os_settings_volume_example::{encode, proto};
 use nieuw_os_window_session::{
     clipboard::Broker,
-    scene::{Damage, Scene},
+    scene::{sem1, AckDecision, Damage, Scene},
+    shell::Page,
     sticky::{Stay, StickyKeys},
 };
-use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use ui_core::{
+    semantics::{Live, Node},
+    KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey,
+};
 use KeyAction::{Press, Release};
 use PhysicalKey::{LeftAlt, LeftControl, LeftShift, LeftSuper, Tab, C as KeyC};
+
+fn follow(fingers: &mut KeyboardModifiers, key: PhysicalKey, action: KeyAction) {
+    let down = action != Release;
+    match key {
+        LeftShift => fingers.left_shift = down,
+        LeftControl => fingers.left_control = down,
+        LeftAlt => fingers.left_alt = down,
+        LeftSuper => fingers.left_super = down,
+        _ => {}
+    }
+}
 
 /// Feed physical keys and collect what the desktop gets.
 struct Desk {
@@ -26,14 +43,7 @@ impl Desk {
         }
     }
     fn send(&mut self, key: PhysicalKey, action: KeyAction) -> Vec<KeyboardEvent> {
-        let down = action != Release;
-        match key {
-            LeftShift => self.fingers.left_shift = down,
-            LeftControl => self.fingers.left_control = down,
-            LeftAlt => self.fingers.left_alt = down,
-            LeftSuper => self.fingers.left_super = down,
-            _ => {}
-        }
+        follow(&mut self.fingers, key, action);
         // The state after the event, as the input service gives it.
         let event = Event::Key(KeyboardEvent {
             key,
@@ -272,6 +282,237 @@ fn the_screen_names_the_keys_that_stay_down() {
         scene.set_sticky(StickyKeys::default(), &mut damage);
         assert_eq!(picture(&scene, whole), before);
     }
+}
+
+const SECOND: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+
+/// The desktop with the setting on, and the steps of its main loop for one event.
+struct Machine {
+    scene: Scene,
+    damage: Damage,
+    clipboard: Broker,
+    fingers: KeyboardModifiers,
+    now: u64,
+    seen: Vec<(PhysicalKey, KeyAction)>,
+    locked: bool,
+}
+
+impl Machine {
+    fn new() -> Self {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        scene.shell.connect_settings(77, 9, 300, 0);
+        let mut frame = scene.shell.take_settings_request().unwrap();
+        let op = u16::from_le_bytes([frame[6], frame[7]]) | proto::REPLY;
+        let on = proto::defaults()
+            .with_sticky_keys(true)
+            .with_timers(Timers::default().next_blank());
+        frame[6..8].copy_from_slice(&op.to_le_bytes());
+        frame[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
+        frame[32..40].copy_from_slice(&encode(on).to_le_bytes());
+        assert!(scene.shell.settings_reply(77, 0, proto::TAG, &frame));
+        assert!(scene.shell.settings().input.sticky_keys);
+        let mut machine = Self {
+            scene,
+            damage: Damage::new(1280, 720).unwrap(),
+            clipboard: Broker::new(),
+            fingers: KeyboardModifiers::default(),
+            now: SECOND,
+            seen: Vec::new(),
+            locked: false,
+        };
+        machine.open(Page::Desktop);
+        machine
+    }
+    fn cover(&mut self) {
+        self.scene
+            .revoke_new_cover(
+                &mut self.damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut self.clipboard,
+            )
+            .unwrap();
+    }
+    /// Go to a page as the main loop does when its cover of the apps changes.
+    fn open(&mut self, page: Page) {
+        self.scene.shell.open(page);
+        self.scene
+            .revoke_cover_input(
+                &mut self.damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut self.clipboard,
+            )
+            .unwrap();
+    }
+    fn offer(&mut self, offered: Option<Event>) {
+        loop {
+            self.cover();
+            let keys = self.scene.preview_keys(offered);
+            let event = keys.event.and_then(|event| self.scene.prepare_input(event));
+            self.scene.set_sticky(keys.sticky, &mut self.damage);
+            let decision = self
+                .scene
+                .accept_acknowledged_input(
+                    self.now,
+                    event,
+                    &mut self.damage,
+                    [&mut None, &mut None],
+                    &mut [],
+                    &mut self.clipboard,
+                )
+                .unwrap();
+            self.locked = decision == AckDecision::Locked;
+            if let AckDecision::Forward(Event::Key(key)) = decision {
+                self.seen.push((key.key, key.action));
+                self.scene.shell.key(key, 1280, 720, 1);
+            }
+            if !keys.owed && (offered.is_some() || event.is_none()) {
+                break;
+            }
+        }
+    }
+    fn key(&mut self, key: PhysicalKey, action: KeyAction) {
+        follow(&mut self.fingers, key, action);
+        self.offer(Some(Event::Key(KeyboardEvent {
+            key,
+            action,
+            modifiers: self.fingers,
+        })));
+        if !self.locked {
+            self.offer(None);
+        }
+    }
+    fn tap(&mut self, key: PhysicalKey) {
+        self.key(key, Press);
+        self.key(key, Release);
+    }
+    fn click(&mut self) {
+        for down in [1, 0] {
+            self.offer(Some(Event::Mouse {
+                x: 640,
+                y: 360,
+                input: MouseEvent {
+                    buttons: MouseButtons::checked(down).unwrap(),
+                    changed: MouseButtons::checked(1).unwrap(),
+                    dx: 0,
+                    dy: 0,
+                    x_overflow: false,
+                    y_overflow: false,
+                },
+            }));
+        }
+        self.offer(None);
+    }
+    fn stays(&self) -> [Stay; 4] {
+        self.scene.sticky().shown()
+    }
+}
+const NONE: [Stay; 4] = [Stay::No; 4];
+
+#[test]
+fn ctrl_alt_delete_locks_one_key_at_a_time_and_held() {
+    let mut desk = Machine::new();
+    desk.tap(LeftControl);
+    desk.tap(LeftAlt);
+    desk.key(PhysicalKey::Delete, Press);
+    assert!(desk.locked);
+    assert_eq!((desk.scene.shell.page(), desk.stays()), (Page::Lock, NONE));
+    desk.key(PhysicalKey::Delete, Release);
+    // Still emptying the queue of before the lock: this tap is dropped and starts nothing.
+    desk.tap(LeftControl);
+    assert_eq!(desk.stays(), NONE);
+    desk.scene.input_drained();
+    desk.tap(LeftControl);
+    assert_eq!(desk.stays()[1], Stay::Once);
+    desk.open(Page::Desktop);
+    assert_eq!(desk.stays(), NONE);
+    for key in [LeftControl, LeftAlt, PhysicalKey::Delete] {
+        assert!(!desk.locked);
+        desk.key(key, Press);
+    }
+    assert!(desk.locked, "the ordinary combination");
+}
+
+#[test]
+fn a_locked_key_does_not_go_along_to_another_page() {
+    let mut desk = Machine::new();
+    for (from, to) in [
+        (Page::Auth, Page::Desktop),
+        (Page::Desktop, Page::Capability),
+        (Page::Desktop, Page::Lock),
+    ] {
+        desk.open(from);
+        desk.tap(LeftShift);
+        desk.tap(LeftShift);
+        assert_eq!(desk.stays()[0], Stay::Locked);
+        desk.open(to);
+        assert_eq!(desk.stays(), NONE);
+        desk.offer(None);
+        // Its next tap is a first tap again.
+        desk.tap(LeftShift);
+        assert_eq!(desk.stays()[0], Stay::Once);
+    }
+}
+
+#[test]
+fn a_click_completes_a_combination() {
+    let mut desk = Machine::new();
+    desk.tap(LeftControl);
+    desk.click();
+    assert_eq!(desk.stays(), NONE);
+    assert_eq!(
+        desk.seen,
+        [(LeftControl, Press), (LeftControl, Release)],
+        "and lets go of the key"
+    );
+    // Held during a click it was not a tap, so it stays down no longer than the finger.
+    desk.key(LeftControl, Press);
+    desk.click();
+    desk.key(LeftControl, Release);
+    assert_eq!(desk.stays(), NONE);
+}
+
+#[test]
+fn a_dimmed_screen_lets_go_and_super_opens_nothing_by_itself() {
+    let mut desk = Machine::new();
+    let blank = u64::from(desk.scene.shell.settings().timers.blank_minutes()) * 60 * SECOND;
+    desk.tap(LeftSuper);
+    assert_eq!(desk.stays()[3], Stay::Once);
+    for at in [blank - 10 * SECOND, blank + 2 * SECOND] {
+        desk.now = SECOND + at;
+        desk.offer(None);
+        assert_eq!(desk.stays(), NONE);
+        assert_eq!(desk.scene.shell.page(), Page::Desktop);
+    }
+    // The tap that wakes a black screen starts no combination either.
+    desk.tap(LeftControl);
+    assert_eq!(desk.stays(), NONE);
+    desk.tap(LeftSuper);
+    desk.tap(LeftSuper);
+    assert_eq!(desk.scene.shell.page(), Page::Search);
+}
+
+#[test]
+fn a_screen_reader_can_tell_which_keys_stay_down() {
+    let mut desk = Machine::new();
+    desk.tap(LeftControl);
+    desk.tap(LeftAlt);
+    desk.tap(LeftAlt);
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+    let told: Vec<_> = nodes[..count]
+        .iter()
+        .filter(|node| (sem1::STICKY..sem1::STICKY + 4).contains(&node.id))
+        .map(|node| (node.label, node.description, node.live))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("Ctrl", Some(UI.sticky_once), Live::Polite),
+            ("Alt", Some(UI.sticky_locked), Live::Polite)
+        ]
+    );
 }
 
 /// A finger that never left Shift still protects F10 after a lock, and a key

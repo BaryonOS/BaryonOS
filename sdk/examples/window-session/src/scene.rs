@@ -196,6 +196,14 @@ impl ProgramPalette {
                 })
     }
 }
+/// One step of the input: `sticky` holds once the service has confirmed the offer.
+pub struct PreviewedKeys {
+    pub event: Option<Event>,
+    /// The event is a release that the desktop still gets; the offer has to wait.
+    pub owed: bool,
+    pub sticky: StickyKeys,
+}
+
 pub struct Scene {
     pub shell: Shell,
     last_activity: Option<u64>,
@@ -2174,7 +2182,7 @@ impl Scene {
         } else if !self.dimmed && blank != 0 && self.idle_for(now, blank - DIM_SECONDS) {
             self.dimmed = true;
             // A key that was left down must not join what wakes the screen.
-            self.sticky.let_go();
+            self.let_go(damage);
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         if matches!(
@@ -2295,6 +2303,10 @@ impl Scene {
             if core::mem::take(&mut self.dimmed) || blanked {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
+            // The tap that wakes a black screen starts no combination.
+            if blanked {
+                self.let_go(damage);
+            }
             // Dimmed content stays readable, so that press acts normally.
             if blanked && !attention_key(event) && self.absorb_waking_press(event) {
                 return Ok(AckDecision::Ignored);
@@ -2390,6 +2402,8 @@ impl Scene {
     ) -> Result<(), Invalid> {
         // `revoke_new_cover` must not cancel once more for this cover.
         self.cover = (self.shell.blocks_apps(), self.shell.signs_in());
+        // Nor does a key that stays down go along to another page.
+        self.let_go(damage);
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }
@@ -2404,7 +2418,6 @@ impl Scene {
         }
         // Copied text is for the next app, also when Search or the menu starts it.
         if self.shell.signs_in() {
-            self.sticky.let_go();
             clipboard.clear(queues)
         } else {
             clipboard.revoke(queues)
@@ -3296,6 +3309,27 @@ impl Scene {
     pub fn sticky(&self) -> StickyKeys {
         self.sticky
     }
+    /// What the desktop gets for the next offer of the input service, if it has one.
+    pub fn preview_keys(&self, offered: Option<Event>) -> PreviewedKeys {
+        let mut sticky = self.sticky;
+        // What is typed while the lock drains the queue is dropped, so it starts nothing.
+        let on = self.shell.settings().input.sticky_keys && !self.drain_after_lock;
+        let release = sticky.release(offered.as_ref(), on);
+        PreviewedKeys {
+            owed: release.is_some(),
+            event: release.or_else(|| offered.and_then(|event| sticky.map(event, on))),
+            sticky,
+        }
+    }
+    fn let_go(&mut self, damage: &mut Damage) {
+        let mut sticky = self.sticky;
+        if sticky.shown()[3] != Stay::No {
+            // Only a person who presses Super again asks for Search.
+            self.shell.super_was_used();
+        }
+        sticky.let_go();
+        self.set_sticky(sticky, damage);
+    }
     pub fn set_sticky(&mut self, sticky: StickyKeys, damage: &mut Damage) {
         let old = (self.sticky.shown(), self.sticky_bounds());
         self.sticky = sticky;
@@ -3307,7 +3341,16 @@ impl Scene {
     fn sticky_font(&self) -> Font {
         Font::new(Size::Small, Weight::Semibold, self.scale == 2)
     }
-    /// The names of the keys that stay down, with their width.
+    /// The names of the keys that stay down, with their place.
+    pub(crate) fn sticky_keys(&self) -> impl Iterator<Item = (Stay, &'static str, Rect)> + '_ {
+        let s = self.scale;
+        let mut x = self.sticky_bounds().x + 4 * s as i32;
+        self.sticky_names().map(move |(stay, name, width)| {
+            let key = Rect::new(x, 12 * s as i32, width, 28 * s);
+            x += width as i32;
+            (stay, name, key)
+        })
+    }
     fn sticky_names(&self) -> impl Iterator<Item = (Stay, &'static str, u32)> + '_ {
         let font = self.sticky_font();
         self.sticky
@@ -3342,22 +3385,19 @@ impl Scene {
         let font = self.sticky_font();
         c.rounded_rect(r, 8 * s, p.surface);
         c.stroke_rounded_rect(r, 8 * s, s, p.border);
-        let mut x = r.x + 4 * s as i32;
-        for (stay, name, width) in self.sticky_names() {
-            let key = Rect::new(x, r.y + 4 * s as i32, width, 28 * s);
+        for (stay, name, key) in self.sticky_keys() {
             // Filled for one key, with a line around it until it is pressed again.
             c.rounded_rect(key, 6 * s, p.accent_soft);
             if stay == Stay::Locked {
                 c.stroke_rounded_rect(key, 6 * s, 3 * s, p.accent);
             }
             c.text(
-                x + 12 * s as i32,
+                key.x + 12 * s as i32,
                 key.y + (key.height.saturating_sub(font.height()) / 2) as i32,
                 name,
                 font,
                 p.text,
             );
-            x += width as i32;
         }
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {
