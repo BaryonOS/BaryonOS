@@ -2,8 +2,10 @@
 """The two gates of an unlock (kernel feature test-window-session-key-gates).
 
 One start. The kernel acts as init and as the sign-in service, without a TPM, and works
-with the real Key Service and the real project service (window_key_gates.rs). Every refusal
-is a check in the kernel, which stops the machine when one fails."""
+with the real Key Service and the real project service (window_key_gates.rs). One run also
+starts an ended app again (window_reopen.rs) and reports the time of that start, which has
+the interrupts off. Every refusal is a check in the kernel, which stops the machine when
+one fails."""
 from __future__ import annotations
 
 import argparse
@@ -60,8 +62,10 @@ def main() -> int:
         error = f"QEMU ended by itself ({run['returncode']})"
     report = dict(schema_version=1, passed=passed and not error, feature=FEATURE, error=error,
                   source_sha256=manifest["source_sha256"], scope=__doc__.split("\n\n", 1)[1])
+    parts = re.findall(rb"WINDOW:GATES:APP_US:([A-Z]+):([0-9]+)", normalise_serial(run["serial"]))
+    report["app_start_us"] = {name.decode(): int(us) for name, us in parts}
     publish_json(BUILD / f"{FEATURE}-report.json", report)
-    print(json.dumps({"passed": report["passed"], "error": error, "run": directory.name}))
+    print(json.dumps({"passed": report["passed"], "error": error, "app_start_us": report["app_start_us"], "run": directory.name}))
     return 0 if report["passed"] else 1
 
 

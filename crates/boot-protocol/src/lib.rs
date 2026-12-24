@@ -15,6 +15,7 @@ pub mod graphics;
 #[cfg(feature = "smp-legacy-wire")]
 #[path = "graphics_legacy.rs"]
 pub mod graphics;
+pub mod install;
 #[cfg(feature = "smp-legacy-wire")]
 mod legacy;
 #[cfg(feature = "smp-legacy-wire")]
@@ -25,5 +26,7 @@ mod stable;
 pub use legacy::*;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub use stable::*;
+pub mod ivrs;
 pub mod session;
 pub mod trial;
+pub mod wdat;

@@ -27,10 +27,13 @@ struct Links {
     /// What others hold on the endpoints of the two services. A revoked handle
     /// still fills a place in the table of its holder, so LOCK closes them.
     held: [(u64, u64); 6],
+    /// Gate 2 opened, and no LOCK came after it.
+    open: bool,
 }
 static mut LINKS: Links = Links {
     own: [0; 2],
     held: [(0, 0); 6],
+    open: false,
 };
 fn links() -> &'static mut Links {
     // SAFETY: KERNEL held, IF=0, nonreentrant boot, syscall and teardown paths; no
@@ -144,12 +147,19 @@ pub(super) fn open(s: &mut State, epoch: u64) -> Result<u64, i64> {
     let [volume, files, own] = projects::connect(s);
     let shell = projects::connect_shell(s);
     links().held[2..].copy_from_slice(&[volume, files, own, shell]);
+    links().open = true;
     // The opening passed through the kernel stack.
     system::wipe_stack();
     require(m4::engine().check_invariants(), b"SERVICE_ENGINE");
     s.audit();
     print_number(b"KEYS:OPEN:", epoch);
     Ok(0)
+}
+
+/// Gate 2 opened and no LOCK ended that. A Key Service that ended on its own
+/// needs a LOCK too, so that counts as locked.
+pub(super) fn unlocked(s: &State) -> bool {
+    links().open && s.processes[KEY].status != Status::Dead
 }
 
 /// A new compositor got its own handle on the project service that runs.
@@ -159,6 +169,7 @@ pub(super) fn shell_linked(held: (u64, u64)) {
 
 /// After every LOCK: nobody is in the place of the two services any more.
 pub(super) fn ended(s: &State) {
+    links().open = false;
     projects::vacate(s);
     if s.processes[AUTH_SLOT].status != Status::Dead {
         place(s, AUTH_SLOT, 0, 0);

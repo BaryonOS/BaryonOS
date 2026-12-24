@@ -647,6 +647,8 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    fs_protected_newer: "A newer version of Baryon OS made this file. It was not opened.", "Dit bestand is gemaakt met een nieuwere versie van Baryon OS. Het is niet geopend.";
+    fs_protected_newer_compact: "Newer version. File not opened.", "Nieuwere versie. Niet geopend.";
     open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
     opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
     sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
@@ -813,6 +815,8 @@ catalog! {
     fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Copy saved, but it may not be in the same project.";
     fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Copy saved. Check its project.";
     fs_answer_unknown: "It is not known whether the last change was stored.", "It is not known whether the last change was stored.";
+    sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
+    sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
 }
 
 /// The words of the current language. Read them again for every frame.

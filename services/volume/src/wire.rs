@@ -76,8 +76,8 @@ pub const SEARCH: u16 = 24;
 /// read and save (`count` 1) `object` as it is at `revision`
 /// (VOLUME-ENDPOINT-BINDINGS.md 3.4).
 pub const GRANT: u16 = 25;
-/// End the grant of document app `aux`. An app can end only its own. From init
-/// (domain 1) it says that the process has ended, and `aux` can be `FILES`.
+/// End a grant of document app `aux`: the one on document `count` minus one that was
+/// given at `revision`, or all (0 and 0). An app can end only its own. From init (domain 1) it says that the process has ended, and `aux` can be `FILES`.
 pub const END_GRANT: u16 = 26;
 /// The place of Files in an END_GRANT of init, after the document apps.
 pub const FILES: usize = DOCUMENT_APPS;
@@ -435,11 +435,12 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
                 && h.aux < DOCUMENT_APPS as u64
         }
         END_GRANT => {
-            base && h.revision == 0
-                && length == 0
+            base && length == 0
                 && h.name_length == 0
-                // In domain 0 the document plus one, or 0 for any.
-                && (h.count == 0 || domain == 0 && h.count <= PER_DOMAIN as u32)
+                // In domain 0 the document plus one and the revision that was granted, or
+                // 0 and 0 for all.
+                && (h.count == 0 && h.revision == 0
+                    || domain == 0 && h.count != 0 && h.count <= PER_DOMAIN as u32 && h.revision != 0)
                 && (h.aux < DOCUMENT_APPS as u64 || domain == 1 && h.aux == FILES as u64)
         }
         COLLECTION_STAT => {

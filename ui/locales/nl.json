@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Dit bestand is gemaakt met een nieuwere versie van Baryon OS. Het is niet geopend.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Deze naam is te lang.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Beschadigd. Niet geopend.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Nieuwere versie. Niet geopend.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -3227,6 +3237,16 @@
    "text": "Geopend in Spreadsheets.",
    "source": "93a8e45d",
    "status": "ai-verified"
+  },
+  "sheets_saving": {
+   "text": "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is nog bezig.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
   },
   "sheets_closed": {
    "text": "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.",

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The real Files app with protected files (kernel feature test-window-session-projects-files).
 
-Files is driven over QMP with the keyboard only. One disk goes through these starts:
+Files is driven over QMP with the keyboard only. One disk goes through these starts. After the new name
+each row of starts has its own copy of the disk, and three rows run at the same time:
 
 * two protected files are made and saved; no text of either occurs on the disk;
 * after a cold start the first shows the same text again, is changed and is saved as revision 2;
@@ -51,6 +52,7 @@ run_window_projects.py; pointer input, other languages and sizes, and hardware a
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -154,7 +156,9 @@ class Desktop:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, _=None, error=None, *__):
+        if error:
+            error.desktop = self  # for the screen that main keeps
         if self.process.poll() is None:
             self.process.terminate()
             try:
@@ -347,6 +351,13 @@ def expect(name: str, got, wanted) -> None:
         raise ValueError(f"{name}: {got}, expected {wanted}")
 
 
+def together(*rows) -> None:
+    """Run every row, three at a time; the first that failed ends the test after the others."""
+    with ThreadPoolExecutor(3) as pool:
+        for done in [pool.submit(row) for row in rows]:
+            done.result()
+
+
 def works(start, report: dict) -> None:
     with start("make", None) as files:
         files.ready(1)
@@ -391,97 +402,107 @@ def works(start, report: dict) -> None:
     expect("older versions", [x["revision"] for x in entries(saved)[1][FIRST]["history"]], [1])
     absent(saved, "orchard notes", "winter plan", "moved", "meadow")
     neutral(saved)
-    with start("search", saved) as files:
-        files.ready(1)
-        files.protected()
-        files.search("zeb")
-        files.until("no file", lambda: not any(files.rows()))
-        files.keys(*("backspace",) * 3)
-        files.until("every file again", lambda: any(files.rows()))
-        files.finds()
-        files.opens(second)  # Enter opens the first file that was found.
-        expect("disk after the search", files.stop() == saved, True)
-    with start("renamed", saved) as files:
-        files.ready(1)
-        files.protected()
-        renamed = files.rows()
-        files.keys("tab")
-        files.opens(changed)
-        files.keys("alt+h")
-        files.until("the older version", lambda: fingerprint(files.frame(), PREVIEW) == OLDER)
-        files.keys("tab", "tab", "ret")
-        files.asks("restore")
-        files.keys("ret")  # Cancel has the focus.
-        files.says("not allowed")
-        refused = private_path(files.directory / "volume.img", regular=True).read_bytes()
-        expect("disk after a refusal", refused == saved, True)
-        files.keys("ret")
-        files.asks("restore")
-        files.allow()
-        files.shows(first, "restored")
-        restored = files.stop()
-    expect("revisions after the restore", projects.objects(restored, SECOND), (1, 4, 1))
-    expect("older versions after it", [x["revision"] for x in entries(restored)[1][FIRST]["history"]], [3, 1])
-    absent(restored, "orchard notes", "winter plan", "moved", "meadow")
-    neutral(restored)
     damaged = projects.edit(saved, FIRST)
-    with start("damaged-file", damaged) as files:
-        files.ready(1)
-        files.protected()
-        if len({before, renamed, files.rows()}) != 3:
-            raise ValueError("the list does not show the new name or the neutral one")
-        files.keys("tab")
-        for number in range(1, 5):
+
+    def older_version() -> None:
+        with start("renamed", saved) as files:
+            files.ready(1)
+            files.protected()
+            renamed = files.rows()
+            files.keys("tab")
+            files.opens(changed)
+            files.keys("alt+h")
+            files.until("the older version", lambda: fingerprint(files.frame(), PREVIEW) == OLDER)
+            files.keys("tab", "tab", "ret")
+            files.asks("restore")
+            files.keys("ret")  # Cancel has the focus.
+            files.says("not allowed")
+            refused = private_path(files.directory / "volume.img", regular=True).read_bytes()
+            expect("disk after a refusal", refused == saved, True)
             files.keys("ret")
-            if number < 4:
-                files.asks("recover")
-                files.keys("esc")
-            files.reports("PROJECTS:ASKING", number, 0)
-            files.says("damaged" if number < 4 else "ask later")
-        files.keys("tab")
-        files.opens(second)
-        files.keys("ctrl+g")  # export
-        files.says("no export now")
-        expect("disk with a damaged file", files.stop() == damaged, True)
-    with start("recovered", damaged) as files:
-        files.ready(1)
-        files.protected()
-        files.keys("tab", "ret")
-        files.asks("recover")
-        files.allow()
-        files.shows(first, "restored")
-        files.keys("esc", *("tab",) * 5)
-        files.opens(second)
-        files.keys("ctrl+g")
-        files.asks("export")
-        files.allow()
-        files.shows(second, "saved")
-        recovered = files.stop()
-    expect("revisions after the recovery", projects.objects(recovered, SECOND, 0), (1, 4, 1, 1))
-    volume, found = entries(recovered)
-    was, before_it = entries(damaged)
-    expect("the damaged version in the history", v.content(volume, found[FIRST]["history"][0]),
-           v.content(was, before_it[FIRST]["current"]))
-    expect("the exported text", bytes(v.content(volume, found[0]["current"])).strip(), b"winter plan")
-    absent(recovered, "orchard notes", "moved", "meadow")
-    with start("damaged-search", damaged) as files:
-        files.ready(1)
-        files.protected()
-        files.finds()
-        files.says("not searched")
-        files.opens(second)
-        expect("disk after a search with a damaged file", files.stop() == damaged, True)
-    refused = projects.damaged_disks(saved)["keys-damaged"]
-    with start("damaged-keys", refused) as files:
-        files.ready(2)
-        files.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
-        files.says("unavailable")
-        files.ordinary("plain words")
-        image = files.stop()
-    expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 3, 1, 1))
-    expect("protected bytes with damaged keys", stored(image), stored(refused))
-    language(start, saved)
-    one_key_at_a_time(start, saved)
+            files.asks("restore")
+            files.allow()
+            files.shows(first, "restored")
+            restored = files.stop()
+        expect("revisions after the restore", projects.objects(restored, SECOND), (1, 4, 1))
+        expect("older versions after it", [x["revision"] for x in entries(restored)[1][FIRST]["history"]], [3, 1])
+        absent(restored, "orchard notes", "winter plan", "moved", "meadow")
+        neutral(restored)
+        with start("damaged-file", damaged) as files:
+            files.ready(1)
+            files.protected()
+            if len({before, renamed, files.rows()}) != 3:
+                raise ValueError("the list does not show the new name or the neutral one")
+            files.keys("tab")
+            for number in range(1, 5):
+                files.keys("ret")
+                if number < 4:
+                    files.asks("recover")
+                    files.keys("esc")
+                files.reports("PROJECTS:ASKING", number, 0)
+                files.says("damaged" if number < 4 else "ask later")
+            files.keys("tab")
+            files.opens(second)
+            files.keys("ctrl+g")  # export
+            files.says("no export now")
+            expect("disk with a damaged file", files.stop() == damaged, True)
+
+    def recovery() -> None:
+        with start("recovered", damaged) as files:
+            files.ready(1)
+            files.protected()
+            files.keys("tab", "ret")
+            files.asks("recover")
+            files.allow()
+            files.shows(first, "restored")
+            files.keys("esc", *("tab",) * 5)
+            files.opens(second)
+            files.keys("ctrl+g")
+            files.asks("export")
+            files.allow()
+            files.shows(second, "saved")
+            recovered = files.stop()
+        expect("revisions after the recovery", projects.objects(recovered, SECOND, 0), (1, 4, 1, 1))
+        volume, found = entries(recovered)
+        was, before_it = entries(damaged)
+        expect("the damaged version in the history", v.content(volume, found[FIRST]["history"][0]),
+               v.content(was, before_it[FIRST]["current"]))
+        expect("the exported text", bytes(v.content(volume, found[0]["current"])).strip(), b"winter plan")
+        absent(recovered, "orchard notes", "moved", "meadow")
+
+    def searches() -> None:
+        with start("search", saved) as files:
+            files.ready(1)
+            files.protected()
+            files.search("zeb")
+            files.until("no file", lambda: not any(files.rows()))
+            files.keys(*("backspace",) * 3)
+            files.until("every file again", lambda: any(files.rows()))
+            files.finds()
+            files.opens(second)  # Enter opens the first file that was found.
+            expect("disk after the search", files.stop() == saved, True)
+        with start("damaged-search", damaged) as files:
+            files.ready(1)
+            files.protected()
+            files.finds()
+            files.says("not searched")
+            files.opens(second)
+            expect("disk after a search with a damaged file", files.stop() == damaged, True)
+
+    def damaged_keys() -> None:
+        refused = projects.damaged_disks(saved)["keys-damaged"]
+        with start("damaged-keys", refused) as files:
+            files.ready(2)
+            files.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
+            files.says("unavailable")
+            files.ordinary("plain words")
+            image = files.stop()
+        expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 3, 1, 1))
+        expect("protected bytes with damaged keys", stored(image), stored(refused))
+
+    # The longest first.
+    together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
+             searches, recovery, damaged_keys)
 
 
 def language(start, image: bytes) -> None:
@@ -687,10 +708,8 @@ def main() -> int:
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
                   qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, began_s={}, error=None)
     started = time.monotonic()
-    running = None
 
     def start(name: str, image: bytes | None) -> Desktop:
-        nonlocal running
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env)
         report["starts"][name] = running.steps
         report["began_s"][name] = round(time.monotonic() - started, 1)
@@ -701,6 +720,7 @@ def main() -> int:
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
+        running = getattr(error, "desktop", None)
         if running and getattr(running, "last", None):
             report["status_line"] = fingerprint(running.last, STATUS)
         if running and (screens := sorted(running.directory.glob("screen-*.ppm"))):
