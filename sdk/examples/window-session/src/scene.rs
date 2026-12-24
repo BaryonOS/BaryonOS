@@ -28,6 +28,7 @@ use crate::sticky::{self, Stay, StickyKeys};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
+mod beside;
 mod board;
 pub mod sem1;
 mod size;
@@ -822,9 +823,10 @@ impl Scene {
             self.windows[self.window_menu_target]
                 .body
                 .y
-                .clamp(52 * s as i32, (self.height - 304 * s) as i32),
+                .min(self.height as i32 - 348 * s as i32)
+                .max(52 * s as i32),
             300 * s,
-            228 * s,
+            272 * s,
         )
     }
     fn window_menu_paint_bounds(&self) -> Rect {
@@ -869,14 +871,15 @@ impl Scene {
         match self.window_menu_selected {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
-            2 => {
+            2 => self.show_beside(self.window_menu_target)?,
+            3 => {
                 self.cancel_pointer();
                 self.mode = match self.mode {
                     WorkspaceMode::Work => WorkspaceMode::Focus,
                     WorkspaceMode::Focus => WorkspaceMode::Work,
                 };
             }
-            3 => self.request_close(self.window_menu_target),
+            4 => self.request_close(self.window_menu_target),
             _ => return Err(Invalid),
         }
         Ok(())
@@ -1552,7 +1555,7 @@ impl Scene {
                         let reverse = key.key == PhysicalKey::Up
                             || (key.key == PhysicalKey::Tab && key.modifiers.shift());
                         self.window_menu_selected =
-                            (self.window_menu_selected + if reverse { 3 } else { 1 }) % 4;
+                            (self.window_menu_selected + if reverse { 4 } else { 1 }) % 5;
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
                         if key.action == KeyAction::Press =>
@@ -1768,7 +1771,7 @@ impl Scene {
         Ok(recipient)
     }
     fn mark_window_changes(
-        &self,
+        &mut self,
         frames: [Rect; WINDOWS],
         states: [bool; WINDOWS],
         focus: usize,
@@ -1778,8 +1781,10 @@ impl Scene {
         if focus != self.focused || states != self.shell.hidden {
             damage.mark(self.dock());
         }
+        let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
-            if frame != self.paint_bounds(index)
+            if raised == Some(index)
+                || frame != self.paint_bounds(index)
                 || focus != self.focused
                 || mode != self.mode
                 || states[index] != self.shell.hidden[index]
@@ -2827,7 +2832,7 @@ impl Scene {
             if down {
                 self.overlay_pointer = true;
                 if let Some(index) =
-                    (0..4).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
+                    (0..5).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
                 {
                     self.window_menu_selected = index;
                     self.activate_window_menu()?;
@@ -3768,9 +3773,16 @@ impl Scene {
             7 * s,
             p.surface,
         );
+        let small = Font::new(Size::Small, Weight::Regular, s == 2);
+        let beside = self.beside(self.window_menu_target);
         for (index, label) in [
             UI.minimize_window,
             UI.arrange_windows,
+            if beside.is_ok_and(|(_, above)| above) {
+                UI.windows_above
+            } else {
+                UI.windows_beside
+            },
             if self.mode == WorkspaceMode::Focus {
                 UI.show_windows
             } else {
@@ -3791,11 +3803,26 @@ impl Scene {
                 row.y + 10 * s as i32,
                 label,
                 Font::new(Size::Body, Weight::Regular, s == 2),
-                p.text,
+                if index == 2 && beside.is_err() {
+                    p.muted
+                } else {
+                    p.text
+                },
             );
+            if index == 2 {
+                // Which window comes beside it, or why none does.
+                let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
+                let right = row.x + row.width as i32 - 12 * s as i32;
+                c.text(
+                    right - small.measure(with) as i32,
+                    row.y + 12 * s as i32,
+                    with,
+                    small,
+                    p.muted,
+                );
+            }
         }
-        let small = Font::new(Size::Small, Weight::Regular, s == 2);
-        let (x, y) = (r.x + 20 * s as i32, r.y + 196 * s as i32);
+        let (x, y) = (r.x + 20 * s as i32, r.y + 240 * s as i32);
         c.text(x, y, UI.move_window, small, p.muted);
         if resizable(self.window_menu_target) {
             let x = x + (small.measure(UI.move_window) + 16 * s) as i32;

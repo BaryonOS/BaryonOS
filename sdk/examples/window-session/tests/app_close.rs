@@ -153,7 +153,7 @@ fn keyboard_and_pointer_close_menu_only_request_the_target_at_both_scales() {
                     scene
                         .mouse_with_damage(
                             (menu.x + (20 * scale) as i32) as u32,
-                            (menu.y + (160 * scale) as i32) as u32,
+                            (menu.y + (204 * scale) as i32) as u32,
                             true,
                             true,
                             &mut damage
