@@ -64,10 +64,13 @@ def sized(expected: list[str], size: int) -> list[str]:
 
 REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
            "damaged-release": 6, "no-release": 6, "old-release": 7,
-           "older-release": 7}
+           "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "taken-probe": 9}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED"}
-SEEDED = ("tpm-records", "unfinished-tpm")
+SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
+          "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "taken-probe": "probe-taken"}
+# The power goes after this write of the loader: the four trial indices, then the two of the firmware.
+CUTS = {"cut-probe": 1, "cut-1": 2, "cut-2": 3}
 
 
 # Name: identity and options of the target (None: no such disk), serial of the medium, lines.
@@ -97,8 +100,7 @@ CASES = {
     # A registration that was cut, by the definition of the design: a new medium goes on.
     "unfinished": (KNOWN, "", "MEDIUM", GIVEN),
     "unfinished-tpm": (KNOWN, "", "MEDIUM", GIVEN),
-    "cut-1": (KNOWN, "", "MEDIUM", GIVEN),
-    "cut-2": (KNOWN, "", "MEDIUM", GIVEN),
+    **dict.fromkeys(CUTS, (KNOWN, "", "MEDIUM", GIVEN)),
     # The loader starts nothing.
     **dict.fromkeys(HALTS, (KNOWN, "", "MEDIUM", [])),
 }
@@ -198,7 +200,7 @@ def firmware_records(name: str) -> bytes:
         "bad-registered": record(PENDING, pending()) + record(REGISTERED, registered()[:-1]),
         "registered": record(REGISTERED, registered()),
         "other-pending": record(PENDING, pending(bytes(32))) + record(REGISTERED, registered()),
-        "unfinished": unfinished, "unfinished-tpm": unfinished, "cut-1": unfinished, "cut-2": unfinished,
+        "unfinished": unfinished, "unfinished-tpm": unfinished, **dict.fromkeys(CUTS, unfinished),
         "old-release": record(rpb.FLOOR_NAME, (3).to_bytes(8, "little")),
         "old-installer": record(rpb.FLOOR_NAME, (3).to_bytes(8, "little")),
     }.get(name, b"")
@@ -208,6 +210,12 @@ def records(directory: Path) -> list:
     """Every record of the three variables of this system, deleted ones included."""
     variables = (directory / "OVMF_VARS.fd").read_bytes()
     return [rpb.floor_records(variables, name) for name in (rpb.FLOOR_NAME, PENDING, REGISTERED)]
+
+
+def probes(tpm: Path) -> list[int]:
+    """Which of the four trial indices of the loader the TPM holds."""
+    with tpm_seed.server(*run_tpm.swtpm(), tpm) as server:
+        return [n for n in range(4) if not isinstance(server.public(tpm_seed.PROBE + n), int)]
 
 
 def live(found: list) -> list:
@@ -247,8 +255,8 @@ def prepare(env: dict, qemu: str) -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     write_medium(OUT / "medium.img", "")
-    for writes in (1, 2):
-        esp = rpb.OUT / f"esp-cut-{writes}"
+    for name, writes in CUTS.items():
+        esp = rpb.OUT / f"esp-{name}"
         shutil.copytree(rpb.OUT / "esp-cut", esp)
         (esp / "CUT").write_bytes(b"%dP" % writes)
     # A system that starts by itself, but not from a disk that is only the target.
@@ -284,7 +292,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     known = records(directory)
     tpm = None if name == "no-tpm" else run_tpm.fresh_state()
     if name in SEEDED:
-        tpm_seed.seed(*run_tpm.swtpm(), tpm, "update-provisioned")
+        tpm_seed.seed(*run_tpm.swtpm(), tpm, SEEDED[name])
     target = directory / "target.img"
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
@@ -329,11 +337,12 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             raise ValueError("a disk was written")
         return
     if name.startswith("cut-"):
-        # The power goes after the first write, or after the second: a new start goes on from there.
+        # A new start goes on from there.
         serial = loader_ends(command, directory, env, report, tpm, 37)
         floor, pendings, registrations = live(records(directory))
         kept = pendings == [pending()]
-        if b"BOOT:CUT" not in serial or registrations or len(pendings) != 1 or kept != (name == "cut-1"):
+        good = records(directory) == known if name == "cut-probe" else not registrations and kept == (name == "cut-1")
+        if b"BOOT:CUT" not in serial or len(pendings) != 1 or not good or probes(tpm) != ([0, 1, 2, 3] if name == "cut-probe" else []):
             raise ValueError("the cut left something else")
         shutil.copyfile(OUT / "medium.img", medium)
         before = digest(medium), *before[1:]
@@ -362,6 +371,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             file.truncate(MEDIUM)
     if digest(directory / "medium.img") != before[0]:
         raise ValueError("the medium was written")
+    if tpm and probes(tpm) != ([2] if name == "taken-probe" else []):
+        raise ValueError("the loader left an index in the TPM, or it removed one of somebody else")
     after = records(directory)
     if name in REASONS:
         if after != known:

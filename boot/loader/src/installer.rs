@@ -1,6 +1,7 @@
 //! The start of an installation medium (ADR-B03-PRODUCT-TPM-20261217, amendment
 //! of 23 December 2026). It starts only an installer image, writes nothing to
-//! the medium and nothing to the TPM but the PCR 13 event. Its only other
+//! the medium. In the TPM it extends PCR 13, and it defines and removes the indices
+//! that a registration needs, to learn if the TPM accepts them. Its only other
 //! writes are `PENDING`, and before that the removal of the `REGISTERED` of a
 //! registration that this `PENDING` shows to be unfinished.
 use super::{
@@ -74,10 +75,10 @@ pub fn start(
     // Also without a token, so that no seal of an account opens for an installer.
     // Before the first write: a TPM that fails here leaves the token of an earlier
     // copy as it was.
-    if tpm.is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
+    if tpm.as_ref().is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
         fail(b"INSTALLER_PCR");
     }
-    let token = found.and_then(|found| prepare(fw, &found));
+    let token = found.and_then(|found| prepare(fw, tpm.as_ref(), &found));
     serial::write(b"BOOT:INSTALLER:");
     match token {
         Ok(_) => serial::write(b"TOKEN\n"),
@@ -100,8 +101,16 @@ pub fn start(
 
 /// The token, once `PENDING` holds its hash. No refusal before the first write
 /// changes anything.
-fn prepare(fw: &Firmware, found: &Found) -> core::result::Result<[u8; 32], Refusal> {
+fn prepare(
+    fw: &Firmware,
+    tpm: Option<&tpm_probe::Tpm>,
+    found: &Found,
+) -> core::result::Result<[u8; 32], Refusal> {
     let start = medium(found)?;
+    // The first start of the new disk needs this, and by then the disk is erased.
+    tpm.ok_or(Refusal::NoTpm)?
+        .accepts(&found.indices, cut)
+        .map_err(|_| Refusal::TpmRefuses)?;
     let mut token = [0; 32];
     tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
     if start.clear {
