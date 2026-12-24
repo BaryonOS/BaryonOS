@@ -185,7 +185,7 @@ fn set_command(address: PciAddress, command: u16) -> Result<(), Error> {
 
 /// Keeps a controller from memory. The firmware can still be its owner, so its registers stay
 /// where they are.
-fn quiet(address: PciAddress) -> Result<(), Error> {
+fn no_memory(address: PciAddress) -> Result<(), Error> {
     let read = || Pci.read_u32(address, COMMAND).map_err(|_| Error::Pci);
     let command = read()? as u16;
     if command & BUS_MASTER != 0 {
@@ -543,15 +543,15 @@ fn start(
         return Err(Error::Memory);
     }
     let live = prepare(discovery, frames, paging, event_page);
-    let mut all_quiet = Ok(());
+    let mut off = Ok(());
     pci_core::inventory(&mut Pci, |found| {
         if nieuw_os_xhci::is_controller(&found) {
-            all_quiet = all_quiet.and(quiet(found.address));
+            off = off.and(no_memory(found.address));
         }
     })
     .map_err(|_| Error::Pci)?;
     let live = live?;
-    all_quiet?;
+    off?;
     // SAFETY: STARTED admits this once, before M3; `live` has no other caller yet.
     unsafe { *ptr::addr_of_mut!(LIVE) = Some(live) };
     Ok(())
