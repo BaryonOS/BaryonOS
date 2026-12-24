@@ -2820,18 +2820,18 @@
    "critical": true
   },
   "sign_in_chip_locked": {
-   "text": "The security chip accepts no password now. Use your recovery key.",
+   "text": "The security chip accepts no password now. Wait, then restart.",
    "context": "After too many wrong passwords",
    "critical": true
   },
   "sign_in_start_changed": {
-   "text": "This computer started in another way. Use your recovery key.",
-   "context": "A start from another release or without approval; the password cannot work",
+   "text": "This computer started in a way that is not approved.",
+   "context": "A start from another release or without approval; no password can work",
    "critical": true
   },
   "sign_in_damaged": {
-   "text": "The sign-in data is damaged. Try your recovery key.",
-   "context": "The password cannot work",
+   "text": "The sign-in data is damaged. Your files are untouched.",
+   "context": "For this account; another account may still work",
    "critical": true
   },
   "setup_after_restart": {
@@ -2861,6 +2861,36 @@
   "more_time": {
    "text": "10 more minutes",
    "context": "Button: more time to copy the recovery key"
+  },
+  "forgot_not_yet": {
+   "text": "You cannot reset a password yet. Keep your recovery key.",
+   "context": "After Forgot password; this release has no recovery start yet",
+   "critical": true
+  },
+  "choose_password_first": {
+   "text": "Choose a password. If you forget it, you cannot reset it yet.",
+   "context": "First use, before the person chooses a password",
+   "critical": true
+  },
+  "reset_password_why": {
+   "text": "Choose a new password. Your recovery key stays valid.",
+   "context": "After the recovery key was right",
+   "critical": true
+  },
+  "files_untouched": {
+   "text": "Your files are untouched.",
+   "context": "Below Sign in, when the computer cannot check a password now",
+   "critical": true
+  },
+  "drive_silent": {
+   "text": "The drive does not respond.",
+   "context": "Sign-in and first use are not possible",
+   "critical": true
+  },
+  "setup_chip_locked": {
+   "text": "The security chip is locked. Wait, then restart and try again.",
+   "context": "First use is refused",
+   "critical": true
   }
  }
 }

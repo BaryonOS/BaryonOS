@@ -253,6 +253,10 @@ pub enum EnrolFailure {
     NoChip,
     /// The computer started from a release or in a way that nobody approved.
     StartChanged,
+    /// The security chip takes no new password for now.
+    ChipLocked,
+    /// The drive does not answer.
+    DriveUnavailable,
 }
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {
@@ -1418,10 +1422,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Whether the broker accepts the recovery key of this account.
     fn recovery_available(&self) -> bool {
-        #[cfg(test)]
-        if self.form_in_test {
-            return self.local_account().is_some();
-        }
         self.local_account()
             .is_some_and(|id| self.broker.method_available(id, AuthMethod::RecoveryMethod))
     }
@@ -1616,13 +1616,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
                 UI.guest_no_keys
             }
-            Page::Auth if self.ended() => "",
+            Page::Auth if self.ended() => match self.flow.last_failure() {
+                Some(
+                    AuthFailure::HardwareUnavailable
+                    | AuthFailure::HardwareRemoved
+                    | AuthFailure::ChipLocked
+                    | AuthFailure::StartChanged,
+                ) => UI.files_untouched,
+                _ => "",
+            },
             Page::Auth if self.sign_in_form() => self.reason(),
             Page::Auth => UI.no_account_service,
             Page::Welcome => UI.create_here,
             Page::Language => UI.change_language_later,
             Page::ProfileName => UI.name_prompt,
-            Page::Password | Page::ResetPassword => UI.choose_password,
+            Page::Password => UI.choose_password_first,
+            Page::ResetPassword => UI.reset_password_why,
             Page::ResetKey => UI.reset_key_why,
             Page::Storage => UI.no_vendor,
             Page::Summary => UI.verify_choices,
@@ -2136,13 +2145,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         Ok(())
     }
-    /// The person forgot the password, or only the recovery key still works.
+    /// The person forgot the password. Only the recovery environment accepts the
+    /// recovery key (ADR-O2-RECOVERY-20261210, item 5).
     fn reset(&mut self) {
+        if !self.recovery_available() {
+            return self.notice.set(UI.forgot_not_yet);
+        }
         if self.flow.pending_request().is_some() {
             self.broker.lock();
         }
-        if self.recovery_available() && self.flow.select_method(AuthMethod::RecoveryMethod).is_ok()
-        {
+        if self.flow.select_method(AuthMethod::RecoveryMethod).is_ok() {
             self.open(Page::ResetKey);
         }
     }
@@ -2216,10 +2228,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FlowError::Auth(AuthFailure::Cancelled) => "",
             FlowError::Auth(AuthFailure::HardwareUnavailable) => UI.sign_in_no_chip,
             FlowError::Auth(AuthFailure::HardwareRemoved) => UI.sign_in_chip_removed,
-            // Another password does not help here.
             FlowError::Auth(AuthFailure::ChipLocked) => UI.sign_in_chip_locked,
             FlowError::Auth(AuthFailure::StartChanged) => UI.sign_in_start_changed,
             FlowError::Auth(AuthFailure::RecordsDamaged) => UI.sign_in_damaged,
+            FlowError::Auth(AuthFailure::DriveUnavailable) => UI.drive_silent,
             // A flow that ended accepts no new attempt, so it must not ask for one.
             FlowError::Auth(AuthFailure::ServiceFailure | AuthFailure::InvalidReply)
                 if self.flow.phase() != Phase::Unavailable =>
@@ -2230,21 +2242,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FlowError::WrongPhase | FlowError::StaleReply => return,
             _ => UI.sign_in_unavailable,
         };
-        if self.page == Page::Auth
-            && self.recovery_available()
-            && matches!(
-                error,
-                FlowError::Auth(
-                    AuthFailure::ChipLocked
-                        | AuthFailure::StartChanged
-                        | AuthFailure::RecordsDamaged
-                )
-            )
-        {
-            // Forgot password, which the board would cover.
-            self.keyboard = None;
-            self.focus = 5;
-        }
         if self.ended() {
             // Restart and Shut down replace the form, perhaps while a session is
             // still open. Nothing meant for the form may press them, so no control
@@ -2476,6 +2473,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             EnrolFailure::TrialStart => UI.setup_after_restart,
             EnrolFailure::NoChip => UI.setup_no_chip,
             EnrolFailure::StartChanged => UI.setup_start_changed,
+            EnrolFailure::ChipLocked => UI.setup_chip_locked,
+            EnrolFailure::DriveUnavailable => UI.drive_silent,
             EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed,
         });
         true
@@ -2602,8 +2601,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
-                    Page::Auth if self.sign_in_form() && self.recovery_available() => 424,
-                    Page::Auth if self.ended() || self.sign_in_form() => 376,
+                    Page::Auth if self.ended() || self.sign_in_form() => 424,
                     _ => 408,
                 } * scale;
                 let mut y = ((height - panel_height) / 2) as i32;
@@ -2812,9 +2810,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.keyboard.is_none() {
                     add(3, 320, UI.another_user, Icon::User, 1);
                     add(4, 320, UI.on_screen_keyboard, Icon::Key, 34);
-                    if self.recovery_available() {
-                        add(5, 368, UI.forgot_password, Icon::Key, 36);
-                    }
+                    add(5, 368, UI.forgot_password, Icon::Key, 36);
                 }
                 let body = Font::new(Size::Body, Weight::Regular, scale == 2);
                 for (index, x, width, height) in [
@@ -5847,24 +5843,87 @@ mod profile_input_tests {
     }
 
     #[test]
-    fn a_password_that_cannot_work_leads_to_the_recovery_key() {
-        for (failure, text) in [
-            (AuthFailure::ChipLocked, UI.sign_in_chip_locked),
-            (AuthFailure::StartChanged, UI.sign_in_start_changed),
-            (AuthFailure::RecordsDamaged, UI.sign_in_damaged),
+    fn a_refusal_that_a_password_cannot_solve_says_so_and_never_asks_for_the_key() {
+        for (failure, text, ends, safe) in [
+            (
+                AuthFailure::HardwareRemoved,
+                UI.sign_in_chip_removed,
+                true,
+                true,
+            ),
+            (
+                AuthFailure::HardwareUnavailable,
+                UI.sign_in_no_chip,
+                true,
+                true,
+            ),
+            (AuthFailure::ChipLocked, UI.sign_in_chip_locked, true, true),
+            (
+                AuthFailure::StartChanged,
+                UI.sign_in_start_changed,
+                true,
+                true,
+            ),
+            (AuthFailure::DriveUnavailable, UI.drive_silent, true, false),
+            // Another account may still be whole.
+            (
+                AuthFailure::RecordsDamaged,
+                UI.sign_in_damaged,
+                false,
+                false,
+            ),
         ] {
             let mut shell = entry();
-            shell.broker.recovers = true;
             let request = submit_with_button(&mut shell);
             assert!(shell.broker_reply(BrokerReply::denied(request, failure)));
             assert_eq!((shell.page(), shell.notice()), (Page::Auth, text));
-            type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
-            assert_eq!(shell.page(), Page::ResetKey, "{failure:?}");
+            assert_eq!(shell.ended(), ends, "{failure:?}");
+            assert_eq!(shell.detail() == UI.files_untouched, safe, "{failure:?}");
+            let controls = shell.controls(1280, 720, 1);
+            let has = |action| controls.iter().flatten().any(|c| c.action == action);
+            assert!(has(12) && has(13), "{failure:?}");
         }
-        // Without a service for it the page offers no recovery key.
+    }
+
+    #[test]
+    fn a_forgotten_password_gets_an_honest_answer_without_a_recovery_start() {
         let mut shell = entry();
-        shell.reset();
+        press_action(&mut shell, 36);
         assert_eq!(shell.page(), Page::Auth);
+        assert_eq!(shell.notice(), UI.forgot_not_yet);
+        assert_eq!(shell.flow.method(), AuthMethod::Password);
+        // The person can still remember it.
+        shell.focus = 0;
+        submit_with_button(&mut shell);
+    }
+
+    #[test]
+    fn every_refusal_fits_its_line() {
+        let body = Font::new(Size::Body, Weight::Regular, false);
+        let small = Font::new(Size::Small, Weight::Regular, false);
+        for text in [UI.forgot_not_yet, UI.sign_in_damaged] {
+            assert!(body.measure(text) <= 464, "{text}");
+        }
+        for text in [
+            UI.choose_password_first,
+            UI.reset_password_why,
+            UI.reset_key_why,
+        ] {
+            assert!(body.measure(text) <= 512, "{text}");
+        }
+        for text in [
+            UI.sign_in_chip_locked,
+            UI.sign_in_start_changed,
+            UI.drive_silent,
+            UI.setup_after_restart,
+            UI.setup_no_chip,
+            UI.setup_start_changed,
+            UI.setup_chip_locked,
+            UI.recovery_time,
+            UI.password_after_restart,
+        ] {
+            assert!(small.measure(text) <= 488, "{text}");
+        }
     }
 
     #[test]

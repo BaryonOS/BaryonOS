@@ -3879,7 +3879,7 @@
    "status": "machine-translated"
   },
   "reset_key_why": {
-   "text": "Typ de sleutel over van je papier. Daarna kies je een nieuw wachtwoord.",
+   "text": "Typ hem over van je papier. Daarna kies je een nieuw wachtwoord.",
    "source": "dd2bc6ea",
    "status": "machine-translated"
   },
@@ -3909,18 +3909,18 @@
    "status": "machine-translated"
   },
   "sign_in_chip_locked": {
-   "text": "De beveiligingschip neemt nu geen wachtwoord aan. Gebruik je herstelsleutel.",
-   "source": "4d544fb9",
+   "text": "De beveiligingschip neemt nu geen wachtwoord aan. Wacht en start dan opnieuw op.",
+   "source": "75cc790f",
    "status": "machine-translated"
   },
   "sign_in_start_changed": {
-   "text": "Deze computer is anders opgestart. Gebruik je herstelsleutel.",
-   "source": "357a45ab",
+   "text": "Deze computer is opgestart op een manier die niet is goedgekeurd.",
+   "source": "20177d71",
    "status": "machine-translated"
   },
   "sign_in_damaged": {
-   "text": "De aanmeldgegevens zijn beschadigd. Probeer je herstelsleutel.",
-   "source": "215dcca8",
+   "text": "De aanmeldgegevens zijn beschadigd. Je bestanden niet.",
+   "source": "2d6227c2",
    "status": "machine-translated"
   },
   "setup_after_restart": {
@@ -3951,6 +3951,36 @@
   "more_time": {
    "text": "10 minuten extra",
    "source": "b2b1ea83",
+   "status": "machine-translated"
+  },
+  "forgot_not_yet": {
+   "text": "Een nieuw wachtwoord kan nog niet. Bewaar je herstelsleutel.",
+   "source": "9fc03071",
+   "status": "machine-translated"
+  },
+  "choose_password_first": {
+   "text": "Kies een wachtwoord. Vergeet je het, dan kan een nieuw nog niet.",
+   "source": "f7dbf2b3",
+   "status": "machine-translated"
+  },
+  "reset_password_why": {
+   "text": "Kies een nieuw wachtwoord. Je herstelsleutel blijft geldig.",
+   "source": "40e3ad41",
+   "status": "machine-translated"
+  },
+  "files_untouched": {
+   "text": "Je bestanden zijn niet veranderd.",
+   "source": "0ecdcba2",
+   "status": "machine-translated"
+  },
+  "drive_silent": {
+   "text": "De schijf reageert niet.",
+   "source": "e2c6cf96",
+   "status": "machine-translated"
+  },
+  "setup_chip_locked": {
+   "text": "De beveiligingschip zit op slot. Wacht, start opnieuw op en probeer het weer.",
+   "source": "7b8ec54f",
    "status": "machine-translated"
   }
  }

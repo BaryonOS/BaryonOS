@@ -800,21 +800,27 @@ catalog! {
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
     forgot_password: "Forgot password?", "Wachtwoord vergeten?";
-    reset_key_why: "Type it from your paper. Then you choose a new password.", "Typ de sleutel over van je papier. Daarna kies je een nieuw wachtwoord.";
+    reset_key_why: "Type it from your paper. Then you choose a new password.", "Typ hem over van je papier. Daarna kies je een nieuw wachtwoord.";
     reset_key_short: "Fill in all eight groups.", "Vul alle acht groepen in.";
     reset_key_wrong: "This recovery key does not match.", "This recovery key does not match.";
     new_password: "New password", "Nieuw wachtwoord";
     keep_password: "Keep the old password", "Oude wachtwoord houden";
     password_after_restart: "An update is being tried. Change your password after a restart.", "An update is being tried. Change your password after a restart.";
-    sign_in_chip_locked: "The security chip accepts no password now. Use your recovery key.", "The security chip accepts no password now. Use your recovery key.";
-    sign_in_start_changed: "This computer started in another way. Use your recovery key.", "This computer started in another way. Use your recovery key.";
-    sign_in_damaged: "The sign-in data is damaged. Try your recovery key.", "The sign-in data is damaged. Try your recovery key.";
+    sign_in_chip_locked: "The security chip accepts no password now. Wait, then restart.", "The security chip accepts no password now. Wait, then restart.";
+    sign_in_start_changed: "This computer started in a way that is not approved.", "This computer started in a way that is not approved.";
+    sign_in_damaged: "The sign-in data is damaged. Your files are untouched.", "The sign-in data is damaged. Your files are untouched.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "An update is being tried. Restart, then create your profile.";
     setup_no_chip: "A profile needs a security chip that responds.", "A profile needs a security chip that responds.";
     setup_start_changed: "No profile can be made after this start. Restart from the drive.", "No profile can be made after this start. Restart from the drive.";
     recovery_time: "Less than a minute left. Press F2 for 10 more minutes.", "Less than a minute left. Press F2 for 10 more minutes.";
     recovery_time_added: "You have 10 more minutes.", "Je hebt 10 minuten extra.";
     more_time: "10 more minutes", "10 minuten extra";
+    forgot_not_yet: "You cannot reset a password yet. Keep your recovery key.", "You cannot reset a password yet. Keep your recovery key.";
+    choose_password_first: "Choose a password. If you forget it, you cannot reset it yet.", "Choose a password. If you forget it, you cannot reset it yet.";
+    reset_password_why: "Choose a new password. Your recovery key stays valid.", "Choose a new password. Your recovery key stays valid.";
+    files_untouched: "Your files are untouched.", "Your files are untouched.";
+    drive_silent: "The drive does not respond.", "The drive does not respond.";
+    setup_chip_locked: "The security chip is locked. Wait, then restart and try again.", "The security chip is locked. Wait, then restart and try again.";
 }
 
 /// The words of the current language. Read them again for every frame.

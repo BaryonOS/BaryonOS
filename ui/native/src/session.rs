@@ -140,13 +140,14 @@ pub enum AuthFailure {
     Cancelled,
     HardwareUnavailable,
     HardwareRemoved,
-    /// The security chip takes no password for now. The recovery key still works.
+    /// The security chip takes no password for now.
     ChipLocked,
-    /// The computer started from a release or in a way that nobody approved. Only
-    /// the recovery key works.
+    /// The computer started from a release or in a way that nobody approved.
     StartChanged,
     /// The stored sign-in data does not match its account.
     RecordsDamaged,
+    /// The drive with the sign-in data does not answer.
+    DriveUnavailable,
     /// An update is being tried, so nothing lasting is made before a restart.
     TrialStart,
     ServiceFailure,
@@ -820,6 +821,9 @@ impl SessionFlow {
             AuthFailure::Unavailable
                 | AuthFailure::HardwareUnavailable
                 | AuthFailure::HardwareRemoved
+                | AuthFailure::ChipLocked
+                | AuthFailure::StartChanged
+                | AuthFailure::DriveUnavailable
         ) {
             self.account = None;
             self.phase = Phase::Unavailable;
