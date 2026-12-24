@@ -448,6 +448,7 @@ def relay(control):
         yield path
     finally:
         listener.close()
+        path.unlink()
 
 
 class Silent(Look):
