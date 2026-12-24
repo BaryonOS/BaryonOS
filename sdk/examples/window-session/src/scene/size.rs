@@ -507,7 +507,7 @@ impl Scene {
     /// store have room; with less room it takes a smaller step. One in a half or a
     /// quarter stays there.
     pub(super) fn grow_with_text(&mut self, damage: &mut Damage) {
-        let percent = self.shell.text_percent;
+        let percent = self.shell.text_percent();
         // Files comes last: it is the largest and has the most use of a small window.
         for index in (1..self.active_count).chain([0]) {
             let grown = self.sizes.grown[index];

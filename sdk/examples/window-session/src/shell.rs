@@ -564,8 +564,6 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     network: NetworkStatus,
     network_detail: TextBuf<256>,
     pub reduced_motion: bool,
-    /// One of the steps from 100 to 200, for the text of the desktop and the apps.
-    pub text_percent: u16,
     /// Stored pointer size and keep-pointer-visible; defaults until the
     /// settings service answers.
     pub pointer: (settings::PointerSize, bool),
@@ -675,7 +673,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             network: NetworkStatus::default(),
             network_detail: TextBuf::new(),
             reduced_motion: true,
-            text_percent: 100,
             pointer: (settings::PointerSize::Standard, false),
             service: None,
             service_out: None,
@@ -999,7 +996,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .map_or_else(Default::default, |c| (c.input(), c.timers(), c.region()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
-                self.text_percent = self
+                self.settings.text_percent = self
                     .service
                     .as_ref()
                     .map_or(100, settings::Client::text_percent);
@@ -1228,6 +1225,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             });
             self.set_settings_notice(UI.fs_saving);
         }
+    }
+    /// One of the steps from 100 to 200, for the text of the desktop and the apps.
+    pub fn text_percent(&self) -> u16 {
+        self.settings.text_percent
+    }
+    pub fn set_text_percent(&mut self, percent: u16) {
+        self.settings.text_percent = percent;
     }
     fn settings_view(&self) -> settings::View<'_> {
         settings::View {
@@ -1897,6 +1901,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let from = core::mem::replace(&mut self.page, page);
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
+            self.settings.show_start();
         }
         self.cancel_pointer();
         self.keyboard = None;
@@ -3405,6 +3410,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Settings {
             self.settings.set_focus_visible(true);
+            self.settle_settings(width, height, scale);
+            if matches!(key.key, PhysicalKey::PageUp | PhysicalKey::PageDown) && !self.unseen() {
+                self.turn_settings(key.key == PhysicalKey::PageDown, width, height, scale);
+                return Effect::take(true, Command::None);
+            }
         }
         if self.unseen() {
             return Effect::take(true, Command::None);
@@ -3436,11 +3446,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if key.key == PhysicalKey::Tab || key.key == PhysicalKey::Down || key.key == PhysicalKey::Up
         {
             if count != 0 {
-                self.focus = if key.modifiers.shift() || key.key == PhysicalKey::Up {
-                    (self.focus + count - 1) % count
-                } else {
-                    (self.focus + 1) % count
-                };
+                let back = key.modifiers.shift() || key.key == PhysicalKey::Up;
+                loop {
+                    self.focus = (self.focus + if back { count - 1 } else { 1 }) % count;
+                    if !self.passes(width, height, scale) {
+                        break;
+                    }
+                }
                 self.hide_password_unless(self.focus <= 1);
             }
             return Effect::take(true, Command::None);
@@ -3715,6 +3727,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.cancel_pointer();
             return Effect::take(down || !held, Command::None);
         }
+        if self.page == Page::Settings {
+            self.settle_settings(width, height, scale);
+            let panel = self.panel(width, height, scale);
+            let turns = self.settings.turns(panel, scale, self.settings_view());
+            let at = |r: &(Rect, bool)| r.0.contains(x as i32, y as i32);
+            if let Some(forward) = turns.and_then(|t| t.iter().position(at)) {
+                if down {
+                    self.cancel_pointer();
+                    self.settings.set_focus_visible(false);
+                    self.turn_settings(forward == 1, width, height, scale);
+                }
+                return Effect::take(down, Command::None);
+            }
+        }
         let controls = self.controls(width, height, scale);
         let hit = controls
             .iter()
@@ -3749,6 +3775,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         Effect::take(down || !held, Command::None)
+    }
+    /// Keep the view of Settings where it is while an event changes the focus.
+    fn settle_settings(&mut self, width: u32, height: u32, scale: u32) {
+        let panel = self.panel(width, height, scale);
+        let mut settings = self.settings;
+        settings.settle(panel, scale, self.settings_view());
+        self.settings = settings;
+    }
+    fn turn_settings(&mut self, forward: bool, width: u32, height: u32, scale: u32) {
+        let panel = self.panel(width, height, scale);
+        let mut settings = self.settings;
+        self.focus = settings.turn(forward, panel, scale, self.settings_view());
+        self.settings = settings;
+    }
+    /// Whether the focus is on a control that is not there for the person now.
+    fn passes(&self, width: u32, height: u32, scale: u32) -> bool {
+        self.page == Page::Settings
+            && self
+                .controls(width, height, scale)
+                .get(self.focus)
+                .and_then(|control| SettingTarget::from_action(control.as_ref()?.action))
+                .is_some_and(|target| self.settings.skips(target))
     }
     pub fn cancel_pointer(&mut self) {
         self.pressed = None;
@@ -3906,6 +3954,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn edit_query(&mut self, key: Key) {
+        self.settings.show_start();
         let at = self.caret;
         match key {
             Key::Backspace | Key::Left => {

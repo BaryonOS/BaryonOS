@@ -454,7 +454,12 @@ impl Scene {
                         Some(Field::Text(value)) => Some(value),
                         _ => None,
                     },
-                    bounds: rect(control.bounds)?,
+                    // What is not in view comes when it gets the focus.
+                    bounds: rect(if control.bounds.width == 0 {
+                        shell.panel(self.width, self.height, s)
+                    } else {
+                        control.bounds
+                    })?,
                     ..Node::default()
                 })?;
             }

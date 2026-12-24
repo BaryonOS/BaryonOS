@@ -1868,7 +1868,7 @@ impl Scene {
         self.shell.confirmed_high_contrast()?;
         let shown = Shown::new(
             self.shell.settings().theme(),
-            self.shell.text_percent,
+            self.shell.text_percent(),
             self.shell.reduced_motion,
         );
         if delivered == Some(shown) {

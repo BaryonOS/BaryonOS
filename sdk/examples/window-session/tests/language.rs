@@ -22,6 +22,14 @@ const D: (u32, u32, u32) = (1280, 720, 1);
 const PID: u64 = 77;
 
 fn click(shell: &mut Shell, label: &str) {
+    // With larger letters the name of the page opens the list of pages.
+    let closed =
+        |c: &nieuw_os_window_session::shell::Control| c.label == label && c.bounds.width == 0;
+    if shell.controls(D.0, D.1, D.2).iter().flatten().any(closed) {
+        let page = shell.heading().to_owned();
+        assert_ne!(page, label);
+        click(shell, &page);
+    }
     let b = shell
         .controls(D.0, D.1, D.2)
         .into_iter()

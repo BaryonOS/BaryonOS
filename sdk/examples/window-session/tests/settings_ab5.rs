@@ -600,7 +600,7 @@ fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
 }
 
 /// A setting that fits is one text, so its value stays on the same pixels. In a
-/// narrow window the name is cut and the value stays whole.
+/// narrow window the whole value goes below the name.
 #[test]
 fn a_row_shows_the_whole_value_of_its_setting() {
     let (mut whole, mut cut) = (0, 0);
@@ -628,7 +628,11 @@ fn a_row_shows_the_whole_value_of_its_setting() {
                     continue;
                 };
                 let fits = font.measure(label) + 44 <= b.width;
-                let text = if fits { label } else { &label[at..] };
+                let text = if fits {
+                    label
+                } else {
+                    &label[at + " · ".len()..]
+                };
                 let on_row = drawn.iter().any(|d| {
                     d.text == text
                         && d.ink.y >= b.y

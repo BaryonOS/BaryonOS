@@ -1010,7 +1010,7 @@ fn an_app_that_opens_again_stands_at_the_line_as_it_is_now() {
 #[test]
 fn windows_grow_with_the_text_and_go_back_exactly() {
     let step = |desk: &mut Desk, percent| {
-        desk.scene.shell.text_percent = percent;
+        desk.scene.shell.set_text_percent(percent);
         desk.scene.settle_board(false, &mut desk.damage);
     };
     for (width, height, scale) in [(1280, 720, 1), (1920, 1080, 1), (1920, 1080, 2)] {
@@ -1048,7 +1048,7 @@ fn a_window_in_a_half_stays_there_when_the_text_grows() {
     let mut desk = Desk::new(1280, 720, 1);
     desk.arrow(PhysicalKey::Left);
     let half = desk.follow(0);
-    desk.scene.shell.text_percent = 200;
+    desk.scene.shell.set_text_percent(200);
     desk.scene.settle_board(false, &mut desk.damage);
     assert_eq!(desk.scene.coming_body(0), desk.scene.windows[0].body);
     assert_eq!(half.0, desk.scene.windows[0].body.width);
