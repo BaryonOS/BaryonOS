@@ -20,15 +20,16 @@ to hash it again, decrypt it and unpack it. Now it has two steps:
    part is still checked when it is read. Saving is not possible yet.
 2. **Check, then save.** `settle` compares every confirmed byte with the head, without a key,
    and then removes the unfinished save. After that, saving works again. On damage, a read
-   error or a complete later save, nothing is removed.
+   error or a complete later save, nothing is removed. `check_some` does the check in
+   pieces, so that a service can answer other requests in between.
 
 | 48 MB, milliseconds | Before | Now | Now, large reads |
 |---|---:|---:|---:|
-| Content can be read | 197 | 0.17 | 0.14 |
-| The table is read | 197 | 0.23 | 0.19 |
-| Checked, saving is possible | 197 | 46 | 26 |
-| Head lost: version proposed | | 0.23 | 0.18 |
-| Head lost: proposal checked in full | | 200 | 161 |
+| Content can be read | 197 | 0.21 | 0.14 |
+| The table is read | 197 | 0.27 | 0.20 |
+| Checked, saving is possible | 197 | 46 | 28 |
+| Head lost: version proposed | | 0.25 | 0.18 |
+| Head lost: proposal checked in full | | 202 | 169 |
 
 "Large reads" asks the disk for a whole request at once. The harness normally reads per 512
 bytes. For a file of 4 MB the two steps take 0.03 and 3.6 ms, and for 225 MB 0.67 and 209 ms.
@@ -43,7 +44,8 @@ Reading still shows that per part, and `verify` remains for a file from elsewher
 
 **Without the trusted head**, for example on a USB stick, `last_complete` searches backwards
 for a complete save. It compares the bytes of that save only, so older parts can still be
-damaged: `check` has to run before a person decides. It cannot show that no newer version
+damaged: `check` has to run before a person decides. It reports a later save that is damaged
+or cannot be read, and a trusted head that names a version this file does not lead to. It cannot show that no newer version
 existed, because anybody who can write the file can shorten it. Anybody who can append can
 also add 65 false footers. The search then stops with an error and removes nothing. The key is always
 needed.
@@ -63,8 +65,8 @@ Milliseconds. Every form includes opening its files.
 | Copy, not flushed to disk | 15.9 | 15.3 | 11.3 | 11.4 | |
 | Write 1000 parts of 1 KB | | 179 | 4.3 | 27 | |
 | Read 1000 parts of 1 KB | | 4.2 | 1.5 | 15.9 | 12.9 |
-| Read after an interrupted save | | 0.12 | 5.6 | 0.17 | 0.14 |
-| Save after an interrupted save | | 0.12 | 5.6 | 46 | 26 |
+| Read after an interrupted save | | 0.12 | 5.6 | 0.21 | 0.14 |
+| Save after an interrupted save | | 0.12 | 5.6 | 46 | 28 |
 | Changed byte noticed, of 100 | | 0 | 4 | 100 | |
 
 The folder flushes each of the 1000 files. With one flush for the directory only, it takes
