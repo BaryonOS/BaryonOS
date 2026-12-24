@@ -64,6 +64,17 @@ jobs:
       - name: Leaks over ten rounds of work
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 -B -u tools/run_idle_rounds.py --rounds 10 --timeout 2700 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Closed and stopped apps open again
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          code=0
+          python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
+          # The second trial needs an image in which parts can be made to fail. It comes last, because it replaces the product image.
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery
+          python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
+          exit "$code"
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -74,6 +85,7 @@ jobs:
           path: |
             build/desktop-nightly/manifest.json
             build/desktop-nightly/idle-rounds-report.json
+            build/desktop-nightly/reopen-app-*-report.json
             build/desktop-nightly/window-flashes-*-report.json
             build/desktop-nightly/run/*/*/serial.txt
             build/desktop-nightly/run/*/*/stderr.txt
@@ -155,6 +167,28 @@ jobs:
             python3 -B -u tools/run_vm_fr.py --memory-mib "$memory" || code=1
           done
           exit "$code"
+      - name: Deleted documents, versions and keys only
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/documents
+        run: |
+          # materiaal-probe.yml runs only the normal case; the others continue its disk.
+          python3 -B -u tools/build.py --kernel-feature native-system-materiaal-probe
+          code=0
+          probe() { # case, the case whose disk it continues
+            local parent=()
+            [ -z "${2:-}" ] || parent=(--parent "$(echo "$NOS_BUILD_DIR/run/materiaal-$2-"*)")
+            python3 -B -u tools/run_materiaal_probe.py --case "$1" "${parent[@]}" --build-dir "$NOS_BUILD_DIR" \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin || code=1
+          }
+          probe normal
+          probe delete normal
+          probe undelete delete
+          probe purge delete
+          probe versions normal
+          probe keyboard
+          exit "$code"
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -195,6 +229,11 @@ jobs:
         uses: ./.github/actions/setup-qemu
         with:
           swtpm: 'true'
+      - name: Require usable hosted KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
       - name: Kernel cases
@@ -207,6 +246,8 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           CARGO_NET_OFFLINE: 'true'
+          # 34 power cuts, each followed by a full installation: 15 minutes with KVM, over an hour without.
+          NOS_QEMU_ACCEL: kvm
         run: |
           python3 -B -u tools/run_installer_service.py --build --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
           python3 -B -u tools/run_installer_service.py --timeout 900 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
