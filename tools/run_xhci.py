@@ -34,10 +34,8 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
     observed = tuple(line for line in lines if line.startswith("XHCI:"))
     if observed != expected:
         raise ValueError("Wrong case, duplicate, unknown or reordered xHCI evidence")
-    if case.startswith("amd-") and "ACPI:UNAVAILABLE:NO_DMAR" not in lines:
-        raise ValueError("The AMD case ran with the Intel table")
-    if case == "no-dmar" and "ACPI:UNAVAILABLE:NO_DMAR" not in lines:
-        raise ValueError("Missing-DMAR case did not demonstrate absent firmware support")
+    if (case in ("fault", "readonly")) == ("ACPI:UNAVAILABLE:NO_DMAR" in lines):
+        raise ValueError("The case ran with the wrong IOMMU table")
     return {"markers": list(expected), "dma": case != "no-dmar"}
 
 
