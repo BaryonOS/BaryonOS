@@ -16,7 +16,7 @@ use boot_protocol::{
     session::image_name,
     ALLOCATION_LIMIT, PAGE_SIZE,
 };
-use core::slice;
+use core::{ptr, slice};
 use install_plan::{packed, Part, FIRMWARE_SECTORS, PIECES, PIECES_SECTORS};
 use r_efi::{efi, protocols::block_io};
 use update_core::{
@@ -64,7 +64,7 @@ pub fn start(
         fail(b"NO_INSTALLER");
     };
     // Before anything is written to this computer.
-    let medium = copy(fw, store, boot)?;
+    let medium = copy(fw, store, boot, scratch)?;
     let release = release(&medium);
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(tpm) => tpm,
@@ -114,7 +114,9 @@ pub fn start(
 
 /// Everything that an installation reads of the medium, in memory that the record
 /// for the kernel reserves. The medium itself is not read again after this.
-fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
+///
+/// `scratch` is one page of the loader.
+fn copy(fw: &Firmware, store: &Store, boot: efi::Handle, scratch: u64) -> Result<Medium> {
     let description = media(fw, boot)?;
     if description
         .last_block
@@ -158,11 +160,19 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
                 screen::reading(percent);
             }
             // The place is inside the pages: `PIECES_SECTORS` is their size.
-            if source
-                .read(at as u32, step as u32, start + done * SECTOR as u64)
-                .is_err()
-            {
+            let place = start + done * SECTOR as u64;
+            // A driver may ask for whole pages, and the last, single sectors do not begin one.
+            let aligned = place.is_multiple_of(PAGE_SIZE);
+            let to = if aligned { place } else { scratch };
+            if !aligned && step != 1 || source.read(at as u32, step as u32, to).is_err() {
                 fail(b"MEDIUM_READ");
+            }
+            if !aligned {
+                // SAFETY: One sector from the loader's own scratch page to its own new pages.
+                // Nothing else refers to either.
+                unsafe {
+                    ptr::copy_nonoverlapping(scratch as *const u8, place as *mut u8, SECTOR);
+                }
             }
             done += step;
         }

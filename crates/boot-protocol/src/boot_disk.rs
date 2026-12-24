@@ -412,7 +412,7 @@ impl BootDisk {
             guid: Guid::new(b[32..48].try_into().unwrap())?,
         };
         if b[12] == 3 {
-            // As the constructor asks; the ranges themselves are not in the record.
+            // The loader checked the ranges, which are not in the record. The size is only shown.
             return identity
                 .size()
                 .map(|_| Self::Installer { medium: identity });

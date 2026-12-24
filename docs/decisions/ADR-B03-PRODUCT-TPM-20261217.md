@@ -537,6 +537,11 @@ had a right to read the disk of the medium; the two do not exist side by side.
   loader, which only Secure Boot checks, at the first start of the new disk. In a trial
   with a changed byte there the kernel gives the right to write. Issue #1874 proposes a
   check.
+- In the store part the signature covers the manifest and the image. The first and the last
+  sector of the store, the bytes after the manifest and the space after the image are
+  copied without a check. The loader checks the store again at every start.
+- The disk may be written only when it was not reset after it said who it is. After a reset
+  the person chooses it again.
 - The computer needs room for the copy beside the system; the trials use 512 MiB of memory.
 - A trial in QEMU does not show that a real USB stick, a real NVMe disk or the firmware
   of a physical computer works.

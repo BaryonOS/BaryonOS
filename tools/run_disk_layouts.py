@@ -187,6 +187,7 @@ def volume(path: Path) -> tuple[int, int]:
 # Each drive: name, PCI device on bus 0 or one of PLACES, place in the boot order, maker. Then the reason that the
 # loader gives, the lines before the desktop, and the drive that a save may change.
 PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9"), "nvme-bridge": ("nvme", "bus=bridge"),
+          "usb": ("usb-storage", "bus=usb.0,removable=on"),
           "nvme-4096": ("nvme", "addr=0x9,logical_block_size=4096,physical_block_size=4096")}
 # The loader stops for these reasons and starts no kernel.
 STOPS = ("NO_STORE", "SECTOR_SIZE")
@@ -230,6 +231,10 @@ CASES = {
     # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
     # not have connected it.
     "clone": ([DISK, ("other", 9, None, cloned)], "COPY", [REJECTED], None),
+    # A person can take out a removable disk: no system runs from it, and a copy on it blocks nothing,
+    # because the kernel never uses such a disk.
+    "removable": ([("disk", "usb", 0, installed())], "MEDIA", [REJECTED], None),
+    "clone-removable": ([DISK, ("other", "usb", None, cloned)], "", [CAPTURED], "disk"),
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
@@ -337,7 +342,9 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
         model, place = PLACES.get(slot) or ("virtio-blk-pci", f"addr={slot:#x}")
         if place == "bus=bridge":
             command += ["-device", "pcie-root-port,id=bridge,addr=0x9,chassis=1"]
-        own = f"serial=BARYON-TEST-{name.upper()}" if model == "nvme" else "disable-legacy=on,num-queues=1,queue-size=8"
+        if slot == "usb":
+            command += ["-device", "qemu-xhci,id=usb,addr=0x9"]
+        own = f"serial=BARYON-TEST-{name.upper()}" if model != "virtio-blk-pci" else "disable-legacy=on,num-queues=1,queue-size=8"
         image = (images or {}).get(name, f"if=none,id={name},format=raw,cache=writeback,file={name}.img")
         command += ["-drive", image,
                     "-device", f"{model},drive={name},id={name}blk,{place},{own}" + ("" if order is None else f",bootindex={order}")]

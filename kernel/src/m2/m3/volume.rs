@@ -188,6 +188,9 @@ struct Runtime {
     /// Installer start: the disk on lane 0 is the one the write right was given
     /// for. The first reset of that lane ends this for good.
     target_writes: bool,
+    /// Installer start: the target said who it is, and was not reset since.
+    #[cfg(feature = "native-window-session-installer")]
+    target_named: bool,
     now: u64,
     roots: [u64; 2],
     replies: [u64; 2],
@@ -226,6 +229,8 @@ struct Runtime {
 static mut RUNTIME: Runtime = Runtime {
     lanes: [NO_LANE, NO_LANE],
     target_writes: false,
+    #[cfg(feature = "native-window-session-installer")]
+    target_named: false,
     now: 0,
     roots: [0; 2],
     replies: [0; 2],
@@ -3785,6 +3790,10 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
     }
     if index == 0 {
         r.target_writes = false;
+        #[cfg(feature = "native-window-session-installer")]
+        {
+            r.target_named = false;
+        }
     }
     lane.policy.start_reset().unwrap();
     lane.resetting = true;

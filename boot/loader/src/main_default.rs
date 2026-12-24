@@ -663,7 +663,8 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         ptr::write_bytes(info_address as *mut u8, 0, PAGE_SIZE as usize);
     }
     // A text on the way here may have changed the mode of the display. The kernel gets the
-    // record of the mode that stays.
+    // record of the mode that stays. When this fails, the record for the first start is already
+    // written; the next start from the medium replaces it.
     #[cfg(all(feature = "framebuffer", feature = "product-boot-test"))]
     let framebuffer = if screen::RESIZED.load(core::sync::atomic::Ordering::Relaxed) {
         framebuffer
@@ -724,7 +725,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     if let Some(medium) = medium {
         use boot_protocol::medium::{MEDIUM_OFFSET, MEDIUM_SIZE};
         // SAFETY: The zeroed, retained BootInfo page has room for this 24-byte
-        // extension at offset 584, clear of every other one (checked there).
+        // extension at `MEDIUM_OFFSET`, clear of every other one (checked there).
         unsafe {
             ((info_address + MEDIUM_OFFSET) as *mut [u8; MEDIUM_SIZE]).write(medium.to_bytes());
         }

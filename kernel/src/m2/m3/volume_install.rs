@@ -141,7 +141,9 @@ mod check {
     }
     /// The answer to `ask`, once. `None`: not there yet.
     pub(in super::super::super) fn answer(init: u64, ticket: u64) -> Option<Result<Drive, i64>> {
-        finished(init, ticket, Drive::of)
+        let answer = finished(init, ticket, Drive::of)?;
+        runtime().target_named = answer.is_ok();
+        Some(answer)
     }
     /// The answer to `read_sector`: the GUID when a partition table has its header there.
     pub(in super::super::super) fn table(
@@ -174,9 +176,17 @@ mod check {
             }
         }
     }
-    /// The target may be written until the first reset of its lane.
-    pub(in super::super::super) fn open() {
-        runtime().target_writes = true;
+    /// The target may be written until the first reset of its lane. False when there was one
+    /// since it said who it is: another disk may be in its place.
+    pub(in super::super::super) fn open() -> bool {
+        let r = runtime();
+        r.target_writes = r.target_named;
+        r.target_writes
+    }
+    /// TEST: the target is reset.
+    #[cfg(feature = "test-window-session-installer")]
+    pub(in super::super::super) fn reset_target(s: &State) {
+        reset(runtime(), 0, s.ticks);
     }
 }
 #[cfg(feature = "native-window-session-installer")]

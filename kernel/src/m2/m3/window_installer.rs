@@ -63,6 +63,9 @@ mod start {
     /// TEST: for a target of this size the answer waits five ticks, until this one.
     #[cfg(feature = "test-window-session-installer")]
     const TEST_HOLD: (u64, u64) = (1024 * 1024 * 1024 / 512 / 2, 1008);
+    /// TEST: a target of this size is reset after it said who it is.
+    #[cfg(feature = "test-window-session-installer")]
+    const TEST_RESET: u64 = 4 * 1024 * 1024 * 1024 / 512;
     /// Lines about a disk that was looked at, for one start.
     const LOOKS: u64 = 16;
 
@@ -362,6 +365,20 @@ mod start {
         // Also while the disk is asked, the question can turn out to be wrong and the
         // installer can end.
         let stands = length != 0 && alive(s) && crate::m2::medium().is_some();
+        #[cfg(feature = "test-window-session-installer")]
+        if install::sectors() == Some(TEST_RESET) && matches!(step, Step::Agreed { sector: 1, .. })
+        {
+            // Once: the next look has another step.
+            install::reset_target(s);
+            return install().right = Right::Asked {
+                step: Step::Agreed {
+                    capacity: TEST_RESET,
+                    sector: 2,
+                },
+                length,
+                identity,
+            };
+        }
         let answered = match step {
             Step::Identity(ticket) => match install::answer(init, ticket) {
                 None => return,
@@ -433,6 +450,10 @@ mod start {
             first_sector: 0,
             sector_count,
         };
+        if !install::open() {
+            let _ = refuse(-5);
+            return;
+        }
         let e = m4::engine();
         let Ok(write) =
             e.create_block_device_with_rights(installer, scope, BLOCK_WRITE | BLOCK_FLUSH)
@@ -445,7 +466,6 @@ mod start {
             let value = u64::from_le_bytes(part.try_into().unwrap());
             put(s, VOLUME, IDENTITY + i as u64 * 8, value);
         }
-        install::open();
         install().right = Right::Given { length, identity };
         serial::write(b"INSTALLER:WRITE_RIGHT\n");
         put(s, VOLUME, WRITE, write);

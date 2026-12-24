@@ -237,7 +237,8 @@ fn scan(
 
 /// No other disk is a copy of this one, sector for sector. A disk that cannot be read, or that
 /// has a damaged table, is no copy: the kernel would not take it for this one either, and it must
-/// not block the start. The line on the serial port names no disk.
+/// not block the start. Neither must a removable disk, such as a backup of this one: the kernel
+/// never uses it. The line on the serial port names no disk.
 fn only(
     fw: &Firmware,
     handles: &[efi::Handle],
@@ -249,6 +250,7 @@ fn only(
     let copy = |&handle: &efi::Handle| {
         handle != whole
             && path(fw, handle).is_none_or(|path| path.0 != disk)
+            && media(fw, handle).is_ok_and(|media| !media.removable_media)
             && sectors(fw, handle, false) == Ok(identity.sectors)
             && match guid(fw, handle, scratch) {
                 Ok(other) => other == Some(identity.guid),

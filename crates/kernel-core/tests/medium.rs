@@ -1,6 +1,7 @@
 //! The copy of an installation medium (issue 1824) is reserved by its own record. That it
 //! lies above the frames that the kernel hands out today protects nothing: here they
-//! reach far above it.
+//! reach far above it. This does not show that the kernel passes that record on: the trials of
+//! the installer in QEMU do not show it either, because of those lower frames.
 use boot_protocol::{medium::Medium, MemoryMap};
 use kernel_core::{Error, Frames, Owner, Range, PAGE};
 use std::sync::Mutex;

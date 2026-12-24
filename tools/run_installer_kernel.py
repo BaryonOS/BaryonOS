@@ -60,8 +60,10 @@ ENDED = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 3)), "INSTALLER:WRITE_
 SPOILED, OTHER_FIRST, AT_ONCE = SIZE // 2, SIZE // 4, SIZE // 8
 # One step of the writing takes longer than the watchdog of the firmware's table, which resets after 14 s.
 LONG_STEP = SIZE // 16
+# The kernel resets the target after it said who it is: another disk may then be in its place.
+RESET = SIZE * 4
 SIZES = {"screen": REPLACED, "ends": ENDS, "spoiled": SPOILED, "other-first": OTHER_FIRST, "at-once": AT_ONCE,
-         "long-step": LONG_STEP}
+         "long-step": LONG_STEP, "reset": RESET}
 
 
 def sized(expected: list[str], size: int) -> list[str]:
@@ -101,6 +103,7 @@ CASES = {
     "other-first": (KNOWN, "", "MEDIUM", sized(GIVEN, OTHER_FIRST)),
     "at-once": (KNOWN, "", "MEDIUM", sized(GIVEN, AT_ONCE)),
     "long-step": (KNOWN, "", "MEDIUM", sized(GIVEN, LONG_STEP)),
+    "reset": (KNOWN, "", "MEDIUM", sized(REFUSED, RESET)),
     # The kernel needs no driver for the medium: only the firmware reads it.
     "usb": (KNOWN, "", "MEDIUM", GIVEN),
     "nvme": (KNOWN, "", "MEDIUM", GIVEN),
@@ -112,6 +115,9 @@ CASES = {
     # Neither checksum is right, so this is no table.
     "broken-tables": (KNOWN, "", "MEDIUM", GIVEN),
     "table-read-error": (KNOWN, "", "MEDIUM", REFUSED),
+    "first-table-read-error": (KNOWN, "", "MEDIUM", REFUSED),
+    # The medium is where the target belongs, and has the name that init asks for.
+    "medium-in-place": (None, "", KNOWN, sized(REFUSED, MEDIUM)),
     # A known limit: nothing signs the firmware partition of the medium, so the right to write is given.
     "changed-firmware": (KNOWN, "", "MEDIUM", GIVEN),
     "write-error": (KNOWN, "", "MEDIUM", [*START, SEEN, "INSTALLER:WRITE_RIGHT", *GIVEN[5:7],
@@ -371,7 +377,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         source = ("driver=blkdebug,image.driver=raw,image.file.driver=file,image.file.filename=medium.img,"
                   "inject-error.0.event=none,inject-error.0.iotype=read,inject-error.0.errno=5,inject-error.0.sector="
                   f"{install_disk.MIB + install_disk.FIRMWARE + install_disk.INBOX_MANIFEST + 9}")
-    place = "0x8" if name == "occupied" else "0x9"
+    place = {"occupied": "0x8", "medium-in-place": "0x5"}.get(name, "0x9")
     command += ["-drive", f"if=none,id=medium,{source}"]
     command += medium_device("usb" if name.startswith("usb") else name, place, serial_number)
     if identity is not None:
@@ -380,10 +386,10 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
                      "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=pwritev,"
                      f"inject-error.0.sector={SECTOR},inject-error.0.errno=5")
-        if name == "table-read-error":
+        if name.endswith("table-read-error"):
             drive = ("driver=blkdebug,if=none,id=target,rerror=report,cache.writeback=on,image.driver=raw,"
                      "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=none,inject-error.0.iotype=read,"
-                     f"inject-error.0.sector={SECTORS - 1},inject-error.0.errno=5")
+                     f"inject-error.0.sector={1 if name.startswith("first") else SECTORS - 1},inject-error.0.errno=5")
         if name == "long-step":
             drive += ",throttling.iops-write=1"
         command += ["-drive", drive, "-device",
