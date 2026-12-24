@@ -335,8 +335,9 @@ pub struct AuthService<R, S, I, M> {
     late: bool,
     /// A save got no answer in time: it can still be carried out.
     unanswered: bool,
-    /// In the trial of an update: the TPM gave a good answer, or when to ask it again.
-    tpm: Result<(), u64>,
+    /// In the trial of an update: all that a sign-in needs gave a good answer, and nothing
+    /// failed since; or when to ask again.
+    ready: Result<(), u64>,
 }
 
 impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
@@ -361,23 +362,24 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             places: [const { Place::EMPTY }; 2],
             late: false,
             unanswered: false,
-            tpm: Err(0),
+            ready: Err(0),
         }
     }
 
     /// In the trial of an update: whether a person could sign in with this release, or make
     /// the first account after the next start. Nobody has to do so.
     pub fn works(&self) -> bool {
-        self.tpm.is_ok() && self.desk.service.store() == Store::Read
+        self.ready.is_ok() && self.desk.service.store() == Store::Read
     }
 
-    /// Asks the TPM once a second until it gives a good answer.
-    fn ask_tpm(&mut self, tpm: &mut impl Tpm) {
+    /// Asks the random device, the disk and the TPM once a second until each gives a good answer.
+    fn ask_ready(&mut self, tpm: &mut impl Tpm) {
         let now = self.desk.now();
         if self.desk.machine.branch() == Some(Branch::Open)
-            && self.tpm.is_err_and(|again| now >= again)
+            && self.ready.is_err_and(|again| now >= again)
         {
-            self.tpm = match protector::answers(tpm) {
+            let ready = (self.drbg.is_some() || self.seed()) && self.load(false);
+            self.ready = match ready && protector::answers(tpm) {
                 true => Ok(()),
                 false => Err(self.desk.now().saturating_add(self.desk.hz)),
             };
@@ -392,7 +394,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         }
         // The secrets stay in place: a move would leave a copy.
         let reply = match step {
-            None => return self.ask_tpm(tpm),
+            None => return self.ask_ready(tpm),
             Some(Step::Verify {
                 verification,
                 account,
@@ -402,6 +404,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let ready = self.drbg.is_some() || self.seed();
                 if !(ready && self.load(true) && current(&self.places).is_ok()) {
                     secret.wipe();
+                    self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
                     let reply = self.desk.service.unchecked(self.desk.now());
                     self.desk.reply(reply);
                     self.desk.send(self.desk.now());
@@ -414,6 +417,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     drbg.fill(&mut ticket);
                 }
                 let now = self.desk.now();
+                if matches!(unsealed, Err(Error::Tpm(_))) {
+                    self.ready = Err(now.saturating_add(self.desk.hz));
+                }
                 let service = &mut self.desk.service;
                 match &unsealed {
                     Ok(unsealed) => service.verified(verification, now, Some(unsealed), ticket),

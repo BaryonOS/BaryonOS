@@ -40,9 +40,10 @@ const STORE_LINK: u64 = 112;
 
 /// AUTH says that it read the accounts and that the TPM answers it. A new AUTH starts at 0.
 const AUTH_WORKS: u64 = 984;
-/// Whether an update that is on trial can sign people in.
+/// Whether an update that is on trial can sign people in. The accounts are read again at each
+/// sign-in, and nothing starts the settings service again.
 pub(super) fn works(s: &State) -> bool {
-    alive(s, AUTH_SLOT) && word(s, AUTH_SLOT, AUTH_WORKS) == 1
+    alive(s, AUTH_SLOT) && alive(s, settings::SLOT) && word(s, AUTH_SLOT, AUTH_WORKS) == 1
 }
 
 struct Link {
