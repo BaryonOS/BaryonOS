@@ -308,6 +308,9 @@ impl PciConfigAccess for MockPci {
         let Some(function) = self.function_mut(address) else {
             return Ok(if offset == 0 { u32::MAX } else { 0 });
         };
+        if offset == 0x2c && function.config[0x2c] == 0xee {
+            return Err(pci_core::ConfigError::WrongFunction);
+        }
         if (0x10..=0x24).contains(&offset) && (offset - 0x10).is_multiple_of(4) {
             let index = usize::from((offset - 0x10) / 4);
             if function.probing[index] {
@@ -389,13 +392,13 @@ fn discovers_one_xhci_function_and_keeps_activation_disabled() {
     assert!(command_writes
         .borrow()
         .iter()
-        .all(|(device, command)| *device == expected && command & 0x7 == 0));
+        .all(|(device, command)| *device == expected && command & 0x7 == 4));
     assert_eq!(
         command_writes
             .borrow()
             .last()
             .map(|(_, command)| command & 0x7),
-        Some(0)
+        Some(4)
     );
 }
 
@@ -428,7 +431,7 @@ fn skips_non_xhci_and_takes_the_first_usable_match() {
             MockFunction::new(address(3), 0x0c, 0x03, 0x30),
         ])
     };
-    // All of them must be kept from memory, also the chosen one.
+    // The firmware can still use the chosen one. All the others must be kept from memory.
     let mut quiet = Vec::new();
     let first = discover(
         two(),
@@ -439,6 +442,10 @@ fn skips_non_xhci_and_takes_the_first_usable_match() {
         |_| true,
     );
     assert_eq!(first.unwrap().address(), address(2));
+    assert_eq!(quiet, [address(3)]);
+    let mut quiet = Vec::new();
+    let none = discover(two(), |found| quiet.push(found) == (), |_| false);
+    assert_eq!(none, Err(Error::NotFound));
     assert_eq!(quiet, [address(2), address(3)]);
     // The kernel says which one it can contain.
     let second = discover(two(), |_| true, |found| found == address(3)).unwrap();
@@ -447,7 +454,7 @@ fn skips_non_xhci_and_takes_the_first_usable_match() {
 }
 
 #[test]
-fn a_refused_controller_and_the_others_are_kept_from_memory() {
+fn the_other_controllers_are_kept_from_memory_whatever_fails() {
     let two = || {
         let mut refused = MockFunction::new(address(2), 0x0c, 0x03, 0x30);
         refused.config[0x10..0x14].copy_from_slice(&0x0000_c001u32.to_le_bytes());
@@ -466,14 +473,25 @@ fn a_refused_controller_and_the_others_are_kept_from_memory() {
         |_| true,
     );
     assert_eq!(found, Err(Error::InvalidBar));
-    assert_eq!(quiet, [address(2), address(3)]);
-    // One that does not become quiet is a failure, whichever it is.
-    for bad in [address(2), address(3)] {
-        assert_eq!(
-            discover(two(), |found| found != bad, |_| true),
-            Err(Error::Pci)
-        );
-    }
+    assert_eq!(quiet, [address(3)]);
+    // Also when the search ends early: this device answers only the first questions.
+    let mut functions = two().functions;
+    let mut broken = MockFunction::new(address(1), 2, 0, 0);
+    broken.config[0x2c] = 0xee;
+    functions.insert(0, broken);
+    let mut quiet = Vec::new();
+    let found = discover(
+        MockPci::with_functions(functions),
+        |found| {
+            quiet.push(found);
+            true
+        },
+        |_| true,
+    );
+    assert_eq!(found, Err(Error::Pci));
+    assert_eq!(quiet, [address(3)]);
+    // One that does not become quiet is a failure.
+    assert_eq!(discover(two(), |_| false, |_| true), Err(Error::Pci));
 }
 
 #[test]
