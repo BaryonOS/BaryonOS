@@ -232,12 +232,19 @@ class UiTextTests(unittest.TestCase):
                                                                 "fs_recent_short": (88, 2, 7)}
         # Sheets in a window of 320 points: two buttons, one with a symbol, and the line below the table.
         room |= {"sheets_keep": (202, 2, 7), "sheets_read_new": (228, 2, 7)}
+        # In a low window two choices stand beside each other; a long word takes the room of its symbol.
+        room |= dict.fromkeys(["editor_save", "editor_cancel"], (102, 2, 7))
         lines = ["sheets_no_undo", "sheets_add_row", "sheets_too_wide", "sheets_out_of_memory"]
         lines += [f"sheets_refused sheets_{reason}" for reason in (
             "header_in_use", "not_a_number", "number_too_large", "row_limit", "column_limit", "cell_too_long",
             "text_limit", "last_column", "out_of_memory", "not_allowed")]
+        # The reason that a formula fails, without the address of another cell.
+        lines += ["sheets_cycle", "sheets_unknown_name", "sheets_bad_reference", "sheets_gone_reference",
+                  "sheets_unclear_comma", "sheets_text_in_sum", "sheets_no_numbers", "sheets_too_much_work"]
         room |= dict.fromkeys(lines, (270, 0, 5))
-        room |= dict.fromkeys(["undo", "redo"], (122, 0, 5))  # In the menu of Sheets.
+        # In the menu of Sheets.
+        room |= dict.fromkeys(["undo", "redo", "sheets_insert_row", "sheets_insert_column",
+                               "sheets_delete_row", "sheets_delete_column"], (122, 0, 5))
         # The first account: notes of one line and the lines about the recovery key.
         room |= dict.fromkeys(["recovery_making", "recovery_no_u", "accounts_unread"], (488, 0, 5))
         room |= dict.fromkeys(["recovery_key_why", "recovery_key_once", "recovery_copy_why"], (512, 1, 6))
@@ -256,6 +263,15 @@ class UiTextTests(unittest.TestCase):
                             for scale, size in ((1, single), (2, double)))
                 if width > limit:
                     wide.append(f"{path.stem}: {key} is {width} of {limit} points wide: {text}")
+            # The short state in the title of Sheets, beside the buttons to save and for the menu.
+            for scale, small, body in ((1, 0, 2), (2, 5, 7)):
+                texts = ((small, "editor_unsaved_compact"), (body, "editor_save"))
+                width = sum(-(-sum(sizes[size][letter] for letter in messages[key]["text"]) // (64 * scale))
+                            for size, key in texts)
+                width += -(-3 * sizes[body]["·"] // (64 * scale))
+                # Greek ends in "..." after "not sav", which says enough.
+                if width > (223 if path.stem == "el" else 192):
+                    wide.append(f"{path.stem}: the short state and the buttons are {width} points wide")
         self.assertFalse(wide, "\n" + "\n".join(wide))
 
     @staticmethod

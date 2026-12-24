@@ -6,10 +6,11 @@ the ring-3 shell for a window-session app slot.
 
 ## What it does
 
-- **Help:** Five offline topics are built into the app in Dutch and English.
+- **Help:** Five offline topics are built into the app, in the languages of the image.
   Labels, semantic status and diagnostic exports follow the desktop language.
-  In Help, press Shift+F1 or select the language in the footer to switch
-  the current topic and its export. The switch requires no file or network access.
+  In Help, press Shift+F1 or select the language in the footer to read the
+  topics and their export in the next language of the image. The switch requires
+  no file or network access.
 - **Diagnostics:** shows one page of redacted journal records, but only after
   a granted, scoped status source supplied it (`App::load`). Without a source
   it reports that no source was granted and shows no system status. A refusal

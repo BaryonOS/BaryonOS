@@ -334,7 +334,7 @@ fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
 
-const NOTICE: usize = 192;
+pub const NOTICE: usize = 192;
 // A warning that was cut off would not be recognised, and the user could not shut down.
 const _: () = {
     let mut at = 0;
@@ -421,6 +421,8 @@ pub enum Command {
     RunQuantum,
     Shutdown,
     Restart,
+    /// A key of the on-screen keyboard for the app in front, with Shift or without.
+    Type(PhysicalKey, bool),
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Effect {
@@ -468,7 +470,7 @@ enum Choice {
         settings::Theme,
         bool,
         (settings::PointerSize, bool),
-        bool,
+        settings::Input,
         settings::Timers,
         settings::Language,
     ),
@@ -496,14 +498,19 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     query_len: usize,
     caret: usize,
     keyboard: Option<Layout>,
+    /// The button went down on the on-screen keyboard for an app.
+    on_board: bool,
+    /// The app that the on-screen keyboard can type into.
+    front: Option<usize>,
     upper: bool,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
     /// The held Backspace has erased already, so its release erases nothing.
     repeated: bool,
     /// The last press was on this letter of this private board. Until the person
-    /// points elsewhere the position of the pointer would tell which one.
-    on_letter: Option<(Rect, Rect)>,
+    /// points elsewhere the position of the pointer would tell which one. The last
+    /// part is `true` for a board that types in an app.
+    on_letter: Option<(Rect, Rect, bool)>,
     notice: TextBuf<NOTICE>,
     /// When the warning about lost changes became visible.
     warned: Option<u64>,
@@ -615,6 +622,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             query_len: 0,
             caret: 0,
             keyboard: None,
+            on_board: false,
+            front: None,
             upper: false,
             pressed_key: None,
             repeat_at: None,
@@ -948,14 +957,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pointer,
                 defaulted,
             } => {
-                let (right_primary, timers, language) =
-                    self.service.as_ref().map_or_else(Default::default, |c| {
-                        (c.right_primary(), c.timers(), c.language())
-                    });
+                let (input, timers, language) = self
+                    .service
+                    .as_ref()
+                    .map_or_else(Default::default, |c| (c.input(), c.timers(), c.language()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
-                self.settings.right_primary = right_primary;
+                self.settings.input = input;
                 self.settings.timers = timers;
                 self.show_language(language);
                 // Only a stored record equal to the user's choice settles it.
@@ -974,17 +983,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             UI.settings_restored
                         }
                     }
-                    Some(Choice::Edit(t, m, p, right, times, tongue))
+                    Some(Choice::Edit(t, m, p, keys, times, tongue))
                         if !defaulted
-                            && (t, m, p, right, times, tongue)
-                                == (
-                                    theme,
-                                    reduced_motion,
-                                    pointer,
-                                    right_primary,
-                                    timers,
-                                    language,
-                                ) =>
+                            && (t, m, p, keys, times, tongue)
+                                == (theme, reduced_motion, pointer, input, timers, language) =>
                     {
                         self.wanted = None;
                         ""
@@ -1041,7 +1043,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         theme: settings::Theme,
         reduced_motion: bool,
         pointer: (settings::PointerSize, bool),
-        right_primary: bool,
+        input: settings::Input,
         timers: settings::Timers,
         language: settings::Language,
         notice: &str,
@@ -1050,7 +1052,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.settings.set_theme(theme);
             self.reduced_motion = reduced_motion;
             self.pointer = pointer;
-            self.settings.right_primary = right_primary;
+            self.settings.input = input;
             self.settings.timers = timers;
             self.show_language(language);
             self.set_settings_notice(notice);
@@ -1065,7 +1067,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             theme,
             reduced_motion,
             pointer,
-            right_primary,
+            input,
             timers,
             language,
         ));
@@ -1075,7 +1077,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             theme,
             reduced_motion,
             pointer,
-            right_primary,
+            input,
             timers,
             language,
         ) {
@@ -2960,7 +2962,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme(),
                     on,
                     self.pointer,
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     notice,
@@ -2994,7 +2996,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=93 => return self.activate_setting(action),
+            64..=94 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -3070,7 +3072,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme().next(),
                     self.reduced_motion,
                     self.pointer,
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     UI.theme_changed,
@@ -3090,7 +3092,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     theme,
                     motion,
                     (size, keep),
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     UI.pointer_changed,
@@ -3100,10 +3102,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
-                !self.settings.right_primary,
+                settings::Input {
+                    right_primary: !self.settings.input.right_primary,
+                    ..self.settings.input
+                },
                 self.settings.timers,
                 self.settings.language,
                 UI.pointer_changed,
+            ),
+            SettingTarget::StickyKeys => self.change_setting(
+                self.settings.theme(),
+                self.reduced_motion,
+                self.pointer,
+                settings::Input {
+                    sticky_keys: !self.settings.input.sticky_keys,
+                    ..self.settings.input
+                },
+                self.settings.timers,
+                self.settings.language,
+                "",
             ),
             SettingTarget::BlankTimer | SettingTarget::LockTimer => {
                 let timers = self.settings.timers;
@@ -3111,7 +3128,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme(),
                     self.reduced_motion,
                     self.pointer,
-                    self.settings.right_primary,
+                    self.settings.input,
                     if target == SettingTarget::BlankTimer {
                         timers.next_blank()
                     } else {
@@ -3125,7 +3142,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
-                self.settings.right_primary,
+                self.settings.input,
                 self.settings.timers,
                 settings::Language::from_code(labels::next_language()).unwrap_or_default(),
                 "",
@@ -3137,7 +3154,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     theme,
                     motion,
                     (pointer.0, !pointer.1),
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     UI.pointer_changed,
@@ -3460,16 +3477,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return self.wished(request);
         }
         if down {
+            self.on_board = false;
             // Without a board only `pointed` ends it.
             if let Some(board) = self.keyboard(width, height, scale) {
+                self.on_board = board.is_for_app() && board.bounds().contains(x as i32, y as i32);
                 self.on_letter = board
                     .keys()
                     .find(|(key, r)| {
-                        board.is_private()
-                            && matches!(key, Key::Text(_))
+                        (board.is_private() && matches!(key, Key::Text(_))
+                            || board.is_for_app() && key.physical().is_some())
                             && r.contains(x as i32, y as i32)
                     })
-                    .map(|(_, letter)| (letter, board.bounds()));
+                    .map(|(_, letter)| (letter, board.bounds(), board.is_for_app()));
             }
             // The board lay over these. A tap that was meant for one of its keys
             // must not stop the computer when the board just went away.
@@ -3482,6 +3501,40 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.cancel_pointer();
                 return Effect::take(false, Command::None);
             }
+        }
+        if let Some(board) = self.keyboard(width, height, scale) {
+            let at = board.key_at(x as i32, y as i32);
+            if down {
+                self.cancel_pointer();
+                if board.bounds().contains(x as i32, y as i32) {
+                    self.pressed_key = at;
+                    return Effect::take(at.is_some(), Command::None);
+                }
+            } else if let Some(key) = self.pressed_key {
+                if held && at == Some(key) {
+                    return Effect::take(false, Command::None);
+                }
+                let repeated = self.repeated;
+                self.cancel_pointer();
+                let command = if !held && !repeated && at == Some(key) {
+                    self.type_key(key)
+                } else {
+                    Command::None
+                };
+                return Effect::take(true, command);
+            } else if self.page == Page::Desktop {
+                // The app under the board never hears of the pointer.
+                if board.bounds().contains(x as i32, y as i32) {
+                    return Effect::take(false, Command::None);
+                }
+            } else if !held && self.pressed.is_none() {
+                return Effect::take(false, Command::None);
+            }
+        }
+        if self.on_board && !down {
+            // What began on the board ends here, also when it is gone or left behind.
+            self.on_board = held;
+            return Effect::take(false, Command::None);
         }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
@@ -3507,7 +3560,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else if hit(orbit.search) {
                     self.open(Page::Search);
                 } else if hit(orbit.keyboard) {
-                    self.open(Page::Search);
+                    if self.front.is_none() {
+                        self.open(Page::Search);
+                    }
+                    self.upper = false;
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
                     self.toggle_desktop();
@@ -3528,30 +3584,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return Effect::take(true, Command::None);
             }
             return Effect::pass();
-        }
-        if let Some(board) = self.keyboard(width, height, scale) {
-            let at = board.key_at(x as i32, y as i32);
-            if down {
-                self.cancel_pointer();
-                if board.bounds().contains(x as i32, y as i32) {
-                    self.pressed_key = at;
-                    return Effect::take(at.is_some(), Command::None);
-                }
-            } else if let Some(key) = self.pressed_key {
-                if held && at == Some(key) {
-                    return Effect::take(false, Command::None);
-                }
-                let repeated = self.repeated;
-                self.cancel_pointer();
-                let command = if !held && !repeated && at == Some(key) {
-                    self.type_key(key)
-                } else {
-                    Command::None
-                };
-                return Effect::take(true, command);
-            } else if !held && self.pressed.is_none() {
-                return Effect::take(false, Command::None);
-            }
         }
         if self.unseen() {
             self.cancel_pointer();
@@ -3609,21 +3641,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// For every mouse event, before anything handles it. `true` when the person
     /// starts to point at something else: a press next to the letter, or a place
     /// where the board was not. How far that is from the letter stays private.
+    /// After typing in an app, any press counts once the board is gone.
     pub(crate) fn pointed(&mut self, x: u32, y: u32, press: bool) -> bool {
+        let gone = self.keyboard.is_none();
         self.on_letter
-            .take_if(|(letter, board)| {
+            .take_if(|(letter, board, app)| {
                 let area = if press { letter } else { board };
-                !area.contains(x as i32, y as i32)
+                press && gone && *app || !area.contains(x as i32, y as i32)
             })
             .is_some()
     }
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        let empty = if self.page == Page::Search {
-            self.caret == 0
-        } else {
-            self.flow.password_len() == 0
+        let empty = match self.page {
+            Page::Desktop => false,
+            Page::Search => self.caret == 0,
+            _ => self.flow.password_len() == 0,
         };
         if self.pressed_key != Some(Key::Backspace) || empty {
             return false;
@@ -3646,6 +3680,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let pressed = self.pressed_key?;
         let board = self.keyboard(width, height, scale)?;
+        if board.is_for_app() {
+            // The same for every key, so the damage tells nothing about it.
+            return Some(board.bounds());
+        }
         if board.is_private() && matches!(pressed, Key::Text(_)) {
             // No cap lights up, and the size of the damage would tell which one.
             return Some(Rect::new(0, 0, 0, 0));
@@ -3655,23 +3693,64 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn keyboard(&self, width: u32, height: u32, scale: u32) -> Option<Keyboard> {
+        let board = |layout| Keyboard::new(width, height, scale, layout, self.upper);
+        if self.page == Page::Desktop {
+            let layout = self.keyboard.filter(|_| self.front.is_some())?;
+            return Some(board(layout).for_app(true));
+        }
         // A form that ended accepts no text, so its board goes with it.
         self.keyboard
             .filter(|_| self.page == Page::Search || self.sign_in_form() && !self.ended())
             .map(|layout| {
-                Keyboard::new(width, height, scale, layout, self.upper)
+                board(layout)
                     .private(self.page != Page::Search)
                     .accepts(self.enabled(0), self.enabled(self.submit_index()))
             })
     }
 
-    // Only the Search field and the password field of the compositor consume
-    // these keys. No input is synthesised for a client or a service.
+    /// The app that the on-screen keyboard types into. Another app, or none, never
+    /// gets the key that is still pressed; without an app the board goes away.
+    pub(crate) fn set_front(&mut self, front: Option<usize>) {
+        if self.page == Page::Desktop && self.front != front {
+            self.pressed_key = None;
+            self.repeat_at = None;
+            self.repeated = false;
+            if front.is_none() {
+                self.keyboard = None;
+            }
+        }
+        self.front = front;
+    }
+    /// Whether a press on a key goes on. Its end belongs to the board, wherever it is.
+    pub(crate) fn holds_a_key(&self) -> bool {
+        self.pressed_key.is_some()
+    }
+    pub(crate) fn front(&self) -> Option<usize> {
+        self.front
+    }
+    /// Closes the board over the desktop. `false` when there is none.
+    pub(crate) fn close_app_board(&mut self) -> bool {
+        let open = self.page == Page::Desktop && self.keyboard.take().is_some();
+        if open {
+            // A key that is still pressed goes too, so Backspace cannot repeat on.
+            self.cancel_pointer();
+        }
+        open
+    }
+
+    // The fields of the compositor consume these keys, or the app in front gets one
+    // through the queue of its physical keys. No service is ever typed into.
     fn type_key(&mut self, key: Key) -> Command {
         self.focus = 0;
+        if self.page == Page::Desktop {
+            if let Some((physical, shift)) = key.physical() {
+                self.upper &= !matches!(key, Key::Text(_));
+                return Command::Type(physical, shift);
+            }
+        }
         match key {
             // Over a password this place only says "Private typing".
-            Key::Device if self.page != Page::Search => {}
+            Key::Device if self.sign_in_form() => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
             Key::Abc | Key::Numbers | Key::Symbols => {
@@ -3796,6 +3875,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pal.text,
         );
         if self.page == Page::Desktop {
+            if let Some(board) = self.keyboard(width, height, scale) {
+                board.draw(c, self.settings.theme(), self.pressed_key);
+                return;
+            }
             if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
                 return;
             }
@@ -7134,34 +7217,5 @@ mod profile_input_tests {
             720,
             1,
         );
-    }
-
-    #[test]
-    fn sign_in_texts_fit_the_notice_line_in_every_language() {
-        let small = Font::new(Size::Small, Weight::Regular, false);
-        for l in labels::LANGUAGES {
-            for text in [
-                l.sign_in_paused,
-                l.sign_in_ready,
-                l.sign_in_failed,
-                l.sign_in_no_chip,
-                l.sign_in_chip_removed,
-                l.password_length,
-                l.storage_unconfirmed,
-                l.recovery_making,
-                l.recovery_no_u,
-                l.accounts_unread,
-                &std::format!("{}8{}", l.recovery_wrong_prefix, l.recovery_wrong_suffix),
-            ] {
-                assert!(
-                    text.len() <= NOTICE && small.measure(text) <= 544 - 56,
-                    "{text}"
-                );
-            }
-            let body = Font::new(Size::Body, Weight::Regular, false);
-            for text in [l.recovery_key_why, l.recovery_key_once, l.recovery_copy_why] {
-                assert!(body.measure(text) <= 568 - 56, "{text}");
-            }
-        }
     }
 }

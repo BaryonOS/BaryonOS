@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "fb3bc76a2e83f3f522e5f46cde26757a0242529f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sheets-language",
+  "task": "Let Sheets follow the language that a person chooses",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Sheets reads the shared language file and changes its words while it runs. The messages about a wrong formula stay in the language of the build. No criterion gained formal acceptance."
+}

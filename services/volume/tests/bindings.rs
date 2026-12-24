@@ -1750,6 +1750,36 @@ fn a_grant_is_ended_by_files_by_init_and_by_its_own_app_only() {
     }
 }
 
+#[test]
+fn a_named_document_ends_only_the_right_on_that_document() {
+    let named = |object: usize| {
+        let mut end = plain(wire::END_GRANT, 0, 0, 0);
+        end.0.count = object as u32 + 1;
+        end
+    };
+    for binding in [Binding::Full, APP] {
+        let (mut s, mut d) = opened();
+        let (h, data) = save(82, 2, 1);
+        assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+        // The app gives up documents that it does not have (any more).
+        for other in 1..PER_DOMAIN {
+            let status = call_in(&mut s, &mut d, 0, binding, &named(other));
+            assert_eq!(status, Status::Ok);
+        }
+        assert!(s.staged(0).is_some());
+        assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 2);
+        let status = call_in(&mut s, &mut d, 0, binding, &named(0));
+        assert_eq!(status, Status::Ok);
+        assert!(s.staged(0).is_none());
+        let stat = plain(wire::STAT, 0, 0, 0);
+        refused(&mut s, &mut d, APP, &stat, Status::Access);
+        // An app cannot name the right of the other one.
+        let mut foreign = named(1);
+        foreign.0.aux = 1;
+        refused(&mut s, &mut d, APP, &foreign, Status::Access);
+    }
+}
+
 /// What init sends when document app or Files `place` has ended.
 fn ended(place: usize) -> (Header, Vec<u8>) {
     plain(wire::END_GRANT, PER_DOMAIN as u64, 0, place as u64)
@@ -1815,7 +1845,7 @@ fn malformed_grant_requests_are_invalid() {
     let mut nameless = give(0, 0, 2, 1);
     nameless.0.name_length = 5;
     let mut counted = plain(wire::END_GRANT, 0, 0, 0);
-    counted.0.count = 1;
+    counted.0.count = PER_DOMAIN as u32 + 1;
     for request in [
         give(apps, 0, 2, 1),
         give(u64::MAX, 0, 2, 1),
@@ -1830,6 +1860,11 @@ fn malformed_grant_requests_are_invalid() {
     ] {
         refused(&mut s, &mut d, Binding::Full, &request, Status::Invalid);
     }
+    // Init reports an ended app, and never one document.
+    let mut one = ended(0);
+    one.0.count = 1;
+    let status = call_in(&mut s, &mut d, 1, Binding::Full, &one);
+    assert_eq!(status, Status::Invalid);
     assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 2);
 }
 

@@ -1,18 +1,11 @@
 use nieuw_os_download_portal::{status, Action, App, Error, Failure, Phase, URL_MAX};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
 
 // Orbital dark `--color-focus`: the accent role of `theme::ORBITAAL_DARK`.
 const ACCENT: u32 = nieuw_os_graphics::theme::rgb(nieuw_os_graphics::tokens::dark::COLOR_FOCUS);
-
-fn expected(english: &'static str, dutch: &'static str) -> &'static str {
-    if cfg!(feature = "locale-nl") {
-        dutch
-    } else {
-        english
-    }
-}
 
 fn geometry(width: u16, height: u16) -> Geometry {
     Geometry {
@@ -117,16 +110,10 @@ fn frame_sized(app: &mut App, w: usize, h: usize) -> Vec<u32> {
 fn starts_labelled_with_an_http_prefix() {
     let app = app();
     let s = app.semantics();
-    assert_eq!(
-        s.label,
-        expected(
-            "Download portal, not a browser",
-            "Downloadportaal, geen browser"
-        )
-    );
+    assert_eq!(s.label, UI.downloads_label);
     assert_eq!(
         (s.url, s.phase, s.action),
-        ("http://", Phase::Editing, expected("Fetch", "Ophalen"))
+        ("http://", Phase::Editing, UI.downloads_fetch)
     );
     assert!(!s.presented && !s.focused);
 }
@@ -241,10 +228,15 @@ fn https_and_invalid_addresses_are_refused_visibly() {
     type_text(&mut app, "https://example.org/");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::None);
     assert_eq!(app.phase(), Phase::Failed(Failure::Https));
-    assert!(app
-        .semantics()
-        .status
-        .contains(expected("never switches to HTTP", "niet teruggevallen")));
+    // The words themselves: they are a promise about security.
+    assert_eq!(
+        app.semantics().status,
+        if cfg!(feature = "locale-nl") {
+            "HTTPS is niet beschikbaar. Het portaal schakelt nooit over op HTTP."
+        } else {
+            "HTTPS is unavailable. The portal never switches to HTTP."
+        }
+    );
     // Typing again starts a new address from the failed one.
     key(&mut app, PhysicalKey::A, false);
     assert_eq!(app.phase(), Phase::Editing);
@@ -256,28 +248,16 @@ fn fetch_then_explicit_save() {
     type_text(&mut app, "example.org/f");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
     assert_eq!(app.phase(), Phase::Fetching);
-    assert_eq!(app.semantics().action, expected("Cancel", "Afbreken"));
-    assert_eq!(
-        app.semantics().status,
-        expected("Fetching...", "Bezig met ophalen...")
-    );
+    assert_eq!(app.semantics().action, UI.downloads_cancel);
+    assert_eq!(app.semantics().status, UI.downloads_fetching);
     // The address is fixed while fetching.
     key(&mut app, PhysicalKey::B, false);
     assert_eq!(app.url(), "http://example.org/f");
     assert_eq!(app.saved(), Err(Error::Unexpected));
     app.fetched(42).unwrap();
     assert_eq!(app.phase(), Phase::Fetched { bytes: 42 });
-    assert_eq!(
-        app.semantics().action,
-        expected("Save to Files", "Opslaan in Bestanden")
-    );
-    assert_eq!(
-        app.semantics().status,
-        expected(
-            "File fetched without opening it.",
-            "Opgehaald. De inhoud wordt niet geopend."
-        )
-    );
+    assert_eq!(app.semantics().action, UI.downloads_save);
+    assert_eq!(app.semantics().status, UI.downloads_fetched);
     key(&mut app, PhysicalKey::B, false);
     assert_eq!(app.url(), "http://example.org/f");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Save);
@@ -285,10 +265,7 @@ fn fetch_then_explicit_save() {
     assert_eq!(app.fetched(1), Err(Error::Unexpected));
     app.saved().unwrap();
     assert_eq!(app.phase(), Phase::Saved { bytes: 42 });
-    assert_eq!(
-        app.semantics().status,
-        expected("Saved to Files.", "Opgeslagen in Bestanden.")
-    );
+    assert_eq!(app.semantics().status, UI.downloads_saved);
     assert_eq!(app.failed(Failure::Network), Err(Error::Unexpected));
 }
 
@@ -332,10 +309,7 @@ fn escape_cancels_and_then_returns_to_editing() {
     key(&mut app, PhysicalKey::Enter, false);
     assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::Discard);
     assert_eq!(app.phase(), Phase::Failed(Failure::Cancelled));
-    assert_eq!(
-        app.semantics().status,
-        expected("Cancelled.", "Afgebroken.")
-    );
+    assert_eq!(app.semantics().status, UI.downloads_cancelled);
     assert_eq!(app.fetched(1), Err(Error::Unexpected));
     assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::None);
     assert_eq!(app.phase(), Phase::Editing);

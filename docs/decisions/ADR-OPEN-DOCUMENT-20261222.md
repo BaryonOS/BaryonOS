@@ -1,6 +1,6 @@
 # ADR-OPEN-DOCUMENT-20261222 — A document opens in another app through a right on that one document
 
-**Status:** Proposed by Builder on 22 December 2026, together with its implementation. On 23 December 2026 two readers approved the rules of the volume service and the wiring in the kernel and in init, one of them in a separate security review. After these reviews two points of the security review were repaired (what happens when Files or an app stops) and the document apps moved to the endpoint of init (condition 4); these changes still need a review. The profile `native-window-session-apps` connects Sheets to the volume service, and a test profile runs the negative tests of condition 3 in a virtual machine, without the two restarts. Files does not give a right yet, so no app can open a document this way.
+**Status:** Proposed by Builder on 22 December 2026, together with its implementation. On 23 December 2026 two readers approved the rules of the volume service and the wiring in the kernel and in init, one of them in a separate security review. After these reviews two points of the security review were repaired (what happens when Files or an app stops) and the document apps moved to the endpoint of init (condition 4); these changes still need a review. The profile `native-window-session-apps` connects Sheets to the volume service, and a test profile runs the negative tests of condition 3 in a virtual machine, without the two restarts. Since the addition of 23 December 2026 below, Files gives the right for Sheets.
 
 **Decision:** Files stays the only app with access to all documents. When a person opens a document in another app, the volume service gives that app a temporary right on that one document, and the app then reads and saves it directly at the volume service. The app cannot list, find, rename or delete documents.
 
@@ -26,9 +26,15 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 - **Closing** hides the window, ends the right and empties the app. Starting an app only when it is needed is a later, separate change.
 - **A name that ends in `.csv`** stays a plain file, also when new documents become protected projects by default.
 
+## Addition of 23 December 2026: how the app hears it
+
+Files asks the volume service for the right and then tells init which document it is. Init accepts this only from the Files process that is running and passes it to the app; it adds no request to the volume service. The notice itself gives no access, because the service checks every request. Builder chose this route over a message of the service to the app and over a direct link between Files and the app. The form is in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPOINT-BINDINGS.md), section 5.2a.
+
+Two choices above are not built yet. Closing Sheets still ends the app, so it opens nothing until the next start and Files says so; it must hide the window instead. The window of the app does not come to the front when a document opens or when the app refuses a shutdown for unsaved work. Both need the display service and follow in one change. The code limit of Files grows from 176 to 192 KiB, which Builder approved on 23 December 2026.
+
 ## Conditions for the release
 
-1. The independent security review of the service rules and of the wiring in the kernel is complete.
+1. The independent security review of the service rules and of the wiring in the kernel is complete, including the repairs made after the first two reviews (#1703). Files gives the right in the product image since the addition of 23 December 2026, so this review must be done before the release.
 2. **Locking.** As soon as sign-in is wired, init decides about locking and ends the rights itself at that moment. The display service sends no notice for it. Only Files can give a right, so init does not renew it: when the same person unlocks, Files gives the right again for the document that is still open in the app, and that person continues without opening it again. Another person gets no right.
 3. The negative tests also run in the native image: another document, an ended right, a restart of the app and a restart of the volume service.
 4. Document apps send to the volume service on the endpoint of init, and the service tells them apart by the sender that the kernel stamps. This is safe only because the kernel keeps a place in the queue for each sender ([ADR-QUEUE-SHARE-20261223](ADR-QUEUE-SHARE-20261223.md)); without that rule the apps need an endpoint of their own again. The volume service then uses three of its four endpoints, so an image with document apps has room for one more client, such as the project service. A native test shows that an app that keeps sending cannot stop init from closing the volume at shutdown, within two seconds.
