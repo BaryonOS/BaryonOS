@@ -902,7 +902,8 @@ impl<A: Access> Controller<A> {
                 let mut job = Job::new(device.place, now);
                 job.slot = slot;
                 job.lost = device.gone;
-                self.stop(&mut job, 0, now);
+                self.forgive_hub(index, now);
+                self.leave(&mut job, now);
                 self.job = Some(job);
                 return Ok(());
             }
@@ -1059,7 +1060,10 @@ impl<A: Access> Controller<A> {
 
     fn advance(&mut self, mut job: Job, now: u64) -> Result<Option<Event>, Error> {
         let elapsed = now.saturating_sub(job.since);
-        let removing = matches!(job.step, Step::Stop(_) | Step::Disable);
+        let removing = matches!(
+            job.step,
+            Step::Stop(_) | Step::Disable | Step::Hub(HubStep::Close)
+        );
         let done = match (job.wait, job.done.take()) {
             (Wait::Command(_), None) => {
                 // This command waits for the device, so a silent device can block it.
@@ -1113,7 +1117,7 @@ impl<A: Access> Controller<A> {
             Step::Hub(step) => return Ok(self.hub_step(job, step, done, elapsed, now)),
             Step::Settle => {
                 if elapsed >= DEBOUNCE && job.place.hub != 0 {
-                    self.reset_behind(job, now);
+                    return Ok(self.reset_behind(job, now));
                 } else if elapsed >= DEBOUNCE {
                     let value = self.read(port);
                     self.write(port, value & KEEP | PORT_RESET);
@@ -1151,12 +1155,14 @@ impl<A: Access> Controller<A> {
                     return Err(Error::Protocol);
                 }
                 job.slot = slot as u8;
-                let speed = match (job.speed, self.read(port) >> 10 & 15) {
-                    (Some(speed), _) => speed,
-                    (_, 1) => Speed::Full,
-                    (_, 2) => Speed::Low,
-                    (_, 3) => Speed::High,
-                    _ => return self.unaddressed(job, now),
+                let speed = match job.speed {
+                    Some(speed) => speed,
+                    None => match self.read(port) >> 10 & 15 {
+                        1 => Speed::Full,
+                        2 => Speed::Low,
+                        3 => Speed::High,
+                        _ => return self.unaddressed(job, now),
+                    },
                 };
                 self.address(job, speed, now);
             }
@@ -1459,12 +1465,22 @@ impl<A: Access> Controller<A> {
 
     fn fail(&mut self, mut job: Job, reason: Reason, now: u64) -> Option<Event> {
         job.reason = reason;
-        if job.slot == 0 {
+        if !self.leave(&mut job, now) {
             return self.finish(job);
         }
-        self.stop(&mut job, 0, now);
         self.job = Some(job);
         None
+    }
+    /// Starts to take the device out of use. Returns `false` when there is nothing to do.
+    fn leave(&mut self, job: &mut Job, now: u64) -> bool {
+        if !job.lost && job.place.hub != 0 {
+            self.close_port(job, now);
+        } else if job.slot != 0 {
+            self.stop(job, 0, now);
+        } else {
+            return false;
+        }
+        true
     }
 
     fn finish(&mut self, job: Job) -> Option<Event> {
@@ -1521,9 +1537,10 @@ impl Job {
             reason: Reason::Transfer,
         }
     }
-    /// The device that gets the control transfers: before it has a slot, its hub.
+    /// The device that gets the control transfers: its hub before it has a slot, and for
+    /// the work with its port.
     fn target(&self) -> u8 {
-        if self.slot == 0 {
+        if self.slot == 0 || self.step == Step::Hub(HubStep::Close) {
             self.place.hub
         } else {
             self.slot

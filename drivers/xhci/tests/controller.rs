@@ -114,6 +114,8 @@ struct World {
     /// State and changes of the hub ports that have power.
     hub_ports: BTreeMap<usize, u32>,
     hub_resets: Vec<(usize, u64)>,
+    /// The next device on this hub port comes at the worst moment.
+    race: usize,
     /// What a hub says about its number of ports.
     hub_count: u8,
     /// Bytes of a port status that arrive.
@@ -264,10 +266,23 @@ impl World {
                 self.hub_ports.entry(place).or_insert(state);
             }
             (0x23, 3, 4) => {
+                // Two devices with the same address would both answer.
+                let used = |at: &usize| self.slots.iter().flatten().any(|slot| slot.port == *at);
+                let mut enabled = self.hub_ports.iter().filter(|port| port.1 & 2 != 0);
+                let alone = enabled.all(|(at, _)| *at == hub || used(at));
+                assert!(self.noise != 0 || alone, "an old device still listens");
+                let state = self.hub_ports.get_mut(&place);
                 *state.unwrap() |= bit;
                 self.hub_resets.push((place, self.clock));
             }
-            (0x23, 1, 16..=20) => *state.unwrap() &= !bit,
+            (0x23, 1, 1 | 16..=20) => {
+                if self.race == place && setup[2] == 16 {
+                    // The device comes back just before the change is cleared.
+                    self.race = 0;
+                    self.plug(place, keyboard());
+                }
+                *self.hub_ports.get_mut(&place).unwrap() &= !bit;
+            }
             _ => panic!("request {setup:?}"),
         }
         Vec::new()
@@ -332,6 +347,7 @@ impl World {
         self.usb
             .retain(|place, _| *place != port && !is_behind(*place, port));
         self.unpower(port);
+        self.hub_resets.retain(|reset| reset.0 != port);
         if parent(port).is_some() {
             if let Some(state) = self.hub_ports.get_mut(&port) {
                 *state = 1 << 8 | 1 << 16;
@@ -635,6 +651,7 @@ impl Model {
             usb: BTreeMap::new(),
             hub_ports: BTreeMap::new(),
             hub_resets: Vec::new(),
+            race: 0,
             hub_count: HUB_PORTS as u8,
             status_bytes: 4,
             endless: 0,
@@ -1262,7 +1279,7 @@ fn a_hub_leaves_with_everything_behind_it_at_every_moment() {
 }
 
 #[test]
-fn a_hub_that_fails_a_request_starts_again_and_is_given_up_after_three_times() {
+fn a_hub_that_fails_a_request_starts_again_or_is_refused() {
     for (request, limit) in [(0, 30), (1, 12), (3, 7), (6, 5), (9, 3)] {
         for code in [4, 6, SILENT] {
             for count in [1, limit] {
@@ -1337,7 +1354,7 @@ fn a_hub_that_works_again_gets_all_its_attempts_back() {
             world.usb.get_mut(&3).unwrap().faults = vec![(0, 4)];
             world.plug(place, keyboard());
         });
-        let events = run.events(2_000);
+        let events = run.events(11_000);
         assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
         run.model.set(|world| world.pull(place));
         assert_eq!(removed(&run.events(100)), 1);
@@ -1373,6 +1390,66 @@ fn a_hub_port_gets_a_new_chance_with_a_new_device() {
     });
     let events = run.events(1_000);
     assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+    // The contact bounces: open when the driver asks, closed before it clears the change.
+    run.model.set(|world| world.pull(place));
+    assert_eq!(removed(&run.events(100)), 1);
+    run.model.set(|world| {
+        world.race = place;
+        world.plug(place, keyboard());
+        world.pull(place);
+    });
+    let events = run.events(1_000);
+    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+    run.model.set(|world| world.pull(place));
+    assert_eq!(removed(&run.events(100)), 1);
+    // It bounces during the wait for a stable contact.
+    run.model.set(|world| world.plug(place, keyboard()));
+    assert_eq!(run.events(50), []);
+    run.model.set(|world| {
+        world.pull(place);
+        world.plug(place, keyboard());
+    });
+    let events = run.events(1_000);
+    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+}
+
+#[test]
+fn a_hub_that_keeps_failing_is_refused_after_three_attempts() {
+    // The status endpoint gives an error each time that the keyboard behind the hub works.
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        world.plug(behind(3, 1), keyboard());
+    });
+    let mut run = Run::new(model);
+    for attempt in 1..=3 {
+        assert_eq!(ready(&run.events(2_000)), 1, "{attempt}");
+        run.model.set(|world| world.report(3, 1, &[0], 4, 0));
+    }
+    let events = run.events(5_000);
+    let reason = Reason::Transfer;
+    let [Event::Removed(_), refused] = events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(refused, Event::Refused { port: 3, reason });
+}
+
+#[test]
+fn a_refused_device_does_not_listen_beside_the_next_one() {
+    // The model checks this at each reset of a hub port.
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        let mut stick = keyboard();
+        stick.configuration[15] = 0;
+        world.plug(behind(3, 1), stick);
+        let mut mute = keyboard();
+        mute.faults = vec![(6, 4); 3];
+        world.plug(behind(3, 2), mute);
+        world.plug(behind(3, 3), keyboard());
+    });
+    let events = Run::new(model).events(5_000);
+    assert_eq!((events.len(), ready(&events)), (3, 1), "{events:?}");
 }
 
 #[test]

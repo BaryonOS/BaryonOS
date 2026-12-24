@@ -8,6 +8,7 @@ const MAX_DEPTH: u8 = 5;
 const MAX_PORTS: u8 = 15;
 const CLEAR_FEATURE: u8 = 1;
 const SET_FEATURE: u8 = 3;
+const FEATURE_ENABLE: u8 = 1;
 const FEATURE_RESET: u8 = 4;
 const FEATURE_POWER: u8 = 8;
 const FEATURE_CONNECT_CHANGE: u8 = 16;
@@ -20,6 +21,8 @@ const STATUS_HIGH: u32 = 1 << 10;
 const STATUS_CONNECT_CHANGE: u32 = 1 << 16;
 const POWER_LIMIT: u64 = 100;
 const RESET_POLL: u64 = 10;
+/// After this time without a failure, a hub starts to count its failures again.
+const PROVEN_TIME: u64 = 10_000;
 
 /// Where a device is plugged in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,6 +55,8 @@ pub(super) struct Hub {
     pending: Option<u64>,
     ports: u8,
     power_time: u64,
+    /// Start of its work.
+    since: u64,
     /// Ports to look at, one bit each. Bit 0 is the hub itself.
     pub changed: u16,
     /// Failed attempts of each port.
@@ -66,6 +71,7 @@ impl Hub {
             pending: None,
             ports: 0,
             power_time: 0,
+            since: 0,
             changed: 0,
             failures: [0; 16],
         }
@@ -207,19 +213,23 @@ impl<A: Access> Controller<A> {
     fn status_word(&self, done: Done) -> Option<u32> {
         (done.code == SUCCESS && done.value == 4).then(|| self.access.load32(DATA, 0))
     }
-    /// Forgets the failures of a hub that told the state of all its ports. A change report
-    /// is not enough, because a hub can report and still not answer.
-    fn hub_works(&mut self, slot: u8) {
-        let device = self.devices[usize::from(slot) - 1].as_ref();
-        let Some(place) = device
-            .filter(|device| device.hub.as_ref().is_some_and(|hub| hub.changed == 0))
-            .map(|device| device.place)
-        else {
+    /// A hub that worked for some time gets all its attempts back when it fails.
+    pub(super) fn forgive_hub(&mut self, index: usize, now: u64) {
+        let Some(device) = &self.devices[index] else {
             return;
         };
-        if let Some(failures) = self.failures(place) {
-            *failures = 0;
+        let since = device.hub.as_ref().map_or(now, |hub| hub.since);
+        if now.saturating_sub(since) >= PROVEN_TIME {
+            if let Some(failures) = self.failures(device.place) {
+                *failures = 0;
+            }
         }
+    }
+    /// Turns off the port of a device that gets no use, before its slot is free. A device
+    /// that keeps its address could answer in place of the next one.
+    pub(super) fn close_port(&mut self, job: &mut Job, now: u64) {
+        job.step = Step::Hub(HubStep::Close);
+        self.port_request(job, now, CLEAR_FEATURE, FEATURE_ENABLE, job.place.port);
     }
     /// A hub that does not answer starts again, with all that is behind it.
     fn hub_failed(&mut self, slot: u8) -> Next {
@@ -238,9 +248,18 @@ impl<A: Access> Controller<A> {
         job.step = Step::Hub(HubStep::Look);
         self.job = Some(job);
     }
-    pub(super) fn reset_behind(&mut self, job: &mut Job, now: u64) {
+    pub(super) fn reset_behind(&mut self, job: &mut Job, now: u64) -> Next {
+        let bit = 1 << job.place.port;
+        if self
+            .hub(job.place.hub)
+            .is_none_or(|hub| hub.changed & bit != 0)
+        {
+            // The contact is not stable yet, so the port gets another look.
+            return Next::Done;
+        }
         self.port_request(job, now, SET_FEATURE, FEATURE_RESET, job.place.port);
         job.step = Step::Hub(HubStep::Reset);
+        Next::Wait
     }
     /// Asks a configured hub for its ports.
     pub(super) fn describe_hub(&mut self, job: &mut Job, now: u64) {
@@ -316,12 +335,22 @@ impl<A: Access> Controller<A> {
                 };
                 if elapsed >= hub.power_time {
                     hub.changed = ((2u32 << hub.ports) - 1) as u16;
+                    hub.since = now;
                     if let Some(device) = &mut self.devices[index] {
                         device.ready = true;
                     }
                     self.listen(index);
                     return Next::Done;
                 }
+            }
+            HubStep::Close => {
+                if !good {
+                    self.hub_failed(job.place.hub);
+                }
+                if job.slot == 0 {
+                    return Next::Finished;
+                }
+                self.stop(job, 0, now);
             }
             HubStep::Look => {
                 let Some(status) = self.status_word(done) else {
@@ -396,7 +425,6 @@ impl<A: Access> Controller<A> {
             });
             return Next::Wait;
         }
-        self.hub_works(place.hub);
         if place.port == 0 {
             return Next::Done;
         }
@@ -416,6 +444,10 @@ impl<A: Access> Controller<A> {
         if connected && self.failures(place).is_some_and(|f| *f < ATTEMPTS) {
             job.go(Step::Settle, now);
             return Next::Wait;
+        }
+        if gone && status & STATUS_CONNECT_CHANGE != 0 {
+            // A device that came before the change was cleared left no other sign.
+            self.attend(place);
         }
         Next::Done
     }
@@ -486,4 +518,6 @@ pub(super) enum HubStep {
     Wait(u8),
     Check(u8),
     Enabled,
+    // The end of a device behind a hub.
+    Close,
 }

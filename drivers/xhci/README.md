@@ -25,8 +25,8 @@ and no function waits: each step gets the time in milliseconds and has a limit.
   the input of devices that already work.
 - Up to five hubs in one line work, with the first 15 ports of each. A hub gives no events
   of its own. When it leaves, everything behind it is released and removed.
-- A hub that stops answering starts again with all that is behind it. After three attempts
-  without a complete answer it is refused.
+- A hub that fails starts again with all that is behind it. After three failures, each
+  within 10 seconds of its start, it is refused.
 - All ports take turns, so a hub that always reports a change does not stop the others.
 - At most 16 devices work at the same time, and each hub is one of them.
 
@@ -35,7 +35,7 @@ and no function waits: each step gets the time in milliseconds and has a limit.
 A sixth hub in one line (refused with `Reason::Hub`), devices on USB 3 ports, keyboards without the boot
 protocol, extra mouse buttons and the wheel, keyboard lights, interrupts, sleep, and
 controllers that share their ports with an older EHCI controller. An overcurrent at a hub port
-is cleared but not reported. After a failed transfer to a slow device behind a high-speed
+is cleared but not reported, and the driver does not give that port power again. After a failed transfer to a slow device behind a high-speed
 hub, the driver does not clear the buffer of the translator in that hub.
 
 ### Duties of the kernel
