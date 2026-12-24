@@ -630,7 +630,7 @@ fn keyboard_can_recover_the_primary_button_with_stable_semantics() {
                 .find(|n| n.states.contains(States::FOCUSED))
                 .unwrap();
             assert_eq!((node.id, node.label), (id, label));
-            assert_eq!(scene.shell.settings().right_primary, label == right);
+            assert_eq!(scene.shell.settings().input.right_primary, label == right);
         }
     }
 }

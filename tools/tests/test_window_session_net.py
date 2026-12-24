@@ -495,7 +495,8 @@ class ProductCases(unittest.TestCase):
                 runner.resumed(case, wrong)
 
     def test_the_held_random_source_answers_after_the_fault(self):
-        plan, fault = b"RECOVERY:PLAN:%020d\n" % 8, b"WINDOW:FAULT_SLOT:%020d\n" % 8
+        plan, chosen, fault = (b"%s:%020d\n" % (name, 8) for name in (b"RECOVERY:PLAN", b"RECOVERY:T0",
+                                                                     b"WINDOW:FAULT_SLOT"))
         with tempfile.TemporaryDirectory() as root:
             # Longer than a socket address may be.
             directory = Path(root) / ("d" * 60) / ("e" * 60)
@@ -516,10 +517,19 @@ class ProductCases(unittest.TestCase):
                 def ask() -> bytes:
                     guest.sendall(b"\x02\x08")
                     return receive(8)
-                self.assertEqual((len(ask()), source.outlived), (8, 0))  # the firmware: no serial output yet
+                def last() -> tuple[bool, bool]:
+                    # The source writes it down just after its answer.
+                    for _ in range(500):
+                        if len(source.answered) == asked:
+                            return source.answered[-1]["chosen"], source.answered[-1]["ended"]
+                        time.sleep(0.01)
+                    self.fail("the answer was not written down")
+                self.assertEqual((len(ask()), source.answered), (8, []))  # the firmware: no serial output yet
                 serial.write_bytes(plan)
                 with patch.object(runner, "RANDOM_HOLD_S", 0.05):
-                    self.assertEqual((len(ask()), source.outlived), (8, 0))  # no fault came
+                    self.assertEqual(len(ask()), 8)
+                    asked = 1
+                    self.assertEqual(last(), (False, False))  # an earlier request; the process is not chosen yet
                 with patch.object(runner, "RANDOM_HOLD_S", 1):
                     # Both parts of one guest request share one hold.
                     started = time.monotonic()
@@ -534,15 +544,32 @@ class ProductCases(unittest.TestCase):
                     return found
                 with patch.object(runner, "RANDOM_HOLD_S", 60), patch.object(source, "_seen", watch):
                     guest.sendall(b"\x02\x08")
-                    # Only a request that is open before the fault counts.
                     self.assertTrue(held.wait(5))
                     guest.settimeout(0.1)
                     with self.assertRaises(TimeoutError):
                         guest.recv(1)
-                    serial.write_bytes(plan + fault)
+                    self.assertFalse(source.ended_first())
+                    serial.write_bytes(plan + chosen + fault)
                     guest.settimeout(5)
                     self.assertEqual(len(receive(8)), 8)
-                self.assertEqual((len(ask()), source.outlived), (8, 1))  # the replacement does not wait
+                asked = 4
+                self.assertEqual((last(), source.ended_first()), ((True, True), True))
+                # On a quick computer the fault is there before the source has read the request.
+                source.answered.clear()
+                serial.write_bytes(plan + fault)
+                self.assertFalse(source.ended_first())  # an end that the plan did not choose
+                serial.write_bytes(plan + chosen + fault)
+                self.assertEqual(len(ask()), 8)
+                asked = 1
+                self.assertEqual((last(), source.ended_first()), ((True, True), True))
+                # An answer after the choice and before the end proves nothing, also when the end follows.
+                serial.write_bytes(plan + chosen)
+                with patch.object(runner, "RANDOM_HOLD_S", 0.05):
+                    self.assertEqual(len(ask()), 8)
+                asked = 2
+                self.assertEqual(last(), (True, False))
+                serial.write_bytes(plan + chosen + fault)
+                self.assertFalse(source.ended_first())
 
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
