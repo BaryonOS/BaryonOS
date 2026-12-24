@@ -44,11 +44,10 @@ fn main() {
     let file = new.open(image).expect("a new file");
     file.set_len(sectors.parse::<u64>().unwrap() * SECTOR as u64)
         .unwrap();
-    let mut random = [0; 64];
-    File::open("/dev/urandom")
-        .unwrap()
-        .read_exact(&mut random)
-        .unwrap();
+    let (mut random, mut token) = ([0; 64], [0; 32]);
+    let mut source = File::open("/dev/urandom").unwrap();
+    source.read_exact(&mut random).unwrap();
+    source.read_exact(&mut token).unwrap();
 
     let mut target = Image(file);
     let entry = scan(&mut target, &mut medium).unwrap();
@@ -58,7 +57,7 @@ fn main() {
     install(
         approved,
         &mut medium,
-        Ids::from_random(random).unwrap(),
+        Ids::from_random(random, token).unwrap(),
         |_| true,
     )
     .unwrap();
