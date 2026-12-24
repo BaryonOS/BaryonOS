@@ -592,9 +592,7 @@ impl Scene {
             return Err(Invalid);
         }
         if self.focused == index {
-            if let Some(peer) = (0..self.active_count)
-                .find(|peer| *peer != index && !self.shell.hidden[*peer] && !self.retired[*peer])
-            {
+            if let Some(peer) = self.live_peer(index) {
                 self.select(peer)?;
             }
         }
@@ -743,6 +741,7 @@ impl Scene {
             self.windows[index].body.x = x;
             self.windows[index].body.y = y;
             self.moves = moves;
+            self.keep_move(index);
         }
         Ok(())
     }
@@ -2050,7 +2049,7 @@ impl Scene {
         self.retired[index] = true;
         self.release_leaf(index, damage);
         if self.focused == index {
-            if let Some(peer) = self.live_peer() {
+            if let Some(peer) = self.live_peer(index) {
                 self.focus(peer)?;
             }
         }
@@ -2081,7 +2080,7 @@ impl Scene {
         self.shell.hidden[index] = true;
         self.shell.set_run(index, crate::shell::Run::Ended);
         if self.focused == index {
-            if let Some(peer) = self.live_peer() {
+            if let Some(peer) = self.live_peer(index) {
                 self.focus(peer)?;
             } else if self.shell.page() == crate::shell::Page::Desktop {
                 // No window remains to focus: hand focus to Start, never past a lock.
@@ -2565,10 +2564,10 @@ impl Scene {
         Ok(())
     }
 
-    /// The app that the person used last, of those that can still be in front.
-    fn live_peer(&self) -> Option<usize> {
+    /// The app that the person used last, of those that can be in front without `leaving`.
+    fn live_peer(&self, leaving: usize) -> Option<usize> {
         let mut order = self.order.into_iter().take(self.active_count).rev();
-        order.find(|i| !self.retired[*i] && !self.shell.minimized(*i))
+        order.find(|i| *i != leaving && !self.retired[*i] && !self.shell.minimized(*i))
     }
 
     // Replacing an exited leaf must not reveal a peer over Show Desktop.

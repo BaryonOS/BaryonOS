@@ -46,7 +46,7 @@ pub fn go(bytes: &[u8], send: impl FnOnce(usize) -> bool) {
     }
 }
 impl Starts {
-    /// `may`: the app has ended, the compositor knows it, and the session goes on.
+    /// `may`: the app has ended and the session goes on.
     pub fn ask(&mut self, slot: usize, may: bool, now: u64) {
         let state = &mut self.slots[slot];
         if state.asked.is_some() {
@@ -88,6 +88,11 @@ impl Starts {
             state.at[0] = at;
         }
     }
+    /// The compositor has not heard yet how the last request ended. News about the new
+    /// process waits for it: in another order a dead process would look alive.
+    pub fn owes(&self, slot: usize) -> bool {
+        self.slots[slot].owed.is_some()
+    }
     /// The display was replaced: its requests and their answers are void. The limit stays.
     pub fn clear(&mut self) {
         for slot in &mut self.slots {
@@ -123,9 +128,9 @@ mod tests {
 
     #[test]
     fn only_the_compositor_asks_and_only_for_an_app() {
-        assert_eq!(request(true, &[22, 1], 2), Some(1));
-        assert_eq!(request(false, &[22, 1], 2), None);
-        for wrong in [&[22, 2][..], &[22], &[22, 1, 0], &[23, 1], &[]] {
+        assert_eq!(request(true, &[25, 1], 2), Some(1));
+        assert_eq!(request(false, &[25, 1], 2), None);
+        for wrong in [&[25, 2][..], &[25], &[25, 1, 0], &[22, 1], &[23, 1], &[]] {
             assert_eq!(request(true, wrong, 2), None);
         }
     }
@@ -142,7 +147,9 @@ mod tests {
         starts.finish(1, Some(12));
         assert_eq!(starts.due(), None);
         starts.send(|_| false);
+        assert!(starts.owes(1) && !starts.owes(0));
         assert_eq!(answers(&mut starts), [[23, 1, 0]]);
+        assert!(!starts.owes(1));
         assert!(answers(&mut starts).is_empty());
     }
 

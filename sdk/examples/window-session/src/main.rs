@@ -1304,6 +1304,7 @@ fn run() -> ! {
                     let index = usize::from(slot);
                     let at = STARTED_AT as u64;
                     let started = core::array::from_fn(|i| support::word(at + i as u64 * 8));
+                    let previous = scene.focused;
                     if outcome == 0 {
                         support::put(at + 56, 0);
                     }
@@ -1322,6 +1323,19 @@ fn run() -> ! {
                             .unwrap_or_else(|_| fail(11));
                         pending[index] = None;
                         clipboard.restart(index);
+                        if previous != index {
+                            // Outside the input loop: keys and a held button of the app
+                            // that loses the focus end here.
+                            for owner in [&mut app_pointer_capture, &mut app_pointer_hover] {
+                                owner.take_if(|slot| *slot == previous);
+                            }
+                            if scene.focused != previous && boot.apps[previous].ended.is_none() {
+                                queues[previous]
+                                    .leave(CancelReason::FocusLost)
+                                    .unwrap_or_else(|_| fail(23));
+                                clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
+                            }
+                        }
                         // Every app hears the colours again, so the new one does too.
                         appearance = None;
                     } else {
@@ -1338,7 +1352,9 @@ fn run() -> ! {
                     if index < boot.app_count {
                         // Init reconciles ends after replacement readiness,
                         // including those already in the kernel boot record.
-                        if scene.shell.closed[index] {
+                        // Init answers a start before it reports an end, so an app that is
+                        // starting hears here of its earlier process.
+                        if scene.shell.closed[index] || scene.is_starting(index) {
                             continue;
                         }
                         pending[index] = None;

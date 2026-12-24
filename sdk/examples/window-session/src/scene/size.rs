@@ -511,6 +511,13 @@ impl Scene {
             self.sizes.last[index] = Some(last);
         }
     }
+    /// A stopped window that is moved comes back at its new place.
+    pub(super) fn keep_move(&mut self, index: usize) {
+        let body = self.windows[index].body;
+        if let Some((last, place)) = &mut self.sizes.last[index] {
+            (last.x, last.y, *place) = (body.x, body.y, None);
+        }
+    }
     /// An app always starts at the size of its first window. False without room for it.
     pub(super) fn reserve_start(&mut self, index: usize) -> bool {
         let work = self.work_body();

@@ -437,7 +437,7 @@ fn run() -> ! {
                 m.payload(),
                 boot.app_count,
             ) {
-                let may = running && !recovering && !stopping && gone & reported & 1 << slot != 0;
+                let may = running && !stopping && gone & 1 << slot != 0;
                 starts.ask(slot, may, tick());
                 continue;
             }
@@ -722,6 +722,8 @@ fn run() -> ! {
             let free = documents.as_ref().is_none_or(|d| d.is_free(bit));
             #[cfg(not(feature = "document-apps"))]
             let free = true;
+            // The compositor hears of the end first, also a new one.
+            let free = free && reported & bit != 0;
             match free.then(|| start_app(&mut boot, slot)).flatten() {
                 None => starts.wait(slot, tick()),
                 Some(false) => starts.finish(slot, None),
@@ -740,7 +742,7 @@ fn run() -> ! {
         }
         if running && !recovering && !stopping {
             for i in 0..boot.app_count {
-                if (gone & !reported) & 1 << i == 0 {
+                if (gone & !reported) & 1 << i == 0 || starts.owes(i) {
                     continue;
                 }
                 let kind = ended(&boot, i).unwrap_or_else(|| fail(19));

@@ -92,7 +92,7 @@ fn a_closed_app_opens_from_the_menu_and_can_close_again() {
             desk.close(1);
             assert_eq!(desk.choose_in_menu(1), Command::Open(1));
             desk.scene.ask_open(1);
-            assert_eq!(desk.request(), Some([22, 1]));
+            assert_eq!(desk.request(), Some([25, 1]));
             assert_eq!(desk.request(), None);
             assert!(desk.scene.shell.closed[1]);
             // Asking again while it starts does nothing.
@@ -164,7 +164,7 @@ fn a_stopped_app_offers_to_open_again_by_pointer_and_by_key() {
                 assert_eq!(desk.scene.mouse(x, y, true, true), Ok(None));
             }
             let before = desk.picture();
-            assert_eq!(desk.request(), Some([22, 1]));
+            assert_eq!(desk.request(), Some([25, 1]));
             assert_ne!(desk.picture(), before);
             assert!(desk.reopen(1, EPOCH));
             assert!(desk.scene.focused_visible());
@@ -269,7 +269,7 @@ fn a_refusal_says_why_and_can_be_repeated() {
     for (outcome, text) in [(1, UI.app_not_started), (2, UI.app_too_often)] {
         assert_eq!(desk.choose_in_menu(1), Command::Open(1));
         desk.scene.ask_open(1);
-        assert_eq!(desk.request(), Some([22, 1]));
+        assert_eq!(desk.request(), Some([25, 1]));
         assert_eq!(desk.scene.shell.notice(), UI.app_starting);
         desk.scene.open_refused(1, outcome, &mut desk.damage);
         assert_eq!(desk.scene.shell.notice(), text);
@@ -350,7 +350,7 @@ fn a_window_comes_back_with_the_size_it_had() {
 
     desk.close(1);
     desk.scene.ask_open(1);
-    assert_eq!(desk.request(), Some([22, 1]));
+    assert_eq!(desk.request(), Some([25, 1]));
     // The app starts at its first size. Its last one follows by the usual route.
     assert!(desk.reopen(1, EPOCH));
     let body = desk.scene.windows[1].body;
@@ -446,4 +446,37 @@ fn a_closed_app_gives_way_to_the_app_used_before_it() {
         desk.close(closed);
         assert_eq!(desk.scene.focused, front);
     }
+}
+
+#[test]
+fn a_minimised_app_gives_way_to_the_app_used_before_it() {
+    let mut desk = Desk::new(1);
+    desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
+    for index in [3, 1, 2] {
+        desk.scene.select(index).unwrap();
+    }
+    for (minimised, front) in [(2, 1), (1, 3), (3, 0)] {
+        desk.scene.minimize(minimised, &mut desk.damage).unwrap();
+        assert_eq!(desk.scene.focused, front);
+    }
+}
+
+#[test]
+fn a_stopped_window_that_was_moved_comes_back_there() {
+    let mut desk = Desk::new(1);
+    desk.scene.select(1).unwrap();
+    desk.stop(1);
+    let body = desk.scene.windows[1].body;
+    let (x, y) = (body.x as u32 + 60, body.y as u32 - 12);
+    desk.scene.mouse(x, y, true, true).unwrap();
+    desk.scene.mouse(x + 30, y + 20, false, true).unwrap();
+    desk.scene.mouse(x + 30, y + 20, false, false).unwrap();
+    let moved = desk.scene.windows[1].body;
+    assert_ne!((body.x, body.y), (moved.x, moved.y));
+    desk.scene.ask_open(1);
+    assert_eq!(desk.request(), Some([25, 1]));
+    assert!(desk.reopen(1, EPOCH));
+    let body = desk.scene.windows[1].body;
+    assert_eq!((body.x, body.y), (moved.x, moved.y));
+    assert_eq!(desk.scene.coming_body(1), moved);
 }
