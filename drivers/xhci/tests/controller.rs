@@ -1,7 +1,7 @@
 //! The driver against a model of a controller with devices, which can break every rule.
 use nieuw_os_usb_core::boot_session::Changes;
 use nieuw_os_xhci_probe::controller::{
-    pages_needed, written, Access, Controller, Error, Event, Reason, PAGE_BYTES,
+    pages_needed, written, Access, Controller, Error, Event, Reason, Takeover, PAGE_BYTES,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -146,6 +146,8 @@ struct World {
     resetting: Option<(usize, u64)>,
     /// The firmware keeps the controller.
     firmware: bool,
+    /// The interrupts of the firmware cannot be turned off.
+    fixed_control: bool,
     /// The controller does not halt, reset or start.
     stuck: bool,
     /// Changes about one in this many values that the driver reads.
@@ -634,6 +636,7 @@ impl World {
                     self.command = (ring & !0x3f, ring as u32 & 1);
                 }
             }
+            0x504 if self.fixed_control => {}
             LEGACY if !self.firmware => self.registers[index] = value & !(1 << 16),
             _ => self.registers[index] = value,
         }
@@ -688,6 +691,7 @@ impl Model {
             slow_reset: false,
             resetting: None,
             firmware: false,
+            fixed_control: false,
             stuck: false,
             noise: 0,
             seed: 1,
@@ -728,6 +732,19 @@ impl Access for Model {
     fn barrier(&self) {}
 }
 
+/// Takes the controller over, and says how long that took.
+fn take_over(model: &Model) -> (Result<bool, Error>, u64) {
+    let mut access = model.clone();
+    let mut takeover = Takeover::start(&mut access, 0).unwrap();
+    for now in 0.. {
+        let result = takeover.poll(&mut access, now);
+        if result != Ok(false) {
+            return (result, now);
+        }
+    }
+    unreachable!()
+}
+
 struct Run {
     model: Model,
     controller: Controller<Model>,
@@ -736,6 +753,7 @@ struct Run {
 impl Run {
     fn new(model: Model) -> Self {
         assert_eq!(pages_needed(&model), Ok(40));
+        assert_eq!(take_over(&model).0, Ok(true));
         Self {
             controller: Controller::start(model.clone(), 7, 0).unwrap(),
             model,
@@ -831,22 +849,71 @@ fn a_receiver_is_a_keyboard_and_a_mouse_also_when_every_event_comes_twice() {
 }
 
 #[test]
-fn firmware_hands_over_or_loses_the_controller() {
-    for firmware in [false, true] {
-        let model = Model::new();
-        model.set(|world| {
-            world.firmware = firmware;
-            world.plug(4, keyboard());
-        });
-        let mut run = Run::new(model);
-        let events = run.events(1_500);
-        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
-        let (owner, control) = run
-            .model
-            .set(|w| (w.registers[LEGACY / 4], w.registers[LEGACY / 4 + 1]));
-        assert_eq!(owner >> 16 & 0x101, 0x100);
+fn firmware_hands_over_the_controller_before_it_stops() {
+    let model = Model::new();
+    let running = |world: &mut World| {
+        world.registers[OPERATIONAL / 4] = 1;
+        world.registers[STATUS / 4] = 0;
+    };
+    model.set(running);
+    assert_eq!(take_over(&model).0, Ok(true));
+    model.set(|world| {
+        assert_eq!(world.registers[LEGACY / 4] >> 16 & 0x101, 0x100);
+        let control = world.registers[LEGACY / 4 + 1];
         assert_eq!(control & 0xe011, 0, "no more firmware interrupts");
-    }
+        assert_eq!(world.registers[OPERATIONAL / 4] & 1, 0);
+        assert_eq!(world.memory[0][0], 0xaaaa_aaaa);
+    });
+
+    // Firmware that does not answer keeps it, and it goes on as it was.
+    let model = Model::new();
+    model.set(|world| {
+        running(world);
+        world.firmware = true;
+    });
+    assert_eq!(take_over(&model), (Err(Error::Firmware), 1_001));
+    model.set(|world| {
+        assert_ne!(world.registers[LEGACY / 4] & 1 << 16, 0);
+        assert_eq!(world.registers[LEGACY / 4 + 1], 0xe000_e011);
+        assert_eq!(world.registers[OPERATIONAL / 4], 1);
+    });
+
+    // Without the ownership register nobody else has it.
+    let model = Model::new();
+    model.set(|world| {
+        running(world);
+        world.registers[LEGACY / 4] = 8 << 8 | 9;
+    });
+    assert_eq!(take_over(&model).0, Ok(true));
+    model.set(|world| assert_eq!(world.registers[LEGACY / 4 + 1], 0xe000_e011));
+}
+
+#[test]
+fn a_takeover_without_proof_is_an_error() {
+    let refused = |change: fn(&mut World)| {
+        let model = Model::new();
+        model.set(change);
+        take_over(&model).0
+    };
+    // Its interrupts stay on, it does not stop, it is never ready, or it is gone.
+    assert_eq!(refused(|w| w.fixed_control = true), Err(Error::Firmware));
+    let stuck = |w: &mut World| {
+        w.stuck = true;
+        w.registers[STATUS / 4] = 0;
+    };
+    assert_eq!(refused(stuck), Err(Error::Timeout));
+    let never_ready = |w: &mut World| w.registers[STATUS / 4] = 1 << 11 | 1;
+    assert_eq!(refused(never_ready), Err(Error::Timeout));
+    let gone = |w: &mut World| w.registers[STATUS / 4] = u32::MAX;
+    assert_eq!(refused(gone), Err(Error::Fault));
+
+    // A list that goes on behind the registers can hide the ownership register.
+    let model = Model::new();
+    model.set(|world| world.registers[LEGACY / 4..].fill(0xffff_ff03));
+    let before = model.set(|world| world.registers.clone());
+    let result = Takeover::start(&mut model.clone(), 0);
+    assert_eq!(result.err(), Some(Error::Unsupported));
+    model.set(|world| assert_eq!(world.registers, before));
 }
 
 #[test]
@@ -879,12 +946,11 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
 
 #[test]
 fn a_controller_that_does_not_answer_ends_in_an_error() {
-    let model = Model::new();
-    model.set(|world| {
+    let mut run = Run::new(Model::new());
+    run.model.set(|world| {
         world.stuck = true;
         world.registers[STATUS / 4] = 0;
     });
-    let mut run = Run::new(model);
     assert_eq!(run.poll(3_000), Err(Error::Timeout));
     assert_eq!(run.poll(1), Err(Error::Stopped));
     run.controller.begin_stop(run.now);
