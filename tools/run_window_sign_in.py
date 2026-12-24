@@ -514,7 +514,8 @@ def relay(control):
 
 
 class Silent(Look):
-    """The TPM takes a request and gives no answer."""
+    """The TPM takes a request and gives no answer. The kernel then leaves it alone until the next start, in which the
+    password must work again."""
     def steps(self):
         yield from self.form()
         ANSWERS.clear()
@@ -530,7 +531,6 @@ class Silent(Look):
         finally:
             ANSWERS.set()
         self.gone(SECRET)
-        yield from self.enter()
 
 
 class Without(Look):
@@ -644,7 +644,7 @@ CASES = {
     "cut-defined": (CutDefined, First),
     "cut-saving": (CutSaving, After),
     "cut-saved": (CutSaved, AfterSaved),
-    "tpm-silent": (First, Silent),
+    "tpm-silent": (First, Silent, Again),
     "tpm-absent": (First, Without),
     "delay": (First, Guesses, Again),
     "lockout": (First, LockedOut, StillLockedOut),
