@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Por qué el progreso en una máquina virtual es distinto de la compatibilidad con PC y de una versión con mantenimiento.">
+  <meta name="description" content="Baryon OS todavía no está listo para un PC real. Aquí puedes leer qué tiene que ocurrir antes.">
   <link rel="canonical" href="https://baryonos.org/es/docs/hardware/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/hardware/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/hardware/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="es_ES">
-  <meta property="og:title" content="Hardware y preparación para publicar una versión · Documentación de Baryon OS">
-  <meta property="og:description" content="Por qué el progreso en una máquina virtual es distinto de la compatibilidad con PC y de una versión con mantenimiento.">
+  <meta property="og:title" content="Hardware y preparación para publicar una versión · Baryon OS">
+  <meta property="og:description" content="Baryon OS todavía no está listo para un PC real. Aquí puedes leer qué tiene que ocurrir antes.">
   <meta property="og:url" content="https://baryonos.org/es/docs/hardware/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,138 +25,136 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Hardware y preparación para publicar una versión · Documentación de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Hardware y preparación para publicar una versión · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentación","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Hardware y preparación para publicar una versión","item":"https://baryonos.org/es/docs/hardware/"}],"inLanguage":"es"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Hardware y preparación para publicar una versión","item":"https://baryonos.org/es/docs/hardware/"}],"inLanguage":"es"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Saltar al contenido</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/es/" aria-label="Página de inicio de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navegación principal">
-        <ul class="nav-list">
-          <li><a href="/es/">Visión general</a></li>
-          <li><a href="/es/docs/" aria-current="true">Documentación</a></li>
-          <li><a href="/es/status/">Estado</a></li>
-          <li><a href="/es/contribute/">Contribuir</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Buscar en el sitio de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Buscar">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Idioma: </span>Español</summary>
-              <ul>
-                <li><a href="/docs/hardware/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/hardware/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/hardware/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/hardware/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/hardware/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/es/docs/">Documentación</a><span aria-hidden="true">/</span>Hardware y preparación para publicar una versión</p>
-        <h1 id="guide-title">Hardware y preparación para publicar una versión</h1>
-        <p class="lead">Por qué el progreso en una máquina virtual es distinto de la compatibilidad con PC y de una versión con mantenimiento.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>¿Qué entorno es la referencia para el desarrollo?</h2>
-        <p>El primer objetivo es x86_64 con firmware UEFI en QEMU. Una configuración virtual fija hace reproducible el comportamiento nativo mientras se integran el kernel, los servicios y el producto. No acredita la compatibilidad con un portátil, un ordenador de sobremesa, una GPU, un adaptador wifi o un controlador de energía cualesquiera.</p>
+<body data-page="docs-hardware">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/es/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navegación principal"><a href="/es/">Inicio</a> <a href="/es/docs/future/">Futuro</a> <a href="/es/docs/byuf/">Cómo funciona</a> <a href="/es/docs/organisations/">Para organizaciones</a> <a href="/es/status/">Qué funciona</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button>
+<button type="button" popovertarget="langs" aria-label="Idioma: Español (ES)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
+</div>
+<p class="name glass" role="status" data-name="Tres partículas juntas forman un barión. De ahí viene el nombre."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-hardware">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Hardware y preparación para publicar una versión</h1>
+<p class="lead">Baryon OS todavía no está listo para un PC real. Aquí puedes leer qué tiene que ocurrir antes.</p>
+<p class="why"><b>Por qué importa.</b> Lo que funciona en un ordenador simulado puede fallar en uno real.</p>
+<details class="fold inpage">
+<summary>En esta página<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#part-1">¿Qué entorno es la referencia para el desarrollo?</a></li>
+<li><a href="#part-2">¿Por qué no se admite la instalación física?</a></li>
+<li><a href="#part-3">¿En qué punto está el programa de instalación?</a></li>
+<li><a href="#part-4">¿Qué necesitaría un dispositivo compatible?</a></li>
+<li><a href="#part-5">¿Dónde está el límite de lo que es una versión publicable?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="En esta página">
+<ol>
+<li><a href="#part-1">¿Qué entorno es la referencia para el desarrollo?</a></li>
+<li><a href="#part-2">¿Por qué no se admite la instalación física?</a></li>
+<li><a href="#part-3">¿En qué punto está el programa de instalación?</a></li>
+<li><a href="#part-4">¿Qué necesitaría un dispositivo compatible?</a></li>
+<li><a href="#part-5">¿Dónde está el límite de lo que es una versión publicable?</a></li>
+</ol>
+</nav>
+<article class="text">
 
-        <h2>¿Por qué no se admite la instalación física?</h2>
-        <p>Los requisitos para publicar una versión todavía incluyen una matriz de hardware compatible, una instalación y recuperación seguras, gráficos y audio utilizables, hardware de red, suspensión y reactivación, comportamiento térmico y de la batería, límites de DMA/IOMMU y cargas de trabajo combinadas y repetidas. Esas funciones pueden fallar de maneras que una máquina virtual no reproduce.</p>
-
-        <h2>¿En qué punto está el programa de instalación?</h2>
-        <p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> La compilación de desarrollo contiene un programa que instala el sistema desde su medio de instalación. Pide confirmación y recibe acceso de escritura a un solo disco. Todas las pruebas utilizaron discos virtuales en una máquina virtual. Una versión anterior del programa dio estos resultados:</p>
-        <ul>
-          <li><strong>Instalación.</strong> El programa instaló el sistema en un disco vacío y el sistema arrancó después únicamente desde ese disco.</li>
-          <li><strong>Interrupción.</strong> Se simularon cortes de corriente durante la copia en 34 casos. Después, todos los discos pudieron arrancar; en 33 de los casos fue necesaria una nueva instalación.</li>
-          <li><strong>Rechazo.</strong> Un disco que ya contenía datos o que era demasiado pequeño se rechazó y quedó sin cambios.</li>
-        </ul>
-        <p>Estos resultados no demuestran que la instalación funcione en un ordenador físico. Con la versión actual, el medio de instalación también arranca en un ordenador virtual que es nuevo para el sistema. La instalación requiere un chip de seguridad (TPM), y el sistema instalado todavía no arranca. El sistema no puede utilizar discos NVMe, que tienen muchos ordenadores actuales, ni almacenamiento USB: un controlador para NVMe solo se ha probado con discos emulados y todavía no forma parte del sistema, y no existe un controlador para almacenamiento USB. No hay ninguna herramienta con la que los usuarios puedan crear un medio de instalación, y no es posible iniciar sesión después de una instalación.</p>
-
-        <h2>¿Qué necesitaría un dispositivo compatible?</h2>
-        <p>Una configuración de referencia identificada por su nombre necesita que se registren su firmware y sus componentes exactos, que se prueben sus rutas normales y de fallo y que se publiquen sus limitaciones. La evidencia sobre un dispositivo no implica compatibilidad con todos los PC. La instalación en un disco real o las operaciones de firmware requieren una autorización explícita aparte y procedimientos que permitan la recuperación.</p>
-
-        <h2>¿Dónde está el límite de lo que es una versión publicable?</h2>
-        <p>Una versión es más que una imagen arrancable. Requiere artefactos reproducibles, licencias y procedencia, una recuperación accesible, medidas para parches y mantenimiento, una notificación responsable, evidencia con cargas de trabajo sostenidas y tareas de producto completadas sobre el código fuente final integrado.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Requisitos completos para publicar una versión <span aria-hidden="true">↗</span></a>
-          <a href="/es/docs/try/">La compilación de desarrollo <span aria-hidden="true">→</span></a>
-          <a href="/es/status/">Grado de preparación actual <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/es/docs/#topics"><span aria-hidden="true">←</span> Todos los temas de la documentación</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Temas de la documentación">
-        <p class="guide-topics-title">Temas de la documentación</p>
-        <ul>
-          <li class="guide-topic-heading">Prueba y verifica</li>
-          <li><a href="/es/docs/try/">La compilación de desarrollo</a></li>
-          <li><a href="/es/docs/hardware/" aria-current="page">Hardware y preparación para publicar una versión</a></li>
-          <li><a href="/es/docs/testing/">Pruebas y evidencia</a></li>
-          <li class="guide-topic-heading">Explorar</li>
-          <li><a href="/es/docs/#topics">Todos los temas de la documentación</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Investigación independiente sobre sistemas operativos</p>
-      <div>
-        <a href="/es/docs/">Documentación</a>
-        <a href="/es/status/">Estado</a>
-        <a href="/es/contribute/">Contribuir</a>
-        <a href="/search/">Búsqueda</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
-      </div>
-      <div id="languages">
-        <h2>Idioma</h2>
-        <a href="/docs/hardware/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/hardware/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/hardware/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/hardware/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/hardware/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a>
-        <p>Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">¿Qué entorno es la referencia para el desarrollo?</h2>
+<p>El primer objetivo es x86_64 con firmware UEFI en QEMU. Una configuración virtual fija hace reproducible el comportamiento nativo mientras se integran el kernel, los servicios y el producto. No acredita la compatibilidad con un portátil, un ordenador de sobremesa, una GPU, un adaptador wifi o un controlador de energía cualesquiera.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">¿Por qué no se admite la instalación física?</h2>
+<p>Los requisitos para publicar una versión todavía incluyen una matriz de hardware compatible, una instalación y recuperación seguras, gráficos y audio utilizables, hardware de red, suspensión y reactivación, comportamiento térmico y de la batería, límites de DMA/IOMMU y cargas de trabajo combinadas y repetidas. Esas funciones pueden fallar de maneras que una máquina virtual no reproduce.</p>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">¿En qué punto está el programa de instalación?</h2>
+<p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> La compilación de desarrollo contiene un programa que instala el sistema desde su medio de instalación. Pide confirmación y recibe acceso de escritura a un solo disco. Todas las pruebas utilizaron discos virtuales en una máquina virtual. Una versión anterior del programa dio estos resultados:</p>
+<ul>
+  <li><strong>Instalación.</strong> El programa instaló el sistema en un disco vacío y el sistema arrancó después únicamente desde ese disco.</li>
+  <li><strong>Interrupción.</strong> Se simularon cortes de corriente durante la copia en 34 casos. Después, todos los discos pudieron arrancar; en 33 de los casos fue necesaria una nueva instalación.</li>
+  <li><strong>Rechazo.</strong> Un disco que ya contenía datos o que era demasiado pequeño se rechazó y quedó sin cambios.</li>
+</ul>
+<p>Estos resultados no demuestran que la instalación funcione en un ordenador físico. Con la versión actual, el medio de instalación también arranca en un ordenador virtual que es nuevo para el sistema. La instalación requiere un chip de seguridad (TPM), y el sistema instalado todavía no arranca. El sistema no puede utilizar discos NVMe, que tienen muchos ordenadores actuales, ni almacenamiento USB: un controlador para NVMe solo se ha probado con discos emulados y todavía no forma parte del sistema, y no existe un controlador para almacenamiento USB. No hay ninguna herramienta con la que los usuarios puedan crear un medio de instalación, y no es posible iniciar sesión después de una instalación.</p>
+<p>Los teclados y ratones USB funcionan en una máquina virtual. Todavía no se ha probado ningún controlador USB físico y, en muchos ordenadores reales, el USB permanece desactivado, porque el sistema todavía no puede aislarlo allí.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">¿Qué necesitaría un dispositivo compatible?</h2>
+<p>Una configuración de referencia identificada por su nombre necesita que se registren su firmware y sus componentes exactos, que se prueben sus rutas normales y de fallo y que se publiquen sus limitaciones. La evidencia sobre un dispositivo no implica compatibilidad con todos los PC. La instalación en un disco real o las operaciones de firmware requieren una autorización explícita aparte y procedimientos que permitan la recuperación.</p>
+</section>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">¿Dónde está el límite de lo que es una versión publicable?</h2>
+<p>Una versión es más que una imagen arrancable. Requiere artefactos reproducibles, licencias y procedencia, una recuperación accesible, medidas para parches y mantenimiento, una notificación responsable, evidencia con cargas de trabajo sostenidas y tareas de producto completadas sobre el código fuente final integrado.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p>
+<a class="go1" href="/es/docs/testing/">
+<h2 id="h-next">Pruebas y evidencia</h2>
+<span>Cada prueba demuestra algo, pero nunca todo. Aquí puedes leer qué nos dice cada tipo de prueba.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Requisitos completos para publicar una versión</a></li>
+<li><a href="/es/docs/try/">La compilación de desarrollo</a></li>
+<li><a href="/es/status/">Grado de preparación actual</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Se recuerda durante esta visita:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Olvidar</button></div>
+<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
+<p class="quiet">Independiente, con código que se puede leer, en desarrollo.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
+<div class="stack">
+<h3>Idioma</h3>
+<p class="small quiet">Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Lugares fijos"><a href="/es/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Inicio</a><a href="/es/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Futuro</a><a href="/es/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organi­zaciones</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Páginas</button></nav>
+<nav id="pages" popover aria-label="Todas las páginas">
+<div class="filter" hidden>
+<label for="find-page">Buscar una página</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No coincide ninguna página. Esta es la lista completa."></p>
+</div>
+<div class="pagelist">
+<div><h3>Entender</h3><ul><li data-k="Un nuevo sistema operativo en el que tú decides qué aplicación ve qué. En desarrollo, aún no se puede instalar."><a href="/es/">Inicio</a></li><li data-k="Para qué sirve Baryon OS y cómo puedes comprobarlo."><a href="/es/docs/mission/">Misión y visión</a></li><li data-k="2031, 2036 y 2051: qué respalda la investigación, qué esperamos y qué elegimos."><a href="/es/docs/future/">El futuro del PC</a></li><li data-k="Qué se estudió para Baryon OS, qué resultó de ello y qué cambió."><a href="/es/docs/research/">Investigación</a></li></ul></div>
+<div><h3>Cómo funciona</h3><ul><li data-k="Por qué Baryon OS tiene su propio formato de archivo y qué ganas con él."><a href="/es/docs/byuf/">Archivos y .byuf</a></li><li data-k="Qué hace cada aplicación, por qué se diseñó así y en qué punto está."><a href="/es/docs/functions/">Decisiones por aplicación</a></li><li data-k="Quién llega a ver qué en Baryon OS y qué recuerda este sitio."><a href="/es/docs/privacy/">Privacidad</a></li><li data-k="Baryon OS se compone de partes pequeñas, cada una con su propia tarea. Así encajan entre sí."><a href="/es/docs/architecture/">Arquitectura del sistema</a></li></ul></div>
+<div><h3>Para quién</h3><ul><li data-k="Qué está previsto para teléfono y tableta, y por qué el PC va primero."><a href="/es/docs/mobile/">Teléfono y tableta</a></li><li data-k="Una propuesta para administrar ordenadores en el trabajo sin mirar archivos privados."><a href="/es/docs/organisations/">Organizaciones</a></li><li data-k="Qué funciona en un ordenador de pruebas, qué no y qué falta todavía."><a href="/es/status/">En qué punto está</a></li><li data-k="Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto."><a href="/es/contribute/">Participar</a></li><li data-k="Todo lo que hay en este sitio, por pregunta."><a href="/es/docs/">Todos los temas</a></li></ul></div>
+<div data-more hidden><h3>Más temas</h3><ul><li data-k="Baryon OS es un nuevo sistema operativo que construimos desde cero. Todavía no puedes instalarlo."><a href="/es/docs/project/">Acerca de Baryon OS</a></li><li data-k="Baryon OS debe seguir funcionando para ti, decida lo que decida otra empresa."><a href="/es/docs/independence/">Independencia europea</a></li><li data-k="Por ahora, Baryon OS es algo que seguir y sobre lo que reflexionar con nosotros, no algo con lo que trabajar."><a href="/es/docs/fit/">¿Es Baryon OS para mí?</a></li><li data-k="Algún día deberías poder hacer tus tareas diarias con Baryon OS, desde navegar hasta ver fotos. La mayor parte está todavía por hacer."><a href="/es/docs/capabilities/">Funciones previstas</a></li><li data-k="Todo sistema toma decisiones por ti. Estas son las nuestras, con sus razones."><a href="/es/docs/choices/">¿Por qué estas decisiones?</a></li><li data-k="Solo contamos una parte cuando está terminada y hay pruebas de ello."><a href="/es/docs/progress/">Hoja de ruta y evidencia</a></li><li data-k="Respuestas breves a las preguntas que se hacen primero."><a href="/es/docs/faq/">Preguntas frecuentes</a></li><li data-k="El escritorio debe resultar familiar: ventanas, una barra de tareas y tus archivos donde los dejaste."><a href="/es/docs/design/">Escritorio y archivos</a></li><li data-k="Cada persona que usa el ordenador debe tener su propio espacio, configurado como le convenga."><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li><li data-k="Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla."><a href="/es/docs/apps/">Aplicaciones y permisos</a></li><li data-k="Haven es el lugar que planeamos para conseguir aplicaciones: sin publicidad y sin cuenta para las aplicaciones gratuitas."><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li><li data-k="Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda."><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li><li data-k="La IA de Baryon OS debe ayudar en tu propio dispositivo, solo cuando lo pides y solo con lo que eliges."><a href="/es/docs/local-ai/">IA local</a></li><li data-k="Cada parte del sistema debe poder hacer solo lo que necesita."><a href="/es/docs/security/">Modelo de seguridad</a></li><li data-k="Cuando algo falla, el sistema debe reparar esa parte y no tocar tu trabajo."><a href="/es/docs/recovery/">Recuperación y fiabilidad</a></li><li data-k="Antes de usar una aplicación nueva o una actualización, el sistema debe comprobar de dónde viene y si ha sido modificada."><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li><li data-k="Autoference debe encontrar los ajustes adecuados para tu ordenador, para que no tengas que hacerlo tú."><a href="/es/autoference/">Autoference en Baryon OS</a></li><li data-k="Todavía no hay una versión que puedas instalar en casa. Los desarrolladores hacen pruebas en un ordenador simulado por software."><a href="/es/docs/try/">La compilación de desarrollo</a></li><li data-k="Baryon OS todavía no está listo para un PC real. Aquí puedes leer qué tiene que ocurrir antes."><a href="/es/docs/hardware/" aria-current="page">Hardware y preparación para publicar una versión</a></li><li data-k="Cada prueba demuestra algo, pero nunca todo. Aquí puedes leer qué nos dice cada tipo de prueba."><a href="/es/docs/testing/">Pruebas y evidencia</a></li><li data-k="Cambiamos Baryon OS en pasos pequeños, y cada paso se comprueba antes de añadirlo."><a href="/es/docs/workflow/">Flujo de trabajo de desarrollo</a></li><li data-k="Todo el código fuente se puede leer. Esta página te muestra dónde encontrar cada cosa."><a href="/es/docs/repository/">Guía del repositorio</a></li><li data-k="Lo que lees en este sitio procede de los documentos del propio proyecto. Aquí puedes ver de cuál de ellos."><a href="/es/docs/sources/">Fuentes y documentación</a></li><li data-k="Palabras difíciles, explicadas en lenguaje corriente."><a href="/es/docs/glossary/">Glosario</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Idioma"><div class="pagelist"><ul>
+<li><a href="/docs/hardware/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/hardware/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/hardware/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/hardware/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/hardware/" lang="es" hreflang="es" aria-current="true">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

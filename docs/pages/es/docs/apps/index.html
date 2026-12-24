@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Cómo está previsto que las aplicaciones, los paquetes, el acceso a los datos y las herramientas reemplazables se mantengan separados.">
+  <meta name="description" content="Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla.">
   <link rel="canonical" href="https://baryonos.org/es/docs/apps/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/apps/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/apps/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="es_ES">
-  <meta property="og:title" content="Aplicaciones y permisos · Documentación de Baryon OS">
-  <meta property="og:description" content="Cómo está previsto que las aplicaciones, los paquetes, el acceso a los datos y las herramientas reemplazables se mantengan separados.">
+  <meta property="og:title" content="Aplicaciones y permisos · Baryon OS">
+  <meta property="og:description" content="Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla.">
   <meta property="og:url" content="https://baryonos.org/es/docs/apps/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,135 +25,124 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Aplicaciones y permisos · Documentación de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Aplicaciones y permisos · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentación","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Aplicaciones y permisos","item":"https://baryonos.org/es/docs/apps/"}],"inLanguage":"es"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Todos los temas","item":"https://baryonos.org/es/docs/"},{"@type":"ListItem","position":2,"name":"Aplicaciones y permisos","item":"https://baryonos.org/es/docs/apps/"}],"inLanguage":"es"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Saltar al contenido</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/es/" aria-label="Página de inicio de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navegación principal">
-        <ul class="nav-list">
-          <li><a href="/es/">Visión general</a></li>
-          <li><a href="/es/docs/" aria-current="true">Documentación</a></li>
-          <li><a href="/es/status/">Estado</a></li>
-          <li><a href="/es/contribute/">Contribuir</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Buscar en el sitio de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Buscar">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Idioma: </span>Español</summary>
-              <ul>
-                <li><a href="/docs/apps/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/apps/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/apps/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/apps/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/apps/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/es/docs/">Documentación</a><span aria-hidden="true">/</span>Aplicaciones y permisos</p>
-        <h1 id="guide-title">Aplicaciones y permisos</h1>
-        <p class="lead">Cómo está previsto que las aplicaciones, los paquetes, el acceso a los datos y las herramientas reemplazables se mantengan separados.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>¿Qué autoriza la instalación de una aplicación?</h2>
-        <p>La instalación no debería autorizar por sí misma ningún acceso general. La procedencia del paquete, el permiso para instalar, el permiso para iniciar, el acceso al material seleccionado, los destinos de red y las acciones administrativas son decisiones separadas. Un paquete firmado puede acreditar el origen y la integridad con respecto a una clave seleccionada; no puede acreditar que la aplicación sea segura.</p>
+<body data-page="docs-apps">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/es/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navegación principal"><a href="/es/">Inicio</a> <a href="/es/docs/future/">Futuro</a> <a href="/es/docs/byuf/">Cómo funciona</a> <a href="/es/docs/organisations/">Para organizaciones</a> <a href="/es/status/">Qué funciona</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Todas las páginas</button>
+<button type="button" popovertarget="langs" aria-label="Idioma: Español (ES)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>ES</button>
+</div>
+<p class="name glass" role="status" data-name="Tres partículas juntas forman un barión. De ahí viene el nombre."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-apps">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Aplicaciones y permisos</h1>
+<p class="lead">Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla.</p>
+<p class="why"><b>Por qué importa.</b> Mucha gente instala una aplicación sin saber qué puede ver. Aquí eso debe ser una decisión aparte.</p>
+<details class="fold inpage">
+<summary>En esta página<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#part-1">¿Qué autoriza la instalación de una aplicación?</a></li>
+<li><a href="#part-2">¿Cómo debería acceder una aplicación a los datos personales?</a></li>
+<li><a href="#part-3">¿De dónde pueden proceder las aplicaciones?</a></li>
+<li><a href="#part-4">¿Qué ecosistema de aplicaciones existe ahora?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="En esta página">
+<ol>
+<li><a href="#part-1">¿Qué autoriza la instalación de una aplicación?</a></li>
+<li><a href="#part-2">¿Cómo debería acceder una aplicación a los datos personales?</a></li>
+<li><a href="#part-3">¿De dónde pueden proceder las aplicaciones?</a></li>
+<li><a href="#part-4">¿Qué ecosistema de aplicaciones existe ahora?</a></li>
+</ol>
+</nav>
+<article class="text">
 
-        <h2>¿Cómo debería acceder una aplicación a los datos personales?</h2>
-        <p>La vía prevista utiliza concesiones explícitas por tarea. Un selector de documentos u otro portal de confianza concede un descriptor acotado para el objeto y la operación seleccionados. Los componentes auxiliares no deben heredar derechos más amplios ni eludir la revocación. Eliminar una aplicación no equivale a dar permiso para borrar los documentos del usuario.</p>
-
-        <h2>¿De dónde pueden proceder las aplicaciones?</h2>
-        <p>El diseño de paquetes permite varias fuentes elegidas de forma explícita. La rotación o la revocación de una fuente puede impedir nuevas verificaciones sin que las aplicaciones ya instaladas se eliminen sin avisar. Un instalador de producción todavía necesita una autoridad persistente sobre las fuentes, integración con el almacenamiento nativo, recuperación transaccional, un consentimiento visible para el usuario y un límite de inicio completo.</p>
-
-        <h2>¿Qué ecosistema de aplicaciones existe ahora?</h2>
-        <p>El repositorio contiene un SDK, aplicaciones de ejemplo y los componentes centrales de verificación de paquetes y de gestión de aplicaciones. El criterio relativo a un SDK documentado públicamente está aceptado, a partir de evidencia obtenida en una máquina virtual. El escritorio de la compilación de desarrollo inicia cinco aplicaciones: Archivos, Calculadora, Fotos, Hojas de cálculo y Diagnóstico. Archivos puede entregar una tabla a la aplicación Hojas de cálculo, que entonces solo tiene acceso a ese documento. Fotos todavía no puede abrir ningún archivo. Siguen pendientes la instalación nativa, la actualización y eliminación, una cobertura amplia de aplicaciones cotidianas y los permisos por tarea integrados.</p>
-
-        <div class="guide-links">
-          <a href="/es/docs/byuf/">Aplicaciones y .byuf <span aria-hidden="true">→</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Verificación de paquetes y gestión de aplicaciones <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/sdk/README.md">SDK de aplicaciones <span aria-hidden="true">↗</span></a>
-          <a href="/es/docs/packages/">Paquetes y actualizaciones <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/es/docs/#topics"><span aria-hidden="true">←</span> Todos los temas de la documentación</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Temas de la documentación">
-        <p class="guide-topics-title">Temas de la documentación</p>
-        <ul>
-          <li class="guide-topic-heading">Experiencia y datos personales</li>
-          <li><a href="/es/docs/design/">Escritorio y archivos</a></li>
-          <li><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li>
-          <li><a href="/es/docs/apps/" aria-current="page">Aplicaciones y permisos</a></li>
-          <li><a href="/es/docs/byuf/">Aplicaciones y .byuf</a></li>
-          <li><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li>
-          <li><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li>
-          <li><a href="/es/docs/privacy/">Privacidad y control de los datos</a></li>
-          <li><a href="/es/docs/local-ai/">IA local</a></li>
-          <li class="guide-topic-heading">Explorar</li>
-          <li><a href="/es/docs/#topics">Todos los temas de la documentación</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Investigación independiente sobre sistemas operativos</p>
-      <div>
-        <a href="/es/docs/">Documentación</a>
-        <a href="/es/status/">Estado</a>
-        <a href="/es/contribute/">Contribuir</a>
-        <a href="/search/">Búsqueda</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a>
-      </div>
-      <div id="languages">
-        <h2>Idioma</h2>
-        <a href="/docs/apps/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/apps/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/apps/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/apps/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/apps/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a>
-        <p>Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">¿Qué autoriza la instalación de una aplicación?</h2>
+<p>La instalación no debería autorizar por sí misma ningún acceso general. La procedencia del paquete, el permiso para instalar, el permiso para iniciar, el acceso al material seleccionado, los destinos de red y las acciones administrativas son decisiones separadas. Un paquete firmado puede acreditar el origen y la integridad con respecto a una clave seleccionada; no puede acreditar que la aplicación sea segura.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">¿Cómo debería acceder una aplicación a los datos personales?</h2>
+<p>La vía prevista utiliza concesiones explícitas por tarea. Un selector de documentos u otro portal de confianza concede un descriptor acotado para el objeto y la operación seleccionados. Los componentes auxiliares no deben heredar derechos más amplios ni eludir la revocación. Eliminar una aplicación no equivale a dar permiso para borrar los documentos del usuario.</p>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">¿De dónde pueden proceder las aplicaciones?</h2>
+<p>El diseño de paquetes permite varias fuentes elegidas de forma explícita. La rotación o la revocación de una fuente puede impedir nuevas verificaciones sin que las aplicaciones ya instaladas se eliminen sin avisar. Un instalador de producción todavía necesita una autoridad persistente sobre las fuentes, integración con el almacenamiento nativo, recuperación transaccional, un consentimiento visible para el usuario y un límite de inicio completo.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">¿Qué ecosistema de aplicaciones existe ahora?</h2>
+<p>El repositorio contiene un SDK, aplicaciones de ejemplo y los componentes centrales de verificación de paquetes y de gestión de aplicaciones. El criterio relativo a un SDK documentado públicamente está aceptado, a partir de evidencia obtenida en una máquina virtual. El escritorio de la compilación de desarrollo inicia cinco aplicaciones: Archivos, Calculadora, Fotos, Hojas de cálculo y Diagnóstico. Archivos puede entregar una tabla a la aplicación Hojas de cálculo, que entonces solo tiene acceso a ese documento. Fotos todavía no puede abrir ningún archivo. Siguen pendientes la instalación nativa, la actualización y eliminación, una cobertura amplia de aplicaciones cotidianas y los permisos por tarea integrados.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p>
+<a class="go1" href="/es/docs/haven/">
+<h2 id="h-next">Tienda de aplicaciones Haven</h2>
+<span>Haven es el lugar que planeamos para conseguir aplicaciones: sin publicidad y sin cuenta para las aplicaciones gratuitas.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="/es/docs/byuf/">El formato de archivo .byuf</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Verificación de paquetes y gestión de aplicaciones</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/sdk/README.md">SDK de aplicaciones</a></li>
+<li><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Se recuerda durante esta visita:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Olvidar</button></div>
+<div class="stack"><h3>Lo que este sitio sabe de ti</h3><p class="quiet">No instala cookies, no cuenta nada y no carga nada de terceros. Como en cualquier sitio web, la empresa que lo aloja puede ver tu dirección IP y qué página se solicita.</p></div>
+<p class="quiet">Independiente, con código que se puede leer, en desarrollo.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Notificar una vulnerabilidad</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licencias</a></p>
+<div class="stack">
+<h3>Idioma</h3>
+<p class="small quiet">Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Lugares fijos"><a href="/es/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Inicio</a><a href="/es/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Futuro</a><a href="/es/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organi­zaciones</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Páginas</button></nav>
+<nav id="pages" popover aria-label="Todas las páginas">
+<div class="filter" hidden>
+<label for="find-page">Buscar una página</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="No coincide ninguna página. Esta es la lista completa."></p>
+</div>
+<div class="pagelist">
+<div><h3>Entender</h3><ul><li data-k="Un nuevo sistema operativo en el que tú decides qué aplicación ve qué. En desarrollo, aún no se puede instalar."><a href="/es/">Inicio</a></li><li data-k="Para qué sirve Baryon OS y cómo puedes comprobarlo."><a href="/es/docs/mission/">Misión y visión</a></li><li data-k="2031, 2036 y 2051: qué respalda la investigación, qué esperamos y qué elegimos."><a href="/es/docs/future/">El futuro del PC</a></li><li data-k="Qué se estudió para Baryon OS, qué resultó de ello y qué cambió."><a href="/es/docs/research/">Investigación</a></li></ul></div>
+<div><h3>Cómo funciona</h3><ul><li data-k="Por qué Baryon OS tiene su propio formato de archivo y qué ganas con él."><a href="/es/docs/byuf/">Archivos y .byuf</a></li><li data-k="Qué hace cada aplicación, por qué se diseñó así y en qué punto está."><a href="/es/docs/functions/">Decisiones por aplicación</a></li><li data-k="Quién llega a ver qué en Baryon OS y qué recuerda este sitio."><a href="/es/docs/privacy/">Privacidad</a></li><li data-k="Baryon OS se compone de partes pequeñas, cada una con su propia tarea. Así encajan entre sí."><a href="/es/docs/architecture/">Arquitectura del sistema</a></li></ul></div>
+<div><h3>Para quién</h3><ul><li data-k="Qué está previsto para teléfono y tableta, y por qué el PC va primero."><a href="/es/docs/mobile/">Teléfono y tableta</a></li><li data-k="Una propuesta para administrar ordenadores en el trabajo sin mirar archivos privados."><a href="/es/docs/organisations/">Organizaciones</a></li><li data-k="Qué funciona en un ordenador de pruebas, qué no y qué falta todavía."><a href="/es/status/">En qué punto está</a></li><li data-k="Colabora con preguntas, comentarios sobre el producto e informes reproducibles. Todavía no se aceptan cambios en el repositorio procedentes de fuera del proyecto."><a href="/es/contribute/">Participar</a></li><li data-k="Todo lo que hay en este sitio, por pregunta."><a href="/es/docs/">Todos los temas</a></li></ul></div>
+<div data-more hidden><h3>Más temas</h3><ul><li data-k="Baryon OS es un nuevo sistema operativo que construimos desde cero. Todavía no puedes instalarlo."><a href="/es/docs/project/">Acerca de Baryon OS</a></li><li data-k="Baryon OS debe seguir funcionando para ti, decida lo que decida otra empresa."><a href="/es/docs/independence/">Independencia europea</a></li><li data-k="Por ahora, Baryon OS es algo que seguir y sobre lo que reflexionar con nosotros, no algo con lo que trabajar."><a href="/es/docs/fit/">¿Es Baryon OS para mí?</a></li><li data-k="Algún día deberías poder hacer tus tareas diarias con Baryon OS, desde navegar hasta ver fotos. La mayor parte está todavía por hacer."><a href="/es/docs/capabilities/">Funciones previstas</a></li><li data-k="Todo sistema toma decisiones por ti. Estas son las nuestras, con sus razones."><a href="/es/docs/choices/">¿Por qué estas decisiones?</a></li><li data-k="Solo contamos una parte cuando está terminada y hay pruebas de ello."><a href="/es/docs/progress/">Hoja de ruta y evidencia</a></li><li data-k="Respuestas breves a las preguntas que se hacen primero."><a href="/es/docs/faq/">Preguntas frecuentes</a></li><li data-k="El escritorio debe resultar familiar: ventanas, una barra de tareas y tus archivos donde los dejaste."><a href="/es/docs/design/">Escritorio y archivos</a></li><li data-k="Cada persona que usa el ordenador debe tener su propio espacio, configurado como le convenga."><a href="/es/docs/profiles/">Perfiles y accesibilidad</a></li><li data-k="Una aplicación debe recibir solo lo que tú le das, incluso después de instalarla."><a href="/es/docs/apps/" aria-current="page">Aplicaciones y permisos</a></li><li data-k="Haven es el lugar que planeamos para conseguir aplicaciones: sin publicidad y sin cuenta para las aplicaciones gratuitas."><a href="/es/docs/haven/">Tienda de aplicaciones Haven</a></li><li data-k="Tus archivos deben quedarse contigo, y una copia en otro lugar debe ser ilegible para quien la guarda."><a href="/es/docs/storage/">Almacenamiento, sincronización y NAS</a></li><li data-k="La IA de Baryon OS debe ayudar en tu propio dispositivo, solo cuando lo pides y solo con lo que eliges."><a href="/es/docs/local-ai/">IA local</a></li><li data-k="Cada parte del sistema debe poder hacer solo lo que necesita."><a href="/es/docs/security/">Modelo de seguridad</a></li><li data-k="Cuando algo falla, el sistema debe reparar esa parte y no tocar tu trabajo."><a href="/es/docs/recovery/">Recuperación y fiabilidad</a></li><li data-k="Antes de usar una aplicación nueva o una actualización, el sistema debe comprobar de dónde viene y si ha sido modificada."><a href="/es/docs/packages/">Paquetes y actualizaciones</a></li><li data-k="Autoference debe encontrar los ajustes adecuados para tu ordenador, para que no tengas que hacerlo tú."><a href="/es/autoference/">Autoference en Baryon OS</a></li><li data-k="Todavía no hay una versión que puedas instalar en casa. Los desarrolladores hacen pruebas en un ordenador simulado por software."><a href="/es/docs/try/">La compilación de desarrollo</a></li><li data-k="Baryon OS todavía no está listo para un PC real. Aquí puedes leer qué tiene que ocurrir antes."><a href="/es/docs/hardware/">Hardware y preparación para publicar una versión</a></li><li data-k="Cada prueba demuestra algo, pero nunca todo. Aquí puedes leer qué nos dice cada tipo de prueba."><a href="/es/docs/testing/">Pruebas y evidencia</a></li><li data-k="Cambiamos Baryon OS en pasos pequeños, y cada paso se comprueba antes de añadirlo."><a href="/es/docs/workflow/">Flujo de trabajo de desarrollo</a></li><li data-k="Todo el código fuente se puede leer. Esta página te muestra dónde encontrar cada cosa."><a href="/es/docs/repository/">Guía del repositorio</a></li><li data-k="Lo que lees en este sitio procede de los documentos del propio proyecto. Aquí puedes ver de cuál de ellos."><a href="/es/docs/sources/">Fuentes y documentación</a></li><li data-k="Palabras difíciles, explicadas en lenguaje corriente."><a href="/es/docs/glossary/">Glosario</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Idioma"><div class="pagelist"><ul>
+<li><a href="/docs/apps/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/apps/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/apps/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/apps/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/apps/" lang="es" hreflang="es" aria-current="true">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Mejor respuesta:","shown":"Ya mostradas:","over":"Ha terminado por sí sola. Ya no hay nada en marcha.","yours":"Has tomado el control.","time":"16:#","until":"hasta las 17:00","none":"Todavía no hay respuesta aquí.","nothing":"nada","kept":"Se guarda solo en este navegador.","language":"Que respondiste a la pregunta sobre el idioma","count":"Páginas mostradas: #","still":"Que detuviste el movimiento, hasta que cierres esta pestaña","photo":"tu foto","document":"tu documento","light":"un punto de luz","lights":"# puntos de luz"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

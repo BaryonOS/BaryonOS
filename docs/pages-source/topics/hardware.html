@@ -12,6 +12,7 @@
   <li><strong>Refusal.</strong> A disk that already held data or was too small was refused and left unchanged.</li>
 </ul>
 <p>These results do not show that installation works on a physical computer. With the current version, the installation medium also starts on a virtual computer that is new to the system. Installing needs a security chip (TPM), and the installed system does not start yet. The system cannot use NVMe disks, which many current computers have, or USB storage: a driver for NVMe has been tested only on emulated disks and is not part of the system yet, and a driver for USB storage does not exist. There is no tool that makes an installation medium for users, and signing in after an installation is not possible.</p>
+<p>USB keyboards and mice work in a virtual machine. No physical USB controller has been tried, and on many real computers USB stays off, because the system cannot shield it there yet.</p>
 
 <h2>What would a supported device need?</h2>
 <p>A named reference configuration needs its exact firmware and components recorded, its normal and failure paths tested, and its limitations published. Evidence for one device does not imply support for every PC. Real-disk installation or firmware operations require separate explicit authorisation and recoverable procedures.</p>
