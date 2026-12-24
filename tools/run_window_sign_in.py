@@ -10,12 +10,14 @@ exception. After use the runner looks for it, and for the password, in the memor
 keys, and nothing here shows encrypted files. TEST keys and disposable images only; no network device."""
 from __future__ import annotations
 import argparse
+import contextlib
 import json
 import os
 import re
 import shutil
-import signal
+import socket
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -40,6 +42,8 @@ ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL = 2, 6  # operations in services/auth/src/wire.rs
 WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE = 1, 2, 3, 4  # orders to the kernel; with 256 * operation: while AUTH handles that request
+# Two of the 16 pages stay free.
+STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
 
 
@@ -372,13 +376,66 @@ class CutShown(Look):
         self.note("power cut at the recovery key")
 
 
+# While it is clear, requests to the TPM wait in `relay` and get no answer.
+ANSWERS = threading.Event()
+ANSWERS.set()
+
+
+@contextlib.contextmanager
+def relay(control):
+    """A control socket in front of that of swtpm. Stopping swtpm itself would not do: QEMU then
+    waits for the answer to its own cancel, and the whole guest stands still."""
+    path = control.with_name("relay.sock")
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(os.path.relpath(path))
+    listener.listen(1)
+
+    def pump(source, target, held=False):
+        try:
+            while data := source.recv(4096):
+                if held:
+                    ANSWERS.wait()
+                target.sendall(data)
+        except OSError:
+            pass  # One of the two ended.
+        finally:
+            target.close()
+
+    def start(*args):
+        threading.Thread(target=pump, args=args, daemon=True).start()
+
+    def serve():
+        qemu, _ = listener.accept()
+        tpm = socket.socket(socket.AF_UNIX)
+        tpm.connect(os.path.relpath(control))
+        start(tpm, qemu)
+        while True:
+            data, given, _, _ = socket.recv_fds(qemu, 4096, 1)
+            if not data:
+                return tpm.close()
+            if not given:
+                tpm.sendall(data)
+                continue
+            # The channel for the requests themselves.
+            requests = socket.socket(fileno=given[0])
+            ours, theirs = socket.socketpair()
+            socket.send_fds(tpm, [data], [theirs.fileno()])
+            theirs.close()
+            start(requests, ours, True)
+            start(ours, requests)
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        yield path
+    finally:
+        listener.close()
+
+
 class Silent(Look):
     """The TPM takes a request and gives no answer."""
     def steps(self):
         yield from self.form()
-        tpm = next(pid for pid in map(int, Path(f"/proc/self/task/{os.getpid()}/children").read_text().split())
-                   if Path(f"/proc/{pid}/comm").read_text().startswith("swtpm"))
-        os.kill(tpm, signal.SIGSTOP)
+        ANSWERS.clear()
         try:
             self.type(SECRET)
             self.press("ret")
@@ -386,7 +443,7 @@ class Silent(Look):
             if self.page == DESKTOP:
                 raise RuntimeError("the desktop opened without an answer of the TPM")
         finally:
-            os.kill(tpm, signal.SIGCONT)
+            ANSWERS.set()
         self.gone(SECRET)
 
 
@@ -450,6 +507,9 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enr
     if not passed or not result["settle_completed"]:
         failure = net.FAILURE.search(rsd.split(result["serial"])[1])
         raise ValueError(failure.group().decode() if failure else error)
+    report["stack"] = max(int(used) for used in re.findall(rb"SIGN_IN:STACK:(\d+)", result["serial"]))
+    if report["stack"] > STACK:
+        raise ValueError(f"AUTH used {report['stack']} bytes of its stack")
     return ((directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()), \
         (directory / "volume.img").read_bytes()
 
@@ -479,7 +539,7 @@ def play(case, report, state, env, *machine) -> None:
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
-        with run_tpm.backend(result, tpm) as control:
+        with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control) as control:
             state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result, enrollment,
                                  control if person.tpm else None)
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]

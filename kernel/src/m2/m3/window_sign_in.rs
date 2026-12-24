@@ -58,6 +58,8 @@ struct Link {
     page: u64,
     /// The last printed report of AUTH.
     report: [u64; 7],
+    /// The most stack that AUTH used, in bytes.
+    stack: u64,
 }
 static mut LINK: Link = Link {
     init: 0,
@@ -69,6 +71,7 @@ static mut LINK: Link = Link {
     openings: 0,
     page: u64::MAX,
     report: [0; 7],
+    stack: 0,
 };
 fn linked() -> &'static mut Link {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest, restart and syscall paths; no
@@ -184,6 +187,18 @@ pub(super) fn poll(s: &mut State) {
         {
             if now[index] != last[index] {
                 super::print_number(label, now[index]);
+            }
+        }
+        if now != last {
+            // A new process starts with a stack of zeros.
+            let untouched = (STACK..STACK_END)
+                .step_by(8)
+                .take_while(|va| read_word(s.processes[AUTH_SLOT].physical(*va)) == 0)
+                .count() as u64;
+            let used = STACK_END - STACK - untouched * 8;
+            if used > linked().stack {
+                linked().stack = used;
+                super::print_number(b"WINDOW:SIGN_IN:STACK:", used);
             }
         }
     }
