@@ -355,6 +355,9 @@ pub struct Service {
     cache: Cache,
     read_only: bool,
     format_initialized: bool,
+    /// Found at mount, kept until the next one: the first save overwrites the
+    /// damaged copy (#1862).
+    change_lost: bool,
     /// Something else uses the device (#1209, #1623): the scope is then never
     /// written, and no request gets an answer from it.
     refused: Option<Status>,
@@ -421,6 +424,7 @@ impl Service {
             },
             read_only,
             format_initialized,
+            change_lost: false,
             refused: None,
             admission_checked: false,
             failed_flushes: 0,
@@ -503,11 +507,22 @@ impl Service {
         let mounted = table::recover_or_unclaimed(disk, &mut self.table, sectors, buffer).and_then(
             |recovered| {
                 let initialized = match recovered {
-                    table::Recovered::Mounted(initialized) => initialized,
+                    table::Recovered::Mounted {
+                        initialized,
+                        change_lost,
+                    } => {
+                        self.change_lost = change_lost;
+                        initialized
+                    }
                     table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
                     table::Recovered::Unclaimed => return Err(Status::Corrupt),
                 };
                 if !self.read_only {
+                    if self.change_lost {
+                        // An error must not close the documents: the next save
+                        // writes the same sector and gets the same error.
+                        let _ = table::retire(disk, 1 - Table::slot(self.table.generation));
+                    }
                     self.flush(disk)?;
                 }
                 // What the previous session freed but did not wipe, or uploaded
@@ -1645,6 +1660,9 @@ impl Service {
 
     /// The caller's own clock and generation only: never `table.generation`,
     /// the global sum of all clocks, which would reveal other domains' commits.
+    /// `count` 1: this mount may show an older state than the last saved one.
+    /// The damaged copy does not tell whose change it was, so every domain
+    /// gets the same answer.
     fn domain_stat(&self, domain: usize, request: &Header) -> [u8; SIZE] {
         let generation = self.table.domain_generation(domain);
         reply(
@@ -1652,7 +1670,7 @@ impl Service {
             self.epoch,
             generation,
             self.table.clocks[domain],
-            0,
+            u32::from(self.change_lost),
             &[],
         )
     }
