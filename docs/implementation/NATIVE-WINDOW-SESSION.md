@@ -54,6 +54,32 @@ without the group. The kernel holds the fixed service table and the limits for
 services and group; see
 [ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md).
 
+An ended app starts again through the same call with phase `a2=4` and its old process
+handle. Init asks; the image and the rights stay those of the fixed table. The kernel
+refuses a living app, another caller and a call while the display is replaced, and it
+answers "again" until the old process is cleaned up. Calculator, Photos and Diagnostics
+can start again. Files and Sheets cannot yet: the volume service knows only the process
+of the first start, so the shell must not offer to open them again.
+
+- **The right to the display.** Init holds exactly `SEND | TRANSFER` on the ingress of the
+  compositor, and nothing of the kind on the source or the policy. The new app gets `SEND`
+  and cannot hand it on. The right of init ends with the compositor, and the next one gives
+  a new right.
+- **A locked session starts nothing.** From the first LOCK call on the kernel answers -28
+  for every app, whatever its state, also while that LOCK still waits. In a profile with
+  the two gates of an unlock (B01-KEYRING-LOCK.md, 7.1) that ends when Gate 2 opens again,
+  and it also holds when the Key Service ended on its own. Without the gates nothing ends
+  it before the next start of the machine.
+- **The kernel does not count the starts.** Init asks only after an action of the person,
+  for one app at a time, and never by itself after a crash. The change that adds the caller
+  (issue #1758) has to test that in init.
+- **Checks after a start.** The kernel audits the new process, init and the compositor, and
+  the invariants of the capability engine. The images of the gates, projects, documents,
+  recovery and USB tests also audit every process; the product image is tested as it is.
+
+Nothing asks for this phase yet. `run_window_key_gates.py` tests it with the kernel in the
+place of init.
+
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;
 see [ADR-INCIDENT-LOG-20261222](../decisions/ADR-INCIDENT-LOG-20261222.md).
