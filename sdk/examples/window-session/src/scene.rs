@@ -3065,8 +3065,8 @@ impl Scene {
                 )))
         })
     }
-    /// Full composite path, retained as the original raster oracle for the
-    /// opaque-body optimization. It performs the same normal bounds checks.
+    /// Full composite path, the raster oracle for the opaque-body optimization. It skips only
+    /// what a window hides, and performs the normal bounds checks for what it draws.
     pub fn render_reference(
         &self,
         rect: Rect,

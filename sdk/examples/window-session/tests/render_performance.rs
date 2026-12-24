@@ -334,7 +334,8 @@ fn what_a_window_hides_changes_no_pixel() {
         for y in (0..height).step_by(8) {
             for x in (0..width).step_by(32) {
                 let tile = Rect::new(x as i32, y as i32, 32.min(width - x), 8.min(height - y));
-                let mut pixels = vec![0; (tile.width * tile.height) as usize];
+                // A colour that no theme uses shows a pixel that nothing painted.
+                let mut pixels = vec![0x00ff_00ff; (tile.width * tile.height) as usize];
                 scene.render(tile, &mut pixels, &backing).unwrap();
                 for (row, line) in pixels.chunks(tile.width as usize).enumerate() {
                     let at = ((y + row as u32) * width + x) as usize;
