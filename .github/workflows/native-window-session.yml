@@ -977,7 +977,7 @@ jobs:
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     # The name dates from when this job only compiled one profile (15 s). It was by far the shortest
-    # of this workflow, so the four checks of #1853 use its machine instead of one of their own.
+    # of this workflow, so the three checks of #1853 use its machine instead of one of their own.
     timeout-minutes: 45
     env:
       NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/readonly-compile
@@ -1030,7 +1030,7 @@ jobs:
         uses: ./.github/actions/setup-qemu
         with:
           swtpm: 'true'
-      - name: Rights on one document, a table in Sheets, and the installer (#1853)
+      - name: Rights on one document, a table in Sheets, and the disk of the installer (#1853)
         timeout-minutes: 30
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -1040,20 +1040,17 @@ jobs:
         run: |
           set -euo pipefail
           code=0
-          # Each line is the runner, then the profile to build; the installer runners build their own.
-          while read -r name feature; do
-            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/readonly-compile/$name"
-            {
-              build=--build
-              [ -z "$feature" ] || { build=; python3 -B -u tools/build.py --kernel-feature "$feature"; } &&
-                python3 -B -u "tools/$name.py" $build --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
-            } < /dev/null 2>&1 | tee "$CI_EVIDENCE_DIR/$name.txt" || code=1
-          done <<'RUNS'
-          run_window_documents test-window-session-documents
-          run_window_sheets native-window-session-net
-          run_installer_kernel
-          run_installer_service
-          RUNS
+          roms=(--bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin)
+          run() { # runner, build command, options of the run
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/readonly-compile/$1"
+            # shellcheck disable=SC2086 # split on purpose
+            { python3 -B -u $2 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:3}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
+          }
+          run run_window_documents "tools/build.py --kernel-feature test-window-session-documents"
+          run run_window_sheets "tools/build.py --kernel-feature native-window-session-net"
+          # One case of each kind; the nightly run has all of them and the installation itself.
+          run run_installer_kernel "tools/run_installer_kernel.py --build ${roms[*]}" \
+            --case given --case other-identity --case changed --case write-error --case projects
           exit "$code"
       - name: Preserve tracked source integrity
         run: |
@@ -1077,13 +1074,13 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
-            build/window-session-ci/evidence/run_installer_service.txt
+            build/window-session-ci/evidence/run_installer_kernel.txt
           path: |
             build/window-session-ci/evidence/
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
             build/window-session-ci/readonly-compile/run_window_*/*-report.json
-            build/window-session-ci/readonly-compile/run_installer_*/run/installer-kernel/*.json
+            build/window-session-ci/readonly-compile/run_installer_kernel/run/installer-kernel/*.json
 
   normal-and-package:
     # Normal profiles are built and packaged in parallel with the read-only compile gate,
