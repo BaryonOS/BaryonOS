@@ -127,6 +127,14 @@ class RecordOracle(unittest.TestCase):
         with self.assertRaises(ValueError):
             rs.decode_record(bytes(95))
 
+    def test_time_zone_needs_schema_8(self):
+        def zone(number):
+            return bytes([A1[0], A1[1] | number << 1]) + A1[2:]
+        self.assertEqual(rs.decode_record(record(1, zone(5), A1, schema=8)), ("good", 1, value(zone(5)), value(A1)))
+        self.assertEqual(rs.decode_record(record(1, zone(6), None, schema=8)), ("bad",))
+        self.assertEqual(rs.decode_record(record(1, zone(1), None, schema=7)), ("bad",))
+        self.assertEqual(rs.decode_record(record(1, A1, zone(1), schema=7)), ("bad",))
+
     def test_unknown_schema_with_valid_digest(self):
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=9)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))

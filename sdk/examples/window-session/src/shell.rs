@@ -4408,7 +4408,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.text(
                 x + (date.measure(self.lock_date.as_str()) + 16 * scale) as i32,
                 date_y + 5 * s,
-                UI.clock_utc,
+                if self.settings.region.clock_zone() == settings::Zone::Utc {
+                    UI.clock_utc
+                } else {
+                    ""
+                },
                 Font::new(Size::Small, Weight::Regular, scale == 2),
                 tone,
             );

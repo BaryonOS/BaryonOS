@@ -131,7 +131,7 @@ needs an origin or an end. The migration to a next schema then adds both at once
 
 **Time zone.** The clock of the computer is read as universal time (UTC). The clock and
 the date on the screen show the time of the zone in Settings, Time and language.
-Until somebody chooses a zone, the language decides: Dutch gives the time of
+Until somebody chooses a zone, the language that was chosen decides: Dutch gives the time of
 Berlin and Paris, English gives universal time. Summer time follows from the
 date, by the rule of the European Union. There are five choices: universal time,
 the Azores, Lisbon and London, Berlin and Paris, and Athens and Helsinki; other

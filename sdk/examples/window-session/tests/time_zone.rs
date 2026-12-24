@@ -1,5 +1,5 @@
 //! The clock shows the time of the chosen zone. Host evidence only.
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::{text::labels::UI, Canvas, Rect};
 use nieuw_os_settings_core::{Settings as Record, Theme, Zone};
 use nieuw_os_settings_volume_example::{
     encode,
@@ -96,4 +96,22 @@ fn a_reset_and_the_ends_of_the_calendar_keep_a_true_clock() {
     let mut east = desktop(stored.with_zone(Zone::Eastern));
     east.set_clock(Some(253_402_300_799));
     assert_eq!((east.clock(), east.clock_valid()), ("--:--", false));
+}
+
+#[test]
+fn the_lock_page_says_utc_only_for_universal_time() {
+    let plain = Record::new(Theme::Dark, 100, false).unwrap();
+    let lock = |zone, unix| {
+        let mut shell = desktop(plain.with_zone(zone));
+        shell.set_clock(Some(unix));
+        shell.open(Page::Lock);
+        let mut pixels = vec![0; (D.0 * D.1) as usize];
+        let mut canvas = Canvas::new(Rect::new(0, 0, D.0, D.1), &mut pixels).unwrap();
+        shell.render(&mut canvas, D.0, D.1, D.2, 0);
+        (String::from(shell.clock()), pixels)
+    };
+    let (utc, lisbon) = (lock(Zone::Utc, WINTER), lock(Zone::Western, WINTER));
+    assert_eq!(utc.0, lisbon.0);
+    assert!(utc.1 != lisbon.1, "one of them says UTC");
+    assert!(lisbon == lock(Zone::Central, WINTER - 3600));
 }
