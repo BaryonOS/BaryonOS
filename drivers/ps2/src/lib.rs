@@ -43,6 +43,8 @@ pub struct ResetReport {
 pub enum Progress {
     Pending,
     Ready(ResetReport),
+    /// There is no such controller. No byte comes until the next reset.
+    Absent(ResetReport),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sample {
@@ -119,6 +121,8 @@ enum State {
     Running,
     Ready(ResetReport),
     Failed(u64, Fault),
+    /// The computer goes on without this controller.
+    Absent(ResetReport),
     Closed,
 }
 
@@ -132,6 +136,8 @@ pub struct Controller {
     mode: u8,
     discarded: u32,
     operations: u32,
+    /// A port without a controller always gives 0 or 0xff. Kept for as long as the driver lives.
+    answered: bool,
     drained: u32,
     resends: u8,
     last_device: Option<(usize, bool)>,
@@ -156,6 +162,7 @@ impl Controller {
             mode: 0,
             discarded: 0,
             operations: 0,
+            answered: false,
             drained: 0,
             resends: 0,
             last_device: None,
@@ -214,7 +221,9 @@ impl Controller {
     }
     fn status(&mut self, io: &mut impl Ports) -> Result<u8, Fault> {
         self.op()?;
-        Ok(io.status())
+        let status = io.status();
+        self.answered |= !matches!(status, 0 | 0xff);
+        Ok(status)
     }
     fn read(&mut self, io: &mut impl Ports) -> Result<u8, Fault> {
         self.op()?;
@@ -385,6 +394,9 @@ impl Controller {
         match self.state {
             State::Closed => return Err(Fault::CounterExhausted),
             State::Ready(report) if report.ticket == ticket => return Ok(Progress::Ready(report)),
+            State::Absent(report) if report.ticket == ticket => {
+                return Ok(Progress::Absent(report))
+            }
             State::Failed(id, fault) if id == ticket => return Err(fault),
             State::Running if ticket == self.ticket => {}
             _ => return Err(Fault::WrongTicket),
@@ -399,11 +411,31 @@ impl Controller {
         }
         result
     }
+    /// For a computer where the reset failed because nothing ever answered, and where other
+    /// input works. A controller or a device that answers wrongly stays a failure.
+    pub fn go_without(&mut self, ticket: u64) -> Result<ResetReport, Fault> {
+        match self.state {
+            State::Failed(id, fault) if id == ticket && self.answered => return Err(fault),
+            State::Failed(id, _) if id == ticket => {}
+            _ => return Err(Fault::WrongTicket),
+        }
+        self.epoch = self.epoch.checked_add(1).ok_or(Fault::CounterExhausted)?;
+        let report = ResetReport {
+            ticket,
+            epoch: self.epoch,
+            discarded: self.discarded,
+            operations: self.operations,
+        };
+        self.state = State::Absent(report);
+        Ok(report)
+    }
     /// Exactly one status and at most one FIFO read. No keyboard/mouse byte
     /// rewriting. Error status is delivered once, then a reset is mandatory.
     pub fn read_sample(&mut self, io: &mut impl Ports) -> Result<Option<Sample>, Fault> {
-        if !matches!(self.state, State::Ready(_)) {
-            return Err(Fault::NeedsReset);
+        match self.state {
+            State::Ready(_) => {}
+            State::Absent(_) => return Ok(None),
+            _ => return Err(Fault::NeedsReset),
         }
         let Some(next) = self.sequence.checked_add(1) else {
             self.state = State::Closed;

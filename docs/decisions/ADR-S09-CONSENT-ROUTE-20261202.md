@@ -18,9 +18,13 @@ A03 dialog route (PR #717) is frozen.
 
 **Decision:**
 
-1. **Route.** The S09 trusted dialog acts directly on the S09 control lane
-   (section 4.3: the dialog holds the roots; BIND then SEND; UNBIND then
-   revoke). It does not use the A03 `OP_ASK` route. The frozen A03 dialog route
+1. **Route** (changed on 24 December 2026, see
+   [ADR-APP-QUESTIONS-20261224](ADR-APP-QUESTIONS-20261224.md)). A small
+   consent service acts directly on the S09 control lane and holds the roots
+   (section 4.3 names the dialog as the holder; BIND then SEND; UNBIND then
+   revoke). It shows its question in the one system window for questions, and
+   that window holds no root. Where items 3 and 4 say "dialog", the consent
+   service is meant. It does not use the A03 `OP_ASK` route. The frozen A03 dialog route
    (#717) stays unchanged, and its D10/D11 refusal of `RIGHT_EXPORT` stays as a
    regression test.
 2. **Counting key.** Requester, cool-down and deny counters are keyed per

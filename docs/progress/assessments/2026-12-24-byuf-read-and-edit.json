@@ -2,7 +2,7 @@
   "date": "2026-12-24",
   "source_commit": "1cbbe6c13ca56cf073d893d834c311d9cb9b8af3",
   "assessment_basis": "parent_commit",
-  "branch": "claude/byuf-read-and-edit",
+  "branch": "claude/byuf-partial-save",
   "task": "BYUF library: rewrite a long part from the changed block on, and decrypt in place",
   "previous_score": 49,
   "summary": "49/100 unchanged. Host library and measurements only. The stored layout and the native system did not change, and no criterion gained native evidence."

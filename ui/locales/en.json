@@ -1322,6 +1322,35 @@
   "size_hint_short": {
    "text": "Size · Enter to keep · Esc to cancel"
   },
+  "app_stopped": {
+   "text": "This app stopped.",
+   "context": "In the window of an app that crashed"
+  },
+  "app_loss": {
+   "text": "Unsaved changes may be lost.",
+   "context": "Below This app stopped",
+   "critical": true
+  },
+  "app_open_again": {
+   "text": "Open again",
+   "context": "Button in the window of an app that stopped"
+  },
+  "app_starting": {
+   "text": "Starting…",
+   "context": "State of an app that was closed and is opened again"
+  },
+  "app_not_started": {
+   "text": "This app did not start.",
+   "context": "State of an app"
+  },
+  "app_too_often": {
+   "text": "Started too often. Wait a minute.",
+   "context": "State of an app that keeps stopping"
+  },
+  "app_no_room": {
+   "text": "Make another window smaller first.",
+   "context": "State of an app: its window does not fit in memory next to the others"
+  },
   "quantum_run": {
    "text": "Run local quantum simulation"
   },
@@ -1659,6 +1688,26 @@
   "language": {
    "text": "Language · English"
   },
+  "zone_utc": {
+   "text": "Time zone · Universal time (UTC)",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_azores": {
+   "text": "Time zone · Azores",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_western": {
+   "text": "Time zone · Lisbon, London",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_central": {
+   "text": "Time zone · Berlin, Paris",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_eastern": {
+   "text": "Time zone · Athens, Helsinki",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
   "input": {
    "text": "Keyboard and mouse"
   },
@@ -1744,6 +1793,16 @@
   },
   "fs_ask_later_compact": {
    "text": "Asked too often. Try again later.",
+   "context": "Same, on one narrow line",
+   "critical": true
+  },
+  "fs_change_lost": {
+   "text": "The last saved change may be missing. Check your latest files.",
+   "context": "Status line: the disk is damaged or lost power during a save, so files may show an older state than the last saved one",
+   "critical": true
+  },
+  "fs_change_lost_compact": {
+   "text": "The last change may be missing.",
    "context": "Same, on one narrow line",
    "critical": true
   },
@@ -2239,6 +2298,20 @@
   "calculator_history_clear": {
    "text": "Clear history",
    "context": "Button: remove all earlier calculations from the list"
+  },
+  "calculator_memory": {
+   "text": "Memory",
+   "context": "Heading: the list of values that Calculator keeps"
+  },
+  "calculator_memory_empty": {
+   "text": "Nothing in memory"
+  },
+  "calculator_memory_store": {
+   "text": "Store",
+   "context": "Button: keep the answer as a new value in the memory of Calculator"
+  },
+  "calculator_memory_full": {
+   "text": "Memory is full. Clear it first."
   },
   "photos_denied": {
    "text": "Access to this image was denied.",

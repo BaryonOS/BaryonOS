@@ -271,8 +271,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                             });
                             self.model.pointer(hit, down, up);
                         } else if layout.history.contains(x, y) {
-                            self.model
-                                .pointer(Some(crate::model::HISTORY_BUTTON), down, up);
+                            self.model.pointer(layout.bar_hit(x, y), down, up);
                         } else if layout.result_bounds(self.viewport.scale()).contains(x, y) && down
                         {
                             self.model.command(Command::SelectResult);

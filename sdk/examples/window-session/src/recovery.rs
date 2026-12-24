@@ -138,6 +138,10 @@ impl Bonds {
             }
         }
     }
+    /// A new process in this slot has its start [2] still to read.
+    pub fn started(&mut self, app: usize) {
+        self.0[app] = Bond::Asked;
+    }
     /// A message of an app; `dead` while no new group is installed. `false` for one
     /// that answers nothing.
     pub fn answer(&mut self, app: usize, op: u8, dead: bool) -> bool {
