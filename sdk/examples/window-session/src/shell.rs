@@ -3068,7 +3068,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
             self.set_settings_notice(UI.not_installed);
-        } else if self.run[index] != Run::Running {
+        } else if self.run[index] != Run::Running && crate::apps::opens_again(index) {
             return Command::Open(index);
         } else if self.closed[index] {
             self.set_settings_notice(UI.closed);

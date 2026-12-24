@@ -4,6 +4,7 @@
 //! start, and the kernel gives it the same image and rights as before.
 use super::*;
 use crate::app_exit::OPEN_REQUEST;
+use crate::apps::opens_again;
 use crate::shell::{Page, Run};
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
@@ -33,6 +34,7 @@ impl Scene {
     pub fn take_open_request(&mut self, damage: &mut Damage) -> Option<[u8; 2]> {
         let index = self.open_request.take()?;
         if index >= self.active_count
+            || !opens_again(index)
             || self.shell.signs_in()
             || matches!(self.shell.run[index], Run::Running | Run::Starting)
         {
@@ -111,6 +113,7 @@ impl Scene {
     /// Only for an app whose process ended. One that still runs cannot start twice.
     pub(super) fn open_button(&self, index: usize) -> Option<Rect> {
         if self.shell.closed[index]
+            || !opens_again(index)
             || matches!(self.shell.run[index], Run::Running | Run::Starting)
             || !self.visible(index)
         {

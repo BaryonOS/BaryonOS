@@ -86,27 +86,25 @@ impl Desk {
 #[test]
 fn a_closed_app_opens_from_the_menu_and_can_close_again() {
     for scale in [1, 2] {
-        for index in 0..2 {
-            let mut desk = Desk::new(scale);
-            let place = desk.scene.windows[index].body;
-            for turn in 0..3 {
-                desk.close(index);
-                assert_eq!(desk.choose_in_menu(index), Command::Open(index));
-                desk.scene.ask_open(index);
-                assert_eq!(desk.request(), Some([22, index as u8]));
-                assert_eq!(desk.request(), None);
-                assert!(desk.scene.shell.closed[index]);
-                // Asking again while it starts does nothing.
-                desk.scene.ask_open(index);
-                assert_eq!(desk.request(), None);
-                assert!(desk.reopen(index, EPOCH + turn));
-                assert!(!desk.scene.shell.closed[index] && !desk.scene.is_retired(index));
-                assert_eq!(desk.scene.shell.page(), Page::Desktop);
-                assert_eq!(desk.scene.focused, index);
-                assert!(desk.scene.focused_visible());
-                assert_eq!(desk.scene.windows[index].body, place);
-                assert_eq!(desk.scene.windows[index].geometry.epoch, EPOCH + turn);
-            }
+        let mut desk = Desk::new(scale);
+        let place = desk.scene.windows[1].body;
+        for turn in 0..3 {
+            desk.close(1);
+            assert_eq!(desk.choose_in_menu(1), Command::Open(1));
+            desk.scene.ask_open(1);
+            assert_eq!(desk.request(), Some([22, 1]));
+            assert_eq!(desk.request(), None);
+            assert!(desk.scene.shell.closed[1]);
+            // Asking again while it starts does nothing.
+            desk.scene.ask_open(1);
+            assert_eq!(desk.request(), None);
+            assert!(desk.reopen(1, EPOCH + turn));
+            assert!(!desk.scene.shell.closed[1] && !desk.scene.is_retired(1));
+            assert_eq!(desk.scene.shell.page(), Page::Desktop);
+            assert_eq!(desk.scene.focused, 1);
+            assert!(desk.scene.focused_visible());
+            assert_eq!(desk.scene.windows[1].body, place);
+            assert_eq!(desk.scene.windows[1].geometry.epoch, EPOCH + turn);
         }
     }
 }
@@ -171,6 +169,30 @@ fn a_stopped_app_offers_to_open_again_by_pointer_and_by_key() {
             assert!(desk.reopen(1, EPOCH));
             assert!(desk.scene.focused_visible());
         }
+    }
+}
+
+#[test]
+fn files_and_sheets_are_not_offered_again() {
+    for index in [0, 3] {
+        let mut desk = Desk::new(1);
+        desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
+        desk.close(index);
+        assert_eq!(desk.choose_in_menu(index), Command::None);
+        desk.scene.ask_open(index);
+        assert_eq!(desk.request(), None);
+
+        let mut desk = Desk::new(1);
+        desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
+        desk.stop(index);
+        assert_eq!(desk.choose_in_menu(index), Command::Activate(index));
+        desk.scene.select(index).unwrap();
+        desk.scene.stopped_key(KeyboardEvent {
+            key: PhysicalKey::Enter,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        });
+        assert_eq!(desk.request(), None);
     }
 }
 
@@ -308,36 +330,37 @@ fn every_state_fits_the_smallest_window() {
 fn a_window_comes_back_with_the_size_it_had() {
     use nieuw_os_window_session::window_size::MIN;
     let mut desk = Desk::new(1);
-    let start = desk.scene.windows[0].body;
+    desk.scene.select(1).unwrap();
+    let start = desk.scene.windows[1].body;
     let half = {
-        let button = desk.scene.maximize_button(0);
+        let button = desk.scene.maximize_button(1);
         let (x, y) = (button.x as u32 + 4, button.y as u32 + 4);
         desk.scene.mouse(x, y, true, true).unwrap();
         desk.scene.mouse(x, y, false, false).unwrap();
-        desk.scene.coming_body(0)
+        desk.scene.coming_body(1)
     };
     assert_ne!(half, start);
     assert!(half.width > MIN.0);
     let request = desk.scene.take_size_request(|_| true).unwrap();
-    assert_eq!(request[1], 0);
-    let geometry = desk.scene.bind_size(0, 17 + RESIZE_EPOCH).unwrap();
+    assert_eq!(request[1], 1);
+    let geometry = desk.scene.bind_size(1, 29 + RESIZE_EPOCH).unwrap();
     assert_eq!(u32::from(geometry.assigned.width), half.width);
-    desk.scene.finish_size(0, &mut desk.damage);
-    assert_eq!(desk.scene.windows[0].body, half);
+    desk.scene.finish_size(1, &mut desk.damage);
+    assert_eq!(desk.scene.windows[1].body, half);
 
-    desk.close(0);
-    desk.scene.ask_open(0);
-    assert_eq!(desk.request(), Some([22, 0]));
+    desk.close(1);
+    desk.scene.ask_open(1);
+    assert_eq!(desk.request(), Some([22, 1]));
     // The app starts at its first size. Its last one follows by the usual route.
-    assert!(desk.reopen(0, EPOCH));
-    let body = desk.scene.windows[0].body;
+    assert!(desk.reopen(1, EPOCH));
+    let body = desk.scene.windows[1].body;
     assert_eq!((body.width, body.height), (start.width, start.height));
-    assert_eq!(desk.scene.coming_body(0), half);
+    assert_eq!(desk.scene.coming_body(1), half);
     assert_eq!(desk.scene.take_size_request(|_| false), None);
     assert!(desk.scene.take_size_request(|_| true).is_some());
-    desk.scene.bind_size(0, EPOCH + RESIZE_EPOCH).unwrap();
-    desk.scene.finish_size(0, &mut desk.damage);
-    assert_eq!(desk.scene.windows[0].body, half);
+    desk.scene.bind_size(1, EPOCH + RESIZE_EPOCH).unwrap();
+    desk.scene.finish_size(1, &mut desk.damage);
+    assert_eq!(desk.scene.windows[1].body, half);
 }
 
 #[test]
