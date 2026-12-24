@@ -10,7 +10,7 @@ mod protocol;
 mod random_contract;
 mod support;
 use keyring_core::{
-    persistent::PERSISTENT_BLOB,
+    persistent::{Owner, PERSISTENT_BLOB},
     records::{RecordContext, RecordKind},
     wire as kw, Status as KeyStatus, MAX_PLAINTEXT, MAX_SEALED, NONCE_BYTES, SECRET_BYTES,
     TAG_BYTES,
@@ -131,13 +131,17 @@ fn record_plaintext() -> [u8; MAX_PLAINTEXT] {
 fn admin_ops_denied_on_domain_endpoint(probe: &mut RawKeyProbe) {
     let secret = [0x11u8; SECRET_BYTES];
     let blob = [0u8; PERSISTENT_BLOB];
+    let owner = Owner {
+        volume: VOLUME_ID,
+        account: 1,
+    };
     let id = probe.next;
     probe.next += 2;
-    let export = kw::export_persistent_request(id, &VOLUME_ID, &secret).unwrap_or_else(|| fail(44));
+    let export = kw::export_persistent_request(id, &owner, &secret).unwrap_or_else(|| fail(44));
     probe.reply(&export, KeyStatus::Invalid);
     bump(RECORD_ADMIN_DENIED);
     let restore =
-        kw::restore_persistent_request(id + 1, &VOLUME_ID, &secret, KEYSTATE_GENERATION, &blob)
+        kw::restore_persistent_request(id + 1, &owner, &secret, KEYSTATE_GENERATION, &blob)
             .unwrap_or_else(|| fail(45));
     probe.reply(&restore, KeyStatus::Invalid);
     bump(RECORD_ADMIN_DENIED);

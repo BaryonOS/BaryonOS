@@ -318,7 +318,7 @@ requirements and leaves the mechanism to a later decision:
   no domain traffic and no re-grant.
   An instance whose admin caller is not init but the sign-in service starts in
   the opening mode. It accepts one message, from that caller only: `RESTORE_PERSISTENT`
-  with the secret, or `SUPPLY_SECRET` for the first use, which commits an empty
+  with the account number and the secret, or `SUPPLY_SECRET` with both for the first use, which commits an empty
   state and never serves. Every other request of that caller spends the opening
   too, and an instance that did not open stays not READY until the next one
   replaces it. A message with a capability, with a wrong tag or with a header that

@@ -15,7 +15,7 @@ compile_error!(
 mod protocol;
 mod support;
 use keyring_core::{
-    persistent::{SnapshotInfo, PERSISTENT_BLOB, PERSISTENT_VERSION},
+    persistent::{Owner, SnapshotInfo, PERSISTENT_BLOB, PERSISTENT_HEADER, PERSISTENT_VERSION},
     random::clear_bytes,
     wire as kw, Status as KeyStatus, SECRET_BYTES,
 };
@@ -49,20 +49,26 @@ const EV_RELAY_REVISION: u64 = 808;
 const EV_RELAY_BEGUN: u64 = 816;
 /// Bound of one relay phase (KEYS_READY, then DONE) in 100 Hz ticks.
 const RELAY_PHASE_TICKS: u64 = 6000;
-/// Committed key-state header: format, version, suite, volume id, reserved.
-const KEYSTATE_HEADER: [u8; 32] = {
-    let mut header = [0u8; 32];
+/// The synthetic account of this TEST profile.
+const OWNER: Owner = Owner {
+    volume: VOLUME_ID,
+    account: 1,
+};
+/// Committed key-state header: format, version, suite, reserved, volume id, account.
+const KEYSTATE_HEADER: [u8; PERSISTENT_HEADER] = {
+    let mut header = [0u8; PERSISTENT_HEADER];
     let magic = *b"NOSKEY01";
     let mut i = 0;
     while i < 16 {
         if i < 8 {
             header[i] = magic[i];
         }
-        header[12 + i] = VOLUME_ID[i];
+        header[16 + i] = VOLUME_ID[i];
         i += 1;
     }
     header[8] = PERSISTENT_VERSION as u8;
     header[10] = 1;
+    header[32] = OWNER.account as u8;
     header
 };
 
@@ -105,8 +111,8 @@ impl KeyAdmin {
 
     fn export(&mut self) -> ([u8; PERSISTENT_BLOB], SnapshotInfo) {
         let id = self.id();
-        let mut request = kw::export_persistent_request(id, &VOLUME_ID, &RECOVERY_SECRET)
-            .unwrap_or_else(|| fail(34));
+        let mut request =
+            kw::export_persistent_request(id, &OWNER, &RECOVERY_SECRET).unwrap_or_else(|| fail(34));
         let reply = self.call(&mut request, KeyStatus::Ok);
         let header = kw::Header::decode(&reply).unwrap_or_else(|| fail(34));
         check(
@@ -132,7 +138,7 @@ impl KeyAdmin {
     ) -> Option<SnapshotInfo> {
         let id = self.id();
         let mut request =
-            kw::restore_persistent_request(id, &VOLUME_ID, secret, minimum_generation, blob)
+            kw::restore_persistent_request(id, &OWNER, secret, minimum_generation, blob)
                 .unwrap_or_else(|| fail(36));
         let reply = self.call(&mut request, expected);
         if expected != KeyStatus::Ok {
@@ -182,12 +188,12 @@ impl KeyAdmin {
 fn supply_secret() {
     let mut keys = admin();
     let id = keys.id();
-    let mut request = kw::supply_secret_request(id, &RECOVERY_SECRET);
+    let mut request = kw::supply_secret_request(id, OWNER.account, &RECOVERY_SECRET);
     keys.call(&mut request, KeyStatus::Ok);
     let mut wrong = RECOVERY_SECRET;
     wrong[0] ^= 1;
     let id = keys.id();
-    let mut request = kw::supply_secret_request(id, &wrong);
+    let mut request = kw::supply_secret_request(id, OWNER.account, &wrong);
     clear_bytes(&mut wrong);
     keys.call(&mut request, KeyStatus::Invalid);
     keys.legacy_denied();
@@ -243,7 +249,8 @@ impl Relay {
         } else if message.sender() != self.key || message.tag() != kw::TAG {
             None
         } else {
-            kw::decode_commit_request(payload).filter(|(_, blob)| blob[..32] == KEYSTATE_HEADER)
+            kw::decode_commit_request(payload)
+                .filter(|(_, blob)| blob.starts_with(&KEYSTATE_HEADER))
         };
         // Refused before any volume call: certainly not committed.
         let Some((generation, blob)) = request else {

@@ -341,11 +341,13 @@ class SystemHarnessTests(unittest.TestCase):
                        lambda s: s["objects"][KEYSTATE_OBJECT]["versions"][0].update(
                            content_hex=(b"NOSKEY02" + KEYSTATE_FIXTURE[8:]).hex()),
                        lambda s: s["objects"][KEYSTATE_OBJECT]["versions"][0].update(
-                           content_hex=(KEYSTATE_FIXTURE[:12] + b"other-volume-id!" + KEYSTATE_FIXTURE[28:]).hex()),
+                           content_hex=(KEYSTATE_FIXTURE[:16] + b"other-volume-id!" + KEYSTATE_FIXTURE[32:]).hex()),
                        lambda s: s["objects"][KEYSTATE_OBJECT]["versions"][0].update(
-                           content_hex=(KEYSTATE_FIXTURE[:32] + bytes(24) + KEYSTATE_FIXTURE[56:]).hex()),
+                           content_hex=(KEYSTATE_FIXTURE[:32] + (2).to_bytes(8, "little") + KEYSTATE_FIXTURE[40:]).hex()),
                        lambda s: s["objects"][KEYSTATE_OBJECT]["versions"][0].update(
-                           content_hex=KEYSTATE_FIXTURE[:119].hex(), length=119)):
+                           content_hex=(KEYSTATE_FIXTURE[:40] + bytes(24) + KEYSTATE_FIXTURE[64:]).hex()),
+                       lambda s: s["objects"][KEYSTATE_OBJECT]["versions"][0].update(
+                           content_hex=KEYSTATE_FIXTURE[:135].hex(), length=135)):
             bad = copy.deepcopy(good)
             mutate(bad)
             with self.assertRaises(ValueError):
@@ -1424,7 +1426,7 @@ class RelayHarnessTests(unittest.TestCase):
                 ("wrong generation", lambda o: o.update(generation=6), checksum),
                 ("other object", lambda o: o["objects"][9].update(present=True), checksum),
                 ("wrong header", lambda o: o["objects"][KEYSTATE_OBJECT]["versions"][2].update(
-                    content_hex=(b"NOSKEY02" + bytes(120)).hex()), checksum)):
+                    content_hex=(b"NOSKEY02" + bytes(128)).hex()), checksum)):
             bad = copy.deepcopy(good)
             mutate(bad)
             with self.subTest(name), self.assertRaises(ValueError):

@@ -770,6 +770,39 @@ fn opening_a_damaged_file_offers_its_older_versions_one_by_one() {
 }
 
 #[test]
+fn a_file_of_a_newer_version_is_named_so_and_no_older_one_is_offered() {
+    shown(|ui, host| {
+        let set = |text: &[u8], older: Vec<(u64, Vec<u8>)>| {
+            let mut host = host.borrow_mut();
+            let stored = host.projects.stored.get_mut(&24).unwrap();
+            (stored.text, stored.older) = (text.to_vec(), older);
+        };
+        set(b"other layout", vec![(1, b"good".to_vec())]);
+        let generation = ui.view().generation;
+        assert!(ui
+            .activate_semantic(SemanticId::Object(24), generation)
+            .is_err());
+        let newer = Status::Failed(Error::Storage(StorageError::ProjectNewer));
+        assert_eq!(ui.view().status, newer);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert!(host.borrow().projects.question.is_none());
+        // A damaged file skips an older version that this one cannot read.
+        set(
+            b"damaged",
+            vec![(3, b"other layout".to_vec()), (2, b"good".to_vec())],
+        );
+        act(ui, SemanticId::Object(24));
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
+        assert_eq!(host.borrow().projects.question.unwrap().0, 2);
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().contents, Some("good"));
+    });
+}
+
+#[test]
 fn a_damaged_file_without_a_good_version_or_an_answer_stays_closed() {
     shown(|ui, host| {
         let set = |older: Vec<(u64, Vec<u8>)>| {

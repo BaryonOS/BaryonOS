@@ -50,9 +50,11 @@ pub const SECRET_BYTES: usize = 32;
 /// Plaintext per SEAL: fits a 256-byte IPC payload with nonce and tag.
 pub const MAX_PLAINTEXT: usize = 128;
 pub const MAX_SEALED: usize = NONCE_BYTES + MAX_PLAINTEXT + TAG_BYTES;
-/// 0 and 1 are the system domains, 2 and 3 hold the project keys of the first
-/// and second user (ADR-BYUF-PROJECT-SERVICE-20261222).
+/// 0 and 1 are the system domains, 2 holds the project keys of the account.
+/// Domain 3 is reserved: every account has a key state of its own (#1765).
 pub const DOMAINS: usize = 4;
+/// The domains that take operations. A state with a key in another one is refused.
+pub const OPEN_DOMAINS: usize = 3;
 pub const KEYS_PER_DOMAIN: usize = 16;
 /// Startup entropy: four broker requests of 256 bytes.
 pub const STARTUP_ENTROPY: usize = 1024;
@@ -81,6 +83,8 @@ pub enum Status {
     Invalid = -6,
     Degraded = -7,
     Entropy = -8,
+    /// A later release wrote the stored key state: refused and left alone.
+    Newer = -9,
 }
 impl Status {
     pub const fn code(self) -> i32 {
@@ -96,6 +100,7 @@ impl Status {
             -5 => Self::Auth,
             -7 => Self::Degraded,
             -8 => Self::Entropy,
+            -9 => Self::Newer,
             _ => Self::Invalid,
         }
     }
@@ -200,8 +205,8 @@ pub struct Service {
     domains: [Domain; DOMAINS],
     /// Monotone namespace generation; this is not a trusted cold-boot clock.
     key_generation: u64,
-    /// A persistent snapshot binds this instance to one volume lineage.
-    persistent_volume: Option<[u8; 16]>,
+    /// A persistent snapshot binds this instance to one account on one volume.
+    owner: Option<persistent::Owner>,
     /// Write-ahead mode (B02 item 4): set by the first durable operation;
     /// legacy GENERATE/REVOKE/RESTORE and `restore_persistent` are refused
     /// afterwards.
@@ -253,7 +258,7 @@ impl Service {
                 revoked: 0,
             }; DOMAINS],
             key_generation: 0,
-            persistent_volume: None,
+            owner: None,
             write_ahead: false,
             pending: [0; DOMAINS],
             revoke_pending: [0; DOMAINS],
@@ -357,7 +362,10 @@ impl Service {
     }
 
     fn domain(&self, domain: usize) -> Result<Domain, Status> {
-        self.domains.get(domain).copied().ok_or(Status::Invalid)
+        self.domains[..OPEN_DOMAINS]
+            .get(domain)
+            .copied()
+            .ok_or(Status::Invalid)
     }
 
     fn key(&self, domain: usize, index: u8) -> Result<[u8; KEY_BYTES], Status> {
@@ -388,7 +396,9 @@ impl Service {
 
     fn allocate(&mut self, domain: usize, source: &mut impl EntropySource) -> Result<u8, Status> {
         self.account(source)?;
-        let table = self.domains.get_mut(domain).ok_or(Status::Invalid)?;
+        let table = self.domains[..OPEN_DOMAINS]
+            .get_mut(domain)
+            .ok_or(Status::Invalid)?;
         if usize::from(table.created) >= KEYS_PER_DOMAIN {
             return Err(Status::Quota);
         }
@@ -491,7 +501,9 @@ impl Service {
         if !matches!(self.state, State::Ready | State::Degraded) {
             return Err(Status::NotReady);
         }
-        let table = self.domains.get_mut(domain).ok_or(Status::Invalid)?;
+        let table = self.domains[..OPEN_DOMAINS]
+            .get_mut(domain)
+            .ok_or(Status::Invalid)?;
         if usize::from(index) >= KEYS_PER_DOMAIN || index >= table.created as u8 {
             return Err(Status::BadHandle);
         }
@@ -577,9 +589,12 @@ impl Service {
             self.counters.auth_failures += 1;
             return Err(Status::Auth);
         }
+        if body[KEY_BYTES + OPEN_DOMAINS * 2..].iter().any(|b| *b != 0) {
+            body.zeroize();
+            return Err(Status::Invalid);
+        }
         if self.master != body[..KEY_BYTES]
-            && (self.domains.iter().any(|table| table.created != 0)
-                || self.persistent_volume.is_some())
+            && (self.domains.iter().any(|table| table.created != 0) || self.owner.is_some())
         {
             body.zeroize();
             return Err(Status::Invalid);
@@ -590,7 +605,7 @@ impl Service {
         };
         self.master.zeroize();
         self.master.copy_from_slice(&body[..KEY_BYTES]);
-        for (i, table) in self.domains.iter_mut().enumerate() {
+        for (i, table) in self.domains[..OPEN_DOMAINS].iter_mut().enumerate() {
             let mut word = [0u8; 2];
             word.copy_from_slice(&body[KEY_BYTES + i * 2..KEY_BYTES + i * 2 + 2]);
             table.revoked |= u16::from_le_bytes(word);

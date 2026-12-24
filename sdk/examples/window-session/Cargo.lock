@@ -357,10 +357,15 @@ dependencies = [
  "nieuw-os-settings-volume-example",
  "nieuw-os-surface-protocol",
  "nieuw-os-tpm-crb",
+ "notification-core",
  "ui-core",
  "volume-core",
  "zeroize",
 ]
+
+[[package]]
+name = "notification-core"
+version = "0.1.0"
 
 [[package]]
 name = "poly1305"

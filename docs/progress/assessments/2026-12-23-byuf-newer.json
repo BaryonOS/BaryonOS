@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "579c72406dcf41eaf619b78e4627588d958fd46c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-newer",
+  "task": "Never replace a .byuf file of a newer version by an older version of it",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A file whose layout name or required record is unknown was reported as damaged, and Files then offered to put an older version back over it. It is now its own answer: Files says that a newer version made the file, offers no recovery, and the project service refuses one, also when the file is damaged further on. A damaged file skips an older version that this system cannot read. BYUF.md states how a later layout and a record that changes the meaning are numbered, and that the members of a team never go into the file. Host tests only; no native run. No criterion or acceptance requirement changes."
+}

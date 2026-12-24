@@ -41,6 +41,10 @@ pub fn prepare() -> Option<u16> {
     unsafe {
         let mut state: u16;
         asm!("in ax, dx", in("dx") port + TCO_CONTROL, out("ax") state, options(nomem, nostack));
+        // The chipset has the ports, but nothing answers there.
+        if state == u16::MAX {
+            return None;
+        }
         state |= HALT;
         asm!("out dx, ax", in("dx") port + TCO_CONTROL, in("ax") state, options(nomem, nostack));
         control.write_volatile(control.read_volatile() & !NO_REBOOT);

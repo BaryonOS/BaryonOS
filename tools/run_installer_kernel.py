@@ -25,6 +25,7 @@ import hw_inventory_image as esp_image
 import install_disk
 import run_product_boot as rpb
 import run_tpm
+from run_signed_desktop import TABLE_USED, table_machine
 import run_window_session_net as net
 import tpm_seed
 
@@ -56,7 +57,10 @@ ENDED = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 3)), "INSTALLER:WRITE_
          f"INSTALLER:STOPPED:{0:020d}"]
 # A bad question closes the first one; another question after the right was given; done and gone at once.
 SPOILED, OTHER_FIRST, AT_ONCE = SIZE // 2, SIZE // 4, SIZE // 8
-SIZES = {"screen": REPLACED, "ends": ENDS, "spoiled": SPOILED, "other-first": OTHER_FIRST, "at-once": AT_ONCE}
+# One step of the writing takes longer than the watchdog of the firmware's table, which resets after 14 s.
+LONG_STEP = SIZE // 16
+SIZES = {"screen": REPLACED, "ends": ENDS, "spoiled": SPOILED, "other-first": OTHER_FIRST, "at-once": AT_ONCE,
+         "long-step": LONG_STEP}
 
 
 def sized(expected: list[str], size: int) -> list[str]:
@@ -91,6 +95,7 @@ CASES = {
     "spoiled": (KNOWN, "", "MEDIUM", sized(REFUSED, SPOILED)),
     "other-first": (KNOWN, "", "MEDIUM", sized(GIVEN, OTHER_FIRST)),
     "at-once": (KNOWN, "", "MEDIUM", sized(GIVEN, AT_ONCE)),
+    "long-step": (KNOWN, "", "MEDIUM", sized(GIVEN, LONG_STEP)),
     # The disk in the slot of the medium has another size than the loader saw.
     "other-medium": (KNOWN, "", "MEDIUM", ["DISK:REJECTED:MISMATCH", "INSTALLER:START", "INSTALLER:REFUSED",
                                            f"TEST:INSTALLER_EXIT:{100:020d}"]),
@@ -336,9 +341,13 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
                      "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=pwritev,"
                      f"inject-error.0.sector={SECTOR},inject-error.0.errno=5")
+        if name == "long-step":
+            drive += ",throttling.iops-write=1"
         command += ["-drive", drive, "-device",
                     "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
                     + (f",serial={identity}" if identity else "") + options]
+    if name == "long-step":
+        command += table_machine(directory)
     if tpm:
         command += tpm_args(tpm / "ctrl.sock", directory)
     if name == "other-medium":
@@ -371,14 +380,16 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
-        # Only a refused trial index names its step and the answer of the TPM.
-        if (reason == 9) != (b"BOOT:INSTALLER_TPM:" in serial):
+        # Only a refused trial index or endorsement key names its step and the answer of the TPM.
+        if (reason in (9, 10)) != (b"BOOT:INSTALLER_TPM:" in serial):
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
         if name == "projects":
             # KS-01 is the first line of the kernel's own start, long before the first process.
             good = b"WINDOW:FAIL:PROJECTS_ON_MEDIUM" in serial and b"KS-01:" not in serial
+        if name == "long-step":
+            good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))

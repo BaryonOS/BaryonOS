@@ -15,16 +15,49 @@ use zeroize::Zeroizing;
 
 use crate::{
     Domain, EntropySource, Service, Status, DOMAINS, KEYS_PER_DOMAIN, KEY_BYTES, NONCE_BYTES,
-    SECRET_BYTES, TAG_BYTES,
+    OPEN_DOMAINS, SECRET_BYTES, TAG_BYTES,
 };
 
-/// Version 1 held two domains. It is refused, not migrated.
-pub const PERSISTENT_VERSION: u16 = 2;
+/// Version 1 held two domains and version 2 named no account. Both are refused,
+/// not migrated.
+pub const PERSISTENT_VERSION: u16 = 3;
 pub const PERSISTENT_SUITE: u16 = 1;
-pub const PERSISTENT_HEADER: usize = 32;
+pub const PERSISTENT_HEADER: usize = 40;
 pub const PERSISTENT_PLAIN: usize = KEY_BYTES + 8 + DOMAINS * 4;
 pub const PERSISTENT_BLOB: usize = PERSISTENT_HEADER + NONCE_BYTES + PERSISTENT_PLAIN + TAG_BYTES;
-const WRAP_INFO: &[u8] = b"baryon-os persistent key-state v1";
+const WRAP_INFO: &[u8] = b"baryon-os persistent key-state v2";
+
+const MAGIC: &[u8; 8] = b"NOSKEY01";
+
+/// Whose key state it is: one account on one volume. The number of an account is
+/// never 0, so a forgotten number is refused and names nobody.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Owner {
+    pub volume: [u8; 16],
+    pub account: u64,
+}
+
+/// Object and name of the key state for the account at this place, the index of its
+/// TPM counter, in init's domain of the volume. Only this function knows the number.
+/// A place without an object is refused: the domain has no room for a second state
+/// until volume format v7 (#1658). The name only shows a wrong object early; the
+/// account in the header is the proof.
+pub const fn stored_object(place: u8) -> Option<(u64, &'static [u8])> {
+    match place {
+        0 => Some((8, b"key-state-0")),
+        _ => None,
+    }
+}
+
+/// Whether a later release wrote these bytes. A reader of the stored object has
+/// to ask this before it looks at the length, which a later version may change. The
+/// version is not authenticated here: a yes only stops, it never gives access,
+/// and nothing is then written, repaired or created again.
+pub fn is_newer(stored: &[u8]) -> bool {
+    stored.len() >= 10
+        && stored[..8] == *MAGIC
+        && u16::from_le_bytes([stored[8], stored[9]]) > PERSISTENT_VERSION
+}
 
 /// What a storage adapter reports for one durable key-state write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,12 +98,13 @@ pub struct SnapshotInfo {
     pub revoked: [u16; DOMAINS],
 }
 
-fn header(volume: &[u8; 16]) -> [u8; PERSISTENT_HEADER] {
+fn header(owner: &Owner) -> [u8; PERSISTENT_HEADER] {
     let mut out = [0u8; PERSISTENT_HEADER];
-    out[..8].copy_from_slice(b"NOSKEY01");
+    out[..8].copy_from_slice(MAGIC);
     out[8..10].copy_from_slice(&PERSISTENT_VERSION.to_le_bytes());
     out[10..12].copy_from_slice(&PERSISTENT_SUITE.to_le_bytes());
-    out[12..28].copy_from_slice(volume);
+    out[16..32].copy_from_slice(&owner.volume);
+    out[32..].copy_from_slice(&owner.account.to_le_bytes());
     out
 }
 
@@ -91,6 +125,10 @@ fn allocated_mask(created: u16) -> u16 {
 }
 
 impl Service {
+    fn owned_by_another(&self, owner: &Owner) -> bool {
+        owner.account == 0 || self.owner.is_some_and(|known| known != *owner)
+    }
+
     pub fn snapshot_info(&self) -> SnapshotInfo {
         SnapshotInfo {
             generation: self.key_generation,
@@ -102,7 +140,7 @@ impl Service {
     /// Seal the exact allocation and revocation state under a caller-held
     /// random secret. This is separate from legacy B01 recovery, which marks
     /// every index allocated on restore. The service retains no copy of the
-    /// caller's secret. Export binds the live instance to this volume.
+    /// caller's secret. Export binds the live instance to this owner.
     ///
     /// In write-ahead mode export is refused with `NotReady` unless the state
     /// is settled: while an allocation or revocation is pending after `Failed`
@@ -116,7 +154,7 @@ impl Service {
     /// instance is a fresh instance restoring the on-disk blob.
     pub fn export_persistent(
         &mut self,
-        volume: &[u8; 16],
+        owner: &Owner,
         secret: &[u8; SECRET_BYTES],
         source: &mut impl EntropySource,
         out: &mut [u8; PERSISTENT_BLOB],
@@ -124,19 +162,19 @@ impl Service {
         if self.write_ahead && !self.write_ahead_settled() {
             return Err(Status::NotReady);
         }
-        self.seal_snapshot(volume, secret, source, out)
+        self.seal_snapshot(owner, secret, source, out)
     }
 
     /// Seal the live state. Only `export_persistent` (settled) and
     /// `commit_durable` (the blob goes to the store, never to a caller) use it.
     fn seal_snapshot(
         &mut self,
-        volume: &[u8; 16],
+        owner: &Owner,
         secret: &[u8; SECRET_BYTES],
         source: &mut impl EntropySource,
         out: &mut [u8; PERSISTENT_BLOB],
     ) -> Result<SnapshotInfo, Status> {
-        if self.persistent_volume.is_some_and(|known| known != *volume) {
+        if self.owned_by_another(owner) {
             return Err(Status::Invalid);
         }
         self.account(source)?;
@@ -150,7 +188,7 @@ impl Service {
         }
         let wrap = wrapping_key(secret);
         let cipher = XChaCha20Poly1305::new((&*wrap).into());
-        let aad = header(volume);
+        let aad = header(owner);
         let mut nonce = [0u8; NONCE_BYTES];
         self.drbg.as_mut().ok_or(Status::NotReady)?.fill(&mut nonce);
         let tag = cipher
@@ -162,7 +200,7 @@ impl Service {
         out[PERSISTENT_HEADER..body].copy_from_slice(&nonce);
         out[body..end].copy_from_slice(&*plain);
         out[end..].copy_from_slice(&tag);
-        self.persistent_volume = Some(*volume);
+        self.owner = Some(*owner);
         Ok(self.snapshot_info())
     }
 
@@ -183,18 +221,18 @@ impl Service {
     pub fn generate_durable(
         &mut self,
         domain: usize,
-        volume: &[u8; 16],
+        owner: &Owner,
         secret: &[u8; SECRET_BYTES],
         store: &mut impl KeyStateStore,
         source: &mut impl EntropySource,
     ) -> Result<u8, WriteAheadError> {
-        self.check_write_ahead(volume)?;
+        self.check_write_ahead(owner)?;
         let index = self
             .allocate(domain, source)
             .map_err(WriteAheadError::Key)?;
         self.write_ahead = true;
         self.pending[domain] |= 1 << index;
-        self.commit_durable(volume, secret, store, source)?;
+        self.commit_durable(owner, secret, store, source)?;
         Ok(index)
     }
 
@@ -216,12 +254,12 @@ impl Service {
         &mut self,
         domain: usize,
         index: u8,
-        volume: &[u8; 16],
+        owner: &Owner,
         secret: &[u8; SECRET_BYTES],
         store: &mut impl KeyStateStore,
         source: &mut impl EntropySource,
     ) -> Result<(), WriteAheadError> {
-        self.check_write_ahead(volume)?;
+        self.check_write_ahead(owner)?;
         let retry = usize::from(index) < KEYS_PER_DOMAIN
             && self
                 .revoke_pending
@@ -246,7 +284,7 @@ impl Service {
                 Err(status) => return Err(WriteAheadError::Key(status)),
             }
         }
-        self.commit_durable(volume, secret, store, source)?;
+        self.commit_durable(owner, secret, store, source)?;
         Ok(())
     }
 
@@ -277,21 +315,21 @@ impl Service {
     /// lifted on this instance.
     pub fn freeze_for_lock(
         &mut self,
-        volume: &[u8; 16],
+        owner: &Owner,
         secret: &[u8; SECRET_BYTES],
         store: &mut impl KeyStateStore,
         source: &mut impl EntropySource,
     ) -> Result<SnapshotInfo, WriteAheadError> {
         self.frozen = true;
         self.write_ahead = true;
-        self.check_store(volume)?;
+        self.check_store(owner)?;
         // A fresh generation, as for a settled re-revoke: the store never sees
         // a generation it may already hold.
         self.key_generation = self
             .key_generation
             .checked_add(1)
             .ok_or(WriteAheadError::Key(Status::Quota))?;
-        let info = self.commit_durable(volume, secret, store, source)?;
+        let info = self.commit_durable(owner, secret, store, source)?;
         self.lock_committed = true;
         Ok(info)
     }
@@ -305,18 +343,18 @@ impl Service {
 
     /// Every check that can be made before mutating: a rejected call leaves
     /// the namespace and the mode unchanged.
-    fn check_write_ahead(&self, volume: &[u8; 16]) -> Result<(), WriteAheadError> {
+    fn check_write_ahead(&self, owner: &Owner) -> Result<(), WriteAheadError> {
         if self.frozen {
             return Err(WriteAheadError::Key(Status::NotReady));
         }
-        self.check_store(volume)
+        self.check_store(owner)
     }
 
-    fn check_store(&self, volume: &[u8; 16]) -> Result<(), WriteAheadError> {
+    fn check_store(&self, owner: &Owner) -> Result<(), WriteAheadError> {
         if self.uncertain {
             return Err(WriteAheadError::Unknown);
         }
-        if self.persistent_volume.is_some_and(|known| known != *volume) {
+        if self.owned_by_another(owner) {
             return Err(WriteAheadError::Key(Status::Invalid));
         }
         Ok(())
@@ -326,17 +364,17 @@ impl Service {
     /// all live state, so `Ok` confirms every pending allocation and revocation.
     fn commit_durable(
         &mut self,
-        volume: &[u8; 16],
+        owner: &Owner,
         secret: &[u8; SECRET_BYTES],
         store: &mut impl KeyStateStore,
         source: &mut impl EntropySource,
     ) -> Result<SnapshotInfo, WriteAheadError> {
-        // Write-ahead state already refers to `volume` (checked by check_write_ahead):
+        // Write-ahead state already refers to `owner` (checked by check_write_ahead):
         // bind before sealing so a failed seal cannot leave it unbound.
-        self.persistent_volume = Some(*volume);
+        self.owner = Some(*owner);
         let mut blob = [0u8; PERSISTENT_BLOB];
         let info = self
-            .seal_snapshot(volume, secret, source, &mut blob)
+            .seal_snapshot(owner, secret, source, &mut blob)
             .map_err(WriteAheadError::Key)?;
         match store.commit(info.generation, &blob) {
             Ok(()) => {
@@ -354,7 +392,7 @@ impl Service {
 
     /// Authenticate and fully validate a snapshot before committing its state.
     /// Live state is merged monotonically: allocations never become issuable
-    /// again and revocations are unioned. Different master/volume lineages may
+    /// again and revocations are unioned. Different master/owner lineages may
     /// only be imported into an unused instance. `minimum_generation` must come
     /// from an independently trusted source to protect a cold boot from replay.
     /// A zero floor is treated as unavailable for an unused instance and fails
@@ -366,7 +404,7 @@ impl Service {
     /// must not count as durable. Write-ahead recovery is a fresh instance.
     pub fn restore_persistent(
         &mut self,
-        volume: &[u8; 16],
+        owner: &Owner,
         secret: &[u8; SECRET_BYTES],
         blob: &[u8],
         minimum_generation: u64,
@@ -375,14 +413,17 @@ impl Service {
         if self.write_ahead {
             return Err(Status::Invalid);
         }
+        if is_newer(blob) {
+            return Err(Status::Newer);
+        }
         if blob.len() != PERSISTENT_BLOB {
             return Err(Status::Invalid);
         }
-        let aad = header(volume);
+        let aad = header(owner);
         if blob[..PERSISTENT_HEADER] != aad {
             return Err(Status::Auth);
         }
-        if self.persistent_volume.is_some_and(|known| known != *volume) {
+        if self.owned_by_another(owner) {
             return Err(Status::Invalid);
         }
         let wrap = wrapping_key(secret);
@@ -409,12 +450,11 @@ impl Service {
             return Err(Status::Auth);
         }
         let unanchored_cold_restore = minimum_generation == 0
-            && self.persistent_volume.is_none()
+            && self.owner.is_none()
             && self.domains.iter().all(|domain| domain.created == 0);
         let same_master = self.master == plain[..KEY_BYTES];
         if !same_master
-            && (self.domains.iter().any(|domain| domain.created != 0)
-                || self.persistent_volume.is_some())
+            && (self.domains.iter().any(|domain| domain.created != 0) || self.owner.is_some())
         {
             return Err(Status::Invalid);
         }
@@ -425,7 +465,10 @@ impl Service {
             let offset = KEY_BYTES + 8 + i * 4;
             let created = u16::from_le_bytes([plain[offset], plain[offset + 1]]);
             let revoked = u16::from_le_bytes([plain[offset + 2], plain[offset + 3]]);
-            if usize::from(created) > KEYS_PER_DOMAIN || revoked & !allocated_mask(created) != 0 {
+            if usize::from(created) > KEYS_PER_DOMAIN
+                || revoked & !allocated_mask(created) != 0
+                || i >= OPEN_DOMAINS && created != 0
+            {
                 return Err(Status::Invalid);
             }
             let current = if same_master {
@@ -461,7 +504,7 @@ impl Service {
         self.master.copy_from_slice(&plain[..KEY_BYTES]);
         self.domains = merged;
         self.key_generation = generation;
-        self.persistent_volume = Some(*volume);
+        self.owner = Some(*owner);
         self.counters.restores += 1;
         Ok(self.snapshot_info())
     }

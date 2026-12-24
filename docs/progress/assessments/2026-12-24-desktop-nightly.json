@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d11f90c3092fab5ea196f3e4e7075de18344e199",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/nightly-desktop",
+  "task": "Run the leak check and the flash check of the native desktop every night (#1629, #1256)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A nightly workflow runs ten rounds of work for slow leaks and counts flashes in three themes, on the product image with KVM. It is no gate and replaces no other check. No criterion gained formal acceptance."
+}

@@ -177,6 +177,9 @@ impl Fake {
                 if all == b"damaged" {
                     return Err(Status::Damaged);
                 }
+                if all == b"other layout" {
+                    return Err(Status::Unsupported);
+                }
                 let from = h.offset as usize;
                 reply.total = all.len() as u32;
                 (reply.handle, reply.revision) = (h.handle, h.revision);
@@ -242,6 +245,9 @@ impl Fake {
                 let old = s.older.iter().find(|v| v.0 == h.version).unwrap().1.clone();
                 if old == b"damaged" {
                     return Err(Status::Damaged);
+                }
+                if old == b"other layout" {
+                    return Err(Status::Unsupported);
                 }
                 let now = std::mem::replace(&mut s.text, old);
                 s.older.insert(0, (s.revision, now));

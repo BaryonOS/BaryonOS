@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "21ae620aab12e9ade25cd38166f410937d8eaeda",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/side-by-side",
+  "task": "Two windows side by side or one above the other, with one line that sizes both (#1612)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The window menu puts two windows that can change their size beside or above each other, and one line between them sizes both; host tests and the native workspace run at 100 percent pass. No criterion gained formal acceptance."
+}

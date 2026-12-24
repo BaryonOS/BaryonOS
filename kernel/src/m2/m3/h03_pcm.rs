@@ -33,7 +33,9 @@ pub fn map_window(state: &mut State, slot: usize) {
         serial::write(b"H03:PCM:WINDOW_TAKEN\n");
         serial::exit(0x11);
     }
-    state.add_user(&mut p, PCM_WINDOW, Kind::Data, true, false, true);
+    let owner = Owner::User(p.pid, Kind::Data);
+    let pa = state.frames.allocate(owner, paging::zero_dynamic).unwrap();
+    state.add_user(&mut p, PCM_WINDOW, pa, Kind::Data, true, false, true);
     let found = window(&p).is_some();
     state.processes[slot] = p;
     if !found {

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "1ccf9c029a6472fd174b0fd8a36c537dc5464d72",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/account-key-state",
+  "task": "Bind the stored key state to one account of one volume and tell a newer version apart from damage",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The stored key state names its account in the authenticated header, and only the secret, volume and account it was made for open it. The Key Service tells a state from a newer release apart from damage and leaves it unchanged; the two TEST readers of the stored object do not pass that difference on yet. Tested on the host and in QEMU: save and cold restart, the relay cases, and the protected projects through power cuts, all with one synthetic account. Storing a state for each account and connecting the sign-in service are open, and ordinary documents are not encrypted. No criterion gained evidence."
+}

@@ -9,7 +9,7 @@ pub const KEY1_SIZE: usize = 256;
 /// Recovery principal -> guest: one wrapped key-state blob.
 /// Mirrors `services/keyring` `persistent::PERSISTENT_BLOB`.
 pub const BLOB_TAG: u64 = 0x4e41_5350_424c_4f42;
-pub const BLOB_BYTES: usize = 128;
+pub const BLOB_BYTES: usize = 136;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accepted {

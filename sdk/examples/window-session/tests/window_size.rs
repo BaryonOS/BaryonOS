@@ -720,3 +720,255 @@ fn the_board_for_an_app_draws_only_what_it_marks() {
     }
     assert!(desk.scene.shell.keyboard(1280, 720, 1).is_none());
 }
+
+/// Opens the window menu and presses its third row.
+fn beside(desk: &mut Desk) {
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    desk.key(PhysicalKey::Space, alt);
+    for key in [PhysicalKey::Down, PhysicalKey::Down, PhysicalKey::Enter] {
+        desk.key(key, KeyboardModifiers::default());
+    }
+    assert!(!desk.scene.window_menu_is_open());
+}
+/// Both apps draw what they were asked, in any order and as room allows.
+fn settle(desk: &mut Desk) {
+    for _ in 0..8 {
+        desk.scene.compact(&mut desk.backing);
+        let Some(message) = desk.scene.take_size_request(|_| true) else {
+            break;
+        };
+        let word = |at: usize| u32::from(u16::from_le_bytes([message[at], message[at + 1]]));
+        desk.bind(message[1].into());
+        desk.fill(message[1].into(), word(2), word(4));
+    }
+    desk.repaint();
+}
+/// The frames touch, and together they fill the desktop.
+#[track_caller]
+fn fill_the_desktop(desk: &Desk, first: usize, second: usize, above: bool) {
+    let (a, b) = (desk.scene.frame(first), desk.scene.frame(second));
+    if above {
+        assert_eq!((a.x, a.width), (b.x, b.width));
+        assert_eq!((a.width, a.y + a.height as i32), (desk.scene.width, b.y));
+    } else {
+        assert_eq!((a.y, a.height), (b.y, b.height));
+        assert_eq!((a.x, a.x + a.width as i32), (0, b.x));
+        assert_eq!(b.x + b.width as i32, desk.scene.width as i32);
+    }
+    for index in [first, second] {
+        desk.frame_is_on_the_desktop(index);
+        let window = desk.scene.windows[index];
+        assert!(window.body.width >= 320 * desk.scene.scale);
+        assert!(window.body.height >= 240 * desk.scene.scale);
+    }
+}
+
+#[test]
+fn the_window_menu_puts_two_windows_beside_and_above_each_other() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let normal = [0, 1].map(|i| desk.scene.windows[i].body);
+    desk.scene.select(1).unwrap();
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    for above in [false, true, false] {
+        beside(&mut desk);
+        settle(&mut desk);
+        fill_the_desktop(&desk, 1, 0, above);
+        assert_eq!(desk.scene.focused, 1);
+    }
+    // Both have their old size back.
+    for index in [0, 1] {
+        desk.scene.select(index).unwrap();
+        desk.damage.mark(Rect::new(0, 0, 1280, 720));
+        // A quarter, all of the desktop and the size from before.
+        for key in [PhysicalKey::Up, PhysicalKey::Up, PhysicalKey::Down] {
+            desk.arrow(key);
+        }
+        settle(&mut desk);
+        assert_eq!(desk.scene.windows[index].body, normal[index]);
+    }
+}
+#[test]
+fn two_windows_without_room_for_both_stay_as_they_are() {
+    // The pictures of two halves do not fit in the store at double size.
+    let mut desk = Desk::new(1600, 1000, 2);
+    let before = [0, 1].map(|i| desk.scene.windows[i].body);
+    let focused = desk.scene.focused;
+    beside(&mut desk);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    assert_eq!([0, 1].map(|i| desk.scene.windows[i].body), before);
+    assert_eq!(desk.scene.focused, focused);
+}
+#[test]
+fn the_line_between_two_windows_sizes_both_once() {
+    let (width, height) = (1280, 720);
+    for (above, focus) in [(false, 1), (false, 0), (true, 1)] {
+        let mut desk = Desk::new(width, height, 1);
+        desk.scene.select(1).unwrap();
+        desk.damage.mark(Rect::new(0, 0, width, height));
+        for _ in 0..=u32::from(above) {
+            beside(&mut desk);
+            settle(&mut desk);
+        }
+        desk.scene.select(focus).unwrap();
+        desk.damage.mark(Rect::new(0, 0, width, height));
+        let line = |desk: &Desk| {
+            let f = desk.scene.frame(0);
+            if above {
+                f.y
+            } else {
+                f.x
+            }
+        };
+        let start = line(&desk);
+        let far = height as i32 - 100;
+        let at = |line: i32| if above { (300, line) } else { (line, far) };
+        for (to, moves) in [(60, true), (-9_000, true), (9_000, true), (0, true)] {
+            let from = line(&desk);
+            let (x, y) = at(from);
+            assert_eq!(desk.pointer(x, y, false, false), None);
+            let role = if above {
+                Role::ResizeNs
+            } else {
+                Role::ResizeEw
+            };
+            assert_eq!(desk.scene.own_pointer_role(), role, "{above} {focus} {to}");
+            desk.pointer(x, y, true, true);
+            let to = if to == 0 { start } else { from + to };
+            let (x, y) = at(to.clamp(0, width.min(height) as i32 * 2));
+            let (x, y) = (x.clamp(0, width as i32 - 1), y.clamp(0, height as i32 - 1));
+            desk.pointer(x, y, false, true);
+            desk.repaint();
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
+            desk.pointer(x, y, false, false);
+            settle(&mut desk);
+            fill_the_desktop(&desk, 1, 0, above);
+            assert_eq!(line(&desk) != from, moves, "{above} {from} {to}");
+        }
+        assert_eq!(line(&desk), start);
+    }
+}
+
+#[test]
+fn alt_f8_moves_the_line_from_both_sides_and_escape_leaves_it() {
+    let mut desk = Desk::new(1280, 720, 1);
+    beside(&mut desk);
+    settle(&mut desk);
+    let line = |desk: &Desk| desk.scene.frame(1).x;
+    let start = line(&desk);
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    for focus in [0, 1] {
+        desk.scene.select(focus).unwrap();
+        desk.damage.mark(Rect::new(0, 0, 1280, 720));
+        for end in [PhysicalKey::Escape, PhysicalKey::Enter] {
+            let from = line(&desk);
+            desk.key(PhysicalKey::F8, alt);
+            for _ in 0..2 {
+                desk.key(PhysicalKey::Right, KeyboardModifiers::default());
+            }
+            desk.repaint();
+            desk.key(end, KeyboardModifiers::default());
+            settle(&mut desk);
+            assert_eq!(line(&desk) > from, end == PhysicalKey::Enter);
+            fill_the_desktop(&desk, 0, 1, false);
+        }
+    }
+    assert!(line(&desk) > start);
+    // A window alone at its half gets the half again, and leaves nothing of the line.
+    desk.scene.minimize(0, &mut desk.damage).unwrap();
+    desk.repaint();
+    beside(&mut desk);
+    assert_eq!(
+        desk.scene.take_size_request(|_| true),
+        None,
+        "no second window"
+    );
+}
+
+#[test]
+fn a_locked_desktop_keeps_the_line() {
+    let mut desk = Desk::new(1280, 720, 1);
+    beside(&mut desk);
+    settle(&mut desk);
+    let x = desk.scene.frame(1).x;
+    desk.scene.shell.open(Page::Lock);
+    desk.pointer(x, 400, true, true);
+    desk.pointer(x + 90, 400, false, true);
+    desk.pointer(x + 90, 400, false, false);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    assert_eq!(desk.scene.frame(1).x, x);
+}
+#[test]
+fn a_large_window_in_a_corner_gets_its_own_size_back() {
+    let mut desk = Desk::new(1920, 1080, 1);
+    let frame = desk.scene.frame(0);
+    let (x, y) = (
+        frame.x + frame.width as i32 - 1,
+        frame.y + frame.height as i32 - 1,
+    );
+    let body = desk.scene.windows[0].body;
+    desk.pointer(x, y, true, true);
+    let to = (x + 1100 - body.width as i32, y + 700 - body.height as i32);
+    desk.pointer(to.0, to.1, false, true);
+    desk.pointer(to.0, to.1, false, false);
+    assert_eq!(desk.follow(0), (1100, 700));
+    desk.repaint();
+    let large = desk.scene.windows[0].body;
+    let title = (large.x + 300, large.y - 20);
+    desk.pointer(title.0, title.1, true, true);
+    desk.pointer(0, 1000, false, true);
+    desk.pointer(0, 1000, false, false);
+    assert!(desk.follow(0).0 < 1100);
+    desk.repaint();
+    desk.arrow(PhysicalKey::Down);
+    assert_eq!(desk.follow(0), (1100, 700));
+}
+#[test]
+fn a_full_store_never_leaves_the_line_half_moved() {
+    let mut kept = 0;
+    for (width, height) in [(1366, 768), (1440, 900), (1600, 900), (1920, 1080)] {
+        let mut desk = Desk::new(width, height, 1);
+        let before = [0, 1].map(|i| desk.scene.windows[i].body);
+        beside(&mut desk);
+        settle(&mut desk);
+        if [0, 1].map(|i| desk.scene.windows[i].body) == before {
+            continue;
+        }
+        fill_the_desktop(&desk, 0, 1, false);
+        for by in [40, 200, 400, -700] {
+            let line = desk.scene.frame(1).x;
+            let y = height as i32 / 2;
+            desk.pointer(line, y, true, true);
+            desk.pointer(line + by, y, false, true);
+            desk.pointer(line + by, y, false, false);
+            settle(&mut desk);
+            fill_the_desktop(&desk, 0, 1, false);
+            kept += u32::from(desk.scene.frame(1).x == line);
+        }
+    }
+    assert!(kept > 0, "no display here fills the store");
+}
+#[test]
+fn a_stopped_window_does_not_hold_the_line() {
+    let mut desk = Desk::new(1280, 720, 1);
+    beside(&mut desk);
+    settle(&mut desk);
+    let line = desk.scene.frame(1).x;
+    desk.pointer(line, 400, true, true);
+    desk.pointer(line + 100, 400, false, true);
+    desk.pointer(line + 100, 400, false, false);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, line + 100);
+    desk.scene.retire_leaf(1, &mut desk.damage).unwrap();
+    desk.repaint();
+    desk.scene.select(0).unwrap();
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    desk.arrow(PhysicalKey::Left);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(0).width as i32, line);
+}

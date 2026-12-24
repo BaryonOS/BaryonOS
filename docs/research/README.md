@@ -11,6 +11,7 @@ traces changes in personal computing from 1975 to 2026. Eleven patterns
 inform forecasts for 2031, 2036 and 2051. The report proposes ways to test
 how people preview changes, resume work across applications and control
 what others can see. These proposals carry no implementation commitment.
+The [errata](ui-ux-2026-2051-errata.md) correct or qualify figures in two places.
 
 The [shared future vision](../design/FUTURE-VISION-2026-2051.md) translates the report
 into design principles and rules of behaviour for Baryon OS.

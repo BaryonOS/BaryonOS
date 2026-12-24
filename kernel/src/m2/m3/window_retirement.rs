@@ -9,6 +9,8 @@ pub enum Phase {
     Retire,
     /// One service of the fixed table (window_services.rs), without the group.
     Service,
+    /// One ended app (window_reopen.rs), beside a living group.
+    App,
     /// Gate 2 of an unlock: the running Key Service gets its clients.
     Open,
 }
@@ -90,11 +92,12 @@ pub fn authorize<const N: usize>(
         return Err(-5);
     }
     let phase = match args[2] {
-        // Only the group has apps, and only a service has none.
+        // Only the group names its apps.
         0 if N != 0 => Phase::Restart,
         1 if N != 0 => Phase::Retire,
         2 if N == 0 => Phase::Service,
         3 if authority.gated => Phase::Open,
+        4 if N == 0 && !authority.gated => Phase::App,
         _ => return Err(-1),
     };
     if (args[3] != 0) != authority.gated || args[4..].iter().any(|value| *value != 0) {

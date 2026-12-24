@@ -13,6 +13,11 @@ const PLACES: &[usize] = &[3];
 #[cfg(feature = "test-window-session-documents")]
 const PLACES: &[usize] = &[3, 2];
 
+/// The volume service knows the process of this app.
+pub(super) fn linked(place: usize) -> bool {
+    PLACES.contains(&place)
+}
+
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// Call after the VOLUME words. The general manifest leaves the second ingress

@@ -190,6 +190,16 @@ pub(crate) fn facs_bytes() -> &'static [u8] {
     unsafe { &*ptr::addr_of!(FACS) }
 }
 
+/// The copy of the FADT; empty when it could not be read. The checksum is not
+/// checked here.
+#[cfg(feature = "automatic-reset")]
+pub(super) fn fadt() -> &'static [u8] {
+    // SAFETY: Written only by `snapshot`, which runs once before the only caller.
+    let copy = unsafe { &*ptr::addr_of!(FADT) };
+    let length = u32::from_le_bytes([copy[4], copy[5], copy[6], copy[7]]) as usize;
+    copy.get(..length).unwrap_or(&[])
+}
+
 fn read_table<'a>(
     reader: &mut impl PhysicalRead,
     address: u64,

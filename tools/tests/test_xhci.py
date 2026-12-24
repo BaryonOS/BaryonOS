@@ -8,18 +8,24 @@ from run_xhci import BOOT, evaluate, markers
 
 
 def transcript(case):
-    return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case == "no-dmar"
+    return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case not in ("noop", "fault")
                       else "ACPI:DISCOVERY:MCFG_DMAR", *markers(case))) + "\n"
 
 
 class XhciOracleTests(unittest.TestCase):
     def test_all_distinct_cases(self):
-        for case in ("noop", "fault", "no-dmar"):
+        for case in ("noop", "fault", "no-dmar", "amd-noop", "amd-fault"):
             self.assertEqual(evaluate(case, transcript(case), 33, False)["dma"], case != "no-dmar")
 
     def test_fault_does_not_substitute_for_success(self):
         with self.assertRaises(ValueError):
             evaluate("noop", transcript("fault"), 33, False)
+
+    def test_amd_evidence_cannot_come_from_the_intel_unit(self):
+        with self.assertRaises(ValueError):
+            evaluate("amd-noop", transcript("noop"), 33, False)
+        with self.assertRaises(ValueError):
+            evaluate("amd-fault", transcript("amd-noop"), 33, False)
 
     def test_complete_guard_and_quiesce_evidence_required(self):
         for missing in ("XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED"):

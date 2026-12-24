@@ -234,6 +234,16 @@ impl<const CAPACITY: usize> NotificationCore<CAPACITY> {
         })
     }
 
+    /// The notifications that may be shown now, the highest id first.
+    pub fn newest(&self, nth: usize, session_locked: bool) -> Option<NotificationView> {
+        let shown =
+            |entry: &&Notification| !session_locked || entry.visibility == Visibility::Public;
+        let all = || self.entries.iter().flatten().filter(shown);
+        let id = |entry: &Notification| entry.id.get();
+        let entry = all().find(|a| all().filter(|b| id(b) > id(a)).count() == nth)?;
+        self.display(entry.id, session_locked)
+    }
+
     pub fn len(&self) -> usize {
         self.entries.iter().flatten().count()
     }
@@ -421,5 +431,24 @@ mod tests {
             Err(Error::AlreadyExpired)
         );
         assert!(core.is_empty());
+    }
+
+    #[test]
+    fn the_newest_come_first_and_private_ones_wait_behind_the_lock() {
+        let mut core = NotificationCore::<3>::new(1, 9).unwrap();
+        for (id, visibility) in [
+            (5, Visibility::Private),
+            (2, Visibility::Public),
+            (7, Visibility::Public),
+        ] {
+            core.post(notification(id, 1, visibility, 99), 0).unwrap();
+        }
+        let ids = |core: &NotificationCore<3>, locked| {
+            [0, 1, 2, 3].map(|nth| core.newest(nth, locked).map(|view| view.id.get()))
+        };
+        assert_eq!(ids(&core, false), [Some(7), Some(5), Some(2), None]);
+        assert_eq!(ids(&core, true), [Some(7), Some(2), None, None]);
+        core.dismiss(NotificationId::new(7).unwrap()).unwrap();
+        assert_eq!(ids(&core, false), [Some(5), Some(2), None, None]);
     }
 }

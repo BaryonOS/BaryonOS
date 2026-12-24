@@ -8,7 +8,7 @@ use chacha20poly1305::{
 };
 use hkdf::Hkdf;
 use keyring_core::{
-    persistent::{SnapshotInfo, PERSISTENT_BLOB, PERSISTENT_HEADER, PERSISTENT_PLAIN},
+    persistent::{Owner, SnapshotInfo, PERSISTENT_BLOB, PERSISTENT_HEADER, PERSISTENT_PLAIN},
     records::{RecordContext, RecordKind},
     EntropySource, Service, State, Status, DOMAINS, KEYS_PER_DOMAIN, KEY_BYTES, MAX_PLAINTEXT,
     MAX_SEALED, NONCE_BYTES, RESEED_INTERVAL, SECRET_BYTES,
@@ -16,6 +16,10 @@ use keyring_core::{
 use sha2::Sha256;
 
 const VOLUME: [u8; 16] = *b"test-volume-0001";
+const OWNER: Owner = Owner {
+    volume: VOLUME,
+    account: 7,
+};
 const SECRET: [u8; SECRET_BYTES] = [0x35; SECRET_BYTES];
 
 struct Fake {
@@ -64,7 +68,7 @@ fn context(length: usize) -> RecordContext {
 fn export(service: &mut Service, source: &mut Fake) -> ([u8; PERSISTENT_BLOB], SnapshotInfo) {
     let mut blob = [0u8; PERSISTENT_BLOB];
     let info = service
-        .export_persistent(&VOLUME, &SECRET, source, &mut blob)
+        .export_persistent(&OWNER, &SECRET, source, &mut blob)
         .unwrap();
     (blob, info)
 }
@@ -449,7 +453,7 @@ fn persistent_snapshot_preserves_exact_allocations_revocations_and_record_keys()
     );
     let (mut restored, mut other) = ready(11);
     assert_eq!(
-        restored.restore_persistent(&VOLUME, &SECRET, &blob, 4, &mut other),
+        restored.restore_persistent(&OWNER, &SECRET, &blob, 4, &mut other),
         Ok(info)
     );
     assert_eq!(restored.generate(0, &mut other), Ok(2));
@@ -475,7 +479,7 @@ fn old_persistent_snapshot_cannot_undo_live_allocations_or_revocations() {
     service.revoke(0, 0).unwrap();
     let before = service.snapshot_info();
     assert_eq!(
-        service.restore_persistent(&VOLUME, &SECRET, &old, 0, &mut source),
+        service.restore_persistent(&OWNER, &SECRET, &old, 0, &mut source),
         Ok(before)
     );
     assert_eq!(service.generate(0, &mut source), Ok(2));
@@ -494,24 +498,24 @@ fn merging_divergent_revocations_creates_a_new_generation_without_resurrection()
     let (initial, _) = export(&mut left, &mut source);
     let (mut right, mut other) = ready(14);
     right
-        .restore_persistent(&VOLUME, &SECRET, &initial, 2, &mut other)
+        .restore_persistent(&OWNER, &SECRET, &initial, 2, &mut other)
         .unwrap();
     left.revoke(0, 0).unwrap();
     right.revoke(0, 1).unwrap();
     let (right_blob, _) = export(&mut right, &mut other);
     let merged = left
-        .restore_persistent(&VOLUME, &SECRET, &right_blob, 0, &mut source)
+        .restore_persistent(&OWNER, &SECRET, &right_blob, 0, &mut source)
         .unwrap();
     assert_eq!(merged.generation, 4);
     assert_eq!(merged.created, [2, 0, 0, 0]);
     assert_eq!(merged.revoked, [3, 0, 0, 0]);
     let (merged_blob, _) = export(&mut left, &mut source);
     assert_eq!(
-        right.restore_persistent(&VOLUME, &SECRET, &merged_blob, 4, &mut other),
+        right.restore_persistent(&OWNER, &SECRET, &merged_blob, 4, &mut other),
         Ok(merged)
     );
     assert_eq!(
-        right.restore_persistent(&VOLUME, &SECRET, &initial, 0, &mut other),
+        right.restore_persistent(&OWNER, &SECRET, &initial, 0, &mut other),
         Ok(merged)
     );
 }
@@ -524,7 +528,7 @@ fn importing_an_older_divergent_branch_advances_the_current_generation() {
     let (initial, _) = export(&mut current, &mut source);
     let (mut old_branch, mut other) = ready(32);
     old_branch
-        .restore_persistent(&VOLUME, &SECRET, &initial, 2, &mut other)
+        .restore_persistent(&OWNER, &SECRET, &initial, 2, &mut other)
         .unwrap();
     old_branch.revoke(0, 1).unwrap();
     let (older, old_info) = export(&mut old_branch, &mut other);
@@ -534,7 +538,7 @@ fn importing_an_older_divergent_branch_advances_the_current_generation() {
     current.revoke(0, 0).unwrap();
     assert_eq!(current.key_generation(), 5);
     let merged = current
-        .restore_persistent(&VOLUME, &SECRET, &older, 0, &mut source)
+        .restore_persistent(&OWNER, &SECRET, &older, 0, &mut source)
         .unwrap();
     assert_eq!(merged.generation, 6);
     assert_eq!(merged.created, [2, 2, 0, 0]);
@@ -553,7 +557,7 @@ fn fully_allocated_and_revoked_domain_survives_persistent_restore() {
     assert_eq!(info.revoked, [0, u16::MAX, 0, 0]);
     let (mut restored, mut other) = ready(34);
     assert_eq!(
-        restored.restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut other),
+        restored.restore_persistent(&OWNER, &SECRET, &blob, info.generation, &mut other),
         Ok(info)
     );
     assert_eq!(restored.generate(1, &mut other), Err(Status::Quota));
@@ -569,7 +573,7 @@ fn persistence_requires_the_external_generation_floor_to_reject_cold_replay() {
     let (mut unanchored, mut another) = ready(17);
     let unanchored_before = unanchored.snapshot_info();
     assert_eq!(
-        unanchored.restore_persistent(&VOLUME, &SECRET, &old, 0, &mut another),
+        unanchored.restore_persistent(&OWNER, &SECRET, &old, 0, &mut another),
         Err(Status::Auth),
         "a fresh instance must fail closed without a trusted floor"
     );
@@ -577,12 +581,12 @@ fn persistence_requires_the_external_generation_floor_to_reject_cold_replay() {
     let (mut cold, mut other) = ready(16);
     let before = cold.snapshot_info();
     assert_eq!(
-        cold.restore_persistent(&VOLUME, &SECRET, &old, 2, &mut other),
+        cold.restore_persistent(&OWNER, &SECRET, &old, 2, &mut other),
         Err(Status::Auth)
     );
     assert_eq!(cold.snapshot_info(), before);
     assert_eq!(
-        cold.restore_persistent(&VOLUME, &SECRET, &old, 1, &mut other),
+        cold.restore_persistent(&OWNER, &SECRET, &old, 1, &mut other),
         Ok(info)
     );
 }
@@ -597,7 +601,7 @@ fn persistent_nonce_is_fresh_and_allocation_metadata_is_encrypted() {
     assert_eq!(first[..PERSISTENT_HEADER], second[..PERSISTENT_HEADER]);
     assert_ne!(first[PERSISTENT_HEADER..], second[PERSISTENT_HEADER..]);
     assert_eq!(&first[..8], b"NOSKEY01");
-    // Only format/suite/volume are outside the AEAD body. Allocations,
+    // Only format/suite/owner are outside the AEAD body. Allocations,
     // revocations, generation and the master are all inside that body.
     assert_eq!(PERSISTENT_PLAIN, KEY_BYTES + 8 + DOMAINS * 4);
 }
@@ -606,25 +610,41 @@ fn persistent_nonce_is_fresh_and_allocation_metadata_is_encrypted() {
 fn every_persistent_bitflip_and_wrong_secret_preserve_the_namespace() {
     let (mut original, mut source) = ready(19);
     original.generate(1, &mut source).unwrap();
-    let (blob, _) = export(&mut original, &mut source);
+    let (blob, info) = export(&mut original, &mut source);
     let (mut recipient, mut other) = ready(20);
     let before = recipient.snapshot_info();
     assert_eq!(
-        recipient.restore_persistent(&VOLUME, &[0x36; SECRET_BYTES], &blob, 0, &mut other),
+        recipient.restore_persistent(
+            &OWNER,
+            &[0x36; SECRET_BYTES],
+            &blob,
+            info.generation,
+            &mut other
+        ),
         Err(Status::Auth)
     );
     for bit in 0..blob.len() * 8 {
         let mut changed = blob;
         changed[bit / 8] ^= 1 << (bit % 8);
         assert_eq!(
-            recipient.restore_persistent(&VOLUME, &SECRET, &changed, 0, &mut other),
-            Err(Status::Auth),
+            recipient.restore_persistent(&OWNER, &SECRET, &changed, info.generation, &mut other),
+            // Every flip in the version except 3 -> 2 and 3 -> 1 makes it higher.
+            Err(if (66..80).contains(&bit) {
+                Status::Newer
+            } else {
+                Status::Auth
+            }),
             "bit {bit}"
         );
         assert_eq!(recipient.snapshot_info(), before);
     }
     // Failed authentication did not bind or consume allocation authority.
     assert_eq!(recipient.generate(0, &mut other), Ok(0));
+    // The same bytes without a flip do open.
+    let (mut control, mut fresh) = ready(20);
+    control
+        .restore_persistent(&OWNER, &SECRET, &blob, info.generation, &mut fresh)
+        .unwrap();
 }
 
 #[test]
@@ -635,18 +655,27 @@ fn persistent_lengths_and_volume_are_exactly_validated() {
     let before = recipient.snapshot_info();
     for length in 0..PERSISTENT_BLOB {
         assert_eq!(
-            recipient.restore_persistent(&VOLUME, &SECRET, &blob[..length], 0, &mut other),
+            recipient.restore_persistent(&OWNER, &SECRET, &blob[..length], 0, &mut other),
             Err(Status::Invalid)
         );
     }
     let mut extra = blob.to_vec();
     extra.push(0);
     assert_eq!(
-        recipient.restore_persistent(&VOLUME, &SECRET, &extra, 0, &mut other),
+        recipient.restore_persistent(&OWNER, &SECRET, &extra, 0, &mut other),
         Err(Status::Invalid)
     );
     assert_eq!(
-        recipient.restore_persistent(&[9; 16], &SECRET, &blob, 0, &mut other),
+        recipient.restore_persistent(
+            &Owner {
+                volume: [9; 16],
+                ..OWNER
+            },
+            &SECRET,
+            &blob,
+            0,
+            &mut other
+        ),
         Err(Status::Auth)
     );
     assert_eq!(recipient.snapshot_info(), before);
@@ -659,7 +688,7 @@ fn unanchored_empty_snapshot_is_refused_without_binding_lineage() {
     let (mut recipient, mut other) = ready(24);
     let before = recipient.snapshot_info();
     assert_eq!(
-        recipient.restore_persistent(&VOLUME, &SECRET, &blob, 0, &mut other),
+        recipient.restore_persistent(&OWNER, &SECRET, &blob, 0, &mut other),
         Err(Status::Auth)
     );
     assert_eq!(recipient.snapshot_info(), before);
@@ -672,17 +701,25 @@ fn persistent_snapshot_still_binds_volume_and_master_lineage() {
     let (blob, info) = export(&mut original, &mut source);
     let (mut recipient, mut other) = ready(24);
     recipient
-        .restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut other)
+        .restore_persistent(&OWNER, &SECRET, &blob, info.generation, &mut other)
         .unwrap();
     let (mut foreign, mut third) = ready(25);
     let (foreign_blob, _) = export(&mut foreign, &mut third);
     assert_eq!(
-        recipient.restore_persistent(&VOLUME, &SECRET, &foreign_blob, 0, &mut other),
+        recipient.restore_persistent(&OWNER, &SECRET, &foreign_blob, 0, &mut other),
         Err(Status::Invalid)
     );
     let mut out = [0x65; PERSISTENT_BLOB];
     assert_eq!(
-        recipient.export_persistent(&[0x32; 16], &SECRET, &mut other, &mut out),
+        recipient.export_persistent(
+            &Owner {
+                volume: [0x32; 16],
+                ..OWNER
+            },
+            &SECRET,
+            &mut other,
+            &mut out
+        ),
         Err(Status::Invalid)
     );
     assert_eq!(out, [0x65; PERSISTENT_BLOB]);
@@ -706,7 +743,7 @@ fn authenticated_fixture(
     blob: &[u8; PERSISTENT_BLOB],
     change: impl FnOnce(&mut [u8]),
 ) -> Result<[u8; PERSISTENT_BLOB], &'static str> {
-    let hk = Hkdf::<Sha256>::new(Some(b"baryon-os persistent key-state v1"), &SECRET);
+    let hk = Hkdf::<Sha256>::new(Some(b"baryon-os persistent key-state v2"), &SECRET);
     let mut wrap = [0u8; KEY_BYTES];
     hk.expand(b"wrap", &mut wrap).unwrap();
     let cipher = XChaCha20Poly1305::new((&wrap).into());
@@ -742,6 +779,26 @@ fn authenticated_fixture(
 }
 
 #[test]
+fn an_authenticated_state_with_a_key_in_the_reserved_domain_is_refused() -> Result<(), &'static str>
+{
+    let (mut original, mut source) = ready(26);
+    original.generate(0, &mut source).unwrap();
+    let (blob, info) = export(&mut original, &mut source);
+    let (mut recipient, mut other) = ready(27);
+    let before = recipient.snapshot_info();
+    for (domain, answer) in [(3, Err(Status::Invalid)), (2, Ok(1))] {
+        let changed = authenticated_fixture(&blob, |plain| {
+            plain[KEY_BYTES + 8 + domain * 4] = 1;
+        })?;
+        assert_eq!(recipient.snapshot_info(), before);
+        let restored =
+            recipient.restore_persistent(&OWNER, &SECRET, &changed, info.generation, &mut other);
+        assert_eq!(restored.map(|info| info.created[domain]), answer);
+    }
+    Ok(())
+}
+
+#[test]
 fn authenticated_invalid_allocations_and_unallocated_revocations_fail_atomically(
 ) -> Result<(), &'static str> {
     let (mut original, mut source) = ready(26);
@@ -755,7 +812,7 @@ fn authenticated_invalid_allocations_and_unallocated_revocations_fail_atomically
                 plain[offset..offset + 2].copy_from_slice(&created.to_le_bytes());
             })?;
             assert_eq!(
-                recipient.restore_persistent(&VOLUME, &SECRET, &changed, 0, &mut other),
+                recipient.restore_persistent(&OWNER, &SECRET, &changed, 0, &mut other),
                 Err(Status::Invalid)
             );
             assert_eq!(recipient.snapshot_info(), before);
@@ -765,7 +822,7 @@ fn authenticated_invalid_allocations_and_unallocated_revocations_fail_atomically
             plain[offset..offset + 2].copy_from_slice(&1u16.to_le_bytes());
         })?;
         assert_eq!(
-            recipient.restore_persistent(&VOLUME, &SECRET, &changed, 0, &mut other),
+            recipient.restore_persistent(&OWNER, &SECRET, &changed, 0, &mut other),
             Err(Status::Invalid)
         );
         assert_eq!(recipient.snapshot_info(), before);
@@ -783,7 +840,7 @@ fn generation_overflow_never_partially_allocates_or_revokes() -> Result<(), &'st
     })?;
     let (mut recipient, mut other) = ready(29);
     recipient
-        .restore_persistent(&VOLUME, &SECRET, &max, 1, &mut other)
+        .restore_persistent(&OWNER, &SECRET, &max, 1, &mut other)
         .unwrap();
     let before = recipient.snapshot_info();
     assert_eq!(recipient.generate(0, &mut other), Err(Status::Quota));
@@ -806,11 +863,11 @@ fn union_generation_overflow_does_not_commit_half_of_an_import() -> Result<(), &
     };
     let (mut recipient, mut other) = ready(36);
     recipient
-        .restore_persistent(&VOLUME, &SECRET, &fixture(1)?, 1, &mut other)
+        .restore_persistent(&OWNER, &SECRET, &fixture(1)?, 1, &mut other)
         .unwrap();
     let before = recipient.snapshot_info();
     assert_eq!(
-        recipient.restore_persistent(&VOLUME, &SECRET, &fixture(2)?, 0, &mut other),
+        recipient.restore_persistent(&OWNER, &SECRET, &fixture(2)?, 0, &mut other),
         Err(Status::Quota)
     );
     assert_eq!(recipient.snapshot_info(), before);
@@ -825,12 +882,12 @@ fn persistent_calls_do_not_bypass_service_readiness_or_mutate_failed_output() {
     let mut service = Service::new();
     let mut out = [0x72; PERSISTENT_BLOB];
     assert_eq!(
-        service.export_persistent(&VOLUME, &SECRET, &mut source, &mut out),
+        service.export_persistent(&OWNER, &SECRET, &mut source, &mut out),
         Err(Status::NotReady)
     );
     assert_eq!(out, [0x72; PERSISTENT_BLOB]);
     assert_eq!(
-        service.restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut source),
+        service.restore_persistent(&OWNER, &SECRET, &blob, info.generation, &mut source),
         Err(Status::NotReady)
     );
     assert_eq!(service.state(), State::Starting);

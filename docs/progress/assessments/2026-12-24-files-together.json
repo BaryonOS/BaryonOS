@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "a6fab09e73e0ac836c7e347fff06fdf0bc3724da",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/files-together",
+  "task": "Run the independent starts of the protected Files test three at a time",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The same twelve starts with the same checks take 240.7 instead of 529.9 seconds on four cores without KVM, measured on one build. No criterion gained formal acceptance."
+}

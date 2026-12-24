@@ -62,6 +62,15 @@ release acceptance retain their separate evidence requirements.
   Never run macros, embedded code or a file-supplied decoder. Authenticate
   each requested part before disclosure. Full verification covers the entire
   committed project. A partial read cannot attest to untouched media.
+- Another layout gets another name at bytes 8..12; `PRV1` keeps its meaning. A
+  record that changes the meaning of the file, such as an owner or a retention
+  period, gets a required number from `0x8000`, so that an older version refuses
+  the file instead of ignoring the record.
+- The members of a team or an organisation never go into the file. The header has
+  room for six envelopes, and its hash is part of the associated data of every
+  record, so one member more or less would mean encrypting the whole file again. A
+  shared file opens with the key of its space, and the list of members belongs to
+  the space.
 - The [KEY1 binding](../../sdk/byuf-project/src/keys.rs) uses three independent
   32-byte secrets, one each for content, metadata and search. Three separate
   72-byte envelopes occupy the PRV1 slots in that order. KEY1
@@ -194,9 +203,18 @@ release acceptance retain their separate evidence requirements.
   the newest older version. If that one is damaged too, a new question names the
   one before it. Without a yes the file stays closed and unchanged. The service
   first checks every stored byte of the current version, and it refuses the
-  recovery when that version is whole. A layout that this version does not
-  support counts as damaged too. That is safe only while one layout exists: a
-  second one first needs its own message in Files, without a recovery.
+  recovery when that version is whole. A layout or a required record
+  that this version does not know is not damage: a newer version may have written
+  it. Files then says so, offers no recovery, and the service refuses one.
+  The layout name is read before anything else, so damage further on in such a file
+  does not hide it. The cost: a file whose layout name itself was changed is not
+  offered a recovery either. Search still counts a newer file as damaged.
+  In two cases nothing shows that the file is newer, and Files does ask about a
+  recovery: the first part of the file fails the check of the volume, or the file has
+  the known layout name with an unknown required record and its directory is damaged.
+  Under the known layout name, a new flag, another value in the reserved bytes and a
+  new compression method count as damage. A later version that needs one of these
+  therefore takes a new layout name.
 - Files offers the export in the place of Organize, because protected files have
   no groups. After a yes it saves the text as a new ordinary document under the
   same name without the suffix. The project stays as it is. The copy has no

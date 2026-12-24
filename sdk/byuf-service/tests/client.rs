@@ -67,6 +67,8 @@ struct Link<'a> {
     foreign: usize,
     /// Requests that reached the service.
     handled: usize,
+    /// Ticks; every yield takes one. `None`: this process has no clock.
+    clock: Option<u64>,
 }
 #[derive(Clone)]
 struct Wire<'a>(Rc<RefCell<Link<'a>>>);
@@ -127,7 +129,13 @@ impl Transport for Wire<'_> {
         l.replies.pop_front().ok_or(RuntimeError::Kernel(-8))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        if let Some(now) = &mut self.0.borrow_mut().clock {
+            *now += 1;
+        }
         Ok(())
+    }
+    fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
+        Ok(self.0.borrow().clock.map(|now| now + ticks))
     }
     fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
         Ok(())
@@ -169,6 +177,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
         fault: Fault::Healthy,
         foreign: 0,
         handled: 0,
+        clock: None,
     })));
     test(&link, &host);
 }
@@ -357,6 +366,34 @@ fn a_change_without_a_reply_is_uncertain() {
 }
 
 /// Files owns one endpoint for the replies of two services.
+#[test]
+fn a_save_waits_a_minute_and_not_a_number_of_looks() {
+    run(|c, link| {
+        c.create(24, "t").unwrap();
+        let save = |c: &mut Client<Wire>, fault| {
+            c.put(wire::part::MARKDOWN, b"text", 0).unwrap();
+            link.0.borrow_mut().fault = fault;
+            c.commit("").unwrap();
+        };
+        link.0.borrow_mut().clock = Some(500);
+        save(c, Fault::Healthy);
+        // The budget of this client is ten looks. The answer comes much later.
+        let reply = link.0.borrow_mut().replies.pop_front().unwrap();
+        for _ in 0..5_999 {
+            assert_eq!(c.committed(), Ok(None));
+        }
+        link.0.borrow_mut().replies.push_back(reply);
+        assert_eq!(c.committed(), Ok(Some(1)));
+
+        save(c, Fault::Silent);
+        for _ in 0..6_000 {
+            assert_eq!(c.committed(), Ok(None));
+        }
+        assert_eq!(c.committed(), refused(Status::Uncertain));
+        assert!(c.is_gone());
+    });
+}
+
 #[test]
 fn a_late_reply_of_another_process_is_dropped() {
     run(|c, link| {

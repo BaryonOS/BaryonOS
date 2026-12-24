@@ -139,7 +139,9 @@ fn status(e: Error) -> Status {
             Format::Authorization => Status::Access,
             Format::Missing => Status::Missing,
             Format::TooLarge => Status::TooLarge,
-            Format::Unsupported => Status::Unsupported,
+            Format::Unsupported | Format::UnknownCore(_) | Format::ForbiddenChunkType { .. } => {
+                Status::Unsupported
+            }
             Format::Stale => Status::Stale,
             // Only the rate limit of the random service gives this.
             Format::Io => Status::Busy,
@@ -168,8 +170,19 @@ fn grant(object: u64, h: &Header) -> RecoveryGrant {
         version: h.version,
     }
 }
-/// The stored bytes themselves are damaged or not authentic. Every other error
-/// may pass, so it must never lead to a recovery.
+/// A layout or a required record that this version does not know. A newer version
+/// may have written it, so an older version must never replace it.
+fn newer(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Unsupported
+            | Error::Format(
+                Format::Unsupported | Format::UnknownCore(_) | Format::ForbiddenChunkType { .. }
+            )
+    )
+}
+/// The stored bytes give no text here: they are damaged, not authentic or `newer`.
+/// Every other error may pass.
 fn unreadable(e: &Error) -> bool {
     match e {
         Error::Unsupported | Error::Volume(Storage::Service(Disk::Corrupt)) => true,
@@ -357,7 +370,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 let opened = self.broker.open(&mut self.doc, h.object);
                 let whole = opened.and_then(|()| self.broker.verify(&mut self.doc));
                 self.end();
-                if !matches!(&whole, Err(e) if unreadable(e)) {
+                if !matches!(&whole, Err(e) if unreadable(e) && !newer(e)) {
                     self.done(whole)?;
                     return Err(Status::Invalid);
                 }
@@ -601,7 +614,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         let name = match &self.open {
             Some(o) => o.name.clone(),
             None => match self.broker.stored_name(&mut self.doc, object, &stat) {
-                Err(e) if unreadable(&e) => String::new(),
+                Err(e) if unreadable(&e) && !newer(&e) => String::new(),
                 name => name.map_err(status)?,
             },
         };
@@ -873,6 +886,24 @@ mod tests {
             Error::Volume(Storage::Service(Disk::Corrupt)),
         ] {
             assert!(unreadable(&e), "{e:?}");
+        }
+        for e in [
+            Error::Unsupported,
+            Error::Format(Format::Unsupported),
+            Error::Format(Format::UnknownCore(0x200)),
+            Error::Format(Format::ForbiddenChunkType {
+                entry: 0,
+                kind: 0x8000,
+            }),
+        ] {
+            assert!(newer(&e), "{e:?}");
+        }
+        for e in [
+            Error::Format(Format::Authorization),
+            Error::Format(Format::InvalidMagic),
+            Error::Volume(Storage::Service(Disk::Corrupt)),
+        ] {
+            assert!(!newer(&e), "{e:?}");
         }
         for e in [
             Error::Format(Format::Locked),

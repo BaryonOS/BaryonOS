@@ -282,10 +282,15 @@ fn prepare(
     if bar.size() > super::paging::XHCI_BYTES || bar.base() < 0x80000000 {
         return Err(Error::Profile);
     }
-    if let Some(unit) = discovery.native_dma_unit(address.device, address.function) {
-        if bar.base() < unit.register_base + unit.register_bytes
-            && unit.register_base < bar.base() + bar.size()
-        {
+    let (device, function) = (address.device, address.function);
+    let intel = discovery.native_dma_unit(device, function);
+    let amd = discovery.native_amd_unit(device, function);
+    for (base, bytes) in intel
+        .map(|unit| (unit.register_base, unit.register_bytes))
+        .into_iter()
+        .chain(amd.map(|unit| (unit.register_base, boot_protocol::ivrs::REGISTER_BYTES)))
+    {
+        if bar.base() < base + bytes && base < bar.base() + bar.size() {
             return Err(Error::Profile);
         }
     }
@@ -483,8 +488,8 @@ fn execute(
                     | u16::from(controller.address.function);
                 if fault.requester != expected
                     || fault.address & !(PAGE - 1) != guard
-                    || !fault.write
-                    || fault.reason != 5
+                    || fault.write == Some(false)
+                    || !fault.denied
                 {
                     return Err(Error::Isolation);
                 }

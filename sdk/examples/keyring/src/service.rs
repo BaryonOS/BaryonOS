@@ -788,7 +788,7 @@ fn main() -> ! {
     let projects = support::word(184) != 0;
     let second = match support::word(184) {
         0 => 1,
-        domain if (2..keyring_core::DOMAINS as u64).contains(&domain) => domain as usize,
+        domain if (2..keyring_core::OPEN_DOMAINS as u64).contains(&domain) => domain as usize,
         _ => startup_error(5),
     };
     // Behind the gates the project service is the only client: no first ingress.
@@ -868,12 +868,12 @@ fn main() -> ! {
             };
             let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
             let reply = if let Some(Relay { store, held, .. }) = &mut relay {
-                let Some(secret) = held else {
+                let Some(held) = held else {
                     startup_error(12);
                 };
                 let mut durable = wire::Durable {
-                    volume: &RELAY_VOLUME,
-                    secret: secret.secret(),
+                    owner: &held.owner(&RELAY_VOLUME),
+                    secret: held.secret(),
                     store,
                 };
                 wire::dispatch_domain_durable(

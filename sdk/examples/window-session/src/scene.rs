@@ -28,7 +28,9 @@ use crate::sticky::{self, Stay, StickyKeys};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
+mod beside;
 mod board;
+mod notices;
 pub mod sem1;
 mod size;
 
@@ -257,8 +259,7 @@ pub struct Scene {
     close_press: Option<usize>,
     keyboard_move: Option<KeyboardMove>,
     notifications_open: bool,
-    notice_dismissed: bool,
-    notification_focus_close: bool,
+    notices: notices::Notices,
     switcher: Option<Switcher>,
     switcher_keys: [bool; PhysicalKey::Menu as usize + 1],
     switcher_mouse_capture: bool,
@@ -448,8 +449,7 @@ impl Scene {
             sizes: size::Sizes::default(),
             board: None,
             notifications_open: false,
-            notice_dismissed: false,
-            notification_focus_close: false,
+            notices: notices::Notices::new(),
             switcher: None,
             switcher_keys: [false; PhysicalKey::Menu as usize + 1],
             switcher_mouse_capture: false,
@@ -642,58 +642,6 @@ impl Scene {
     pub fn notifications_are_open(&self) -> bool {
         self.notifications_open
     }
-    pub fn notification_is_present(&self) -> bool {
-        self.clipboard_notice != ClipboardNotice::None && !self.notice_dismissed
-    }
-    pub fn notifications_bounds(&self) -> Rect {
-        let s = self.scale;
-        Rect::new(
-            (self.width - 468 * s) as i32,
-            56 * s as i32,
-            440 * s,
-            232 * s,
-        )
-    }
-    pub fn notifications_paint_bounds(&self) -> Rect {
-        let r = self.notifications_bounds();
-        let pad = 12 * self.scale;
-        Rect::new(
-            r.x - pad as i32,
-            r.y - pad as i32,
-            r.width + 2 * pad,
-            r.height + 2 * pad,
-        )
-    }
-    pub fn notification_close_button(&self) -> Rect {
-        let r = self.notifications_bounds();
-        let s = self.scale;
-        Rect::new(r.x + 396 * s as i32, r.y + 12 * s as i32, 32 * s, 32 * s)
-    }
-    pub fn notification_dismiss_button(&self) -> Rect {
-        let r = self.notifications_bounds();
-        let s = self.scale;
-        Rect::new(r.x + 280 * s as i32, r.y + 144 * s as i32, 136 * s, 36 * s)
-    }
-    fn open_notifications(&mut self, damage: &mut Damage) {
-        if !self.overlay_is_open() {
-            self.cancel_pointer();
-            self.notifications_open = true;
-            self.notification_focus_close = !self.notification_is_present();
-            damage.mark(self.notifications_paint_bounds());
-            damage.mark(self.dock());
-        }
-    }
-    fn close_notifications(&mut self, damage: &mut Damage) {
-        if self.notifications_open {
-            self.notifications_open = false;
-            damage.mark(self.notifications_paint_bounds());
-            damage.mark(self.dock());
-        }
-    }
-    fn dismiss_notification(&mut self) {
-        self.notice_dismissed = true;
-        self.notification_focus_close = true;
-    }
     fn begin_keyboard_move(&mut self, damage: &mut Damage) {
         // Movement is compositor-owned, so a retired fallback keeps it like the pointer drag.
         if self.visible(self.focused) {
@@ -822,9 +770,10 @@ impl Scene {
             self.windows[self.window_menu_target]
                 .body
                 .y
-                .clamp(52 * s as i32, (self.height - 304 * s) as i32),
+                .min(self.height as i32 - 348 * s as i32)
+                .max(52 * s as i32),
             300 * s,
-            228 * s,
+            272 * s,
         )
     }
     fn window_menu_paint_bounds(&self) -> Rect {
@@ -869,14 +818,15 @@ impl Scene {
         match self.window_menu_selected {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
-            2 => {
+            2 => self.show_beside(self.window_menu_target)?,
+            3 => {
                 self.cancel_pointer();
                 self.mode = match self.mode {
                     WorkspaceMode::Work => WorkspaceMode::Focus,
                     WorkspaceMode::Focus => WorkspaceMode::Work,
                 };
             }
-            3 => self.request_close(self.window_menu_target),
+            4 => self.request_close(self.window_menu_target),
             _ => return Err(Invalid),
         }
         Ok(())
@@ -1411,14 +1361,14 @@ impl Scene {
                 if key.action == KeyAction::Press {
                     match key.key {
                         PhysicalKey::Escape => self.close_notifications(damage),
-                        PhysicalKey::Tab | PhysicalKey::Up | PhysicalKey::Down
-                            if self.notification_is_present() =>
-                        {
-                            self.notification_focus_close = !self.notification_focus_close
-                        }
+                        PhysicalKey::Tab | PhysicalKey::Up | PhysicalKey::Down => self
+                            .next_notification(
+                                key.key == PhysicalKey::Up
+                                    || key.key == PhysicalKey::Tab && key.modifiers.shift(),
+                            ),
                         PhysicalKey::Delete => self.dismiss_notification(),
                         PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space => {
-                            if self.notification_focus_close {
+                            if self.notification_close_has_focus() {
                                 self.close_notifications(damage);
                             } else {
                                 self.dismiss_notification();
@@ -1552,7 +1502,7 @@ impl Scene {
                         let reverse = key.key == PhysicalKey::Up
                             || (key.key == PhysicalKey::Tab && key.modifiers.shift());
                         self.window_menu_selected =
-                            (self.window_menu_selected + if reverse { 3 } else { 1 }) % 4;
+                            (self.window_menu_selected + if reverse { 4 } else { 1 }) % 5;
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
                         if key.action == KeyAction::Press =>
@@ -1768,7 +1718,7 @@ impl Scene {
         Ok(recipient)
     }
     fn mark_window_changes(
-        &self,
+        &mut self,
         frames: [Rect; WINDOWS],
         states: [bool; WINDOWS],
         focus: usize,
@@ -1778,8 +1728,10 @@ impl Scene {
         if focus != self.focused || states != self.shell.hidden {
             damage.mark(self.dock());
         }
+        let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
-            if frame != self.paint_bounds(index)
+            if raised == Some(index)
+                || frame != self.paint_bounds(index)
                 || focus != self.focused
                 || mode != self.mode
                 || states[index] != self.shell.hidden[index]
@@ -1812,19 +1764,6 @@ impl Scene {
         )
     }
 
-    /// Set the clipboard notice and report whether its visible state changed.
-    pub fn set_clipboard_notice(&mut self, notice: ClipboardNotice) -> bool {
-        if self.clipboard_notice == notice {
-            return false;
-        }
-        self.clipboard_notice = notice;
-        self.notice_dismissed = false;
-        if !self.notification_is_present() {
-            self.notification_focus_close = true;
-        }
-        true
-    }
-
     /// Say in the header that the focused app holds up a session action.
     pub fn set_app_is_busy(&mut self, busy: bool) -> bool {
         core::mem::replace(&mut self.app_is_busy, busy) != busy
@@ -1832,10 +1771,9 @@ impl Scene {
     pub(crate) fn header_status(&self) -> &'static str {
         if self.app_is_busy {
             UI.app_is_busy
-        } else if self.notification_is_present() {
-            self.clipboard_notice.label()
         } else {
-            UI.notifications
+            self.notification(0)
+                .map_or(UI.notifications, |(_, text)| text)
         }
     }
 
@@ -2053,6 +1991,7 @@ impl Scene {
         }
         self.retired[index] = true;
         self.release_leaf(index, damage);
+        self.note_app(index, true, damage);
         if self.focused == index {
             if let Some(peer) = self.live_peer() {
                 self.focus(peer)?;
@@ -2074,6 +2013,7 @@ impl Scene {
             return Ok(());
         }
         self.release_leaf(index, damage);
+        self.note_app(index, false, damage);
         if self.switcher_is_open() {
             damage.mark(self.switcher_bounds());
             self.switcher = None;
@@ -2808,6 +2748,8 @@ impl Scene {
                         .contains(x as i32, y as i32)
                 {
                     self.dismiss_notification();
+                } else {
+                    self.press_notification(x as i32, y as i32);
                 }
             }
             if !held && !down {
@@ -2827,7 +2769,7 @@ impl Scene {
             if down {
                 self.overlay_pointer = true;
                 if let Some(index) =
-                    (0..4).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
+                    (0..5).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
                 {
                     self.window_menu_selected = index;
                     self.activate_window_menu()?;
@@ -2885,7 +2827,7 @@ impl Scene {
                 }
                 self.cancel_pointer();
                 self.notifications_open = true;
-                self.notification_focus_close = !self.notification_is_present();
+                self.focus_newest_notification();
                 self.overlay_pointer = true;
                 return Ok(None);
             }
@@ -3657,97 +3599,6 @@ impl Scene {
         );
         Ok(())
     }
-    fn render_notifications(&self, c: &mut Canvas<'_>) {
-        if !self.notifications_are_open()
-            || !self.notifications_paint_bounds().intersects(c.bounds())
-        {
-            return;
-        }
-        let p = self.shell.chrome().palette;
-        let r = self.notifications_bounds();
-        let s = self.scale;
-        let small = Font::new(Size::Small, Weight::Regular, s == 2);
-        let body = Font::new(Size::Body, Weight::Regular, s == 2);
-        c.soft_shadow(r, 12 * s, theme::SHADOW, 40)
-            .expect("validated workspace scale and nonempty notifications");
-        c.rounded_rect(r, 8 * s, p.border);
-        c.rounded_rect(
-            Rect::new(
-                r.x + s as i32,
-                r.y + s as i32,
-                r.width - 2 * s,
-                r.height - 2 * s,
-            ),
-            7 * s,
-            p.surface,
-        );
-        c.text(
-            r.x + 24 * s as i32,
-            r.y + 18 * s as i32,
-            UI.system_notifications,
-            Font::new(Size::Body, Weight::Semibold, s == 2),
-            p.text,
-        );
-        let close = self.notification_close_button();
-        c.rounded_rect(close, 6 * s, p.background);
-        c.symbol(
-            Rect::new(
-                close.x + 8 * s as i32,
-                close.y + 8 * s as i32,
-                16 * s,
-                16 * s,
-            ),
-            Symbol::Close,
-            p.text,
-        );
-        if self.notification_focus_close {
-            c.stroke_rounded_rect(close, 6 * s, 3 * s, p.accent);
-        }
-        if self.notification_is_present() {
-            c.text(
-                r.x + 24 * s as i32,
-                r.y + 70 * s as i32,
-                UI.clipboard_title,
-                small,
-                p.muted,
-            );
-            c.text(
-                r.x + 24 * s as i32,
-                r.y + 100 * s as i32,
-                self.clipboard_notice.label(),
-                body,
-                p.text,
-            );
-            let dismiss = self.notification_dismiss_button();
-            c.rounded_rect(dismiss, 4 * s, p.accent_soft);
-            c.stroke_rounded_rect(dismiss, 4 * s, s, p.border);
-            if !self.notification_focus_close {
-                c.stroke_rounded_rect(dismiss, 4 * s, 3 * s, p.accent);
-            }
-            c.text(
-                dismiss.x + 14 * s as i32,
-                dismiss.y + 8 * s as i32,
-                UI.dismiss_notice,
-                small,
-                p.text,
-            );
-        } else {
-            c.text(
-                r.x + 24 * s as i32,
-                r.y + 88 * s as i32,
-                UI.no_notifications,
-                body,
-                p.text,
-            );
-        }
-        c.text(
-            r.x + 24 * s as i32,
-            r.y + 202 * s as i32,
-            UI.notice_hint,
-            small,
-            p.muted,
-        );
-    }
     fn render_window_menu(&self, c: &mut Canvas<'_>) {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
             return;
@@ -3768,9 +3619,16 @@ impl Scene {
             7 * s,
             p.surface,
         );
+        let small = Font::new(Size::Small, Weight::Regular, s == 2);
+        let beside = self.beside(self.window_menu_target);
         for (index, label) in [
             UI.minimize_window,
             UI.arrange_windows,
+            if beside.is_ok_and(|(_, above)| above) {
+                UI.windows_above
+            } else {
+                UI.windows_beside
+            },
             if self.mode == WorkspaceMode::Focus {
                 UI.show_windows
             } else {
@@ -3791,11 +3649,26 @@ impl Scene {
                 row.y + 10 * s as i32,
                 label,
                 Font::new(Size::Body, Weight::Regular, s == 2),
-                p.text,
+                if index == 2 && beside.is_err() {
+                    p.muted
+                } else {
+                    p.text
+                },
             );
+            if index == 2 {
+                // Which window comes beside it, or why none does.
+                let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
+                let right = row.x + row.width as i32 - 12 * s as i32;
+                c.text(
+                    right - small.measure(with) as i32,
+                    row.y + 12 * s as i32,
+                    with,
+                    small,
+                    p.muted,
+                );
+            }
         }
-        let small = Font::new(Size::Small, Weight::Regular, s == 2);
-        let (x, y) = (r.x + 20 * s as i32, r.y + 196 * s as i32);
+        let (x, y) = (r.x + 20 * s as i32, r.y + 240 * s as i32);
         c.text(x, y, UI.move_window, small, p.muted);
         if resizable(self.window_menu_target) {
             let x = x + (small.measure(UI.move_window) + 16 * s) as i32;
