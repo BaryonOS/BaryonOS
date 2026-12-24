@@ -47,8 +47,10 @@ pub type Secret = Zeroizing<[u8; KEY_BYTES]>;
 pub enum Fault {
     /// The TPM refused with this response code; nothing is left loaded.
     Refused(u32),
-    /// No TPM, or no answer that can be trusted.
+    /// No answer that can be trusted.
     Unavailable,
+    /// This computer has no TPM. Nothing was sent.
+    Absent,
 }
 
 /// The kernel's O2 capability. `reply` has exactly [`Op::reply_len`] bytes.

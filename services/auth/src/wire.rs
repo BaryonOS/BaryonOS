@@ -20,15 +20,16 @@ pub const CANCEL: u8 = 5;
 /// First use, the first of two messages: name and password in, the text of the
 /// recovery key out. Nothing is stored yet.
 pub const ENROL: u8 = 6;
-/// The byte after the snapshot in an `UNAVAILABLE` reply to `ENROL`: this start is the
-/// trial of an update. An account can be made after a start that follows its confirmation.
-pub const TRIAL_START: u8 = 1;
 /// U change C3: account list, paged because 8 entries exceed one message.
 pub const LIST: u8 = 7;
 /// First use, the second message: the copy of the recovery key that the person typed.
 /// `INVALID` carries the first group that differs, 1 to 8; `LOCKED` means that no
 /// recovery key waits for a copy any more.
 pub const CONFIRM: u8 = 8;
+/// First use: ten more minutes from now for the copy, at most [`MAX_EXTENSIONS`] times;
+/// after that `INVALID`, and the key waits until its time. `LOCKED` as for `CONFIRM`.
+pub const EXTEND: u8 = 9;
+pub const MAX_EXTENSIONS: u8 = 10;
 
 pub const GRANTED: i32 = 0;
 pub const DENIED: i32 = -1;
@@ -69,6 +70,40 @@ pub enum Method {
     Recovery = 3,
 }
 
+/// Why something cannot be done now: the byte after the snapshot of an `UNAVAILABLE` or
+/// `LOCKED` reply, or no byte. It never depends on whether the secret was right, so
+/// `DENIED` has none, nor has a failure that only the right secret can reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// The trial of an update. An account can be made after a start that follows its
+    /// confirmation.
+    TrialStart = 1,
+    NoTpm = 2,
+    TpmSilent = 3,
+    /// Nobody approved the way in which the computer started.
+    NotApproved = 4,
+    /// The TPM takes no secret for now.
+    TpmLockout = 5,
+    /// The records are damaged, or do not belong to this TPM.
+    Records = 6,
+    /// The disk does not answer.
+    Disk = 7,
+}
+impl Cause {
+    pub fn read(extra: &[u8]) -> Option<Self> {
+        match extra {
+            [1] => Some(Self::TrialStart),
+            [2] => Some(Self::NoTpm),
+            [3] => Some(Self::TpmSilent),
+            [4] => Some(Self::NotApproved),
+            [5] => Some(Self::TpmLockout),
+            [6] => Some(Self::Records),
+            [7] => Some(Self::Disk),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     User = 1,
@@ -101,6 +136,7 @@ pub enum Request<'a> {
     Confirm {
         copy: &'a [u8],
     },
+    Extend,
 }
 
 /// Service view carried at the start of every reply body.
@@ -136,6 +172,7 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
     match (msg[0], len) {
         (STATUS, 0) => Some(Request::Status),
         (CANCEL, 0) => Some(Request::Cancel),
+        (EXTEND, 0) => Some(Request::Extend),
         (ACTIVATE, TICKET) => Some(Request::Activate {
             ticket: body.try_into().ok()?,
         }),

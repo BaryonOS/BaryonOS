@@ -349,7 +349,8 @@ operation, phase or argument, or a request that no TPM can take, -3 a buffer tha
 the caller may not use, -4 nothing
 to collect, -5 not AUTH or no enrolment right, -7 busy, -8 not finished, -9 TPM
 unavailable, 10 s over (the operation can have taken effect) or an update trial
-that goes first, -11 length. The end of the AUTH process
+that goes first, -11 length, -12 this computer started without a TPM (nothing was
+sent). The end of the AUTH process
 or a LOCK discards the operation. The kernel wipes its own copy of the request and
 the reply at once. The bytes of a command that is under way stay in the shared
 buffer until the TPM has answered or the command is cancelled. After a hang they

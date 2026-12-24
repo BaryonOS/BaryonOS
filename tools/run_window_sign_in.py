@@ -453,6 +453,12 @@ def relay(control):
         path.unlink()
 
 
+def told(person, cause: int) -> None:
+    """The screen got `LOCKED` (3) with this `Cause` of services/auth/src/wire.rs."""
+    if b"REPLY_STATUS:%020d" % (256 * cause + 3) not in person.serial:
+        raise RuntimeError(f"the screen was not told cause {cause}")
+
+
 class Silent(Look):
     """The TPM takes a request and gives no answer."""
     def steps(self):
@@ -464,6 +470,7 @@ class Silent(Look):
             yield from self.look("no answer of the TPM", 60)
             if self.page == DESKTOP:
                 raise RuntimeError("the desktop opened without an answer of the TPM")
+            told(self, 3)
         finally:
             ANSWERS.set()
         self.gone(SECRET)
@@ -483,6 +490,7 @@ class Without(Look):
             yield from self.look("a password without the TPM")
         if self.page == DESKTOP:
             raise RuntimeError("the desktop opened without the TPM")
+        told(self, 2)
 
 
 class Guesses(Look):
@@ -528,6 +536,7 @@ class LockedOut(Look):
         yield from self.look("the right password in a lockout of the TPM")
         if self.page != AUTH:
             raise RuntimeError(f"page {self.page} in a lockout of the TPM")
+        told(self, 5)
         self.gone(SECRET, WRONG)
 
 
