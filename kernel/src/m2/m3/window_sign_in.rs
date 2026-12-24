@@ -262,7 +262,8 @@ pub(super) fn start(s: &mut State, number: u64) -> Result<(), i64> {
     // A restart binds no role by itself. Without this the new AUTH may read no epoch and
     // use no TPM, so it ends at once. The end of the old one already took its roles back.
     let auth = s.processes[AUTH_SLOT].pid;
-    let _ = s.auth.launched(AUTH_SLOT, auth);
+    // `true` would mean that an unlock of the old one is still half done.
+    require(!s.auth.launched(AUTH_SLOT, auth), b"SIGN_IN_LAUNCH");
     super::super::tpm_fixture::auth::launched(auth);
     connect(s, number).map_err(|error| error.code())
 }
