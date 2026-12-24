@@ -1863,8 +1863,8 @@ impl Service {
         Ok(())
     }
 
-    /// The only flush of this service, so that a failed one ends the uploads of
-    /// every domain and not only the one that asked for it.
+    /// The flush for every use while uploads can run: a failed one ends those of
+    /// every domain, not only the one that asked for it.
     fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
         let flushed = disk.flush();
         match flushed {
