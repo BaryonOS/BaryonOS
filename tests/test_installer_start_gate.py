@@ -82,7 +82,8 @@ class InstallerStartGateTests(unittest.TestCase):
         for call in re.findall(r"tpm_stop\(([^,]*), ", source):
             self.assertRegex(call, r'^b"[A-Z]+"$')
         for call in re.findall(r"serial::\w+\((.*)\)", source):
-            self.assertRegex(call, r'^(b".*"|reason as u64)$')
+            # Fixed text, the number of a reason, or the status with which the firmware refused a write.
+            self.assertRegex(call, r'^(b".*"|reason as u64|status\.as_usize\(\) as u64)$')
 
 
 if __name__ == "__main__":
