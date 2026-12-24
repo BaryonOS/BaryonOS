@@ -278,7 +278,7 @@ fn an_old_head_never_removes_a_later_save() {
     assert_eq!(after, damaged);
 }
 #[test]
-fn an_interrupted_save_is_still_removed_whichever_sectors_were_written() {
+fn an_interrupted_save_is_removed_only_when_its_footer_is_missing() {
     let [_, second, third] = three_saves();
     let (start, end) = (second.0 .0.len(), third.0 .0.len());
     for cut in start..end {
@@ -294,7 +294,21 @@ fn an_interrupted_save_is_still_removed_whichever_sectors_were_written() {
             file[start + i * PAGE..][..PAGE].fill(0);
         }
         let (after, error) = recover_with(&file, second.1);
-        assert_eq!((after, error), (second.0 .0.clone(), None), "{mask:b}");
+        if mask >> (sectors - 1) & 1 == 0 {
+            assert_eq!((after, error), (second.0 .0.clone(), None), "{mask:b}");
+        } else {
+            assert_eq!((after, error), (file, Some(Error::Damaged)), "{mask:b}");
+        }
+    }
+}
+#[test]
+fn a_finished_later_save_with_one_changed_bit_is_not_removed() {
+    let [_, second, third] = three_saves();
+    for at in second.0 .0.len()..third.0 .0.len() {
+        let mut file = third.0 .0.clone();
+        file[at] ^= 1;
+        let (after, error) = recover_with(&file, second.1);
+        assert_eq!((after, error), (file, Some(Error::Damaged)), "byte {at}");
     }
 }
 #[test]

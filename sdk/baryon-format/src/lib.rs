@@ -53,6 +53,9 @@ pub enum Error {
     TooLarge,
     /// The file holds a complete later save than the trusted head names.
     Later(Head),
+    /// A footer of this file follows the trusted head, but no complete save. Either a
+    /// save was interrupted, or a finished later save has been damaged since.
+    Damaged,
 }
 pub type Result<T> = core::result::Result<T, Error>;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -509,6 +512,9 @@ impl Project {
     /// file: that is `Error::Later`, and nothing is removed. The caller chooses:
     /// flush the storage, publish that head and recover again, or trim the file to
     /// its own head. Without that flush a power cut can leave a head past the end.
+    /// `Error::Damaged` removes nothing either: a finished save may have been damaged
+    /// later. A caller that gives those bytes up trims the file to its own head. Only
+    /// bytes without any footer of this file are removed unasked.
     pub fn recover(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
         let head = k.current()?.ok_or(Error::Locked)?;
         if s.extent()? < head.end {
@@ -526,18 +532,20 @@ impl Project {
         }
         Self::open(s, k)
     }
-    /// Search the bytes after this version for a complete save, from the end.
+    /// Search the bytes after this version for a save, from the end.
     /// A sector that cannot be read is an error: it could hide one.
     fn no_later_save(&self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<()> {
         // Each candidate costs at most one directory. A hostile file could hold
         // one in every sector.
         let mut left = 64u8;
+        let mut damaged = false;
         let mut at = s.extent()? / P * P;
         while at > self.head.end {
             at -= P;
             let mut f = [0; PAGE];
             s.read(at, &mut f)?;
-            if &f[..8] != b"BYUFCMT1" || f[8..40] != self.header {
+            // One of the two is enough: the other may be damaged.
+            if &f[..8] != b"BYUFCMT1" && f[8..40] != self.header {
                 continue;
             }
             left = left.checked_sub(1).ok_or(Error::TooLarge)?;
@@ -548,15 +556,22 @@ impl Project {
             };
             match Self::open_inner(&mut Prefix(s, head.end), k, head, false) {
                 Ok(_) => {}
-                Err(Error::Bounds | Error::Integrity | Error::Rollback) => continue,
+                Err(Error::Bounds | Error::Integrity | Error::Rollback) => {
+                    damaged = true;
+                    continue;
+                }
                 Err(e) => return Err(e),
             }
-            // The footer can reach the disk before the parts it describes.
             match own_bytes(s, &f, at) {
                 Ok(()) => return Err(Error::Later(head)),
-                Err(Error::Bounds | Error::Integrity) => {}
+                Err(Error::Bounds | Error::Integrity) => damaged = true,
                 Err(e) => return Err(e),
             }
+        }
+        // The footer can reach the disk before the parts it describes, so an
+        // interrupted save looks the same as a finished one that was damaged later.
+        if damaged {
+            return Err(Error::Damaged);
         }
         Ok(())
     }
