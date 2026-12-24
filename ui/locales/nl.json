@@ -1358,6 +1358,26 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Naast elkaar",
+   "source": "a3d7b387",
+   "status": "machine-translated"
+  },
+  "windows_above": {
+   "text": "Boven elkaar",
+   "source": "a306a9f9",
+   "status": "machine-translated"
+  },
+  "windows_beside_none": {
+   "text": "Geen tweede venster",
+   "source": "5e84d4e1",
+   "status": "machine-translated"
+  },
+  "windows_beside_small": {
+   "text": "Scherm te klein",
+   "source": "3d3f52a6",
+   "status": "machine-translated"
+  },
   "show_windows": {
    "text": "Alle vensters tonen",
    "source": "b21204a4",
