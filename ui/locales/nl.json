@@ -3872,6 +3872,71 @@
    "text": "Updates",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Wachtwoord vergeten?",
+   "source": "30c1d8d3",
+   "status": "machine-translated"
+  },
+  "reset_key_why": {
+   "text": "Typ de sleutel over van je papier. Daarna kies je een nieuw wachtwoord.",
+   "source": "dd2bc6ea",
+   "status": "machine-translated"
+  },
+  "reset_key_short": {
+   "text": "Vul alle acht groepen in.",
+   "source": "270e606e",
+   "status": "machine-translated"
+  },
+  "reset_key_wrong": {
+   "text": "Deze herstelsleutel klopt niet.",
+   "source": "668c85e2",
+   "status": "machine-translated"
+  },
+  "new_password": {
+   "text": "Nieuw wachtwoord",
+   "source": "3dd9df44",
+   "status": "machine-translated"
+  },
+  "keep_password": {
+   "text": "Oude wachtwoord houden",
+   "source": "ebf623d5",
+   "status": "machine-translated"
+  },
+  "password_after_restart": {
+   "text": "Er wordt een update geprobeerd. Wijzig je wachtwoord na opnieuw opstarten.",
+   "source": "225704da",
+   "status": "machine-translated"
+  },
+  "sign_in_chip_locked": {
+   "text": "De beveiligingschip neemt nu geen wachtwoord aan. Gebruik je herstelsleutel.",
+   "source": "4d544fb9",
+   "status": "machine-translated"
+  },
+  "sign_in_start_changed": {
+   "text": "Deze computer is anders opgestart. Gebruik je herstelsleutel.",
+   "source": "357a45ab",
+   "status": "machine-translated"
+  },
+  "sign_in_damaged": {
+   "text": "De aanmeldgegevens zijn beschadigd. Probeer je herstelsleutel.",
+   "source": "215dcca8",
+   "status": "machine-translated"
+  },
+  "setup_after_restart": {
+   "text": "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.",
+   "source": "44f6442c",
+   "status": "machine-translated"
+  },
+  "setup_no_chip": {
+   "text": "Een profiel heeft een beveiligingschip nodig die reageert.",
+   "source": "10c97081",
+   "status": "machine-translated"
+  },
+  "setup_start_changed": {
+   "text": "Na deze start kan geen profiel worden gemaakt. Start opnieuw vanaf de schijf.",
+   "source": "68788a11",
+   "status": "machine-translated"
   }
  }
 }

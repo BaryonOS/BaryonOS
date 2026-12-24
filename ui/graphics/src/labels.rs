@@ -799,6 +799,19 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    forgot_password: "Forgot password?", "Wachtwoord vergeten?";
+    reset_key_why: "Type it from your paper. Then you choose a new password.", "Typ de sleutel over van je papier. Daarna kies je een nieuw wachtwoord.";
+    reset_key_short: "Fill in all eight groups.", "Vul alle acht groepen in.";
+    reset_key_wrong: "This recovery key does not match.", "This recovery key does not match.";
+    new_password: "New password", "Nieuw wachtwoord";
+    keep_password: "Keep the old password", "Oude wachtwoord houden";
+    password_after_restart: "An update is being tried. Change your password after a restart.", "An update is being tried. Change your password after a restart.";
+    sign_in_chip_locked: "The security chip accepts no password now. Use your recovery key.", "The security chip accepts no password now. Use your recovery key.";
+    sign_in_start_changed: "This computer started in another way. Use your recovery key.", "This computer started in another way. Use your recovery key.";
+    sign_in_damaged: "The sign-in data is damaged. Try your recovery key.", "The sign-in data is damaged. Try your recovery key.";
+    setup_after_restart: "An update is being tried. Restart, then create your profile.", "An update is being tried. Restart, then create your profile.";
+    setup_no_chip: "A profile needs a security chip that responds.", "A profile needs a security chip that responds.";
+    setup_start_changed: "No profile can be made after this start. Restart from the drive.", "No profile can be made after this start. Restart from the drive.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -2788,6 +2788,66 @@
   "settings_updates": {
    "text": "Updates",
    "context": "Category in the list in Settings: new versions of the system"
+  },
+  "forgot_password": {
+   "text": "Forgot password?",
+   "context": "Button on the sign-in page; opens the page for the recovery key"
+  },
+  "reset_key_why": {
+   "text": "Type it from your paper. Then you choose a new password.",
+   "context": "Below Type your recovery key, at sign-in"
+  },
+  "reset_key_short": {
+   "text": "Fill in all eight groups.",
+   "context": "The recovery key is not complete yet"
+  },
+  "reset_key_wrong": {
+   "text": "This recovery key does not match.",
+   "context": "At sign-in; it never says which group is wrong",
+   "critical": true
+  },
+  "new_password": {
+   "text": "New password",
+   "context": "Title and field after the recovery key"
+  },
+  "keep_password": {
+   "text": "Keep the old password",
+   "context": "Button: open the desktop without a new password"
+  },
+  "password_after_restart": {
+   "text": "An update is being tried. Change your password after a restart.",
+   "context": "The person can still open the desktop",
+   "critical": true
+  },
+  "sign_in_chip_locked": {
+   "text": "The security chip accepts no password now. Use your recovery key.",
+   "context": "After too many wrong passwords",
+   "critical": true
+  },
+  "sign_in_start_changed": {
+   "text": "This computer started in another way. Use your recovery key.",
+   "context": "A start from another release or without approval; the password cannot work",
+   "critical": true
+  },
+  "sign_in_damaged": {
+   "text": "The sign-in data is damaged. Try your recovery key.",
+   "context": "The password cannot work",
+   "critical": true
+  },
+  "setup_after_restart": {
+   "text": "An update is being tried. Restart, then create your profile.",
+   "context": "First use is refused for now",
+   "critical": true
+  },
+  "setup_no_chip": {
+   "text": "A profile needs a security chip that responds.",
+   "context": "First use is refused: the chip is missing or silent",
+   "critical": true
+  },
+  "setup_start_changed": {
+   "text": "No profile can be made after this start. Restart from the drive.",
+   "context": "First use is refused: a start without approval",
+   "critical": true
   }
  }
 }

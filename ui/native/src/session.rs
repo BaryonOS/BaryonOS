@@ -10,6 +10,10 @@ pub const MAX_PASSWORD_BYTES: usize = 128;
 pub const TICKET_BYTES: usize = 32;
 /// Model timeout in boot-monotonic milliseconds; the service enforces its own.
 pub const AUTH_TIMEOUT_MS: u64 = 30_000;
+/// How long a person can choose a new password after the recovery key.
+pub const NEW_PASSWORD_MS: u64 = 600_000;
+/// How long the service may take to store a new password.
+pub const RENEW_MS: u64 = 60_000;
 pub const MAX_RETRY_ACCOUNTS: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -116,6 +120,9 @@ pub enum Phase {
     AccountSelection,
     CredentialEntry,
     Authenticating,
+    /// The recovery key was right. The person chooses a new password, or opens
+    /// the session without one.
+    NewPassword,
     SessionStarting,
     Desktop,
     Locked,
@@ -133,6 +140,15 @@ pub enum AuthFailure {
     Cancelled,
     HardwareUnavailable,
     HardwareRemoved,
+    /// The security chip takes no password for now. The recovery key still works.
+    ChipLocked,
+    /// The computer started from a release or in a way that nobody approved. Only
+    /// the recovery key works.
+    StartChanged,
+    /// The stored sign-in data does not match its account.
+    RecordsDamaged,
+    /// An update is being tried, so nothing lasting is made before a restart.
+    TrialStart,
     ServiceFailure,
 }
 
@@ -258,6 +274,17 @@ pub trait AuthBroker {
     fn method_available(&self, account: AccountId, method: AuthMethod) -> bool;
     fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure>;
     fn activate(&mut self, request: AuthRequest, ticket: &BrokerTicket) -> Result<(), AuthFailure>;
+    /// Sends a new password for the account whose recovery key was right, and
+    /// returns. The answer to `request` is a new ticket or a failure. Only
+    /// [`AuthFailure::TrialStart`] leaves `ticket` usable.
+    fn renew(
+        &mut self,
+        _request: AuthRequest,
+        _ticket: &BrokerTicket,
+        _password: &[u8],
+    ) -> Result<(), AuthFailure> {
+        Err(AuthFailure::Unavailable)
+    }
     /// True when `activate` only sends and the outcome arrives as a reply to
     /// the same request: [`BrokerReply::opened`] or a failure.
     fn activate_waits(&self) -> bool {
@@ -339,8 +366,10 @@ pub struct SessionFlow {
     epoch: u64,
     next_request: u64,
     pending: Option<AuthRequest>,
-    /// Limit of an activation that was sent; replaces the one of `pending`.
+    /// Limit of the step after the first answer; replaces the one of `pending`.
     opening_until_ms: Option<u64>,
+    /// End of the time to choose a new password, also after a refusal.
+    new_password_until_ms: u64,
     ticket: Option<BrokerTicket>,
     identity: Option<SessionIdentity>,
     last_failure: Option<AuthFailure>,
@@ -375,6 +404,7 @@ impl SessionFlow {
             next_request: 1,
             pending: None,
             opening_until_ms: None,
+            new_password_until_ms: 0,
             ticket: None,
             identity: None,
             last_failure: None,
@@ -567,19 +597,83 @@ impl SessionFlow {
             return Err(Error::StaleReply);
         }
         let failure = match reply.outcome {
+            // The first answer to a recovery key: nothing is open yet.
+            Outcome::Granted(ticket)
+                if self.phase == Phase::Authenticating
+                    && reply.request.method == AuthMethod::RecoveryMethod
+                    && self.ticket.is_none() =>
+            {
+                let Some(until) = now_ms.checked_add(NEW_PASSWORD_MS) else {
+                    return Err(self.fail_closed(Error::InvalidTime));
+                };
+                self.ticket = Some(ticket);
+                self.opening_until_ms = Some(until);
+                self.new_password_until_ms = until;
+                self.phase = Phase::NewPassword;
+                return Ok(());
+            }
             Outcome::Granted(ticket) if self.phase == Phase::Authenticating => {
                 self.ticket = Some(ticket);
                 self.phase = Phase::SessionStarting;
                 return Ok(());
             }
-            Outcome::Opened if self.opening_until_ms.is_some() => {
+            Outcome::Opened
+                if self.phase == Phase::SessionStarting
+                    && self.ticket.is_none()
+                    && self.opening_until_ms.is_some() =>
+            {
                 self.open_session(reply.request);
                 return Ok(());
+            }
+            // Refused before anything was written: the ticket is still good.
+            Outcome::Failed(failure @ AuthFailure::TrialStart)
+                if self.phase == Phase::Authenticating && self.ticket.is_some() =>
+            {
+                self.phase = Phase::NewPassword;
+                self.opening_until_ms = Some(self.new_password_until_ms);
+                self.last_failure = Some(failure);
+                return Err(Error::Auth(failure));
             }
             Outcome::Failed(failure) => failure,
             _ => AuthFailure::InvalidReply,
         };
         Err(self.refuse(reply.request.account, failure))
+    }
+
+    /// Sends the new password. The session opens with the ticket of the answer.
+    pub fn renew_at(
+        &mut self,
+        broker: &mut impl AuthBroker,
+        password: &[u8],
+        now_ms: u64,
+    ) -> Result<(), Error> {
+        self.advance_time(now_ms)?;
+        if self.phase != Phase::NewPassword {
+            return Err(Error::WrongPhase);
+        }
+        let request = self.pending.ok_or(Error::WrongPhase)?;
+        let ticket = self.ticket.as_ref().ok_or(Error::InvalidTicket)?;
+        let Some(until) = now_ms.checked_add(RENEW_MS) else {
+            return Err(self.fail_closed(Error::InvalidTime));
+        };
+        match broker.renew(request, ticket, password) {
+            Ok(()) => {
+                self.opening_until_ms = Some(until);
+                self.last_failure = None;
+                self.phase = Phase::Authenticating;
+                Ok(())
+            }
+            Err(failure) => Err(self.refuse(request.account, failure)),
+        }
+    }
+
+    /// Opens the session with the recovery key alone. The old password stays.
+    pub fn keep_password(&mut self) -> Result<(), Error> {
+        if self.phase != Phase::NewPassword {
+            return Err(Error::WrongPhase);
+        }
+        self.phase = Phase::SessionStarting;
+        Ok(())
     }
 
     /// Compatibility for the local preview. Real adapters pass current time.
