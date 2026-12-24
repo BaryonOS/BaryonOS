@@ -1,15 +1,17 @@
 //! The text a person sees when the loader stops. It says what happened and what to do,
 //! and names the same reason as the serial line. It never changes the decision to stop.
-use core::sync::atomic::{AtomicPtr, Ordering::Relaxed};
-use r_efi::protocols::simple_text_output::Protocol;
+use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering::Relaxed};
+use r_efi::{efi, protocols::simple_text_output::Protocol};
 
 /// The console of the firmware, as long as firmware services may be used and nothing
 /// has been said.
 static CONSOLE: AtomicPtr<Protocol> = AtomicPtr::new(core::ptr::null_mut());
+/// The loader itself chose a mode of the display.
+pub static RESIZED: AtomicBool = AtomicBool::new(false);
 
 /// # Safety
 /// `console` comes from the live system table. `close` follows before the firmware is
-/// asked to leave.
+/// first asked to leave.
 pub unsafe fn open(console: *mut Protocol) {
     if super::aligned(console) {
         CONSOLE.store(console, Relaxed);
@@ -31,12 +33,19 @@ pub fn show(text: &[&[u8]]) {
     // SAFETY: `open` promises a live protocol until `close`; the loader is single-threaded
     // and holds no other reference to it.
     let functions = unsafe { &*console };
-    // The loader may have set a smaller screen mode, in which the place of the text would
-    // lie outside the picture. The same text mode again sets both right.
-    if super::aligned(functions.mode) {
-        // SAFETY: The firmware owns this live record; the calls take the live protocol,
-        // before ExitBootServices.
-        let _ = unsafe { (functions.set_mode)(console, (*functions.mode).mode as usize) };
+    // In a smaller display mode the place of the text can lie outside the picture. The
+    // firmware sets its own display mode again only when the text mode really changes.
+    if RESIZED.load(Relaxed) && super::aligned(functions.mode) {
+        // SAFETY: The firmware owns this live record; no reference to it is kept.
+        let (count, current) = unsafe { ((*functions.mode).max_mode, (*functions.mode).mode) };
+        for mode in (0..count.min(32)).filter(|mode| *mode != current) {
+            // SAFETY: Live protocol of the firmware, before ExitBootServices.
+            if unsafe { (functions.set_mode)(console, mode as usize) } == efi::Status::SUCCESS {
+                break;
+            }
+        }
+        // SAFETY: As above. Without it the text stands in the other mode.
+        let _ = unsafe { (functions.set_mode)(console, current as usize) };
     }
     // SAFETY: Live protocol of the firmware, before ExitBootServices.
     let _ = unsafe { (functions.clear_screen)(console) };
@@ -66,8 +75,9 @@ fn text(reason: &[u8]) -> [&'static [u8]; 2] {
             b"Switch the computer off, wait ten seconds and start it again.",
         ],
         b"MEDIUM_LAYOUT" | b"NO_INSTALLER" => [
-            b"This installation medium is damaged or not complete.",
-            b"Make the installation medium again and start from it.",
+            b"This computer cannot start from this installation medium.",
+            b"Make the medium again with the newest version of Baryon OS. If this text returns,\r\n\
+              this computer cannot use this kind of medium yet.",
         ],
         _ => [
             b"The computer could not prepare the start.",

@@ -418,8 +418,6 @@ impl Firmware {
     }
 
     fn freeze(self) -> Frozen {
-        #[cfg(feature = "product-boot-test")]
-        screen::close();
         Frozen {
             get_map: self.services().get_memory_map,
             exit: self.services().exit_boot_services,
@@ -435,8 +433,9 @@ struct MapState {
     version: u32,
 }
 
-/// After freeze, only these two firmware functions can be reached. No allocator,
-/// file/protocol handle, console, runtime pointer or firmware destructor is retained.
+/// After freeze, only these two firmware functions can be reached, and until the first
+/// attempt to leave the text output for a stop (`screen`). No allocator,
+/// file/protocol handle, other console, runtime pointer or firmware destructor is retained.
 struct Frozen {
     get_map: efi::BootGetMemoryMap,
     exit: efi::BootExitBootServices,
@@ -540,6 +539,8 @@ impl Frozen {
             unsafe {
                 (info_address as *mut BootInfo).write(info);
             }
+            #[cfg(feature = "product-boot-test")]
+            screen::close();
             // SAFETY: Original entry image handle and immediately captured key.
             // After first attempt the only allowed firmware calls are this and GetMemoryMap.
             let status = unsafe { (self.exit)(image, state.key) };
