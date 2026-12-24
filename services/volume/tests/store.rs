@@ -1028,7 +1028,7 @@ fn more_bad_pages_than_one_commit_can_name_are_repaired() {
     let mut whole = disk.clone();
     whole.changes = 0;
     action(&mut whole);
-    for cut in [None, Some(whole.changes / 2)] {
+    for cut in [None, Some(whole.changes * 2 / 3)] {
         let mut disk = disk.clone();
         (disk.changes, disk.cut) = (0, cut);
         action(&mut disk);
