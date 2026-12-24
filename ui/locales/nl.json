@@ -3193,6 +3193,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is nog bezig.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.",
    "source": "5c17b5d6",
