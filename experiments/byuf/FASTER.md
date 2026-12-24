@@ -22,7 +22,8 @@ to hash it again, decrypt it and unpack it. Now it has two steps:
    and then removes the unfinished save. After that, saving works again. On damage, a read
    error or a later save, complete or damaged, nothing is removed. An interrupted save whose
    footer reached the disk before its parts looks like a damaged one, so a person has to
-   choose then. `check_some` does the check in pieces, so that a service can answer other
+   choose then. A flush before the footer (#1903) prevents that on storage that honours it;
+   older files and other storage keep the question. `check_some` does the check in pieces, so that a service can answer other
    requests in between.
 
 | 48 MB, milliseconds | Before | Now | Now, large reads |
@@ -54,7 +55,10 @@ needed.
 
 ## All situations
 
-Milliseconds. Every form includes opening its files.
+Milliseconds. Times include opening the files, with exceptions that favour BYUF slightly:
+its file is already open for "Read 1000 parts" and for both rows after an interrupted save,
+as in the recovery table above. The save times were measured with one flush per save, before
+the extra flush of #1903.
 
 | Situation | Plain file | Folder | Packed archive | BYUF | BYUF, large reads |
 |---|---:|---:|---:|---:|---:|
@@ -70,6 +74,10 @@ Milliseconds. Every form includes opening its files.
 | Read after an interrupted save | | 0.12 | 5.6 | 0.21 | 0.14 |
 | Save after an interrupted save | | 0.12 | 5.6 | 46 | 28 |
 | Changed byte noticed, of 100 | | 0 | 4 | 100 | |
+
+For the 1000 parts, "large reads" also asks for each key once instead of once per part, so
+the gain cannot be given to the large reads alone. The damage row is one fixed series of 100
+changed bytes.
 
 The folder flushes each of the 1000 files. With one flush for the directory only, it takes
 9.9 ms, but a power loss can then empty files.
