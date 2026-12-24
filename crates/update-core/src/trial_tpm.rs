@@ -234,10 +234,25 @@ const fn name(digest: [u8; 32]) -> [u8; 34] {
     out
 }
 
-/// The first of four numbers, `0x0100B328` to `0x0100B32B`, at which an installation
-/// medium defines `TRIAL`, `CONFIRM`, `FLOOR` and `GEN` for a moment, to learn if
-/// the TPM accepts them. After the epoch counters of the accounts; for no other use.
-pub const PROBE_BASE: u32 = 0x0100_B328;
+/// What an installation medium defines for a moment, at `0x0100B328` to `0x0100B32C`, to
+/// learn if the TPM accepts `TRIAL`, `CONFIRM`, `FLOOR`, `GEN` and the epoch counter of a
+/// first account, which has the attributes and the size of `GEN` and a policy as long.
+/// After the epoch counters of the accounts; these numbers have no other use.
+pub const PROBES: [NvSpec; 5] = {
+    const fn at(n: u32, spec: NvSpec) -> NvSpec {
+        NvSpec {
+            handle: 0x0100_B328 + n,
+            ..spec
+        }
+    }
+    [
+        at(0, NV_TRIAL),
+        at(1, NV_CONFIRM),
+        at(2, NV_FLOOR),
+        at(3, NV_GEN),
+        at(4, NV_GEN),
+    ]
+};
 
 /// Anchor domains 0..=7 (domain 0 = `AnchorDomain::Network`, the only one the
 /// kernel exposes in this step).
