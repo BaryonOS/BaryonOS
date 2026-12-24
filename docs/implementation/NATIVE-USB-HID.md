@@ -17,6 +17,9 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
 - When the PS/2 keyboard fails, a PS/2 mouse or touchpad stays off as well.
+- A PS/2 keyboard that misses both attempts stays off until the input service or the
+  computer starts again, also when no USB keyboard is connected. The driver looks at
+  the USB controller only (#1899).
 - There is QEMU evidence only. No physical controller has been tried.
 
 ## From the device to the application
