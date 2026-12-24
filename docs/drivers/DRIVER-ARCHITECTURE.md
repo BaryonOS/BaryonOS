@@ -16,7 +16,9 @@ together with the profiles built on the latter (`native-usb-hid-reattach` and
 reattach fixtures, and the
 `test-usb-hid-readonly-fault` negative profile).
 The NVMe driver in `drivers/nvme` runs in the kernel only in the QEMU profile
-`native-nvme-probe`; no process can use such a disk yet. A shared heterogeneous
+`native-nvme-probe`. The product loader records an NVMe boot disk with 512-byte
+sectors and its path through PCI bridges, but the volume and the installer do
+not use this driver yet, so no process can use such a disk. A shared heterogeneous
 registry, interrupt broker and generic DMA/IOMMU resource broker are still
 absent.
 
