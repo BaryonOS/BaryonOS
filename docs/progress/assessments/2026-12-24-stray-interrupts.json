@@ -5,5 +5,5 @@
   "branch": "claude/stray-interrupts",
   "task": "Issue #1857, first step: an interrupt of a device on a vector without a gate",
   "previous_score": 49,
-  "summary": "49/100 unchanged. On the single-CPU path of the desktop an interrupt that arrives as a message now waits instead of ending the system. In QEMU the new M3 case passes with the block and ends in a kernel failure without it. Interrupt remapping itself, the profiles with more processors and a physical computer are open. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. On the single-CPU path of the desktop an interrupt that arrives as a message now waits instead of ending the system. In QEMU the new M3 case passes with the block and ends in a kernel failure without it. The first version stopped the clock in a virtual machine on an AMD processor; the priority is now one lower and the last sixteen vectors have a gate that returns. Interrupt remapping itself, the profiles with more processors and a physical computer are open. No criterion gained formal acceptance."
 }
