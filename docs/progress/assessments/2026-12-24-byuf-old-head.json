@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "5075cee47189dd76aad04cba726358f1edf692fd",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-old-head",
+  "task": "BYUF recovery keeps a complete later save when the trusted head is old",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The format library no longer trims a complete later save during recovery. Host tests only; the native service does not call recovery, and no criterion gained native evidence."
+}

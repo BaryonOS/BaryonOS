@@ -234,6 +234,116 @@ fn damaged_confirmed_prefix_is_never_trimmed() {
     );
     assert_eq!(s.0, before);
 }
+/// The sample, then two saves of the table: the file and head after each step.
+fn three_saves() -> [(Ram, Option<Head>); 3] {
+    let (mut s, mut k, mut p) = sample();
+    let first = (Ram(s.0.clone()), k.head);
+    let [second, third] = [b"second", b"third!"].map(|data| {
+        let old = Project::open(&mut s, &mut k).unwrap();
+        p = old
+            .replace(&mut s, &mut k, Input { kind: TABLE, data })
+            .unwrap();
+        (Ram(s.0.clone()), k.head)
+    });
+    [first, second, third]
+}
+fn recover_with(file: &[u8], head: Option<Head>) -> (Vec<u8>, Option<Error>) {
+    let mut s = Ram(file.to_vec());
+    let mut k = Ring {
+        head,
+        ..Default::default()
+    };
+    let result = Project::recover(&mut s, &mut k).err();
+    (s.0, result)
+}
+#[test]
+fn an_old_head_never_removes_a_later_save() {
+    let [first, second, third] = three_saves();
+    for old in [&first, &second] {
+        let (after, error) = recover_with(&third.0 .0, old.1);
+        assert_eq!(error, Some(Error::Later(third.1.unwrap())));
+        assert_eq!(after, third.0 .0);
+        // An unfinished save after the later one changes nothing.
+        let mut longer = third.0 .0.clone();
+        longer.extend_from_slice(&[7; 700]);
+        let (after, error) = recover_with(&longer, old.1);
+        assert_eq!(error, Some(Error::Later(third.1.unwrap())));
+        assert_eq!(after, longer);
+    }
+    // The newest save is damaged: the one before it still counts.
+    let mut damaged = third.0 .0.clone();
+    damaged[second.0 .0.len()] ^= 1;
+    let (after, error) = recover_with(&damaged, first.1);
+    assert_eq!(error, Some(Error::Later(second.1.unwrap())));
+    assert_eq!(after, damaged);
+}
+#[test]
+fn an_interrupted_save_is_still_removed_whichever_sectors_were_written() {
+    let [_, second, third] = three_saves();
+    let (start, end) = (second.0 .0.len(), third.0 .0.len());
+    for cut in start..end {
+        let (after, error) = recover_with(&third.0 .0[..cut], second.1);
+        assert_eq!((after, error), (second.0 .0.clone(), None), "cut {cut}");
+    }
+    let sectors = (end - start) / PAGE;
+    assert!(sectors <= 8);
+    // All sectors together are a complete save, tested above.
+    for mask in 0..(1u32 << sectors) - 1 {
+        let mut file = third.0 .0.clone();
+        for i in (0..sectors).filter(|i| mask >> i & 1 == 0) {
+            file[start + i * PAGE..][..PAGE].fill(0);
+        }
+        let (after, error) = recover_with(&file, second.1);
+        assert_eq!((after, error), (second.0 .0.clone(), None), "{mask:b}");
+    }
+}
+#[test]
+fn a_later_part_of_the_file_that_cannot_be_read_is_not_removed() {
+    struct Bad(Ram, u64);
+    impl Storage for Bad {
+        fn extent(&self) -> Result<u64> {
+            self.0.extent()
+        }
+        fn read(&mut self, at: u64, out: &mut [u8]) -> Result<()> {
+            if (at..at + out.len() as u64).contains(&self.1) {
+                return Err(Error::Io);
+            }
+            self.0.read(at, out)
+        }
+        fn write(&mut self, at: u64, data: &[u8]) -> Result<()> {
+            self.0.write(at, data)
+        }
+        fn trim(&mut self, n: u64) -> Result<()> {
+            self.0.trim(n)
+        }
+        fn flush(&mut self) -> Result<()> {
+            self.0.flush()
+        }
+    }
+    let [_, second, third] = three_saves();
+    for at in (second.0 .0.len()..third.0 .0.len()).step_by(PAGE) {
+        let mut s = Bad(Ram(third.0 .0.clone()), at as u64);
+        let mut k = Ring {
+            head: second.1,
+            ..Default::default()
+        };
+        assert_eq!(Project::recover(&mut s, &mut k).err(), Some(Error::Io));
+        assert_eq!(s.0 .0, third.0 .0);
+    }
+}
+#[test]
+fn too_many_false_saves_remove_nothing() {
+    let [_, second, third] = three_saves();
+    let footer = &third.0 .0[third.0 .0.len() - PAGE..];
+    let mut file = second.0 .0.clone();
+    for _ in 0..65 {
+        file.extend_from_slice(footer);
+    }
+    assert_eq!(
+        recover_with(&file, second.1),
+        (file.clone(), Some(Error::TooLarge))
+    );
+}
 
 pub(crate) fn portable() -> (Ram, Secret) {
     let mut store = Ram::default();

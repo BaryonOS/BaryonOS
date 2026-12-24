@@ -43,11 +43,16 @@ pub enum Error {
     Integrity,
     Authorization,
     Missing,
-    ForbiddenChunkType { entry: usize, kind: u16 },
+    ForbiddenChunkType {
+        entry: usize,
+        kind: u16,
+    },
     UnknownCore(u16),
     InvalidIndex,
     Stale,
     TooLarge,
+    /// The file holds a complete later save than the trusted head names.
+    Later(Head),
 }
 pub type Result<T> = core::result::Result<T, Error>;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -430,10 +435,15 @@ impl Project {
         Ok(project)
     }
     pub fn open(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
-        Self::open_inner(s, k, false)
+        let head = k.current()?.ok_or(Error::Locked)?;
+        Self::open_inner(s, k, head, false)
     }
-    fn open_inner(s: &mut impl Storage, k: &mut impl Keyring, fix: bool) -> Result<Self> {
-        let trusted = k.current()?.ok_or(Error::Locked)?;
+    fn open_inner(
+        s: &mut impl Storage,
+        k: &mut impl Keyring,
+        trusted: Head,
+        fix: bool,
+    ) -> Result<Self> {
         let mut h = [0; PAGE];
         s.read(0, &mut h)?;
         if &h[..8] != MAGIC {
@@ -494,7 +504,10 @@ impl Project {
         })
     }
     /// Only discard an interrupted append under external exclusive ownership.
-    /// Authenticate the anchored prefix before allowing truncation.
+    /// Authenticate the anchored prefix before allowing truncation. An old head,
+    /// or a save that was never confirmed, leaves a complete later save in the
+    /// file: that is `Error::Later`, and nothing is removed. The caller chooses:
+    /// publish that head and recover again, or trim the file to its own head.
     pub fn recover(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
         let head = k.current()?.ok_or(Error::Locked)?;
         if s.extent()? < head.end {
@@ -505,11 +518,46 @@ impl Project {
             let mut prefix = Prefix(s, head.end);
             let project = Self::open(&mut prefix, k)?;
             project.verify(&mut prefix, k)?;
+            project.no_later_save(s, k)?;
             s.trim(head.end)?;
             s.flush()?;
             return Ok(project);
         }
         Self::open(s, k)
+    }
+    /// Search the bytes after this version for a complete save, from the end.
+    /// A sector that cannot be read is an error: it could hide one.
+    fn no_later_save(&self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<()> {
+        // Each candidate costs at most one directory. A hostile file could hold
+        // one in every sector.
+        let mut left = 64u8;
+        let mut at = s.extent()? / P * P;
+        while at > self.head.end {
+            at -= P;
+            let mut f = [0; PAGE];
+            s.read(at, &mut f)?;
+            if &f[..8] != b"BYUFCMT1" || f[8..40] != self.header {
+                continue;
+            }
+            left = left.checked_sub(1).ok_or(Error::TooLarge)?;
+            let head = Head {
+                revision: u64at(&f, 40),
+                end: at + P,
+                root: hash(&f),
+            };
+            match Self::open_inner(&mut Prefix(s, head.end), k, head, false) {
+                Ok(_) => {}
+                Err(Error::Bounds | Error::Integrity | Error::Rollback) => continue,
+                Err(e) => return Err(e),
+            }
+            // The footer can reach the disk before the parts it describes.
+            match own_bytes(s, &f, at) {
+                Ok(()) => return Err(Error::Later(head)),
+                Err(Error::Bounds | Error::Integrity) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
     }
     fn decode(&self, k: &mut impl Keyring, r: &Row, data: Bytes) -> Result<Bytes> {
         let key = k.key(&self.id, &self.env, domain(r.kind()))?;
@@ -610,22 +658,9 @@ impl Project {
             return Err(Error::Integrity);
         }
         let mut expected = self.head;
-        let mut buf = vec![0; 16 * PAGE];
         loop {
             let f = footer(s, expected)?;
-            let mut pos = u64at(&f, 48);
-            let stop = expected.end - P;
-            check(pos >= P && pos.is_multiple_of(P) && pos < stop)?;
-            let mut hasher = blake3::Hasher::new();
-            while pos < stop {
-                let len = (stop - pos).min(buf.len() as u64) as usize;
-                s.read(pos, &mut buf[..len])?;
-                hasher.update(&buf[..len]);
-                pos += len as u64;
-            }
-            if hasher.finalize().as_bytes() != &f[136..168] {
-                return Err(Error::Integrity);
-            }
+            own_bytes(s, &f, expected.end - P)?;
             if expected.revision == 1 {
                 check(u64at(&f, 48) == P && f[56..88] == [0; 32])?;
                 break;
@@ -643,7 +678,8 @@ impl Project {
     }
     /// Call on a private copy. Repair only after the trusted directory, digest and AEAD agree.
     pub fn repair_copy(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
-        let project = Self::open_inner(s, k, true)?;
+        let head = k.current()?.ok_or(Error::Locked)?;
+        let project = Self::open_inner(s, k, head, true)?;
         project.live(k)?;
         if !project.rs {
             return Err(Error::Unsupported);
@@ -664,6 +700,23 @@ impl Project {
     }
 }
 
+/// Compare the bytes of one save, up to its footer at `stop`, with that footer.
+fn own_bytes(s: &mut impl Storage, f: &[u8; PAGE], stop: u64) -> Result<()> {
+    let mut pos = u64at(f, 48);
+    check(pos >= P && pos.is_multiple_of(P) && pos < stop)?;
+    let mut buf = vec![0; 16 * PAGE];
+    let mut hasher = blake3::Hasher::new();
+    while pos < stop {
+        let len = (stop - pos).min(buf.len() as u64) as usize;
+        s.read(pos, &mut buf[..len])?;
+        hasher.update(&buf[..len]);
+        pos += len as u64;
+    }
+    if hasher.finalize().as_bytes() != &f[136..168] {
+        return Err(Error::Integrity);
+    }
+    Ok(())
+}
 fn footer(s: &mut impl Storage, h: Head) -> Result<[u8; PAGE]> {
     check(h.end >= P * 3 && h.end.is_multiple_of(P) && h.revision > 0)?;
     let mut f = [0; PAGE];
