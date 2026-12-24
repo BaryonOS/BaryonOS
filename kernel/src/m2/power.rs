@@ -356,8 +356,7 @@ pub(crate) fn off() {
     any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
-        feature = "native-smp",
-        feature = "native-hid-input-probe"
+        feature = "native-smp"
     ),
     allow(dead_code)
 )]

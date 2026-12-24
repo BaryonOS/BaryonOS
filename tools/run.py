@@ -177,7 +177,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
               expected_kernel_sha256=None, expected_loader_sha256=None, memory_mib=256,
               rtc_base=None, tpm_socket=None, cpus=1, tcg_threads="single",
               acpi_tables=(), reboot_on_reset=False, xhci_case=None,
-              hid_input_probe=False, vga_rom=None, usb_hid_case=None, s3_case=None,
+              usb_hid_case=None, s3_case=None,
               virtio_rng=False, volume_variant=None, artifact_readonly_image=None,
               live_paths=False):
     """Return the saved record unless a caller must verify the live launch paths."""
@@ -195,33 +195,24 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             xhci_case not in ("no-dmar", "fault", "readonly", "amd-fault", "amd-readonly") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256
             or m5_case is not None or rtc_base is not None or tpm_socket is not None
-            or acpi_tables or reboot_on_reset or hid_input_probe or usb_hid_case is not None):
+            or acpi_tables or reboot_on_reset or usb_hid_case is not None):
         raise ValueError("xHCI DMA cases require the isolated single-CPU fixture")
-    if type(hid_input_probe) is not bool:
-        raise ValueError("HID input fixture selection must be boolean")
-    if hid_input_probe and (cpus != 1 or tcg_threads != "single" or memory_mib != 256
-            or m5_case is not None or rtc_base is not None or tpm_socket is not None
-            or acpi_tables or reboot_on_reset or xhci_case is not None or vga_rom is None
-            or usb_hid_case is not None):
-        raise ValueError("HID input requires the isolated desktop fixture and explicit VGA ROM")
-    if not hid_input_probe and vga_rom is not None:
-        raise ValueError("VGA ROM belongs only to the HID input fixture")
     if usb_hid_case is not None and (
             usb_hid_case not in ("reports", "amd-reports", "fast-keyboard", "replug", "hub",
                                  "refuse-tablet", "refuse-storage") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256 or m5_case is not None
             or rtc_base is not None or tpm_socket is not None or acpi_tables
-            or reboot_on_reset or xhci_case is not None or hid_input_probe):
+            or reboot_on_reset or xhci_case is not None):
         raise ValueError("USB HID requires the isolated single-CPU xHCI fixture")
     if s3_case is not None and (
             s3_case not in ("cycles", "corrupt-facs", "stale-token", "unarmed-wake", "facs-end") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256 or m5_case is not None
             or rtc_base is not None or tpm_socket is not None or acpi_tables
-            or reboot_on_reset or xhci_case is not None or hid_input_probe
+            or reboot_on_reset or xhci_case is not None
             or usb_hid_case is not None):
         raise ValueError("ACPI S3 requires the isolated single-CPU QMP fixture")
     if artifact_readonly_image is not None and (
-            m5_case is not None or volume_variant is not None or hid_input_probe
+            m5_case is not None or volume_variant is not None
             or xhci_case is not None or usb_hid_case is not None or s3_case is not None
             or tpm_socket is not None or rtc_base is not None or acpi_tables
             or reboot_on_reset or virtio_rng or cpus != 1 or tcg_threads != "single"
@@ -245,7 +236,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
     if memory_mib == AI_MEMORY_MIB and (cpus != 1 or tcg_threads != "single" or (
             artifact_readonly_image is None and (
                 label != "native-ai-artifact-weights" or m5_case is not None or m5_seed is not None
-                or volume_variant is not None or hid_input_probe or xhci_case is not None
+                or volume_variant is not None or xhci_case is not None
                 or usb_hid_case is not None or s3_case is not None or tpm_socket is not None
                 or rtc_base is not None or acpi_tables or reboot_on_reset or virtio_rng))):
         raise ValueError("1536 MiB is reserved for the single-CPU AI artifact profile")
@@ -279,25 +270,13 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             artifact_image = run_dir / "artifact-image.raw"
         else:
             run_dir.mkdir(parents=True)
-        hid_volume = None
-        if hid_input_probe:
-            from volume_disk import create_image
-            rom = Path(vga_rom)
-            info = rom.lstat()
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 1 << 20:
-                raise ValueError("HID VGA ROM must be a bounded regular file")
-            shutil.copy2(rom, run_dir / "VGA.rom")
-            hid_volume = run_dir / "volume.img"
-            create_image(hid_volume, "empty")
-            hid_volume_initial = sha256(hid_volume)
         seeded_volume = None
         if volume_variant is not None:
             # A03-T2c-2: a fresh generated image, attached writable so that only the
             # guest's read-only enforcement keeps it unchanged.
             from volume_disk import create_image
-            if (hid_input_probe or m5_case is not None or xhci_case is not None
-                    or usb_hid_case is not None):
-                raise ValueError("a seeded volume excludes the HID, M5, xHCI and USB fixtures at 00:05.0")
+            if m5_case is not None or xhci_case is not None or usb_hid_case is not None:
+                raise ValueError("a seeded volume excludes the M5, xHCI and USB fixtures at 00:05.0")
             seeded_volume = run_dir / "volume.img"
             create_image(seeded_volume, volume_variant)
             seeded_volume_initial = sha256(seeded_volume)
@@ -349,12 +328,6 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
                      else "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
                      "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0",
                      *devices(usb_hid_case, f"{run_rel}/usb-storage.img")]
-        if hid_input_probe:
-            args += ["-device", f"VGA,vgamem_mb=16,romfile={run_rel}/VGA.rom",
-                     "-object", "rng-random,id=rng0,filename=/dev/urandom",
-                     "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-                     "-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
-                     "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
         if seeded_volume is not None:
             args += ["-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
                      "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
@@ -416,8 +389,6 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         (run_dir / "stderr.txt").write_bytes(err)
         artifacts = {path.relative_to(run_dir).as_posix(): sha256(path) for path in (run_dir / "esp").rglob("*") if path.is_file()}
         artifacts.update({"OVMF_CODE.fd": sha256(run_dir / "OVMF_CODE.fd"), "OVMF_VARS.template.fd": sha256(run_dir / "OVMF_VARS.template.fd")})
-        if hid_input_probe:
-            artifacts["VGA.rom"] = sha256(run_dir / "VGA.rom")
         artifact_binding_passed = all(artifacts.get(name) == expected for name, expected in expected_artifacts.items())
         disk_result = None
         if disk_info is not None:
@@ -431,10 +402,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         if virtio_rng:
             report["profile"] += "; virtio-rng-pci 00:06.0 for firmware EFI_RNG_PROTOCOL"
         if xhci_case is not None:
-            report.update(xhci_case=xhci_case, dma_scope="isolated QEMU requester 00:05.0; no USB device attached")
-        if hid_input_probe:
-            report.update(hid_input_probe=True, input_scope="synthetic HID through native service IPC; no USB device attached",
-                          volume_initial_sha256=hid_volume_initial, volume_final_sha256=sha256(hid_volume))
+            report.update(xhci_case=xhci_case, dma_scope="isolated QEMU requester 00:05.0 with one idle USB keyboard")
         if seeded_volume is not None:
             report.update(volume_variant=volume_variant, volume_path=str(seeded_volume),
                           volume_initial_sha256=seeded_volume_initial,

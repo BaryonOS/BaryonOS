@@ -25,8 +25,8 @@ virtio-snd-transport = ["if0-device-window", "dep:pci-core", "dep:nieuw-os-virti
 native-virtio-snd-probe = ["milestone-m2", "virtio-snd-transport"]
 test-snd-fence-reinit = ["native-virtio-snd-probe"]
 test-snd-quarantine = ["native-virtio-snd-probe"]
-# The first page that the controller writes lies outside its pages, or in those it only reads.
 usb-input = ["native-xhci-probe"]
+# The first page that the controller writes lies outside its pages, or in those it only reads.
 test-xhci-readonly-fault = ["native-xhci-probe"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
@@ -187,7 +187,6 @@ test-window-session-readonly = ["native-window-session-probe"]
 # imply test-window-session-readonly, which stays the word-112=0 service-refusal
 # leg and its negative control.
 test-window-session-readonly-mode = ["native-window-session-probe"]
-native-hid-input-probe = ["native-window-session"]
 # Friday candidate: keep the xHCI USB keyboard/mouse live in the M3 session
 # (statics, no probe exit) and expose raw boot reports through 0x85.
 session-xhci-hid = ["native-window-session", "usb-input"]
