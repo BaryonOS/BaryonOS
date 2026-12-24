@@ -472,7 +472,7 @@ enum Choice {
         (settings::PointerSize, bool),
         settings::Input,
         settings::Timers,
-        settings::Language,
+        settings::Region,
     ),
     Restore {
         desired: Record,
@@ -961,16 +961,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pointer,
                 defaulted,
             } => {
-                let (input, timers, language) = self
+                let (input, timers, region) = self
                     .service
                     .as_ref()
-                    .map_or_else(Default::default, |c| (c.input(), c.timers(), c.language()));
+                    .map_or_else(Default::default, |c| (c.input(), c.timers(), c.region()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
                 self.settings.input = input;
                 self.settings.timers = timers;
-                self.show_language(language);
+                self.show_region(region);
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
                     Some(Choice::Restore { desired, previous })
@@ -981,16 +981,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.settings.undo = previous.filter(|&old| old != desired);
                         if self.page != Page::Settings {
                             ""
-                        } else if desired == proto::defaults().with_language(language) {
+                        } else if desired == region.put(proto::defaults()) {
                             UI.settings_reset
                         } else {
                             UI.settings_restored
                         }
                     }
-                    Some(Choice::Edit(t, m, p, keys, times, tongue))
+                    Some(Choice::Edit(t, m, p, keys, times, place))
                         if !defaulted
-                            && (t, m, p, keys, times, tongue)
-                                == (theme, reduced_motion, pointer, input, timers, language) =>
+                            && (t, m, p, keys, times, place)
+                                == (theme, reduced_motion, pointer, input, timers, region) =>
                     {
                         self.wanted = None;
                         ""
@@ -1049,7 +1049,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         pointer: (settings::PointerSize, bool),
         input: settings::Input,
         timers: settings::Timers,
-        language: settings::Language,
+        region: settings::Region,
         notice: &str,
     ) {
         let Some(client) = self.service.as_mut() else {
@@ -1058,7 +1058,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.pointer = pointer;
             self.settings.input = input;
             self.settings.timers = timers;
-            self.show_language(language);
+            self.show_region(region);
             self.set_settings_notice(notice);
             return;
         };
@@ -1073,7 +1073,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pointer,
             input,
             timers,
-            language,
+            region,
         ));
         self.settings.undo = None;
         match client.set_all(
@@ -1083,7 +1083,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pointer,
             input,
             timers,
-            language,
+            region,
         ) {
             Some((Kind::Set, frame)) => self.service_out = Some(frame),
             // A repeat of the change already in flight.
@@ -1101,9 +1101,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.wanted = choice;
     }
     /// Every text is read again for the next frame.
-    fn show_language(&mut self, language: settings::Language) {
-        self.settings.language = language;
-        if !labels::set_language(language.code()) {
+    fn show_region(&mut self, region: settings::Region) {
+        self.settings.region = region;
+        self.set_clock(self.unix);
+        if !labels::set_language(region.language.code()) {
             return;
         }
         // These lines were put together from words of the previous language.
@@ -1133,7 +1134,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Some(original) => (original, None),
             // The language stays: a reset must not make the screen unreadable.
             None => (
-                proto::defaults().with_language(current.language()),
+                settings::Region::of(current).put(proto::defaults()),
                 Some(current),
             ),
         };
@@ -1657,10 +1658,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn orbit_date(&self) -> &str {
         self.orbit_date.as_str()
     }
-    /// Display-only UTC from the existing qualified RTC reading. Never used
+    /// The display-only time of the chosen zone, from the qualified RTC reading. Never used
     /// for authentication freshness, certificate validity or rate limiting.
     pub fn set_clock(&mut self, unix: Option<i64>) -> bool {
-        let unix = unix.filter(|t| (0..=253_402_300_799).contains(t));
+        let zone = self.settings.region.clock_zone();
+        let utc = unix.filter(|t| (0..=253_402_300_799).contains(t));
+        let unix = utc
+            .map(|t| t + zone.offset(t))
+            .filter(|t| (0..=253_402_300_799).contains(t));
         let mut text = *b"--:--";
         if let Some(time) = unix.filter(|t| *t >= 0) {
             let minutes = (time / 60) % 1440;
@@ -1748,7 +1753,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.clock = text;
         self.clock_valid = unix.is_some();
         self.date = date;
-        self.unix = unix;
+        self.unix = utc;
         changed
     }
     pub fn open(&mut self, page: Page) {
@@ -2968,7 +2973,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.pointer,
                     self.settings.input,
                     self.settings.timers,
-                    self.settings.language,
+                    self.settings.region,
                     notice,
                 );
             }
@@ -3000,7 +3005,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=94 => return self.activate_setting(action),
+            64..=95 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -3078,7 +3083,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.pointer,
                     self.settings.input,
                     self.settings.timers,
-                    self.settings.language,
+                    self.settings.region,
                     UI.theme_changed,
                 );
             }
@@ -3098,7 +3103,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     (size, keep),
                     self.settings.input,
                     self.settings.timers,
-                    self.settings.language,
+                    self.settings.region,
                     UI.pointer_changed,
                 );
             }
@@ -3111,7 +3116,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     ..self.settings.input
                 },
                 self.settings.timers,
-                self.settings.language,
+                self.settings.region,
                 UI.pointer_changed,
             ),
             SettingTarget::StickyKeys => self.change_setting(
@@ -3123,7 +3128,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     ..self.settings.input
                 },
                 self.settings.timers,
-                self.settings.language,
+                self.settings.region,
                 "",
             ),
             SettingTarget::BlankTimer | SettingTarget::LockTimer => {
@@ -3138,7 +3143,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     } else {
                         timers.next_lock()
                     },
-                    self.settings.language,
+                    self.settings.region,
                     UI.temporary,
                 );
             }
@@ -3148,7 +3153,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.pointer,
                 self.settings.input,
                 self.settings.timers,
-                settings::Language::from_code(labels::next_language()).unwrap_or_default(),
+                settings::Region {
+                    language: settings::Language::from_code(labels::next_language())
+                        .unwrap_or_default(),
+                    ..self.settings.region
+                },
+                "",
+            ),
+            SettingTarget::TimeZone => self.change_setting(
+                self.settings.theme(),
+                self.reduced_motion,
+                self.pointer,
+                self.settings.input,
+                self.settings.timers,
+                settings::Region {
+                    zone: self.settings.region.clock_zone().next(),
+                    ..self.settings.region
+                },
                 "",
             ),
             SettingTarget::KeepPointer => {
@@ -3160,7 +3181,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     (pointer.0, !pointer.1),
                     self.settings.input,
                     self.settings.timers,
-                    self.settings.language,
+                    self.settings.region,
                     UI.pointer_changed,
                 );
             }

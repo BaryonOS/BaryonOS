@@ -1964,6 +1964,10 @@ impl Scene {
             return;
         }
         damage.mark(self.shell_damage(was_blocked, was_hidden, previous_panel));
+        // Another time zone also changes the clock at the top.
+        if self.shell.page() == crate::shell::Page::Settings {
+            self.mark_clock_damage(damage);
+        }
         if self.shell.entry_page() {
             damage.mark(crate::shell::power_area(
                 self.width,
@@ -1972,7 +1976,7 @@ impl Scene {
             ));
         }
     }
-    /// UTC is also visible in the lock panel, independently of page changes.
+    /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
             damage.mark(self.clock_bounds());

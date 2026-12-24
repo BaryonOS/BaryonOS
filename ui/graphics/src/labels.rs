@@ -455,6 +455,11 @@ catalog! {
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
     language: "Language · English", "Taal · Nederlands";
+    zone_utc: "Time zone · Universal time (UTC)", "Tijdzone · Wereldtijd (UTC)";
+    zone_azores: "Time zone · Azores", "Tijdzone · Azoren";
+    zone_western: "Time zone · Lisbon, London", "Tijdzone · Lissabon, Londen";
+    zone_central: "Time zone · Berlin, Paris", "Tijdzone · Berlijn, Parijs";
+    zone_eastern: "Time zone · Athens, Helsinki", "Tijdzone · Athene, Helsinki";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
     search_actions: "Search & actions", "Zoeken en acties";
