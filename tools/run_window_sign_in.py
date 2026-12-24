@@ -39,7 +39,7 @@ SYMBOL = rb"[0-9A-HJKMNP-TV-Z]"
 RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
-VERIFY, CONFIRM = 2, 8  # operations in services/auth/src/wire.rs
+VERIFY, LIST, CONFIRM = 2, 7, 8  # operations in services/auth/src/wire.rs
 THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
@@ -262,9 +262,9 @@ class Look(First):
     def told(self, op, status):
         """The last reply to a request `op` of the screen had this status."""
         replies = [divmod(int(reply), 256) for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)]
-        last = [code for asked, code in replies if asked == op][-1:]
-        if last != [status]:
-            raise RuntimeError(f"the last reply to {op} had status {last}, not {status}")
+        codes = [code for asked, code in replies if asked == op]
+        if codes[-1:] != [status]:
+            raise RuntimeError(f"the replies to {op} had status {codes}, the last must be {status}")
 
     def ended(self, count=1):
         return lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_ENDED") == count
@@ -310,12 +310,16 @@ class StoreEnded(EndedSaving):
         self.order(END_STORE, WRITTEN)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
-        # The screen keeps the typed copy until the answer, for which AUTH takes up to 30 s.
+        # AUTH waits up to 30 s for the save and as long for the reading after it. The screen can
+        # give up first and lock; the request then gets no answer.
         yield lambda: b"WINDOW:SIGN_IN:REPLIES:00000000000000000003" in self.serial or self.waited(90)
         yield from self.look("the settings service ended during the save of the records", 3)
         if self.page in (WELCOME, LANGUAGE, NAME, PASSWORD):
             raise RuntimeError("a lost store opened first use")
-        self.told(CONFIRM, UNAVAILABLE)
+        if b"SIGN_IN:REPLY_STATUS:%020d" % (256 * CONFIRM) in self.serial:
+            raise RuntimeError("AUTH confirmed an account that was not saved")
+        # The list, which a false account would be in, is not an empty one.
+        self.told(LIST, UNAVAILABLE)
         self.gone(SECRET, key, key.replace("-", ""))
 
 
