@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "180d818f11eb8f3f3f3cab47b72cc185125f68fd",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/notifications-panel",
+  "task": "System messages: a list with the clipboard and apps that stopped (#1612)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The notifications panel lists up to three messages through notification-core, and an app that stops by itself leaves one that stays hidden behind the lock; host tests and a native run with a lost app pass. No criterion gained formal acceptance."
+}

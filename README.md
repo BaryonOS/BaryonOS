@@ -1,6 +1,6 @@
 # Baryon OS
 
-**Baryon OS is an experimental, independent operating system with its own x86_64 kernel in Rust, capability-based isolation, and a product model centered on user-controlled material and data.**
+**Baryon OS is an experimental, independent operating system with its own x86_64 kernel in Rust, and capability-based isolation. It is designed so that people can work normally, see where their data goes, and decide what each app may do.**
 
 > [!WARNING]
 > Baryon OS is research and development software. There is no supported production release yet, and the system is not suitable for daily use or sensitive production data.
@@ -9,7 +9,9 @@
 
 Baryon OS does not use the Linux, BSD, XNU, Windows, or Android kernel as its foundation. The native chain runs from UEFI/OVMF through a custom Rust loader into a `no_std` kernel, isolated user processes, system services, drivers, an SDK, and native applications.
 
-The technical architecture and product experience are developed in parallel. **Material** (called **Materiaal** in the current implementation) is the data and permission model around documents and collections; applications act as bounded tools around that material. Familiar desktop conventions remain the default for ordinary interaction.
+The technical architecture and product experience are developed in parallel. Familiar desktop conventions remain the default for ordinary interaction, and files stay in a familiar place called **Files**. An application is meant to receive only the access it needs. The [shared future vision](docs/design/FUTURE-VISION-2026-2051.md) guides the design: first see what will change, then keep the parts of one activity together, and let the user decide when help appears.
+
+Some code and older documents still use the internal name “Materiaal” for the data and permission model behind Files. It is not a product name.
 
 ## Core principles
 
