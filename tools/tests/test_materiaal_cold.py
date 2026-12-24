@@ -1427,7 +1427,8 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                     at = offset + (y * 1280 + x) * 3
                     if x != runner.SETTINGS_PANE_COLUMN and frame[at:at + 3] == b"\xff\xfd\xf9":
                         frame[at:at + 3] = colour
-            with self.assertRaisesRegex(ValueError, "not painted in the light theme"):
+            with self.subTest(start=start, colour=colour), \
+                    self.assertRaisesRegex(ValueError, "not painted in the light theme"):
                 runner.product_settings_frame(bytes(frame), theme="light")
 
     def test_light_settings_must_show_motion_off_and_its_label(self):
