@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "f58cb0d885bac49496facbf8e018960fd1b3a781",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Record the project-owner decision of 23 December 2026 on opening company files with two people in PROFILES-AND-USERS.md",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The text records a decision; nothing is built or tested, and no roadmap criterion is accepted by this change."
+}
