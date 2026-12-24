@@ -507,7 +507,8 @@ impl Project {
     /// Authenticate the anchored prefix before allowing truncation. An old head,
     /// or a save that was never confirmed, leaves a complete later save in the
     /// file: that is `Error::Later`, and nothing is removed. The caller chooses:
-    /// publish that head and recover again, or trim the file to its own head.
+    /// flush the storage, publish that head and recover again, or trim the file to
+    /// its own head. Without that flush a power cut can leave a head past the end.
     pub fn recover(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
         let head = k.current()?.ok_or(Error::Locked)?;
         if s.extent()? < head.end {
