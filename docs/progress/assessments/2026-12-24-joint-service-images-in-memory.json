@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "c383d426210f14a38b6385a51cd93cb7a2150828",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/relay-timeout",
+  "task": "Keep the disposable images of the joint-service gate in memory",
+  "previous_score": 49,
+  "summary": "Unchanged score. A sync of the runner's disk that takes longer than the flush deadline of the guest no longer fails the joint-service gate. Deadlines, attempts and assertions are unchanged. No criterion or acceptance requirement changes."
+}

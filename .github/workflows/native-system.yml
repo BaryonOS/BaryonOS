@@ -80,6 +80,7 @@ jobs:
         uses: ./.github/actions/setup-qemu
         with:
           swtpm: 'true'
+          run-in-memory: 'true'
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict
       - name: Fetch locked build dependencies before offline native builders
