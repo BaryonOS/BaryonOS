@@ -94,13 +94,67 @@ Where BYUF cannot win: reading plain bytes from memory costs almost nothing, and
 decryption and a check always cost something. A note of 100 bytes needs a header, a key
 envelope and check values. On a disk with blocks of 4 KiB both take one block.
 
+## The two places where BYUF lost
+
+A second round on the same day, on the same machine. It was slower than in the table above,
+so compare within this section only: [before](evidence/faster/before-replace-blocks.csv),
+[after](evidence/faster/replace-blocks.csv). The layout did not change, and a program
+from before this change read, verified and exported a file with 66 such saves.
+
+**Small changes in a long text.** `replace_stream` compressed, encrypted and wrote all 238
+blocks again for one letter. `replace_blocks` leaves the blocks before the change where they
+are, writes the changed ones, and checks and seals the blocks after them again without
+compressing them. The records stay in the order that every reader demands. Blocks may differ
+in length, so inserted text moves no other block boundary.
+
+| One letter in 15.5 MB of text | Milliseconds | Bytes added |
+|---|---:|---:|
+| Plain file, all parts together | 64 | |
+| Folder, the text rewritten | 18.5 | |
+| BYUF, the whole part, as before | 95 | 4,069,376 |
+| BYUF, change in the first block | 26 | 4,069,376 |
+| BYUF, change in the middle | 14.8 | 2,075,648 |
+| BYUF, change in the last block | 1.0 | 65,024 |
+
+At the start of a long text the folder stays ahead by 7 ms. The larger cost is growth: 4 MB
+per save there. Only the new layout below, and compaction, solve that. The caller has to know
+which blocks changed. A damaged block after the change stops the save.
+
+**Read everything.** Where 143 ms went, measured per step with large reads:
+
+| Step | Milliseconds |
+|---|---:|
+| Decrypt and authenticate 48 MB | 46 |
+| Unpack the text | 45 |
+| Wipe plaintext from memory | 24 |
+| BLAKE3 digest of 48 MB | 19 |
+| Read from the file cache | 8.5 |
+| Key requests, allocation, copy | 6 |
+
+- **Done:** each part is decrypted in place. The second copy of the plaintext, which also had
+  to be wiped, is gone: 142 to 129 ms.
+- **DEFLATE level 3** unpacks faster and makes this text 29% smaller: 118 ms. Compressing a whole text
+  takes 1.7 times as long (93 to 156 ms), but `replace_blocks` compresses only what changed.
+- **Wiping**: `zeroize` 1.9.2 wipes a `Vec<u8>` byte by byte (about 4 GB/s) and its spare
+  capacity at once (about 24 GB/s). Clearing a buffer before it is dropped gave 116 instead of
+  128 ms. `Bytes` could do that itself, but then its type changes for its callers. Not done.
+- **Without vector instructions**, as native programs are built now, reading everything takes
+  274 ms and a change in the middle 27 ms ([numbers](evidence/faster/replace-blocks-scalar.csv)).
+- **Another unpacker** (two candidates measured) saves about 7 ms after level 3. Not worth a
+  new dependency.
+
+BYUF cannot win here on one thread. Decrypting and the digest alone take 65 ms, and a folder
+that is not encrypted or checked takes 8 ms. At the largest size, 256 MiB, reading everything
+would take about 0.7 seconds, or 1.5 without vector instructions (calculated from 48 MB). Opening
+one part takes 0.2 ms and needs none of this. Export, a full check and moving to other keys do.
+
 ## What the current layout costs
 
 No layout change is needed for the recovery above. These points wait for one decision together.
 
-- **One changed block means a new copy of the whole part.** `validate` wants the records
+- **One changed block means a new copy of what follows it in the part.** `validate` wants the records
   of a kind in the order of their place in the file, so a new block cannot take the
-  number of an old one. One letter in the long text adds 4 MB to the file.
+  number of an old one. One letter at the start of the long text adds 4 MB to the file.
   A [trial](evidence/faster/one-block-trial.patch) that sorts the places before the overlap
   check took 1.0 ms and added 78 KB, against 79 ms in the
   [same run](evidence/faster/one-letter-trial.csv). An older reader refuses such a file as damaged.
