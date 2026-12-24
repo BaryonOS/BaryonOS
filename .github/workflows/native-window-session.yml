@@ -123,7 +123,7 @@ jobs:
           do
             test -f "$path"
           done
-          dpkg-query -W qemu-system-x86 ovmf seabios > "$CI_EVIDENCE_DIR/packages.txt"
+          { qemu-system-x86_64 --version; dpkg-query -W ovmf seabios; } > "$CI_EVIDENCE_DIR/packages.txt"
           qemu-system-x86_64 --version > "$CI_EVIDENCE_DIR/qemu.txt"
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict | tee "$CI_EVIDENCE_DIR/preflight.json"
@@ -306,7 +306,7 @@ jobs:
           do
             test -f "$path"
           done
-          dpkg-query -W qemu-system-x86 ovmf seabios > "$CI_EVIDENCE_DIR/packages.txt"
+          { qemu-system-x86_64 --version; dpkg-query -W ovmf seabios; } > "$CI_EVIDENCE_DIR/packages.txt"
           qemu-system-x86_64 --version > "$CI_EVIDENCE_DIR/qemu.txt"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
@@ -1134,7 +1134,7 @@ jobs:
           do
             test -f "$path"
           done
-          dpkg-query -W qemu-system-x86 ovmf seabios > "$CI_EVIDENCE_DIR/packages.txt"
+          { qemu-system-x86_64 --version; dpkg-query -W ovmf seabios; } > "$CI_EVIDENCE_DIR/packages.txt"
           qemu-system-x86_64 --version > "$CI_EVIDENCE_DIR/qemu.txt"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps

@@ -36,6 +36,7 @@ execution result.
 |---|---|
 | PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
 | PR that changes only desktop sources (`policy.unrelated.desktop` in `.github/ci-impact.toml`) | Eleven native workflows that do not build the desktop do not start. The merge queue runs them all before the change reaches main ([ADR-CI-PR-SELECTION-20261223](decisions/ADR-CI-PR-SELECTION-20261223.md)) |
+| PR opened or changed, or its labels or milestone changed | `label-and-milestone` names a missing label or milestone. It starts no other test and is not required for a merge |
 | Draft PR marked ready for review | No rerun of the same source |
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |
@@ -133,7 +134,8 @@ Both installations require matching hashes and binary packages and disable
 dependency resolution. Only the host-quality job installs coverage.py.
 The separate Ubuntu 26.04 system-Python profile retains its own version check.
 
-The 17 regular QEMU job definitions plus Copilot reuse one installation from
+The jobs on Ubuntu 24.04 use the emulators and firmware of ADR-CI-EMULATORS-20261223 and take only
+two libraries from the bundle below. The jobs on Ubuntu 26.04 reuse one installation from
 a pinned package bundle (release `ci-qemu-apt-20261111-r2`, ADR-CI-QEMU-BUNDLE-20261111).
 The bundle contains the Ubuntu-signed indexes and packages; APT checks the
 signature and hashes as it would for a normal source. If the bundle becomes
