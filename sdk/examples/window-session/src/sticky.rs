@@ -30,45 +30,60 @@ pub enum Stay {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct Modifier {
-    /// A finger is on the key.
-    held: bool,
-    /// What the desktop sees.
-    down: bool,
     stay: Stay,
-    /// Another key was pressed since this one went down.
+    /// The desktop got its press from this filter and no release yet.
+    down: bool,
+    /// Another key or button was pressed since the last press of this one.
     used: bool,
+    /// Pressed once more while it stayed down.
+    again: bool,
 }
 
 /// `Copy`, so a caller can try an event that the input service may still withdraw.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StickyKeys {
     keys: [Modifier; 8],
-    /// Caps Lock and the other locks of the last event.
-    locks: KeyboardModifiers,
+    /// What the last event said about fingers and locks.
+    physical: KeyboardModifiers,
 }
 
 impl StickyKeys {
     /// The event as the desktop must see it, or `None` when it must not.
+    /// While no key stays down, that is the event itself.
     pub fn map(&mut self, event: Event, on: bool) -> Option<Event> {
-        let Event::Key(mut key) = event else {
-            if matches!(event, Event::Cancel(_)) {
-                *self = Self::default();
+        let mut key = match event {
+            Event::Key(key) => key,
+            Event::Mouse { input, .. } => {
+                if input.buttons.bits() & input.changed.bits() != 0 {
+                    let held = held(self.physical);
+                    for (modifier, held) in self.keys.iter_mut().zip(held) {
+                        modifier.used |= held && modifier.stay != Stay::No;
+                    }
+                }
+                return Some(event);
             }
-            return Some(event);
+            Event::Cancel(_) => {
+                *self = Self::default();
+                return Some(event);
+            }
+            _ => return Some(event),
         };
-        self.locks = key.modifiers;
+        self.physical = key.modifiers;
         if !on {
-            self.keys.iter_mut().for_each(|k| k.stay = Stay::No);
+            self.let_go();
         }
         match KEYS.iter().position(|&modifier| modifier == key.key) {
-            Some(index) => key.action = self.modifier(index, key.action, on)?,
+            Some(index) => {
+                if !self.keys[index].take(key.action, on, index >= 6) {
+                    return None;
+                }
+            }
             None => {
-                for modifier in &mut self.keys {
+                let held = held(self.physical);
+                for (modifier, held) in self.keys.iter_mut().zip(held) {
                     match key.action {
-                        KeyAction::Press => modifier.used = modifier.down,
-                        KeyAction::Release if modifier.used && modifier.stay == Stay::Once => {
-                            modifier.stay = Stay::No;
-                        }
+                        KeyAction::Press => modifier.used = modifier.stay != Stay::No,
+                        KeyAction::Release if !held => modifier.spend(),
                         _ => {}
                     }
                 }
@@ -78,55 +93,35 @@ impl StickyKeys {
         Some(Event::Key(key))
     }
 
-    fn modifier(&mut self, index: usize, action: KeyAction, on: bool) -> Option<KeyAction> {
-        let key = &mut self.keys[index];
-        match action {
-            KeyAction::Press => {
-                key.held = true;
-                if !key.down {
-                    key.down = true;
-                    key.used = false;
-                    key.stay = if on { Stay::Once } else { Stay::No };
-                    return Some(action);
-                }
-                // Super alone opens Search, so twice is a tap and not a lock.
-                if key.stay == Stay::Once && index < 6 {
-                    key.stay = Stay::Locked;
-                    return None;
-                }
-                key.down = false;
-                key.stay = Stay::No;
-                Some(KeyAction::Release)
-            }
-            KeyAction::Release => {
-                key.held = false;
-                // Held together with another key it was an ordinary combination.
-                if key.used && key.stay == Stay::Once {
-                    key.stay = Stay::No;
-                }
-                let released = key.down && key.stay == Stay::No;
-                if released || !key.down {
-                    *key = Modifier::default();
-                }
-                released.then_some(action)
-            }
-            KeyAction::Repeat | KeyAction::Pulse => key.down.then_some(action),
+    /// The release of a modifier key that no longer stays down. Take these before
+    /// `next`: the key after a combination must not get its modifiers too.
+    pub fn release(&mut self, next: Option<&Event>, on: bool) -> Option<Event> {
+        if !on {
+            self.let_go();
         }
-    }
-
-    /// The release of a modifier key that no longer has to stay down. Take these
-    /// before the next event.
-    pub fn release(&mut self, on: bool) -> Option<Event> {
-        let index = self
-            .keys
-            .iter()
-            .position(|k| k.down && !k.held && (k.stay == Stay::No || !on))?;
+        let held = held(self.physical);
+        if let Some(Event::Key(key)) = next {
+            if key.action == KeyAction::Press && !KEYS.contains(&key.key) {
+                for (modifier, _) in self.keys.iter_mut().zip(held).filter(|(_, held)| !held) {
+                    modifier.spend();
+                }
+            }
+        }
+        let index = (0..KEYS.len()).find(|&index| {
+            let key = self.keys[index];
+            key.down && key.stay == Stay::No && !held[index]
+        })?;
         self.keys[index] = Modifier::default();
         Some(Event::Key(KeyboardEvent {
             key: KEYS[index],
             action: KeyAction::Release,
             modifiers: self.modifiers(),
         }))
+    }
+
+    /// Nothing stays down any longer, for example when the screen locks.
+    pub fn let_go(&mut self) {
+        self.keys.iter_mut().for_each(|key| key.stay = Stay::No);
     }
 
     /// What stays down without a finger, for Shift, Ctrl, Alt and Super.
@@ -144,17 +139,72 @@ impl StickyKeys {
     }
 
     fn modifiers(&self) -> KeyboardModifiers {
-        let down = self.keys.map(|key| key.down);
-        KeyboardModifiers {
-            left_shift: down[0],
-            right_shift: down[1],
-            left_control: down[2],
-            right_control: down[3],
-            left_alt: down[4],
-            right_alt: down[5],
-            left_super: down[6],
-            right_super: down[7],
-            ..self.locks
+        let [left_shift, right_shift, left_control, right_control, left_alt, right_alt, left_super, right_super] =
+            self.keys.map(|key| key.down);
+        let mut all = self.physical;
+        all.left_shift |= left_shift;
+        all.right_shift |= right_shift;
+        all.left_control |= left_control;
+        all.right_control |= right_control;
+        all.left_alt |= left_alt;
+        all.right_alt |= right_alt;
+        all.left_super |= left_super;
+        all.right_super |= right_super;
+        all
+    }
+}
+
+impl Modifier {
+    /// Whether the desktop gets this event of the key itself.
+    fn take(&mut self, action: KeyAction, on: bool, is_super: bool) -> bool {
+        match action {
+            KeyAction::Press if self.stay != Stay::No => {
+                (self.used, self.again) = (false, true);
+                false
+            }
+            KeyAction::Press if on => {
+                *self = Self {
+                    stay: Stay::Once,
+                    down: true,
+                    ..Self::default()
+                };
+                true
+            }
+            // Only when the finger lifts is it clear whether this was a tap.
+            KeyAction::Release if self.stay != Stay::No && !self.used && !self.again => false,
+            // Super alone opens Search, so twice is a tap and not a lock.
+            KeyAction::Release
+                if self.stay == Stay::Once && !self.used && self.again && !is_super =>
+            {
+                self.stay = Stay::Locked;
+                false
+            }
+            KeyAction::Release => {
+                *self = Self::default();
+                true
+            }
+            _ => true,
         }
     }
+
+    /// The combination is complete.
+    fn spend(&mut self) {
+        if self.stay == Stay::Once && self.used {
+            self.stay = Stay::No;
+        }
+    }
+}
+
+/// The fingers on the modifier keys, in the order of `KEYS`.
+fn held(m: KeyboardModifiers) -> [bool; 8] {
+    [
+        m.left_shift,
+        m.right_shift,
+        m.left_control,
+        m.right_control,
+        m.left_alt,
+        m.right_alt,
+        m.left_super,
+        m.right_super,
+    ]
 }

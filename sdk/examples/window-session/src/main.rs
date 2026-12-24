@@ -606,7 +606,7 @@ fn run() -> ! {
                 let settings = scene.shell.settings().input;
                 let mut sticky = scene.sticky();
                 // The end of a combination that was pressed one key at a time.
-                let release = sticky.release(settings.sticky_keys);
+                let mut release = sticky.release(None, settings.sticky_keys);
                 let offer = match input.outstanding() {
                     _ if release.is_some() => None,
                     Some(offer) => Some(offer),
@@ -620,6 +620,11 @@ fn run() -> ! {
                         Err(_) => fail(15),
                     },
                 };
+                // Without an answer the offer comes back after the release.
+                let offer = offer.filter(|offer| {
+                    release = sticky.release(Some(&offer.event()), settings.sticky_keys);
+                    release.is_none()
+                });
                 let mut next_primary = primary;
                 let event = match &offer {
                     Some(offer) => sticky

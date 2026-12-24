@@ -2173,6 +2173,8 @@ impl Scene {
             damage.mark(Rect::new(0, 0, self.width, self.height));
         } else if !self.dimmed && blank != 0 && self.idle_for(now, blank - DIM_SECONDS) {
             self.dimmed = true;
+            // A key that was left down must not join what wakes the screen.
+            self.sticky.let_go();
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         if matches!(
@@ -2199,7 +2201,6 @@ impl Scene {
         self.revoke_cover_input(damage, owners, queues, clipboard)?;
         // A held gesture can outlast the queue and even the guest sign-in.
         self.revoked_keys = u128::MAX;
-        self.sticky = StickyKeys::default();
         self.discard_button_tail = true;
         damage.mark(Rect::new(0, 0, self.width, self.height));
         Ok(())
@@ -2403,6 +2404,7 @@ impl Scene {
         }
         // Copied text is for the next app, also when Search or the menu starts it.
         if self.shell.signs_in() {
+            self.sticky.let_go();
             clipboard.clear(queues)
         } else {
             clipboard.revoke(queues)

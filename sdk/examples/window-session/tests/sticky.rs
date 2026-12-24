@@ -2,6 +2,7 @@
 use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_graphics::Rect;
 use nieuw_os_window_session::{
+    clipboard::Broker,
     scene::{Damage, Scene},
     sticky::{Stay, StickyKeys},
 };
@@ -13,6 +14,7 @@ use PhysicalKey::{C as KeyC, LeftAlt, LeftControl, LeftShift, LeftSuper, Tab};
 struct Desk {
     sticky: StickyKeys,
     on: bool,
+    fingers: KeyboardModifiers,
 }
 
 impl Desk {
@@ -20,17 +22,30 @@ impl Desk {
         Self {
             sticky: StickyKeys::default(),
             on: true,
+            fingers: KeyboardModifiers::default(),
         }
     }
     fn send(&mut self, key: PhysicalKey, action: KeyAction) -> Vec<KeyboardEvent> {
-        let mut seen = Vec::new();
+        let down = action != Release;
+        match key {
+            LeftShift => self.fingers.left_shift = down,
+            LeftControl => self.fingers.left_control = down,
+            LeftAlt => self.fingers.left_alt = down,
+            LeftSuper => self.fingers.left_super = down,
+            _ => {}
+        }
+        // The state after the event, as the input service gives it.
         let event = Event::Key(KeyboardEvent {
             key,
             action,
-            modifiers: KeyboardModifiers::default(),
+            modifiers: self.fingers,
         });
+        let mut seen = Vec::new();
+        while let Some(event) = self.sticky.release(Some(&event), self.on) {
+            seen.push(event);
+        }
         seen.extend(self.sticky.map(event, self.on));
-        while let Some(event) = self.sticky.release(self.on) {
+        while let Some(event) = self.sticky.release(None, self.on) {
             seen.push(event);
         }
         seen.into_iter()
@@ -118,7 +133,7 @@ fn switching_off_lets_go_and_then_changes_nothing() {
     desk.tap(LeftAlt);
     desk.tap(LeftAlt);
     desk.on = false;
-    let release = desk.sticky.release(false).expect("Alt is let go");
+    let release = desk.sticky.release(None, false).expect("Alt is let go");
     assert!(matches!(release, Event::Key(k) if (k.key, k.action) == (LeftAlt, Release)));
     assert_eq!(desk.sticky.shown(), [Stay::No; 4]);
     assert_eq!(desk.tap(LeftAlt), [(LeftAlt, Press), (LeftAlt, Release)]);
@@ -134,7 +149,61 @@ fn an_interrupted_keyboard_forgets_everything() {
         Some(Event::Cancel(_))
     ));
     assert_eq!(desk.sticky, StickyKeys::default());
-    assert_eq!(desk.sticky.release(true), None);
+    assert_eq!(desk.sticky.release(None, true), None);
+}
+
+/// The input service can say that a key is down that this filter never saw.
+#[test]
+fn switched_off_every_event_passes_unchanged() {
+    let mut sticky = StickyKeys::default();
+    let shift = KeyboardModifiers {
+        left_shift: true,
+        right_alt: true,
+        caps_lock: true,
+        ..KeyboardModifiers::default()
+    };
+    for key in [PhysicalKey::F10, KeyC, LeftShift, PhysicalKey::RightAlt] {
+        for action in [Press, KeyAction::Repeat, KeyAction::Pulse, Release] {
+            let event = Event::Key(KeyboardEvent {
+                key,
+                action,
+                modifiers: shift,
+            });
+            assert_eq!(sticky.release(Some(&event), false), None);
+            assert_eq!(sticky.map(event, false), Some(event));
+            let cancel = Event::Cancel(CancelReason::QueueFull);
+            assert_eq!(sticky.map(cancel, false), Some(cancel));
+        }
+    }
+}
+
+#[test]
+fn a_locked_key_still_joins_a_held_combination() {
+    let mut desk = Desk::new();
+    desk.tap(LeftControl);
+    desk.tap(LeftControl);
+    assert_eq!(desk.send(LeftControl, Press), []);
+    assert_eq!(desk.send(LeftAlt, Press).len(), 1);
+    let delete = desk.send(PhysicalKey::Delete, Press)[0];
+    assert!(delete.modifiers.left_control && delete.modifiers.left_alt);
+    desk.send(PhysicalKey::Delete, Release);
+    desk.send(LeftAlt, Release);
+    let end = desk.send(LeftControl, Release);
+    assert_eq!((end[0].key, end[0].action), (LeftControl, Release));
+    assert_eq!(desk.sticky.shown(), [Stay::No; 4]);
+}
+
+#[test]
+fn the_next_key_of_a_fast_typist_is_not_part_of_the_combination() {
+    let mut desk = Desk::new();
+    desk.tap(LeftControl);
+    assert!(desk.send(KeyC, Press)[0].modifiers.left_control);
+    let next = desk.send(Tab, Press);
+    assert_eq!(
+        next.iter().map(|k| (k.key, k.action)).collect::<Vec<_>>(),
+        [(LeftControl, Release), (Tab, Press)]
+    );
+    assert!(!next[1].modifiers.left_control);
 }
 
 /// Whatever is pressed, the desktop sees every key go down and up in turn.
@@ -203,4 +272,30 @@ fn the_screen_names_the_keys_that_stay_down() {
         scene.set_sticky(StickyKeys::default(), &mut damage);
         assert_eq!(picture(&scene, whole), before);
     }
+}
+
+/// A finger that never left Shift still protects F10 after a lock, and a key
+/// that stayed down does not reach the page that asks for a password.
+#[test]
+fn a_lock_lets_go_and_keeps_what_the_fingers_do() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut desk = Desk::new();
+    desk.tap(LeftControl);
+    desk.send(LeftShift, Press);
+    scene.set_sticky(desk.sticky, &mut damage);
+    let mut clipboard = Broker::new();
+    for locks in [false, true] {
+        if locks {
+            scene.shell.lock();
+        }
+        scene
+            .revoke_new_cover(&mut damage, [&mut None, &mut None], &mut [], &mut clipboard)
+            .unwrap();
+        assert_eq!(scene.sticky().shown() == [Stay::No; 4], locks);
+    }
+    desk.sticky = scene.sticky();
+    let f10 = desk.send(PhysicalKey::F10, Press);
+    let f10 = f10.last().unwrap();
+    assert!(f10.modifiers.left_shift && !f10.modifiers.left_control);
 }
