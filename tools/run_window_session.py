@@ -1919,6 +1919,19 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         key("shift")
                         observe("input after another size", lambda raw: numbers(raw, f"WINDOW:{app}:KEYS")[-1] > seen,
                                 timeout_s=20)
+                    # The window menu puts both apps side by side, and each finds its old picture again.
+                    if scale == 1:
+                        shell_key("alt", "spc"); shell_key("down"); shell_key("down"); shell_key("ret")
+                        wait("side-by-side", lambda raw, s: comp(raw).get("FOCUSED") == 0,
+                             image_check=lambda image: all(crop(image, part) != crop(before_size, part)
+                                                           for part in ((8, 400, 16, 100), (1180, 400, 90, 100))))
+                        for slot in (1, 0):
+                            key("f6")
+                            observe("the other half in front", lambda raw: comp(raw).get("FOCUSED") == slot)
+                            shell_key("meta_l", "down"); shell_key("meta_l", "down")
+                        key("shift")
+                        wait("side-by-side-after", lambda raw, s: comp(raw).get("FOCUSED") == 0,
+                             image_check=lambda image: image == before_size)
                     report["window_size_gate"] = scale == 1
                     # The on-screen keyboard types into the app in front by pointer alone, and
                     # the log tells neither where the pointer is nor whether it is pressed.

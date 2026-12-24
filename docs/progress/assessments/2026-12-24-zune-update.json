@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "a3c00648f97d61e607029f1e70526a2411a1ba63",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/zune-update",
+  "task": "Update zune-core from 0.5.4 to 0.5.6 and zune-inflate from 0.2.54 to 0.2.56 in the image codec, PDF renderer and SDK examples",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Dependency update with refreshed provenance and unchanged licence terms and elections. zune-inflate now ships its own licence files, recorded in a separate commit for legal review. No new capability, native evidence or acceptance."
+}
