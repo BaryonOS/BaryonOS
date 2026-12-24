@@ -5,5 +5,5 @@
   "branch": "claude/notice-motion",
   "task": "The first transition of the desktop: a message in the header appears (issue 1612)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. One transition, with no acceptance of a criterion and no evidence on hardware."
+  "summary": "49/100 unchanged. One transition: 7 frames in 140 ms and 9 to 10 in 220 ms in one virtual machine, with no acceptance of a criterion and no evidence on hardware."
 }
