@@ -50,6 +50,8 @@ struct Link {
     held: [(u64, u64); 4],
     /// The handle of AUTH to the compositor.
     to_screen: u64,
+    /// The object of the endpoint on which the compositor gets the answers.
+    answers: usize,
     /// The lock epoch in which the last session was opened.
     opened: u64,
     /// The calls that asked to open a session.
@@ -67,6 +69,7 @@ static mut LINK: Link = Link {
     screen: 0,
     held: [(0, 0); 4],
     to_screen: 0,
+    answers: usize::MAX,
     opened: 0,
     openings: 0,
     page: u64::MAX,
@@ -161,14 +164,30 @@ fn obey(s: &mut State) {
         _ => (AUTH_SLOT, b"WINDOW:SIGN_IN:AUTH_ENDED\n".as_slice()),
     };
     serial::write(line);
-    super::super::system::mark_stack(&mark);
     // An unmapped address, so it ends as after a fault of its own.
     s.processes[slot].context[17] = 0;
+}
+
+/// TEST: a message of AUTH or to it went through the kernel, or was refused. The mark must
+/// go with the copies of that message; see [`poll`].
+pub(in crate::m2::m3) fn passed(s: &State, slot: usize, handle: u64) {
+    let pid = s.processes[slot].pid;
+    if slot == AUTH_SLOT
+        || linked().held.contains(&(pid, handle))
+        || slot == COMP && m4::engine().endpoint_object(pid, handle) == Ok(linked().answers)
+    {
+        super::super::system::mark_stack(2);
+    }
 }
 
 /// The page numbers of `shell::Page`, for the runner, and what AUTH says of itself:
 /// counts and status codes, nothing of a message.
 pub(super) fn poll(s: &mut State) {
+    // 1: at the end of a process, 2: after a message of AUTH or to it.
+    let left = super::super::system::mark_left();
+    if left != 0 {
+        super::print_number(b"WINDOW:SIGN_IN:STACK_KEPT:", left);
+    }
     if alive(s, AUTH_SLOT) {
         obey(s);
         let now = [40, 480, 488, 496, 504, 512, 520].map(|at| word(s, AUTH_SLOT, at));
@@ -356,6 +375,7 @@ fn connect_screen(s: &State, auth: u64, comp: u64) -> Result<(), Error> {
 /// AUTH can close its own handles; then this compositor finds no service.
 pub(super) fn link(s: &State, comp: u64, answers: u64) {
     let e = m4::engine();
+    linked().answers = e.endpoint_object(comp, answers).unwrap_or(usize::MAX);
     let grant = e.derive(comp, answers, SEND | capability_core::TRANSFER);
     // 0 is no handle, so an AUTH that starts later finds no screen either.
     linked().comp = grant.unwrap_or(0);

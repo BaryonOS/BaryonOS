@@ -2163,6 +2163,8 @@ impl State {
         // message of it, such as a password.
         #[cfg(feature = "native-window-session-auth")]
         system::wipe_stack();
+        #[cfg(feature = "test-window-session-sign-in")]
+        system::mark_stack(1);
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
         // An AUTH retire between T5f-1 and T5f-2 acts as LOCK: the instance that
