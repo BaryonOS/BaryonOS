@@ -77,8 +77,8 @@ of the first start, so the shell must not offer to open them again.
   the invariants of the capability engine. The images of the gates, projects, documents,
   recovery and USB tests also audit every process; the product image is tested as it is.
 
-Nothing asks for this phase yet. `run_window_key_gates.py` tests it with the kernel in the
-place of init.
+Init asks for this phase when a person opens an ended app again; `run_reopen_app.py` tests
+that whole path. `run_window_key_gates.py` tests the phase with the kernel in the place of init.
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;
@@ -141,7 +141,7 @@ picture. Issue #1758 tracks the parts that are not built yet.
 
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
-| `22, slot` | compositor, init | a person wants this ended app again |
+| `25, slot` | compositor, init | a person wants this ended app again |
 | `23, slot, outcome` | init, compositor | 0 it runs, 1 it did not work, 2 it started too often |
 
 Init keeps at most one request for an app, for at most 5 seconds, and starts one app at

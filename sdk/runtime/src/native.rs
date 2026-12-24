@@ -438,7 +438,7 @@ pub fn restart_service(image: LaunchImage, old: ChildProcess) -> Result<ChildPro
 pub fn restart_app(image: LaunchImage, old: ChildProcess) -> Result<ChildProcess, Error> {
     Handle::from_raw(call(
         0x53,
-        [image.handle().raw(), old.handle().raw(), 3, 0, 0, 0],
+        [image.handle().raw(), old.handle().raw(), 4, 0, 0, 0],
     )?)
     .map(ChildProcess::from_handle)
 }
