@@ -927,3 +927,22 @@ fn a_recovery_key_opens_nothing_before_the_choice_about_the_password() {
     );
     assert!(flow.keep_password().is_err() && flow.identity().is_none());
 }
+
+#[test]
+fn a_locked_session_asks_for_the_password_after_the_recovery_page() {
+    let mut flow = SessionFlow::new();
+    let mut broker = ServiceFixture::default();
+    flow.select_account(user(1)).unwrap();
+    enter(&mut flow);
+    let request = flow.submit_at(&mut broker, 1).unwrap();
+    flow.apply_reply_at(grant(request), 1).unwrap();
+    flow.activate_at(&mut broker, 1).unwrap();
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    flow.select_method(AuthMethod::RecoveryMethod).unwrap();
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    assert_eq!(flow.context().purpose(), AuthPurpose::Unlock);
+    assert_eq!(flow.method(), AuthMethod::Password);
+    flow.push_password_byte(b'x').unwrap();
+}

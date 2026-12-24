@@ -1546,9 +1546,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn counting_down(&self) -> bool {
         self.countdown && !self.stop_notice()
     }
-    /// Whether the notice says why the computer stays on.
+    /// Whether the notice answers a button and stays long enough to read: why the
+    /// computer stays on, or why a forgotten password cannot be replaced here.
     fn stop_notice(&self) -> bool {
         [
+            UI.forgot_not_yet,
             UI.storage_busy,
             UI.storage_not_ready,
             UI.storage_unconfirmed,
@@ -1563,7 +1565,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             14 | 64 => Field::Text(self.query()),
             24 => Field::Text(self.name.as_str()),
             group @ GROUP..=GROUP_END => {
-                Field::Text(self.recovery_copy[usize::from(group - GROUP)].as_str())
+                // On the screen, but never to a screen reader without a request.
+                Field::Secure {
+                    filled: self.recovery_copy[usize::from(group - GROUP)].len > 0,
+                }
             }
             action => Field::Secure {
                 filled: self.secret_len(action) > 0,
@@ -2076,7 +2081,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 true
             }
             Err(error) => {
-                if self.page == Page::Unlocking {
+                if matches!(self.page, Page::Unlocking | Page::ResetPassword) {
                     let _ = self.password_entry();
                     self.open(Page::Auth);
                 }
@@ -2120,6 +2125,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.time_asked = true;
             self.notice.set(UI.recovery_time);
             // The button for it lies under the board.
+            self.cancel_pointer();
             self.keyboard = None;
             return true;
         }
@@ -2128,7 +2134,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.keyboard.is_some() {
             self.board_at = Some(self.now_ms);
         }
-        // A person who asked for a stop reads the answer first.
+        // A person who pressed a button reads the answer first.
         let reading = self.stop_notice()
             && self.now_ms.saturating_sub(self.stop_said) < STOP_NOTICE_MS
             && self.flow.retry_policy().is_some();
@@ -2157,6 +2163,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// recovery key (ADR-O2-RECOVERY-20261210, item 5).
     fn reset(&mut self) {
         if !self.recovery_available() {
+            self.stop_said = self.now_ms;
             return self.notice.set(UI.forgot_not_yet);
         }
         if self.flow.pending_request().is_some() {
@@ -2194,7 +2201,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         // This also erases the password here.
         self.open(Page::Unlocking);
-        if let Err(error) = result {
+        if self.flow.phase() == Phase::NewPassword {
+            self.open(Page::ResetPassword);
+            self.notice.set(UI.password_after_restart);
+        } else if let Err(error) = result {
             let _ = self.password_entry();
             self.open(Page::Auth);
             self.show_failure(error);
@@ -2458,6 +2468,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             (Recovery::Checking, EnrolReply::Failed(EnrolFailure::Group(group @ 1..=8))) => {
                 self.recovery = Recovery::Shown;
+                // The answer may come after the last minute; the question still fits then.
+                if self.extended < self.enrolment.extensions() {
+                    self.copy_until = self.copy_until.max(self.now_ms.saturating_add(ASK_MS));
+                }
                 self.recovery_until = self.copy_until;
                 if self.page != Page::RecoveryCopy {
                     self.open(Page::RecoveryCopy);
@@ -2826,8 +2840,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(2, 264, UI.unlock, Icon::Lock, 22);
                 // The board lies over the last row.
                 if self.keyboard.is_none() {
-                    add(3, 320, UI.another_user, Icon::User, 1);
-                    add(4, 320, UI.on_screen_keyboard, Icon::Key, 34);
+                    add(3, 320, UI.on_screen_keyboard, Icon::Key, 34);
+                    add(4, 320, UI.another_user, Icon::User, 1);
                     add(5, 368, UI.forgot_password, Icon::Key, 36);
                 }
                 let body = Font::new(Size::Body, Weight::Regular, scale == 2);
@@ -2835,8 +2849,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     // The eye lies in the box of the field, but not in its target.
                     (0, 0, 336 * scale, 44),
                     (1, 338 * s, 44 * scale, 40),
-                    (3, 200 * s, body.measure(UI.another_user) + 48 * scale, 40),
-                    (4, 0, 192 * scale, 40),
+                    (3, 0, 192 * scale, 40),
+                    (4, 200 * s, body.measure(UI.another_user) + 48 * scale, 40),
                     (5, 0, body.measure(UI.forgot_password) + 36 * scale, 40),
                 ] {
                     if let Some(control) = &mut out[index] {
@@ -3766,7 +3780,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self
                 .board_at
                 .is_some_and(|t| self.now_ms.saturating_sub(t) < 1_000)
-                && (self.power_controls(width, height, scale).iter().flatten()).any(at)
+                && ((self.power_controls(width, height, scale).iter().flatten()).any(at)
+                    || self.time_asked
+                        && (self.controls(width, height, scale).iter().flatten())
+                            .any(|c| at(c) && !(GROUP..=GROUP_END).contains(&c.action)))
             {
                 self.cancel_pointer();
                 return Effect::take(false, Command::None);
@@ -3885,6 +3902,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else if !held {
             let pressed = self.pressed.take();
             if pressed.is_some() && pressed == action {
+                // The question took the place of the keyboard button.
+                if self.time_asked
+                    && self.recovery == Recovery::Shown
+                    && action.is_some_and(|a| (GROUP..=GROUP_END).contains(&a))
+                {
+                    self.keyboard = Some(Layout::Abc);
+                    self.upper = false;
+                    return Effect::take(true, Command::None);
+                }
                 let command = self.activate(action.unwrap());
                 if self.page == Page::Settings {
                     self.settings.set_focus_visible(false);
@@ -4875,7 +4901,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     c.text(left, text_y, control.label, bold, ink);
                 }
                 // Its symbol and the name of the layout are the last line above.
-                4 => {}
+                3 => {}
                 _ => {
                     // Forgot password stands in line with the keyboard above it.
                     let left = b.x + if i == 5 { 0 } else { 12 * s };
@@ -5350,7 +5376,7 @@ mod orbitaal_contrast {
 #[cfg(test)]
 mod profile_input_tests {
     use super::*;
-    use crate::session::{BrokerTicket, RetryPolicy, AUTH_TIMEOUT_MS};
+    use crate::session::{AuthContext, BrokerTicket, RetryPolicy, AUTH_TIMEOUT_MS};
     use std::{string::String, vec::Vec};
     use ui_core::KeyboardModifiers;
 
@@ -5362,6 +5388,8 @@ mod profile_input_tests {
         refuse: Option<AuthFailure>,
         /// Refuses a granted ticket; without it no test may reach activation.
         refuse_ticket: Option<AuthFailure>,
+        /// Refuses a new password at once.
+        refuse_renewal: Option<AuthFailure>,
         /// Activation only sends, so a ticket is never refused at once.
         waits: bool,
         activations: usize,
@@ -5389,7 +5417,7 @@ mod profile_input_tests {
             password: &[u8],
         ) -> Result<(), AuthFailure> {
             self.renewed.push(password.to_vec());
-            Ok(())
+            self.refuse_renewal.map_or(Ok(()), Err)
         }
 
         fn begin(&mut self, _: AuthRequest, input: &[u8]) -> Result<(), AuthFailure> {
@@ -5968,6 +5996,58 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn the_answer_about_a_forgotten_password_can_be_read_during_a_lockout() {
+        let mut shell = locked_out(60_000);
+        shell.advance_time(20_000);
+        assert!(shell.counting_down());
+        press_action(&mut shell, 36);
+        shell.advance_time(20_100);
+        assert_eq!(shell.notice(), UI.forgot_not_yet);
+        shell.advance_time(20_000 + STOP_NOTICE_MS);
+        assert!(shell.counting_down() && shell.notice() != UI.forgot_not_yet);
+    }
+
+    #[test]
+    fn a_refusal_while_the_new_password_is_chosen_leaves_that_page() {
+        for reply in [
+            |request| BrokerReply::denied(request, AuthFailure::ServiceFailure),
+            |request| BrokerReply::granted(request, ticket()),
+        ] {
+            let (mut shell, request) = renewing();
+            assert!(shell.broker_reply(reply(request)));
+            assert_eq!(
+                (shell.page(), shell.notice()),
+                (Page::Auth, UI.sign_in_failed)
+            );
+            assert_eq!((shell.secret.len, shell.confirm.len), (0, 0));
+            assert_eq!(shell.flow.method(), AuthMethod::Password);
+        }
+    }
+
+    #[test]
+    fn a_trial_start_that_refuses_at_once_keeps_the_ticket() {
+        let (mut shell, request) = renewing();
+        shell.broker.refuse_renewal = Some(AuthFailure::TrialStart);
+        press_action(&mut shell, 16);
+        assert_eq!(shell.page(), Page::ResetPassword);
+        assert_eq!(shell.notice(), UI.password_after_restart);
+        assert_eq!((shell.secret.len, shell.confirm.len), (0, 0));
+        press_action(&mut shell, 37);
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+    }
+
+    #[test]
+    fn the_typed_recovery_key_is_no_text_for_a_screen_reader() {
+        let mut shell = entry();
+        shell.broker.recovers = true;
+        press_action(&mut shell, 36);
+        enter(&mut shell, "a1b0");
+        assert_eq!(shell.field(0), Some(Field::Secure { filled: true }));
+        assert_eq!(shell.field(1), Some(Field::Secure { filled: false }));
+    }
+
+    #[test]
     fn every_refusal_fits_its_line() {
         let body = Font::new(Size::Body, Weight::Regular, false);
         let small = Font::new(Size::Small, Weight::Regular, false);
@@ -5998,13 +6078,20 @@ mod profile_input_tests {
 
     #[test]
     fn a_replaced_display_starts_without_the_password_and_drops_old_answers() {
-        let mut old = entry();
-        old.advance_time(1_000);
-        let before = submit_with_button(&mut old);
-        // The new process gives its first request the same number.
-        let mut shell = entry();
-        shell.advance_time(2_000);
-        assert_eq!((shell.flow.password_len(), shell.auth_request()), (0, None));
+        let start = |display: u64| {
+            let mut shell = entry();
+            // The adapter gives every display its own number.
+            shell.flow = SessionFlow::with_context(
+                AuthContext::new(1, display, AuthPurpose::Login).unwrap(),
+            );
+            let user = Account::LocalUser(AccountId::new(1).unwrap());
+            shell.flow.select_account(user).unwrap();
+            shell.advance_time(1_000);
+            shell
+        };
+        let before = submit_with_button(&mut start(1));
+        // The new process gives its first request the same number at the same time.
+        let mut shell = start(2);
         assert!(!shell.broker_reply(BrokerReply::granted(before, ticket())));
         let now = submit_with_button(&mut shell);
         assert_eq!(now.id(), before.id());
@@ -6696,7 +6783,7 @@ mod profile_input_tests {
         ] {
             let (w, h, s) = size;
             let mut shell = entry();
-            let open = shell.controls(w, h, s)[4].unwrap();
+            let open = shell.controls(w, h, s)[3].unwrap();
             assert_eq!(open.label, UI.on_screen_keyboard);
             let open = open.bounds;
             press(&mut shell, open, size);
@@ -7910,6 +7997,75 @@ mod profile_input_tests {
         assert_eq!(shell.enrolment.extended, 10);
         assert!(shell.advance_time(start + COPY_MS));
         assert!(erased(&shell));
+    }
+
+    #[test]
+    fn the_question_for_more_time_does_not_press_or_erase_anything() {
+        let (w, h, s) = (800, 500, 1);
+        let press = |shell: &mut FirstUse, b: Rect, down: bool| {
+            let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+            shell.mouse(at, down, down, w, h, s);
+        };
+        let place = |shell: &FirstUse, action: u8| {
+            let mut controls = shell.controls(w, h, s).into_iter().flatten();
+            controls.find(|c| c.action == action).unwrap().bounds
+        };
+        let mut shell = first_use();
+        shell.enrolment.extensions = 10;
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        type_copy(&mut shell, "a1b0");
+        shell.focus = 0;
+        shell.keyboard = Some(Layout::Abc);
+        let ask = COPY_MS - ASK_MS;
+        shell.advance_time(ask - 1);
+        // Backspace is held when the question takes the keyboard away.
+        let board = shell.keyboard(w, h, s).unwrap();
+        let (_, back) = board.keys().find(|(k, _)| *k == Key::Backspace).unwrap();
+        press(&mut shell, back, true);
+        assert!(shell.advance_time(ask) && shell.keyboard.is_none());
+        press(&mut shell, back, false);
+        shell.focus = 0;
+        for tick in 1..9 {
+            assert!(!shell.repeat_backspace(tick * MONOTONIC_HZ));
+        }
+        assert_eq!(shell.recovery_copy[0].as_str(), "A1B0");
+        // A tap that was meant for a letter does not leave this page.
+        for wait in [0, 1_000] {
+            shell.advance_time(ask + wait);
+            let cancel = place(&shell, 18);
+            press(&mut shell, cancel, true);
+            press(&mut shell, cancel, false);
+            let left = shell.page() == Page::Users;
+            assert_eq!(left, wait != 0);
+            if left {
+                return assert!(erased(&shell));
+            }
+            // A tap on a field brings the keyboard back, also before the answer.
+            let field = place(&shell, GROUP + 1);
+            press(&mut shell, field, true);
+            press(&mut shell, field, false);
+            assert!(shell.keyboard.is_some());
+            shell.keyboard = None;
+        }
+    }
+
+    #[test]
+    fn an_answer_after_the_last_minute_still_leaves_time_to_ask() {
+        let mut shell = first_use();
+        shell.enrolment.extensions = 10;
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        type_copy(&mut shell, TEST_KEY);
+        shell.advance_time(COPY_MS - ASK_MS - 1);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        shell.advance_time(COPY_MS - ASK_MS + ENROL_MS - 2);
+        assert!(shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Group(4))));
+        assert!(shell.advance_time(COPY_MS - ASK_MS + ENROL_MS - 1));
+        assert_eq!(
+            (shell.page(), shell.notice()),
+            (Page::RecoveryCopy, UI.recovery_time)
+        );
     }
 
     #[test]

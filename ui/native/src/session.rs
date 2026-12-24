@@ -667,6 +667,11 @@ impl SessionFlow {
                 self.phase = Phase::Authenticating;
                 Ok(())
             }
+            // Refused before anything was written: the ticket is still good.
+            Err(failure @ AuthFailure::TrialStart) => {
+                self.last_failure = Some(failure);
+                Err(Error::Auth(failure))
+            }
             Err(failure) => Err(self.refuse(request.account, failure)),
         }
     }
@@ -744,6 +749,10 @@ impl SessionFlow {
         self.invalidate()?;
         if open {
             self.context.purpose = AuthPurpose::Unlock;
+        }
+        // The page for the recovery key is closed by now.
+        if self.method == AuthMethod::RecoveryMethod {
+            self.method = AuthMethod::Password;
         }
         self.phase = Phase::Locked;
         Ok(())
