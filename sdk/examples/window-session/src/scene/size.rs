@@ -208,7 +208,10 @@ impl Scene {
     /// grown. The old picture stays in the store until the new one is whole.
     pub(super) fn can_go_back(&self, grown: &[(usize, Rect)], placed: bool) -> bool {
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
-        for i in (0..self.active_count).filter(|&i| i == index || self.holds_pixels(i)) {
+        for i in (0..self.active_count).filter(|&i| {
+            // A window that is about to open again has no pixels yet.
+            grown.iter().any(|g| g.0 == i) || self.holds_pixels(i)
+        }) {
             let next = self.sizes.wanted[i].map_or(0, |w| area(w.body));
             let mine = grown.iter().find(|g| g.0 == i);
             total += mine
@@ -556,7 +559,7 @@ impl Scene {
         let work = self.work_body();
         let mut body = self.default_body(index);
         let len = area(body);
-        if !self.can_go_back(index, len, false) {
+        if !self.can_go_back(&[(index, body)], false) {
             return false;
         }
         let old = self.windows[index];
@@ -580,7 +583,12 @@ impl Scene {
     pub(super) fn restore_size(&mut self, index: usize) {
         let normal = self.sizes.normal[index];
         if let Some((body, place)) = self.sizes.last[index].take() {
-            self.want_body(index, body, place);
+            if place.is_some() {
+                // The line that it shares with another window can have moved meanwhile.
+                self.place_window(index, place);
+            } else {
+                self.want_body(index, body, place);
+            }
             self.sizes.normal[index] = normal;
         }
     }
