@@ -536,6 +536,22 @@ fn a_part_changed_together_with_the_footer_digest_is_refused_without_a_head() {
     assert_eq!((s.0, k.head), (file, None));
 }
 #[test]
+fn no_changed_byte_is_missed_by_the_check_or_returned_as_content() {
+    let (file, head, end) = interrupted(PAGE + 7);
+    for at in 0..end {
+        let mut damaged = file.clone();
+        damaged[at] ^= 1;
+        let (mut s, mut k) = (Ram(damaged.clone()), ring(head));
+        if let Ok(open) = Project::resume(&mut s, &mut k) {
+            if let Ok(text) = open.read(&mut s, &mut k, TABLE, 0) {
+                assert_eq!(&**text, b"second", "{at}");
+            }
+            assert!(open.settle(&mut s, &mut k).is_err(), "{at}");
+        }
+        assert_eq!((s.0, k.head), (damaged, head), "{at}");
+    }
+}
+#[test]
 fn a_damaged_or_unreadable_later_save_is_reported_and_kept() {
     let [_, second, third] = three_saves();
     let start = second.0 .0.len();
