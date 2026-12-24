@@ -1566,6 +1566,9 @@
   "app_stop_timeout": {
    "text": "App did not close. Esc to return."
   },
+  "app_is_busy": {
+   "text": "App is busy. Try again."
+  },
   "app_stop_locked": {
    "text": "An app did not close. Sign in to see why."
   },
@@ -2162,6 +2165,18 @@
   "ins_to_come": {
    "text": "Still to come",
    "context": "A part of the installation, for a screen reader"
+  },
+  "open_in_sheets": {
+   "text": "Open in Spreadsheets"
+  },
+  "opened_in_sheets": {
+   "text": "Opened in Spreadsheets."
+  },
+  "sheets_closed": {
+   "text": "Spreadsheets is closed. Restart to use it."
+  },
+  "sheets_closed_compact": {
+   "text": "Spreadsheets is closed."
   },
   "calculator_expression": {
    "text": "Expression",

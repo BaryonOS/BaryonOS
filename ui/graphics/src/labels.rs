@@ -638,6 +638,10 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
+    opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
+    sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op.";
+    sheets_closed_compact: "Spreadsheets is closed.", "Spreadsheets is gesloten.";
     calculator_expression: "Expression", "Berekening";
     calculator_history_empty: "No calculations yet", "Nog niets berekend";
     calculator_history_session: "Results stay in this session.", "Resultaten blijven in deze sessie.";
@@ -790,6 +794,7 @@ catalog! {
     sheets_no_numbers: "no numbers", "geen getallen";
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
+    app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
 }
 
 /// The words of the current language. Read them again for every frame.

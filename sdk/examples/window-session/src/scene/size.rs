@@ -47,6 +47,18 @@ pub(super) struct Sizes {
     /// The body from before the window got a place.
     normal: [Rect; WINDOWS],
     sizing: Option<Sizing>,
+    lifted: [Option<Lifted>; WINDOWS],
+    /// Init refused a size at this time; a way back is asked again after the next input.
+    refused: Option<Option<u64>>,
+}
+/// A window that makes room for the on-screen keyboard.
+#[derive(Clone, Copy)]
+struct Lifted {
+    body: Rect,
+    /// It goes back to this place, or else to `Sizes::normal`.
+    place: Option<Place>,
+    /// The board is open for it now.
+    up: bool,
 }
 const fn area(body: Rect) -> usize {
     body.width as usize * body.height as usize
@@ -194,8 +206,11 @@ impl Scene {
         let old = self.windows[index].body;
         let running = self.sizes.wanted[index];
         if place.is_some() && self.current_place(index).is_none() {
-            let next = self.sizes.next[index].map(|n| n.0);
-            self.sizes.normal[index] = next.or(running.map(|w| w.body)).unwrap_or(old);
+            let now = self.coming_body(index);
+            // Above the board `normal` already is the size from before.
+            if self.sizes.lifted[index].is_none_or(|l| l.body != now) {
+                self.sizes.normal[index] = now;
+            }
         }
         if running.is_some_and(|w| w.bound) {
             self.sizes.next[index] = Some((body, place));
@@ -236,6 +251,98 @@ impl Scene {
         let wanted = self.sizes.wanted[index].map(|w| w.place);
         let next = self.sizes.next[index].map(|n| n.1);
         next.or(wanted).unwrap_or(self.sizes.place[index])
+    }
+    /// The body that the window has, or gets when its app is ready.
+    pub fn coming_body(&self, index: usize) -> Rect {
+        let next = self.sizes.next[index].map(|n| n.0);
+        next.or(self.sizes.wanted[index].map(|w| w.body))
+            .unwrap_or(self.windows[index].body)
+    }
+    fn lifted_back(&self, index: usize, lifted: Lifted) -> Rect {
+        lifted.place.map_or(self.sizes.normal[index], |place| {
+            self.fit_body(self.place_body(place))
+        })
+    }
+    /// The window that the on-screen keyboard types into stays above the board. Every
+    /// other one goes back, and asks again until it is back, unless the person moved or
+    /// sized it.
+    /// shortcut: an app with one size only moves up, so the board can cover its lower
+    /// part; it follows when that app can change its size.
+    pub(super) fn keep_above(&mut self, board: Option<(usize, Rect)>, damage: &mut Damage) {
+        for index in 0..self.active_count {
+            let Some(lifted) = self.sizes.lifted[index] else {
+                continue;
+            };
+            let up = board.is_some_and(|b| b.0 == index);
+            if up && lifted.up {
+                continue;
+            }
+            let back = self.lifted_back(index, lifted);
+            let coming = self.coming_body(index);
+            let body = self.windows[index].body;
+            let settled = self.sizes.wanted[index].is_none() && self.sizes.next[index].is_none();
+            if self.shell.closed[index]
+                || coming != lifted.body && coming != back
+                || !up && settled && body == back
+            {
+                self.sizes.lifted[index] = None;
+                continue;
+            }
+            self.sizes.lifted[index] = Some(Lifted {
+                up: false,
+                ..lifted
+            });
+            if up || coming == back || self.sizes.refused == Some(self.last_activity) {
+                continue;
+            }
+            if self.retired[index] || !resizable(index) {
+                self.windows[index].body.x = back.x;
+                self.windows[index].body.y = back.y;
+                self.sizes.lifted[index] = None;
+            } else {
+                self.want_body(index, back, lifted.place);
+            }
+            if self.windows[index].body != body {
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
+        }
+        let Some((index, board)) = board else {
+            return;
+        };
+        let lifted = self.sizes.lifted[index].unwrap_or_else(|| {
+            let place = self.current_place(index);
+            if place.is_none() {
+                self.sizes.normal[index] = self.coming_body(index);
+            }
+            Lifted {
+                body: Rect::default(),
+                place,
+                up: false,
+            }
+        });
+        if lifted.up {
+            return;
+        }
+        let back = self.lifted_back(index, lifted);
+        let bottom = board.y - (FRAME_BOTTOM * self.scale) as i32;
+        let covered = back.y + back.height as i32 - bottom;
+        let mut body = back;
+        if covered > 0 {
+            body.y = (back.y - covered).max(self.work_body().y);
+            if resizable(index) {
+                body.height = back.height.min((bottom - body.y).max(0) as u32);
+                body = self.fit_body(body);
+                self.want_body(index, body, None);
+            } else if !self.retired[index] {
+                self.windows[index].body = body;
+            }
+        }
+        self.sizes.lifted[index] = Some(Lifted {
+            body,
+            up: true,
+            ..lifted
+        });
+        damage.mark(Rect::new(0, 0, self.width, self.height));
     }
     /// Super with an arrow key: a half, a quarter, all of the desktop or back.
     pub(super) fn place_key(&mut self, key: PhysicalKey) {
@@ -315,6 +422,7 @@ impl Scene {
         if let Some(wanted) = self.sizes.wanted.get_mut(index) {
             if wanted.is_some_and(|w| w.sent && !w.bound) {
                 *wanted = None;
+                self.sizes.refused = Some(self.last_activity);
             }
         }
     }
@@ -404,6 +512,7 @@ impl Scene {
             || self.overlay_is_open()
             || self.switcher_is_open()
             || self.dock().contains(x, y)
+            || self.on_app_board(x as u32, y as u32)
         {
             return None;
         }
