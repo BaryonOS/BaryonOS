@@ -55,6 +55,9 @@ pub trait Transport {
 /// 5 s and a flush after 30 s, and a save needs two flushes. A read waits as long, because
 /// it can stand behind the save of another app.
 pub const STORAGE_REPLY_TICKS: u64 = 7_500;
+/// The same for a record of the system: the volume wipes the version that a save replaces
+/// before it answers, which takes a third flush.
+pub const SYSTEM_REPLY_TICKS: u64 = 10_500;
 
 /// One turn of a wait for a storage service. `false`: the time is over. Without a clock
 /// (`deadline` is `None`) the caller counts its turns.

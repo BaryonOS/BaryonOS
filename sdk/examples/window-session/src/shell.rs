@@ -809,12 +809,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The service answers only once the volume has mounted, which can
         // outlast one deadline at boot: ask again until a record is confirmed.
         // A refused send (service gone) aborts instead and is not retried.
+        // Also after a save without an answer, which may still have landed.
         if lost_get {
+            let unsure = self.unsaved;
             // Discard the expired frame even if the first dispatch was delayed.
             self.service_out = self
                 .service
                 .as_mut()
-                .filter(|client| !client.has_record())
+                .filter(|client| unsure || !client.has_record())
                 .and_then(|client| client.get(self.service_now));
         }
         changed

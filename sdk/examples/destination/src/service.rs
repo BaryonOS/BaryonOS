@@ -121,11 +121,12 @@ impl NativeBroker {
             }
             Some((1, sector, bytes)) => {
                 let ticket = native::block_write(self.device, sector, &bytes)?;
-                native::block_wait(self.device, ticket, &mut [], POLL_LIMIT)
+                native::block_wait(self.device, ticket, &mut [], usize::MAX)
             }
             Some(_) => {
                 let ticket = native::block_flush(self.device)?;
-                native::block_wait(self.device, ticket, &mut [], POLL_LIMIT)
+                // The kernel answers within its own limit, 30 s for a flush.
+                native::block_wait(self.device, ticket, &mut [], usize::MAX)
             }
             None => Err(Error::Kernel(-1)),
         }

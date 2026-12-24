@@ -22,9 +22,9 @@ use zeroize::{Zeroize, Zeroizing};
 
 /// The largest object that a place of the record store can hold.
 pub const PLACE_MAX: usize = nieuw_os_settings_volume_example::records::MAX;
-/// How long the record store may take to answer: a save can wait for two slow flushes of
-/// the disk, as in `STORAGE_REPLY_TICKS`.
-const STORE_SECS: u64 = 75;
+/// How long the record store may take to answer: a save can wait for three slow flushes
+/// of the disk, as in `SYSTEM_REPLY_TICKS`.
+const STORE_SECS: u64 = 105;
 /// How long init may take for a message.
 const WAIT_SECS: u64 = 30;
 

@@ -4,27 +4,58 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-FLUSHES = 2
+sys.path.insert(0, str(ROOT / "tools"))
+import run_system
 
 
 def constant(path: str, name: str) -> int:
-    found = re.findall(rf"^pub const {name}: u64 = ([0-9_]+);$", (ROOT / path).read_text(encoding="utf-8"), re.M)
+    """The number of `name`, also as another constant plus or minus a number."""
+    found = re.findall(rf"^(?:pub )?const {name}: u64 = (.+);$", (ROOT / path).read_text(encoding="utf-8"), re.M)
     if len(found) != 1:
-        raise AssertionError(f"{name} is not one number in {path}")
-    return int(found[0])
+        raise AssertionError(f"{name} is not one line in {path}")
+    total = 0
+    for sign, term in re.findall(r"([+-]?) ?([\w:]+)", found[0]):
+        value = int(term) if term.replace("_", "").isdigit() else SHARED[term.split("::")[-1]]
+        total += -value if sign == "-" else value
+    return total
+
+
+RUNTIME, KEYRING = "sdk/runtime/src/lib.rs", "services/keyring/src/wire.rs"
+SHARED: dict[str, int] = {}
+SHARED.update({name: constant(path, name) for path, name in (
+    (RUNTIME, "STORAGE_REPLY_TICKS"), (RUNTIME, "SYSTEM_REPLY_TICKS"), (KEYRING, "COMMIT_TICKS"))})
 
 
 class FlushLimitTests(unittest.TestCase):
-    def test_both_flushes_of_a_save_fit_in_every_wait_for_it(self):
+    def test_every_flush_of_a_save_fits_in_every_wait_for_it(self):
         flush = constant("crates/virtio-core/src/lib.rs", "FLUSH_TICKS")
-        for path, name in (("services/keyring/src/wire.rs", "COMMIT_TICKS"),
-                           ("sdk/runtime/src/lib.rs", "STORAGE_REPLY_TICKS")):
+        # A record of the system needs a third flush: the volume wipes the old version.
+        session = "sdk/examples/window-session/src/"
+        for flushes, path, name, unit in (
+                (2, KEYRING, "COMMIT_TICKS", 1), (2, RUNTIME, "STORAGE_REPLY_TICKS", 1),
+                (3, RUNTIME, "SYSTEM_REPLY_TICKS", 1),
+                (3, "sdk/examples/settings-volume/src/service.rs", "LIMIT", 1),
+                (3, session + "init_projects.rs", "TICKS", 1),
+                (3, session + "auth_service.rs", "STORE_SECS", 100)):
             # Room for the reads and writes between the flushes.
-            with self.subTest(name):
-                self.assertLessEqual(FLUSHES * flush + 1_000, constant(path, name))
+            with self.subTest(path=path, name=name):
+                self.assertLessEqual(flushes * flush + 1_000, constant(path, name) * unit)
+
+    def test_the_service_gives_up_before_its_client(self):
+        self.assertLess(constant("sdk/examples/settings-volume/src/service.rs", "LIMIT"),
+                        SHARED["SYSTEM_REPLY_TICKS"])
+
+    def test_the_relay_trial_uses_the_limit_of_the_keyring(self):
+        limit = SHARED["COMMIT_TICKS"]
+        self.assertLess(limit, constant("sdk/examples/system/src/init.rs", "RELAY_PHASE_TICKS"))
+        self.assertEqual(run_system.RELAY_COMMIT_TICKS, limit)
+        kernel = (ROOT / "kernel/src/m2/m3/system.rs").read_text(encoding="utf-8").replace("_", "")
+        self.assertIn(f"({limit}..{2 * limit}).contains(&maxticks)", kernel)
+        self.assertIn(f"(0..{limit}).contains(&maxticks)", kernel)
 
     def test_the_destination_service_waits_as_long_as_the_kernel(self):
         self.assertEqual(constant("services/destination/src/device.rs", "TIMEOUT"),

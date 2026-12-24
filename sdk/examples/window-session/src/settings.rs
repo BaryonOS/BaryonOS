@@ -1051,7 +1051,7 @@ impl Client {
         // The disk may take its full time for a save; only then it counts as failed.
         let timeout = match kind {
             Kind::Get => self.timeout,
-            Kind::Set => self.timeout.max(nieuw_os_sdk_runtime::STORAGE_REPLY_TICKS),
+            Kind::Set => self.timeout.max(nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS),
         };
         let deadline = now.checked_add(timeout)?;
         self.next_id = id.checked_add(1)?;
