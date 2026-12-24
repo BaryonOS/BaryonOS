@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "9287c5cece8a2f57420f459fdece8a8b52b7ced8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sticky-texts",
+  "task": "Translate the four texts for key combinations (#1256)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The setting 'Keys one at a time' and its two spoken states now exist in all 24 languages. A separate model run checked the 92 texts and corrected four; no person has read them. The label is at most as long as other settings labels in use, but no language except English and Dutch was drawn with it. No criterion gained formal acceptance."
+}
