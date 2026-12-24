@@ -8,17 +8,18 @@ evidence only.
 ## Platform and authority
 
 The kernel takes the first xHCI function on PCI segment 0, bus 0 that an IOMMU
-contains; the others may not reach memory. The ACPI inventory must contain one
-segment-zero DMA-remapping unit,
-with a bounded register aperture and explicit coverage of that function.
-`INCLUDE_PCI_ALL` or a one-hop endpoint scope starting at bus zero supplies that
-coverage. A bridge path is insufficient. QEMU 10 describes endpoints explicitly
-rather than setting `INCLUDE_PCI_ALL` (QEMU Project, 2025a).
+contains. After the start no controller has bus mastering, whatever went wrong; only the
+contained one gets it again.
 
-Reserved-memory mappings, unknown remapping structures/scopes, multiple units,
-register overlap and unsupported address widths fail closed. The discovery
-method remains inventory only: `dma_execution_allowed()` still returns `false`.
-The ordinary `DeviceLease` bus-master model remains test-only.
+For Intel, `Discovery::intel_unit` (`crates/boot-protocol/src/dmar.rs`) chooses the unit
+from the DMAR table of the firmware. The table may name more units and devices behind
+bridges. One unit must clearly stand before the controller: the one that names it, or
+else the last one, when that takes all other devices. What the table leaves unclear is a
+refusal. So is memory that the firmware reserved for another device behind the same unit.
+A picture that comes from memory through the same unit is a refusal too, because the unit
+would stop it; a card with its own memory is not. The discovery remains inventory only:
+`dma_execution_allowed()` still returns `false`. The ordinary `DeviceLease` bus-master
+model remains test-only.
 
 The native adapter holds the real lease and its opaque DMA grants. Its private
 domain constructor derives the requester from that lease, checks live pinned
@@ -30,13 +31,32 @@ integer or firmware-table flag independently grants DMA authority.
 ## Memory, interrupts and lifetime
 
 Initialization runs on the bootstrap processor with interrupts disabled, before
-the scheduler and application services. Five kernel-owned pages contain the
-root, context and three-level translation tables. All other requester contexts
-remain absent. At most 256 DMA pages in sixteen ranges are mapped from IOVA `0x100000`;
-duplicate physical pages and out-of-profile requests are rejected. The driver gets two
-ranges: one that the controller only reads, and one that it also writes (`written` in
-`drivers/xhci/src/controller.rs`). DMA pinning prevents ordinary free, reallocation, user aliases and
-executable aliases while the lease is live.
+the scheduler and application services. The order is:
+
+1. The firmware gives the controller away and its interrupts for it go off, read back.
+   Firmware that does not answer in one second keeps it, and there is no USB.
+2. The controller stops. Bus mastering goes off, read back.
+3. The Intel unit starts with every device refused. Old fault records are cleared first.
+4. Protected memory ranges of the firmware go off, and the kernel waits for that.
+5. The controller gets its entry: first the half without the present bit, then the other
+   half, then both caches are emptied.
+6. The controller is reset, and then gets bus mastering.
+
+The time of step 1 and 2 is on the serial line (`HANDOVER:MS:`). An emulated controller
+has no firmware owner, so no case in QEMU covers step 1; the tests of the driver do. No
+case covers step 4.
+
+The unit and its devices are separate: a device is added while translation is on. Three
+kernel-owned pages hold the root table, the context of bus 0 and one context for all
+other buses. An entry that is not in use refuses its device without a record, so that
+another device cannot fill the record of a fault. Each device has three or four pages of
+tables; three levels are used where the unit has both. Every table and every page must
+lie below the address width of the computer. At most 256 DMA pages in sixteen ranges are
+mapped from IOVA `0x100000`; duplicate physical pages and out-of-profile requests are
+rejected. The driver gets two ranges: one that the controller only reads, and one that
+it also writes (`written` in `drivers/xhci/src/controller.rs`). DMA pinning prevents
+ordinary free, reallocation, user aliases and executable aliases while the lease is
+live.
 
 Register mappings are supervisor-only, uncached and non-executable. Table
 updates use bounded scratch mappings, verified `CLFLUSH` support and fences;
@@ -45,10 +65,13 @@ activation uses legacy root/context structures, completed global context-cache
 and IOTLB invalidations, and translation-enable readback. Invalidation requests
 require and use read/write draining. The corresponding register fields and
 ordering requirements are specified by Intel (2022, §§ 3.4.2, 6.5, 6.7, 11.4).
+Requests that a device translated itself, and its requests for a translation, are refused
+by the type of the entry (§ 9.3).
 
 PCI INTx, MSI, MSI-X, xHCI interrupt generation and remapper fault interrupts stay
 masked; the 100 Hz timer polls the controller. This does not establish
-interrupt-remapping or IRQ-delivery support.
+interrupt-remapping or IRQ-delivery support. Until interrupt remapping is there (#1857),
+USB on a real computer must not be presented as safe against a hostile device.
 
 A domain immutably borrows its lease, preventing lease mutation through safe
 Rust while translation remains associated with it. Successful termination
@@ -73,7 +96,7 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
   control register has a bit this driver does not know, is refused; nothing is taken over.
 - The registers may lie only where the memory map lists reserved or device memory, or
   nothing, and outside every configuration space of PCI. An address in memory, and so in
-  the kernel, is refused before anything is mapped (`Discovery::place_ivrs`).
+  the kernel, is refused before anything is mapped (`Discovery::place_units`).
 - Memory that the firmware reserves for a device (an IVMD block) is refused for every
   device, also when the block names another one: with such a block there is no unit.
 - Each change invalidates the entries and everything else, and waits until the hardware
@@ -100,15 +123,17 @@ The dedicated runner `tools/run_xhci.py` defines separate cases:
 - `fault`: the event page of the controller is a guard page that the IOMMU does not
   map. The oracle requires a refused access with the matching requester and address;
   every guard byte must remain unchanged after quiescence.
-- `readonly`: the event page is one that the controller may only read.
+- `readonly`: the event page is one that the controller may only read. This case uses
+  tables of four levels, `fault` those of three.
 - `no-dmar`: without an IOMMU no controller has bus mastering.
 - `amd-fault` and `amd-readonly`: the first two cases on the AMD IOMMU. They need
   QEMU 11 or later. QEMU 8.2 logs other addresses, and without `dma-remap=on` the
   emulated IOMMU lets every device through.
 
 The working path behind both kinds of IOMMU is `reports` and `amd-reports` in
-`tools/run_usb_hid.py`. `native-xhci.yml` runs all cases, with one image for each
-kernel feature.
+`tools/run_usb_hid.py`. In `neighbour`, another device behind the same Intel unit writes
+to memory while USB works. The same write arrives before translation is on.
+`native-xhci.yml` runs all cases, with one image for each kernel feature.
 
 Each case must pass its own native serial/exit oracle. Host parser tests and
 cross-compilation do not substitute for these runs. The default smoke oracle

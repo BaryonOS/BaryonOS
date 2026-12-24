@@ -59,6 +59,7 @@ enum Error {
     /// Another device behind the unit needs memory that the firmware reserved for it.
     Reserved,
     /// The picture comes from memory, through the same unit.
+    #[cfg_attr(not(feature = "framebuffer"), allow(dead_code))]
     Picture,
     /// The controller is behind a bridge.
     Bridge,
@@ -702,6 +703,53 @@ mod probe {
     use super::*;
     use kernel_core::Owner;
 
+    /// QEMU's `edu`, which writes to any address on request: another device behind the same
+    /// unit as the controller.
+    struct Neighbour;
+    impl Neighbour {
+        const REGISTERS: u64 = paging::IOMMU_MMIO + paging::IOMMU_BYTES;
+        fn find(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging) -> Option<Self> {
+            let mut place = None;
+            pci_core::inventory(&mut Pci, |found| {
+                if (found.vendor, found.device) == (0x1234, 0x11e8) {
+                    place = Some(found.address);
+                }
+            })
+            .expect("PCI scan");
+            let bar = u64::from(Pci.read_u32(place?, 0x10).expect("BAR") & !15);
+            paging
+                .map_native_device(frames, Self::REGISTERS, bar)
+                .expect("registers of the neighbour");
+            set_command(place?, MEMORY | BUS_MASTER | INT_DISABLE).expect("neighbour");
+            Some(Self)
+        }
+        /// Writes eight zero bytes to `address`, or tries to.
+        fn write_to(&self, address: u64) {
+            let register = |offset: u64| (Self::REGISTERS + offset) as *mut u64;
+            for (offset, value) in [(0x80, 0x4_0000), (0x88, address), (0x90, 8), (0x98, 3)] {
+                // SAFETY: Aligned registers in the page that `find` mapped; no other user.
+                unsafe { register(offset).write_volatile(value) }
+            }
+            // SAFETY: As above.
+            while unsafe { register(0x98).read_volatile() } & 1 != 0 {
+                core::hint::spin_loop();
+            }
+        }
+    }
+
+    fn fill(page: u64) {
+        paging::physical(page, |bytes| {
+            // SAFETY: The caller has this page for itself; this is exactly its length.
+            unsafe { ptr::write_bytes(bytes, 0xa5, PAGE as usize) }
+        });
+    }
+    fn intact(page: u64) -> bool {
+        paging::physical_read(page, |bytes| {
+            // SAFETY: Reads exactly this page.
+            (0..PAGE as usize).all(|index| unsafe { bytes.add(index).read_volatile() } == 0xa5)
+        })
+    }
+
     fn bus_mastering(address: PciAddress) -> bool {
         Pci.read_u32(address, COMMAND)
             .is_ok_and(|command| command & u32::from(BUS_MASTER) != 0)
@@ -713,14 +761,15 @@ mod probe {
         paging: &mut paging::Paging,
     ) {
         serial::write(b"XHCI:BEGIN\n");
-        let guard = frames
-            .allocate(Owner::Kernel, |page| {
-                paging::physical(page, |bytes| {
-                    // SAFETY: The allocator's exclusive page, for exactly its length.
-                    unsafe { ptr::write_bytes(bytes, 0xa5, PAGE as usize) }
-                })
-            })
-            .expect("guard page");
+        let guard = frames.allocate(Owner::Kernel, fill).expect("guard page");
+        let neighbour = Neighbour::find(frames, paging);
+        if let Some(neighbour) = &neighbour {
+            // Without translation the same write arrives.
+            neighbour.write_to(guard);
+            assert!(!intact(guard), "the neighbour does not write");
+            fill(guard);
+            serial::write(b"XHCI:NEIGHBOUR:WRITES\n");
+        }
         let window = iommu::IOVA_BASE..iommu::IOVA_BASE + (device::MAX_DMA_PAGES as u64) * PAGE;
         assert!(
             !window.contains(&guard),
@@ -784,6 +833,12 @@ mod probe {
             }
             while let Some(record) = live.queue.pop() {
                 serial::hex(b"USB:INPUT:", u32::from_be_bytes(record).into());
+                if let (Some(neighbour), [1, 4, 0, 0]) = (&neighbour, record) {
+                    neighbour.write_to(guard);
+                    assert!(intact(guard), "the neighbour reached memory");
+                    assert_eq!(live.domain.fault(), Ok(None), "a fault of the neighbour");
+                    serial::write(b"XHCI:NEIGHBOUR:STOPPED\n");
+                }
                 if record == [1, 0x29, 0, 0] && live.state == State::Run {
                     live.stop(now);
                 }
@@ -794,11 +849,7 @@ mod probe {
             core::hint::spin_loop();
         }
         assert_eq!(denied, refused.is_some());
-        let unchanged = paging::physical_read(guard, |bytes| {
-            // SAFETY: Reads exactly the one guard page.
-            (0..PAGE as usize).all(|index| unsafe { bytes.add(index).read_volatile() } == 0xa5)
-        });
-        assert!(unchanged, "the guard page was written");
+        assert!(intact(guard), "the guard page was written");
         paging.audit(frames);
         serial::write(b"XHCI:GUARD:UNCHANGED\nXHCI:QUIESCE:PASS\nXHCI:PAGES:RETAINED\nXHCI:PASS\n");
         serial::exit(0x10)

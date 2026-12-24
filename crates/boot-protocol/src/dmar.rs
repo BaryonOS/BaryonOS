@@ -303,7 +303,6 @@ pub(crate) fn parse(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
         let structure = &table[offset..offset + length];
         offset += length;
         let other = &mut result.dmar_structures;
-        other.only_units &= kind == 0;
         match kind {
             0 => unit(structure, result)?,
             1 => {
@@ -412,14 +411,14 @@ mod tests {
         assert_eq!((four.levels, four.protected_ranges), (4, true));
         assert_eq!(unit(cap | 1 << 10, 0).unwrap().levels, 3);
         for wrong in [
-            cap & !(1 << 9),            // No depth that the kernel has.
+            cap & !(1 << 9), // No depth that the kernel has.
             cap & !(0x3f << 16) | 37 << 16,
             cap & !(1 << 54),
             cap & !(1 << 55),
-            cap | 1 << 4,               // The write buffer needs a flush.
+            cap | 1 << 4, // The write buffer needs a flush.
             cap | 16 << 40,
             cap & !(0x3ff << 24),
-            cap | 0x3ff << 24,          // Records behind the registers.
+            cap | 0x3ff << 24,                // Records behind the registers.
             cap & !(0x3ff << 24) | 0xf << 24, // Records over the cache register.
             u64::MAX,
         ] {

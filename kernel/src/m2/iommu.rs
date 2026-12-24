@@ -355,8 +355,12 @@ impl Unit {
         for entry in 0..256 {
             table_write(context, entry * 2, SILENT);
             table_write(others, entry * 2, SILENT);
-            // A missing entry here cannot be silent (7.2.1), so every bus has one.
-            table_write(root, entry * 2, if entry == 0 { context } else { others } | 1);
+            // A missing entry here cannot be silent (table 26), so every bus has one.
+            table_write(
+                root,
+                entry * 2,
+                if entry == 0 { context } else { others } | 1,
+            );
         }
         for table in tables {
             flush_table(table, cache_line);
@@ -518,9 +522,7 @@ impl Domain<'_> {
 
     pub(super) fn fault(&self) -> Result<Option<Fault>, Error> {
         match &self.hardware {
-            Hardware::Intel => unit()
-                .ok_or(Error::Status)?
-                .fault(self.devfn() as u16),
+            Hardware::Intel => unit().ok_or(Error::Status)?.fault(self.devfn() as u16),
             Hardware::Amd(iommu) => iommu.fault(),
         }
     }

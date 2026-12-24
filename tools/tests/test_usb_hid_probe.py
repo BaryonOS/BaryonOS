@@ -87,7 +87,7 @@ class Guest:
         self.returncode, self.reaped, self.closed, self.trace = None, False, False, []
 
     def start(self, *_args, **_kwargs):
-        self.show(probe.START)
+        self.show(probe.start_of(case))
         self.answer(0)
         return self
 

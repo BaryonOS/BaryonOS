@@ -316,7 +316,8 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             if xhci_case.startswith("amd-"):
                 args += ["-device", "amd-iommu,dma-remap=on"]
             elif xhci_case != "no-dmar":
-                args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39"]
+                args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits="
+                         + ("48" if xhci_case == "readonly" else "39")]
             args += ["-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0",
                      "-device", "usb-kbd,bus=xhci.0,port=1,usb_version=1"]
         if usb_hid_case is not None:

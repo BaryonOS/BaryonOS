@@ -12,6 +12,8 @@ FEATURES = {"no-dmar": "test-xhci-no-dmar", "fault": "test-xhci-dma-fault", "rea
             "amd-fault": "test-xhci-dma-fault", "amd-readonly": "test-xhci-readonly-fault"}
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
 START = ("XHCI:BEGIN", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
+# The two cases with the Intel table use both depths of the page tables.
+LEVELS = {"fault": ("IOMMU:LEVELS:0000000000000003",), "readonly": ("IOMMU:LEVELS:0000000000000004",)}
 END = ("XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS")
 
 
@@ -36,10 +38,7 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
         raise ValueError("Wrong case, duplicate, unknown or reordered xHCI evidence")
     if (case in ("fault", "readonly")) == ("ACPI:UNAVAILABLE:NO_DMAR" in lines):
         raise ValueError("The case ran with the wrong IOMMU table")
-    # The two cases with the Intel table use both depths of the page tables.
-    levels = {"fault": 3, "readonly": 4}.get(case)
-    if [line for line in lines if line.startswith("IOMMU:LEVELS:")] != (
-            [f"IOMMU:LEVELS:{levels:016x}"] if levels else []):
+    if tuple(line for line in lines if line.startswith("IOMMU:LEVELS:")) != LEVELS.get(case, ()):
         raise ValueError("Wrong depth of the page tables")
     return {"markers": list(expected), "dma": case != "no-dmar"}
 

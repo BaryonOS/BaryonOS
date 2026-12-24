@@ -63,6 +63,8 @@ FAST_KEYBOARD = _device("usb-kbd", "keyboard", "1", usb_version=2)
 MOUSE = _device("usb-mouse", "mouse", "2", usb_version=1)
 HUB = _device("usb-hub", "hub", "1")
 FAR_KEYBOARD = _device("usb-kbd", "far", "1.2", usb_version=1)
+# Another device behind the same IOMMU, which writes to memory when the guest asks for it.
+NEIGHBOUR = {"driver": "edu", "id": "neighbour", "bus": "pcie.0", "addr": "0x7"}
 TABLET = _device("usb-tablet", "refused", "1", usb_version=1)
 STORAGE = _device("usb-storage", "refused", "1", drive="refused-disk")
 
@@ -86,16 +88,24 @@ CASES = {
     "hub": ((HUB, FAR_KEYBOARD, MOUSE), (
         BOTH, key("a", 4, True), key("a", 4, False), key("b", 5, True),
         unplug("hub", record(1, 5)), LET_GO[0], plug(KEYBOARD), *STOP)),
+    "neighbour": ((NEIGHBOUR, KEYBOARD, MOUSE), (
+        BOTH, key("a", 4, True), key("a", 4, False, record(1, 4), "XHCI:NEIGHBOUR:STOPPED"),
+        move(7, -3), button(True), button(False), *STOP)),
     "refuse-tablet": ((TABLET, MOUSE), REFUSED),
     "refuse-storage": ((STORAGE, MOUSE), REFUSED),
 }
+
+
+def start_of(case: str) -> tuple[str, ...]:
+    # First without translation: there the write of the other device arrives.
+    return (START[0], "XHCI:NEIGHBOUR:WRITES", *START[1:]) if case == "neighbour" else START
 
 
 def lines_of(case: str) -> tuple[str, ...]:
     """Every USB and xHCI line of the case, in order."""
     if case not in CASES:
         raise ValueError("Unknown USB HID fixture case")
-    return (*START, *(line for step in CASES[case][1] for line in step[2] if line), *END)
+    return (*start_of(case), *(line for step in CASES[case][1] for line in step[2] if line), *END)
 
 
 def devices(case: str, image: str) -> list[str]:
