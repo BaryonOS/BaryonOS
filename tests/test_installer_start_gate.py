@@ -70,6 +70,7 @@ class InstallerStartGateTests(unittest.TestCase):
         self.assertEqual((copy["STORE_SECTORS"], copy["SLOT_A"], copy["INBOX"], copy["SLOT"]),
                          (store["STORE_SECTORS"], store["SLOT_A_MANIFEST"], store["INBOX_MANIFEST"],
                           store["SLOT_B_MANIFEST"] - store["SLOT_A_MANIFEST"]))
+        self.assertEqual(constants("kernel/src/m2/m3/volume_token.rs", "u64")["TOKEN_AT"], store["INBOX_MANIFEST"])
 
     def test_the_token_is_never_printed(self):
         source = "".join((LOADER / name).read_text() for name in ("installer.rs", "first_start.rs"))
