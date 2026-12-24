@@ -5,5 +5,5 @@
   "branch": "claude/slow-key-test",
   "task": "Repair a race in the native test of sticky keys",
   "previous_score": 49,
-  "summary": "49/100 unchanged. On a slow hosted machine the test of #1810 pressed Ctrl before the setting was on and then waited until its limit. It now waits for the setting that the desktop has shown and for the Settings page. The three starts concerned passed natively. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. On a slow hosted machine the test of #1810 pressed Ctrl before the setting was on and then waited until its limit. It now waits until the desktop shows the saved setting and the Settings page. The three starts concerned passed natively. No criterion gained formal acceptance."
 }

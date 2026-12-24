@@ -529,10 +529,9 @@ def one_key_at_a_time(start, image: bytes) -> None:
 
     with start("one key at a time", image) as files:
         saves(files, " first")
-        shown = files.serial().count(b"WINDOW:SETTINGS:SHOWN:")
         files.keys(*run_settings.STICKY_KEYS)
         # A slow machine still has these keys to do: until then the old screen says "unsaved" too.
-        files.until("the setting is on", lambda: files.serial().count(b"WINDOW:SETTINGS:SHOWN:") > shown)
+        files.until("the setting is on", lambda: projects.desktop(files.serial())[-1] >> 56 == 1)  # saved
         files.until("Settings is open", lambda: fingerprint(files.frame(), STATUS) != SAYS["unsaved"])
         files.keys("esc")
         files.says("unsaved")
