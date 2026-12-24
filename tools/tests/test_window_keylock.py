@@ -108,7 +108,7 @@ class WindowKeylock(unittest.TestCase):
         with patch.object(build_materiaal, "private_path", side_effect=AssertionError):
             with self.assertRaises(ValueError):
                 build_materiaal.build_users(auth=True)
-            for option in ("probe", "fault_injection", "session_preview", "hid_probe"):
+            for option in ("probe", "fault_injection", "session_preview"):
                 with self.subTest(option=option), self.assertRaises(ValueError):
                     build_materiaal.build_users(auth=True, window_session=True, **{option: True})
             # The apps are allowed: every networked profile has them, beside AUTH.

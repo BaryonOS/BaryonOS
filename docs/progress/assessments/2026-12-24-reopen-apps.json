@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "a16c4b829014fe17fe1b2a4365f26504fe86bd10",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/reopen-apps-join",
+  "task": "Open a closed or stopped app again (#1758)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Calculator, Photos and Diagnostics open again from the menu, Search or their own window after they closed or stopped, without a restart of the computer. Files and Spreadsheets do not yet, and a start during a locked session was not tried on the whole desktop, so no criterion gained formal acceptance."
+}
