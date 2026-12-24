@@ -170,7 +170,7 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode:
 def disk_oracle(image: bytes) -> dict:
     # `opaque` requests exact content bytes from the existing strict decoder;
     # this does not exempt checksums, table structure, bounds or disk canaries.
-    decoded = volume_disk.analyse(image, opaque=frozenset({0}))
+    decoded = volume_disk.analyse(image, opaque=frozenset({0, 1}))
     present = [item for item in decoded["objects"] if item["present"]]
     if [item["object"] for item in present] != [0, 1]:
         raise ValueError("Library must contain exactly its actual document and the copy")
