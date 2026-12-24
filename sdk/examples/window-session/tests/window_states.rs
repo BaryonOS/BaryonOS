@@ -149,7 +149,7 @@ fn menu_and_title_buttons_expose_exact_physical_native_coordinates() {
             open_menu(&mut scene, &mut damage);
             assert_eq!(
                 scene.window_menu_bounds(),
-                Rect::new(menus[index].0, menus[index].1, 300 * s, 228 * s)
+                Rect::new(menus[index].0, menus[index].1, 300 * s, 272 * s)
             );
             tap(&mut scene, &mut damage, PhysicalKey::Escape);
         }
@@ -493,6 +493,7 @@ fn full_and_incremental_pixels_match_for_every_window_transition_and_menu_shadow
         assert!(!scene.window_menu_is_open());
         open_menu(&mut scene, &mut damage);
         repaint(&scene, &mut damage, &mut screen, &backing);
+        tap(&mut scene, &mut damage, PhysicalKey::Tab);
         tap(&mut scene, &mut damage, PhysicalKey::Tab);
         tap(&mut scene, &mut damage, PhysicalKey::Tab);
         tap(&mut scene, &mut damage, PhysicalKey::Enter);

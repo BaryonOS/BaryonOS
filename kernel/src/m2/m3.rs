@@ -769,6 +769,35 @@ impl Process {
         self.count += 1;
     }
 }
+/// Zeroed frames for the pages of one process. Every allocation looks through all
+/// frames of the pool, so one for each page took most of the time of a process start.
+struct FrameBatch {
+    frames: [u64; 32],
+    at: usize,
+    count: usize,
+}
+impl FrameBatch {
+    const fn new() -> Self {
+        Self {
+            frames: [0; 32],
+            at: 0,
+            count: 0,
+        }
+    }
+    /// The next frame for a range of one owner that still needs `left` bytes, this
+    /// page included. A batch never holds more, so no frame is left for another owner.
+    fn take(&mut self, frames: &mut Frames<FRAME_COUNT>, owner: Owner, left: u64) -> u64 {
+        if self.at == self.count {
+            self.count = self.frames.len().min((left / PAGE) as usize);
+            self.at = 0;
+            frames
+                .allocate_many(owner, &mut self.frames[..self.count], paging::zero_dynamic)
+                .unwrap();
+        }
+        self.at += 1;
+        self.frames[self.at - 1]
+    }
+}
 struct State {
     frames: &'static mut Frames<FRAME_COUNT>,
     kernel: Paging,
@@ -1474,6 +1503,7 @@ impl State {
             u16::try_from(slot + 1).unwrap(),
         ));
         let image = user::parse(elf).unwrap();
+        let mut batch = FrameBatch::new();
         for segment in &image.segments[..image.count] {
             let start = segment.va & !(PAGE - 1);
             let end = (segment.va + segment.memory_size + PAGE - 1) & !(PAGE - 1);
@@ -1483,9 +1513,11 @@ impl State {
                 } else {
                     Kind::Data
                 };
-                let pa = self.add_user(
+                let pa = batch.take(self.frames, Owner::User(p.pid, kind), end - va);
+                self.add_user(
                     &mut p,
                     va,
+                    pa,
                     kind,
                     segment.writable,
                     segment.executable,
@@ -1532,14 +1564,18 @@ impl State {
             }
         }
         for va in (HEAP..HEAP + 65536).step_by(PAGE as usize) {
-            self.add_user(&mut p, va, Kind::Data, true, false, true);
+            let left = HEAP + 65536 - va;
+            let pa = batch.take(self.frames, Owner::User(p.pid, Kind::Data), left);
+            self.add_user(&mut p, va, pa, Kind::Data, true, false, true);
         }
         #[cfg(feature = "process-memory")]
         {
             p.heap_pages = 16;
         }
         for va in (STACK..STACK_END).step_by(PAGE as usize) {
-            self.add_user(&mut p, va, Kind::Stack, true, false, true);
+            let left = STACK_END - va;
+            let pa = batch.take(self.frames, Owner::User(p.pid, Kind::Stack), left);
+            self.add_user(&mut p, va, pa, Kind::Stack, true, false, true);
         }
         #[cfg(feature = "native-window-session-net")]
         window_session::language::link(self.frames, slot, &mut p);
@@ -1653,16 +1689,13 @@ impl State {
         &mut self,
         p: &mut Process,
         va: u64,
+        pa: u64,
         kind: Kind,
         writable: bool,
         executable: bool,
         map_now: bool,
-    ) -> u64 {
+    ) {
         assert!(p.count < MAPS);
-        let pa = self
-            .frames
-            .allocate(Owner::User(p.pid, kind), paging::zero_dynamic)
-            .unwrap();
         self.kernel.map(self.frames, pa, pa, true, false);
         p.append_mapping(Mapping {
             va,
@@ -1679,7 +1712,6 @@ impl State {
                 .unwrap()
                 .map_user(self.frames, va, pa, writable, executable);
         }
-        pa
     }
     fn audit_process(&self, i: usize) {
         #[cfg(feature = "native-smp-m3")]

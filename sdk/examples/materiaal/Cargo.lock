@@ -237,9 +237,14 @@ dependencies = [
  "nieuw-os-settings-core",
  "nieuw-os-settings-volume-example",
  "nieuw-os-surface-protocol",
+ "notification-core",
  "ui-core",
  "zeroize",
 ]
+
+[[package]]
+name = "notification-core"
+version = "0.1.0"
 
 [[package]]
 name = "noto-sans-mono-bitmap"

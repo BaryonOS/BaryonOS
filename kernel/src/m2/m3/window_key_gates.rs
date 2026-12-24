@@ -10,6 +10,9 @@
 //!   question of the service, and the volume service gets a save of it (`save`), which a LOCK meets at another moment
 //!   in every run. Every second LOCK comes twice.
 //! - Runs 21 to 24 end the Key Service on its own, at each step of an unlock.
+//! - In run 23 Calculator ends as well, and then the compositor. Calculator starts again
+//!   (window_reopen.rs) only while the session is unlocked, with the rights that init has
+//!   on the new compositor.
 //! - Run 25 meets the limit of such ends, and then the sign-in service ends between
 //!   the gates.
 use super::*;
@@ -20,6 +23,9 @@ const LIMIT_RUN: u64 = 25;
 /// Files has ended before this run, and the projects still open without it.
 const NO_FILES: u64 = 23;
 const FIRST_SAVE: u64 = 4;
+/// The run that starts Calculator again.
+const APP_RUN: u64 = NO_FILES;
+const CALCULATOR: usize = 1;
 /// An object of the project service, in two parts. Each of its bytes is its revision.
 const OBJECT: u64 = 31;
 /// An object that stays free.
@@ -31,6 +37,8 @@ const BEGIN: u16 = 2;
 const APPEND: u16 = 3;
 const COMMIT: u16 = 4;
 const READ: u16 = 6;
+/// Files counts the rounds of its loop here.
+const FILES_ROUNDS: u64 = 8;
 /// Time in which the project service has nothing to do.
 const QUIET: u64 = 20;
 const TAG: u64 = 0x4b45_5931;
@@ -95,6 +103,10 @@ struct Test {
     early: bool,
     /// The volume service, Files and the compositor, which no LOCK ends.
     others: [u64; 3],
+    /// Steps of `ended_app`, and the old right of init on the compositor.
+    app: (u8, u64),
+    /// Tick and processor clock of the first run, to turn clock counts into time.
+    clock: (u64, u64),
     save: Save,
 }
 #[derive(Clone, Copy)]
@@ -107,6 +119,8 @@ struct Save {
     asked: bool,
     since: u64,
     entries: u64,
+    /// Rounds of Files when the new project service was in its place.
+    files: u64,
 }
 static mut TEST: Test = Test {
     step: Step::Boot,
@@ -123,6 +137,8 @@ static mut TEST: Test = Test {
     held: [0; 7],
     early: false,
     others: [0; 3],
+    app: (0, 0),
+    clock: (0, 0),
     save: Save {
         stage: 0,
         request: 0,
@@ -131,6 +147,7 @@ static mut TEST: Test = Test {
         asked: false,
         since: 0,
         entries: 0,
+        files: 0,
     },
 };
 
@@ -155,6 +172,107 @@ fn gate(s: &mut State, phase: u64, epoch: u64) -> i64 {
         put(s, INIT, 680, started);
     }
     code
+}
+/// The processor clock.
+fn clock() -> u64 {
+    let (low, high): (u32, u32);
+    // SAFETY: RDTSC only reads the time-stamp counter into EDX:EAX.
+    unsafe { asm!("rdtsc", out("eax") low, out("edx") high, options(nomem, nostack)) };
+    u64::from(high) << 32 | u64::from(low)
+}
+static mut APP_CLOCK: [u64; 5] = [0; 5];
+/// A start has loaded the process, linked it, checked the engine, audited what it
+/// changed, or written its two lines to the serial port. The full audit after that is only in images like this one.
+pub(super) fn app_clock(part: usize) {
+    // SAFETY: KERNEL held, IF=0, nonreentrant syscall path; the borrow ends here.
+    unsafe { (*ptr::addr_of_mut!(APP_CLOCK))[part] = clock() };
+}
+/// System call 0x53 as init, for the app in `place`.
+fn start_app(s: &mut State, place: usize) -> i64 {
+    let process = runtime().app_process[place];
+    let launch = runtime().group_launch;
+    restart(s, INIT, [launch, process, 4, 0, 0, 0]).0
+}
+/// The only rights of `slot` on the compositor's ingress are `wanted`.
+fn only(s: &State, slot: usize, handle: u64, wanted: u64) -> bool {
+    use capability_core::{DERIVE, REVOKE, TRANSFER};
+    let (e, pid) = (m4::engine(), s.processes[slot].pid);
+    [SEND, RECV, TRANSFER, DERIVE, REVOKE]
+        .into_iter()
+        .all(|right| e.check_endpoint(pid, handle, right).is_ok() == (wanted & right != 0))
+}
+/// Calculator ends and then the compositor, while the session is locked. True once the
+/// next compositor is there.
+fn ended_app(s: &mut State, t: &mut Test) -> bool {
+    let transfer = SEND | capability_core::TRANSFER;
+    let control = runtime().compositor_control;
+    let slot = APPS[CALCULATOR];
+    match t.app.0 {
+        0 if !dead(s, slot) => {
+            end(s, slot);
+        }
+        0 => {
+            require(start_app(s, CALCULATOR) == -28, b"GATES_APP_LOCKED");
+            require(only(s, INIT, control, transfer), b"GATES_APP_INIT");
+            if end(s, COMP) {
+                t.app = (1, control);
+            }
+        }
+        1 => {
+            let (e, init) = (m4::engine(), s.processes[INIT].pid);
+            let new = s.processes[COMP].pid;
+            if dead(s, COMP) || new == t.others[2] || word(s, COMP, 472) != 1 {
+                return false;
+            }
+            require(
+                control != t.app.1
+                    && e.check_endpoint(init, t.app.1, SEND).is_err()
+                    && only(s, INIT, control, transfer),
+                b"GATES_APP_OLD_RIGHT",
+            );
+            t.others[2] = new;
+            t.app.0 = 2;
+        }
+        _ => return true,
+    }
+    false
+}
+/// The session is unlocked, so the ended Calculator starts again, once.
+fn app_again(s: &mut State, t: &Test) {
+    let old = runtime().app_process[CALCULATOR];
+    let before = clock();
+    let code = start_app(s, CALCULATOR);
+    if code != 0 {
+        print_number(b"WINDOW:GATES:APP_CODE:", code.unsigned_abs());
+    }
+    require(code == 0, b"GATES_APP_START");
+    // SAFETY: as in `app_clock`, which ran in this kernel entry.
+    let clocks = unsafe { *ptr::addr_of!(APP_CLOCK) };
+    // One tick is 10 ms.
+    let tick = (before - t.clock.1) / (s.ticks - t.clock.0);
+    let mut last = before;
+    for (label, at) in [
+        (&b"WINDOW:GATES:APP_US:LOAD:"[..], clocks[0]),
+        (b"WINDOW:GATES:APP_US:LINK:", clocks[1]),
+        (b"WINDOW:GATES:APP_US:ENGINE:", clocks[2]),
+        (b"WINDOW:GATES:APP_US:AUDIT:", clocks[3]),
+        (b"WINDOW:GATES:APP_US:SERIAL:", clocks[4]),
+    ] {
+        print_number(label, (at - last) * 10_000 / tick.max(1));
+        last = at;
+    }
+    let slot = APPS[CALCULATOR];
+    let [send, _, input, _] = runtime().app_graphics[CALCULATOR];
+    let (e, pid) = (m4::engine(), s.processes[slot].pid);
+    for handle in [send, input] {
+        require(
+            only(s, slot, handle, SEND) && e.check_delegation(pid, handle, SEND).is_err(),
+            b"GATES_APP_RIGHTS",
+        );
+    }
+    require(start_app(s, CALCULATOR) == -9, b"GATES_APP_TWICE");
+    let again = [runtime().group_launch, old, 4, 0, 0, 0];
+    require(restart(s, INIT, again).0 == -5, b"GATES_APP_OLD_HANDLE");
 }
 /// System call 0x93 as the process in `slot`.
 fn signal(s: &mut State, slot: usize, kind: u64, epoch: u64) -> i64 {
@@ -289,10 +407,13 @@ fn advance(s: &mut State, t: &mut Test) {
             if system::longest_scrub_wait() != 0
                 && word(s, INIT, 440) == 1
                 && word(s, VOLUME, 192) == 1
+                // Files has its first list.
+                && word(s, MATERIAL, 400) == 1
             {
                 let auth = s.processes[AUTH_SLOT].pid;
                 t.entropy.0 = m4::engine().create_entropy(auth).unwrap();
                 t.others = [VOLUME, MATERIAL, COMP].map(|slot| s.processes[slot].pid);
+                t.clock = (s.ticks, clock());
                 t.step = Step::Locked;
             }
         }
@@ -300,6 +421,8 @@ fn advance(s: &mut State, t: &mut Test) {
         Step::Opening => {
             // The Key Service has nobody to serve yet, and init alone opens nothing.
             require(gate(s, 3, t.epoch) == -28, b"GATES_OPEN_EARLY");
+            // No app starts either, although this Key Service lives and no LOCK is asked.
+            require(start_app(s, CALCULATOR) == -28, b"GATES_APP_EARLY");
             let (init, process) = (s.processes[INIT].pid, word(s, INIT, 680));
             require(
                 m4::engine().check_process(init, process, KILL).is_err(),
@@ -375,6 +498,16 @@ fn advance(s: &mut State, t: &mut Test) {
                     || word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == pid
             });
             require(named, b"GATES_PLACE");
+            if t.run == APP_RUN && t.app.0 == 2 {
+                // This init knows nothing of a second start and would end the session. It
+                // sleeps from here on; the kernel takes its place anyway.
+                if s.processes[INIT].status != Status::Waiting {
+                    return;
+                }
+                s.processes[INIT].wait = None;
+                app_again(s, t);
+                t.app.0 = 3;
+            }
             t.step = if t.run == 23 {
                 if !end(s, KEY) {
                     return;
@@ -382,6 +515,7 @@ fn advance(s: &mut State, t: &mut Test) {
                 Step::Ended
             } else if (FIRST_SAVE..=LAST_CYCLE).contains(&t.run) {
                 (t.save.stage, t.save.since) = (0, s.ticks);
+                t.save.files = word(s, MATERIAL, FILES_ROUNDS);
                 Step::Save
             } else {
                 Step::Lock
@@ -390,7 +524,10 @@ fn advance(s: &mut State, t: &mut Test) {
                 // Random bytes for the Key Service hold the lock off for a moment.
                 let request = [word(s, KEY, 48), 32, 0, 0, 0, 0];
                 let (first, ticket) = keyring::syscall(s, KEY, 0x60, request);
+                // The app lives, so only the lock can give another answer than -9.
+                require(start_app(s, CALCULATOR) == -9, b"GATES_APP_LIVES");
                 require(first == 0 && lock(s) == -8, b"GATES_LOCK_PENDING");
+                require(start_app(s, CALCULATOR) == -28, b"GATES_APP_LOCKING");
                 t.key_ticket = ticket;
             }
         }
@@ -400,6 +537,7 @@ fn advance(s: &mut State, t: &mut Test) {
                 return;
             }
             // Its own end erased nothing: a LOCK comes before the next start.
+            require(start_app(s, CALCULATOR) == -28, b"GATES_APP_NO_KEYS");
             signal(s, AUTH_SLOT, 1, t.epoch);
             require(
                 !system::erased() && gate(s, 2, t.epoch) == -9,
@@ -530,7 +668,11 @@ fn save(s: &mut State, t: &mut Test) {
     match t.save.stage {
         // Files is not on the screen, so this asks the new service for its list.
         0 => {
-            if s.processes[PROJECTS].status != Status::Waiting {
+            // Files sees the new service in its next round, and lists its library in the
+            // same round. Later it asks for nothing on its own, so the answers that this
+            // test takes from its queue are those to the test.
+            let rounds = word(s, MATERIAL, FILES_ROUNDS) - t.save.files;
+            if rounds < 2 || s.processes[PROJECTS].status != Status::Waiting {
                 t.save.since = s.ticks;
             }
             if s.ticks - t.save.since < QUIET {
@@ -666,6 +808,9 @@ fn locked(s: &mut State, t: &mut Test) {
         end(s, MATERIAL);
         return;
     }
+    if t.run == APP_RUN && !ended_app(s, t) {
+        return;
+    }
     t.epoch = signal(s, AUTH_SLOT, 0, 0) as u64;
     if t.run == 2 || t.run == LAST_CYCLE + 1 {
         let now = held(s);
@@ -701,7 +846,7 @@ fn locked(s: &mut State, t: &mut Test) {
         for bad in [
             [launch, process, 0, t.epoch, 0, 0],
             [launch, process, 1, t.epoch, 0, 0],
-            [launch, process, 4, t.epoch, 0, 0],
+            [launch, process, 5, t.epoch, 0, 0],
             [launch, process, u64::MAX, t.epoch, 0, 0],
             [launch, process, 2, t.epoch, 1, 0],
             [launch, process, 3, t.epoch, 0, 1],
@@ -714,6 +859,9 @@ fn locked(s: &mut State, t: &mut Test) {
             let bad = [bad[0], bad[1], 2, t.epoch, 0, 0];
             require(restart(s, INIT, bad).0 == -5, b"GATES_ARGUMENT");
         }
+        // Phase 4 starts an app, and a service is none.
+        let args = [launch, process, 4, 0, 0, 0];
+        require(restart(s, INIT, args).0 == -5, b"GATES_ARGUMENT");
         let args = [launch, process, 2, t.epoch, 0, 0];
         require(restart(s, AUTH_SLOT, args).0 < 0, b"GATES_ARGUMENT");
     }
