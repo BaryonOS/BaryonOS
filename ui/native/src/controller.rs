@@ -1142,11 +1142,14 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// A place for a new ordinary document.
     fn free_object(&mut self) -> Result<u64, Error> {
+        Ok(self.free_place(&mut [ListEntry::EMPTY; PER_DOMAIN])?.0)
+    }
+    /// That place, and how many files `all` holds now.
+    fn free_place(&mut self, all: &mut [ListEntry; PER_DOMAIN]) -> Result<(u64, usize), Error> {
         // Allocation considers the complete granted domain, never a filtered view.
-        let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self
             .document
-            .list(&mut all)
+            .list(all)
             .map_err(|e| self.failed(Error::Storage(e)))?;
         // A Recently deleted slot stays reserved until an explicit purge.
         let mut deleted = [nieuw_os_document_session::volume::Deleted::EMPTY; PER_DOMAIN];
@@ -1163,7 +1166,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     .any(|entry| entry.object as usize == *index)
         });
         match free {
-            Some(object) => Ok(object as u64),
+            Some(object) => Ok((object as u64, count)),
             None => Err(self.failed(Error::NoFreeObject)),
         }
     }
@@ -2435,10 +2438,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
     fn copy_draft(&mut self) -> Result<(), Error> {
-        let object = self.free_object()?;
+        let mut all = [ListEntry::EMPTY; PER_DOMAIN];
+        let (object, count) = self.free_place(&mut all)?;
         let mut name = [0; volume_core::NAME];
         let length = match self.document.draft() {
-            Some(draft) => crate::workspace::copy_name(draft.name, &mut name),
+            Some(draft) => crate::workspace::copy_name(draft.name, &all[..count], &mut name),
             None => return Err(Error::InvalidInput),
         };
         self.document

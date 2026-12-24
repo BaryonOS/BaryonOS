@@ -690,3 +690,46 @@ fn an_export_is_an_ordinary_copy_after_the_user_allowed_it() {
         assert_eq!(names(ui), ["Journey", "Orchard"]);
     });
 }
+
+#[test]
+fn emptying_the_protected_list_leaves_documents_and_later_files_alone() {
+    shown(|ui, host| {
+        for (object, name) in [(25, "Pears.byuf"), (26, "Plums.byuf"), (27, "Figs.byuf")] {
+            host.borrow_mut().projects.add(object, name, b"secret");
+        }
+        let trash = |object: u64, trash| {
+            let mut host = host.borrow_mut();
+            let file = host.projects.stored.get_mut(&object).unwrap();
+            file.trash = trash;
+            file.revision += 1;
+        };
+        let left = || -> Vec<u64> {
+            let mut left: Vec<_> = host.borrow().projects.stored.keys().copied().collect();
+            left.sort();
+            left
+        };
+        host.borrow_mut().delete(0);
+        trash(24, true);
+        trash(25, true);
+        let from = host.borrow().requests.len();
+        ui.open_deleted().unwrap();
+        act(ui, SemanticId::PurgeAll);
+        assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+        // Deleted while the question is open.
+        trash(26, true);
+        act(ui, SemanticId::FormConfirm);
+        assert_eq!(ui.view().status, Status::Purged);
+        assert_eq!(left(), [26, 27]);
+
+        // Back in use while the question is open: it stays.
+        act(ui, SemanticId::PurgeAll);
+        trash(26, false);
+        let generation = ui.view().generation;
+        assert!(ui
+            .activate_semantic(SemanticId::FormConfirm, generation)
+            .is_err());
+        assert_eq!(left(), [26, 27]);
+        // The deleted document has its own list.
+        no_document_writes(host, from);
+    });
+}

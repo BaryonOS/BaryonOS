@@ -1393,3 +1393,42 @@ fn a_reader_cannot_empty_the_list() {
         assert_eq!((ui.view().screen, purges(&host)), (Screen::Deleted, 0));
     });
 }
+
+#[test]
+fn the_number_counts_the_rows_of_every_page() {
+    use nieuw_os_materiaal::{Scale, Viewport};
+    run(|| {
+        let host = Host::new();
+        for object in 0..7 {
+            host.borrow_mut().seed(object, b"tekst");
+        }
+        ui!(host, EditMode::ReadWrite, ui);
+        ui.resize(Viewport::new(320, 240, Scale::Percent100, 1).unwrap())
+            .unwrap();
+        for object in 0..5 {
+            host.borrow_mut().delete(object);
+        }
+        let mut input = Input(0);
+        input.alt_r(&mut ui);
+        // One row fits; the others are on later pages.
+        assert!(node(&ui, SemanticId::DeletedItem(0)).is_some());
+        assert!(node(&ui, SemanticId::DeletedItem(1)).is_none());
+        let button = Frame::new(ui.view()).layout().purge_all;
+        input.click(&mut ui, button);
+        // The question keeps its number, and this file is not part of it.
+        host.borrow_mut().delete(5);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let asked = nodes[..count]
+            .iter()
+            .find(|n| n.id == SemanticId::FormConfirm);
+        let files = format!("{} 5", UI.fs_purge_count);
+        assert_eq!(asked.unwrap().value, Some(files.as_str()));
+        input.press(&mut ui, PhysicalKey::Tab);
+        input.press(&mut ui, PhysicalKey::Enter);
+        assert_eq!(purges(&host), 5);
+        let left = ui.view().workspace.deleted();
+        assert_eq!(left.iter().map(|e| e.object).collect::<Vec<_>>(), [5]);
+        assert_eq!(host.borrow_mut().bytes(6), b"tekst");
+    });
+}

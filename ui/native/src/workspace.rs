@@ -306,17 +306,56 @@ pub(crate) fn no_preview(deciding: bool) -> &'static str {
         UI.editor_no_preview
     }
 }
-/// The name of a second file: the first name, shortened where needed, and a mark.
-pub(crate) fn copy_name(name: &[u8], out: &mut [u8; NAME]) -> usize {
-    let mark = UI.conflict_copy.as_bytes();
+/// The name of a second file: a mark before the extension, with a number when a
+/// file in `present` has that name. Only the part before the mark is shortened.
+pub(crate) fn copy_name(
+    name: &[u8],
+    present: &[volume_core::wire::ListEntry],
+    out: &mut [u8; NAME],
+) -> usize {
+    let mark = UI.conflict_copy;
     let name = core::str::from_utf8(name).unwrap_or("");
-    let mut length = name.len().min(NAME - mark.len());
-    while !name.is_char_boundary(length) {
-        length -= 1;
+    // An extension leaves room for the numbered mark and one character.
+    let dot = name.rfind('.').filter(|dot| {
+        let extension = &name[dot + 1..];
+        *dot > 0
+            && !extension.is_empty()
+            && !extension.contains(' ')
+            && extension.len() + mark.len() + 7 <= NAME
+    });
+    let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
+    // Fewer than ten files are present, so one digit is enough.
+    let mut number = b'1';
+    loop {
+        let digits = [b' ', number, b')'];
+        let (mark, digits) = match mark.strip_suffix(')') {
+            Some(open) if number > b'1' => (open, &digits[..]),
+            _ => (mark, &[][..]),
+        };
+        let mut length = stem
+            .len()
+            .min(NAME - mark.len() - digits.len() - extension.len());
+        while !stem.is_char_boundary(length) {
+            length -= 1;
+        }
+        let mut end = 0;
+        for part in [
+            &stem.as_bytes()[..length],
+            mark.as_bytes(),
+            digits,
+            extension.as_bytes(),
+        ] {
+            out[end..end + part.len()].copy_from_slice(part);
+            end += part.len();
+        }
+        let taken = present
+            .iter()
+            .any(|entry| entry.name[..entry.name_length] == out[..end]);
+        if !taken || number == b'9' {
+            return end;
+        }
+        number += 1;
     }
-    out[..length].copy_from_slice(&name.as_bytes()[..length]);
-    out[length..length + mark.len()].copy_from_slice(mark);
-    length + mark.len()
 }
 pub(crate) fn compared_names<'a>(
     stat: &'a Option<Stat>,

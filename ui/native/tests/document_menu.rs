@@ -1009,7 +1009,7 @@ fn finish(ui: &mut Controller<'_, Port>) -> Result<(), Error> {
     Ok(())
 }
 fn duplicate(ui: &mut Controller<'_, Port>) -> Result<(), Error> {
-    send(ui, &mut 1000, key(PhysicalKey::Menu, false, false));
+    activate(ui, SemanticId::DocumentMenu);
     ui.activate_semantic(SemanticId::DuplicateDocument, ui.view().generation)?;
     finish(ui)
 }
@@ -1120,7 +1120,9 @@ fn a_copy_without_room_leaves_the_open_file_as_it_was() {
             assert_eq!(duplicate(ui), Err(error));
             assert_eq!(ui.view().status, Status::Failed(error));
             assert_eq!(opened(ui), before);
-            assert_eq!(ui.view().focus, Focus::Document);
+            // On the text, or where the menu was opened if no save started.
+            let focus = ui.view().focus;
+            assert!(matches!(focus, Focus::Document | Focus::ContextMenu));
             assert!(host.borrow_mut().recover().entries == table.entries);
             // It is still a file that can be changed and saved.
             host.borrow_mut().refuse.clear();
@@ -1171,5 +1173,65 @@ fn a_copy_with_a_lost_answer_is_not_called_saved_or_failed() {
         let requests = host.borrow().requests.len();
         assert!(ui.begin_organize().is_err());
         assert_eq!(host.borrow().requests.len(), requests);
+    });
+}
+
+#[test]
+fn the_mark_of_a_copy_stands_before_the_extension_and_counts_on() {
+    // The mark, and the mark with a number.
+    fn mark(number: u32) -> String {
+        match number {
+            1 => UI.conflict_copy.into(),
+            _ => format!("{} {number})", UI.conflict_copy.strip_suffix(')').unwrap()),
+        }
+    }
+    let long = "\u{20ac}".repeat(9) + "x.csv";
+    assert_eq!(long.len(), volume_core::NAME);
+    // Only whole characters before the mark go.
+    let cut = |number| {
+        let room = volume_core::NAME - ".csv".len() - mark(number).len();
+        "\u{20ac}".repeat(room / 3)
+    };
+    let cases = [
+        ("budget.csv", ["budget".to_owned(), "budget".into()], ".csv"),
+        ("budget", ["budget".into(), "budget".into()], ""),
+        (".profile", [".profile".into(), ".profile".into()], ""),
+        ("Mr. Smith", ["Mr. Smith".into(), "Mr. Smith".into()], ""),
+        ("End.", ["End.".into(), "End.".into()], ""),
+        (&long, [cut(1), cut(2)], ".csv"),
+    ];
+    for (name, stems, extension) in cases {
+        let (name, extension) = (name.to_owned(), extension.to_owned());
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(1, name.as_bytes(), b"a;b");
+            for (stem, number) in stems.iter().zip(1..) {
+                ui.open(1).unwrap();
+                duplicate(ui).unwrap();
+                let copy = format!("{stem}{}{extension}", mark(number));
+                assert_eq!(std::str::from_utf8(ui.view().title), Ok(copy.as_str()));
+            }
+        });
+    }
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed_named(1, b"budget.csv", b"a;b");
+        for number in 1..=6 {
+            ui.open(1).unwrap();
+            duplicate(ui).unwrap();
+            let copy = format!("budget{}.csv", mark(number));
+            assert_eq!(ui.view().title, copy.as_bytes());
+        }
+    });
+}
+
+#[test]
+fn a_copy_of_a_table_opens_in_sheets_too() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"budget.csv");
+        duplicate(ui).unwrap();
+        activate(ui, SemanticId::DocumentMenu);
+        assert_eq!(entry(ui.view()), Some(true));
+        activate(ui, SemanticId::OpenInSheets);
+        assert_eq!(ui.view().status, Status::OpenedInSheets);
+        assert_eq!(grants(host)[0].0, 2);
     });
 }
