@@ -16,12 +16,13 @@ mod bootstrap;
 mod input;
 
 use bootstrap::{
-    presentation::{end_turn, open, Channels},
+    presentation::{end_turn, open, resize, Channels},
     Bootstrap,
 };
 use nieuw_os_diagnostics_help::App;
 use nieuw_os_input_client::{AckOutcome, Peek};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
+use nieuw_os_surface_protocol::RESIZE_CONTROL;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
@@ -159,6 +160,17 @@ pub extern "C" fn help_main() -> ! {
                     paused = true;
                     support::put(400, 0);
                     send(config.registry, 7);
+                }
+                [RESIZE_CONTROL] if window_session && !paused => {
+                    // Without channels the app waits for a new display, as after a loss.
+                    let next = resize(&mut config, &mut input, &mut surface, POLLS);
+                    let next = next.filter(|next| app.rebind(next.geometry).is_ok());
+                    lost = next.is_none();
+                    if let Some(next) = next {
+                        (input, surface) = (next.input, next.surface);
+                        (frame, next_tile, presented) = (0, 0, 0);
+                    }
+                    send(config.registry, RESIZE_CONTROL);
                 }
                 [8] if window_session && paused && support::word(656) == 1 => {
                     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
