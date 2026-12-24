@@ -147,7 +147,7 @@ zune-core 0.5.6
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0 OR Zlib)
   Copyright (c) zune-image developers
 
-zune-inflate 0.2.54
+zune-inflate 0.2.56
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0 OR Zlib)
   Copyright (c) zune-image developers
 

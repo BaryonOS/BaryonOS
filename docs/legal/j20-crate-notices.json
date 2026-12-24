@@ -470,16 +470,19 @@
     },
     {
       "name": "zune-inflate",
-      "version": "0.2.54",
+      "version": "0.2.56",
       "profile": "A",
       "upstream_licence": "MIT OR Apache-2.0 OR Zlib",
       "elected": "Apache-2.0",
       "source": "crates.io",
-      "licence_files": {},
+      "licence_files": {
+        "LICENSE-APACHE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "LICENSE-MIT": "d30047bca3b516639339a3c279bb84c3483124fb5a9dafe3c75056a85090e745",
+        "LICENSE-ZLIB": "d201d14804d3bcd3b944147173175e4abfbd838b7c8069b6bd3452496bf13e6c"
+      },
       "copyright": [
         "Copyright (c) zune-image developers"
-      ],
-      "note": "The published crate ships no licence file; the licence is taken from its Cargo.toml and the holder line from zune-core of the same project."
+      ]
     },
     {
       "name": "zune-png",

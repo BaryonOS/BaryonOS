@@ -83,9 +83,7 @@
       ],
       "default_features": false,
       "build_script": false,
-      "manifest_sha256": "e65fbea45338fde52a4f212360b8f3abd402dcc5f3246e5efe2996ce64c91376",
-      "license_notice_url": "https://raw.githubusercontent.com/etemesi254/zune-image/69502ce83fdfecdd0beefd677e2abb3781b29d98/LICENSE.md",
-      "license_notice_sha256": "ab06c4120a17af4c930cde89c9a9087e2b6e8be08ed21652f32d2cbd7d890dc4"
+      "manifest_sha256": "e65fbea45338fde52a4f212360b8f3abd402dcc5f3246e5efe2996ce64c91376"
     },
     {
       "name": "simd-adler32",
