@@ -478,6 +478,11 @@
    "text": "Unsaved changes",
    "critical": true
   },
+  "editor_unsaved_compact": {
+   "text": "Not saved",
+   "critical": true,
+   "context": "State of the open file below its name, where the full words do not fit"
+  },
   "editor_close_app": {
    "text": "Close app"
   },

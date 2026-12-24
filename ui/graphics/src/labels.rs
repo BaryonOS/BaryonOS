@@ -789,6 +789,7 @@ catalog! {
     sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
     sheets_no_numbers: "no numbers", "geen getallen";
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
+    editor_unsaved_compact: "Not saved", "Niet opgeslagen";
 }
 
 /// The words of the current language. Read them again for every frame.

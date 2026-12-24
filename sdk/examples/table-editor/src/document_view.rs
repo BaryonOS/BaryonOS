@@ -305,6 +305,18 @@ impl<'a> View<'a> {
         };
         let at = |y| (y * self.scale) as i32;
         let room = self.title_end().saturating_sub(x) * self.scale;
+        // The first word of the full text says something else in some languages.
+        let status = match self.notice {
+            Some(Notice::Unsaved)
+                if self
+                    .font(Size::Small, Weight::Regular)
+                    .measure(UI.editor_unsaved)
+                    > room =>
+            {
+                Some(UI.editor_unsaved_compact)
+            }
+            _ => status,
+        };
         let mut line = |y, text, font, color| {
             write(canvas, (at(x), at(y)), fit(text, font, room), font, color);
         };

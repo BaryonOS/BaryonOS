@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Ungespeichert",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "App schließen",
    "source": "2e99a1bc",
@@ -2734,7 +2739,7 @@
    "status": "ai-verified"
   },
   "sheets_unclear_comma": {
-   "text": "mehrdeutiges Komma, stattdessen ; verwenden",
+   "text": "Komma mehrdeutig: ; verwenden",
    "source": "e4d9cffb",
    "status": "ai-verified"
   },
