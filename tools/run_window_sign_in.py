@@ -39,7 +39,7 @@ SYMBOL = rb"[0-9A-HJKMNP-TV-Z]"
 RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
-VERIFY, ENROL = 2, 6  # operations in services/auth/src/wire.rs
+VERIFY, CONFIRM = 2, 8  # operations in services/auth/src/wire.rs
 WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END = 1, 2, 3, 4, 5  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
@@ -245,6 +245,17 @@ class Look(First):
         self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / f"{step.replace(' ', '-')}.ppm")})
         self.note(f"{step}: page {self.page}")
 
+    def confirm(self):
+        """First use up to the typed copy of the key. The next Enter makes the account."""
+        yield from self.fill()
+        yield from self.ask()
+        while (key := self.key()) is None:
+            yield lambda: self.waited(1)
+        self.press("ret")
+        yield self.at(RECOVERY_COPY)
+        self.type(key.replace("-", ""))
+        return key
+
     def order(self, number, operation=0):
         guest_memory(self.pid, 256 * operation + number)
 
@@ -254,12 +265,12 @@ class Look(First):
 
 class EndedMaking(Look):
     def steps(self):
-        yield from self.fill()
-        self.order(END, ENROL)
+        key = yield from self.confirm()
+        self.order(END, CONFIRM)
         self.press("ret")
         yield self.ended()
         yield from self.look("AUTH ended while it made the account")
-        self.gone(SECRET)
+        self.gone(SECRET, key, key.replace("-", ""))
 
 
 class EndedShown(Look):
@@ -276,16 +287,6 @@ class EndedShown(Look):
 
 class EndedSaving(Look):
     """AUTH ends when it has just sent the records of the new account."""
-    def confirm(self):
-        yield from self.fill()
-        yield from self.ask()
-        while (key := self.key()) is None:
-            yield lambda: self.waited(1)
-        self.press("ret")
-        yield self.at(RECOVERY_COPY)
-        self.type(key.replace("-", ""))
-        return key
-
     def steps(self):
         key = yield from self.confirm()
         self.order(END_IN_SAVE, WRITE)
@@ -382,9 +383,9 @@ class Raised(Look):
 class CutMaking(Look):
     """The machine stops at once, and its power goes away. A software TPM proves nothing about its own memory."""
     def steps(self):
-        yield from self.fill()
+        yield from self.confirm()
         self.press("ret")
-        yield lambda: re.search(rb"SIGN_IN:REQUEST:0*6\r?\n", self.serial)
+        yield lambda: re.search(rb"SIGN_IN:REQUEST:0*%d\r?\n" % CONFIRM, self.serial)
         self.qmp.command("stop")
         self.note("power cut while AUTH made the account")
 
@@ -572,14 +573,14 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enr
 # The boots of each case; the first one gets an empty volume.
 CASES = {
     "goal": (First, Second),
-    "ended-making": (EndedMaking, First),
+    "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),
     "ended-saving": (EndedSaving, After),
     "store-ended": (StoreEnded, After),
     "ended-open": (First, EndedOpen),
     "screen-ended": (First, ScreenEnded),
     "lock-during": (First, Raised),
-    "cut-making": (CutMaking, First),
+    "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),
     "tpm-silent": (First, Silent),
     "tpm-absent": (First, Without),
