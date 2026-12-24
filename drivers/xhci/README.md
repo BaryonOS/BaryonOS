@@ -42,10 +42,11 @@ hub, the driver does not clear the buffer of the translator in that hub.
 
 1. Turn on memory decoding, turn off INTx, MSI and MSI-X, and map BAR0 uncached. One
    processor at a time uses the driver.
-2. Give at least `pages_needed` pages for the driver only. Turn on bus mastering before
-   the first `poll`: the firmware may still use the controller until then.
-3. Contain the DMA before the first `poll`. The controller writes the pages 2 and 3, of
-   the pages 5 to 36 the odd ones, and all pages from 37 on. It only reads the others.
+2. Give at least `pages_needed` pages for the driver only. The controller writes the pages
+   for which `written` is true and only reads the others.
+3. Contain the DMA before the first `poll`, with bus mastering off. Turn bus mastering on
+   when `prepared` becomes true, before the next `poll`. Work that the firmware left then
+   never reaches memory.
 4. Pass a monotonic clock in milliseconds, and a `name` that no other controller and no
    other start gets. Otherwise two devices can have the same identity.
 5. After an error from `poll`, and before `begin_stop`, release all keys and buttons,

@@ -256,6 +256,9 @@ pub extern "C" fn table_main() -> ! {
                 bytes => {
                     let notice = Notice::decode(bytes).unwrap_or_else(|| fail(9));
                     editor.open(notice.object, notice.revision, true);
+                    // The person went on with a file: a close that waited for a save ends
+                    // here, so the window stays to say why that file does not open.
+                    closing &= editor.ask().is_some();
                 }
             }
             continue;

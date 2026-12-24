@@ -76,6 +76,14 @@ pub enum Target {
     Cell((usize, usize), (usize, usize)),
 }
 
+/// A right that Files gave.
+#[derive(Clone, Copy)]
+struct Given {
+    object: u64,
+    revision: u64,
+    write: bool,
+}
+
 pub struct Document<'a, T> {
     cells: Editor,
     session: Option<DocumentSession<'a, T>>,
@@ -83,6 +91,10 @@ pub struct Document<'a, T> {
     buffers: Option<Buffers<'a>>,
     app: usize,
     phase: Phase,
+    /// The right on the open file.
+    given: Option<Given>,
+    /// The file that opens when the open one is stored.
+    next: Option<Given>,
     write: bool,
     /// `Editor::edits` when the cells were equal to the draft of the session.
     sent: u64,
@@ -121,6 +133,8 @@ impl<'a, T: Transport> Document<'a, T> {
             buffers: Some(buffers),
             app,
             phase: Phase::Empty,
+            given: None,
+            next: None,
             write: false,
             sent: 0,
             notice: None,
@@ -271,6 +285,11 @@ impl<'a, T: Transport> Document<'a, T> {
         self.closing = false;
         if let Some(old) = self.session.as_mut() {
             old.reconnect(session);
+            // Its right can be gone, and nothing is saved any more.
+            let next = self.next.take();
+            if let Some(next) = next {
+                let _ = old.end_in_app(self.app, next.object, next.revision);
+            }
             if self.phase == Phase::Open && !old.is_uncertain() {
                 // Only `open` finds out whether the old version is still there.
                 self.notice = Some(Notice::Reopen);
@@ -286,34 +305,89 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Files opened `object` here as it is at `revision`, or gave the right to
     /// the file that is still open here again.
     pub fn open(&mut self, object: u64, revision: u64, write: bool) {
+        let given = Given {
+            object,
+            revision,
+            write,
+        };
+        if self.given.is_some_and(|open| open.object != object) {
+            // The open file keeps its right until its cells are stored.
+            if self.next.is_some_and(|next| next.object != object) {
+                self.decline_next();
+            }
+            self.next = Some(given);
+            // The person went on with this file, so the window stays, and an answer
+            // to that question can no longer throw away the cells that are saved now.
+            self.closing = false;
+            self.ask = self.ask.filter(|ask| *ask != Ask::Close);
+            if !self.is_saving() && self.is_unsaved() {
+                self.save();
+            }
+            self.open_next();
+            return;
+        }
+        // The person chose this file last.
+        let other = self.next.take();
         // A new right ends the upload of a running save: its next part fails.
         while self.is_saving() {
             self.step();
         }
-        let unsaved = self.is_unsaved();
+        self.next = other;
+        self.decline_next();
+        if self.session.is_none() {
+            return;
+        }
+        self.changes += 1;
+        if !self.is_unsaved() {
+            return self.start(given);
+        }
+        self.given = Some(given);
+        self.write = write;
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        self.changes += 1;
-        if !unsaved {
-            self.write = write;
-            return self.load(object, revision);
-        }
-        if session.draft().is_none_or(|draft| draft.object != object) {
-            // The unsaved cells go first. Their right is gone, and the new
-            // one is not used.
-            let _ = session.end_in_app(self.app, object);
-            self.notice = Some(Notice::Reopen);
-            return;
-        }
         // The old revision still decides about a conflict.
-        self.write = write;
         self.notice = None;
         self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
         match session.settle() {
             Ok(()) if !session.is_dirty() => self.notice = Some(Notice::Saved),
             Ok(()) => {}
             Err(error) => self.failed(error),
+        }
+    }
+
+    /// The open file goes only when all its cells are stored. When they cannot be,
+    /// it stays with its right, and the next one has to be opened from Files again.
+    fn open_next(&mut self) {
+        if self.is_saving() || self.next.is_none() {
+            return;
+        }
+        // The person typed during the save.
+        if self.is_unsaved() && self.notice == Some(Notice::Saved) {
+            self.save();
+            if self.is_saving() {
+                return;
+            }
+        }
+        // It stays open, or the person closed the window during the save.
+        if self.is_unsaved() || !self.is_open() {
+            return self.decline_next();
+        }
+        if let Some(next) = self.next.take() {
+            self.empty(None);
+            self.start(next);
+        }
+    }
+
+    fn start(&mut self, given: Given) {
+        self.given = Some(given);
+        self.write = given.write;
+        self.load(given.object, given.revision);
+    }
+
+    fn decline_next(&mut self) {
+        if let (Some(session), Some(next)) = (self.session.as_mut(), self.next.take()) {
+            let _ = session.end_in_app(self.app, next.object, next.revision);
         }
     }
 
@@ -352,6 +426,7 @@ impl<'a, T: Transport> Document<'a, T> {
             Err(error) => self.failed(error),
         }
         self.changes += 1;
+        self.open_next();
     }
 
     pub fn key(&mut self, event: KeyboardEvent) {
@@ -598,7 +673,7 @@ impl<'a, T: Transport> Document<'a, T> {
                 Error::Service(Status::Io) => Notice::Failed(error),
                 _ => Notice::Reopen,
             };
-            return self.leave(Some(notice), Some(object));
+            return self.empty(Some(notice));
         }
         match read(session.draft().map_or(b"", |draft| draft.contents)) {
             Ok(cells) => {
@@ -613,19 +688,14 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
-    /// End the right on the open file and keep nothing of it.
+    /// End the right on the open file and keep nothing of it. Files can have given
+    /// another right already, so the request names this one.
     fn empty(&mut self, notice: Option<Notice>) {
-        let session = self.session.as_ref();
-        let object = session.and_then(|s| s.draft()).map(|draft| draft.object);
-        self.leave(notice, object);
-    }
-
-    /// Files can have given a right on another file already, so the request names this one.
-    fn leave(&mut self, notice: Option<Notice>, object: Option<u64>) {
+        let given = self.given.take();
         if let Some(session) = self.session.as_mut() {
             // Init ends the right as well, also when this connection is lost.
-            if let Some(object) = object {
-                let _ = session.end_in_app(self.app, object);
+            if let Some(given) = given {
+                let _ = session.end_in_app(self.app, given.object, given.revision);
             }
             let _ = session.discard_changes();
             let _ = session.release();

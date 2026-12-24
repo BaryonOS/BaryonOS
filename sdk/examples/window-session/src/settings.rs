@@ -11,7 +11,7 @@ use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
-pub use record::{Language, PointerSize, Timers};
+pub use record::{Language, PointerSize, Timers, Zone};
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -182,6 +182,7 @@ pub enum Target {
     BlankTimer,
     LockTimer,
     Language,
+    TimeZone,
     Reset,
     UndoReset,
     Access,
@@ -219,6 +220,7 @@ impl Target {
             Self::LockTimer => 92,
             Self::Language => 93,
             Self::StickyKeys => 94,
+            Self::TimeZone => 95,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -245,6 +247,7 @@ impl Target {
             92 => Self::LockTimer,
             93 => Self::Language,
             94 => Self::StickyKeys,
+            95 => Self::TimeZone,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -278,6 +281,7 @@ impl Target {
             Self::BlankTimer => UI.blank_never,
             Self::LockTimer => UI.lock_5,
             Self::Language => UI.language,
+            Self::TimeZone => UI.zone_utc,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
             Self::Access => UI.permissions,
@@ -303,7 +307,8 @@ impl Target {
             | Self::StickyKeys
             | Self::BlankTimer
             | Self::LockTimer
-            | Self::Language => Icon::Settings,
+            | Self::Language
+            | Self::TimeZone => Icon::Settings,
             Self::Reset | Self::UndoReset => Icon::Settings,
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
@@ -436,7 +441,7 @@ pub const SYNONYMS: [(usize, &str); 9] = [
     (DISPLAY, "monitor,beeldscherm"),
     (4, "applications,programs,toepassingen,programmas"),
     (5, "accounts,profiles,switch user,profielen,wisselen"),
-    (7, "keyboard,mouse,toetsenbord,muis"),
+    (TIME_LANGUAGE, "keyboard,mouse,clock,time zone,summer time,toetsenbord,muis,klok,tijdzone,zomertijd"),
     (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,lefthanded,sticky keys,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig,plaktoetsen"),
     (PRIVACY, "safety,veiligheid"),
     (CATEGORIES, "information,informatie"),
@@ -545,11 +550,37 @@ impl Input {
     };
 }
 
+/// Where the computer is and how it speaks: a reset keeps both.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Region {
+    pub language: Language,
+    pub zone: Zone,
+}
+impl Region {
+    const DEFAULT: Self = Self {
+        language: Language::NONE,
+        zone: Zone::None,
+    };
+    /// The zone of the clock.
+    pub fn clock_zone(self) -> Zone {
+        self.zone.or_usual(self.language)
+    }
+    pub(super) fn of(settings: record::Settings) -> Self {
+        Self {
+            language: settings.language(),
+            zone: settings.zone(),
+        }
+    }
+    pub(super) fn put(self, settings: record::Settings) -> record::Settings {
+        settings.with_language(self.language).with_zone(self.zone)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
     pub input: Input,
     pub timers: Timers,
-    pub language: Language,
+    pub region: Region,
     category: usize,
     theme: Theme,
     focus_visible: bool,
@@ -565,7 +596,7 @@ impl Settings {
         Self {
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
-            language: Language::NONE,
+            region: Region::DEFAULT,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -704,7 +735,7 @@ impl Settings {
             DISPLAY => &[Target::Theme, Target::BlankTimer, Target::LockTimer],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
-            TIME_LANGUAGE => &[Target::Language],
+            TIME_LANGUAGE => &[Target::Language, Target::TimeZone],
             ACCESSIBILITY => &[
                 Target::Theme,
                 Target::Motion,
@@ -755,6 +786,13 @@ impl Settings {
                 label: match target {
                     Target::PrimaryButton if self.input.right_primary => UI.primary_right,
                     Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
+                    Target::TimeZone => match self.region.clock_zone() {
+                        Zone::None | Zone::Utc => UI.zone_utc,
+                        Zone::Azores => UI.zone_azores,
+                        Zone::Western => UI.zone_western,
+                        Zone::Central => UI.zone_central,
+                        Zone::Eastern => UI.zone_eastern,
+                    },
                     Target::BlankTimer => match self.timers.blank_minutes() {
                         0 => UI.blank_never,
                         1 => UI.blank_1,
@@ -1096,9 +1134,8 @@ impl Client {
         self.committed
             .map_or(Timers::DEFAULT, record::Settings::timers)
     }
-    pub fn language(&self) -> Language {
-        self.committed
-            .map_or(Language::NONE, record::Settings::language)
+    pub fn region(&self) -> Region {
+        self.committed.map_or(Region::DEFAULT, Region::of)
     }
     /// Editing the original settings leaves the other confirmed choices unchanged.
     pub fn set(
@@ -1115,7 +1152,7 @@ impl Client {
             pointer,
             self.input(),
             self.timers(),
-            self.language(),
+            self.region(),
         )
     }
     /// SET with the full desired record. Without a confirmed record the text
@@ -1129,7 +1166,7 @@ impl Client {
         pointer: (PointerSize, bool),
         input: Input,
         timers: Timers,
-        language: Language,
+        region: Region,
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
@@ -1149,9 +1186,8 @@ impl Client {
             .with_pointer(pointer.0, pointer.1)
             .with_right_primary(input.right_primary)
             .with_sticky_keys(input.sticky_keys)
-            .with_timers(timers)
-            .with_language(language);
-        self.set_record(now, desired)
+            .with_timers(timers);
+        self.set_record(now, region.put(desired))
             .map(|frame| (Kind::Set, frame))
     }
     pub(super) fn set_record(
