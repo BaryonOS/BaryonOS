@@ -181,6 +181,17 @@ a check counts as a start that did not work.
 `tools/run_reopen_app.py` closes and opens Calculator, Photos and Diagnostics in the
 product image, and opens Calculator again before and after a replaced display.
 
+## System messages
+
+The panel behind the header status (Alt+N) lists at most three messages, the newest
+first; older ones come into view when a newer one goes. Two things leave a message:
+the clipboard, and an app that stopped by itself. Tab and the arrows go over the
+messages and Close, Delete dismisses the message with the focus. The message of an
+app goes when its window closes or the app runs again, and it is private: while the session is locked
+the panel and the header know nothing of it. The messages are kept in memory by
+`crates/notification-core`, and an app cannot post one. After a restart of the
+display an app that stopped is listed again, also when its message was dismissed.
+
 ## Acceptance
 
 First host tests for geometry, bounds, focus, offer/ACK, malformed messages

@@ -548,3 +548,109 @@ fn a_stopped_app_does_not_start_from_keys_that_were_meant_for_it() {
     desk.types(PhysicalKey::Enter, 1309);
     assert_eq!(desk.request(), Some([25, 1]));
 }
+
+#[test]
+fn another_app_that_stops_later_leaves_that_pause_in_place() {
+    let mut desk = Desk::new(1);
+    desk.scene.select(1).unwrap();
+    desk.types(PhysicalKey::A, 1000);
+    desk.scene.retire_leaf(0, &mut desk.damage).unwrap();
+    desk.stop(1);
+    desk.scene.app_stopped(0);
+    assert_eq!(desk.scene.focused, 1);
+    desk.types(PhysicalKey::Enter, 1050);
+    assert_eq!(desk.request(), None);
+    desk.types(PhysicalKey::Enter, 1150);
+    assert_eq!(desk.request(), Some([25, 1]));
+}
+
+#[test]
+fn the_message_of_a_stopped_app_goes_when_it_runs_again() {
+    let mut desk = Desk::new(1);
+    desk.stop(1);
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    assert!(desk.scene.notification_is_present());
+    assert!(desk.reopen(1, EPOCH));
+    assert!(!desk.scene.notification_is_present());
+    // A start that fails keeps it.
+    desk.stop(1);
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    desk.scene.open_refused(1, 1, &mut desk.damage);
+    assert!(desk.scene.notification_is_present());
+}
+
+#[test]
+fn an_app_that_opens_late_stays_behind_an_open_panel() {
+    let alt = |key, action, left_alt| KeyboardEvent {
+        key,
+        action,
+        modifiers: KeyboardModifiers {
+            left_alt,
+            ..Default::default()
+        },
+    };
+    for switcher in [false, true] {
+        let mut desk = Desk::new(1);
+        desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31]).unwrap();
+        desk.close(1);
+        let front = desk.scene.focused;
+        if switcher {
+            let tab = alt(PhysicalKey::Tab, KeyAction::Press, true);
+            desk.scene.switcher_key(tab, &mut desk.damage).unwrap();
+            assert!(desk.scene.switcher_is_open());
+        } else {
+            let n = alt(PhysicalKey::N, KeyAction::Press, true);
+            desk.scene.palette_key(n, &mut desk.damage).unwrap();
+            assert!(desk.scene.overlay_is_open());
+        }
+        // Without the panel this request would bring the app to the front.
+        desk.scene.ask_open(1);
+        desk.request().unwrap();
+        assert!(desk.reopen(1, EPOCH));
+        assert_eq!(desk.scene.focused, front);
+        assert_eq!(desk.scene.switcher_is_open(), switcher);
+        assert_eq!(desk.scene.overlay_is_open(), !switcher);
+    }
+}
+
+#[test]
+fn an_app_starts_only_when_a_large_window_can_still_go_back() {
+    let (mut starts, mut refusals) = (0, 0);
+    for width in (1280..=1920).step_by(20) {
+        let mut desk = Desk::new(1);
+        desk.scene = Scene::with_apps(width, width * 9 / 16, 1, &[17, 29, 31, 37]).unwrap();
+        desk.damage = Damage::new(width, width * 9 / 16).unwrap();
+        desk.close(1);
+        desk.scene.select(0).unwrap();
+        let normal = desk.scene.windows[0].body;
+        let press = |desk: &mut Desk, epoch: u64| {
+            let button = desk.scene.maximize_button(0);
+            let (x, y) = (button.x as u32 + 4, button.y as u32 + 4);
+            desk.scene.mouse(x, y, true, true).unwrap();
+            desk.scene.mouse(x, y, false, false).unwrap();
+            desk.scene.compact(&mut desk.backing);
+            let asked = desk.scene.take_size_request(|_| true).is_some();
+            if asked {
+                desk.scene.bind_size(0, epoch).unwrap();
+                desk.scene.finish_size(0, &mut desk.damage);
+            }
+            asked
+        };
+        if !press(&mut desk, 17 + RESIZE_EPOCH) {
+            continue;
+        }
+        assert_ne!(desk.scene.windows[0].body, normal);
+        desk.scene.ask_open(1);
+        if desk.request().is_none() {
+            refusals += 1;
+            continue;
+        }
+        starts += 1;
+        assert!(desk.reopen(1, EPOCH));
+        assert!(press(&mut desk, 17 + 2 * RESIZE_EPOCH), "{width}");
+        assert_eq!(desk.scene.windows[0].body, normal, "{width}");
+    }
+    assert!(starts > 0 && refusals > 0, "{starts} {refusals}");
+}

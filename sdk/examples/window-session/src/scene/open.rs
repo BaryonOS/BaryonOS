@@ -16,7 +16,10 @@ impl Scene {
     pub fn app_stopped(&mut self, index: usize) {
         if self.is_retired(index) && index < self.active_count {
             self.shell.set_run(index, Run::Ended);
-            self.struck = (self.focused == index).then_some(index);
+            // Another app that stops later says nothing about the keys meant for this one.
+            if self.focused == index {
+                self.struck = Some(index);
+            }
         }
     }
     pub fn ask_open(&mut self, index: usize) {
@@ -116,6 +119,7 @@ impl Scene {
         self.retired[index] = false;
         self.shell.closed[index] = false;
         self.shell.set_run(index, Run::Running);
+        self.note_app(index, false, damage);
         self.restore_size(index);
         self.shell.reveal(index);
         self.reopened[index] = true;
