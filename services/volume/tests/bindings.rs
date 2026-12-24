@@ -1789,6 +1789,17 @@ fn a_named_document_ends_only_the_right_on_that_document() {
     }
 }
 
+#[test]
+fn a_new_grant_on_the_same_document_takes_the_unfinished_save_along() {
+    let (mut s, mut d) = opened();
+    let (h, data) = save(82, 2, 1);
+    assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+    s.grant(0, 0, 2, true).unwrap();
+    assert!(s.staged(0).is_none());
+    let (h, data) = save(83, 2, 1);
+    assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+}
+
 /// What init sends when document app or Files `place` has ended.
 fn ended(place: usize) -> (Header, Vec<u8>) {
     plain(wire::END_GRANT, PER_DOMAIN as u64, 0, place as u64)
