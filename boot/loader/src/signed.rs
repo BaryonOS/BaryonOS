@@ -6,7 +6,8 @@
 //! existing ELF path. The store header is a hint for slot order, never an
 //! authority; a failing slot falls back to the other; two failing slots stop
 //! the boot with `BOOT:FAIL:NO_VALID_SLOT`; no store at all stops it with
-//! `BOOT:FAIL:NO_STORE`. A `signed-boot` loader never falls back to the
+//! `BOOT:FAIL:NO_STORE`, and one on sectors of another size than 512 bytes with
+//! `BOOT:FAIL:SECTOR_SIZE`. A `signed-boot` loader never falls back to the
 //! unsigned ESP kernel of the other profiles.
 //! With `policy-ingress-test` (B04, TEST only) the signer table comes from a
 //! root-signed `\policy.bin` on the ESP instead of the compiled-in TEST table.
@@ -274,6 +275,10 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         let Ok(media) = media(fw, handle) else {
             continue;
         };
+        // The store counts sectors of 512 bytes, and its parts share larger ones.
+        if own && media.media_present && media.block_size != SECTOR as u32 && is_store(fw, handle) {
+            fail(b"SECTOR_SIZE");
+        }
         if !media.media_present
             || media.block_size != SECTOR as u32
             || media.last_block < u64::from(STORE_SECTORS) - 1
