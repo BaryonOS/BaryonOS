@@ -804,6 +804,7 @@ fn domain_2_keeps_no_earlier_version_and_never_runs_full() {
 fn a_short_record_leaves_nothing_behind_it_in_a_chunk_that_held_more() {
     for upload_fails in [false, true] {
         let (mut service, mut disk) = volume(SimDisk::v4(), true);
+        disk.keeps_unflushed = true;
         let kept = system_content(&disk);
         let long = |service: &mut Service, disk: &mut SimDisk| {
             client(service, disk, 2, 400).write(17, 0, b"secret", CHUNK, fill(17, 1))
