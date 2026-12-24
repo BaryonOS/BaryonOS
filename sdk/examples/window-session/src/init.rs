@@ -372,6 +372,17 @@ fn run() -> ! {
                     continue;
                 }
             }
+            // Files, the first in the list, opened a document in another app.
+            #[cfg(feature = "document-apps")]
+            if index == Some(0)
+                && m.tag() == CONTROL
+                && gone & 1 == 0
+                && documents
+                    .as_mut()
+                    .is_some_and(|d| d.opened(m.payload(), gone))
+            {
+                continue;
+            }
             if let Some(slot) = app_exit::close_request(
                 index,
                 m.tag(),
@@ -483,6 +494,10 @@ fn run() -> ! {
         #[cfg(feature = "document-apps")]
         if let Some(documents) = documents.as_mut().filter(|_| !recovering) {
             documents.end_rights(gone, tick());
+            if running && !stopping {
+                // One that does not fit goes again after the next tick.
+                documents.pass_on(gone, |place, bytes| send_once(boot.apps[place], bytes));
+            }
         }
         #[cfg(feature = "test-document-close")]
         if let Some(documents) = documents
@@ -670,8 +685,12 @@ fn run() -> ! {
             }
         }
         if stopping {
-            let mut action =
-                app_exit::next_stop(gone, asked, boot.app_count, seen.saturating_sub(asked_at));
+            #[cfg(feature = "document-apps")]
+            let first = documents.as_ref().map_or(0, Documents::apps);
+            #[cfg(not(feature = "document-apps"))]
+            let first = 0;
+            let elapsed = seen.saturating_sub(asked_at);
+            let mut action = app_exit::next_stop(gone, asked, boot.app_count, first, elapsed);
             if let Stop::Ask(i) = action {
                 if try_send(boot.apps[i], &[5]) {
                     asked |= 1 << i;

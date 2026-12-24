@@ -11,7 +11,7 @@ use core::{
     arch::global_asm,
     cell::UnsafeCell,
     mem::MaybeUninit,
-    sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed},
+    sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed},
 };
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
@@ -39,6 +39,7 @@ const STOP: u8 = 5;
 /// The word that says whether Files holds unsaved work, published after every step.
 const UNSAVED: u64 = 512;
 const CAPACITY: usize = 64 * 1024;
+#[repr(align(4096))]
 struct CallerBuffers(UnsafeCell<[[u8; CAPACITY]; 3]>);
 // SAFETY: Single application thread, acquired once in the nonreturning entry.
 // Kernel preemption switches private address spaces and never reenters Rust.
@@ -59,6 +60,8 @@ type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
 /// When the last request of init arrived.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
+/// Another window size that a read found: it waits here, so a stop behind it is still seen.
+static RESIZE_ASKED: AtomicBool = AtomicBool::new(false);
 
 /// The storage connection of Files. Files answers init only between requests, so a silent
 /// service may not hold it. A change keeps its whole time: its result must become known.
@@ -115,7 +118,7 @@ impl Transport for StorageWait {
         let Some(turn) = self.turn(deadline)? else {
             return Ok(false);
         };
-        if INIT_ASKED.load(Relaxed) == 0 {
+        while INIT_ASKED.load(Relaxed) == 0 {
             let both = [
                 WaitCondition::receive(from),
                 WaitCondition::receive(self.control),
@@ -124,8 +127,10 @@ impl Transport for StorageWait {
             if ready != 2 {
                 return Ok(ready != 0 || turn < deadline);
             }
-            let asked = received(self.control, self.init_pid).unwrap_or(0);
-            INIT_ASKED.store(asked, Relaxed);
+            match received(self.control, self.init_pid) {
+                Some(RESIZE_CONTROL) => RESIZE_ASKED.store(true, Relaxed),
+                asked => INIT_ASKED.store(asked.unwrap_or(0), Relaxed),
+            }
         }
         let end = nieuw_os_materiaal_app::read_wait_end(
             deadline,
@@ -167,8 +172,8 @@ fn tick() {
     let next = support::word(8).checked_add(1).unwrap_or_else(|| fail(98));
     support::put(8, next);
 }
-fn send(to: SendEndpoint, operation: u8) {
-    let outgoing = Outgoing::new(TAG, &[operation]).unwrap_or_else(|_| fail(90));
+fn send(to: SendEndpoint, bytes: &[u8]) {
+    let outgoing = Outgoing::new(TAG, bytes).unwrap_or_else(|_| fail(90));
     for _ in 0..POLL {
         tick();
         match native::send(to, &outgoing) {
@@ -184,8 +189,15 @@ fn send(to: SendEndpoint, operation: u8) {
 /// The next request of init.
 fn control(config: &Bootstrap) -> Option<u8> {
     match INIT_ASKED.swap(0, Relaxed) {
+        0 if RESIZE_ASKED.swap(false, Relaxed) => Some(RESIZE_CONTROL),
         0 => received(config.control_receive, config.init_pid),
-        asked => Some(asked),
+        asked => {
+            // The display ends, and with it the size that it asked for.
+            if asked == 7 {
+                RESIZE_ASKED.store(false, Relaxed);
+            }
+            Some(asked)
+        }
     }
 }
 fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
@@ -410,7 +422,6 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     } else {
         input
     };
-    let session_preview = support::word(648) == 1;
     let controller = open_controller(config, abi, viewport);
     // Bounded static storage; larger surfaces safely retain dense painting.
     // SAFETY: This is the sole access to this static, acquired once in the
@@ -418,11 +429,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     let damage = unsafe { &mut *MATERIAAL_DAMAGE.0.get() };
     // Keep a single construction path on the 64 KiB stack. An empty
     // cache preserves the dense-frame oracle for diagnostic profiles.
-    let cache: &mut [u64] = if session_preview || window_session {
-        damage
-    } else {
-        &mut []
-    };
+    let cache: &mut [u64] = if window_session { damage } else { &mut [] };
     // SAFETY: This is the sole access to this static, acquired once in the
     // nonreturning entry.
     let app = unsafe { &mut *APP.0.get() }.write(
@@ -438,12 +445,6 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
             .set_compositor_cursor(true)
             .unwrap_or_else(|_| fail(15));
     }
-    if session_preview {
-        #[cfg(feature = "session-preview")]
-        controller.enable_vm_desktop().unwrap_or_else(|_| fail(14));
-        #[cfg(not(feature = "session-preview"))]
-        fail(14);
-    }
     if window_session {
         app.enable_clipboard();
         app.enable_retained().unwrap_or_else(|_| fail(11));
@@ -457,8 +458,9 @@ pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
-    send(config.registry_send, 1);
+    send(config.registry_send, &[1]);
     let mut go = false;
     for _ in 0..POLL {
         tick();
@@ -477,9 +479,11 @@ pub extern "C" fn materiaal_main() -> ! {
     let app = start(&config, abi);
     let mut listed = false;
     let window_session = support::word(656) == 1;
-    let session_preview = support::word(648) == 1;
     let mut projects = config.projects;
     let (mut paused, mut unsettled) = (false, false);
+    if window_session && support::word(720) & 1 != 0 {
+        app.controller_mut().offer_sheets();
+    }
     #[cfg(feature = "test-save-conflict")]
     let mut saved_elsewhere = false;
     loop {
@@ -504,11 +508,15 @@ pub extern "C" fn materiaal_main() -> ! {
             }
         }
         if !paused {
-            let _ = if session_preview || window_session {
+            let _ = if window_session {
                 app.step_interactive()
             } else {
                 app.step()
             };
+        }
+        // The service gave the right; init passes the notice on.
+        if let Some(notice) = app.controller_mut().take_handover() {
+            send(config.registry_send, &notice.encode());
         }
         if !listed && app.evidence().ready {
             // The window is on the screen before storage is asked for anything. A list
@@ -533,7 +541,7 @@ pub extern "C" fn materiaal_main() -> ! {
             if window_session && message == 7 && !paused {
                 app.detach_presentation().unwrap_or_else(|_| fail(16));
                 paused = true;
-                send(config.registry_send, 7);
+                send(config.registry_send, &[7]);
                 continue;
             }
             // RESIZE_CONTROL is another window size: the same display and endpoints, a later
@@ -587,7 +595,7 @@ pub extern "C" fn materiaal_main() -> ! {
                 paused = false;
                 send(
                     config.registry_send,
-                    if resized { RESIZE_CONTROL } else { 8 },
+                    &[if resized { RESIZE_CONTROL } else { 8 }],
                 );
                 continue;
             }
@@ -603,14 +611,12 @@ pub extern "C" fn materiaal_main() -> ! {
                 INIT_ASKED.store(0, Relaxed);
                 match stopped {
                     Ok(()) => {
-                        send(config.registry_send, 3);
+                        send(config.registry_send, &[3]);
                         native::exit(0);
                     }
                     Err(nieuw_os_materiaal_app::Error::Unsaved) => {
                         support::put(496, 1);
-                        send(config.registry_send, 6);
-                        // Files embeds its own preview desktop only outside window sessions.
-                        #[cfg(not(feature = "session-preview"))]
+                        send(config.registry_send, &[6]);
                         if window_session && !paused {
                             let _ = app.show_stop_refusal();
                         }

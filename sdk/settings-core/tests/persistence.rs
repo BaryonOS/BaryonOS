@@ -771,6 +771,28 @@ fn a_language_round_trips_and_uses_schema_6_only_when_needed() {
 }
 
 #[test]
+fn sticky_keys_round_trip_and_use_schema_7_only_when_needed() {
+    let dutch = large_pointer().with_language(Language::from_code("nl").unwrap());
+    let sticky = dutch.with_sticky_keys(true);
+    assert!(!dutch.sticky_keys() && sticky.sticky_keys());
+    assert_eq!(sticky.with_sticky_keys(false), dutch);
+
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, dutch), Ok(2));
+    assert_eq!(&media.slots[1][8..12], &6u32.to_le_bytes());
+    assert_eq!(store.set(&mut media, sticky), Ok(3));
+    assert_eq!(&media.slots[0][8..12], &7u32.to_le_bytes());
+    let mut reloaded = SettingsStore::new();
+    assert_eq!(reloaded.recover(&mut media), Ok(3));
+    assert_eq!(reloaded.get(), Ok(sticky));
+    // The previous value still needs schema 7; the next change does not.
+    assert_eq!(reloaded.revert(&mut media), Ok(4));
+    assert_eq!(&media.slots[1][8..12], &7u32.to_le_bytes());
+    assert_eq!(reloaded.set(&mut media, changed()), Ok(5));
+    assert_eq!(&media.slots[0][8..12], &6u32.to_le_bytes());
+}
+
+#[test]
 fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
     // (schema, byte offset in the slot, value): out-of-range values in the
     // current schema, and any pointer byte in a schema that predates it.
@@ -783,6 +805,9 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
         (SCHEMA_VERSION, 38, 5 << 2),
         (SCHEMA_VERSION, 38, 4 << 5),
         (SCHEMA_VERSION, 39, 25),
+        (SCHEMA_VERSION, 31, 0x80 | 25),
+        (6, 31, 0x80),
+        (6, 39, 0x80 | 18),
         (5, 31, 1),
         (5, 39, 1),
         (4, 30, 4),

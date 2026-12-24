@@ -1384,7 +1384,7 @@ fn an_ended_right_reads_nothing_more() {
                 wire::header(&reply).status
             };
             assert_eq!(app(), 0);
-            assert_eq!(e.end_in_app(0), Ok(()));
+            assert_eq!(e.end_in_app(0, 0), Ok(()));
             assert_ne!(app(), 0);
         });
     });
@@ -2864,7 +2864,10 @@ fn a_right_with_an_unknown_result_is_ended() {
                 wire::header(&reply).status == 0
             };
             assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
-            assert_eq!(e.end_in_app(0), Ok(()));
+            // This names another document than the app has.
+            assert_eq!(e.end_in_app(0, 0), Ok(()));
+            assert!(app(1));
+            assert_eq!(e.end_in_app(0, 1), Ok(()));
             assert!(!app(1));
             // A refusal gives no right, so the earlier one stays.
             assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
@@ -2884,7 +2887,7 @@ fn a_right_with_an_unknown_result_is_ended() {
                     ..
                 })
             ));
-            assert_eq!(e.end_in_app(0), Err(Error::Closed));
+            assert_eq!(e.end_in_app(0, 0), Err(Error::Closed));
             // The service has given the right; the end is in its queue.
             assert!(app(0));
             host.borrow_mut().pump();

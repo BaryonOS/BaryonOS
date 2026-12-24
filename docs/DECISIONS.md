@@ -7675,6 +7675,17 @@ linker measurement of the SUR1 reply-wait version, following 144→160 KiB
 based on 157161 bytes and the earlier 128→144 KiB change based on 131177 bytes; fixed addresses, five segments, W^X,
 R/RW/stack/guard/kernel quotas and capabilities remain the same. See
 `implementation/NATIVE-MATERIAL-LIBRARY.md`.
+
+Amendment of 23 December 2026 (technical decision of the Builder workstream): the
+code limit changes from 176→192 KiB and the data/BSS limit from 256→512 KiB, which
+moves the code from `0x400f0000` to `0x40130000`. Before this change 180008 bytes of
+code were in use; the reader of the language file adds about 4 KB. Further growth of
+the code needs an equal removal first. The data limit is temporary: 22 tables with
+the places of the texts take 200 KB until texts are read directly from the language
+file, and the change that does so returns the limit to 256 KiB (issue #1733). The read-only
+limit, stack, guards, W^X, kernel quotas and capabilities remain the same.
+Rollback: restore both limits and the address together with removal of the reader.
+
 The native gate uses complete allocated app images and an independent disk
 decoder; cold reopen copies only a revalidated source/profile-bound disposable
 run. U03 remains open until the full route and regression actually pass.

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "f0db02f674f697b8d8bb3abeb204d909f44cc3e7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sheets-error-texts",
+  "task": "Formula errors of Sheets in 24 languages (#1756)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Eight reasons of a failed formula come from the language files. No criterion changes. No criterion gained formal acceptance."
+}

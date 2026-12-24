@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "f117f8e3ef6a8cb5ae21f5b910450ffa6769cb44",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/board-for-apps",
+  "task": "Let the on-screen keyboard type in apps",
+  "criteria": [
+    "U01",
+    "U02"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The on-screen keyboard worked only on the pages of the system. A key on it now becomes a normal press and release for the app in front, made by the compositor alone. A window that the keyboard would cover moves up and gets its place and size back. The native window route typed in Calculator by pointer alone, saw that Files got nothing, and compared the earlier picture afterwards. A refusal by init and maximising while the keyboard is open have host tests only. The keyboard does not open by itself yet."
+}

@@ -41,10 +41,9 @@ This protocol reuses, and does not replace:
 ## 1. Scope and testability rule
 
 A core task is **testable** only when a participant can perform it, without
-developer tooling, in one of the three interactive bundles accepted by
+developer tooling, in one of these interactive bundles accepted by
 [`tools/package_windows_qemu.py`](../../tools/package_windows_qemu.py):
-`native-window-session`, `native-system-materiaal` or
-`native-system-session-preview`. A directory under `sdk/examples/`, a host
+`native-window-session` or `native-system-materiaal`. A directory under `sdk/examples/`, a host
 renderer in `ui/native`, the browser prototype in `ui/prototype` or a
 design drawing is not a participant-reachable native surface. Tasks without
 such a surface are listed as **NOT YET TESTABLE** and stay in the protocol so
@@ -69,10 +68,7 @@ and repackaged from a clean checkout and no route is confirmed for it.
 **One frozen bundle per round.** Every counted task in a round runs on the same
 frozen bundle, recorded by its `manifest.json` in the preregistration (§10).
 Round 1 uses the `native-window-session` bundle, which carries CT01–CT06,
-CT10 and CT11 and the conditional tasks if present. The
-`native-system-session-preview` surface for CT06 is an alternative only: it is
-used in a separately frozen, separately scheduled session with its own
-manifest and is never pooled with Round 1 results.
+CT10 and CT11 and the conditional tasks if present.
 
 **Audit basis.** The classification below was re-audited against the
 `native-window-session` bundle at `main` commit
@@ -106,7 +102,7 @@ rechecked in the pilot (§10).
 | CT03 | Use the Calculator for a given sum while Materiaal stays open, then return to the document | [`sdk/examples/calculator`](../../sdk/examples/calculator) in `native-window-session` | FR-U01, U02 (switching/focus) |
 | CT04 | Move the two windows so both are fully visible side by side, by dragging or with the window menu "Ordenen" | `native-window-session` (two draggable windows, U01 acceptance); window menu "Ordenen" → `Scene::arrange_positions` ([`scene.rs:452-511`](../../sdk/examples/window-session/src/scene.rs)); [`sdk/examples/compositor`](../../sdk/examples/compositor) | D1 "arrange a window", FR-U01 |
 | CT05 | Complete CT01–CT02 with the keyboard only (no pointer) | Keyboard focus route via [`sdk/examples/input-service`](../../sdk/examples/input-service) and the compositor; [NATIVE-INPUT-DAEMON.md](NATIVE-INPUT-DAEMON.md) | FR-U05 (keyboard part), U04, UC09 (partial) |
-| CT06 | Lock the workspace, try to sign in as the local user by choosing any of the offered sign-in methods, read the result, then return to the workspace through the guest test session | `native-window-session`: lock via Super+L, Sessie → "Scherm afschermen" or search result "Scherm afschermen" (`shell.rs:298`, `shell.rs:353`, `shell.rs:441`); "Aanmelden" → "Lokale gebruiker · nog niet gekoppeld" → refusal notice; "VM-gast · openbare testsessie" → "Open testsessie" (`shell.rs:240-275`, `shell.rs:372-413`). Alternative surface: `native-system-session-preview` with runner [`tools/run_session_preview.py`](../../tools/run_session_preview.py); [SESSION-AND-DESKTOP.md](SESSION-AND-DESKTOP.md) | FR-U03 (comprehension of a refusal); **no** FR-S02 claim: no real authentication exists |
+| CT06 | Lock the workspace, try to sign in as the local user by choosing any of the offered sign-in methods, read the result, then return to the workspace through the guest test session | `native-window-session`: lock via Super+L, Sessie → "Scherm afschermen" or search result "Scherm afschermen" (`shell.rs:298`, `shell.rs:353`, `shell.rs:441`); "Aanmelden" → "Lokale gebruiker · nog niet gekoppeld" → refusal notice; "VM-gast · openbare testsessie" → "Open testsessie" (`shell.rs:240-275`, `shell.rs:372-413`). Contract: [SESSION-AND-DESKTOP.md](SESSION-AND-DESKTOP.md) | FR-U03 (comprehension of a refusal); **no** FR-S02 claim: no real authentication exists |
 | CT10 | Start Calculator and then Materiaal, once from the dock and once from search | `native-window-session` dock buttons "Materiaal" and "Rekenmachine" (`shell.rs:539-550`, drawn at `shell.rs:626-666`); search page "Zoeken en starten" via dock "Zoeken", F3 or a Super key tap (`shell.rs:276-283`, `shell.rs:324-370`, `shell.rs:417-424`, `shell.rs:445`); both end in `ShellCommand::Activate` (`main.rs:430-432`) | D1 "start an app" (dock/search part), FR-U01 |
 | CT11 | Switch between the two open windows with the keyboard | `native-window-session` Alt+Tab switcher "WISSEL VAN VENSTER" (`scene.rs:628-697`, `scene.rs:1851`); F6 cycles focus directly (`main.rs:452-455`) | FR-U01, U02 (switching/focus) |
 
@@ -160,7 +156,7 @@ state, before the native trusted shell was present. Changes:
 |---|---|---|
 | Start an app | NT04 NOT YET TESTABLE (launcher/dock host-rendered only) | CT10 testable from dock and search; NT04 narrowed to a full Zenit/Orbit launcher |
 | Switch windows with Alt+Tab | Part of NT11 NOT YET TESTABLE | CT11 testable (Alt+Tab switcher, F6 cycling); NT11 narrowed to snap to half the screen |
-| Lock, refusal, guest return | CT06 in `native-system-session-preview` only; lock/unlock part of NT02 | CT06 testable in `native-window-session` from the unlocked workspace; session preview kept as alternative surface; NT02 narrowed to personal sign-in |
+| Lock, refusal, guest return | CT06 in the former session preview only; lock/unlock part of NT02 | CT06 testable in `native-window-session` from the unlocked workspace; NT02 narrowed to personal sign-in |
 | Change a setting | NT03 NOT YET TESTABLE (no Settings app) | NT03 narrowed to persistence after restart and a full Settings app; the "Snelle instellingen" page offers no changeable setting to test |
 | System search | NT05 NOT YET TESTABLE (no search) | App/action search is used in CT10; NT05 narrowed to indexed file/content search |
 | Shut down | NT07 NOT YET TESTABLE | CT12 CONDITIONAL for shutdown via "Afsluiten" with saved work; NT07 narrowed to unsaved-work handling and restart |
