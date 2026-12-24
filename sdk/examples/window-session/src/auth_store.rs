@@ -11,6 +11,7 @@ use nieuw_os_settings_volume_example::records::{
 /// The two queues between this process and the settings service.
 pub trait Queue {
     /// `Ok(false)`: full. `Err`: the settings service has ended, or never was there.
+    #[allow(clippy::result_unit_err)] // There is one error.
     fn send(&mut self, message: &[u8; SIZE]) -> Result<bool, ()>;
     /// A message of the settings service, whose number the kernel stamped.
     fn receive(&mut self) -> Option<[u8; SIZE]>;

@@ -30,7 +30,7 @@ impl Message {
             Self::Opened { epoch, bound } => [3, u64::from(bound), epoch],
         };
         let mut out = [0; SIZE];
-        for (bytes, word) in out.chunks_exact_mut(8).zip(words) {
+        for (bytes, word) in out.as_chunks_mut::<8>().0.iter_mut().zip(words) {
             bytes.copy_from_slice(&word.to_le_bytes());
         }
         out
@@ -38,8 +38,8 @@ impl Message {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; SIZE] = bytes.try_into().ok()?;
         let mut words = [0; 3];
-        for (word, bytes) in words.iter_mut().zip(bytes.chunks_exact(8)) {
-            *word = u64::from_le_bytes(bytes.try_into().ok()?);
+        for (word, bytes) in words.iter_mut().zip(bytes.as_chunks::<8>().0) {
+            *word = u64::from_le_bytes(*bytes);
         }
         match words {
             [1, account, epoch] if account != 0 && epoch != 0 => {

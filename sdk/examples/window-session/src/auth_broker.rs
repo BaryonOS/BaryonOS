@@ -316,7 +316,7 @@ impl<C: Channel> Desk<C> {
         {
             return None;
         }
-        for entry in entries.chunks_exact(ENTRY) {
+        for entry in entries.as_chunks::<ENTRY>().0 {
             let (id, rest) = entry.split_first_chunk::<8>()?;
             let (&length, name) = rest.split_first()?;
             let length = usize::from(length);
