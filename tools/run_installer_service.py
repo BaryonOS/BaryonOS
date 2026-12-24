@@ -224,6 +224,8 @@ class Bench:
         command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
         if ends:
+            # With -no-shutdown the exit device only pauses QEMU.
+            command.remove("-no-shutdown")
             medium.loader_ends(command, self.directory, self.env, self.silent, self.tpm, ends)
             own.unlink()
             (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")

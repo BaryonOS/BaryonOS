@@ -15,6 +15,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 import uuid
 from contextlib import nullcontext
 from pathlib import Path
@@ -133,16 +134,27 @@ class TooLate(RuntimeError):
 
 
 class Medium(net.RelinkFault):
-    """The medium gets another size after the loader read it and before the kernel starts its driver."""
+    """The medium gets another size after the loader read it and before the kernel starts its driver.
+    The machine waits for this connection, and stands still from the first line of the loader to the new size."""
     late = False
 
     def __call__(self, serial, process):
-        if self.actions or b"BOOT:" not in serial:
+        if self.actions:
             return
-        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        if self.qmp is None:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("cont")
+        path = self.run_dir / "serial.txt"
+        while b"BOOT:" not in (serial := path.read_bytes()):
+            limit = self.deadline if serial else min(self.deadline, self.started + SILENT_S)
+            if process.poll() is not None or time.monotonic() > limit:
+                return
+            time.sleep(0.001)
+        self.qmp.command("stop")
+        Medium.late = b"BOOT:EBS_OK" in path.read_bytes()
         self.qmp.command("block_resize", {"device": "medium", "size": MEDIUM + (1 << 20)})
+        self.qmp.command("cont")
         self.actions.append(dict(resized=MEDIUM + (1 << 20)))
-        Medium.late = b"BOOT:EBS_OK" in (self.run_dir / "serial.txt").read_bytes()
         if Medium.late:
             raise TooLate("the size of the medium changed after the loader had ended")
 
@@ -343,6 +355,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         socket = os.path.relpath(tpm / "ctrl.sock", directory)
         command += ["-chardev", f"socket,id=tpmsock,path={socket}", "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
                     "-device", "tpm-crb,tpmdev=tpm0"]
+    if name == "other-medium":
+        command.append("-S")
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
