@@ -48,6 +48,9 @@ pub fn session_opened(payload: &[u8]) -> Option<u64> {
 }
 /// Init to compositor only: a lock is complete, whoever asked for it.
 pub const SESSION_LOCKED: [u8; 1] = [19];
+/// Init to compositor only, `[SHOW_APP, slot]`: this app has something for the person, such
+/// as a document from Files or a question before the end of the session.
+pub const SHOW_APP: u8 = 24;
 pub const CONTROL_TICKS: u64 = 200;
 
 /// Decode only the current compositor's bounded request in an ordinary session.

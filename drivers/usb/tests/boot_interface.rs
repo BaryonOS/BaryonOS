@@ -236,11 +236,15 @@ fn every_endpoint_address_and_attribute_is_bounded_and_direction_is_not_inferred
 
 #[test]
 fn all_packet_words_and_intervals_obey_speed_without_confusing_packets_with_reports() {
-    for speed in [Speed::Low, Speed::Full] {
+    for speed in [Speed::Low, Speed::Full, Speed::High] {
         for protocol in [1, 2] {
             let mut interface = KEYBOARD;
             interface[7] = protocol;
-            let maximum = if speed == Speed::Low { 8 } else { 64 };
+            let maximum = match speed {
+                Speed::Low => 8,
+                Speed::Full => 64,
+                Speed::High => 1024,
+            };
             for packet in 0..=u16::MAX {
                 let mut input = INPUT;
                 input[4..6].copy_from_slice(&packet.to_le_bytes());
@@ -261,7 +265,9 @@ fn all_packet_words_and_intervals_obey_speed_without_confusing_packets_with_repo
             assert_eq!(
                 select(&single(&KEYBOARD, &input), 0, speed).map(|binding| binding.interval_ms),
                 match (speed, interval) {
-                    (_, 0) | (Speed::Low, 1..=9) => Err(Error::Endpoint),
+                    (_, 0) => Err(Error::Endpoint),
+                    (Speed::Low, 1..=9) => Ok(10),
+                    (Speed::High, 17..) => Ok(7),
                     _ => Ok(interval),
                 }
             );

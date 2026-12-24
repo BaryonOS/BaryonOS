@@ -133,7 +133,8 @@ Both installations require matching hashes and binary packages and disable
 dependency resolution. Only the host-quality job installs coverage.py.
 The separate Ubuntu 26.04 system-Python profile retains its own version check.
 
-The 17 regular QEMU job definitions plus Copilot reuse one installation from
+The jobs on Ubuntu 24.04 use the emulators and firmware of ADR-CI-EMULATORS-20261223 and take only
+two libraries from the bundle below. The jobs on Ubuntu 26.04 reuse one installation from
 a pinned package bundle (release `ci-qemu-apt-20261111-r2`, ADR-CI-QEMU-BUNDLE-20261111).
 The bundle contains the Ubuntu-signed indexes and packages; APT checks the
 signature and hashes as it would for a normal source. If the bundle becomes
