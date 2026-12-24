@@ -114,7 +114,10 @@ class Person(net.RelinkFault):
         if self.page != USERS:
             yield self.at(LOCK)
             self.press("ret")
-        yield self.at(USERS)
+        # The lock page of an open session asks for the password at once.
+        yield self.at(USERS, AUTH)
+        if self.page == AUTH:
+            return
         yield lambda: self.waited(5)  # until the list of the service is there
         self.press("ret")
         yield self.at(AUTH)
@@ -213,11 +216,7 @@ class Second(First):
         self.press("meta_l", "l")
         yield self.at(LOCK)
         self.note("locked")
-        self.press("ret")
-        yield self.at(AUTH, USERS)
-        if self.page == USERS:
-            self.press("ret")
-        yield self.at(AUTH)
+        yield from self.form()
         self.type(SECRET)
         self.press("ret")
         # The kernel locks once more between the check of init and its call.
