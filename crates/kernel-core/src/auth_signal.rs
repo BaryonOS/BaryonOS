@@ -223,10 +223,11 @@ impl AuthSignal {
         0
     }
 
-    /// T5f-1 gate (post-wake read-only block grant): consumes a valid,
-    /// unexpired E1 latch of the current epoch.
-    pub fn t5f1(&mut self, now: u64) -> i64 {
-        if !self.e1.valid(now) {
+    /// T5f-1 gate (the start of a Key Service for an unlock): consumes a valid,
+    /// unexpired E1 latch. `epoch` is the one that the caller acts for. An old one
+    /// must not use up the signal of a newer sign-in.
+    pub fn t5f1(&mut self, epoch: u64, now: u64) -> i64 {
+        if epoch != self.epoch || !self.e1.valid(now) {
             return NOT_AUTHENTICATED;
         }
         self.e1 = Latch::Consumed;
@@ -235,9 +236,10 @@ impl AuthSignal {
         0
     }
 
-    /// T5f-2 gate: a valid E2 latch and a T5f-1 consumed in this epoch.
-    pub fn t5f2(&mut self, now: u64) -> i64 {
-        if self.e1 != Latch::Consumed || !self.e2.valid(now) {
+    /// T5f-2 gate (the users of keys): a valid E2 latch and a T5f-1 consumed in this
+    /// epoch, which must be the one that the caller acts for.
+    pub fn t5f2(&mut self, epoch: u64, now: u64) -> i64 {
+        if epoch != self.epoch || self.e1 != Latch::Consumed || !self.e2.valid(now) {
             return NOT_AUTHENTICATED;
         }
         self.e2 = Latch::Consumed;
@@ -276,9 +278,9 @@ mod tests {
     fn chain(s: &mut AuthSignal, now: u64) {
         let epoch = s.signal(AUTH, call(QUERY, 0), now) as u64;
         assert_eq!(s.signal(AUTH, call(E1, epoch), now), 0);
-        assert_eq!(s.t5f1(now), 0);
+        assert_eq!(s.t5f1(s.epoch, now), 0);
         assert_eq!(s.signal(KEY, call(E2, epoch), now), 0);
-        assert_eq!(s.t5f2(now), 0);
+        assert_eq!(s.t5f2(s.epoch, now), 0);
     }
 
     #[test]
@@ -323,7 +325,7 @@ mod tests {
             }
             assert_eq!(s, before);
         }
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
         // AUTH cannot set UNLOCK READY either.
         assert_eq!(s.signal(AUTH, call(E2, 1), 0), NOT_PRINCIPAL);
@@ -340,32 +342,32 @@ mod tests {
             assert_eq!(s.signal(KEY, call(E2, epoch), 0), INVALID);
         }
         assert_eq!(s, before);
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
         // A latch set in epoch 1 never serves epoch 2.
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
         s.lock();
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
     }
 
     #[test]
     fn n3_double_consume() {
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
-        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.t5f1(s.epoch, 0), 0);
         let after = s;
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
         // A further E1 after the consume is -22 and changes nothing (B c7582455688).
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), INVALID);
         assert_eq!(s, after);
         assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), 1);
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
         // T5f-2 likewise.
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
-        assert_eq!(s.t5f2(0), 0);
+        assert_eq!(s.t5f2(s.epoch, 0), 0);
         let done = s;
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s, done);
         // A fresh principal cannot re-arm a completed chain in the same epoch.
         let next = Caller {
@@ -382,16 +384,16 @@ mod tests {
             assert_eq!(s.signal(next, call(QUERY, 0), 0), 1);
             assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 1);
             assert_eq!(s.signal(next, call(E1, 1), 0), INVALID);
-            assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
-            assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+            assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
+            assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
             assert_eq!(s, spent);
 
             s.lock();
             assert_eq!(s.signal(next, call(QUERY, 0), 0), 2);
             assert_eq!(s.signal(next, call(E1, 2), 0), 0);
-            assert_eq!(s.t5f1(0), 0);
+            assert_eq!(s.t5f1(s.epoch, 0), 0);
             assert_eq!(s.signal(KEY, call(E2, 2), 0), 0);
-            assert_eq!(s.t5f2(0), 0);
+            assert_eq!(s.t5f2(s.epoch, 0), 0);
         }
     }
 
@@ -399,13 +401,13 @@ mod tests {
     fn auth_retire_between_t5f1_and_t5f2_acts_as_lock() {
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
-        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.t5f1(s.epoch, 0), 0);
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
         assert!(
             s.retired(AUTH_SLOT),
             "the caller must revoke the T5f-1 grant"
         );
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 2);
         // The consumed epoch is gone: the fresh AUTH instance runs a new chain.
         s.launched(AUTH_SLOT, AUTH_PID + 1);
@@ -415,9 +417,9 @@ mod tests {
         };
         assert_eq!(s.signal(fresh, call(E1, 1), 0), INVALID);
         assert_eq!(s.signal(fresh, call(E1, 2), 0), 0);
-        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.t5f1(s.epoch, 0), 0);
         assert_eq!(s.signal(KEY, call(E2, 2), 0), 0);
-        assert_eq!(s.t5f2(0), 0);
+        assert_eq!(s.t5f2(s.epoch, 0), 0);
         // Before T5f-1 or for KEY, a retire is no lock.
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
@@ -430,11 +432,11 @@ mod tests {
     fn auth_relaunch_without_retire_fails_closed() {
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
-        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.t5f1(s.epoch, 0), 0);
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
         // Restart in place: no `retired` seen before the new launch.
         assert!(s.launched(AUTH_SLOT, AUTH_PID + 1));
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s.signal(KEY, call(QUERY, 0), 0), 2);
         // A first launch or a KEY relaunch is no lock.
         let mut s = booted();
@@ -448,12 +450,12 @@ mod tests {
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
         let late = EXPIRY_TICKS + 10;
-        assert_eq!(s.t5f1(late), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, late), NOT_AUTHENTICATED);
         assert_eq!(s.signal(AUTH, call(E1, 1), late), 0);
-        assert_eq!(s.t5f1(late + 1), 0);
-        assert_eq!(s.t5f2(late + 1), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, late + 1), 0);
+        assert_eq!(s.t5f2(s.epoch, late + 1), NOT_AUTHENTICATED);
         assert_eq!(s.signal(KEY, call(E2, 1), late), 0);
-        assert_eq!(s.t5f2(late + 1), 0);
+        assert_eq!(s.t5f2(s.epoch, late + 1), 0);
     }
 
     #[test]
@@ -470,7 +472,7 @@ mod tests {
         assert_eq!(s.signal(AUTH, call(E1, EPOCH_CEILING), 0), INVALID);
         assert_eq!(s.signal(KEY, call(E2, EPOCH_CEILING), 0), INVALID);
         assert_eq!(s, before);
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
     }
 
     #[test]
@@ -489,16 +491,16 @@ mod tests {
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
         s.lock();
         let before = s;
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
         // After T5f-1, LOCK also forgets the consumed step.
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
-        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.t5f1(s.epoch, 0), 0);
         s.lock();
         assert_eq!(s.signal(KEY, call(E2, 2), 0), 0);
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         // The new epoch works end to end.
         assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), 2);
         let mut s = booted();
@@ -512,7 +514,7 @@ mod tests {
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
         s.retired(AUTH_SLOT);
         let before = s;
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
         // The dead instance's pid no longer counts, even with the right slot.
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), NOT_PRINCIPAL);
         assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), NOT_PRINCIPAL);
@@ -521,15 +523,15 @@ mod tests {
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
         s.launched(AUTH_SLOT, AUTH_PID + 1);
-        assert_eq!(s.t5f1(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f1(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), NOT_PRINCIPAL);
         // Key Service exit drops UNLOCK READY the same way.
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
-        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.t5f1(s.epoch, 0), 0);
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
         s.retired(KEY_SLOT);
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
     }
 
     #[test]
@@ -537,12 +539,12 @@ mod tests {
         let mut s = booted();
         assert_eq!(s.signal(KEY, call(E2, 1), 0), 0);
         let before = s;
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
         // An E1 that is set but not consumed is not enough.
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
         let before = s;
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
     }
 
@@ -558,10 +560,10 @@ mod tests {
                 s.launched(AUTH_SLOT, caller.pid);
             }
             assert_eq!(s.signal(caller, call(E1, 1), 1), 0);
-            assert_eq!(s.t5f1(1), 0);
-            assert_eq!(s.t5f2(1), NOT_AUTHENTICATED);
+            assert_eq!(s.t5f1(s.epoch, 1), 0);
+            assert_eq!(s.t5f2(s.epoch, 1), NOT_AUTHENTICATED);
             assert_eq!(s.signal(KEY, call(E2, 1), 2), 0);
-            assert_eq!(s.t5f2(2), 0);
+            assert_eq!(s.t5f2(s.epoch, 2), 0);
         }
     }
 
@@ -569,9 +571,9 @@ mod tests {
     fn n7_t5f2_without_unlock_ready() {
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 0), 0);
-        assert_eq!(s.t5f1(0), 0);
+        assert_eq!(s.t5f1(s.epoch, 0), 0);
         let before = s;
-        assert_eq!(s.t5f2(0), NOT_AUTHENTICATED);
+        assert_eq!(s.t5f2(s.epoch, 0), NOT_AUTHENTICATED);
         assert_eq!(s, before);
     }
 
@@ -580,14 +582,14 @@ mod tests {
         let mut s = booted();
         assert_eq!(s.signal(AUTH, call(E1, 1), 100), 0);
         let mut late = s;
-        assert_eq!(late.t5f1(100 + EXPIRY_TICKS), NOT_AUTHENTICATED);
+        assert_eq!(late.t5f1(late.epoch, 100 + EXPIRY_TICKS), NOT_AUTHENTICATED);
         assert_eq!(late, s);
-        assert_eq!(s.t5f1(100 + EXPIRY_TICKS - 1), 0);
+        assert_eq!(s.t5f1(s.epoch, 100 + EXPIRY_TICKS - 1), 0);
         assert_eq!(s.signal(KEY, call(E2, 1), 200), 0);
         let mut late = s;
-        assert_eq!(late.t5f2(200 + EXPIRY_TICKS), NOT_AUTHENTICATED);
+        assert_eq!(late.t5f2(late.epoch, 200 + EXPIRY_TICKS), NOT_AUTHENTICATED);
         assert_eq!(late, s);
-        assert_eq!(s.t5f2(200 + EXPIRY_TICKS - 1), 0);
+        assert_eq!(s.t5f2(s.epoch, 200 + EXPIRY_TICKS - 1), 0);
     }
 
     #[test]
@@ -670,6 +672,23 @@ mod tests {
         };
         assert_eq!(s.signal(auth, call(QUERY, 0), 0), 1);
         assert_eq!(s.signal(auth, call(E1, 1), 5), 0);
-        assert_eq!(s.t5f1(6), 0);
+        assert_eq!(s.t5f1(s.epoch, 6), 0);
+    }
+
+    #[test]
+    fn a_gate_refuses_every_other_epoch_and_keeps_the_signal() {
+        let mut s = booted();
+        s.lock();
+        let epoch = s.epoch;
+        assert_eq!(s.signal(AUTH, call(E1, epoch), 0), 0);
+        for other in [0, epoch - 1, epoch + 1, u64::MAX] {
+            assert_eq!(s.t5f1(other, 0), NOT_AUTHENTICATED);
+        }
+        assert_eq!(s.t5f1(epoch, 0), 0);
+        assert_eq!(s.signal(KEY, call(E2, epoch), 0), 0);
+        for other in [0, epoch - 1, epoch + 1, u64::MAX] {
+            assert_eq!(s.t5f2(other, 0), NOT_AUTHENTICATED);
+        }
+        assert_eq!(s.t5f2(epoch, 0), 0);
     }
 }

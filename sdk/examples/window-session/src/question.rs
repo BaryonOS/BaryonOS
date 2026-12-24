@@ -196,6 +196,13 @@ impl Questions {
     pub fn lost(&mut self) {
         (self.shown, self.confirm, self.answer) = (None, None, None);
     }
+    /// Another process is the service, or none. It numbers its questions from 1
+    /// again, so nothing of the old one may count for it. A client could cause
+    /// the change, so refusals stay counted.
+    pub fn replace(&mut self, service: u64) {
+        self.lost();
+        (self.service, self.ended, self.heard) = (service, None, None);
+    }
     /// The question leaves the screen without an answer.
     pub fn withdraw(&mut self) {
         if let Some(q) = self.shown {

@@ -248,7 +248,7 @@
       "critical": false
     },
     "topic.mission.summary": {
-      "text": "The European research question, the mission it produced and the future experience being pursued.",
+      "text": "What Baryon OS is for, how using a computer may change by 2051 and what the project chooses now.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -318,12 +318,12 @@
       "critical": false
     },
     "topic.design.title": {
-      "text": "Desktop and Material",
+      "text": "Desktop and files",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.design.summary": {
-      "text": "How Orbit, familiar desktop interactions and the document model fit together.",
+      "text": "How the desktop works, how earlier versions help and why files do not belong to an app.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },

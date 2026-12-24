@@ -1116,3 +1116,70 @@ fn an_abandoned_trial_stays_rejected_after_a_recovery_start() {
         }
     }
 }
+
+/// Issue #1617: a held trial start abandons nothing. FLOOR 2, UEFI 2, trial v4
+/// pending in slot 1, recovery v4. Start 1 finds v5 in that slot, start 2 finds
+/// what came back.
+#[test]
+fn a_held_trial_start_abandons_nothing() {
+    let rec = [view(Some((4, 0))), None];
+    for release in [None, Some((2, 0))] {
+        for confirmed in [false, true] {
+            let held = Store::pending(2, 4, confirmed);
+            let obs = observe(&held, &[release, Some((5, 0))], 0, Dev::Verified);
+            // On its own REL-05 would record the abandonment and start v5.
+            assert!(has(&step(&obs, HEALTH_LIST_1), Marker::TrialAbandoned(4)));
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            assert!(plan.writes.is_empty(), "{plan:?}");
+            assert!(has(&plan, Marker::RecoveryNotInstalled(5)), "{plan:?}");
+            assert!(!has(&plan, Marker::TrialAbandoned(4)), "{plan:?}");
+            let Outcome::Handover(h) = plan.outcome else {
+                panic!("{plan:?}")
+            };
+            let expect = match release {
+                None => (Mode::Recovery, 4),
+                Some(_) => (Mode::KnownGood, 2),
+            };
+            assert_eq!((h.mode, h.version), expect, "{plan:?}");
+
+            // The trial image returns: its own trial goes on, and the attempt
+            // already made counts.
+            let mut store = held.clone();
+            let obs = observe(&store, &[release, Some((4, 0))], 0, Dev::Verified);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            for write in plan.writes.iter() {
+                store.apply(write);
+            }
+            let Outcome::Handover(h) = plan.outcome else {
+                panic!("{plan:?}")
+            };
+            assert_eq!((h.version, h.digest), (4, digest(4, 0)), "{plan:?}");
+            if confirmed {
+                assert_eq!(h.mode, Mode::KnownGood, "{plan:?}");
+                assert_eq!((store.uefi, store.floor_value()), (4, 4));
+            } else {
+                assert!(
+                    matches!(h.mode, Mode::Trial(b) if b.attempt == 2),
+                    "{plan:?}"
+                );
+                assert_eq!((store.uefi, store.floor_value()), (2, 2));
+            }
+
+            // Another image of the same version is no part of that trial: it does
+            // not run, no confirmation counts for it, and the trial ends.
+            let mut store = held.clone();
+            let obs = observe(&store, &[release, Some((4, 1))], 0, Dev::Verified);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            for write in plan.writes.iter() {
+                store.apply(write);
+            }
+            assert!(has(&plan, Marker::TrialAbandoned(4)), "{plan:?}");
+            let Outcome::Handover(h) = plan.outcome else {
+                panic!("{plan:?}")
+            };
+            assert_eq!((h.mode, h.version), expect, "{plan:?}");
+            assert_ne!(h.digest, digest(4, 1), "{plan:?}");
+            assert_eq!((store.uefi, store.floor_value()), (2, 2));
+        }
+    }
+}
