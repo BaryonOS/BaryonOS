@@ -292,6 +292,7 @@ impl Service {
     /// ticket dies, and first use ends. Unlock and lock chains already running finish in the service.
     pub fn surface_exited(&mut self) {
         self.draft = None;
+        self.pending.take_if(|(op, _)| *op == ENROL);
         if self.enrolling.is_some() {
             self.stop_enrolment();
         }
@@ -604,8 +605,11 @@ impl Service {
         }
         if self.pending.is_some() || self.state == State::Locking {
             let enrolling = self.enrolling.is_some() && self.state == State::Locked;
+            let drawing = self.pending.is_some_and(|(op, _)| op == ENROL);
             let withdraws = matches!(request, Request::Lock { .. } | Request::Cancel)
-                && (enrolling || matches!(self.state, State::Verifying | State::Unlocking));
+                && (enrolling
+                    || drawing
+                    || matches!(self.state, State::Verifying | State::Unlocking));
             if !withdraws {
                 return Step::Reply(self.reply(op, id, BUSY, now, &[]));
             }
@@ -618,6 +622,7 @@ impl Service {
             // A lock never waits for the TPM or the unlock chain. The withdrawn
             // request gets no reply of its own; its late outcome finds another
             // state and is dropped.
+            self.draft = None;
             self.wipe();
             self.account = None;
             if self.state == State::Unlocking {

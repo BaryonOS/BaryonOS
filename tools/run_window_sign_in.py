@@ -39,7 +39,7 @@ SYMBOL = rb"[0-9A-HJKMNP-TV-Z]"
 RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
-VERIFY, CONFIRM = 2, 8  # operations in services/auth/src/wire.rs
+VERIFY, ENROL, CONFIRM = 2, 6, 8  # operations in services/auth/src/wire.rs
 WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END = 1, 2, 3, 4, 5  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
@@ -454,9 +454,9 @@ def relay(control):
         path.unlink()
 
 
-def told(person, cause: int) -> None:
-    """The screen got `LOCKED` (3) with this `Cause` of services/auth/src/wire.rs."""
-    if b"REPLY_STATUS:%020d" % (256 * cause + 3) not in person.serial:
+def told(person, cause: int, status: int = 3) -> None:
+    """The screen got `LOCKED` (3) or another status with this `Cause` of services/auth/src/wire.rs."""
+    if b"REPLY_STATUS:%020d" % (256 * cause + status) not in person.serial:
         raise RuntimeError(f"the screen was not told cause {cause}")
 
 
@@ -490,6 +490,20 @@ class Without(Look):
             raise RuntimeError("the desktop opened without the TPM")
         told(self, 2)
         self.gone(SECRET)
+
+
+class FirstWithout(First):
+    """First use without the TPM: no recovery key, because no account can be made."""
+    tpm = False
+
+    def steps(self):
+        yield from self.fill()
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:REQUEST:%020d" % ENROL in self.serial and self.waited(5)
+        self.note(f"first use without the TPM: page {self.page}")
+        if self.key() is not None:
+            raise RuntimeError("a recovery key was made without the TPM")
+        told(self, 2, 4)
 
 
 class Guesses(Look):
@@ -583,7 +597,7 @@ CASES = {
     "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),
     "tpm-silent": (First, Silent),
-    "tpm-absent": (First, Without),
+    "tpm-absent": (FirstWithout, First, Without),
     "delay": (First, Guesses, Again),
     "lockout": (First, LockedOut, StillLockedOut),
 }

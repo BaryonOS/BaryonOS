@@ -416,12 +416,20 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let key = match self.desk.machine.branch() {
                     Some(Branch::Open | Branch::Sealed) => Err(Some(Cause::TrialStart)),
                     None => Err(Some(Cause::NotApproved)),
-                    Some(Branch::Closed) => self
-                        .seed()
-                        .then_some(self.drbg.as_mut())
-                        .flatten()
-                        .map(RecoveryKey::generate)
-                        .ok_or(None),
+                    Some(Branch::Closed) => {
+                        // Nobody writes a key down for an account that this TPM cannot make.
+                        let desk = &mut self.desk;
+                        Watched { tpm, desk }
+                            .run(Op::Pcrs, &[], &mut [0; Op::Pcrs.reply_len()])
+                            .map_err(|fault| cause(&fault.into()))
+                            .and_then(|()| {
+                                self.seed()
+                                    .then_some(self.drbg.as_mut())
+                                    .flatten()
+                                    .map(RecoveryKey::generate)
+                                    .ok_or(None)
+                            })
+                    }
                 };
                 self.desk.service.offered(self.desk.now(), key)
             }
