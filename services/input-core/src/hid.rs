@@ -1,163 +1,46 @@
-//! Boot-HID reports to the existing UI event types. No device authority or I/O.
-//! Uses HID 1.11 Appendix B and the USB HID Usage Tables Keyboard/Keypad page.
-//! Only keys represented by the current PhysicalKey contract are emitted.
+//! Changes from USB keyboards and mice, as the kernel gives them.
+//! Keys without a `PhysicalKey` do nothing.
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
-use nieuw_os_usb_core::boot::{self, KeyboardChanges, KeyboardState, MouseReport};
-use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
-
-/// Six releases, eight modifier transitions and six presses per boot report.
-pub struct Keys {
-    events: [Option<KeyboardEvent>; 20],
-    len: usize,
-}
-impl Keys {
-    pub fn events(&self) -> impl Iterator<Item = KeyboardEvent> + '_ {
-        self.events[..self.len].iter().flatten().copied()
-    }
-    fn push(&mut self, key: PhysicalKey, action: KeyAction, modifiers: KeyboardModifiers) {
-        self.events[self.len] = Some(KeyboardEvent {
-            key,
-            action,
-            modifiers,
-        });
-        self.len += 1;
-    }
-}
-
+/// All USB keyboards together. The router decides who gets a key and which modifiers count.
 pub struct Keyboard {
-    state: KeyboardState,
-    modifiers: u8,
+    held: [u32; 8],
+    // shortcut: USB and PS/2 keyboards each have their own lock keys, until lock lights exist.
     locks: KeyboardModifiers,
 }
+
 impl Keyboard {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
-            state: KeyboardState::new(),
-            modifiers: 0,
-            locks: KeyboardModifiers {
-                left_shift: false,
-                right_shift: false,
-                left_control: false,
-                right_control: false,
-                left_alt: false,
-                right_alt: false,
-                left_super: false,
-                right_super: false,
-                caps_lock: false,
-                num_lock: false,
-                scroll_lock: false,
-            },
+            held: [0; 8],
+            locks: KeyboardModifiers::default(),
         }
     }
 
-    pub fn update(&mut self, bytes: &[u8]) -> Result<Keys, boot::Error> {
-        let mut report: [u8; 8] = bytes.try_into().map_err(|_| boot::Error::Length)?;
-        // US backslash and non-US hash occupy the same PhysicalKey position.
-        // Normalize that alias before duplicate validation, never emit two
-        // independent owners for one physical key. Unsupported usages stay inert.
-        for usage in &mut report[2..] {
-            if *usage == 0x32 {
-                *usage = 0x31;
+    pub fn change(&mut self, usage: u8, down: bool) -> Option<KeyboardEvent> {
+        let key = physical(usage)?;
+        let (word, bit) = (&mut self.held[usize::from(usage / 32)], 1 << (usage % 32));
+        if down == (*word & bit != 0) {
+            return None;
+        }
+        *word ^= bit;
+        if down {
+            match key {
+                PhysicalKey::CapsLock => self.locks.caps_lock ^= true,
+                PhysicalKey::NumLock => self.locks.num_lock ^= true,
+                PhysicalKey::ScrollLock => self.locks.scroll_lock ^= true,
+                _ => {}
             }
         }
-        let changes = self.state.update(&report)?;
-        Ok(self.events(changes))
-    }
-
-    pub fn detach(&mut self) -> Keys {
-        let changes = self.state.clear();
-        self.events(changes)
-    }
-
-    fn modifiers(&self) -> KeyboardModifiers {
-        KeyboardModifiers {
-            left_control: self.modifiers & 1 != 0,
-            left_shift: self.modifiers & 2 != 0,
-            left_alt: self.modifiers & 4 != 0,
-            left_super: self.modifiers & 8 != 0,
-            right_control: self.modifiers & 16 != 0,
-            right_shift: self.modifiers & 32 != 0,
-            right_alt: self.modifiers & 64 != 0,
-            right_super: self.modifiers & 128 != 0,
-            ..self.locks
-        }
-    }
-
-    fn events(&mut self, changes: KeyboardChanges) -> Keys {
-        let mut keys = Keys {
-            events: [None; 20],
-            len: 0,
-        };
-        for usage in changes.released() {
-            if let Some(key) = physical(*usage) {
-                keys.push(key, KeyAction::Release, self.modifiers());
-            }
-        }
-        for (index, key) in [
-            PhysicalKey::LeftControl,
-            PhysicalKey::LeftShift,
-            PhysicalKey::LeftAlt,
-            PhysicalKey::LeftSuper,
-            PhysicalKey::RightControl,
-            PhysicalKey::RightShift,
-            PhysicalKey::RightAlt,
-            PhysicalKey::RightSuper,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let bit = 1 << index;
-            let action = if changes.modifiers_released & bit != 0 {
-                self.modifiers &= !bit;
-                Some(KeyAction::Release)
-            } else if changes.modifiers_pressed & bit != 0 {
-                self.modifiers |= bit;
-                Some(KeyAction::Press)
+        Some(KeyboardEvent {
+            key,
+            action: if down {
+                KeyAction::Press
             } else {
-                None
-            };
-            if let Some(action) = action {
-                keys.push(key, action, self.modifiers());
-            }
-        }
-        for usage in changes.pressed() {
-            if let Some(key) = physical(*usage) {
-                match key {
-                    PhysicalKey::CapsLock => self.locks.caps_lock ^= true,
-                    PhysicalKey::NumLock => self.locks.num_lock ^= true,
-                    PhysicalKey::ScrollLock => self.locks.scroll_lock ^= true,
-                    _ => {}
-                }
-                keys.push(key, KeyAction::Press, self.modifiers());
-            }
-        }
-        keys
-    }
-}
-
-pub struct Mouse {
-    buttons: u8,
-}
-impl Mouse {
-    pub const fn new() -> Self {
-        Self { buttons: 0 }
-    }
-    pub fn update(&mut self, bytes: &[u8]) -> Result<MouseEvent, boot::Error> {
-        let report = MouseReport::parse(bytes)?;
-        let changed = report.buttons ^ self.buttons;
-        self.buttons = report.buttons;
-        Ok(MouseEvent {
-            dx: i16::from(report.dx),
-            // USB screen Y grows down; the shared event contract grows up.
-            dy: -i16::from(report.dy),
-            buttons: MouseButtons::checked(report.buttons).unwrap(),
-            changed: MouseButtons::checked(changed).unwrap(),
-            x_overflow: false,
-            y_overflow: false,
+                KeyAction::Release
+            },
+            modifiers: self.locks,
         })
-    }
-    pub fn detach(&mut self) -> MouseEvent {
-        self.update(&[0; 3]).unwrap()
     }
 }
 
@@ -182,7 +65,8 @@ fn physical(usage: u8) -> Option<PhysicalKey> {
         0x2e => Equal,
         0x2f => LeftBracket,
         0x30 => RightBracket,
-        0x31 => Backslash,
+        // The key next to Enter has either usage; it is one key.
+        0x31 | 0x32 => Backslash,
         0x33 => Semicolon,
         0x34 => Quote,
         0x35 => Backquote,
@@ -223,6 +107,14 @@ fn physical(usage: u8) -> Option<PhysicalKey> {
         0x63 => KeypadDecimal,
         0x64 => IsoBackslash,
         0x65 => Menu,
+        0xe0 => LeftControl,
+        0xe1 => LeftShift,
+        0xe2 => LeftAlt,
+        0xe3 => LeftSuper,
+        0xe4 => RightControl,
+        0xe5 => RightShift,
+        0xe6 => RightAlt,
+        0xe7 => RightSuper,
         _ => return None,
     })
 }

@@ -166,8 +166,8 @@ def machine_state(state, volume, tpm: Path) -> tuple:
 
 
 class Computer:
-    def __init__(self, name, report, kept, options, enrollment):
-        self.name, self.report, self.options, self.enrollment = name, report, options, enrollment
+    def __init__(self, name, report, kept, options):
+        self.name, self.report, self.options = name, report, options
         self.state, self.volume, self.tpm = machine_state(*kept)
         report["boots"] = []
 
@@ -196,7 +196,7 @@ class Computer:
 
         with run_tpm.backend(result, self.tpm) as tpm, \
                 (rsi.relay if person is Silent else contextlib.nullcontext)(tpm) as control:
-            command = rsd.machine(directory, self.state, self.volume, qemu, roms, self.enrollment, control)
+            command = rsd.machine(directory, self.state, self.volume, qemu, roms, control)
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
             if not signed:
                 shutil.rmtree(directory / "esp")
@@ -350,12 +350,12 @@ def main() -> int:
         prepare(env)
         tpm = run_tpm.fresh_state()
         tpm_seed.seed(*run_tpm.swtpm(), tpm, "update-provisioned")
-        enrollment = rpb.enroll(env, tpm, "own", tpm)
-        new = ((rpb.OUT / "store.img").read_bytes(), rpb.seed(env, qemu, firmware()[1])), "empty", tpm
+        start = (rpb.OUT / "store.img").read_bytes(), rpb.seed(env, qemu, firmware()[1])
+        new = rsd.registered(start, tpm), "empty", tpm
 
         def run(name, case, kept) -> Computer | None:
             report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)
-            computer = Computer(name, report, kept, options, enrollment)
+            computer = Computer(name, report, kept, options)
             try:
                 case(computer)
                 report["passed"] = source_hash() == frozen

@@ -67,7 +67,7 @@ KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", 
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
 # B03 P1 product trial loaders (ADR-B03-PRODUCT-TPM-20261217): TEST-signed slots, no floor writes.
-PRODUCT_LOADERS = ("product-boot-test", "product-tpm-fault-test", "product-cut-test")
+PRODUCT_LOADERS = ("product-boot-test", "enroll-file-test", "product-tpm-fault-test", "product-cut-test")
 # The same decision in front of a product desktop image, which comes from a signed slot.
 SIGNED_DESKTOP_LOADER = "signed-desktop-test"
 # B04 TEST policy ingress loader: signers from a signed ESP policy envelope.
@@ -109,7 +109,7 @@ WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim"
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
-WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
+WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
 # U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
@@ -229,7 +229,7 @@ HWINV_FEATURES = ("native-hw-inventory", "test-hwinv-panic", "test-hwinv-m2-faul
                   "test-hwinv-serial-timeout")
 KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "native-hw-inventory",
                    "test-hwinv-panic", "test-hwinv-m2-fault", "test-hwinv-fail", "test-hwinv-serial-timeout",
-                   "native-xhci-probe", "test-xhci-dma-fault", "test-xhci-no-dmar", "native-usb-hid-probe", "native-usb-hid-reattach", "native-usb-hid-mouse-reattach", "native-usb-hid-refusal", "test-usb-hid-readonly-fault",
+                   "native-xhci-probe", "test-xhci-dma-fault", "test-xhci-no-dmar", "test-xhci-readonly-fault",
                    "native-virtio-snd-probe", "test-snd-fence-reinit", "test-snd-quarantine",
                    "native-smp-m3-ipc", "native-smp-m3-migrate", "test-smp-m3-canary",
                    "native-smp-m3-load", "native-smp-m3-soak", "native-smp-m4-quotas", "native-smp-qsim", "native-smp-m3-kill",
@@ -526,11 +526,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_materiaal_users(
             probe=kernel_feature not in ("native-system-materiaal", *WINDOW_FEATURES),
             window_session=kernel_feature in WINDOW_FEATURES,
-            fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
+            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
                                                WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
             session_preview=kernel_feature == "native-session-route",
-            hid_probe=kernel_feature == "native-hid-input-probe",
             # The two network test clients take the slots of these apps.
             image_viewer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature not in WINDOW_NET_CLIENT_FEATURES,
             auth=kernel_feature in WINDOW_AUTH_FEATURES,

@@ -12,7 +12,6 @@ members = ["."]
 native = []
 fault-injection = []
 session-preview = []
-hid-probe = ["native"]
 auth-principal = ["native", "dep:auth-core", "dep:keyring-core"]
 # TEST only: AUTH enrols with public entropy and unlocks over syscall 0x94.
 auth-tpm-test = ["auth-principal", "dep:nieuw-os-tpm-crb"]
@@ -75,13 +74,6 @@ bench = false
 name = "window-init"
 path = "src/init.rs"
 required-features = ["native"]
-test = false
-bench = false
-
-[[bin]]
-name = "window-hid-probe"
-path = "src/hid_probe.rs"
-required-features = ["hid-probe"]
 test = false
 bench = false
 

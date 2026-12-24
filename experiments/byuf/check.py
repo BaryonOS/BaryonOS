@@ -48,6 +48,11 @@ def small(t,v):
     old='inputs/small/table.cbor'
     p=call('unpublished',f,a,old)
     assert p['answer']=='interrupted' and (a/'pending').exists()
+    # The save is complete, only its confirmation failed. Nothing may be cut unasked.
+    whole=f.read_bytes()
+    assert 'Later' in call('recover',f,a,err=True)
+    assert f.read_bytes()==whole
+    os.truncate(f,copy.stat().st_size)
     call('recover',f,a);need(f,copy);assert not (a/'pending').exists()
     total=p['written']
     cuts=sorted({0,1,511,512,513,total-1,total-512,total-513,*random.Random(714).sample(range(total),100)})

@@ -113,7 +113,7 @@ const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 /// The RTC reading for the status clock. Pixel-oracle gate builds keep
 /// `--:--`: their host oracle frames carry no wall clock.
 fn wall_clock() -> Option<i64> {
-    if cfg!(any(feature = "fault-injection", feature = "hid-probe")) {
+    if cfg!(feature = "fault-injection") {
         return None;
     }
     native::wall_clock_utc().ok().map(|r| r.unix_seconds)

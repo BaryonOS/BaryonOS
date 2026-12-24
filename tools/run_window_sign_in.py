@@ -700,9 +700,9 @@ class StillLockedOut(LockedOut):
         yield from self.refused()
 
 
-def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enrollment, control):
+def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, control):
     directory = rpb.OUT / f"sign-in-{name}"
-    command = rsd.machine(directory, state, volume, qemu, roms, enrollment, control)
+    command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
 
     def check(_case, serial, evidence):
@@ -761,13 +761,13 @@ def play(case, report, state, env, *machine) -> None:
     if case != "lockout":
         with tpm_seed.server(*swtpm, tpm) as server:
             tpm_seed.set_test_policy(server, (32, 600, 86400))  # what the product loader sets
-    enrollment, volume = rpb.enroll(env, tpm, "own", tpm), "empty"
+    state, volume = rsd.registered(state, tpm), "empty"
     report["boots"] = []
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
         with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control) as control:
-            state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result, enrollment,
+            state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result,
                                  control if person.tpm else None)
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
     if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:

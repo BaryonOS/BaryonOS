@@ -702,7 +702,7 @@
             "remaining": "updated 2026-12-02 @6d1cfe01: (1) HW-FR target named (OD-HW-TARGETS) [owner, via the #667 G2 decision package]; (2) reference USB controller admitted beyond the qemu-xhci allowlist [H]; (3) sanitised physical keyboard and mouse run on each reference configuration, no device identifiers in public logs (OD-HW-PUBLISH) [H + operator].",
             "evidence": [
               "drivers/ps2/src/lib.rs",
-              "kernel/src/m2/xhci/usb.rs",
+              "kernel/src/m2/xhci.rs",
               "docs/implementation/NATIVE-USB-HID.md",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640604/job/138191502669",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640648/job/138191503697"
@@ -717,7 +717,7 @@
             "observation": "Both keyboard and mouse same-port reattach pass. Mouse unplug with a held button, generation retirement, slot reuse and stale work rejection are covered by PR480's USB cases.",
             "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical unplug and replug of keyboard and mouse on each reference configuration [H + operator]; (2) hub, IRQ-driven operation and controller reset paths required by the reference controllers, first in QEMU, then physically [H]; (3) bounded completion handoff to the input policy, long-lived requester lifecycle and DMA-consumer coexistence contract (NATIVE-USB-HID.md), native in QEMU [H with K and U]. Bounded QEMU root-port fixtures alone are not acceptance.",
             "evidence": [
-              "kernel/src/m2/xhci/usb.rs",
+              "kernel/src/m2/xhci.rs",
               "tools/run_usb_hid.py",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640648/job/138191503697",
               "docs/verification/h02-native-mouse-reattach-20261123/README.md"
@@ -729,7 +729,7 @@
             "verification": [
               "native"
             ],
-            "observation": "xHCI fault/no-DMAR/read-only cases and strict descriptor/report parsing exist; the fixture retains retired pages and checks canaries. Update 25 Nov 2026 (#515, 744f1b75; ledger H02-T5 verified): the opt-in native-usb-hid-refusal profile refuses four out-of-profile devices on root port 1 (hub, non-boot tablet, high-speed keyboard, USB storage), keeps serving the boot mouse on port 2 and recovers port 1 with a new-generation boot keyboard after unplug (QEMU only).",
+            "observation": "xHCI fault/no-DMAR/read-only cases and strict descriptor/report parsing exist; the fixture retains retired pages and checks canaries. Update 25 Nov 2026 (#515, 744f1b75; ledger H02-T5 verified): the opt-in native-usb-hid-refusal profile refuses four out-of-profile devices on root port 1 (hub, non-boot tablet, high-speed keyboard, USB storage), keeps serving the boot mouse on port 2 and recovers port 1 with a new-generation boot keyboard after unplug (QEMU only). Since issue #1823 one driver replaces the fixture: a tablet and USB storage are refused, and a hub and a high-speed keyboard work (QEMU only).",
             "remaining": "updated 2026-12-02 @6d1cfe01: (1) physical invalid-response and refusal matrix on the reference controllers [H + operator]; (2) native evidence for the malformed responses that currently have host-only tests [H]; (3) DMA containment record per configuration (shared with H06 row 3) [H].",
             "evidence": [
               "drivers/usb/src/lib.rs",
