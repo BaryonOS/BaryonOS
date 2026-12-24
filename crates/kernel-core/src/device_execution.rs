@@ -1675,7 +1675,7 @@ mod tests {
         let grant = lease
             .allocate_dma(frames, 4097, DmaDirection::DeviceWrites, |_| {})
             .unwrap();
-        assert_eq!(pages(&lease, &grant).len(), 2);
+        assert_eq!(pages(lease, &grant).len(), 2);
         if control.irq_vector != 0 {
             lease.bind_interrupt(control).unwrap();
             lease.unmask_interrupt(control).unwrap();
