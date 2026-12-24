@@ -470,9 +470,14 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
-    // Before the first handles: a replacement while Files starts counts too.
-    let mut storage = Storage::read(support::word);
-    let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    // A replacement of the storage service while Files starts counts too.
+    let (mut storage, mut config) = loop {
+        let storage = Storage::read(support::word);
+        let config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+        if Storage::read(support::word) == storage {
+            break (storage, config);
+        }
+    };
     support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
     send(config.registry_send, &[1]);

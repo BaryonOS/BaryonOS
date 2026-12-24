@@ -247,6 +247,9 @@ hangs, and the profiles with protected projects, where its end still ends the se
 
 - A disk that was blank when the service mounted it, and to which no write completed,
   may still be blank for the replacement.
+- Whether a damaged table copy held a later state (issue 1862) is read again by the
+  replacement. A save that was cut off inside its last sector then counts as lost, and a
+  loss that the ended service had found is no longer reported once a save wrote over it.
 - A right on an open document ends with the old service. Files gives it again when the
   person opens the document there again; until then the app keeps its unsaved work.
 - After the last attempt the kernel closes the links at once, so no app waits for an

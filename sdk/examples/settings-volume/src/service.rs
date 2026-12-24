@@ -210,6 +210,8 @@ fn run() -> ! {
     let mut reported = 0;
     // The last incidents that the volume service did not store: the next one gets them.
     let mut unstored = 0;
+    // The last one that was written without an answer, with the revision before it.
+    let (mut unanswered, mut landed) = (None, None);
     support::put(40, 1);
     loop {
         tick();
@@ -229,17 +231,13 @@ fn run() -> ! {
         if now != storage {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
-                let write = service.media_mut().log_write;
                 service.set_media(media(now.epoch(), pid, send, receive));
-                // The first of them can be on the disk without an answer: read that,
-                // because sent again it would count twice.
-                if unstored > 0
-                    && write.is_some_and(|before| service.media_mut().log_landed(before))
-                {
-                    unstored -= 1;
-                    support::put(264, support::word(264) + 1);
-                    support::put(272, support::word(272) - 1);
-                }
+                // It can be on the disk without an answer: read that, because sent
+                // again it would count twice.
+                landed = unanswered
+                    .take()
+                    .filter(|&(_, before)| service.media_mut().log_landed(before))
+                    .map(|(number, _)| number);
                 reported -= unstored;
                 support::put(272, support::word(272) - unstored);
                 unstored = 0;
@@ -270,8 +268,14 @@ fn run() -> ! {
                 support::put(272, support::word(272) + number - reported);
                 let now = native::wall_clock_utc()
                     .map_or(0, |clock| u64::try_from(clock.unix_seconds).unwrap_or(0));
-                let stored = incident(number)
-                    .is_some_and(|incident| service.media_mut().append(incident, now).is_ok());
+                let stored = landed.take_if(|landed| *landed == number).is_some()
+                    || incident(number)
+                        .is_some_and(|incident| service.media_mut().append(incident, now).is_ok());
+                if let Some(before) = service.media_mut().log_write.take() {
+                    unanswered = Some((number, before));
+                } else if stored {
+                    unanswered = None;
+                }
                 let word = if stored { 264 } else { 272 };
                 support::put(word, support::word(word) + 1);
                 unstored = if stored { 0 } else { unstored + 1 };

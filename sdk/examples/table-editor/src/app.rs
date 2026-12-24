@@ -192,8 +192,14 @@ pub extern "C" fn table_main() -> ! {
     } else {
         Document::new(support::word(752) as usize, buffers)
     };
-    let mut storage = Storage::read(support::word);
-    if let Some(session) = volume() {
+    // Again when the kernel replaced the service between the two reads.
+    let (mut storage, session) = loop {
+        let (storage, session) = (Storage::read(support::word), volume());
+        if Storage::read(support::word) == storage {
+            break (storage, session);
+        }
+    };
+    if let Some(session) = session {
         editor.connect(session).unwrap_or_else(|_| fail(72));
     }
     // The person closes the window; it ends when nothing is unsaved any more.

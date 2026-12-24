@@ -654,7 +654,7 @@ def recovery_order(case: str, serial: bytes) -> None:
     # Only what the plan ends may end first; the kernel ends the rest of the group.
     ended = sorted(first_ends(serial))
     planned = sorted(int(part.split()[0]) for part in plan.split(";") if int(part.split()[1]) & 7 < 2)
-    if displays and ended != planned:
+    if (displays or case == "storage-without-files") and ended != planned:
         raise ValueError(f"processes that ended {ended}, expected {planned}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
     # Each next storage service ends at its first turn, so nothing of this can be stored.
