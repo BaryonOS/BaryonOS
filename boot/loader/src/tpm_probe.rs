@@ -46,6 +46,13 @@ pub(super) struct Tcg2 {
 
 pub(super) type Fail = (&'static [u8], u64);
 
+/// The last trial index stands for the epoch counter of an account.
+const _: () = {
+    use nieuw_os_tpm_crb::codec::EPOCH_ATTRIBUTES;
+    let probe = update_core::trial_tpm::PROBES[4];
+    assert!(probe.attributes == EPOCH_ATTRIBUTES && probe.auth_policy.is_some() && probe.size == 8);
+};
+
 pub fn probe(fw: &Firmware) {
     serial::init();
     serial::write(b"\n");
@@ -176,6 +183,19 @@ pub(super) fn codec_fail(error: nieuw_os_tpm_crb::codec::Error) -> Fail {
     }
 }
 
+#[cfg(feature = "product-boot-test")]
+pub(super) fn session_fail(error: tpm_session::Error<Fail>) -> Fail {
+    use tpm_session::Error;
+    match error {
+        Error::Transport(fail) => fail,
+        Error::Tpm(error) => codec_fail(error),
+        Error::Entropy => (b"ENTROPY", 0),
+        Error::Curve => (b"CURVE", 0),
+        Error::OtherKey => (b"OTHER_KEY", 0),
+        Error::Proof => (b"HMAC", 0),
+    }
+}
+
 /// Zeroed with volatile writes when dropped, on every exit path.
 pub(super) struct Wiped<const N: usize>(pub(super) [u8; N]);
 impl<const N: usize> Drop for Wiped<N> {
@@ -292,7 +312,7 @@ struct Event {
     data: [u8; 22],
 }
 
-/// `HashLogExtendEvent(13, event)`, `EVENT_OPEN` or `EVENT_CLOSED`: firmware
+/// `HashLogExtendEvent(13, event)`, one of the `EVENT_*`: firmware
 /// hashes the event string in every active bank and logs it (U2; the HAUTH
 /// loader reads every active bank back).
 #[cfg(any(
@@ -388,19 +408,9 @@ pub(super) fn classify(
 ) -> (update_core::trial::Tpm, Option<*mut Tcg2>) {
     use tpm_session::Error;
     use update_core::trial::{Identity, Tpm};
-    let protocol = match locate::<Tcg2>(fw, TCG2_GUID) {
+    let protocol = match protocol(fw) {
         Ok(Some(protocol)) => protocol,
-        Ok(None) => {
-            let mut root = [0u8; boot_protocol::acpi::MAX_TABLE_SIZE];
-            let table =
-                boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut Physical, &mut root, b"TPM2");
-            let tpm = if table == Ok(false) {
-                Tpm::Absent
-            } else {
-                Tpm::Fault
-            };
-            return (tpm, None);
-        }
+        Ok(None) => return (Tpm::Absent, None),
         Err(_) => return (Tpm::Fault, None),
     };
     if cfg!(feature = "product-tpm-fault-test") {
@@ -414,7 +424,7 @@ pub(super) fn classify(
         Ok(Response::Pcr { digest, .. }) if digest == [0; 32] => match enrollment {
             None => unproven(Identity::Unenrolled),
             Some(Err(_)) => unproven(Identity::Mismatch),
-            Some(Ok(record)) => match prove(fw, protocol, record) {
+            Some(Ok(record)) => match prove(fw, protocol, &record.ek_name) {
                 Ok((digest, anchor)) if digest == [0; 32] => Tpm::Ready(anchor),
                 Ok(_) => Tpm::PcrDirty,
                 Err(Error::Transport(_) | Error::Entropy) => Tpm::Fault,
@@ -425,6 +435,199 @@ pub(super) fn classify(
         _ => Tpm::Fault,
     };
     (tpm, Some(protocol))
+}
+
+/// `Ok(None)` only when the firmware tables name no TPM either: one that the
+/// firmware cannot offer is a fault.
+#[cfg(feature = "product-boot-test")]
+fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
+    if let Some(protocol) = locate::<Tcg2>(fw, TCG2_GUID)? {
+        return Ok(Some(protocol));
+    }
+    let mut root = [0u8; boot_protocol::acpi::MAX_TABLE_SIZE];
+    match boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut Physical, &mut root, b"TPM2") {
+        Ok(false) => Ok(None),
+        _ => Err((b"TPM2_TABLE", 0)),
+    }
+}
+
+/// What the start of an installation medium does with a TPM. Its identity is
+/// not proven here: that is part of the registration.
+#[cfg(feature = "product-boot-test")]
+impl Tpm {
+    pub(super) fn present(fw: &Firmware) -> Result<Option<Self>, Fail> {
+        protocol(fw)?.map_or(Ok(None), |_| Self::locate(fw))
+    }
+
+    pub(super) fn phase(&self) -> Result<[u8; 32], Fail> {
+        match self.command(Request::PcrRead { pcr: 13 })? {
+            Response::Pcr { digest, .. } => Ok(digest),
+            _ => Err((b"PCR_READ", 0)),
+        }
+    }
+
+    /// Nothing has extended PCR 13 since the computer started.
+    pub(super) fn pristine(&self) -> Result<(), Fail> {
+        if self.phase()? == update_core::trial_tpm::PCR_ZERO {
+            Ok(())
+        } else {
+            Err((b"PCR_DIRTY", 0))
+        }
+    }
+
+    /// Extends PCR 13, which must then read exactly `value`.
+    pub(super) fn enter(&self, event: &'static [u8], value: [u8; 32]) -> Result<(), Fail> {
+        extend(self.protocol, event)?;
+        if self.phase()? == value {
+            Ok(())
+        } else {
+            Err((b"PCR_VALUE", 0))
+        }
+    }
+
+    pub(super) fn indices(&self) -> Result<update_core::registration::Indices, Fail> {
+        use nieuw_os_tpm_crb::codec::NvIndex;
+        use update_core::trial_tpm::{NV_CONFIRM, NV_FLOOR, NV_GEN, NV_TRIAL};
+        let mut other = false;
+        // Every index of this system but the four: HAUTH, LREC, anchors, accounts.
+        for handle in NV_GEN.handle + 1..=0x0100_B327 {
+            let index = NvIndex::new(handle).map_err(codec_fail)?;
+            other |= self.has(index)?;
+        }
+        Ok(update_core::registration::Indices {
+            trial: self.index(&NV_TRIAL)?,
+            confirm: self.index(&NV_CONFIRM)?,
+            floor: self.index(&NV_FLOOR)?,
+            generation: self.index(&NV_GEN)?,
+            other,
+        })
+    }
+
+    /// Name of the endorsement key. It proves nothing before [`prove`].
+    pub(super) fn endorsement(&self) -> Result<tpm_session::Name, Fail> {
+        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+            exchange(self.protocol, self.submit, command, response)
+        };
+        let (handle, public) =
+            tpm_session::create_ek(&mut submit).map_err(session_fail)?;
+        self.command(Request::FlushObject { handle })?;
+        Ok(tpm_session::ek_name(&public))
+    }
+
+    /// One update index, with the empty owner password of a new TPM.
+    pub(super) fn define(&self, spec: &update_core::trial_tpm::NvSpec) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvDefinition, NvIndex, Password};
+        self.command(Request::NvDefineSpace {
+            owner_auth: Password::new(&[]).map_err(codec_fail)?,
+            public: NvDefinition {
+                index: NvIndex::new(spec.handle).map_err(codec_fail)?,
+                attributes: spec.attributes,
+                auth_policy: spec.auth_policy.as_ref(),
+                size: spec.size,
+            },
+        })
+        .map(drop)
+    }
+
+    /// Defines every index that the registration of this computer still needs and the
+    /// counter of a first account, all at once at numbers for this only, and removes
+    /// them. Nothing writes them: a written counter that is deleted raises the first
+    /// value of every later counter.
+    pub(super) fn accepts(
+        &self,
+        indices: &update_core::registration::Indices,
+        cut: fn(),
+    ) -> Result<(), Fail> {
+        use update_core::registration::Index;
+        let clear = || match self.clear_probes() {
+            Ok(false) => Err((b"NV_PROBE" as &[u8], 0)),
+            result => result.map(drop),
+        };
+        // A cut can have left them.
+        clear()?;
+        let present = [
+            indices.trial,
+            indices.confirm,
+            indices.floor,
+            indices.generation,
+            // No account exists before the first start of the new disk.
+            Index::Absent,
+        ];
+        let defined = update_core::trial_tpm::PROBES
+            .iter()
+            .zip(present)
+            .filter(|(_, present)| *present == Index::Absent)
+            .try_for_each(|(probe, _)| self.define(probe));
+        cut();
+        clear().and(defined)
+    }
+
+    /// Removes what [`Self::accepts`] left at a power cut. False: something at these
+    /// numbers is not from there, and it stays.
+    pub(super) fn clear_probes(&self) -> Result<bool, Fail> {
+        use update_core::registration::Index;
+        // Also after an error, so that as little as possible stays behind.
+        update_core::trial_tpm::PROBES.iter().fold(Ok(true), |result, probe| {
+            let gone = match self.index(probe) {
+                Ok(Index::Absent) => Ok(true),
+                Ok(Index::Unwritten) => self.remove(probe).map(|()| true),
+                Ok(_) => Ok(false),
+                Err(error) => Err(error),
+            };
+            Ok(result? & gone?)
+        })
+    }
+
+    fn remove(&self, spec: &update_core::trial_tpm::NvSpec) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, Password};
+        self.command(Request::NvUndefineSpace {
+            index: NvIndex::new(spec.handle).map_err(codec_fail)?,
+            owner_auth: Password::new(&[]).map_err(codec_fail)?,
+        })
+        .map(drop)
+    }
+
+    fn has(&self, index: nieuw_os_tpm_crb::codec::NvIndex) -> Result<bool, Fail> {
+        match self.command(Request::NvIndexPresent { index })? {
+            Response::NvIndexPresent(present) => Ok(present),
+            _ => Err((b"NV_PRESENT", 0)),
+        }
+    }
+
+    fn index(
+        &self,
+        spec: &update_core::trial_tpm::NvSpec,
+    ) -> Result<update_core::registration::Index, Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, Password, ALG_SHA256};
+        use update_core::{registration::Index, trial::RECORD_LEN, trial_tpm::TPMA_NV_WRITTEN};
+        let index = NvIndex::new(spec.handle).map_err(codec_fail)?;
+        if !self.has(index)? {
+            return Ok(Index::Absent);
+        }
+        let Response::NvPublicArea(area) = self.command(Request::NvReadPublicArea { index })? else {
+            return Err((b"NV_PUBLIC", 0));
+        };
+        if !spec.matches(ALG_SHA256, area.attributes, area.auth_policy(), area.size) {
+            return Ok(Index::Foreign);
+        }
+        if area.attributes & TPMA_NV_WRITTEN == 0 {
+            return Ok(Index::Unwritten);
+        }
+        let mut record = [0; RECORD_LEN];
+        let size = usize::from(area.size);
+        match self.command(Request::NvRead {
+            index,
+            auth: Password::new(&[]).map_err(codec_fail)?,
+            size: area.size,
+            offset: 0,
+        })? {
+            Response::Data { len, bytes } if usize::from(len) == size && size <= RECORD_LEN => {
+                record[..size].copy_from_slice(&bytes[..size]);
+                Ok(Index::Written(record))
+            }
+            _ => Err((b"NV_READ", 0)),
+        }
+    }
 }
 
 /// A TPM whose identity is not proven: no anchor is read.
@@ -445,7 +648,7 @@ const fn unproven(identity: update_core::trial::Identity) -> update_core::trial:
 pub(super) fn prove(
     fw: &Firmware,
     protocol: *mut Tcg2,
-    record: &update_core::enroll::Enrollment,
+    ek_name: &tpm_session::Name,
 ) -> Result<([u8; 32], update_core::trial::AnchorRead), tpm_session::Error<Fail>> {
     use tpm_session::{identify, Error, ENTROPY};
     use update_core::trial_tpm::PCR_PHASE;
@@ -458,7 +661,7 @@ pub(super) fn prove(
         exchange(protocol, submit, command, response)
     };
     // `identify` wipes the entropy.
-    identify(&mut submit, &mut bytes, &record.ek_name, PCR_PHASE as u8, anchors)
+    identify(&mut submit, &mut bytes, ek_name, PCR_PHASE as u8, anchors)
 }
 
 /// One planned write of an update index. Only the loader phase may do it:

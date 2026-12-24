@@ -16,6 +16,11 @@ pub const PCR_PHASE: u32 = 13;
 pub const EVENT_OPEN: &[u8] = b"BARYON-TRIAL-OPEN-V1";
 pub const EVENT_CLOSED: &[u8] = b"BARYON-TRIAL-CLOSED-V1";
 pub const EVENT_SEAL: &[u8] = b"BARYON-TRIAL-SEAL-V1";
+/// Every start of a recovery image. An approval that names `CLOSED` or `OPEN` does
+/// not open there.
+pub const EVENT_RECOVERY: &[u8] = b"BARYON-RECOVERY-V1";
+/// The start of the installer from its medium, for the same reason.
+pub const EVENT_INSTALL: &[u8] = b"BARYON-INSTALL-V1";
 
 /// `SHA-256(EVENT_*)`, the digest extended into `PCR_PHASE`.
 pub const DIGEST_OPEN: [u8; 32] =
@@ -27,12 +32,24 @@ pub const DIGEST_SEAL: [u8; 32] =
 
 /// `PCR_PHASE` at loader start (all zero).
 pub const PCR_ZERO: [u8; 32] = [0; 32];
+/// The TPM in which PCR 13 must hold an exact value after the extend of a recovery
+/// start. `None` without a TPM, or when something extended PCR 13 before. A read
+/// that failed says neither, so it stays an error.
+pub fn untouched<T, E>(before: Result<Option<(T, [u8; 32])>, E>) -> Result<Option<T>, E> {
+    Ok(before?.and_then(|(tpm, pcr13)| (pcr13 == PCR_ZERO).then_some(tpm)))
+}
 /// `P_OPEN = SHA-256(0³² ‖ DIGEST_OPEN)`: the only value under which `CONFIRM`
 /// is writable.
 pub const P_OPEN: [u8; 32] = h("501c196abc9e732ec3471edd882639bf7368b168fd5580b67547f4dc1a3696c0");
 /// `SHA-256(0³² ‖ DIGEST_CLOSED)`: phase value after a non-trial handover.
 pub const P_CLOSED: [u8; 32] =
     h("6c3bbe55b4efb9b75ad347f6c2e1d14a23235dfda8027599614e8ef0faae57a2");
+/// `SHA-256(0³² ‖ SHA-256(EVENT_RECOVERY))`.
+pub const P_RECOVERY: [u8; 32] =
+    h("cbaae22fe0882317abaf4617c37bc316267449f90600372b3e2ccfa5ed6adc49");
+/// `SHA-256(0³² ‖ SHA-256(EVENT_INSTALL))`.
+pub const P_INSTALL: [u8; 32] =
+    h("f8ad36f6c32c8a0884a6099b5b3ee2be52e38bea7649e7583ee012cbee33f2de");
 /// `P_SEALED = SHA-256(P_OPEN ‖ DIGEST_SEAL)`: phase value after the kernel's
 /// `SEAL` in a trial start. Reachable only from `P_OPEN`, and no longer able to
 /// write `CONFIRM`.
@@ -216,6 +233,26 @@ const fn name(digest: [u8; 32]) -> [u8; 34] {
     }
     out
 }
+
+/// What an installation medium defines for a moment, at `0x0100B328` to `0x0100B32C`, to
+/// learn if the TPM accepts `TRIAL`, `CONFIRM`, `FLOOR`, `GEN` and the epoch counter of a
+/// first account, which has the attributes and the size of `GEN` and a policy as long.
+/// After the epoch counters of the accounts; these numbers have no other use.
+pub const PROBES: [NvSpec; 5] = {
+    const fn at(n: u32, spec: NvSpec) -> NvSpec {
+        NvSpec {
+            handle: 0x0100_B328 + n,
+            ..spec
+        }
+    }
+    [
+        at(0, NV_TRIAL),
+        at(1, NV_CONFIRM),
+        at(2, NV_FLOOR),
+        at(3, NV_GEN),
+        at(4, NV_GEN),
+    ]
+};
 
 /// Anchor domains 0..=7 (domain 0 = `AnchorDomain::Network`, the only one the
 /// kernel exposes in this step).

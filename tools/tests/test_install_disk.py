@@ -65,7 +65,20 @@ class InstallDiskTests(unittest.TestCase):
         return result
 
     def test_the_written_layout_is_accepted(self):
-        self.assertEqual(self.check(), dict(firmware=(2048, 131072), store=(133120, 198656), data=(331776, 190464)))
+        self.assertEqual(self.check(), dict(firmware=(2048, 131072), store=(133120, 198656), data=(331776, 190464), token=False))
+
+    def test_the_token_is_reported_and_nothing_else_may_be_there(self):
+        path, at = self.path.with_name("token"), disk.INBOX_MANIFEST * 512
+        store = self.store[:at] + bytes(512) + self.store[at + 512:]
+        for after, reason in ((b"\x07" * 32, None), (b"\x07" * 33, "not the one"), (bytes(32), "not the one")):
+            path.unlink(missing_ok=True)
+            sector = (disk.TOKEN_MAGIC + after).ljust(512, b"\0")
+            disk.write(path, store[:at] + sector + store[at + 512:], esp.product_image(b"kernel", b"loader"), SIZE)
+            if reason:
+                with self.assertRaisesRegex(ValueError, reason):
+                    disk.check(path, store)
+            else:
+                self.assertTrue(disk.check(path, store)["token"])
 
     def test_an_installation_medium_is_no_installed_disk(self):
         path = self.path.with_name("medium")

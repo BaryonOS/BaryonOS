@@ -4,39 +4,52 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_xhci import BOOT, evaluate, markers
+from run_xhci import BOOT, FEATURES, LEVELS, evaluate, markers
 
 
 def transcript(case):
-    return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case == "no-dmar"
-                      else "ACPI:DISCOVERY:MCFG_DMAR", *markers(case))) + "\n"
+    return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case not in ("fault", "readonly")
+                      else "ACPI:DISCOVERY:MCFG_DMAR", *LEVELS.get(case, ()), *markers(case))) + "\n"
 
 
 class XhciOracleTests(unittest.TestCase):
     def test_all_distinct_cases(self):
-        for case in ("noop", "fault", "no-dmar"):
+        for case in FEATURES:
             self.assertEqual(evaluate(case, transcript(case), 33, False)["dma"], case != "no-dmar")
 
-    def test_fault_does_not_substitute_for_success(self):
-        with self.assertRaises(ValueError):
-            evaluate("noop", transcript("fault"), 33, False)
+    def test_a_run_without_an_iommu_does_not_substitute_for_a_fault(self):
+        for case, other in (("fault", "no-dmar"), ("no-dmar", "fault")):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                evaluate(case, transcript(other), 33, False)
+
+    def test_evidence_cannot_come_from_the_other_iommu(self):
+        for case in ("fault", "readonly"):
+            for wanted, shown in ((case, "amd-" + case), ("amd-" + case, case)):
+                with self.subTest(wanted=wanted), self.assertRaises(ValueError):
+                    evaluate(wanted, transcript(shown), 33, False)
 
     def test_complete_guard_and_quiesce_evidence_required(self):
-        for missing in ("XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED"):
+        for missing in ("XHCI:DMA_FAULT:WRITE_DENIED", "XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED"):
             with self.subTest(missing=missing), self.assertRaises(ValueError):
                 evaluate("fault", transcript("fault").replace(missing + "\n", ""), 33, False)
 
+    def test_each_case_shows_its_own_depth_of_the_tables(self):
+        for change in ({"0003": "0004"}, {LEVELS["fault"][0] + "\n": ""}):
+            (old, new), = change.items()
+            with self.assertRaises(ValueError):
+                evaluate("fault", transcript("fault").replace(old, new), 33, False)
+
     def test_duplicate_unknown_and_reordered_markers(self):
-        valid = transcript("noop")
+        valid = transcript("fault")
         for invalid in (valid + "XHCI:PASS\n", valid + "XHCI:EXTRA\n",
                         valid.replace("XHCI:PAGING:PASS\nXHCI:DOMAIN:PASS", "XHCI:DOMAIN:PASS\nXHCI:PAGING:PASS")):
             with self.assertRaises(ValueError):
-                evaluate("noop", invalid, 33, False)
+                evaluate("fault", invalid, 33, False)
 
     def test_timeout_exit_failure_and_firmware_absence(self):
         for status, timeout in ((35, False), (33, True), (None, False)):
             with self.assertRaises(ValueError):
-                evaluate("noop", transcript("noop"), status, timeout)
+                evaluate("fault", transcript("fault"), status, timeout)
         with self.assertRaises(ValueError):
             evaluate("no-dmar", transcript("no-dmar").replace("NO_DMAR", "DMAR_PRESENT"), 33, False)
 

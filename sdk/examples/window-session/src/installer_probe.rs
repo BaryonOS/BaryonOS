@@ -97,6 +97,18 @@ pub extern "C" fn _start() -> ! {
     check(sectors[510..512] == [0x55, 0xaa], 16);
     check(support::word(104) > support::word(96), 17);
     describe(medium, 18);
+    // The token or one of the nine reasons, and never both. The token goes only to
+    // the target, where the runner compares it with the hash in the firmware.
+    let mut mark = [0u8; 512];
+    mark[..16].copy_from_slice(MARK);
+    for (i, bytes) in mark[16..48].chunks_exact_mut(8).enumerate() {
+        bytes.copy_from_slice(&support::word(256 + i as u64 * 8).to_le_bytes());
+    }
+    let reason = support::word(248);
+    check(
+        matches!(reason, 0..=7 | 9 | 10) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
+        12,
+    );
     refused(native::block_write(medium, 0, &sectors[..512]), 20);
     refused(native::block_flush(medium), 21);
     // Only init may ask for the right.
@@ -151,8 +163,7 @@ pub extern "C" fn _start() -> ! {
     );
     refused(native::block_read(write, 0, 0, 512), 38);
     refused(native::block_write(medium, 0, &sectors[..512]), 39);
-    sectors[..512].fill(0);
-    sectors[..16].copy_from_slice(MARK);
+    sectors[..512].copy_from_slice(&mark);
     support::put(PHASE, 2);
     let ticket = retry(40, || native::block_write(write, SECTOR, &sectors[..512]));
     check(
@@ -189,8 +200,7 @@ pub extern "C" fn _start() -> ! {
             49,
         );
         read(medium, 0, &mut sectors[..512], 50);
-        sectors[..512].fill(0);
-        sectors[..16].copy_from_slice(MARK);
+        sectors[..512].copy_from_slice(&mark);
         let ticket = retry(52, || native::block_write(write, SECTOR, &sectors[..512]));
         check(
             native::block_wait(write, ticket, &mut [], 1_000_000).is_ok(),
@@ -206,10 +216,7 @@ pub extern "C" fn _start() -> ! {
     sleep(5);
     sectors.fill(0);
     read(target, SECTOR, &mut sectors[..512], 44);
-    check(
-        sectors[..16] == *MARK && sectors[16..512].iter().all(|b| *b == 0),
-        46,
-    );
+    check(sectors[..512] == mark, 46);
     support::put(PHASE, 5);
     if capacity != AT_ONCE {
         sleep(5);

@@ -180,7 +180,10 @@ SHA-256, `TPMA_NV_POLICYWRITE`, `TPMA_NV_AUTHREAD` with empty `authValue`,
 `P_OPEN = SHA-256(0³² ‖ SHA-256("BARYON-TRIAL-OPEN-V1"))` in the SHA-256 bank,
 assuming the loader extends through `HashLogExtendEvent`, which hashes the
 event data *[unverified, U2]*. `CLOSED` and `SEAL` are the analogous strings
-`BARYON-TRIAL-CLOSED-V1` and `BARYON-TRIAL-SEAL-V1`. Policy digests:
+`BARYON-TRIAL-CLOSED-V1` and `BARYON-TRIAL-SEAL-V1`.
+Since 23 December 2026 a recovery image starts with `BARYON-RECOVERY-V1` and the
+installer with `BARYON-INSTALL-V1` instead of `CLOSED`, so that neither has the
+PCR 13 value that an account seal names. Policy digests:
 `d1 = H(0³² ‖ TPM_CC_PolicyPCR ‖ pcrSelect{SHA256,13} ‖ H(pcrValue))`,
 `authPolicy = H(d1 ‖ TPM_CC_PolicyCommandCode ‖ commandCode)`. A host tool
 computes them; host tests freeze them; native tests prove that swtpm accepts
@@ -330,7 +333,8 @@ it (owner decision C665). Otherwise, if `FLOOR.floor > UEFI` → heal: SetVariab
    `IDLE_SELECT`: boot `K`; if `K` is absent (for example corrupted on disk),
    stop with `BOOT:FAIL:NO_VALID_SLOT`. Never an unsigned kernel; a slot
    `≤ max_rejected` above the floor is never selected as a substitute.
-9. Before EBS: extend PCR 13 with `OPEN` (trial) or `CLOSED` (otherwise). If
+9. Before EBS: extend PCR 13 with `OPEN` (trial), `RECOVERY` (a recovery image)
+   or `CLOSED` (otherwise). If
    TCG2 is present but the extend fails → `BOOT:FAIL:TPM_EXTEND` (controlled
    halt), because handing over with PCR 13 at zero would grant loader-phase
    authority to the kernel. Without TCG2 the loader has already halted in
@@ -456,6 +460,13 @@ of section 10.5. An absent, faulty or dirty-PCR TPM does not, because the
 enrolled TPM back, a power cycle or service may resolve it; if it does not,
 the same authenticated recovery applies.
 
+**Amendment (owner decision, 23 December 2026).** An installation medium starts
+the installer on a computer with an unenrolled TPM, and only the installer. It
+is no way around this section: such a start registers nothing, starts no
+installed system and opens no account seal, because PCR 13 then holds `INSTALL`.
+The rule and its limits are in the amendment of the same date in
+[ADR-B03-PRODUCT-TPM-20261217](../decisions/ADR-B03-PRODUCT-TPM-20261217.md).
+
 ### 7.9 TPM clear and anchor loss (owner decision of 26 November 2026)
 
 **Decision (project owner, REL-05 §7.9):** fail closed. A TPM that was
@@ -481,6 +492,12 @@ continues is the interrupted finalization of 7.3 (step 2).
 | When every reliable freshness record is lost, independently authorised recovery is mandatory. | Host model: TPM and UEFI copies both lost still halts (no route boots). **Open:** the recovery authority and its procedure; the residual `accepted_pair_survives_one_lost_copy` (both copies rolled back with the disk) is a binding open condition, not accepted risk. |
 | Preserve user data. | Halts write nothing, and the loader never writes the user-data partition (section 5 item 8); recovery leaves user data and slots untouched (10.5). Native evidence open (C3/C4 note). |
 | A clear recovery message. | `BOOT:RECOVERY:REQUIRED` with every recovery halt (model, `marker_strings_match_the_spec`). **Open:** the user-visible loader text (S6). |
+
+**Amendment (owner decision, 23 December 2026).** A computer whose TPM holds
+update indices is new only if the firmware also holds a valid `PENDING` record
+and the indices are exactly what an unfinished registration can have left. In
+every other case an installation medium writes nothing and says why. Missing
+state alone never counts as a new computer once `REGISTERED` exists.
 
 ## 8. Authorization boundaries and BootInfo
 
@@ -731,6 +748,14 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   `tools/run_product_boot.py` covers the identity part of C23 and C24. The
   recovery record, the accepted-serial store and the rest of C23–C30 are open
   (S5b, section 13).
+
+**Amendment (owner decision, 23 December 2026).** A computer is registered once,
+after an installation, without a signed `ENROLL`: the installation medium leaves
+a one-time token on the new disk and its hash in the firmware, and the first
+start from that disk registers the EK name that it proves in the salted session
+of this section. After that the rule of 26 November 2026 applies fully again.
+A product loader reads no `ENROLL` file any more; only TEST builds with
+`enroll-file-test` do. The EK certificate is not read, so another TPM on the bus during the registration is not noticed.
 
 ## 11. Test matrix (planned native QEMU + swtpm cases)
 

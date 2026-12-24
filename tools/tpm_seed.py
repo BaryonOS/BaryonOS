@@ -205,6 +205,11 @@ def foreign_owner(tpm):
     tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_OWNER), password(), b2(os.urandom(32)))
 
 
+def foreign_endorsement(tpm):
+    """An endorsement password of someone else: no endorsement key without it."""
+    tpm.ok("HierarchyChangeAuth", struct.pack(">I", RH_ENDORSEMENT), password(), b2(os.urandom(32)))
+
+
 def owner_squat_empty(tpm):
     """Probe S1 squat: an owner AUTHREAD | AUTHWRITE HAUTH under the empty ownerAuth."""
     tpm.define(RH_OWNER, HAUTH, AUTHWRITE | AUTHREAD | NO_DA)
@@ -347,6 +352,55 @@ def update_provisioned(tpm):
     tpm.loader_nv("NV_Increment", GEN)
 
 
+PROBE = 0x0100B328  # The first of the five numbers of an installation medium.
+
+
+def probe_taken(tpm):
+    """An index of somebody else at a number that an installation medium uses for a moment."""
+    tpm.define(RH_OWNER, PROBE + 2, AUTHWRITE | AUTHREAD | NO_DA)
+
+
+def trial_taken(tpm):
+    """An index of somebody else at the number of TRIAL."""
+    tpm.define(RH_OWNER, TRIAL, AUTHWRITE | AUTHREAD | NO_DA)
+
+
+def nv_full(tpm):
+    """Room for two more indices like TRIAL, and not for a third."""
+    index = 0x01C10000
+    for size in (1024, 64):
+        while True:
+            try:
+                tpm.define(RH_OWNER, index, ATTR_LREC, POLICY_WRITE, size)
+            except RuntimeError as error:
+                if "0x14B" not in str(error):  # TPM_RC_NV_SPACE
+                    raise
+                break
+            index += 1
+    for used in (index - 1, index - 2):
+        tpm.ok("NV_UndefineSpace", struct.pack(">II", RH_OWNER, used), password())
+
+
+def nv_four(tpm):
+    """Room for the four indices of a registration, and not for the counter of a first account."""
+    index = 0x01C10000
+    four = [(ATTR_LREC, 64)] * 3 + [(ATTR_GEN, 8)]
+    for attributes, size in four:
+        tpm.define(RH_OWNER, index, attributes, POLICY_WRITE, size)
+        index += 1
+    for attributes, size in ((ATTR_LREC, 1024), (ATTR_LREC, 64), (ATTR_GEN, 8)):
+        while True:
+            try:
+                tpm.define(RH_OWNER, index, attributes, POLICY_WRITE, size)
+            except RuntimeError as error:
+                if "0x14B" not in str(error):  # TPM_RC_NV_SPACE
+                    raise
+                break
+            index += 1
+    for used in range(0x01C10000, 0x01C10000 + len(four)):
+        tpm.ok("NV_UndefineSpace", struct.pack(">II", RH_OWNER, used), password())
+
+
 def update_cleared(tpm):
     """A provisioned TPM after TPM2_Clear: the same endorsement key, no update indices."""
     update_provisioned(tpm)
@@ -354,7 +408,8 @@ def update_cleared(tpm):
 
 
 SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_cleared,
-         "squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_squat,
+         "probe-taken": probe_taken, "trial-taken": trial_taken, "nv-full": nv_full, "nv-four": nv_four,
+         "squat": squat, "foreign-owner": foreign_owner, "foreign-endorsement": foreign_endorsement, "owner-squat": owner_squat,
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
          "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut, "da-cut": da_cut,

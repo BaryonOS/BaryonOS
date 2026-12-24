@@ -31,7 +31,9 @@ fn verify_manifest(_: &[u8; MANIFEST_LEN]) -> Result<Manifest, Reject> {
     );
 }
 
-const POLL_LIMIT: usize = 200_000;
+/// The kernel ends every request within its own time budget. A number of polls ends
+/// sooner on a faster computer, and leaves the request outstanding.
+const UNTIL_KERNEL: usize = usize::MAX;
 
 // Evidence words in the startup page (kernel update.rs reads these).
 const STATE: u64 = 192;
@@ -124,7 +126,7 @@ impl Disk {
                 self.device,
                 ticket,
                 &mut buffer[part * READ_MAX..(part + 1) * READ_MAX],
-                POLL_LIMIT,
+                UNTIL_KERNEL,
             )
             .map_err(code)?;
             self.reads += 1;
@@ -134,14 +136,14 @@ impl Disk {
     fn write(&mut self, sector: u32, buffer: &[u8; SECTOR]) -> Result<(), i64> {
         tick();
         let ticket = native::block_write(self.device, u64::from(sector), buffer).map_err(code)?;
-        native::block_wait(self.device, ticket, &mut [], POLL_LIMIT).map_err(code)?;
+        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(code)?;
         self.writes += 1;
         Ok(())
     }
     fn flush(&mut self) -> Result<(), i64> {
         tick();
         let ticket = native::block_flush(self.device).map_err(code)?;
-        native::block_wait(self.device, ticket, &mut [], POLL_LIMIT).map_err(code)?;
+        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(code)?;
         self.flushes += 1;
         Ok(())
     }

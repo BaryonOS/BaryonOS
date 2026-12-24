@@ -77,8 +77,8 @@ of the first start, so the shell must not offer to open them again.
   the invariants of the capability engine. The images of the gates, projects, documents,
   recovery and USB tests also audit every process; the product image is tested as it is.
 
-Nothing asks for this phase yet. `run_window_key_gates.py` tests it with the kernel in the
-place of init.
+Init asks for this phase when a person opens an ended app again; `run_reopen_app.py` tests
+that whole path. `run_window_key_gates.py` tests the phase with the kernel in the place of init.
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;
@@ -143,6 +143,54 @@ wish follows. A window that is moved during a change stays where it was put. An 
 answers keeps its old size and picture, and its part of the store. An app that
 cannot open its surface after a change keeps its work, but it draws no more until
 the display is replaced.
+
+## Opening an app again
+
+A person can open an app again after it closed or stopped: in the menu, in Search, or
+with the button in the window of a stopped app. An app that stops by itself never
+starts by itself, and keys that somebody was typing in it start nothing either: that
+needs a pause of one second. The app comes to the front only when the person did nothing
+else since the request. It comes back at the place and size of its window, without the old
+picture. Issue #1758 tracks the parts that are not built yet.
+
+| Message on CONTROL | From, to | Meaning |
+|---|---|---|
+| `25, slot` | compositor, init | a person wants this ended app again |
+| `23, slot, outcome` | init, compositor | 0 it runs, 1 it did not work, 2 it started too often |
+
+Init keeps at most one request for an app, for at most 5 seconds, and starts one app at
+most three times in 60 seconds. It starts one app at a time, and none without a request:
+after a crash nothing starts by itself. The desktop does not offer Files and Sheets again
+until the volume service accepts their new process. Init ends the right of the old process on its document
+first. A request that waits ends when the session stops. An app that was opened again but
+draws nothing does not hold up a sign-in. The kernel starts no app while the session is locked or locks. A replaced
+display gets no answer to a question of the old one.
+
+**The new process for a running compositor.** The kernel fills one record of 64 bytes
+at 752 on the startup page of the compositor before the call of init returns: the
+process, two reply endpoints, the epochs for picture and input, the input number, zero,
+and as the last word the slot plus one. The records at 160 cannot serve for this,
+because the running compositor writes its counters over them. The compositor reads the
+record only after outcome 0 and clears the last word. While that word is not zero the
+kernel starts no other app; it uses the word for nothing else, because the compositor
+can write it. The compositor makes the same checks as at its start: no process, endpoint
+or input number may be in use, and the process and the lower half of both epochs must
+differ from the earlier ones. Epochs are compared for equality only. A record that fails
+a check counts as a start that did not work.
+
+`tools/run_reopen_app.py` closes and opens Calculator, Photos and Diagnostics in the
+product image, and opens Calculator again before and after a replaced display.
+
+## System messages
+
+The panel behind the header status (Alt+N) lists at most three messages, the newest
+first; older ones come into view when a newer one goes. Two things leave a message:
+the clipboard, and an app that stopped by itself. Tab and the arrows go over the
+messages and Close, Delete dismisses the message with the focus. The message of an
+app goes when its window closes or the app runs again, and it is private: while the session is locked
+the panel and the header know nothing of it. The messages are kept in memory by
+`crates/notification-core`, and an app cannot post one. After a restart of the
+display an app that stopped is listed again, also when its message was dismissed.
 
 ## Acceptance
 

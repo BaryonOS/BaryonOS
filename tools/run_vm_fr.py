@@ -20,7 +20,7 @@ import subprocess
 import sys
 import uuid
 
-from common import BUILD, ROOT, environment, firmware, save_json, sha256
+from common import BUILD, ROOT, environment, firmware, save_json, sha256, tpm_args
 from evidence_paths import qemu_report_command
 from run import is_success
 from run_tpm import backend
@@ -54,9 +54,7 @@ def qemu_args(qemu: str, run_rel: str, tpm_socket_rel: str, memory_mib: int = ME
         "-device", "virtio-net-pci,netdev=net0,addr=0x7,disable-legacy=on",
         "-audiodev", "none,id=snd0",
         "-device", "virtio-sound-pci,audiodev=snd0,addr=0x8",
-        "-chardev", f"socket,id=tpmsock,path={tpm_socket_rel}",
-        "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
-        "-device", "tpm-crb,tpmdev=tpm0",
+        *tpm_args(ROOT / tpm_socket_rel, ROOT),
     ]
 
 

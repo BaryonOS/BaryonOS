@@ -84,6 +84,8 @@ pub enum Error {
     NameTooLong,
     /// The stored project is damaged or not authentic. It was not opened.
     ProjectDamaged,
+    /// A newer version may have stored it. It is never offered a recovery.
+    ProjectNewer,
     Interrupted {
         delivery: Delivery,
         transport: Option<RuntimeError>,
@@ -563,6 +565,11 @@ impl<T: Transport> VolumeSession<T> {
         let h = self.header(wire::DOMAIN_STAT, base)?;
         let (reply, _) = self.exchange(&h, &[]).map_err(stale_is_conflict)?;
         Ok((reply.revision, reply.aux))
+    }
+
+    fn change_lost(&mut self) -> Result<bool, Error> {
+        let h = self.header(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
+        Ok(self.exchange(&h, &[])?.0.count != 0)
     }
 
     fn read(&mut self, object: u64, revision: u64, out: &mut [u8]) -> Result<(), Error> {
@@ -1671,6 +1678,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(())
     }
 
+    /// The volume may show an older state than the last saved one (#1862).
+    pub fn change_lost(&mut self) -> Result<bool, Error> {
+        self.available()?;
+        self.idle()?;
+        self.session.change_lost()
+    }
+
     /// "Recently deleted" of the own domain, in slot order. Read-only; never
     /// lists present, never-used or purged slots. All-or-nothing: `out` is
     /// unchanged on any error, and a concurrent change reports Conflict.
@@ -1745,11 +1759,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     /// Let document app `app` read, and with `write` also save, a stored
-    /// document as it is at `revision`. Only the session of Files may do this;
-    /// the right replaces the one that the app had. After a refusal the app
-    /// keeps that earlier right. An unknown result closes this session and
-    /// asks the service to end the right. If that request is lost as well, init
-    /// ends the right when the app stops.
+    /// document as it is at `revision`. Only the session of Files may do this. The
+    /// app keeps its right on one other document; with two of those the service
+    /// says `Busy`. After a refusal nothing changed. An unknown result closes this
+    /// session and asks the service to end the new right. If that request is lost
+    /// as well, init ends the right when the app stops.
     pub fn open_in_app(
         &mut self,
         app: usize,
@@ -1770,7 +1784,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let request = upload::encode(&h, &[], 0);
         upload::validate_request(&request, self.session.epoch, self.session.domain)
             .map_err(Error::Service)?;
-        let end = self.end_request(app)?;
+        let end = self.end_request(app, object, revision)?;
         // Marked as closed, the session keeps its endpoints after a failure.
         self.session.closed = true;
         let result = self.session.attempt(&h, &[], 0);
@@ -1779,7 +1793,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             result,
             Ok(_)
                 | Err(Error::NotFound { .. })
-                | Err(Error::Service(Status::Stale | Status::Access))
+                | Err(Error::Service(
+                    Status::Stale | Status::Access | Status::Busy
+                ))
         ) {
             // The right may exist. The service takes the requests of Files in
             // order, so this one ends it, also when GRANT is still in the queue.
@@ -1791,22 +1807,29 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         result.map(drop).map_err(stale_is_conflict)
     }
 
-    /// End the right of document app `app` on `object`; a right on another document
-    /// stays. An app can end only its own.
-    pub fn end_in_app(&mut self, app: usize, object: u64) -> Result<(), Error> {
-        self.idle()?;
-        let mut h = self.end_request(app)?;
+    /// End the right of document app `app` on `object` that was given at `revision`.
+    /// A right on another document stays, and so does a later one on this document.
+    /// An app can end only its own. Also during a save, because a save of another document
+    /// goes on: one that waits can then go back at once.
+    pub fn end_in_app(&mut self, app: usize, object: u64, revision: u64) -> Result<(), Error> {
+        let h = self.end_request(app, object, revision)?;
+        self.session.exchange(&h, &[]).map(drop)
+    }
+
+    fn end_request(
+        &mut self,
+        app: usize,
+        object: u64,
+        revision: u64,
+    ) -> Result<wire::Header, Error> {
+        let base = (self.session.domain * PER_DOMAIN) as u64;
+        let mut h = self.session.header(wire::END_GRANT, base)?;
+        h.aux = app as u64;
+        h.revision = revision;
         h.count = object
             .checked_add(1)
             .and_then(|named| u32::try_from(named).ok())
             .ok_or(Error::InvalidRequest)?;
-        self.session.exchange(&h, &[]).map(drop)
-    }
-
-    fn end_request(&mut self, app: usize) -> Result<wire::Header, Error> {
-        let base = (self.session.domain * PER_DOMAIN) as u64;
-        let mut h = self.session.header(wire::END_GRANT, base)?;
-        h.aux = app as u64;
         Ok(h)
     }
 
@@ -1964,7 +1987,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// At most one APPEND or COMMIT per call. The caller may service input and
     /// cancel between calls. Draft edits are refused while an upload is live.
     pub fn save_next(&mut self) -> Result<SaveProgress, Error> {
-        self.available()?;
+        // Another request, `end_in_app`, can have closed the session. The COMMIT of a plain
+        // file waits for its answer, so none is on its way and the old version stands.
+        // Files makes no such request while it saves a protected file.
+        self.available().inspect_err(|_| self.upload = None)?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         let upload = self.upload.ok_or(Error::InvalidRequest)?;
         #[cfg(feature = "projects")]

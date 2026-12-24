@@ -21,7 +21,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{disk::Disk, session::image_name, trial::TrialHandoff};
+use boot_protocol::{disk::Disk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{
@@ -42,6 +42,13 @@ use update_core::{
     Header, Manifest, Reject, SlotResult, HEADER_COPY_SECTOR, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
     STORE_MAGIC, STORE_SECTORS,
 };
+
+#[cfg(feature = "product-boot-test")]
+#[path = "first_start.rs"]
+mod first_start;
+#[cfg(feature = "product-boot-test")]
+#[path = "installer.rs"]
+mod installer;
 
 const MAX_HANDLES: usize = 32;
 /// Vendor GUID of the non-volatile variable `BaryonOsMinVersion`.
@@ -316,7 +323,16 @@ fn is_store(_: &Firmware, _: efi::Handle) -> bool {
 /// Read one floor variable; absent reads as 0. A floor with any attributes
 /// other than NV + BS (for example runtime access, which an OS could rewrite)
 /// is untrusted and stops the boot with `BOOT:FAIL:FLOOR_ATTRIBUTES`.
-fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
+fn floor<const N: usize>(fw: &Firmware, name: [u16; N]) -> Result<u64> {
+    let value = read_floor(fw, name);
+    if value == Err(b"FLOOR_ATTRIBUTES") {
+        fail(b"FLOOR_ATTRIBUTES");
+    }
+    value
+}
+
+/// The same, for a caller that stops with a text of its own.
+fn read_floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     let mut guid = FLOOR_GUID;
     let mut attributes = 0u32;
     let mut size = 8usize;
@@ -336,7 +352,7 @@ fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     }
     check(status, b"FLOOR_READ")?;
     if attributes != FLOOR_ATTRIBUTES {
-        fail(b"FLOOR_ATTRIBUTES");
+        return Err(b"FLOOR_ATTRIBUTES");
     }
     if size != 8 {
         return Err(b"FLOOR_SIZE");
@@ -467,9 +483,20 @@ struct Context {
     result: Result<Loaded>,
 }
 
-/// Bytes of the verified image in the file buffer, the trial it starts, its name
-/// in the session record, and the disk record of the product path.
-type Loaded = (usize, Option<TrialHandoff>, u64, Option<Disk>);
+/// A verified image in the file buffer, and what the kernel hears about it.
+// The old wire profile passes only the length on.
+#[cfg_attr(feature = "smp-handoff", allow(dead_code))]
+pub struct Loaded {
+    /// Bytes of the image.
+    pub length: usize,
+    pub trial: Option<TrialHandoff>,
+    /// Its name in the session record.
+    pub image: u64,
+    /// Only from the product path.
+    pub disk: Option<Disk>,
+    /// Only from an installation medium.
+    pub install: Option<Install>,
+}
 
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
@@ -479,7 +506,13 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     let fw = unsafe { &*context.fw };
     #[cfg(not(feature = "product-boot-test"))]
     let selected = select(fw, context.device, context.scratch, context.file_address)
-        .map(|(length, image)| (length, None, image, None));
+        .map(|(length, image)| Loaded {
+            length,
+            trial: None,
+            image,
+            disk: None,
+            install: None,
+        });
     #[cfg(feature = "product-boot-test")]
     // SAFETY: Like the firmware handle, it outlives `load` and is not written.
     let session = unsafe { &*context.session }.as_ref();
@@ -672,7 +705,9 @@ fn product(
         product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
         Write as Step,
     };
-    use update_core::trial_tpm::{EVENT_CLOSED, EVENT_OPEN, PCR_ZERO, P_CLOSED, P_OPEN};
+    use update_core::trial_tpm::{
+        EVENT_CLOSED, EVENT_OPEN, EVENT_RECOVERY, PCR_ZERO, P_CLOSED, P_OPEN, P_RECOVERY, untouched,
+    };
     struct Serial;
     impl Write for Serial {
         fn write_str(&mut self, text: &str) -> core::fmt::Result {
@@ -688,13 +723,14 @@ fn product(
     let disk = super::disk::find(fw, store.handle, device);
     // Never an installation medium, also not to retire a recovery image on it.
     store.writable = matches!(disk, Disk::Unavailable | Disk::Captured { .. });
-    let header = header(&store, scratch);
-    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     if cfg!(feature = "product-cut-test") {
         plan_cut(fw, device, file_address)?;
     }
-    let enrollment = enrollment(fw, device, file_address)?;
-    let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
+    // By its type alone, so a medium with a wrong layout starts nothing.
+    if super::disk::is_medium(fw, store.handle) {
+        return installer::start(fw, &store, disk, scratch, file_address);
+    }
+    let header = header(&store, scratch);
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
     let mut printed = [false; 2];
@@ -704,6 +740,18 @@ fn product(
             Err(reject) => report(slot, reject, &mut printed),
         }
     }
+    // Only the registration of an installation; a test build also takes a signed
+    // `ENROLL` when there is none.
+    let releases = manifests.map(|m| m.map(|m| m.version));
+    let enrollment = match first_start::registered(fw, &store, releases, scratch)? {
+        Some(record) => Some(Ok(record)),
+        #[cfg(feature = "enroll-file-test")]
+        None => enrollment(fw, device, file_address)?,
+        #[cfg(not(feature = "enroll-file-test"))]
+        None => None::<core::result::Result<_, Reject>>,
+    };
+    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
+    let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // A release that failed soon after every automatic restart: prefer the other
     // release or recovery, and come back to it when neither can start.
     let mut exhausted = [None; 2];
@@ -728,7 +776,7 @@ fn product(
     });
     // What a new proven session reads: PCR 13 and the anchors.
     let proven = |pcr: [u8; 32], anchor: Option<Tpm>| match (tcg2, &enrollment) {
-        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, record)
+        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, &record.ek_name)
             .is_ok_and(|(d, a)| d == pcr && anchor.is_none_or(|expected| Tpm::Ready(a) == expected)),
         _ => false,
     };
@@ -866,12 +914,25 @@ fn product(
             let (event, pcr) = match phase {
                 Phase::Open => (EVENT_OPEN, P_OPEN),
                 Phase::Closed => (EVENT_CLOSED, P_CLOSED),
+                Phase::Recovery => (EVENT_RECOVERY, P_RECOVERY),
             };
             let verified = matches!(tpm, Tpm::Ready(a) if a.identity == Identity::Verified);
             // The extend is outside the proven session, so only an authenticated
-            // read shows that it arrived.
+            // read shows that it arrived. A recovery start also reads it back from a
+            // TPM that did not prove itself, unless PCR 13 was not zero before.
+            let clean = untouched(match phase {
+                Phase::Recovery => super::tpm_probe::Tpm::present(fw).and_then(|tpm| {
+                    tpm.map(|tpm| tpm.phase().map(|pcr13| (tpm, pcr13)))
+                        .transpose()
+                }),
+                _ => Ok(None),
+            });
             let extended = !cfg!(feature = "product-tpm-fault-test")
-                && tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok())
+                && match clean {
+                    Err(_) => false,
+                    Ok(Some(tpm)) => tpm.enter(event, pcr).is_ok(),
+                    Ok(None) => tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok()),
+                }
                 && (!verified || proven(pcr, None));
             if !extended {
                 plan.extend_failed();
@@ -884,7 +945,13 @@ fn product(
             serial::exit(0x11);
         }
         serial::write(b"BOOT:SIGNED:OK\n");
-        return Ok((length, trial, id, Some(disk)));
+        return Ok(Loaded {
+            length,
+            trial,
+            image: id,
+            disk: Some(disk),
+            install: None,
+        });
     }
 }
 
@@ -977,7 +1044,7 @@ static CUT: AtomicI32 = AtomicI32::new(0);
 #[cfg(feature = "product-boot-test")]
 static CUT_KIND: AtomicU8 = AtomicU8::new(0);
 
-/// `\CUT` on the ESP: one decimal digit and the kind.
+/// `\CUT` on the ESP: one character, the count above `0`, and the kind.
 #[cfg(feature = "product-boot-test")]
 fn plan_cut(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<()> {
     if let EspFile::Read(2..) = esp_file(fw, device, utf16(b"\\CUT\0"), buffer)? {
@@ -1010,7 +1077,7 @@ fn tpm_write_fault(kind: u8) -> bool {
 
 /// The signed `ENROLL` record in the ESP root. `None` when it cannot be opened:
 /// a deleted record looks like a device that was never enrolled (REL-05 §10.5).
-#[cfg(feature = "product-boot-test")]
+#[cfg(feature = "enroll-file-test")]
 fn enrollment(
     fw: &Firmware,
     device: efi::Handle,

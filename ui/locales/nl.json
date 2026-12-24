@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Dit bestand is gemaakt met een nieuwere versie van Baryon OS. Het is niet geopend.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Deze naam is te lang.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Beschadigd. Niet geopend.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Nieuwere versie. Niet geopend.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1973,6 +1983,41 @@
    "source": "d3024bfe",
    "status": "ai-verified"
   },
+  "app_stopped": {
+   "text": "Deze app is gestopt.",
+   "source": "b18e1419",
+   "status": "machine-translated"
+  },
+  "app_loss": {
+   "text": "Niet-opgeslagen wijzigingen kunnen weg zijn.",
+   "source": "23b152c8",
+   "status": "machine-translated"
+  },
+  "app_open_again": {
+   "text": "Opnieuw openen",
+   "source": "ecae00bf",
+   "status": "machine-translated"
+  },
+  "app_starting": {
+   "text": "Wordt gestart…",
+   "source": "bbe5fc3b",
+   "status": "machine-translated"
+  },
+  "app_not_started": {
+   "text": "Deze app is niet gestart.",
+   "source": "82bd2841",
+   "status": "machine-translated"
+  },
+  "app_too_often": {
+   "text": "Te vaak gestart. Wacht een minuut.",
+   "source": "800c59f3",
+   "status": "machine-translated"
+  },
+  "app_no_room": {
+   "text": "Maak eerst een ander venster kleiner.",
+   "source": "b0c7d5ca",
+   "status": "machine-translated"
+  },
   "quantum_run": {
    "text": "Lokale quantumsimulatie starten",
    "source": "33cd31bf",
@@ -2513,6 +2558,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Tijdzone · Wereldtijd (UTC)",
+   "source": "122d69d9",
+   "status": "machine-translated"
+  },
+  "zone_azores": {
+   "text": "Tijdzone · Azoren",
+   "source": "b98229b4",
+   "status": "machine-translated"
+  },
+  "zone_western": {
+   "text": "Tijdzone · Lissabon, Londen",
+   "source": "2568147f",
+   "status": "machine-translated"
+  },
+  "zone_central": {
+   "text": "Tijdzone · Berlijn, Parijs",
+   "source": "fb12fdf3",
+   "status": "machine-translated"
+  },
+  "zone_eastern": {
+   "text": "Tijdzone · Athene, Helsinki",
+   "source": "91a08fdb",
+   "status": "machine-translated"
+  },
   "input": {
    "text": "Toetsenbord en muis",
    "source": "91f8fd1b",
@@ -2632,6 +2702,16 @@
    "text": "Te vaak gevraagd. Probeer het later.",
    "source": "668139c9",
    "status": "ai-verified"
+  },
+  "fs_change_lost": {
+   "text": "De laatst opgeslagen wijziging kan ontbreken. Controleer je nieuwste bestanden.",
+   "source": "c1e2fe35",
+   "status": "machine-translated"
+  },
+  "fs_change_lost_compact": {
+   "text": "De laatste wijziging kan ontbreken.",
+   "source": "0ba3b147",
+   "status": "machine-translated"
   },
   "ask_restore": {
    "text": "Oudere versie terugzetten?",
@@ -3183,6 +3263,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is nog bezig.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.",
    "source": "5c17b5d6",
@@ -3212,6 +3302,26 @@
    "text": "Geschiedenis wissen",
    "source": "49612149",
    "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Geheugen",
+   "source": "c3963aed",
+   "status": "machine-translated"
+  },
+  "calculator_memory_empty": {
+   "text": "Niets in het geheugen",
+   "source": "6060092d",
+   "status": "machine-translated"
+  },
+  "calculator_memory_store": {
+   "text": "Opslaan",
+   "source": "ee7da936",
+   "status": "machine-translated"
+  },
+  "calculator_memory_full": {
+   "text": "Het geheugen is vol. Wis het eerst.",
+   "source": "dfbce41e",
+   "status": "machine-translated"
   },
   "photos_denied": {
    "text": "Toegang tot deze afbeelding is geweigerd.",

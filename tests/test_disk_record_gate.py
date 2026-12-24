@@ -21,7 +21,7 @@ def attributes(source: str, code: str) -> list[str]:
     for line in reversed(lines[:at]):
         if line.startswith("#["):
             found.append(line)
-        elif not line.startswith("//") and line != "unsafe {" and "DISK_OFFSET" not in line:
+        elif not line.startswith("//") and line != "unsafe {" and "_OFFSET" not in line:
             break
     return found
 
@@ -31,6 +31,8 @@ class DiskRecordGateTests(unittest.TestCase):
         run = (KERNEL / "m2.rs").read_text()
         self.assertEqual(attributes(run, "static mut DISK: Disk = Disk::Rejected;"), [GATE])
         self.assertEqual(attributes(run, "DISK = Disk::decode(&bytes);"), [GATE])
+        self.assertEqual(attributes(run, "static mut INSTALL: Install = Install(Err(NO_RECORD));"), [GATE])
+        self.assertEqual(attributes(run, "INSTALL = Install::decode(&record.read());"), [GATE])
         self.assertEqual(attributes((KERNEL / "m2/m3.rs").read_text(), "mod window_session;"), [GATE])
 
     def test_the_grant_uses_the_record_and_has_no_default(self):

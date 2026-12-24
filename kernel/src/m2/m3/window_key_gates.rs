@@ -46,15 +46,17 @@ const CONTROL: u64 = 0x5359_5354_454d_0001;
 const VOLUME_ID: [u8; 16] = *b"NOS-SYSTEM-VOL01";
 /// Public, so nothing that this image seals is secret.
 const SECRET: [u8; 32] = [0x5a; 32];
+/// The account that signs in.
+const ACCOUNT: u64 = 1;
 const HEADER: usize = 16;
-/// RESTORE: the volume, the secret and the generation, before the sealed state.
-const RESTORE: usize = 56;
+/// RESTORE: the volume, the account, the secret and the generation, before the sealed state.
+const RESTORE: usize = 64;
 /// What still fits behind them in one message of 256 bytes.
 const MAX_STATE: usize = 256 - HEADER - RESTORE;
 const fn fits(length: usize) -> bool {
     length <= MAX_STATE
 }
-const _: () = assert!(fits(184) && !fits(185));
+const _: () = assert!(fits(176) && !fits(177));
 const RESTORE_PERSISTENT: u8 = 12;
 const SUPPLY_SECRET: u8 = 13;
 const COMMIT_KEYSTATE: u8 = 14;
@@ -434,12 +436,16 @@ fn advance(s: &mut State, t: &mut Test) {
             }
             let auth = s.processes[AUTH_SLOT].pid;
             let m = if t.run == 0 {
-                message(SUPPLY_SECRET, 1, &SECRET)
+                let mut body = [0; 40];
+                body[..8].copy_from_slice(&ACCOUNT.to_le_bytes());
+                body[8..].copy_from_slice(&SECRET);
+                message(SUPPLY_SECRET, 1, &body)
             } else {
                 let mut body = [0; RESTORE + MAX_STATE];
                 body[..16].copy_from_slice(&VOLUME_ID);
-                body[16..48].copy_from_slice(&SECRET);
-                body[48..RESTORE].copy_from_slice(&t.generation.to_le_bytes());
+                body[16..24].copy_from_slice(&ACCOUNT.to_le_bytes());
+                body[24..56].copy_from_slice(&SECRET);
+                body[56..RESTORE].copy_from_slice(&t.generation.to_le_bytes());
                 body[RESTORE..RESTORE + t.length].copy_from_slice(&t.state[..t.length]);
                 message(RESTORE_PERSISTENT, 1, &body[..RESTORE + t.length])
             };
@@ -682,6 +688,10 @@ fn save(s: &mut State, t: &mut Test) {
             return;
         }
         1 => {
+            // Files asks the volume service on its own, and reads that answer first.
+            if e.queued_from(volume) != 0 {
+                return;
+            }
             let Ok(m) = e.receive(files, word(s, MATERIAL, 56)) else {
                 return;
             };

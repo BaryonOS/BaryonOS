@@ -2,6 +2,8 @@
 //! Copies boot input before any frame reuse. The old loader allocations are retained.
 mod acpi;
 mod arch;
+#[cfg(any(feature = "virtio-snd-transport", feature = "native-nvme-probe"))]
+mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
 #[cfg(feature = "native-xhci-probe")]
@@ -10,6 +12,10 @@ mod iommu;
 pub(crate) mod lock;
 #[cfg(feature = "milestone-m3")]
 mod m3;
+#[cfg(feature = "nvme-disk")]
+mod nvme;
+#[cfg(feature = "native-nvme-probe")]
+mod nvme_probe;
 pub(crate) mod paging;
 #[cfg(any(
     feature = "native-acpi-s5",
@@ -33,6 +39,8 @@ mod xhci;
 use crate::serial;
 #[cfg(feature = "native-window-session")]
 use boot_protocol::disk::{Disk, DISK_OFFSET, DISK_SIZE};
+#[cfg(feature = "native-window-session")]
+use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 use boot_protocol::{BootInfo, MemoryMap, MAP_LIMIT};
 use core::{arch::asm, mem::MaybeUninit, ptr};
 use kernel_core::{Frames, Kind, Owner, Range, PAGE, USER_QUOTA};
@@ -44,6 +52,9 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 /// session reads it before it grants sectors of the volume disk.
 #[cfg(feature = "native-window-session")]
 static mut DISK: Disk = Disk::Rejected;
+/// The token of an installer start, or why there is none; taken once.
+#[cfg(feature = "native-window-session")]
+static mut INSTALL: Install = Install(Err(NO_RECORD));
 static mut QUOTA_FRAMES: [u64; USER_QUOTA] = [0; USER_QUOTA];
 #[repr(align(4096))]
 struct Probe([u8; 4096]);
@@ -91,6 +102,19 @@ fn disk() -> Disk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
+/// Erases the static with the token; `run` erased the record of the loader.
+/// The copies on the kernel stack and in registers are not erased.
+#[cfg(feature = "native-window-session")]
+fn take_install() -> Install {
+    // SAFETY: Only the start of the installer calls this, on the boot processor
+    // after `run` has written the value; no reference to it is ever made.
+    unsafe {
+        let install = ptr::addr_of!(INSTALL).read();
+        ptr::addr_of_mut!(INSTALL).write_volatile(Install(Err(NO_RECORD)));
+        install
+    }
+}
+
 /// Whether the loader came from an installation medium, also in a kernel without
 /// the installer.
 #[cfg(feature = "native-window-session")]
@@ -119,6 +143,14 @@ extern "C" fn run() -> ! {
     unsafe {
         let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; DISK_SIZE]).read();
         DISK = Disk::decode(&bytes);
+    }
+    #[cfg(feature = "native-window-session")]
+    // SAFETY: As above, for the record after it. The bytes are cleared because
+    // they can hold the token.
+    unsafe {
+        let record = (info.bootinfo_start + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE];
+        INSTALL = Install::decode(&record.read());
+        record.write_volatile([0; INSTALL_SIZE]);
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
@@ -207,6 +239,8 @@ extern "C" fn run() -> ! {
     // Pinned DMA pages are mapped while new tables are still identity-accessible.
     #[cfg(feature = "virtio-snd-transport")]
     let snd_pool = snd::prepare(frames, &mut paging);
+    #[cfg(feature = "native-nvme-probe")]
+    let nvme_pages = nvme::reserve(frames, &mut paging, zero);
     paging.prepare_firmware_scratch(frames);
     #[cfg(feature = "if0-device-window")]
     paging.prepare_native_devices(frames);
@@ -223,9 +257,9 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0. Activate the existing bounded RAM scratch mapping
         // before allocating native IOMMU tables under the new CR3.
         paging.begin_scratch(frames);
-        #[cfg(not(feature = "session-xhci-hid"))]
+        #[cfg(not(feature = "usb-input"))]
         xhci::run(_discovery, frames, &mut paging);
-        #[cfg(feature = "session-xhci-hid")]
+        #[cfg(feature = "usb-input")]
         xhci::start_session(_discovery, frames, &mut paging);
     }
     #[cfg(feature = "virtio-snd-transport")]
@@ -233,6 +267,12 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
         snd::run(frames, &mut paging, snd_pool);
+    }
+    #[cfg(feature = "native-nvme-probe")]
+    {
+        // Single BSP, IF=0: the same bounded scratch activation as above.
+        paging.begin_scratch(frames);
+        nvme_probe::run(frames, &mut paging, nvme_pages, &map);
     }
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);
