@@ -87,6 +87,7 @@ impl Scene {
                 Run::NotStarted
             };
             self.shell.set_run(index, run);
+            self.undo_start(index);
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
     }

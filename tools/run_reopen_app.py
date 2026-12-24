@@ -51,7 +51,7 @@ def changed(one: bytes, other: bytes) -> int:
 
 
 class Desktop(rounds.Worked):
-    def ready(self) -> None:
+    def ready(self, serving: int = 1) -> None:
         self.until("desktop", lambda: cold.product_ready(self.serial(), viewer=True))
         self.settle()
 

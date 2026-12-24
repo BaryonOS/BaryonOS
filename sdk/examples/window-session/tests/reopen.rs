@@ -309,6 +309,60 @@ fn a_refusal_says_why_and_can_be_repeated() {
 }
 
 #[test]
+fn a_refusal_leaves_a_stopped_window_as_large_as_it_was() {
+    let mut desk = Desk::new(1);
+    desk.scene.select(1).unwrap();
+    let start = desk.scene.windows[1].body;
+    let button = desk.scene.maximize_button(1);
+    let (x, y) = (button.x as u32 + 4, button.y as u32 + 4);
+    desk.scene.mouse(x, y, true, true).unwrap();
+    desk.scene.mouse(x, y, false, false).unwrap();
+    desk.scene.take_size_request(|_| true).unwrap();
+    desk.scene.bind_size(1, 29 + RESIZE_EPOCH).unwrap();
+    desk.scene.finish_size(1, &mut desk.damage);
+    let large = desk.scene.windows[1].body;
+    assert_ne!(large, start);
+    desk.stop(1);
+    for outcome in [1, 2] {
+        desk.scene.ask_open(1);
+        assert_eq!(desk.request(), Some([25, 1]));
+        assert_eq!(desk.scene.windows[1].body.width, start.width);
+        desk.scene.open_refused(1, outcome, &mut desk.damage);
+        assert_eq!(desk.scene.windows[1].body, large);
+        // Its room is its own.
+        let area = |b: Rect| (b.width * b.height) as usize;
+        let (mine, peer) = (desk.scene.windows[1], desk.scene.windows[0]);
+        assert!(
+            mine.offset >= peer.offset + area(peer.body)
+                || mine.offset + area(mine.body) <= peer.offset
+        );
+        assert!(mine.offset + area(mine.body) <= MAX_PIXELS);
+    }
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    assert!(desk.reopen(1, EPOCH));
+    assert_eq!(desk.scene.coming_body(1), large);
+}
+
+#[test]
+fn a_start_that_works_leaves_another_message_alone() {
+    let mut desk = Desk::new(1);
+    desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
+    desk.close(1);
+    desk.close(2);
+    assert_eq!(desk.choose_in_menu(1), Command::Open(1));
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    // Meanwhile another app is refused, and the person still reads why.
+    desk.scene.ask_open(2);
+    desk.request().unwrap();
+    desk.scene.open_refused(2, 1, &mut desk.damage);
+    assert!(desk.reopen(1, EPOCH));
+    assert_eq!(desk.scene.shell.page(), Page::Launcher);
+    assert_eq!(desk.scene.shell.notice(), UI.app_not_started);
+}
+
+#[test]
 fn the_room_of_a_closed_window_can_be_taken_by_another() {
     let mut desk = Desk::new(1);
     desk.close(1);

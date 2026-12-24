@@ -2528,7 +2528,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn set_run(&mut self, index: usize, run: Run) {
         self.run[index] = run;
         if matches!(self.page, Page::Launcher | Page::Search) {
-            self.set_settings_notice(self.run_status(index).unwrap_or(""));
+            if let Some(status) = self.run_status(index) {
+                self.set_settings_notice(status);
+            } else if self.notice.as_str() == UI.app_starting {
+                self.set_settings_notice("");
+            }
         }
     }
     fn window_status(&self, index: usize) -> &'static str {

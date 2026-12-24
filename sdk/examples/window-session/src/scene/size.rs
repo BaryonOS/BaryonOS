@@ -579,6 +579,24 @@ impl Scene {
         self.sizes.place[index] = None;
         true
     }
+    /// The app did not start: its window is as large as before, if there is still room.
+    pub(super) fn undo_start(&mut self, index: usize) {
+        let Some((body, place)) = self.sizes.last[index] else {
+            return;
+        };
+        if self.shell.closed[index] || !self.can_go_back(&[(index, body)], place.is_some()) {
+            return;
+        }
+        let small = self.windows[index];
+        self.windows[index].body.width = 0;
+        if let Some(offset) = self.free_backing(index, area(body)) {
+            self.windows[index].body = body;
+            self.windows[index].offset = offset;
+            self.sizes.place[index] = place;
+        } else {
+            self.windows[index] = small;
+        }
+    }
     /// Ask for the size from before as soon as the app has drawn its first one.
     pub(super) fn restore_size(&mut self, index: usize) {
         let normal = self.sizes.normal[index];
