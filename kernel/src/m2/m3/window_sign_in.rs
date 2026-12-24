@@ -39,7 +39,7 @@ const STORE_AUTH: u64 = 104;
 const STORE_LINK: u64 = 112;
 
 /// AUTH says that it read the accounts and that the TPM answers it. A new AUTH starts at 0.
-const AUTH_WORKS: u64 = 544;
+const AUTH_WORKS: u64 = 984;
 /// Whether an update that is on trial can sign people in.
 pub(super) fn works(s: &State) -> bool {
     alive(s, AUTH_SLOT) && word(s, AUTH_SLOT, AUTH_WORKS) == 1
