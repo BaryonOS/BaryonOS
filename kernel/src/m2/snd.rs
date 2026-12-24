@@ -1511,7 +1511,7 @@ impl Pcm {
             }
             self.free |= 1 << slot;
             // A successful TX status acknowledges consumption, not WAV output.
-            self.deadline = Some(self.after(device.clock, DRAIN_MS));
+            self.deadline = Some(after(self.device.clock, DRAIN_MS));
         }
         Ok(())
     }
@@ -1554,7 +1554,7 @@ impl Pcm {
             self.device.stream_control(&mut self.stream, request)?;
             serial::write(b"SND:START:OK\n");
         }
-        self.deadline = Some(self.after(device.clock, TX_PROGRESS_MS));
+        self.deadline = Some(after(self.device.clock, TX_PROGRESS_MS));
         Ok(true)
     }
 }

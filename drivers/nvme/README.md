@@ -1,8 +1,9 @@
 # NVMe disk
 
 Driver for one NVMe controller with one namespace. It has one I/O queue pair and
-one request at a time, and works by polling. It is a library: the kernel does not
-use it yet, so Baryon OS cannot use an NVMe disk with this change alone.
+one request at a time, and works by polling. The kernel uses it in the test profile
+`native-nvme-probe` only: no loader records an NVMe disk yet and no process can use one,
+so Baryon OS cannot be installed on an NVMe disk.
 
 The operations, results and errors are those of `virtio-core`, so that both disk
 drivers have the same contract. There are no other dependencies, no allocation and
@@ -17,6 +18,12 @@ no `unsafe` outside `Mapped` in `src/mapped.rs`.
 | Power off | `begin_shutdown`, then `poll_shutdown` until `true` |
 | Stop, and after any fault | `begin_reset`, then `poll_reset` until `true` |
 
+`Guarded` puts these steps in the safe order around one disk. It stops the controller with
+bus mastering off, starts it, reads the header of the partition table and asks the kernel
+(the trait `Host`) whether this is the expected disk. Only then does `Guarded::device` give
+the disk. `restart` does all of it again, and compares the model and serial number with
+those of the first start. After an error the disk stays closed.
+
 No function waits. Each step gets the time in milliseconds and has a limit:
 
 | Wait | Limit |
@@ -29,8 +36,11 @@ The older field for the first limit ends at 127.5 s; the newer one allows about 
 The kernel may give up earlier: it can begin a reset at any time.
 
 Sectors at the interface always have 512 bytes. A disk with sectors of 4,096 bytes
-reports `sector_bytes`, and a request that is not aligned to it is refused. A request
-has at most 4,096 bytes and passes through the data page of the driver.
+reports `sector_bytes`. A write that covers a part of such a sector first reads it and then
+writes all of it, with up to four commands for one request. The specification guarantees
+that the disk writes one of its own sectors wholly or not at all when the power fails (NVM
+Command Set, 2.1.4.3), so the other data in that sector is not damaged. A request has at
+most 4,096 bytes and passes through a page of the driver.
 
 ## Results
 
@@ -96,7 +106,9 @@ cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored
 The first command runs the driver against a model of a controller, with faults, random
 requests and power cuts. The second needs `qemu-system-x86_64` (or the program in
 `NVME_TEST_QEMU`) and drives its emulated NVMe disk with synthetic images; in CI that
-is the job `nvme-qemu` of `component-leaves.yml`. Neither shows behaviour in the kernel or on a physical disk.
+is the job `nvme-qemu` of `component-leaves.yml`. The kernel
+itself drives the emulated disk with `tools/build.py --kernel-feature native-nvme-probe` and
+`tools/run_nvme.py`, in the job `native-xhci`. None of this shows behaviour on a physical disk.
 
 ## Sources
 
