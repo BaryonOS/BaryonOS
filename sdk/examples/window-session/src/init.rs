@@ -17,7 +17,7 @@ use nieuw_os_sdk_runtime::{
 #[cfg(feature = "document-apps")]
 use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
-    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
+    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, SHOW_APP},
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
@@ -267,6 +267,8 @@ fn run() -> ! {
     let mut opened = false;
     let mut stopping = false;
     let mut refusal = app_exit::Refusal::default();
+    // The app that the compositor still has to bring to the front.
+    let mut show = None;
     let mut sizes = window_size::Changes::default();
     let mut starts = Starts::default();
     let mut restart = false;
@@ -459,12 +461,14 @@ fn run() -> ! {
                         restart = false;
                         support::put(496, 1);
                         refusal.declined();
+                        show = Some(i as u8);
                     }
                     // [10] restarts: the same save/discard/cancel flow as [9].
                     (Some(i), op @ (9 | 10))
                         if i == boot.app_count && running && !recovering && !stopping =>
                     {
                         refusal.clear();
+                        show = None;
                         restart = op == 10;
                         stopping = true;
                         asked = 0;
@@ -528,7 +532,13 @@ fn run() -> ! {
             documents.end_rights(gone, tick());
             if running && !stopping {
                 // One that does not fit goes again after the next tick.
-                documents.pass_on(gone, |place, bytes| send_once(boot.apps[place], bytes));
+                documents.pass_on(gone, |place, bytes| {
+                    let sent = send_once(boot.apps[place], bytes);
+                    if sent {
+                        show = Some(place as u8);
+                    }
+                    sent
+                });
             }
         }
         #[cfg(feature = "test-document-close")]
@@ -566,6 +576,7 @@ fn run() -> ! {
                     // A full queue must not lose the notice. Retry only the
                     // notification, once per pass, for this compositor.
                     refusal.send(|bytes| send_once(boot.comp, bytes));
+                    show.take_if(|app| send_once(boot.comp, &[SHOW_APP, *app]));
                     sizes.send(|bytes| send_once(boot.comp, bytes));
                     // The new process draws only after the compositor knows it: both write
                     // to the same queue, so the answer comes first.
@@ -585,6 +596,7 @@ fn run() -> ! {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
                     refusal.clear();
+                    show = None;
                     sizes.clear();
                     // The answer is void, but a started process still waits for its go.
                     starts.send(|bytes| {

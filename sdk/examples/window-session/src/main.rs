@@ -16,12 +16,13 @@ use nieuw_os_input_core::{
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
-use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
     app_exit::{
-        CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SESSION_OPEN, STOP_REFUSED,
+        CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SESSION_OPEN, SHOW_APP,
+        STOP_REFUSED,
     },
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
@@ -420,8 +421,9 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
-    if let Some(link) = boot.projects {
-        scene.shell.connect_projects(link.pid);
+    let mut projects = boot.projects.map(|link| link.service);
+    if let Some(service) = projects {
+        scene.shell.connect_projects(service.pid());
     }
     if boot.installer.is_some() {
         scene.shell.connect_installer(geometry.height, boot.scale);
@@ -536,6 +538,18 @@ fn run() -> ! {
             {
                 clear_chord = ClearChord::default();
                 last_buttons = 0;
+            }
+        };
+    }
+    // The project service ends at a lock, and its question with it.
+    macro_rules! project_service {
+        () => {
+            if let Some(service) = &mut projects {
+                let now = Peer::read(support::word);
+                if now != *service {
+                    *service = now;
+                    scene.shell.connect_projects(now.pid());
+                }
             }
         };
     }
@@ -1106,13 +1120,14 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
+            project_service!();
             if let Some(installer) = (scene.shell.installer())
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
                     installer.receive(false, message.2, message.3);
                 }
-            } else if boot.projects.is_some_and(|link| link.pid == message.0) {
+            } else if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
@@ -1124,11 +1139,13 @@ fn run() -> ! {
         if boot.settings.is_some() {
             support::put(settings::REPORT, scene.shell.settings_report());
         }
+        project_service!();
         project_question!(None);
-        if let (Some(link), Some(questions)) = (boot.projects, scene.shell.questions()) {
+        let to = projects.and_then(|service| service.send());
+        if let (Some(to), Some(questions)) = (to, scene.shell.questions()) {
             // One attempt for each: this never waits for the service.
             while let Some(message) = questions.outgoing() {
-                match native::send(link.send, &message) {
+                match native::send(to, &message) {
                     Ok(()) => questions.sent(),
                     Err(e) if e.is_again() => break,
                     Err(_) => questions.lost(),
@@ -1341,6 +1358,18 @@ fn run() -> ! {
                     } else {
                         scene.open_refused(index, outcome, &mut damage);
                     }
+                    continue;
+                }
+                if let &[SHOW_APP, slot] = message.payload() {
+                    scene
+                        .show_app(
+                            usize::from(slot),
+                            &mut damage,
+                            [&mut app_pointer_capture, &mut app_pointer_hover],
+                            queues,
+                            &mut clipboard,
+                        )
+                        .unwrap_or_else(|_| fail(23));
                     continue;
                 }
                 if let &[window_size::REFUSED, slot] = message.payload() {

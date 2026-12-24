@@ -139,8 +139,9 @@ jobs:
           done
 
   nvme-qemu:
-    # The ignored tests of drivers/nvme against the NVMe controller of QEMU. The processor of
-    # the machine never runs, so no loader or kernel is built.
+    # The ignored tests of drivers/nvme against the NVMe controller of QEMU, and of pci-core
+    # against its PCI bridges. At most the firmware of the machine runs, so no loader or
+    # kernel is built.
     name: nvme-qemu
     needs: select
     if: ${{ needs.select.outputs.run-nvme-qemu == 'true' }}
@@ -159,3 +160,7 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
         run: cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored
+      - name: Disks behind emulated PCI bridges (no kernel)
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
+        run: cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored
