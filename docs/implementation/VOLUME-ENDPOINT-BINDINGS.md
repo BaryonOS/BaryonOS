@@ -428,7 +428,7 @@ changed and has a name that ends in `.csv`, and only in an image where word 720
 names Sheets. It goes
 back to its list afterwards. When the app has ended, the service answers `Access`;
 Files then says that the app is closed and keeps its own link. When it answers
-`Busy`, Files says that the app is still saving.
+`Busy`, Files says that the app cannot open another file now.
 
 Files says that the document was opened when the service gave the right and the
 notice went out. When the notice cannot be sent, Files ends the right again.
@@ -436,6 +436,8 @@ Sheets with unsaved cells of another table first saves those, ends the right on
 that table and then opens the new one; this does not need Files any more. When
 the cells cannot be saved, for example after a conflict, the first table stays
 open with its right, its title says why, and Sheets gives the new right back.
+When Sheets has lost its connection to the service, it cannot do that: both
+rights then stay until Sheets ends, and Files gets `Busy` until that moment.
 
 Sheets asks before it closes with unsaved cells, also when the session stops.
 Init asks the document apps to stop before Files, because such an app may need

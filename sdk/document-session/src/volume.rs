@@ -1793,9 +1793,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
 
     /// End the right of document app `app` on `object` that was given at `revision`.
     /// A right on another document stays, and so does a later one on this document.
-    /// An app can end only its own.
+    /// An app can end only its own. Also during a save, because a save of another document
+    /// goes on: one that waits can then go back at once.
     pub fn end_in_app(&mut self, app: usize, object: u64, revision: u64) -> Result<(), Error> {
-        self.idle()?;
         let h = self.end_request(app, object, revision)?;
         self.session.exchange(&h, &[]).map(drop)
     }

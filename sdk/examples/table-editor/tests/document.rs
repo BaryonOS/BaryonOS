@@ -1116,6 +1116,25 @@ fn a_close_that_was_asked_for_ends_with_the_next_file() {
 }
 
 #[test]
+fn a_file_that_waits_goes_back_during_the_save_when_another_one_is_chosen() {
+    let (host, mut sheets) = opened(&large());
+    for object in [2, 3] {
+        host.borrow_mut().save(object, FROM_FILES);
+    }
+    edit(&mut sheets);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    sheets.step();
+    // The right on the open file ended meanwhile, which makes room for a third one.
+    host.borrow_mut().remove(FILE);
+    host.borrow_mut().grant(3, 1, true);
+    assert!(sheets.is_saving());
+    sheets.open(3, 1, true);
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+    host.borrow_mut().grant(2, 1, true);
+}
+
+#[test]
 fn the_next_file_can_be_changed_and_saved_after_the_automatic_save() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
