@@ -10,12 +10,12 @@ The other route was that Files reads the document and passes the content on, and
 
 ## The right
 
-- One right per app, on one document in the person's document domain, to read or to read and save. Opening another document replaces it.
+- A right is on one document in the person's document domain, to read or to read and save. Since 24 December 2026 an app can hold two for a short time (Builder's decision on issue 1800): the document that it is working on and the next one. It saves the first, ends that right itself and then opens the next. A third is refused, and Files says that the app is still saving. Unsaved work therefore never depends on Files. A request to end a right names the document and the revision that was given.
 - The volume service recognises the app by the sender that the kernel stamps on each message, never by something the app sends. The app receives no secret that it could pass on.
 - Settings and protected projects cannot be opened this way. Protected projects in other apps need their own decision, see [ADR-BYUF-PROJECT-SERVICE-20261222](ADR-BYUF-PROJECT-SERVICE-20261222.md).
 - A save keeps the stored name. The service refuses another name; renaming stays with Files.
 - The app does not see older versions of the document.
-- The right ends when the app closes the document, when another document is opened in it, when the document is deleted, and when the app or the volume service stops. A lock of the screen does not end it yet; that is condition 2 of the release.
+- The right ends when the app closes the document or has saved it to open another one, when the document is deleted, and when the app or the volume service stops. A lock of the screen does not end it yet; that is condition 2 of the release.
 
 The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPOINT-BINDINGS.md), sections 3.4 and 4.4.
 
@@ -23,14 +23,14 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 
 - **One product profile.** The apps become part of `native-window-session-net`, and `native-window-session-apps` disappears, so the fault and test profiles test what is released. The apps must first stop using the processor when idle. A test profile that would exceed 16 processes leaves the apps out and says so.
 - **The image viewer** stays out of the product until a person can bring a picture into Files.
-- **Closing** hides the window, ends the right and empties the app. Starting an app only when it is needed is a later, separate change.
+- **Closing** ends the app and its rights. A person can open an ended app again; that is separate work and replaces the earlier choice to hide the window.
 - **A name that ends in `.csv`** stays a plain file, also when new documents become protected projects by default.
 
 ## Addition of 23 December 2026: how the app hears it
 
 Files asks the volume service for the right and then tells init which document it is. Init accepts this only from the Files process that is running and passes it to the app; it adds no request to the volume service. The notice itself gives no access, because the service checks every request. Builder chose this route over a message of the service to the app and over a direct link between Files and the app. The form is in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPOINT-BINDINGS.md), section 5.2a.
 
-One choice above is not built yet. Closing Sheets still ends the app, so it opens nothing until the next start and Files says so; it must hide the window instead. Since 24 December 2026 the window of the app comes to the front when a document opens and when the app refuses a shutdown for unsaved work: init asks the display service, which does it only while Files is in front or has ended and nothing covers the windows. A question from a shutdown under the lock appears after the sign-in. The code limit of Files grows from 176 to 192 KiB, which Builder approved on 23 December 2026.
+Opening an ended app again is not built yet: until then Sheets opens nothing until the next start, and Files says so. Since 24 December 2026 the window of the app comes to the front when a document opens and when the app refuses a shutdown for unsaved work: init asks the display service, which does it only while Files is in front or has ended and nothing covers the windows. A question from a shutdown under the lock appears after the sign-in. The code limit of Files grows from 176 to 192 KiB, which Builder approved on 23 December 2026.
 
 ## Conditions for the release
 
@@ -49,7 +49,7 @@ One choice above is not built yet. Closing Sheets still ends the app, so it open
 - In Files a label, a collection, a new name or the removal of older versions also raises the revision of a document. An app that has the document open then reports a conflict although the text is the same. Nothing is lost.
 - The volume keeps two older versions of a document. An app that may save can push these out by saving several times, as Files can.
 - A right does not protect against an app that misuses the document it was given. That app has no network right.
-- The service has room for two apps with a right.
+- The service has room for two apps with rights.
 - An app can save only while room for one largest document (64 KiB) stays free for Files. The document domain holds 160 KiB, older versions included, so an app can no longer save when more than 96 KiB would be in use. Files can still save, and can make room.
 - One app can keep another from saving, by not finishing a save. This lasts until Files saves or until the right of the first app ends; its right ends when it stops. By sending without pause an app can slow the other down, but not keep it out.
 - An app can also slow init down in this way. At most 15 requests of apps are answered before a request of init, so a right can end and the volume can close that much later. The time depends on the disk.

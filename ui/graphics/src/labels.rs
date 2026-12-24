@@ -799,6 +799,8 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    sheets_saving: "Spreadsheets is still saving. Try again in a moment.", "Spreadsheets is nog aan het opslaan. Probeer het zo opnieuw.";
+    sheets_saving_compact: "Spreadsheets is still saving.", "Spreadsheets slaat nog op.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -2188,6 +2188,12 @@
   "opened_in_sheets": {
    "text": "Opened in Spreadsheets."
   },
+  "sheets_saving": {
+   "text": "Spreadsheets is still saving. Try again in a moment."
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is still saving."
+  },
   "sheets_closed": {
    "text": "Spreadsheets is closed. Restart to use it."
   },

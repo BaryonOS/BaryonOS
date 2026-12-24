@@ -1204,8 +1204,8 @@ fn a_document_opens_in_an_app_only_as_it_is_stored() {
             assert_eq!(app(1), 0);
             assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
             assert_eq!(e.open_in_app(0, 0, 2, false), Ok(()));
-            assert_eq!(app(0), 0);
-            assert_ne!(app(1), 0);
+            // The app keeps the first one until it has saved it.
+            assert_eq!((app(0), app(1)), (0, 0));
         });
     });
 }
@@ -1384,7 +1384,7 @@ fn an_ended_right_reads_nothing_more() {
                 wire::header(&reply).status
             };
             assert_eq!(app(), 0);
-            assert_eq!(e.end_in_app(0, 0), Ok(()));
+            assert_eq!(e.end_in_app(0, 0, 1), Ok(()));
             assert_ne!(app(), 0);
         });
     });
@@ -2865,9 +2865,9 @@ fn a_right_with_an_unknown_result_is_ended() {
             };
             assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
             // This names another document than the app has.
-            assert_eq!(e.end_in_app(0, 0), Ok(()));
+            assert_eq!(e.end_in_app(0, 0, 1), Ok(()));
             assert!(app(1));
-            assert_eq!(e.end_in_app(0, 1), Ok(()));
+            assert_eq!(e.end_in_app(0, 1, 1), Ok(()));
             assert!(!app(1));
             // A refusal gives no right, so the earlier one stays.
             assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
@@ -2887,11 +2887,12 @@ fn a_right_with_an_unknown_result_is_ended() {
                     ..
                 })
             ));
-            assert_eq!(e.end_in_app(0, 0), Err(Error::Closed));
+            assert_eq!(e.end_in_app(0, 0, 1), Err(Error::Closed));
             // The service has given the right; the end is in its queue.
             assert!(app(0));
             host.borrow_mut().pump();
-            assert!(!app(0) && !app(1));
+            // The right on the other document stays.
+            assert!(!app(0) && app(1));
         });
     });
 }

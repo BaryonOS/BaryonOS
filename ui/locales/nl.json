@@ -3158,6 +3158,16 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
+  "sheets_saving": {
+   "text": "Spreadsheets is nog aan het opslaan. Probeer het zo opnieuw.",
+   "source": "d6a5c380",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets slaat nog op.",
+   "source": "3436a345",
+   "status": "machine-translated"
+  },
   "sheets_closed": {
    "text": "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.",
    "source": "5c17b5d6",
