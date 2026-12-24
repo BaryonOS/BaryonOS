@@ -168,6 +168,11 @@ class Silent(rsi.Person):
     def evidence(self):
         return super().evidence() | dict(late_answers=self.late)
 
+    def close(self):
+        if len(self.actions) == 1:
+            os.kill(rsi.tpm_process(), signal.SIGCONT)  # it can end only while it runs
+        super().close()
+
 
 def machine_state(state, volume, tpm: Path) -> tuple:
     """A copy of what one computer keeps without power."""
