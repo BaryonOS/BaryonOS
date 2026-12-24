@@ -289,6 +289,8 @@ pub const LAPIC_WINDOW: u64 = 0x3f1c0000;
 pub const SHOOTDOWN_WINDOW: u64 = 0x3f1d0000;
 #[cfg(feature = "automatic-reset")]
 pub const SESSION_WINDOW: u64 = 0x3f1e0000;
+#[cfg(feature = "automatic-reset")]
+pub const WATCHDOG_WINDOW: u64 = SESSION_WINDOW + PAGE;
 /// IF0 fixture MMIO window: one page table, disjoint per-device sub-windows.
 #[cfg(feature = "if0-device-window")]
 pub(super) const DEVICE_WINDOW: u64 = 0x3f200000;
@@ -475,6 +477,15 @@ impl Paging {
         pa: u64,
     ) -> Result<(), kernel_core::Error> {
         self.map_device_page(frames, SESSION_WINDOW, pa)
+    }
+    /// The checked register page of the firmware's watchdog.
+    #[cfg(feature = "automatic-reset")]
+    pub fn map_watchdog(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        pa: u64,
+    ) -> Result<(), kernel_core::Error> {
+        self.map_device_page(frames, WATCHDOG_WINDOW, pa)
     }
     #[cfg(feature = "tpm-crb-core")]
     pub fn map_tpm_crb(
