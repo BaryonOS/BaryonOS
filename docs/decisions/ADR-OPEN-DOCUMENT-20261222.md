@@ -30,7 +30,7 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 
 Files asks the volume service for the right and then tells init which document it is. Init accepts this only from the Files process that is running and passes it to the app; it adds no request to the volume service. The notice itself gives no access, because the service checks every request. Builder chose this route over a message of the service to the app and over a direct link between Files and the app. The form is in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPOINT-BINDINGS.md), section 5.2a.
 
-One choice above is not built yet. Closing Sheets still ends the app, so it opens nothing until the next start and Files says so; it must hide the window instead. Since 24 December 2026 the window of the app comes to the front when a document opens and when the app refuses a shutdown for unsaved work: init asks the display service, which does it only while Files is in front or has ended. The code limit of Files grows from 176 to 192 KiB, which Builder approved on 23 December 2026.
+One choice above is not built yet. Closing Sheets still ends the app, so it opens nothing until the next start and Files says so; it must hide the window instead. Since 24 December 2026 the window of the app comes to the front when a document opens and when the app refuses a shutdown for unsaved work: init asks the display service, which does it only while Files is in front or has ended and nothing covers the windows. A question from a shutdown under the lock appears after the sign-in. The code limit of Files grows from 176 to 192 KiB, which Builder approved on 23 December 2026.
 
 ## Conditions for the release
 

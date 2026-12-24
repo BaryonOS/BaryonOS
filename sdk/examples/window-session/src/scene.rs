@@ -211,6 +211,8 @@ pub struct Scene {
     drain_after_lock: bool,
     /// Whether the desktop was covered, and by a sign-in page, at the last check.
     cover: [bool; 3],
+    /// The app whose question the page of a refused stop promised after sign-in.
+    asker: usize,
     /// The page of the last check, on which the keys that stay down were pressed.
     sticky_page: crate::shell::Page,
     /// Every pixel is black until the next input. This never replaces the lock.
@@ -403,6 +405,7 @@ impl Scene {
             revoked_keys: 0,
             drain_after_lock: false,
             cover: [true; 3],
+            asker: 0,
             blanked: false,
             sticky: StickyKeys::default(),
             dimmed: false,
@@ -2014,12 +2017,13 @@ impl Scene {
         if self.shell.closed[self.focused] {
             self.shell.open(crate::shell::Page::Search);
         }
-        // The page said that a sign-in shows why the computer stayed on. Only
-        // Files asks a question, as in `prepare_session_stop`.
+        // The page said that a sign-in shows why the computer stayed on: the app that
+        // asks, or else Files, as in `prepare_session_stop`.
         let asks = core::mem::take(&mut self.shell.asks);
-        if asks && !self.shell.closed[0] && !self.is_retired(0) {
+        let asker = [self.asker, 0].into_iter().find(|slot| !self.gone(*slot));
+        if let Some(asker) = asker.filter(|_| asks) {
             self.shell.open(crate::shell::Page::Desktop);
-            let _ = self.select(0);
+            let _ = self.select(asker);
         }
     }
     /// As `Shell::release`, with the same way to Search as `finish_unlock`.
@@ -2029,6 +2033,10 @@ impl Scene {
             self.uncovered();
         }
         released
+    }
+
+    fn gone(&self, index: usize) -> bool {
+        self.is_retired(index) || self.shell.closed[index]
     }
 
     pub fn is_retired(&self, index: usize) -> bool {
@@ -2480,6 +2488,7 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
+        self.asker = 0;
         // The person signs in at this moment.
         if self.shell.page() == crate::shell::Page::Unlocking {
             self.shell.asks = true;
@@ -2498,7 +2507,8 @@ impl Scene {
     }
 
     /// Bring an app to the front that asks for it through init. Only while Files is in front,
-    /// or gone: a person who went on with something else keeps that window.
+    /// or gone: a person who went on with something else keeps that window. After a refused
+    /// stop under the lock it waits for the sign-in.
     pub fn show_app(
         &mut self,
         index: usize,
@@ -2507,11 +2517,12 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
-        let gone = |scene: &Self, slot: usize| scene.shell.closed[slot] || scene.retired[slot];
+        if self.shell.asks && index < self.active_count {
+            self.asker = index;
+        }
         let previous = self.focused;
-        if index >= self.active_count
-            || gone(self, index)
-            || previous != 0 && !gone(self, 0)
+        if self.gone(index)
+            || !self.gone(0) && (previous != 0 || !self.focused_visible())
             || self.shell.blocks_apps()
             || self.switcher_is_open()
             || self.overlay_is_open()

@@ -437,8 +437,10 @@ refuse every shutdown without a visible question.
 When the app has the notice, init asks the display service to bring its window to
 the front: the number 24 and the place of the app. Init does the same for an app
 that refuses a shutdown, so its question is visible. The display service does this
-only while Files is in front or has ended, and nothing covers the windows; a
-person who went on with something else keeps that window.
+only while Files is visible in front or has ended, and nothing covers the
+windows; a person who went on with something else keeps that window. When the
+shutdown was refused under the lock, the window comes to the front after the
+sign-in.
 
 ### 5.3 A client that starts again *[design, not built]*
 
