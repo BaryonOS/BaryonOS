@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d11f90c3092fab5ea196f3e4e7075de18344e199",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pr-metadata",
+  "task": "Name a missing label or milestone on a pull request (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A small check names a missing label or milestone; Dependabot sets the milestone itself."
+}
