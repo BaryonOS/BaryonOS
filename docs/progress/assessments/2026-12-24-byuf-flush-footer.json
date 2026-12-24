@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "e65742fad50b2d03ef75152fceb7214be31017ef",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-flush-footer",
+  "task": "BYUF flushes a save before it writes the footer",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. An ordinary power cut no longer looks like a damaged later save. Simulated on the host only; no real power cut, and no criterion gained native evidence."
+}

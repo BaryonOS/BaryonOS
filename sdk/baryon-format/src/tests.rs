@@ -884,3 +884,81 @@ fn deflate_writes_the_same_bytes_as_the_library_helper() {
         }
     }
 }
+
+/// Keeps every write since the last flush apart, as a disk cache does.
+struct Cache(Ram, Writes, Vec<(Ram, Writes)>);
+type Writes = Vec<(u64, Vec<u8>)>;
+impl Storage for Cache {
+    fn extent(&self) -> Result<u64> {
+        self.0.extent()
+    }
+    fn read(&mut self, at: u64, out: &mut [u8]) -> Result<()> {
+        self.0.read(at, out)
+    }
+    fn write(&mut self, at: u64, data: &[u8]) -> Result<()> {
+        for (i, sector) in data.chunks(PAGE).enumerate() {
+            self.1.push((at + (i * PAGE) as u64, sector.to_vec()));
+        }
+        self.0.write(at, data)
+    }
+    fn trim(&mut self, n: u64) -> Result<()> {
+        self.0.trim(n)
+    }
+    fn flush(&mut self) -> Result<()> {
+        // Everything before this flush, and what it had to write.
+        let mut before = self
+            .2
+            .last()
+            .map_or(Ram(Vec::new()), |l| Ram(l.0 .0.clone()));
+        if let Some((_, writes)) = self.2.last() {
+            for (at, data) in writes {
+                before.write(*at, data)?;
+            }
+        }
+        self.2.push((before, core::mem::take(&mut self.1)));
+        Ok(())
+    }
+}
+#[test]
+fn a_power_cut_never_asks_a_person_whichever_sectors_reached_the_disk() {
+    let [_, (Ram(file), head), _] = three_saves();
+    let start = vec![(0, file.clone())];
+    let mut s = Cache(
+        Ram(file.clone()),
+        Vec::new(),
+        vec![(Ram(Vec::new()), start)],
+    );
+    let mut k = ring(head);
+    let next = Input {
+        kind: TABLE,
+        data: b"third!",
+    };
+    let p = Project::open(&mut s, &mut k).unwrap();
+    p.replace(&mut s, &mut k, next).unwrap();
+    let (mut removed, mut later) = (0, 0);
+    for (before, writes) in &s.2[1..] {
+        assert!(writes.len() <= 10);
+        for mask in 0..1u32 << writes.len() {
+            let mut disk = Ram(before.0.clone());
+            for (i, (at, data)) in writes.iter().enumerate() {
+                let end = *at as usize + data.len();
+                disk.0.resize(disk.0.len().max(end), 0);
+                if mask >> i & 1 == 1 {
+                    disk.write(*at, data).unwrap();
+                }
+            }
+            match recover_with(&disk.0, head) {
+                (after, None) => {
+                    assert_eq!(after, file);
+                    removed += 1;
+                }
+                (after, Some(Error::Later(_))) => {
+                    assert_eq!(after, disk.0);
+                    later += 1;
+                }
+                (_, error) => panic!("{mask:b}: {error:?}"),
+            }
+        }
+    }
+    assert!(removed > 8 && later == 1);
+}
