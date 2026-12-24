@@ -284,3 +284,33 @@ fn block_completion_accepts_only_the_canonical_ticket_envelope() {
     flush[8..16].copy_from_slice(&9u64.to_le_bytes());
     assert_eq!(completion(&flush, 0, 9, 0), Ok(&[][..]));
 }
+
+#[test]
+fn a_flush_counts_only_when_the_disk_was_not_reset_since_the_first_use() {
+    use nieuw_os_sdk_runtime::{block::Unflushed, Error};
+    let unknown = Err(Error::Kernel(-16));
+    let mut disk = Unflushed::default();
+    // Nothing was used, so nothing can be lost.
+    assert_eq!(disk.flushed(Ok(3)), Ok(()));
+    disk.used(3);
+    disk.used(3);
+    assert_eq!(disk.flushed(Ok(3)), Ok(()));
+    // Another program caused a reset after the first of two writes.
+    disk.used(3);
+    disk.used(4);
+    assert_eq!(disk.flushed(Ok(4)), unknown);
+    // That error ended what was running. New work can be saved.
+    disk.used(4);
+    assert_eq!(disk.flushed(Ok(4)), Ok(()));
+    // A busy disk did not flush, so the oldest use still counts.
+    disk.used(4);
+    let busy = Err(Error::Kernel(-8));
+    assert_eq!(disk.flushed(busy), busy.map(|_: u32| ()));
+    disk.used(5);
+    assert_eq!(disk.flushed(Ok(5)), unknown);
+    // A failed flush is an error by itself, and the reset after it is not a second one.
+    disk.used(5);
+    assert_eq!(disk.flushed(Err(Error::Kernel(-16))), unknown);
+    disk.used(6);
+    assert_eq!(disk.flushed(Ok(6)), Ok(()));
+}

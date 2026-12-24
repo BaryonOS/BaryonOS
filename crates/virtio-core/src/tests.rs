@@ -325,6 +325,36 @@ fn timeout_requires_reset_ack_and_never_frees_quarantine() {
     assert_eq!(p, before);
 }
 #[test]
+fn a_receipt_tells_whether_the_disk_was_reset_between_two_requests() {
+    let run = |p: &mut Policy, operation| {
+        let r = p.prepare(binding(), operation, 8, 0, 20).unwrap();
+        p.publish(r.epoch, r.ticket).unwrap();
+        p.complete(r.epoch, r.ticket, Completion::Success).unwrap();
+        r
+    };
+    let write = Operation::Write {
+        sector: 0,
+        count: 1,
+    };
+    let mut p = online();
+    let first = run(&mut p, write);
+    // Without a reset only the length is there, as before.
+    assert_eq!(first.receipt(0), Some(0));
+    assert_eq!(first.receipt(4096), Some(4096));
+    // Another user of the disk causes a reset before the owner fetches the result. The write
+    // keeps its own number, and the flush after it has the next one.
+    p.start_reset().unwrap();
+    p.reset_completed(true).unwrap();
+    assert_eq!(p.peek(binding(), first.ticket).unwrap().receipt(0), Some(0));
+    p.consume(binding(), first.ticket).unwrap();
+    assert_eq!(run(&mut p, Operation::Flush).receipt(0), Some(1 << 32));
+    // A number that does not fit is never cut off, and no request comes before the first start.
+    let at = |epoch| Request { epoch, ..first };
+    assert_eq!(at(1 << 32).receipt(1), Some((u32::MAX as u64) << 32 | 1));
+    assert_eq!(at((1 << 32) + 1).receipt(1), None);
+    assert_eq!(at(0).receipt(1), None);
+}
+#[test]
 fn software_epoch_separates_old_tickets_after_acknowledged_reset() {
     let mut p = online();
     let old = p.submit(binding(), read(), 8, 0, 20).unwrap();

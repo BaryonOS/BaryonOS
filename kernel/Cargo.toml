@@ -676,6 +676,8 @@ test-m6c-observer-live-flush = ["milestone-m6c"]
 native-volume = ["milestone-m6a"]
 test-volume-recover = ["native-volume"]
 test-volume-cut-data = ["native-volume"]
+# The disk is reset between a write and its flush, and nobody is told (red control).
+test-volume-reset-data = ["native-volume"]
 test-volume-cut-table = ["native-volume"]
 test-volume-recover-cut = ["native-volume"]
 test-volume-corrupt = ["native-volume"]

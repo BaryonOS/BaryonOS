@@ -50,7 +50,7 @@ The broker of `native-volume` takes these lengths; the brokers of M5 and M6a kee
 |---|---|---|
 | `0x40` READ | 1 to 128 bytes within one sector, or 1 to 8 whole sectors (512 to 4,096 bytes) from offset 0 | Ticket |
 | `0x42` WRITE | 1 to 8 whole sectors; the kernel copies all bytes before it publishes the request | Ticket |
-| `0x41` poll of a READ of whole sectors | exactly the length of that request | The bytes themselves, without an envelope; `RDX` is their number |
+| `0x41` poll of a READ of whole sectors | exactly the length of that request | The bytes themselves, without an envelope; the lower half of `RDX` is their number |
 | `0x41` poll of any other request | 320 | `Message320` with the ticket as its tag |
 
 A length outside this table gives -11, a READ of whole sectors with another offset -1. A run
@@ -59,6 +59,24 @@ it. A poll with a wrong length or pointer changes nothing: the right poll still 
 
 A failed request resets the disk. Until that ends, at most 10 ticks later, a new submission gets
 -8 and was not admitted. A client that goes on after a failed read submits again.
+
+### Writes that a reset may have lost
+
+A drive may drop what it accepted before, when a flush fails or when it is reset, and a later flush
+succeeds all the same. The kernel tells only the program whose request failed. So every successful
+`0x41` poll of the brokers of `native-volume` and `native-update` returns in the upper 32 bits of
+`RDX` how often the disk was reset after its first start and before that request. The lower 32 bits
+are the length. It is the `epoch` of the disk's one `Policy` minus one, so without a fault `RDX` is
+only the length, as before. A number that no longer fits gives -14.
+
+A program keeps the number of its oldest read or write since its last confirmed flush
+(`block::Unflushed` in the SDK runtime). A flush that returns another number is an error (-16), and
+the service then ends all uploads that were running. Reads count, because a mount relies on what it
+read before its first flush. A failed read of one program also resets the disk, so it ends the
+running uploads of the others. That is the safe side.
+
+`reset-data` in `tools/test_volume.py` resets the disk between a write and its flush without a word
+to the service. The upload has to end with an error.
 
 ## Disk format v1
 

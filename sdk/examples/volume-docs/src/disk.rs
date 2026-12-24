@@ -1,7 +1,10 @@
 //! A scoped block capability as a `volume_core::Disk`, shared by the volume
 //! service and the S09 archive portal. The kernel broker enforces the scope
 //! and rights; this adapter only splits long reads into broker-sized requests.
-use nieuw_os_sdk_runtime::{block::RUN_MAX, native, BlockDevice, Error};
+use nieuw_os_sdk_runtime::{
+    block::{Unflushed, RUN_MAX},
+    native, BlockDevice, Error,
+};
 use volume_core::{Disk, Status, SECTOR};
 
 use crate::support;
@@ -49,7 +52,17 @@ fn submit_read(device: BlockDevice, sector: u64, length: u64) -> Result<u64, Err
 }
 
 pub struct NativeDisk {
-    pub device: BlockDevice,
+    device: BlockDevice,
+    unflushed: Unflushed,
+}
+
+impl NativeDisk {
+    pub fn new(device: BlockDevice) -> Self {
+        Self {
+            device,
+            unflushed: Unflushed::default(),
+        }
+    }
 }
 
 impl Disk for NativeDisk {
@@ -63,18 +76,24 @@ impl Disk for NativeDisk {
         {
             tick();
             let ticket = submit_read(self.device, sector, run.len() as u64).map_err(status)?;
-            native::block_wait(self.device, ticket, run, UNTIL_KERNEL).map_err(status)?;
+            let resets =
+                native::block_wait(self.device, ticket, run, UNTIL_KERNEL).map_err(status)?;
+            self.unflushed.used(resets);
         }
         Ok(())
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
         tick();
         let ticket = native::block_write(self.device, sector, buffer).map_err(status)?;
-        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(status)
+        let resets =
+            native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(status)?;
+        self.unflushed.used(resets);
+        Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
         tick();
-        let ticket = native::block_flush(self.device).map_err(status)?;
-        native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(status)
+        let result = native::block_flush(self.device)
+            .and_then(|ticket| native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL));
+        self.unflushed.flushed(result).map_err(status)
     }
 }

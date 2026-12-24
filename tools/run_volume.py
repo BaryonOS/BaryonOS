@@ -46,7 +46,8 @@ import volume_disk
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
 FAILURES = ("PANIC", "FAIL", "M5:FAIL")
 FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
-           "cut-data": "test-volume-cut-data", "cut-table": "test-volume-cut-table",
+           "cut-data": "test-volume-cut-data", "reset-data": "test-volume-reset-data",
+           "cut-table": "test-volume-cut-table",
            "cut-txn": "test-volume-cut-txn", "recover-cut": "test-volume-recover-cut",
            "corrupt": "test-volume-corrupt", "foreign": "test-volume-foreign",
            "archive-export": "test-volume-archive-export",
@@ -96,7 +97,7 @@ READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", 
              *VERIFY_CASES)
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
-FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
+FRESH = ("normal", "cut-data", "reset-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
          "o13-latch", "o13-latch-0x44", "o13-offline", "o13-kill", "k5", "dest-format", "dest-format-red",
          "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red",
          "dest-export-red")
@@ -105,7 +106,10 @@ FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "in
 # dest-format-red (B R1 on #840): the D1 bypass lets INFO read the canary at
 # disk-1 absolute sector 0, so the dialog's first reply is not NotFound:
 # DIALOG_FAILURE 32 (Status at step 0), before FORMAT writes anything.
-RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
+# reset-data: the kernel resets the disk between a write and its flush and tells nobody. The
+# upload has to end with an error (step 30; 31 is "saved") and the version before it stays.
+RED = {"reset-data": ("VOLUME:RESET:DATA", "VOLUME:APP_STEP:00000000000000000030", "VOLUME:FAIL:APP_RESULT"),
+       "dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
                            "VOLUME:APP_STEP:00000000000000000000", "VOLUME:FAIL:APP_RESULT"),
        # N32 kill: the grant re-created on the live owner after both dest
        # exits is one more block object and handle in the census.
@@ -128,7 +132,7 @@ RED = {"dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
                                "VOLUME:DEST:PORTAL_CORRUPT_REPLIES:00000000000000000001",
                                "VOLUME:APP_SLOT:00000000000000000003", "VOLUME:FAIL:APP_RESULT")}
 ALLOWED_PARENTS = frozenset({
-    ("recover", "normal"), ("recover-cut", "cut-data"),
+    ("recover", "normal"), ("recover-cut", "cut-data"), ("recover-cut", "reset-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
     ("archive-export", "recover"), ("archive-restore", "archive-export"),
     ("archive-corrupt", "archive-export"), ("archive-conflict", "archive-export"),
@@ -611,11 +615,14 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                   volume_docs=manifest.get("volume_docs"), stdout=out, stderr=err, passed=False)
     try:
         if case in RED:
-            evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1, archive_image.read_bytes(),
-                                                       archive_reference)
+            evidence, oracle = numbers(out), check_red(case, rc, timed_out, out, disk1,
+                                                       archive_image and archive_image.read_bytes(), archive_reference)
             if case in ("dest-export-red", "dest-export-badseal", "dest-corrupt", "dest-verify-corrupt") and after != before:
                 raise ValueError("red control: disk 0 changed")
             report["red_control"] = True
+            if case == "reset-data":
+                oracle["volume"] = volume_disk.analyse(image.read_bytes())
+                check_state("cut-data", oracle["volume"], evidence)
         else:
             expected = expected_markers(case)
             if controlled(out) != list(expected):
@@ -1490,7 +1497,7 @@ def check_state(case: str, oracle, evidence, parent: str | None = None):
         check_collections(oracle, {(0, 1): "Werk"} if txn else {})
         if oracle["generation"] != (3 if txn else 1):
             raise ValueError(f"interrupted commit must leave the previous generation: {oracle['generation']}")
-        oracle["torn_sectors"] = torn_sectors(oracle, "cut-data" not in (case, parent))
+        oracle["torn_sectors"] = torn_sectors(oracle, not {"cut-data", "reset-data"} & {case, parent})
         if case == "recover-cut":
             if (evidence["VOLUME:A:RECOVERED_REVISION:"], evidence["VOLUME:A:RECOVERED_COLLECTION:"],
                     evidence["VOLUME:A:RECOVERED_SECOND:"]) != (1, 0, 1 if txn else 0):

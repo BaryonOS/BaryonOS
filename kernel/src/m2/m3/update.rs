@@ -377,7 +377,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         m4::write_plan(&output, &bytes);
         assert_eq!(m4::read_plan(&output), bytes);
         r.policy.consume(binding, a[1]).map_err(err)?;
-        return Ok(u64::from(message.len));
+        return request.receipt(message.len).ok_or(-14);
     }
     let op = if n == 0x43 {
         Operation::Flush

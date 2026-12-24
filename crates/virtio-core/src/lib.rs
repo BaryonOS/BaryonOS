@@ -566,6 +566,18 @@ pub struct Request {
     pub operation: Operation,
     pub published: bool,
 }
+impl Request {
+    /// What a successful poll returns: the length in the lower 32 bits, and above it how often
+    /// the disk was reset after its first start and before this request. A flush makes only
+    /// those writes durable that have the same number. `None`: the number no longer fits.
+    pub const fn receipt(&self, length: u32) -> Option<u64> {
+        // The first start of the device is epoch 1.
+        match self.epoch.checked_sub(1) {
+            Some(resets) if resets <= u32::MAX as u64 => Some(resets << 32 | length as u64),
+            _ => None,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Offline,

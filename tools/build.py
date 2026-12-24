@@ -52,7 +52,7 @@ VOLUME_DEST_EXPORT_CASES = ("dest-export", "dest-export-red", "dest-export-tail"
 VOLUME_DEST_PORTAL_FEATURES = frozenset(f"test-volume-{case}" for case in VOLUME_DEST_EXPORT_CASES)
 VOLUME_DEST_CASES = ("dest-format", "dest-grant-once", "dest-export", "dest-export-tail", "dest-export-2", "dest-restore",
                      "dest-verify", "dest-full", "dest-full-verify", *VOLUME_DEST_RED_CASES, *VOLUME_DEST_NEGATIVE_CASES)
-VOLUME_CASES = ("recover", "cut-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
+VOLUME_CASES = ("recover", "cut-data", "reset-data", "cut-table", "recover-cut", "corrupt", "foreign", "cut-txn",
                 # S09 L2 install stages (plain volume-docs app, not the portal).
                 "install", "install-recover", "install-cut",
                 *VOLUME_ARCHIVE_CASES, *VOLUME_L2_CASES, *VOLUME_SETTINGS_CASES, *VOLUME_SEARCH_CASES, *VOLUME_DEST_CASES)

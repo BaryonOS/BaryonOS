@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "3c00d374ced82ed2442beba0620763d4f840d585",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/disk-reset-number-179811676926739",
+  "task": "Tell every program on a disk that the disk was reset, before it calls anything saved (#1861)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel returns with each finished disk request how often that disk was reset. The volume, update and destination services compare it at each flush, so a reset that another program caused ends a running save with an error. No criterion is accepted by this change."
+}
