@@ -531,7 +531,7 @@ impl Run {
     fn new(model: Model) -> Self {
         assert_eq!(pages_needed(&model), Ok(24));
         Self {
-            controller: Controller::start(model.clone(), 0).unwrap(),
+            controller: Controller::start(model.clone(), 7, 0).unwrap(),
             model,
             now: 0,
         }
@@ -618,6 +618,9 @@ fn a_receiver_is_a_keyboard_and_a_mouse_also_when_every_event_comes_twice() {
         assert!(run
             .model
             .set(|world| world.slots.iter().all(Option::is_none)));
+        // The controller has no address of the old device any more.
+        let cleared = |w: &mut World| w.memory[0][2..66].iter().all(|word| *word == 0);
+        assert!(run.model.set(cleared));
     }
 }
 
@@ -646,7 +649,7 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
         let model = Model::new();
         model.set(change);
         let before = model.set(|world| world.registers.clone());
-        let error = Controller::start(model.clone(), 0).err().unwrap();
+        let error = Controller::start(model.clone(), 7, 0).err().unwrap();
         model.set(|world| {
             assert_eq!(world.registers, before);
             assert_eq!(world.memory[0][0], 0xaaaa_aaaa);
@@ -826,6 +829,7 @@ fn a_wrong_report_releases_the_keys_and_starts_the_device_again() {
             panic!("{events:?}");
         };
         assert!(new.generation > old.generation);
+        assert_eq!((old.device, new.device), (7, 7));
     }
     // A device that only does this is given up.
     let mut run = Run::with(3, keyboard());
@@ -960,8 +964,8 @@ fn random_values_never_break_the_driver() {
         // in starts that go no further.
         let other = Model::new();
         other.set(|world| (world.seed, world.noise) = (seed * 0x9e37_79b9, 2 + seed % 30));
-        let _ = Controller::start(other, 0);
-        let mut controller = Controller::start(model.clone(), 0).unwrap();
+        let _ = Controller::start(other, 7, 0);
+        let mut controller = Controller::start(model.clone(), 7, 0).unwrap();
         model.set(|world| world.noise = [300, 3_000, 30_000][seed as usize % 3]);
         let mut now = 0;
         for _ in 0..1_500 {

@@ -85,6 +85,7 @@ const ADDRESS_DEVICE: u32 = 11;
 const CONFIGURE_ENDPOINT: u32 = 12;
 const EVALUATE_CONTEXT: u32 = 13;
 const STOP_ENDPOINT: u32 = 15;
+const NO_OPERATION: u32 = 23 << 10;
 const SUCCESS: u8 = 1;
 const NO_SLOTS: u8 = 9;
 const RING_STOPPED: u8 = 24;
@@ -220,12 +221,11 @@ impl Ring {
         access.address(self.page) + at as u64
     }
     /// Goes on at an entry whose address fits in the command ring register. No entry is
-    /// used again soon, so a late event of an old one belongs to no new command.
-    fn skip(&mut self) {
-        self.next = self.next.next_multiple_of(4);
-        if self.next >= RING_ENTRIES - 1 {
-            self.next = 0;
-            self.cycle ^= 1;
+    /// used again soon, so a late event of an old one belongs to no new command. Commands
+    /// without an effect fill the gap, because an old entry there could look new again.
+    fn skip<A: Access>(&mut self, access: &mut A) {
+        while !self.next.is_multiple_of(4) {
+            self.push(access, 0, 0, NO_OPERATION);
         }
     }
     /// Adds one entry and returns its address.
@@ -295,8 +295,8 @@ enum Step {
 enum Wait {
     Nothing,
     Command(u64),
-    /// The command ring is being stopped, and `true` when it has stopped.
-    Abort(bool),
+    /// The command ring is being stopped.
+    Abort,
     Control {
         /// Addresses of the setup, data and status entries; without data, that is 0.
         entries: [u64; 3],
@@ -349,6 +349,7 @@ pub struct Controller<A: Access> {
     last_port: u8,
     /// Failed attempts of each port.
     failures: [u8; 256],
+    name: u64,
     generation: u64,
     job: Option<Job>,
     refused: Option<Event>,
@@ -422,8 +423,11 @@ fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8
 impl<A: Access> Controller<A> {
     /// Checks the controller and starts to take it over from the firmware.
     ///
+    /// `name` becomes the `device` of each [`Lifetime`]. It must be another number for each
+    /// controller and for each start, so that no lifetime comes back.
+    ///
     /// After an error, nothing was written to a register or a page.
-    pub fn start(mut access: A, now: u64) -> Result<Self, Error> {
+    pub fn start(mut access: A, name: u64, now: u64) -> Result<Self, Error> {
         let bytes = access.register_bytes();
         let caps = ControllerCapabilities::inspect(&mut Registers(&access), bytes)
             .map_err(Error::Layout)?;
@@ -471,6 +475,7 @@ impl<A: Access> Controller<A> {
             attention: [u32::MAX; 8],
             last_port: 0,
             failures: [0; 256],
+            name,
             generation: 0,
             job: None,
             refused: None,
@@ -1002,26 +1007,23 @@ impl<A: Access> Controller<A> {
             (Wait::Command(_), None) => {
                 // This command waits for the device, so a silent device can block it.
                 if job.step == Step::Address && elapsed > TRANSFER_LIMIT {
-                    self.commands.skip();
+                    self.commands.skip(&mut self.access);
                     self.write_command_ring(RING_ABORT);
-                    job.begin(Wait::Abort(false), now);
+                    job.begin(Wait::Abort, now);
                 } else if elapsed > COMMAND_LIMIT {
                     return Err(Error::Timeout);
                 }
                 self.job = Some(job);
                 return Ok(None);
             }
-            (Wait::Abort(false), _) => {
-                if self.read(CRCR) & RING_RUNNING == 0 {
-                    // The last events of the ring are handled before the next step.
-                    job.wait = Wait::Abort(true);
-                } else if elapsed > COMMAND_LIMIT {
+            (Wait::Abort, _) if self.read(CRCR) & RING_RUNNING != 0 => {
+                if elapsed > COMMAND_LIMIT {
                     return Err(Error::Timeout);
                 }
                 self.job = Some(job);
                 return Ok(None);
             }
-            (Wait::Abort(true), _) => {
+            (Wait::Abort, _) => {
                 self.write_command_ring(0);
                 Done { code: 0, value: 0 }
             }
@@ -1197,7 +1199,7 @@ impl<A: Access> Controller<A> {
             port: job.port,
             speed,
             lifetime: Lifetime {
-                device: u64::from(job.port),
+                device: self.name,
                 generation: self.generation,
             },
             control,

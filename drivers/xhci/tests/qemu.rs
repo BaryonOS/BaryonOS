@@ -188,7 +188,7 @@ impl Run {
     fn new(name: &str, controller: &str, devices: &[&str]) -> Self {
         let machine = Machine::new(name, controller, devices);
         assert!(pages_needed(&machine).unwrap() <= machine.pages());
-        let controller = Controller::start(machine.clone(), 0).unwrap();
+        let controller = Controller::start(machine.clone(), 1, 0).unwrap();
         Self {
             machine,
             controller,

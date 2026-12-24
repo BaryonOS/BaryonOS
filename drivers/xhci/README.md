@@ -37,12 +37,15 @@ controllers that share their ports with an older EHCI controller.
    processor at a time uses the driver.
 2. Give at least `pages_needed` pages for the driver only. Turn on bus mastering before
    the first `poll`: the firmware may still use the controller until then.
-3. Contain the DMA. The controller writes the pages 2 and 3, of the pages 5 to 20 the odd
+3. Contain the DMA before the first `poll`. The controller writes the pages 2 and 3, of the pages 5 to 20 the odd
    ones, and all pages from 21 on. It only reads the others.
-4. Pass a monotonic clock in milliseconds.
-5. After an error from `poll`, release all keys and buttons, because no more events come.
-6. Give the pages another use only after `poll_stop` returned `true`. Otherwise turn off
-   bus mastering and keep them reserved until the computer restarts.
+4. Pass a monotonic clock in milliseconds, and a `name` that no other controller and no
+   other start gets. Otherwise two devices can have the same identity.
+5. After an error from `poll`, and before `begin_stop`, release all keys and buttons, because no more events come.
+6. `poll_stop` returns `true` when the controller reports that it stopped. Before the pages
+   get another use, also turn off bus mastering and take them out of the DMA containment,
+   with the invalidation finished. Without `true`, turn off bus mastering and keep them
+   reserved until the computer restarts.
 
 ### Untrusted controller and devices
 
