@@ -29,7 +29,7 @@ pub const FIRST_SECTOR: u64 = 34;
 /// The last sectors of the disk hold the backup partition table.
 pub const BACKUP_SECTORS: u64 = 33;
 /// The whole update store; the loader checks that `update-core` agrees.
-pub const MIN_STORE_SECTORS: u64 = 196_652;
+pub const MIN_STORE_SECTORS: u64 = 196_672;
 pub const MIN_DATA_SECTORS: u64 = 4096;
 /// The disk that the kernel drives, 00:05.0, as in [`Disk::Captured`].
 pub const KERNEL_SLOT: u8 = 5 << 3;

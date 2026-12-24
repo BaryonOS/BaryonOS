@@ -16,7 +16,7 @@ const ALIGN: u64 = 1024 * 1024 / SECTOR as u64;
 pub const FIRMWARE_SECTORS: u64 = 64 * ALIGN;
 /// `update_core::STORE_SECTORS`.
 #[cfg(not(test))]
-pub const STORE_SECTORS: u64 = 196_652;
+pub const STORE_SECTORS: u64 = 196_672;
 /// Smallest data partition: room for a larger volume than the present one.
 #[cfg(not(test))]
 pub const MIN_DATA_SECTORS: u64 = 64 * ALIGN;
@@ -31,7 +31,7 @@ const ALIGN: u64 = 40;
 #[cfg(test)]
 pub const FIRMWARE_SECTORS: u64 = 40;
 #[cfg(test)]
-pub const STORE_SECTORS: u64 = 44;
+pub const STORE_SECTORS: u64 = 64;
 #[cfg(test)]
 pub const MIN_DATA_SECTORS: u64 = 40;
 #[cfg(test)]
@@ -40,10 +40,12 @@ pub(crate) const FLUSH_SECTORS: u64 = 64;
 pub(crate) const FIRMWARE_AT: u64 = ALIGN;
 pub(crate) const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
+/// `update_core::HEADER_SECTORS`.
+const HEADER: u64 = 8;
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
 /// the recovery inbox, two recovery slots, and the second header.
-const SLOT: u64 = (STORE_SECTORS - 2) / 6;
-const SLOT_A: u64 = 1;
+const SLOT: u64 = (STORE_SECTORS - 2 * HEADER) / 6;
+const SLOT_A: u64 = HEADER;
 /// `update_core::INBOX_MANIFEST`: no loader chooses a system from there.
 pub const INBOX: u64 = SLOT_A + 2 * SLOT;
 /// In front of the 32 bytes of the token, in the first sector of the inbox.
@@ -150,13 +152,13 @@ pub(crate) fn content<M: Medium>(
     // From where on the medium, to where on this disk.
     for (part, source, at, count) in [
         (Part::Firmware, 0, FIRMWARE_AT, FIRMWARE_SECTORS),
-        (Part::Store, 0, STORE_AT, 1),
+        (Part::Store, 0, STORE_AT, HEADER),
         (Part::Store, INBOX, STORE_AT + SLOT_A, SLOT),
         (
             Part::Store,
-            STORE_SECTORS - 1,
-            STORE_AT + STORE_SECTORS - 1,
-            1,
+            STORE_SECTORS - HEADER,
+            STORE_AT + STORE_SECTORS - HEADER,
+            HEADER,
         ),
     ] {
         let (from, to) = (first.max(at), end.min(at + count));

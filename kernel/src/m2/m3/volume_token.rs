@@ -6,7 +6,7 @@ use super::*;
 use boot_protocol::disk::Disk;
 
 /// `install_plan::{INBOX, TOKEN_MAGIC}`: the first sector of the update inbox.
-const TOKEN_AT: u64 = 65_551;
+const TOKEN_AT: u64 = 65_560;
 const TOKEN_MAGIC: &[u8] = b"BARYON-INSTALL-1";
 /// For one request, in cycles of the time stamp counter: at least 5 s at 6 GHz.
 /// No timer runs yet.
