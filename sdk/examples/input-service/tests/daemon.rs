@@ -216,6 +216,7 @@ struct Raw {
     reads: u64,
     samples: VecDeque<Result<Option<Sample>, RawError>>,
     changes: VecDeque<[u8; 4]>,
+    waiting: bool,
 }
 impl RawInput for Raw {
     fn begin_reset(&mut self) -> Result<u64, RawError> {
@@ -223,6 +224,9 @@ impl RawInput for Raw {
         Ok(self.resets)
     }
     fn poll_reset(&mut self) -> Result<ResetProgress, RawError> {
+        if self.waiting {
+            return Ok(ResetProgress::Pending);
+        }
         Ok(ResetProgress::Ready(Reset {
             ticket: self.resets,
             epoch: self.resets,
@@ -248,23 +252,84 @@ fn source(model: &Model) -> Source {
     })
     .unwrap()
 }
+/// A whole start or recovery, with one answer of the policy for each SYNC.
+fn synced(model: &mut Model, source: &mut Source, raw: &mut Raw, now: u64, epoch: u64) {
+    for wanted in [
+        Progress::Open { ticket: epoch },
+        Progress::Ready { raw_epoch: epoch },
+    ] {
+        for _ in 0..2 {
+            assert_eq!(
+                source.step(now, raw, &mut model.ports[0]),
+                Ok(Progress::Pending)
+            );
+        }
+        model.step();
+        assert_eq!(source.step(now, raw, &mut model.ports[0]), Ok(wanted));
+    }
+}
 fn ready(model: &mut Model, source: &mut Source, raw: &mut Raw) {
+    synced(model, source, raw, 3, 1);
+}
+fn usb_works_during_a_ps2_reset_impl() {
+    let mut m = Model::new();
+    let mut s = source(&m);
+    let mut raw = Raw {
+        waiting: true,
+        ..Raw::default()
+    };
+    let mut now = 0;
+    let mut answer = |s: &mut Source, m: &mut Model, raw: &mut Raw| {
+        for _ in 0..2 {
+            now += 1;
+            assert_eq!(s.step(now, raw, &mut m.ports[0]), Ok(Progress::Pending));
+        }
+        m.step();
+        s.step(now, raw, &mut m.ports[0])
+    };
     assert_eq!(
-        source.step(0, raw, &mut model.ports[0]),
-        Ok(Progress::Pending)
+        answer(&mut s, &mut m, &mut raw),
+        Ok(Progress::Open { ticket: 1 })
     );
+    raw.changes.push_back([1, 4, 1, 0]);
     assert_eq!(
-        source.step(1, raw, &mut model.ports[0]),
-        Ok(Progress::Pending)
+        answer(&mut s, &mut m, &mut raw),
+        Ok(Progress::SampleAccepted)
     );
+    // No sample of PS/2 is read or accepted before its own reset is done.
+    assert_eq!(raw.reads, 0);
+    assert!(!m.policy.core().is_online());
+    raw.waiting = false;
     assert_eq!(
-        source.step(2, raw, &mut model.ports[0]),
-        Ok(Progress::Pending)
-    );
-    model.step();
-    assert_eq!(
-        source.step(3, raw, &mut model.ports[0]),
+        answer(&mut s, &mut m, &mut raw),
         Ok(Progress::Ready { raw_epoch: 1 })
+    );
+    assert!(m.policy.core().is_online());
+    // A controller that fails later holds USB up no more than one exchange.
+    raw.samples.push_back(Ok(Some(Sample {
+        epoch: 1,
+        sequence: 1,
+        status: 0x81,
+        byte: 0x1e,
+    })));
+    raw.waiting = true;
+    assert_eq!(
+        answer(&mut s, &mut m, &mut raw),
+        Ok(Progress::Recovering { reason: 13 })
+    );
+    assert_eq!(
+        answer(&mut s, &mut m, &mut raw),
+        Ok(Progress::Open { ticket: 2 })
+    );
+    raw.changes.push_back([1, 4, 0, 0]);
+    assert_eq!(
+        answer(&mut s, &mut m, &mut raw),
+        Ok(Progress::SampleAccepted)
+    );
+    // The reset itself still has an end.
+    assert_eq!(
+        s.step(3_000, &mut raw, &mut m.ports[0]),
+        Err(source::Fatal::Deadline)
     );
 }
 fn usb_changes_go_through_after_waiting_samples_impl() {
@@ -323,7 +388,7 @@ fn no_request_replay_while_real_reply_waits_impl() {
         s.step(40, &mut raw, &mut m.ports[0]),
         Ok(Progress::SampleAccepted)
     );
-    assert_eq!(m.policy.counts().handled, 2);
+    assert_eq!(m.policy.counts().handled, 3);
     assert_eq!(s.counts().samples_acked, 1);
 }
 fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
@@ -339,7 +404,6 @@ fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
         .unwrap_err()
         .is_again());
     s.step(0, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(1, &mut raw, &mut m.ports[0]).unwrap();
     assert_eq!(s.step(2, &mut raw, &mut m.ports[0]), Ok(Progress::Pending));
     assert_eq!(s.counts().send_again, 1);
     assert_eq!(raw.reads, 0);
@@ -350,10 +414,10 @@ fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
     m.step();
     assert_eq!(
         s.step(4, &mut raw, &mut m.ports[0]),
-        Ok(Progress::Ready { raw_epoch: 1 })
+        Ok(Progress::Open { ticket: 1 })
     );
     assert_eq!(m.policy.counts().handled, 1);
-    assert_eq!(s.counts().sync_acked, 1);
+    assert_eq!(s.counts().sync_acked, 0);
 }
 fn physical_error_ack_requires_real_reset_and_monotone_inp1_ids_impl() {
     let mut m = Model::new();
@@ -374,16 +438,9 @@ fn physical_error_ack_requires_real_reset_and_monotone_inp1_ids_impl() {
         Ok(Progress::Recovering { reason: 13 })
     );
     assert!(!m.policy.core().is_online());
-    s.step(7, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(8, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(9, &mut raw, &mut m.ports[0]).unwrap();
-    m.step();
-    assert_eq!(
-        s.step(10, &mut raw, &mut m.ports[0]),
-        Ok(Progress::Ready { raw_epoch: 2 })
-    );
+    synced(&mut m, &mut s, &mut raw, 10, 2);
     assert_eq!(s.counts().sync_acked, 2);
-    assert_eq!(m.policy.counts().handled, 2); // Error sample was not a successful handle.
+    assert_eq!(m.policy.counts().handled, 4); // Error sample was not a successful handle.
     assert_eq!(m.policy.counts().rejected, 1);
 }
 fn raw_loss_and_native_clock_deadline_are_terminal_without_fake_sync_impl() {
@@ -403,7 +460,6 @@ fn raw_loss_and_native_clock_deadline_are_terminal_without_fake_sync_impl() {
     let mut s = source(&m);
     let mut raw = Raw::default();
     s.step(0, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(1, &mut raw, &mut m.ports[0]).unwrap();
     assert_eq!(
         s.step(202, &mut raw, &mut m.ports[0]),
         Err(source::Fatal::Deadline)
@@ -604,4 +660,8 @@ scenario!(
 scenario!(
     usb_changes_go_through_after_waiting_samples,
     usb_changes_go_through_after_waiting_samples_impl
+);
+scenario!(
+    usb_works_during_a_ps2_reset,
+    usb_works_during_a_ps2_reset_impl
 );

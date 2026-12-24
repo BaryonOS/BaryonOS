@@ -76,12 +76,13 @@ fn run() -> ! {
             }
         } else {
             match source.step(now, &mut raw, &mut io) {
-                Ok(Progress::Ready { raw_epoch }) => {
-                    support::put(464, raw_epoch);
+                Ok(Progress::Ready { raw_epoch }) => support::put(464, raw_epoch),
+                // The desktop does not wait for a PS/2 controller without a keyboard.
+                Ok(Progress::Open { ticket }) => {
                     if !registered {
                         ready_started = now;
                         pending_ready = Some(
-                            boot::ready(1, boot.configuration.epoch, boot.generation, raw_epoch)
+                            boot::ready(1, boot.configuration.epoch, boot.generation, ticket)
                                 .unwrap_or_else(|_| fail(6, Some(&boot))),
                         );
                     }

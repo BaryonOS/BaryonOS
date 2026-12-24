@@ -117,7 +117,8 @@ The kernel gives the answer "absent" to a PS/2 reset when that reset failed and 
 contained USB controller runs. Ports that never gave anything but 0 or 0xff have no
 controller. A controller that answered gets one more attempt first, two seconds later: many computers have
 the controller but no keyboard on it, while the built-in keyboard of a laptop must not
-stay off after one disturbance. Without USB every failure stays visible.
+stay off after one disturbance. Without USB every failure stays visible. USB input works
+during these attempts.
 
 ## References
 

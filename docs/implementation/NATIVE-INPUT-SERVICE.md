@@ -38,7 +38,11 @@ or GUI.
   cancel or event. The native adapter checks reply validity immediately before
   send and handles it without an intervening focus/lifecycle mutation in the
   same service thread.
-- The source actually configures Set 1 and mouse ID 0 before SYNC. Samples
+- SYNC has two profiles. With profile 0 only changes of USB devices count; the
+  source sends it as soon as a PS/2 reset has begun, and then reports ready. So
+  neither USB input nor the start of the desktop waits for the PS/2 controller.
+  Profile 1 follows when that reset is done, and cancels nothing after profile 0.
+- The source actually configures Set 1 and mouse ID 0 before SYNC with profile 1. Samples
   carry monotonic source sequence numbers and actual i8042 status/data. A gap,
   controller error or defective packet stream closes samples until explicit
   SYNC after draining/reinitialisation. No byte heuristic claims recovery
