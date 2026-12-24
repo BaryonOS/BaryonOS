@@ -1416,7 +1416,7 @@ pub(super) fn execute(
         let grant = lease
             .allocate_dma(frames, PAGE as usize, direction, paging::zero_dynamic)
             .map_err(|_| Error::Dma)?;
-        pages[index] = lease.dma_pages(&grant).map_err(|_| Error::Dma)?[0];
+        pages[index] = lease.dma_range(&grant).map_err(|_| Error::Dma)?.start;
         grants[index] = Some(grant);
     }
     paging::physical(pages[GUARD], |p| {

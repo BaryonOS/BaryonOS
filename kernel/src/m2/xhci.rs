@@ -429,9 +429,9 @@ fn execute(
             paging::zero_dynamic,
         )
         .map_err(|_| Error::Dma)?;
-    let command_pa = lease.dma_pages(&command).map_err(|_| Error::Dma)?[0];
-    let event_pa = lease.dma_pages(&event).map_err(|_| Error::Dma)?[0];
-    let erst_pa = lease.dma_pages(&erst).map_err(|_| Error::Dma)?[0];
+    let command_pa = lease.dma_range(&command).map_err(|_| Error::Dma)?.start;
+    let event_pa = lease.dma_range(&event).map_err(|_| Error::Dma)?.start;
+    let erst_pa = lease.dma_range(&erst).map_err(|_| Error::Dma)?.start;
     let guard = frames
         .allocate(Owner::Kernel, |pa| {
             paging::physical(pa, |p| {

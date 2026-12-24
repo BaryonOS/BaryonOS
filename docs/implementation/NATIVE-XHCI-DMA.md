@@ -32,7 +32,7 @@ integer or firmware-table flag independently grants DMA authority.
 Initialization runs on the bootstrap processor with interrupts disabled, before
 the scheduler and application services. Five kernel-owned pages contain the
 root, context and three-level translation tables. All other requester contexts
-remain absent. At most sixteen DMA pages are mapped from IOVA `0x100000`;
+remain absent. At most 256 DMA pages in sixteen ranges are mapped from IOVA `0x100000`;
 duplicate physical pages and out-of-profile requests are rejected. Command,
 ERST and DCBAA pages have device-read permission; the event page has device-write
 permission. DMA pinning prevents ordinary free, reallocation, user aliases and

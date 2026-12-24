@@ -10,10 +10,14 @@
 //! be built from driver-supplied data. The kernel keeps exactly one
 //! `LeaseRegistry`; it is the only way to obtain a `DeviceLease`.
 use crate::{Alias, DmaPin, Error as FrameError, Frames, Owner, PAGE};
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::{
+    ops::Range,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 pub const MAX_DMA_GRANTS: usize = 16;
-pub const MAX_DMA_PAGES: usize = 16;
+/// Most pages in one grant.
+pub const MAX_DMA_PAGES: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PciAddress {
@@ -299,22 +303,26 @@ impl BarRange {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DmaRecord {
     id: u64,
-    pages: [u64; MAX_DMA_PAGES],
-    page_count: u8,
+    start: u64,
+    pages: u32,
     length: u32,
     direction: DmaDirection,
     live: bool,
 }
 
 impl DmaRecord {
+    fn range(&self) -> Range<u64> {
+        self.start..self.start + u64::from(self.pages) * PAGE
+    }
+
     fn check_unmapped<const N: usize>(&self, frames: &Frames<N>, lease: u64) -> Result<(), Error> {
         let owner = Owner::Dma(DmaPin {
             lease,
             record: self.id,
         });
-        for address in &self.pages[..self.page_count as usize] {
-            if frames.owner(*address).map_err(Error::Frame)? != owner
-                || frames.alias(*address).map_err(Error::Frame)?
+        for address in self.range().step_by(PAGE as usize) {
+            if frames.owner(address).map_err(Error::Frame)? != owner
+                || frames.alias(address).map_err(Error::Frame)?
                     != (Alias {
                         writable: 0,
                         executable: 0,
@@ -333,10 +341,10 @@ impl DmaRecord {
         lease: u64,
         mut zero: impl FnMut(u64),
     ) -> Result<(), Error> {
-        for address in &self.pages[..self.page_count as usize] {
+        for address in self.range().step_by(PAGE as usize) {
             frames
                 .free_dma_page(
-                    *address,
+                    address,
                     DmaPin {
                         lease,
                         record: self.id,
@@ -351,8 +359,8 @@ impl DmaRecord {
 
 const EMPTY_DMA: DmaRecord = DmaRecord {
     id: 0,
-    pages: [0; MAX_DMA_PAGES],
-    page_count: 0,
+    start: 0,
+    pages: 0,
     length: 0,
     direction: DmaDirection::DeviceReads,
     live: false,
@@ -794,7 +802,7 @@ impl DeviceLease {
             .map_err(|_| Error::Hardware)
     }
 
-    /// Allocates zeroed, lease/record-pinned frames. Generic free, allocation,
+    /// Allocates zeroed, lease/record-pinned frames that lie next to each other. Generic free, allocation,
     /// re-admission and user/executable mapping cannot repurpose live DMA pages.
     /// Release requires this lease's confirmed quiescence and no tracked CPU
     /// aliases. Direction is only recorded (see `DmaDirection`); IOMMU mapping,
@@ -824,22 +832,21 @@ impl DeviceLease {
             .ok_or(Error::Exhausted)?;
         let id = self.next_dma_id;
         let next_id = id.checked_add(1).ok_or(Error::Exhausted)?;
-        let mut addresses = [0; MAX_DMA_PAGES];
-        frames
-            .allocate_dma_pages(
+        let start = frames
+            .allocate_dma_range(
                 DmaPin {
                     lease: self.lease,
                     record: id,
                 },
-                &mut addresses[..pages],
+                pages,
                 zero,
             )
             .map_err(Error::Frame)?;
         self.next_dma_id = next_id;
         self.dma[slot] = DmaRecord {
             id,
-            pages: addresses,
-            page_count: pages as u8,
+            start,
+            pages: pages as u32,
             length: length as u32,
             direction,
             live: true,
@@ -854,12 +861,12 @@ impl DeviceLease {
         })
     }
 
-    pub fn dma_pages<'a>(&'a self, grant: &DmaGrant) -> Result<&'a [u64], Error> {
+    /// The physical addresses of a grant, in whole pages.
+    pub fn dma_range(&self, grant: &DmaGrant) -> Result<Range<u64>, Error> {
         if !matches!(self.phase, Phase::Initializing | Phase::Ready) {
             return Err(Error::InvalidState);
         }
-        let record = self.record(grant)?;
-        Ok(&record.pages[..record.page_count as usize])
+        Ok(self.record(grant)?.range())
     }
 
     pub fn dma_length(&self, grant: &DmaGrant) -> Result<u32, Error> {
@@ -1185,6 +1192,7 @@ impl DeviceLease {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
     use crate::Range;
 
@@ -1468,6 +1476,11 @@ mod tests {
         frames
     }
 
+    fn pages(lease: &DeviceLease, grant: &DmaGrant) -> std::vec::Vec<u64> {
+        let range = lease.dma_range(grant).unwrap();
+        range.step_by(PAGE as usize).collect()
+    }
+
     fn free_count<const N: usize>(frames: &Frames<N>) -> usize {
         (1..N)
             .filter(|index| frames.owner(*index as u64 * PAGE) == Ok(Owner::Free))
@@ -1496,7 +1509,7 @@ mod tests {
             (&context, DmaDirection::DeviceReadsWrites),
         ] {
             assert_eq!(lease.dma_direction(grant), Ok(direction));
-            let page = lease.dma_pages(grant).unwrap()[0];
+            let page = pages(&lease, grant)[0];
             assert!(matches!(frames.owner(page), Ok(Owner::Dma(_))));
             assert_eq!(
                 frames.free(page, frames.owner(page).unwrap(), |_| panic!("pinned")),
@@ -1520,7 +1533,7 @@ mod tests {
         let grant = lease
             .allocate_dma(&mut frames, 64, DmaDirection::DeviceWrites, |_| {})
             .unwrap();
-        let page = lease.dma_pages(&grant).unwrap()[0];
+        let page = pages(&lease, &grant)[0];
         let owner = frames.owner(page).unwrap();
         let zeroed = core::cell::Cell::new(0);
         assert_eq!(
@@ -1582,7 +1595,7 @@ mod tests {
         let kept = lease
             .allocate_dma(&mut frames, 4097, DmaDirection::DeviceWrites, |_| {})
             .unwrap();
-        let pages: [u64; 2] = lease.dma_pages(&kept).unwrap().try_into().unwrap();
+        let taken: [u64; 2] = pages(&lease, &kept).try_into().unwrap();
         let owners = frames.owners;
         let aliases = frames.aliases;
         let records = lease.dma;
@@ -1597,8 +1610,8 @@ mod tests {
         assert_eq!(frames.aliases, aliases);
         assert_eq!(lease.dma, records);
         assert_eq!(lease.next_dma_id, next_id);
-        assert_eq!(lease.dma_pages(&kept).unwrap(), &pages);
-        for page in pages {
+        assert_eq!(pages(&lease, &kept), taken);
+        for page in taken {
             let owner = frames.owner(page).unwrap();
             assert!(matches!(owner, Owner::Dma(_)));
             assert_eq!(
@@ -1621,8 +1634,8 @@ mod tests {
         let second_grant = lease
             .allocate_dma(&mut second, 4096, DmaDirection::DeviceReads, |_| {})
             .unwrap();
-        let page = lease.dma_pages(&first_grant).unwrap()[0];
-        assert_eq!(lease.dma_pages(&second_grant).unwrap(), &[page]);
+        let page = pages(&lease, &first_grant)[0];
+        assert_eq!(pages(&lease, &second_grant), [page]);
         let first_owner = first.owner(page).unwrap();
         let second_owner = second.owner(page).unwrap();
         assert_ne!(first_owner, second_owner);
@@ -1662,7 +1675,7 @@ mod tests {
         let grant = lease
             .allocate_dma(frames, 4097, DmaDirection::DeviceWrites, |_| {})
             .unwrap();
-        assert_eq!(lease.dma_pages(&grant).unwrap().len(), 2);
+        assert_eq!(pages(&lease, &grant).len(), 2);
         if control.irq_vector != 0 {
             lease.bind_interrupt(control).unwrap();
             lease.unmask_interrupt(control).unwrap();
@@ -1729,7 +1742,7 @@ mod tests {
         next_generation
             .allocate_dma(&mut frames, 64, DmaDirection::DeviceReads, |_| {})
             .unwrap();
-        assert_eq!(next_generation.dma_pages(&dma), Err(Error::StaleGeneration));
+        assert_eq!(next_generation.dma_range(&dma), Err(Error::StaleGeneration));
         assert_eq!(
             next_generation.read_bar(&mut control, &bar, 0, 4),
             Err(Error::StaleGeneration)
@@ -1847,7 +1860,7 @@ mod tests {
         assert_eq!(free_count(&frames), initial_free - 2);
         assert_eq!(lease.dma_direction(&grant), Ok(DmaDirection::DeviceWrites));
         assert_eq!(lease.dma_length(&grant), Ok(4097));
-        assert!(lease.dma_pages(&grant).unwrap().iter().all(|pa| *pa != 0));
+        assert!(pages(&lease, &grant).iter().all(|pa| *pa != 0));
         assert_eq!(
             lease.release_dma(&grant, &mut frames, |_| {}),
             Err(Error::InvalidState)
@@ -1863,6 +1876,44 @@ mod tests {
             ),
             Err(Error::Exhausted)
         );
+    }
+
+    #[test]
+    fn a_large_grant_is_one_range_and_fails_without_a_trace() {
+        const N: usize = 2 * MAX_DMA_PAGES + 4;
+        let whole = PAGE as usize * MAX_DMA_PAGES;
+        let mut frames = Frames::<N>::new();
+        frames.admit(Range::pages(0, N as u64).unwrap(), 7, 8, &[]);
+        let at = |index: usize| (index as u64 * PAGE, Owner::Kernel);
+        // A taken page in the first part makes the range start behind it.
+        let mut taken = [0; 4];
+        frames
+            .allocate_many(Owner::Kernel, &mut taken, |_| {})
+            .unwrap();
+        for index in 1..4 {
+            frames.free(at(index).0, at(index).1, |_| {}).unwrap();
+        }
+        let initial = free_count(&frames);
+        let mut lease = matched();
+        lease.authorize(DRIVER, GENERATION).unwrap();
+        lease.begin_initialization().unwrap();
+        let mut zeroed = std::vec::Vec::new();
+        let grant = lease
+            .allocate_dma(&mut frames, whole, DmaDirection::DeviceReads, |page| {
+                zeroed.push(page)
+            })
+            .unwrap();
+        assert_eq!(lease.dma_range(&grant), Ok(5 * PAGE..(5 + 256) * PAGE));
+        assert_eq!(zeroed, pages(&lease, &grant));
+        // Enough pages are free, but not next to each other.
+        assert!(free_count(&frames) >= MAX_DMA_PAGES);
+        let left = free_count(&frames);
+        let refused = lease.allocate_dma(&mut frames, whole, DmaDirection::DeviceReads, |_| {
+            panic!("zeroed a page of a refused range")
+        });
+        assert_eq!(refused, Err(Error::Frame(FrameError::Exhausted)));
+        assert_eq!(free_count(&frames), left);
+        assert_eq!(left, initial - MAX_DMA_PAGES);
     }
 
     #[test]
@@ -1900,7 +1951,7 @@ mod tests {
             Err(Error::Quarantined)
         );
         assert_eq!(lease.phase(), Phase::Quarantined);
-        assert_eq!(lease.dma_pages(&grant), Err(Error::InvalidState));
+        assert_eq!(lease.dma_range(&grant), Err(Error::InvalidState));
     }
 
     #[test]
@@ -1949,11 +2000,11 @@ mod tests {
         let mut frames = frames::<16>();
         let before = free_count(&frames);
         let grant = initialize(&mut lease, &mut control, &mut frames);
-        assert_eq!(lease.dma_pages(&grant).unwrap().len(), 2);
+        assert_eq!(pages(&lease, &grant).len(), 2);
         lease.revoke().unwrap();
         lease.quiesce(&mut control).unwrap();
         assert_eq!(lease.phase(), Phase::Quiesced);
-        assert_eq!(lease.dma_pages(&grant), Err(Error::InvalidState));
+        assert_eq!(lease.dma_range(&grant), Err(Error::InvalidState));
         assert!(lease.interrupt.is_none());
         lease.release_dma(&grant, &mut frames, |_| {}).unwrap();
         assert_eq!(free_count(&frames), before);
@@ -1970,7 +2021,7 @@ mod tests {
         let grant = lease
             .allocate_dma(&mut frames, 4096, DmaDirection::DeviceReads, |_| {})
             .unwrap();
-        let page = lease.dma_pages(&grant).unwrap()[0];
+        let page = pages(&lease, &grant)[0];
         let owner = frames.owner(page).unwrap();
         let mut control = Control {
             reset_ack: false,
@@ -2075,7 +2126,7 @@ mod tests {
         let _second_dma = initialize(&mut second, &mut control, &mut frames);
         let first_bar = first.bar_range(0, true, true).unwrap();
         assert!(matches!(
-            second.dma_pages(&first_dma),
+            second.dma_range(&first_dma),
             Err(Error::Permission)
         ));
         assert!(matches!(
@@ -2109,7 +2160,7 @@ mod tests {
         let new_dma = initialize(&mut second, &mut control, &mut frames);
         let held = free_count(&frames);
         let calls = control.calls;
-        assert!(matches!(second.dma_pages(&old_dma), Err(Error::Permission)));
+        assert!(matches!(second.dma_range(&old_dma), Err(Error::Permission)));
         assert!(matches!(
             second.read_bar(&mut control, &old_bar, 0, 4),
             Err(Error::StaleGeneration)
@@ -2218,7 +2269,7 @@ mod tests {
         let before = free_count(&frames);
         let mapped = {
             let lost = initialize(&mut lease, &mut control, &mut frames);
-            lease.dma_pages(&lost).unwrap()[1]
+            pages(&lease, &lost)[1]
         }; // The only DmaGrant is gone here.
         lease.revoke().unwrap();
         assert_eq!(
@@ -2273,7 +2324,7 @@ mod tests {
             let second = lease
                 .allocate_dma(&mut frames, 4096, DmaDirection::DeviceReads, |_| {})
                 .unwrap();
-            lease.dma_pages(&second).unwrap()[0]
+            pages(&lease, &second)[0]
         }; // Only the first grant survives.
         lease.enable_bus_master(&mut control).unwrap();
         lease.ready().unwrap();
@@ -2297,7 +2348,7 @@ mod tests {
             lease.release_dma(&kept, &mut frames, |_| {}),
             Err(Error::InvalidState)
         );
-        assert!(lease.dma_pages(&kept).is_err());
+        assert!(lease.dma_range(&kept).is_err());
         assert_eq!(free_count(&frames), before);
         registry.retire(&lease).unwrap();
     }
