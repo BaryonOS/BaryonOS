@@ -1334,8 +1334,6 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
     assert_ne!(body(&View::new(&sheets, SIZE.0, SIZE.1, 1)), keep);
 }
 
-/// 256 bytes in each row of 16 cells. The formulas are one chain, so the first
-/// one needs all of them.
 /// The states with words of their own, each with the name for a report.
 fn worded_states() -> Vec<(&'static str, Sheets<'static>)> {
     use PhysicalKey::*;
@@ -1488,6 +1486,8 @@ fn every_text_is_whole_and_readable_in_every_language() {
     assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }
 
+/// 256 bytes in each row of 16 cells. The formulas are one chain, so the first
+/// one needs all of them.
 fn chain(rows: usize, long: bool) -> Vec<u8> {
     // The allocation of a cell doubles, so 17 bytes take the most for their length.
     let (formulas, width, rest) = if long {

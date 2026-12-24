@@ -1038,9 +1038,10 @@ impl App {
                     let mut digits = [0u8; 20];
                     let number =
                         core::str::from_utf8(decimal(entry.sequence, &mut digits)).unwrap_or("?");
-                    // A very high number has no room in a narrow window; the export has it.
+                    // A number that would run into the next column is left out.
                     let end = columns[0] + p.measure(number, Size::Body, Weight::Regular);
-                    if end + MARKER <= columns[1] {
+                    let marker = u32::from(entry.severity >= Severity::Error) * MARKER;
+                    if end + marker < columns[1] {
                         p.text(
                             columns[0],
                             y,

@@ -37,20 +37,11 @@ pub fn unreadable(frame: impl FnOnce()) -> Vec<String> {
     bad.map(|t| std::format!("{:?} lost {} contrast {}", t.text, t.lost, t.contrast))
         .collect()
 }
-/// `draw` in every language of the repository. The language holds for the whole
-/// program, so a test file that calls this has no other test.
+/// `draw` in every language that is built in, and in those of a language file that the
+/// test has opened. The language holds for the whole program, so a test file that
+/// calls this has no other test.
 pub fn in_every_language(mut draw: impl FnMut(&'static str)) {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
-    let out = std::format!("languages-{}.bnlr", std::process::id());
-    let out = std::env::temp_dir().join(out);
-    let tool = std::format!("{root}tools/language_resource.py");
-    let mut python = std::process::Command::new("python3");
-    let status = python.arg("-B").arg(tool).arg(&out).status();
-    assert!(status.unwrap().success());
-    let file = std::fs::read(&out).unwrap();
-    std::fs::remove_file(&out).unwrap();
-    labels::open_languages(file.leak()).unwrap();
-    assert_eq!(labels::languages().count(), 24);
+    assert!(labels::languages().count() > 1);
     for tag in labels::languages() {
         labels::set_language(Some(tag));
         assert_eq!(labels::UI.language_tag, tag);

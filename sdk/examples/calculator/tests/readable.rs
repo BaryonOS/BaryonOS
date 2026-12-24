@@ -7,9 +7,16 @@ use nieuw_os_calculator::{
 use nieuw_os_graphics::probe;
 use std::collections::BTreeSet;
 
-/// The smallest size, those of a new window on a small and on a large screen, and a
-/// wider one. The keys do not grow beyond that.
-const SIZES: [(u32, u32); 5] = [(320, 240), (320, 594), (320, 268), (320, 360), (640, 484)];
+/// The smallest size, a taller one that has room at both scales, the sizes where the
+/// layout changes, that of a large screen and a wider one.
+const SIZES: [(u32, u32); 6] = [
+    (320, 240),
+    (320, 500),
+    (320, 268),
+    (320, 360),
+    (320, 594),
+    (640, 484),
+];
 const THEMES: [(bool, bool); 3] = [(false, false), (false, true), (true, false)];
 
 fn draw(model: &Model, view: Viewport) {
@@ -128,7 +135,7 @@ fn every_text_is_whole_and_readable() {
     let mut wrong = BTreeSet::new();
     probe::in_every_language(|tag| {
         // The width decides whether a word fits: the narrowest in both layouts.
-        for (width, height) in &SIZES[..if tag == "en" { 5 } else { 2 }] {
+        for (width, height) in &SIZES[..if tag == "en" { 6 } else { 2 }] {
             for scale in [1, 2] {
                 let Some(view) = Viewport::new(width * scale, height * scale, scale) else {
                     continue;
@@ -144,6 +151,23 @@ fn every_text_is_whole_and_readable() {
                         model.system_theme(*contrast, *light);
                         for text in probe::unreadable(|| draw(&model, view)) {
                             wrong.insert(format!("{tag} {width}x{height}@{scale} {name}: {text}"));
+                        }
+                        if model.history_focus().is_some() {
+                            continue;
+                        }
+                        // Of the status, a sentence that does not fit may be left out.
+                        let (status, mut shown) = (model.status(), 0);
+                        for t in probe::record(|| draw(&model, view)) {
+                            let rest = status[shown..].trim_start();
+                            if rest.starts_with(&t.text) {
+                                shown = status.len() - rest.len() + t.text.len();
+                            }
+                        }
+                        if shown < status.len() && !status[..shown].ends_with('.') {
+                            let shown = &status[..shown];
+                            wrong.insert(format!(
+                                "{tag} {width}x{height}@{scale} {name}: {shown:?} of {status:?}"
+                            ));
                         }
                     }
                 }
