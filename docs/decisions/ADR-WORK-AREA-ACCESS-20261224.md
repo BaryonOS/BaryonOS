@@ -9,15 +9,19 @@
 ## Proposed key arrangement
 
 - A work area is created as such, with its own keys. A private profile or an existing file never becomes a work area, and private keys never go under a work-area key. Moving a file into the work area is an act of the employee.
-- The work-area key is split when the area is created: two named people each hold one share on their own device, and both shares are needed. One person, an administrator, the server or Baryon cannot open it. An established, reviewed secret-sharing construction is used, not one of our own.
+- The work-area key is split when the area is created: each named person holds one share on their own device, and two shares are needed. One person, an administrator, the server or Baryon cannot open it. An established, reviewed secret-sharing construction is used, not one of our own.
 - This is recovery access that the organisation holds. The product calls it that, and shows the employee before first use who holds the shares and what they can open.
 - Opening needs both people, a reason, and a stored record before the first file is shown. If the record cannot be stored, nothing opens. The employee gets the notice at the next sign-in, and it cannot be switched off.
-- Replacing one of the two people makes new shares and a new area key. Old shares do not open what is written afterwards.
+- Replacing one of these people makes new shares and a new area key. Old shares do not open what is written afterwards.
 
 ## Limits
 
 - Two people who both misuse their share can rebuild the key outside the product, without a record or notice. The split prevents one person from doing this, not two. The product must say so.
-- If a share is lost and the employee is gone, the files stay closed.
+- If fewer than two shares are left and the employee is gone, the files stay closed.
+
+## Open for the project owner
+
+How many people hold a share. With exactly two, one lost share closes the area for good. A third holder prevents that, but more people can then open it together.
 
 ## Before implementation
 
