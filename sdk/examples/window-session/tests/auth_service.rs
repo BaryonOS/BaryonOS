@@ -233,11 +233,12 @@ impl Session for Init {
     fn opened(&mut self) -> Option<(u64, bool)> {
         self.0.borrow_mut().bound.take()
     }
-    fn lock(&mut self) -> bool {
+    fn lock(&mut self, epoch: u64) -> bool {
         let mut world = self.0.borrow_mut();
         if world.now < world.init_full {
             return false;
         }
+        assert_eq!(epoch, world.epoch);
         world.lock_asked = world.init != InitMood::Deaf;
         true
     }

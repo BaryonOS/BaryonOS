@@ -128,8 +128,8 @@ impl Session for InitLink {
             _ => None,
         }
     }
-    fn lock(&mut self) -> bool {
-        Self::send(sign_in::Message::Lock)
+    fn lock(&mut self, epoch: u64) -> bool {
+        Self::send(sign_in::Message::Lock { epoch })
     }
 }
 

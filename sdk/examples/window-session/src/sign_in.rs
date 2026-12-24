@@ -17,8 +17,8 @@ pub const SIZE: usize = 24;
 pub enum Message {
     /// To init: this account signed in, and this was the lock epoch when that began.
     Open { account: u64, epoch: u64 },
-    /// To init: lock the session.
-    Lock,
+    /// To init: lock the session. This was the lock epoch when the service asked.
+    Lock { epoch: u64 },
     /// From init: whether the session of the sign-in in this epoch is bound.
     Opened { epoch: u64, bound: bool },
 }
@@ -26,7 +26,7 @@ impl Message {
     pub fn encode(self) -> [u8; SIZE] {
         let words = match self {
             Self::Open { account, epoch } => [1, account, epoch],
-            Self::Lock => [2, 0, 0],
+            Self::Lock { epoch } => [2, 0, epoch],
             Self::Opened { epoch, bound } => [3, u64::from(bound), epoch],
         };
         let mut out = [0; SIZE];
@@ -45,7 +45,7 @@ impl Message {
             [1, account, epoch] if account != 0 && epoch != 0 => {
                 Some(Self::Open { account, epoch })
             }
-            [2, 0, 0] => Some(Self::Lock),
+            [2, 0, epoch] if epoch != 0 => Some(Self::Lock { epoch }),
             [3, bound @ 0..=1, epoch] if epoch != 0 => Some(Self::Opened {
                 epoch,
                 bound: bound == 1,
@@ -93,7 +93,8 @@ impl<K: SessionCalls> SignIn<K> {
     pub fn message(&mut self, sender: u64, payload: &[u8], epoch: u64) {
         match Message::decode(payload) {
             _ if sender != self.service || sender == 0 => {}
-            Some(Message::Lock) => self.lock = true,
+            // After a later lock the request is done: another one would end the next sign-in.
+            Some(Message::Lock { epoch: of }) => self.lock |= of >= epoch,
             Some(Message::Open { account, epoch: of }) => {
                 let bound = !self.lock
                     && of == epoch

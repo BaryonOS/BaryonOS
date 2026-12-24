@@ -105,9 +105,10 @@ pub trait Session {
     /// The answer of init to an open: its epoch, and whether the session is bound. An
     /// answer with an earlier epoch is of a sign-in that a lock ended.
     fn opened(&mut self) -> Option<(u64, bool)>;
-    /// The epoch of a later turn shows that it is done. Without that the service is
+    /// `epoch`: of this turn; init drops a request from before a lock. The epoch of a later
+    /// turn shows that it is done. Without that the service is
     /// unavailable until a restart.
-    fn lock(&mut self) -> bool;
+    fn lock(&mut self, epoch: u64) -> bool;
 }
 
 pub trait Machine {
@@ -233,8 +234,9 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
 
     fn tell_init(&mut self, now: u64) {
         let given_up = now.saturating_add(WAIT_SECS * self.hz);
+        let epoch = self.turn.map_or(0, |turn| turn.epoch);
         if let Some(Locking { ask, until }) = &mut self.locking {
-            if now >= *ask && self.session.lock() {
+            if now >= *ask && self.session.lock(epoch) {
                 // Once while the screen waits: a second request could end the next
                 // session. After that there is none, so asking again is safe.
                 (*ask, *until) = match until {

@@ -76,7 +76,7 @@ fn a_sign_in_opens_the_session_and_a_lock_closes_it() {
     assert!(active(&init));
     assert_eq!(heard(&mut init), (None, Vec::new()));
 
-    init.message(AUTH, &Message::Lock.encode(), 3);
+    init.message(AUTH, &Message::Lock { epoch: 3 }.encode(), 3);
     assert!(!init.lock_turn(|| false));
     assert!(!active(&init));
     assert_eq!(heard(&mut init).1.len(), 0);
@@ -115,6 +115,21 @@ fn a_lock_that_is_under_way_refuses_a_sign_in() {
 }
 
 #[test]
+fn a_request_from_before_a_lock_of_init_does_not_end_the_next_sign_in() {
+    let mut init = init(4);
+    // The service asked in epoch 3, when init locked by itself.
+    init.ask_lock();
+    assert!(init.lock_turn(|| true));
+    init.message(AUTH, &Message::Lock { epoch: 3 }.encode(), 4);
+    assert!(init.lock_turn(|| panic!("a second lock")));
+    init.message(AUTH, &open(4), 4);
+    assert_eq!(heard(&mut init).0, opened(4, true));
+    // One of the present epoch locks.
+    init.message(AUTH, &Message::Lock { epoch: 4 }.encode(), 4);
+    assert!(!init.lock_turn(|| false));
+}
+
+#[test]
 fn the_same_person_with_an_old_epoch_is_refused_while_the_session_is_open() {
     let mut init = init(3);
     init.message(AUTH, &open(3), 3);
@@ -146,7 +161,7 @@ fn a_full_queue_keeps_the_message() {
 #[test]
 fn other_bytes_are_no_message() {
     for message in [
-        Message::Lock,
+        Message::Lock { epoch: 3 },
         Message::Open {
             account: 7,
             epoch: 3,
@@ -164,7 +179,8 @@ fn other_bytes_are_no_message() {
         [0, 0, 0],
         [1, 0, 3],
         [1, 7, 0],
-        [2, 1, 0],
+        [2, 0, 0],
+        [2, 1, 3],
         [3, 2, 3],
         [4, 0, 0],
     ] {
