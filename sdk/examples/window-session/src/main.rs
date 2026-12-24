@@ -1192,6 +1192,7 @@ fn run() -> ! {
             }
             appearance = Some(shown);
         }
+        scene.appear(tick(), &mut damage);
         repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
@@ -1670,7 +1671,10 @@ fn run() -> ! {
         ] {
             support::put(at, v);
         }
-        support::put(528, u64::from(!damage.has_pending()));
+        support::put(
+            528,
+            u64::from(!damage.has_pending() && !scene.is_appearing()),
+        );
         let quiescent = CompositorState {
             ingress_empty,
             received: received_this_pass,
@@ -1678,7 +1682,7 @@ fn run() -> ! {
             input_pending: queues.iter().any(Queue::has_pending) || close_requests.has_pending(),
             input_backlog,
             surface_pending: surfaces.iter().any(Receiver::has_pending),
-            damage_pending: damage.has_pending(),
+            damage_pending: damage.has_pending() || scene.is_appearing(),
         }
         .quiescent();
         idle.pause(quiescent, boot.ingress, &mut NativeIdle)
