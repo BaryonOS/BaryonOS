@@ -1167,9 +1167,9 @@ fn a_copy_with_a_lost_answer_is_not_called_saved_or_failed() {
         // The first file is open and stored as it was.
         assert_eq!(opened(ui), before);
         assert!(stat(host, 0) == first);
-        // Nothing is written until the storage has been read again.
+        // Nothing more is asked of the storage in this session.
         let requests = host.borrow().requests.len();
-        assert!(duplicate(ui).is_err());
+        assert!(ui.begin_organize().is_err());
         assert_eq!(host.borrow().requests.len(), requests);
     });
 }
