@@ -92,7 +92,7 @@ kernel has no part in it.
 | RESET | `--xhci-session --av`: a key and a modifier that are down when the lock starts end there | `lost_input_releases_usb_keys_and_buttons_but_not_a_held_ps2_key`, `reset_with_held_keys_and_pending_input_cannot_revive_old_input` |
 | DETACH | `--xhci-session --av`: release after unplug; `replug` and `hub` | `a_pulled_keyboard_releases_its_keys_and_works_again_many_times` |
 | REATTACH | `--xhci-session --av`: the second keyboard starts; `replug` | `reattaching_at_the_same_device_identity_requires_a_new_generation` |
-| REJECT: wrong sender | `run_display_probe.py`: a program without the right calls 0x85 and gets nothing | `only_the_source_sends_changes_and_only_after_it_started` |
+| REJECT: wrong sender | `run_display_probe.py`: a program without the input right calls 0x85, is refused, and its buffer does not change | `only_the_source_sends_changes_and_only_after_it_started` |
 | CLEANUP | `--xhci-session --av` and `--xhci-session` end with `WINDOW:CLEANUP:PASS` and a power-off | |
 | Bounds | | `only_the_four_kinds_of_change_with_valid_values_are_accepted`, `mouse_actual_length_cannot_exceed_its_endpoint_even_with_valid_boot_bytes` |
 | Malformed reports | | `a_wrong_report_releases_the_keys_and_starts_the_device_again`, `matching_failed_or_malformed_reports_are_consumed_without_mutating_held_keys` |
