@@ -210,3 +210,69 @@ fn every_part_of_the_panel_can_be_pressed_and_none_overlap() {
         }
     }
 }
+
+#[test]
+fn a_third_comes_back_as_a_third() {
+    for (formula, back, thrice) in [("1/3", "(1/3)", "1"), ("0-2/3", "(-2/3)", "-2")] {
+        let mut model = Model::new();
+        write(&mut model, formula);
+        press(&mut model, PhysicalKey::M, true);
+        model.command(Command::Reset);
+        press(&mut model, PhysicalKey::M, false);
+        press(&mut model, PhysicalKey::Enter, false);
+        assert_eq!(model.expression(), back);
+        for byte in "*3".bytes() {
+            model.command(Command::Insert(byte));
+        }
+        press(&mut model, PhysicalKey::M, true);
+        assert_eq!(values(&model)[0], thrice);
+    }
+}
+
+#[test]
+fn a_value_comes_back_while_the_result_is_selected() {
+    let mut model = Model::new();
+    write(&mut model, "5");
+    press(&mut model, PhysicalKey::M, true);
+    press(&mut model, PhysicalKey::Enter, false);
+    model.command(Command::SelectResult);
+    assert!(model.result_selected());
+    press(&mut model, PhysicalKey::M, false);
+    press(&mut model, PhysicalKey::Enter, false);
+    assert_eq!(model.expression(), "55");
+    assert_eq!(model.notice(), Notice::None);
+}
+
+#[test]
+fn a_reason_goes_when_the_next_command_works() {
+    let mut model = Model::new();
+    write(&mut model, "5");
+    for _ in 0..=MEMORY_CAPACITY {
+        press(&mut model, PhysicalKey::M, true);
+    }
+    assert_eq!(model.notice(), Notice::MemoryFull);
+    press(&mut model, PhysicalKey::L, true);
+    assert_eq!((model.memory_count(), model.notice()), (0, Notice::None));
+}
+
+#[test]
+fn a_held_key_or_button_never_reaches_another_value() {
+    let mut model = Model::new();
+    for value in ["1", "2", "3"] {
+        write(&mut model, value);
+        press(&mut model, PhysicalKey::M, true);
+    }
+    press(&mut model, PhysicalKey::M, false);
+    model.pointer(Some(1), true, false);
+    press(&mut model, PhysicalKey::Delete, false);
+    assert_eq!(values(&model), ["3", "1"]);
+    model.keyboard(KeyboardEvent {
+        key: PhysicalKey::Delete,
+        action: KeyAction::Repeat,
+        modifiers: KeyboardModifiers::default(),
+    });
+    assert_eq!(values(&model), ["3", "1"]);
+    model.pointer(Some(1), false, true);
+    assert_eq!(model.expression(), "3");
+    assert_eq!(model.history_focus(), Some(1));
+}

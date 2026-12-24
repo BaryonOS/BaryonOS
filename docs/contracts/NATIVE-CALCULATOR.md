@@ -75,8 +75,10 @@ is not treated as a series of new deliberate actions. Releases do not calculate.
 the history. It holds at most eight values, the newest first, and the bar shows the newest
 one when it fits. Store (Ctrl+M) keeps the value of the expression as a new one; M+ (Ctrl+P)
 and M- (Ctrl+Q) change the newest one, and MC (Ctrl+L) removes all. Enter or a click on a
-value writes it at the caret, a negative one in parentheses; Delete removes the value with
-the focus. An expression without an answer, a sum out of range and a full memory change
+value writes it at the caret: a negative one in parentheses, and one with an exact fraction
+as that fraction, so 1/3 comes back as `(1/3)`. A rounded value without a fraction comes back
+as its shown digits, and the expression does not mark them as rounded. Delete removes the
+value with the focus, one for each press. An expression without an answer, a sum out of range and a full memory change
 nothing and give the reason. Sums use the exact fraction where the answer has one, so 1/3
 three times is 1; a value that was rounded without one stays marked with `~`. The memory is
 only in the process: C, Escape and undo leave it alone, and closing the app removes it.

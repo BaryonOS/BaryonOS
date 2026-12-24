@@ -892,27 +892,44 @@ impl Model {
                 self.toggle_panel(self.memory_open);
             }
             self.notice = notice;
-        } else if self.history_focus.is_some() && self.memory_open {
-            self.history_focus = Some(0);
+        } else {
+            self.notice = Notice::None;
+            if self.history_focus.is_some() && self.memory_open {
+                self.memory_moved(0);
+            }
         }
         self.damage.full = true;
         self.changed();
     }
+    /// The rows of the panel are others now: the pointer is on none of them.
+    fn memory_moved(&mut self, row: usize) {
+        self.history_focus = Some(row);
+        self.pressed = None;
+        self.hover = None;
+    }
     fn memory_activate(&mut self, row: usize) {
         if let Some(answer) = self.memory_value(row) {
             self.toggle_panel(true);
-            let text = answer.value.format();
-            let mut bytes = [b' '; 34];
-            let mut end = text.as_str().len();
-            bytes[1..=end].copy_from_slice(text.as_str().as_bytes());
-            let mut start = 1;
-            if text.as_str().starts_with('-') {
-                (start, end) = (0, end + 1);
-                (bytes[start], bytes[end]) = (b'(', b')');
+            let mut bytes = [0; 34];
+            let mut end = 0;
+            let mut write = |text: &str| {
+                bytes[end..end + text.len()].copy_from_slice(text.as_bytes());
+                end += text.len();
+            };
+            // The exact fraction, so that a third stays a third.
+            let value = answer.fraction.map_or(answer.value, |f| f.0).format();
+            let whole = answer.fraction.is_none() && !value.as_str().starts_with('-');
+            write(if whole { "" } else { "(" });
+            write(value.as_str());
+            if let Some((_, under)) = answer.fraction {
+                write("/");
+                write(under.format().as_str());
             }
+            write(if whole { "" } else { ")" });
             self.focus = 0;
+            self.result_selected = false;
             // At the caret; without room the reason stands below the expression.
-            let _ = self.paste_clipboard(core::str::from_utf8(&bytes[start..=end]).unwrap_or(""));
+            let _ = self.paste_clipboard(core::str::from_utf8(&bytes[..end]).unwrap_or(""));
             return;
         }
         match row - self.memory_length {
@@ -937,6 +954,7 @@ impl Model {
                 let index = self.memory_length - 1 - row;
                 self.memory.copy_within(index + 1.., index);
                 self.memory_length -= 1;
+                self.memory_moved(row);
                 self.damage.full = true;
                 return self.changed();
             }
@@ -1436,6 +1454,14 @@ impl Model {
                 Command::Insert(byte)
             }
         };
+        // One press removes one value of the memory: that has no undo.
+        if event.action == KeyAction::Repeat
+            && self.history_focus.is_some()
+            && self.memory_open
+            && matches!(command, Command::Delete | Command::Backspace)
+        {
+            return;
+        }
         // A repeated Enter/Tab is a real input repeat, but cannot generate an
         // unbounded set of evaluations or jump focus without deliberate presses.
         if event.action == KeyAction::Repeat
