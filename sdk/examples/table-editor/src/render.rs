@@ -217,11 +217,16 @@ fn write_number<const N: usize>(
         }
         unit *= 10;
     }
-    *line = Line::new();
+    *line = too_wide(font, room);
+    false
+}
+/// Stands for a number that does not fit: a part of it would look like another number.
+fn too_wide<const N: usize>(font: Font, room: u32) -> Line<N> {
+    let mut line = Line::new();
     for _ in 0..room / font.measure("#") {
         let _ = line.write_str("#");
     }
-    false
+    line
 }
 
 /// The formula cells in view, kept between frames because one calculation can
@@ -455,10 +460,16 @@ impl<'a> Frame<'a> {
     pub fn new(editor: &'a Editor, width: u32, height: u32, scale: impl Into<Scale>) -> Self {
         let scale = scale.into();
         let font = scale.font(Size::Small, Weight::Regular);
-        let pad = PAD * scale;
+        // Between the cells only the letters and the rows grow, so that more cells stay in
+        // view. A value that no longer fits stands whole in the line above.
+        let still = Scale::from(scale.display());
+        let pad = PAD * still;
         let line = field::HEIGHT * scale;
-        let row = (font.height() + tokens::SPACE_1 * scale).max(tokens::SPACE_TARGET_MIN * scale);
-        let room = font.measure(WIDEST);
+        let row = (font.height() + tokens::SPACE_1 * still).max(tokens::SPACE_TARGET_MIN * still);
+        let room = still
+            .font(Size::Small, Weight::Regular)
+            .measure(WIDEST)
+            .max(font.measure(UI.sheets_error));
         let column = room + 2 * pad;
         let table = editor.table();
         let digits = (table.rows().max(1).ilog10() + 1).max(3) as usize;
@@ -539,7 +550,7 @@ impl<'a> Frame<'a> {
         let table = self.editor.table();
         let cursor = self.editor.cursor();
         let inset = ((self.row - self.font.height()) / 2) as i32;
-        let pad = (PAD * self.scale) as i32;
+        let pad = (PAD * self.scale.display()) as i32;
         // The names of the columns.
         let names = across(self.line, self.row);
         canvas.fill_rect(names, palette.background);
@@ -594,7 +605,7 @@ impl<'a> Frame<'a> {
             if selected {
                 canvas.stroke_rounded_rect(place, 0, 2 * self.scale, palette.accent);
             }
-            let room = place.width - 2 * PAD * self.scale;
+            let room = place.width - 2 * pad as u32;
             let result = result(&self.results, at);
             let text = match result {
                 Some(result) => (result.text.as_str(), result.cut),
@@ -603,6 +614,13 @@ impl<'a> Frame<'a> {
             // Numbers below the header row are right-aligned, text is left-aligned.
             let number =
                 result.map_or_else(|| self.editor.is_number(at.0, at.1), |result| result.number);
+            let marks: Line<48>;
+            let text = if number && text.1 {
+                marks = too_wide(self.font, room);
+                (marks.as_str(), false)
+            } else {
+                text
+            };
             let mut x = place.x + pad;
             if number {
                 let mark = u32::from(text.1) * self.font.measure(MARK);
