@@ -47,5 +47,10 @@ opt-level = 2
 
 [profile.release]
 panic = "abort"
+# Within the fixed code budget; only the letters and shapes need to be fast.
+opt-level = "s"
 codegen-units = 1
 lto = false
+
+[profile.release.package.nieuw-os-graphics]
+opt-level = 3

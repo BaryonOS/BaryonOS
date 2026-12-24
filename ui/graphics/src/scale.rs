@@ -11,18 +11,22 @@ pub const TEXT_STEPS: [u16; 5] = [100, 125, 150, 175, 200];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scale {
     display: u32,
-    percent: u16,
+    /// Quarters of a physical pixel for one logical pixel: whole, as every step is.
+    quarters: u32,
 }
 /// A display at 100 percent text size.
 impl From<u32> for Scale {
     fn from(display: u32) -> Self {
-        Self {
-            display,
-            percent: 100,
-        }
+        Self::new(display, 100)
     }
 }
 impl Scale {
+    fn new(display: u32, percent: u16) -> Self {
+        Self {
+            display,
+            quarters: display * u32::from(percent) / 25,
+        }
+    }
     /// The largest text size up to `percent` with which `size` physical pixels still hold
     /// the `least` logical ones. `None` when even 100 percent does not, or for a display
     /// that is not at 1 or 2.
@@ -40,28 +44,25 @@ impl Scale {
         steps
             .by_ref()
             .filter(|&step| step <= percent.max(100))
-            .map(|percent| Self { display, percent })
+            .map(|percent| Self::new(display, percent))
             .find(|&scale| holds(scale))
     }
     pub const fn display(self) -> u32 {
         self.display
     }
     pub const fn percent(self) -> u16 {
-        self.percent
+        (self.quarters * 25 / self.display) as u16
     }
     pub const fn font(self, size: Size, weight: Weight) -> Font {
-        Font::new(size, weight, self.display == 2).percent(self.percent)
+        Font::new(size, weight, self.display == 2).percent(self.percent())
     }
     /// How many logical pixels cover this many physical ones.
     pub const fn cover(self, physical: u32) -> u32 {
-        (physical as u64 * 100).div_ceil(self.hundredths() as u64) as u32
+        (physical * 4).div_ceil(self.quarters)
     }
     /// A logical length that starts at `at`, so that neighbours meet without a gap.
     pub fn span(self, at: u32, length: u32) -> u32 {
         (at + length) * self - at * self
-    }
-    const fn hundredths(self) -> u32 {
-        self.display * self.percent as u32
     }
 }
 // Only for `u32`: with one number type a bare `8 * scale` needs no annotation.
@@ -69,7 +70,7 @@ impl Scale {
 impl Mul<Scale> for u32 {
     type Output = u32;
     fn mul(self, scale: Scale) -> u32 {
-        ((u64::from(self) * u64::from(scale.hundredths()) + 50) / 100) as u32
+        (self * scale.quarters + 2) / 4
     }
 }
 impl Mul<u32> for Scale {
@@ -82,7 +83,7 @@ impl Mul<u32> for Scale {
 impl Div<Scale> for u32 {
     type Output = u32;
     fn div(self, scale: Scale) -> u32 {
-        (u64::from(self) * 100 / u64::from(scale.hundredths())) as u32
+        self * 4 / scale.quarters
     }
 }
 
