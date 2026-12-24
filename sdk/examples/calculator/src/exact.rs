@@ -22,6 +22,38 @@ pub fn evaluate(input: &str) -> Result<Answer, Error> {
     }))
 }
 
+/// `value` added to, or taken from, what the memory holds: 1/3 three times is 1.
+pub fn add(memory: Option<Answer>, value: Answer, minus: bool) -> Result<Answer, Error> {
+    let mut text = [0; 128];
+    let mut length = 0;
+    let mut put = |part: &str| {
+        text[length..length + part.len()].copy_from_slice(part.as_bytes());
+        length += part.len();
+    };
+    let mut inexact = false;
+    for (operator, answer) in [("", memory), (if minus { "-" } else { "+" }, Some(value))] {
+        put(operator);
+        put("(");
+        if let Some((n, d)) = answer.and_then(|answer| answer.fraction) {
+            put(n.format().as_str());
+            put("/");
+            put(d.format().as_str());
+        } else {
+            put(answer
+                .map_or(Value::default(), |a| a.value)
+                .format()
+                .as_str());
+            inexact |= answer.is_some_and(|answer| answer.rounded);
+        }
+        put(")");
+    }
+    let mut sum = evaluate(core::str::from_utf8(&text[..length]).unwrap_or(""))?;
+    if inexact {
+        (sum.rounded, sum.fraction) = (true, None);
+    }
+    Ok(sum)
+}
+
 /// `None` when an integer does not fit or the exact divisor is zero. The answer
 /// of `decimal` then stands.
 fn exact(accepted: &str) -> Option<Result<Answer, Error>> {
