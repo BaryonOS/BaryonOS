@@ -11,6 +11,8 @@ const READ: (u16, u8) = (1, 2);
 
 #[derive(Default)]
 struct Seen {
+    /// The bridges do not close.
+    stays_open: bool,
     closed: usize,
     checks: Vec<(u64, u32, Vec<u8>)>,
     wanted: bool,
@@ -37,9 +39,14 @@ impl Host for Kernel {
         controller.mastering = on;
         true
     }
-    fn close(&mut self) {
+    fn close(&mut self) -> bool {
+        let mut seen = self.seen.borrow_mut();
+        seen.closed += 1;
+        if seen.stays_open {
+            return false;
+        }
         self.bus.0.borrow_mut().mastering = false;
-        self.seen.borrow_mut().closed += 1;
+        true
     }
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool {
         let mut seen = self.seen.borrow_mut();
@@ -247,4 +254,19 @@ fn closing_a_disk_in_use_stops_the_controller() {
     disk.close(10);
     assert_eq!(bus.0.borrow().cc & 1, 0);
     is_closed(&bus, &seen, &mut disk);
+}
+
+#[test]
+fn a_controller_that_keeps_its_way_to_memory_is_reported() {
+    for stays_open in [false, true] {
+        let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
+        seen.borrow_mut().stays_open = stays_open;
+        assert_eq!(finish(&mut disk, 0), Ok(()));
+        assert!(!disk.revoked());
+        disk.close(10);
+        assert_eq!(disk.revoked(), !stays_open);
+        assert_eq!(bus.0.borrow().mastering, stays_open);
+        assert!(disk.device().is_none());
+        assert_eq!(disk.poll(10), Err(Error::Offline));
+    }
 }

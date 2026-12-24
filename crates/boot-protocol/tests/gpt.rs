@@ -33,6 +33,8 @@ fn header(length: usize, change: impl Fn(&mut [u8])) -> Vec<u8> {
         header[at..at + 8].copy_from_slice(&u64::to_le_bytes(value));
     }
     header[56..72].copy_from_slice(&GUID);
+    header[80..84].copy_from_slice(&128u32.to_le_bytes());
+    header[84..88].copy_from_slice(&128u32.to_le_bytes());
     change(&mut header);
     let size = u32::from_le_bytes(header[12..16].try_into().unwrap()) as usize;
     let covered = size.min(length);
@@ -86,6 +88,22 @@ fn a_right_checksum_does_not_excuse_wrong_values() {
             h[at..at + 8].copy_from_slice(&value.to_le_bytes())
         })
     };
+    // The 128 entries end before sector 34, and in sectors of 4,096 bytes before sector 6.
+    let entries = |length: usize, first: u64, count: u32, bytes: u32| {
+        let changed = header(length, |h| {
+            h[40..48].copy_from_slice(&first.to_le_bytes());
+            h[80..84].copy_from_slice(&count.to_le_bytes());
+            h[84..88].copy_from_slice(&bytes.to_le_bytes());
+        });
+        disk_guid(&changed, SECTORS).is_ok()
+    };
+    assert!(entries(512, 34, 128, 128) && !entries(512, 33, 128, 128));
+    assert!(entries(4096, 6, 128, 128) && !entries(4096, 5, 128, 128));
+    assert!(entries(512, 34, 64, 256) && !entries(512, 34, 128, 256));
+    assert!(entries(512, 3, 1, 128) && !entries(512, 34, 129, 128));
+    for (count, bytes) in [(0, 128), (1, 0), (1, 64), (1, 192), (u32::MAX, 1 << 31)] {
+        assert!(!entries(512, 34, count, bytes), "{count} {bytes}");
+    }
     for wrong in [
         header(512, |h| h[8] = 1),
         header(512, |h| h[12] = 91),

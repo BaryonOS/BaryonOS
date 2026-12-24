@@ -21,7 +21,7 @@ use boot_protocol::{gpt, MemoryMap};
 use kernel_core::{Frames, Owner, PAGE};
 use nvme_driver::{Disk, Guarded, Host, Mapped, DMA_PAGES};
 use pci_core::bridge::PciPath;
-use pci_core::route::{Registers, Route};
+use pci_core::route::{Registers, Route, RouteError};
 use pci_core::Mechanism1;
 
 /// Mass storage, non-volatile memory, NVM Express.
@@ -54,6 +54,8 @@ pub enum Refused {
     Route,
     /// The registers touch RAM, firmware or the platform.
     Overlap,
+    /// Refused for any of these reasons, and the bridges or the controller did not close.
+    StillOpen,
 }
 
 /// The kernel's side of one disk.
@@ -100,8 +102,9 @@ impl Found {
         now_ms: u64,
     ) -> Result<NvmeDisk, Refused> {
         let mut pci = config();
-        let opened = match self.route.open(&mut pci) {
-            Ok(registers) => map_registers(frames, paging, memory, registers),
+        let opened = match self.route.open(&mut pci, |place| apart(memory, place)) {
+            Ok(registers) => map_registers(frames, paging, registers),
+            Err(RouteError::Place) => Err(Refused::Overlap),
             Err(_) => Err(Refused::Route),
         };
         match opened {
@@ -114,36 +117,38 @@ impl Found {
                 };
                 Ok(Guarded::new(port, now_ms, START_LIMIT_MS))
             }
-            Err(refused) => {
-                close(&self.route, &mut pci);
-                Err(refused)
-            }
+            Err(refused) if close(&self.route, &mut pci) => Err(refused),
+            Err(_) => Err(Refused::StillOpen),
         }
     }
 }
 
 /// Takes the way to the controller away again. The DMA pages stay reserved in both cases.
-fn close(route: &Route, pci: &mut Mechanism1) {
-    if route.close(pci).is_err() {
+fn close(route: &Route, pci: &mut Mechanism1) -> bool {
+    let closed = route.close(pci).is_ok();
+    if !closed {
         crate::serial::write(b"NVME:ROUTE_STILL_OPEN\n");
     }
+    closed
+}
+
+/// The registers touch no RAM, no firmware and nothing of the platform. The registers of other
+/// PCI devices are not compared yet: that is needed before another profile uses this.
+fn apart(memory: &MemoryMap, registers: &Registers) -> bool {
+    let described = (0..memory.len()).filter_map(|index| {
+        let d = memory.descriptor(index)?;
+        let bytes = d.number_of_pages.saturating_mul(PAGE);
+        Some((d.physical_start, d.physical_start.saturating_add(bytes)))
+    });
+    registers.apart_from(described.chain([PLATFORM]))
 }
 
 /// Maps the registers and gives the mapped length.
 fn map_registers(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
-    memory: &MemoryMap,
     registers: Registers,
 ) -> Result<u64, Refused> {
-    let described = (0..memory.len()).filter_map(|index| {
-        let d = memory.descriptor(index)?;
-        let bytes = d.number_of_pages.saturating_mul(PAGE);
-        Some((d.physical_start, d.physical_start.saturating_add(bytes)))
-    });
-    if !registers.apart_from(described.chain([PLATFORM])) {
-        return Err(Refused::Overlap);
-    }
     let bytes = registers.size.min(NVME_BYTES);
     for offset in (0..bytes).step_by(PAGE as usize) {
         paging
@@ -169,8 +174,8 @@ impl Host for Port {
     fn bus_mastering(&mut self, on: bool) -> bool {
         self.route.set_bus_mastering(&mut config(), on).is_ok()
     }
-    fn close(&mut self) {
-        close(&self.route, &mut config());
+    fn close(&mut self) -> bool {
+        close(&self.route, &mut config())
     }
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool {
         let sectors = disk.capacity / (u64::from(disk.sector_bytes) / 512);

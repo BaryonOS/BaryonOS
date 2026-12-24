@@ -150,7 +150,7 @@ fn opens_from_the_root_down_and_closes_from_the_function_up() {
             base: BASE,
             size: 0x4000,
         };
-        assert_eq!(route.open(&mut model), Ok(expected));
+        assert_eq!(route.open(&mut model, |_| true), Ok(expected));
         // Nothing masters the bus, and the function was stopped before anything else.
         let mut states = vec![0x003; last];
         states.push(0x402);
@@ -176,7 +176,7 @@ fn opens_from_the_root_down_and_closes_from_the_function_up() {
         assert!(model.states().iter().all(|state| state & 7 == 0));
         assert!(model.commands.is_sorted_by_key(|(at, _)| last - at));
         // It opens again in the same place.
-        assert_eq!(route.open(&mut model), Ok(expected));
+        assert_eq!(route.open(&mut model, |_| true), Ok(expected));
     }
 }
 
@@ -189,7 +189,7 @@ fn registers_must_be_whole_pages_of_memory_at_an_aligned_address() {
         disk.registers[5] = high;
         disk.writable[4] = mask[0];
         disk.writable[5] = mask[1];
-        let result = model.route().open(&mut model);
+        let result = model.route().open(&mut model, |_| true);
         if result.is_err() {
             assert_eq!(model.states(), [0x400]);
         }
@@ -225,6 +225,24 @@ fn registers_must_be_whole_pages_of_memory_at_an_aligned_address() {
 }
 
 #[test]
+fn nothing_opens_at_a_place_that_the_caller_refuses() {
+    let mut model = Model::new(2);
+    let route = model.route();
+    let mut asked = None;
+    let result = route.open(&mut model, |registers| {
+        asked = Some(*registers);
+        false
+    });
+    assert_eq!(result, Err(RouteError::Place));
+    assert_eq!(asked.unwrap().base, BASE);
+    // No bridge was touched, and the function got no memory decoding.
+    assert!(model
+        .commands
+        .iter()
+        .all(|(at, value)| *at == 2 && value & 7 == 0));
+}
+
+#[test]
 fn every_bridge_must_pass_all_registers() {
     // Memory window, prefetchable window and its upper halves.
     type Windows = [u32; 4];
@@ -242,7 +260,7 @@ fn every_bridge_must_pass_all_registers() {
         }
         // From 0xfe200000 to 0xfe3fffff, so two units of 1 MiB.
         model.disk().writable[4] = !0x1f_ffff;
-        let result = model.route().open(&mut model);
+        let result = model.route().open(&mut model, |_| true);
         if result.is_err() {
             assert_eq!(result, Err(RouteError::Window));
             // Refused before a bridge was touched.
@@ -288,7 +306,7 @@ fn a_bit_that_does_not_change_is_reported() {
         let mut model = Model::new(2);
         model.chain[at].writable[register] &= !bit;
         let route = model.route();
-        assert_eq!(route.open(&mut model), Err(RouteError::Refused));
+        assert_eq!(route.open(&mut model, |_| true), Err(RouteError::Refused));
         // Everything else still closes.
         let closed = route.close(&mut model);
         assert_eq!(closed.is_err(), register == COMMAND && bit == 1 << 2);
@@ -299,7 +317,7 @@ fn a_bit_that_does_not_change_is_reported() {
     for at in 0..3 {
         let mut model = Model::new(2);
         let route = model.route();
-        route.open(&mut model).unwrap();
+        route.open(&mut model, |_| true).unwrap();
         model.chain[at].writable[COMMAND] &= !4;
         let result = route.set_bus_mastering(&mut model, true);
         assert_eq!(result, Err(RouteError::Refused));
@@ -318,14 +336,24 @@ fn a_malformed_list_of_capabilities_ends() {
     ] {
         let mut model = Model::new(0);
         model.disk().registers[offset / 4] = value;
-        let result = model.route().open(&mut model);
+        let result = model.route().open(&mut model, |_| true);
         assert_eq!(result.err(), expected, "{offset:#x} {value:#x}");
+    }
+    // A list that fills all the space behind the header has an end too, and one longer has none.
+    for (end, expected) in [(0x00, None), (0x40, Some(RouteError::Capabilities))] {
+        let mut model = Model::new(0);
+        for at in 0x10..0x40 {
+            let next = if at == 0x3f { end } else { (at as u32 + 1) * 4 };
+            model.disk().registers[at] = next << 8 | 1;
+        }
+        let result = model.route().open(&mut model, |_| true);
+        assert_eq!(result.err(), expected, "{end:#x}");
     }
     // Without a list the pointer means nothing.
     let mut model = Model::new(0);
     model.disk().registers[COMMAND] &= !(1 << 20);
     model.disk().registers[0x34 / 4] = 0x3c;
-    assert!(model.route().open(&mut model).is_ok());
+    assert!(model.route().open(&mut model, |_| true).is_ok());
 }
 
 #[test]
@@ -334,7 +362,7 @@ fn closing_goes_on_after_a_failed_access() {
     for fail_at in 1.. {
         let mut model = Model::new(2);
         let route = model.route();
-        route.open(&mut model).unwrap();
+        route.open(&mut model, |_| true).unwrap();
         route.set_bus_mastering(&mut model, true).unwrap();
         model.accesses = 0;
         model.fail_at = Some(fail_at);
@@ -359,7 +387,7 @@ fn a_failed_access_never_leaves_an_open_function() {
         let mut model = Model::new(2);
         let route = model.route();
         model.fail_at = Some(fail_at);
-        let result = route.open(&mut model);
+        let result = route.open(&mut model, |_| true);
         if result.is_ok() {
             assert!(fail_at > 20);
             break;

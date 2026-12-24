@@ -13,7 +13,7 @@ const HEADER_BYTES: usize = 92;
 pub struct Damaged;
 
 /// The GUID in `header`, the whole second logical sector of a disk with `sectors` logical
-/// sectors. `None`: the sector was read and holds no partition table. A sector that could not
+/// sectors, so its length is the size of a sector. `None`: the sector was read and holds no partition table. A sector that could not
 /// be read must not come here.
 ///
 /// This checks the header only. The entries have a checksum of their own.
@@ -29,11 +29,17 @@ pub fn disk_guid(header: &[u8], sectors: u64) -> Result<Option<Guid>, Damaged> {
     }
     let covered = header.get(..size).ok_or(Damaged)?;
     let (own, other, first, last) = (word(24)?, word(32)?, word(40)?, word(48)?);
+    let (count, entry) = (half(80)?, half(84)?);
+    let table = (u64::from(count) * u64::from(entry)).div_ceil(header.len() as u64);
     if checksum(covered) != half(16)?
         || own != 1
         || !(2..sectors).contains(&other)
         || word(72)? < 2
-        || first <= word(72)?
+        // UEFI 2.11, table 5.5: an entry has 128 bytes times a power of two.
+        || entry < 128
+        || !entry.is_power_of_two()
+        || count == 0
+        || word(72)?.checked_add(table).is_none_or(|end| first < end)
         || last < first
         || last >= sectors
     {

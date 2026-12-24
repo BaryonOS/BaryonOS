@@ -35,6 +35,8 @@ pub enum RouteError {
     Capabilities,
     /// A register did not take the value that was written.
     Refused,
+    /// The caller does not accept the place of the registers.
+    Place,
 }
 
 impl From<ConfigError> for RouteError {
@@ -111,9 +113,13 @@ impl Route {
         &self.addresses[..self.bridges]
     }
 
-    /// Stops DMA, I/O and interrupts of the function and opens its registers. After an error
-    /// call [`Self::close`].
-    pub fn open<A: PciConfigAccess>(&self, access: &mut A) -> Result<Registers, RouteError> {
+    /// Stops DMA, I/O and interrupts of the function and opens its registers, only when `accept`
+    /// takes their place. After an error call [`Self::close`].
+    pub fn open<A: PciConfigAccess>(
+        &self,
+        access: &mut A,
+        accept: impl FnOnce(&Registers) -> bool,
+    ) -> Result<Registers, RouteError> {
         let function = self.function();
         change(access, function, IO | MEMORY | BUS_MASTER, NO_INTERRUPT)?;
         no_message_interrupts(access, function)?;
@@ -122,6 +128,9 @@ impl Route {
             if !passes(access, bridge, registers)? {
                 return Err(RouteError::Window);
             }
+        }
+        if !accept(&registers) {
+            return Err(RouteError::Place);
         }
         for &bridge in self.bridges() {
             change(access, bridge, BUS_MASTER, MEMORY)?;
@@ -214,6 +223,9 @@ fn no_message_interrupts<A: PciConfigAccess>(
             }
         }
         at = (head >> 8) as u8 & !3;
+    }
+    if at == 0 {
+        return Ok(());
     }
     Err(RouteError::Capabilities)
 }
