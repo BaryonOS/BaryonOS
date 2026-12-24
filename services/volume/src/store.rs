@@ -1183,10 +1183,6 @@ impl Store {
             self.scan(disk, true)?;
         }
         match self.health {
-            Health::Good if self.needs_repair() => {
-                self.health = Health::Damaged;
-                Err(Status::Corrupt)
-            }
             // A purge takes two.
             Health::Good if self.table.generation >= u64::MAX - 1 => Err(Status::Full),
             Health::Good => Ok(()),

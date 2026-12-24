@@ -2,7 +2,7 @@
 mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use volume_core::client::Client;
-use volume_core::page::{mark, seal, Kind, State, Version, BLOCKS_PER_PAGE};
+use volume_core::page::{mark, record_at, seal, Kind, State, Version, BLOCKS_PER_PAGE};
 use volume_core::service::Service;
 use volume_core::store::{Edit, Health, Store, ONE_COMMIT};
 use volume_core::table::{self, Table};
@@ -1529,4 +1529,46 @@ fn a_purge_of_scattered_versions_takes_more_commits() {
     store.change(&mut disk, &[(0, 4, Edit::Purge)], 1).unwrap();
     let record = store.record(&mut disk, 0).unwrap().0;
     assert_eq!(record.versions().count(), 0);
+}
+
+#[test]
+fn a_repair_notices_a_record_page_that_the_drive_loses_again() {
+    let mut disk = lost_page();
+    let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Damaged);
+    let place = place_now(&store, 0);
+    disk.lost.extend(place..place + 8);
+    assert_eq!(repair(&mut store, &mut disk), Err(Status::Io));
+    assert!(save(&mut store, &mut disk, 33, 0, b"x").is_err());
+    disk.lost.clear();
+    let mut store = open(&mut disk);
+    repair(&mut store, &mut disk).unwrap();
+    assert!(store.record(&mut disk, 0).unwrap().1);
+    assert_free_map(&mut store, &mut disk);
+}
+
+/// No commit writes this; a crafted disk may have it.
+#[test]
+fn a_record_without_meaning_does_not_stop_every_repair() {
+    let (mut store, mut disk) = three_versions();
+    save(&mut store, &mut disk, 1, 0, b"neighbour").unwrap();
+    save(&mut store, &mut disk, 32, 0, b"later").unwrap();
+    let place = place_now(&store, 0);
+    let mut page = [0; CHUNK];
+    for (at, sector) in (place..).zip(page.as_chunks_mut::<SECTOR>().0) {
+        *sector = disk.durable[&at];
+    }
+    let generation = u64::from_le_bytes(page[16..24].try_into().unwrap());
+    page[record_at(0).1].fill(0xff);
+    seal(&mut page, Kind::Records, 0, generation, &VOLUME);
+    for (at, sector) in (place..).zip(page.as_chunks::<SECTOR>().0) {
+        disk.durable.insert(at, *sector);
+    }
+    let free = place_now(&store, store.layout().record_pages());
+    disk.durable.insert(free, [9; SECTOR]);
+    let mut store = open(&mut disk);
+    repair(&mut store, &mut disk).unwrap();
+    assert_eq!(store.record(&mut disk, 0).unwrap().0.state, State::Lost);
+    assert_eq!(versions(&mut store, &mut disk, 1), [b"neighbour"]);
+    assert_free_map(&mut store, &mut disk);
 }
