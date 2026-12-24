@@ -33,6 +33,8 @@ def check(_case, serial: bytes, _evidence) -> tuple[bool, str | None]:
     opened = len(re.findall(rb"KEYS:OPEN:[0-9]+", serial))
     # Runs 1 to 20 without 3, and run 23.
     good = runs == list(range(RUNS)) and opened == 20 and b"WINDOW:GATES:PASS" in serial
+    if good and b"WINDOW:STACK_ERASED:SLOT:" not in serial:
+        return False, "the kernel did not check the stack of the Key Service"
     return good, None if good else f"runs {runs}, opened {opened}"
 
 

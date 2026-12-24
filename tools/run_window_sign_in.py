@@ -52,11 +52,12 @@ def guest_memory(pid: int, order: int | None = None) -> bytes:
     kernel/src/m2/m3/window_sign_in.rs."""
     for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
         start, end = (int(part, 16) for part in line.split()[0].split("-"))
-        if end - start == MEMORY:
+        # The kernel of the host can join a neighbour to it.
+        if end - start >= MEMORY and line.split()[1].startswith("rw"):
             with open(f"/proc/{pid}/mem", "rb" if order is None else "r+b", buffering=0) as memory:
                 memory.seek(start)
                 data = b""
-                while len(data) < MEMORY and (part := memory.read(MEMORY - len(data))):
+                while len(data) < end - start and (part := memory.read(end - start - len(data))):
                     data += part
                 if order is not None:
                     for match in re.finditer(ORDER, data):
@@ -100,7 +101,7 @@ class Person(net.RelinkFault):
         keys = [{"type": "qcode", "data": name} for name in names]
         if self.qmp.command("send-key", {"keys": keys, "hold-time": 1}) != {}:
             raise RuntimeError("QEMU refused a key")
-        time.sleep(0.04)
+        time.sleep(0.12)  # without KVM the guest loses keys at 0.04 s
 
     def type(self, text):
         for char in text:
@@ -193,6 +194,12 @@ class First(Person):
             self.note("desktop")
         yield lambda: self.waited(2)
         self.gone(key, key.replace("-", ""), SECRET)
+        self.erased()
+
+    def erased(self):
+        """The kernel saw the stacks of the sign-in service and the screen after use, and nothing left on them."""
+        if len(set(re.findall(rb"WINDOW:STACK_ERASED:SLOT:0*(\d+)", self.serial))) != 2:
+            raise RuntimeError("the kernel did not check both stacks")
 
     def gone(self, *secrets):
         memory = guest_memory(self.pid)
@@ -236,6 +243,7 @@ class Second(First):
         yield from self.enter()
         yield lambda: self.waited(2)
         self.gone(SECRET, WRONG)
+        self.erased()
 
 
 class Look(First):

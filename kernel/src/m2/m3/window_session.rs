@@ -38,6 +38,12 @@ compile_error!("the settings service runs only in the product window session");
 #[cfg(feature = "test-window-session-assist")]
 #[path = "window_assist.rs"]
 mod assist;
+#[cfg(any(
+    feature = "test-window-session-sign-in",
+    feature = "test-window-session-key-gates"
+))]
+#[path = "window_erased_stacks.rs"]
+mod erased_stacks;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
 #[cfg(feature = "test-window-session-key-gates")]
@@ -1687,6 +1693,11 @@ pub(super) fn poll(s: &mut State) {
     system::latch();
     #[cfg(feature = "test-window-session-key-gates")]
     key_gates::poll(s);
+    #[cfg(any(
+        feature = "test-window-session-sign-in",
+        feature = "test-window-session-key-gates"
+    ))]
+    erased_stacks::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
