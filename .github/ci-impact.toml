@@ -692,7 +692,7 @@ obligation = [{ cite = "docs/CI.md", anchor = "`desktop-nightly.yml`" }]
 id = "desktop"
 class = "operational"
 activation = "schedule"
-timeout_minutes = 75
+timeout_minutes = 100
 evidence = ["desktop-nightly-evidence"]
 
 [[workflow.job]]

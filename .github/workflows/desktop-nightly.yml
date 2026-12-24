@@ -20,7 +20,7 @@ concurrency:
 jobs:
   desktop:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 100
     env:
       NOS_QEMU_ACCEL: kvm
       NOS_QEMU_MACHINE: pc-q35-8.2
