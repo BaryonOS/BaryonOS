@@ -114,6 +114,7 @@ enum Lose {
     ReadReply,
     CommitRequest,
     CommitReply,
+    EndReply,
     /// Nothing is lost: the service refuses the start of a save.
     Refuse(Status),
 }
@@ -164,6 +165,18 @@ impl Host {
         let mut h = wire::Header::new(wire::END_GRANT, 200_001, EPOCH, 0);
         h.aux = APP as u64;
         self.send(h, &[]);
+    }
+    /// What init sends when Files has ended.
+    fn files_ended(&mut self) {
+        let base = volume_core::PER_DOMAIN as u64;
+        let mut h = wire::Header::new(wire::END_GRANT, 200_002, EPOCH, base);
+        h.aux = wire::FILES as u64;
+        let request = wire::encode(&h, &[]);
+        let reply = self.service.handle(1, &request, &mut self.disk);
+        assert_eq!(wire::header(&reply).status, 0);
+    }
+    fn on_disk(&self, text: &[u8]) -> bool {
+        self.disk.0.iter().any(|sector| sector.starts_with(text))
     }
     /// The held COMMIT reaches the service after all.
     fn deliver(&mut self) -> i32 {
@@ -216,7 +229,11 @@ impl Host {
         let reply = self
             .service
             .handle_for_bound(0, 1, app, &body, &mut self.disk);
-        if !(commit && self.lose == Lose::CommitReply || read && self.lose == Lose::ReadReply) {
+        let end = wire::header(&body).operation == wire::END_GRANT;
+        if !(commit && self.lose == Lose::CommitReply
+            || read && self.lose == Lose::ReadReply
+            || end && self.lose == Lose::EndReply)
+        {
             self.replies.push_back(reply);
         }
     }
@@ -680,6 +697,17 @@ fn undo_does_nothing_in_a_question_or_in_a_file_that_may_only_be_read() {
     assert_eq!((sheets.cells().edits(), sheets.is_unsaved()), (0, false));
 }
 
+/// The file has changed since Files opened it here: Sheets shows nothing and keeps no right.
+#[test]
+fn a_table_that_cannot_be_opened_leaves_no_right_behind() {
+    let (host, mut sheets) = granted(b"a,b\n1,2\n", true);
+    host.borrow_mut().save(FILE, b"a,b\n3,4\n");
+    assert!(host.borrow_mut().app_may_read());
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
+}
+
 /// Files opens a second table before Sheets has read that the first one is there.
 #[test]
 fn a_late_refusal_or_close_leaves_the_right_on_the_next_table() {
@@ -687,14 +715,19 @@ fn a_late_refusal_or_close_leaves_the_right_on_the_next_table() {
     let (host, mut sheets) = granted(b"a,b\n1,2\n", true);
     let revision = host.borrow_mut().save(NEXT, b"c,d\n3,4\n");
     host.borrow_mut().grant(NEXT, revision, true);
-    sheets.open(FILE, 1, true);
+    sheets.open(FILE, 9, true);
     assert_eq!(sheets.notice(), Some(Notice::Reopen));
     sheets.open(NEXT, revision, true);
     assert!(sheets.is_open());
     assert_eq!(sheets.cells().table().cell(1, 0), Some("3"));
 
-    // The person closes this one while Files already opened the first again.
-    host.borrow_mut().grant(FILE, 1, true);
+    // The person closes this one while Files already opened it again after a change.
+    let changed = host.borrow_mut().save(NEXT, b"c,d\n5,6\n");
+    host.borrow_mut().grant(NEXT, changed, true);
+    sheets.request_close();
+    assert!(!sheets.is_open());
+    sheets.open(NEXT, changed, true);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("5"));
     sheets.request_close();
     assert!(!sheets.is_open());
     sheets.open(FILE, 1, true);
@@ -1010,41 +1043,206 @@ fn a_new_file_with_the_same_number_is_a_conflict() {
 }
 
 #[test]
-fn another_file_does_not_replace_unsaved_cells() {
+fn another_file_opens_after_the_unsaved_cells_are_stored() {
+    for typed_on in [false, true] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(2, FROM_FILES);
+        host.borrow_mut().grant(2, 1, true);
+        // The person closes Files at once.
+        host.borrow_mut().files_ended();
+        sheets.open(2, 1, true);
+        assert!(sheets.is_saving());
+        if typed_on {
+            keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
+        }
+        while sheets.is_saving() {
+            sheets.step();
+        }
+        assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+        assert_eq!((sheets.is_open(), sheets.notice()), (true, None));
+        assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+        assert!(host.borrow().on_disk(EDITED));
+        assert_eq!(host.borrow().on_disk(b"Item,Qty\nPaper,8\n"), typed_on);
+    }
+}
+
+#[test]
+fn cells_that_cannot_be_stored_stay_open_with_their_right() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    // Files changed the open file in the meantime.
+    host.borrow_mut().save(FILE, FROM_FILES);
+    host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    while sheets.is_saving() {
+        sheets.step();
+    }
+    assert_eq!(sheets.notice(), Some(Notice::Conflict));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    // The next file goes back, so Files can open another one.
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+    host.borrow_mut().grant(2, 1, true);
+    // The right on the first file is still there.
+    sheets.choose(Action::Keep);
+    sheets.choose(Action::Save);
+    sheets.choose(Action::ReadNew);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+}
+
+#[test]
+fn closing_during_the_save_opens_no_other_file() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
     host.borrow_mut().save(2, FROM_FILES);
     host.borrow_mut().grant(2, 1, true);
     sheets.open(2, 1, true);
-    assert_eq!(sheets.notice(), Some(Notice::Reopen));
-    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
-    assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
-    // Without unsaved cells it does.
     sheets.request_close();
-    sheets.choose(Action::Discard);
-    host.borrow_mut().grant(2, 1, true);
-    sheets.open(2, 1, true);
-    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+    while sheets.is_saving() {
+        sheets.step();
+    }
+    assert!(!sheets.is_open());
+    assert!(host.borrow_mut().stored().contains(&b'7'));
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 2);
 }
 
 #[test]
-fn a_file_opened_during_a_save_leaves_the_old_file_and_the_cells() {
+fn a_close_that_was_asked_for_ends_with_the_next_file() {
+    // The question is still open, or the close waits for a save.
+    for asked in [true, false] {
+        let (host, mut sheets) = opened(TABLE);
+        host.borrow_mut().save(2, FROM_FILES);
+        edit(&mut sheets);
+        if !asked {
+            start_save(&mut sheets);
+        }
+        sheets.request_close();
+        assert_eq!(sheets.ask(), asked.then_some(Ask::Close));
+        host.borrow_mut().grant(2, 1, true);
+        sheets.open(2, 1, true);
+        sheets.choose(Action::Discard);
+        assert!(sheets.is_saving() && sheets.ask().is_none());
+        finish_save(&mut sheets);
+        assert!(sheets.is_open());
+        assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+        assert!(host.borrow().on_disk(EDITED));
+        assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+    }
+}
+
+#[test]
+fn a_file_that_waits_goes_back_during_the_save_when_another_one_is_chosen() {
+    let (host, mut sheets) = opened(&large());
+    for object in [2, 3] {
+        host.borrow_mut().save(object, FROM_FILES);
+    }
+    edit(&mut sheets);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    sheets.step();
+    // The right on the open file ended meanwhile, which makes room for a third one.
+    host.borrow_mut().remove(FILE);
+    host.borrow_mut().grant(3, 1, true);
+    assert!(sheets.is_saving());
+    sheets.open(3, 1, true);
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+    host.borrow_mut().grant(2, 1, true);
+}
+
+#[test]
+fn a_connection_lost_during_a_save_ends_the_save_and_keeps_the_cells() {
     let old = large();
-    for other in [2, FILE] {
+    let (host, mut sheets) = opened(&old);
+    for object in [2, 3] {
+        host.borrow_mut().save(object, FROM_FILES);
+    }
+    edit(&mut sheets);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    host.borrow_mut().lose = Lose::EndReply;
+    sheets.open(3, 1, true);
+    assert!(sheets.is_saving());
+    sheets.step();
+    assert!(!sheets.is_saving() && sheets.is_open() && sheets.is_unsaved());
+    assert_eq!(sheets.notice(), Some(Notice::Failed(Error::Closed)));
+    assert_eq!(host.borrow_mut().stored(), old);
+}
+
+#[test]
+fn the_next_file_can_be_changed_and_saved_after_the_automatic_save() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    finish_save(&mut sheets);
+    edit(&mut sheets);
+    let changed = sheets.cells().table().export_kept().unwrap();
+    assert_ne!(changed, FROM_FILES);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(host.borrow().on_disk(&changed) && host.borrow().on_disk(EDITED));
+}
+
+#[test]
+fn a_new_right_on_the_open_file_is_the_one_that_closing_ends() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let revision = host.borrow_mut().save(FILE, FROM_FILES);
+    host.borrow_mut().grant(FILE, revision, true);
+    sheets.open(FILE, revision, true);
+    assert!(sheets.is_unsaved() && host.borrow_mut().app_may_read());
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
+}
+
+#[test]
+fn new_endpoints_give_back_the_file_that_waited() {
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 0);
+    sheets.connect(channel(&host)).unwrap();
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+    assert!(sheets.is_open() && sheets.is_unsaved());
+}
+
+#[test]
+fn the_same_file_again_goes_before_a_file_that_waits() {
+    let old = large();
+    let (host, mut sheets) = opened(&old);
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+}
+
+#[test]
+fn the_same_file_opened_during_a_save_leaves_the_old_file_and_the_cells() {
+    let old = large();
+    {
         let (host, mut sheets) = opened(&old);
         edit(&mut sheets);
         start_save(&mut sheets);
         sheets.step();
-        if other != FILE {
-            host.borrow_mut().save(other, FROM_FILES);
-        }
-        host.borrow_mut().grant(other, 1, true);
-        sheets.open(other, 1, true);
+        host.borrow_mut().grant(FILE, 1, true);
+        sheets.open(FILE, 1, true);
         assert!(!sheets.is_saving() && sheets.is_unsaved());
         assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
         assert_eq!(host.borrow_mut().stored(), old);
-        assert_eq!(sheets.can_save(), other == FILE);
-        assert_eq!(host.borrow().sent(wire::END_GRANT), (other != FILE).into());
+        assert!(sheets.can_save());
+        assert_eq!(host.borrow().sent(wire::END_GRANT), 0);
     }
 }
 

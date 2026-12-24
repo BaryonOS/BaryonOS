@@ -41,6 +41,7 @@ execution result.
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |
 | Nightly at 01:17 UTC, and by hand before a release (`main-round.yml`, optional commit SHA) | The full round: everything left out on the newest `main` commit runs there. A failure opens or updates the issue "Full test round on main failed" with the landings since the last round that passed |
+| Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. No gate; a failure opens or updates the issue "Nightly desktop checks failed" |
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
 | Merge group in which no changed file can affect the Rust scan | `Analyze (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
@@ -82,8 +83,9 @@ becomes shorter.
 
 The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme` against the NVMe
 controller of QEMU, and those of `pci_core::bridge` against its PCI bridges, when a change can
-affect one of them. It builds no kernel. A failure stops the
-merge. A pass is no evidence for the kernel or a physical disk.
+affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
+builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe disk
+(`tools/run_nvme.py`). A pass of either is no evidence for a physical disk.
 
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
@@ -121,7 +123,7 @@ No component test or native test case was removed for this change.
 | OVMF and SeaBIOS of the gates on Ubuntu 24.04 | `2026.11+ds-1` and `1.17.0-1`, Debian packages with their SHA-256 | `tools/ci/emulators/firmware.sha256` |
 | OVMF and SeaBIOS, as the way back | `2024.02-2ubuntu0.10` and `1.16.3-2` | `.github/actions/setup-qemu/action.yml` |
 | iPXE-QEMU | `1.21.1+git-20220113.fbbdc3926-0ubuntu2` | Same QEMU setup |
-| swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | Installed beside the build where a job asks for `swtpm` |
+| swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | The way back, same QEMU setup, where a job asks for `swtpm` |
 | JavaScript coverage | [c8 12.0.0](https://github.com/bcoe/c8/releases/tag/v12.0.0), locked registry packages | `.github/tools/coverage/` |
 
 Dependabot checks the CI Python requirements weekly and can open one version
@@ -133,7 +135,8 @@ Both installations require matching hashes and binary packages and disable
 dependency resolution. Only the host-quality job installs coverage.py.
 The separate Ubuntu 26.04 system-Python profile retains its own version check.
 
-The 17 regular QEMU job definitions plus Copilot reuse one installation from
+The jobs on Ubuntu 24.04 use the emulators and firmware of ADR-CI-EMULATORS-20261223 and take only
+two libraries from the bundle below. The jobs on Ubuntu 26.04 reuse one installation from
 a pinned package bundle (release `ci-qemu-apt-20261111-r2`, ADR-CI-QEMU-BUNDLE-20261111).
 The bundle contains the Ubuntu-signed indexes and packages; APT checks the
 signature and hashes as it would for a normal source. If the bundle becomes
@@ -143,8 +146,10 @@ checks exact package versions, `pc-q35-8.2`, TCG and the SHA256 of OVMF
 CODE/VARS and the VGA ROM. There is no fallback to other tool versions.
 Firmware paths:
 
-The milestone, storage and volume gates keep the disposable images of `$NOS_BUILD_DIR/run`
+The milestone, storage, volume and joint-service gates keep the disposable images of the job's `$NOS_BUILD_DIR/run`
 in memory (`run-in-memory`), so a guest flush does not wait for the disk of the runner (#1271).
+In `native-system` this includes the network and TCP steps, which have their own `NOS_BUILD_DIR`;
+its other steps attach no volume.
 
 ```text
 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd

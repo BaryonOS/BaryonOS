@@ -139,6 +139,8 @@ pub enum Status {
     Purged,
     PurgeRefreshFailed,
     OpenedInSheets,
+    /// Sheets still saves its file, so it cannot take another one yet.
+    SheetsSaving,
     /// Sheets ended, so it can open nothing until the next start.
     SheetsClosed,
 }
@@ -577,6 +579,30 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn take_handover(&mut self) -> Option<Notice> {
         self.handover.take()
     }
+    /// The document belongs to an app from here on; `handed_over` takes it away.
+    pub fn hands_over(&self) -> bool {
+        self.handover.is_some()
+    }
+    /// Whether init got the notice. Without it no app would use the right.
+    pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
+        if sent {
+            // Not two editors of one file, and no old copy that stays here.
+            self.document
+                .release()
+                .map_err(|e| self.failed(Error::Storage(e)))?;
+            self.workspace.metadata = None;
+            self.history.clear();
+            self.request_back()?;
+            self.status = Status::OpenedInSheets;
+        } else {
+            self.document
+                .end_in_app(notice.app.into(), notice.object, notice.revision)
+                .map_err(|e| self.failed(Error::Storage(e)))?;
+            self.sheets = false;
+            self.status = Status::SheetsClosed;
+        }
+        self.invalidate()
+    }
     fn open_in_sheets(&mut self) -> Result<(), Error> {
         if self.document.is_dirty() {
             self.status = Status::NeedsSave;
@@ -597,14 +623,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     object,
                     revision,
                 });
-                // Not two editors of one file, and no old copy that stays here.
-                self.document
-                    .release()
-                    .map_err(|e| self.failed(Error::Storage(e)))?;
-                self.workspace.metadata = None;
-                self.history.clear();
-                self.request_back()?;
-                self.status = Status::OpenedInSheets;
+            }
+            // It has two files already: the one that it saves and the next one.
+            Err(StorageError::Service(volume_core::Status::Busy)) => {
+                self.status = Status::SheetsSaving;
             }
             // Here this says that the app ended, not that Files lost the volume.
             Err(StorageError::Service(volume_core::Status::Access)) => {
@@ -1087,6 +1109,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn recover(&mut self, object: u64, selector: usize) -> Result<(), Error> {
         match self.document.ask_recover(object, selector) {
             Ok(number) => self.ask(number, Question::Recover(object, selector)),
+            Err(error @ StorageError::ProjectNewer) => Err(self.failed(Error::Storage(error))),
             Err(_) => Err(self.failed(Error::Storage(StorageError::ProjectDamaged))),
         }
     }
@@ -1534,7 +1557,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             // Only this older version, or there is none. The open file is not affected.
-            Err(StorageError::ProjectDamaged) => {
+            Err(StorageError::ProjectDamaged | StorageError::ProjectNewer) => {
                 self.status = Status::PreviewUnavailable;
                 self.focus = Focus::FormCancel;
                 self.invalidate()
@@ -1697,8 +1720,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.status = Status::Restored { revision };
                     Ok(())
                 }
-                // That older version is damaged too.
-                Err(StorageError::ProjectDamaged) => self.recover(object, selector + 1),
+                // That older version cannot be read either.
+                Err(StorageError::ProjectDamaged | StorageError::ProjectNewer) => {
+                    self.recover(object, selector + 1)
+                }
                 Err(StorageError::NotAllowed) => {
                     Err(self.failed(Error::Storage(StorageError::ProjectDamaged)))
                 }

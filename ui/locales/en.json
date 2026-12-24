@@ -178,6 +178,10 @@
    "text": "This protected file is damaged. It was not opened.",
    "critical": true
   },
+  "fs_protected_newer": {
+   "text": "A newer version of Baryon OS made this file. It was not opened.",
+   "critical": true
+  },
   "fs_name_too_long": {
    "text": "This name is too long."
   },
@@ -310,6 +314,10 @@
   },
   "fs_protected_damaged_compact": {
    "text": "Damaged. File not opened.",
+   "critical": true
+  },
+  "fs_protected_newer_compact": {
+   "text": "Newer version. File not opened.",
    "critical": true
   },
   "fs_invalid_utf8_compact": {
@@ -905,6 +913,21 @@
   },
   "arrange_windows": {
    "text": "Arrange windows"
+  },
+  "windows_beside": {
+   "text": "Side by side"
+  },
+  "windows_above": {
+   "text": "One above the other"
+  },
+  "windows_beside_none": {
+   "text": "No second window"
+  },
+  "windows_beside_fixed": {
+   "text": "Fixed size"
+  },
+  "windows_beside_room": {
+   "text": "No room for both"
   },
   "show_windows": {
    "text": "Show all windows"
@@ -2187,6 +2210,12 @@
   },
   "opened_in_sheets": {
    "text": "Opened in Spreadsheets."
+  },
+  "sheets_saving": {
+   "text": "Spreadsheets cannot open another file now. Look there first."
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is busy with a file."
   },
   "sheets_closed": {
    "text": "Spreadsheets is closed. Restart to use it."

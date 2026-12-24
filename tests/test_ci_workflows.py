@@ -734,6 +734,11 @@ tar() { echo extracted; exit 99; }
         # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
         # one byte over it must now be retained.
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
+        # The report leaves the step without indentation, which was over a third of it.
+        report = "build/coverage-raw/rust-cobertura.xml"
+        run, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+                if f"--output-path {report}" in step.get("run", ""))
+        self.assertLess(run.index(f"--output-path {report}"), run.index(f"sed -i 's/^ *//' {report}"))
 
     def test_net_tls_feature_suites_run_in_the_hosted_gate(self):
         """p3-test suites (loopback, TLS1) exist only behind the feature; without these steps no gate runs them."""
@@ -1309,13 +1314,20 @@ tar() { echo extracted; exit 99; }
         ):
             self.assertNotIn(excluded, commands)
 
-        # The only automatic KVM use is the native-scale2 twin (PDCA cycle 2, #494): exactly one
+        # The only automatic KVM use in a gate is the native-scale2 twin (PDCA cycle 2, #494): exactly one
         # occurrence, in that job's env, never a needs of another job. Since the owner decision of
         # 16 December 2026 it is required (rwa) beside the TCG leg, which stays rwa too, so it adds
         # a gate and can never replace the TCG acceptance leg.
+        # The nightly desktop checks also use it. They have no TCG leg to replace: no pull request, push
+        # or merge group starts them, and their class can never be required.
+        nightly_path = ".github/workflows/desktop-nightly.yml"
+        self.assertEqual(set(self.workflows[nightly_path]["on"]), {"schedule", "workflow_dispatch"})
+        self.assertEqual({job["class"] for row in tomllib.loads(
+            (ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["workflow"]
+            if row["path"] == nightly_path for job in row["job"]}, {"operational"})
         twin_path = ".github/workflows/native-window-session.yml"
         for other_path in self.workflows:
-            if other_path == path:
+            if other_path in (path, nightly_path):
                 continue
             with self.subTest(path=other_path):
                 text = (ROOT / other_path).read_text(encoding="utf-8")
@@ -1574,6 +1586,12 @@ python3() {
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
                     self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
                     self.assertEqual(permissions, {"actions": "write", "contents": "read", "issues": "write"})
+                elif (path, job_id) == (".github/workflows/desktop-nightly.yml", "report"):
+                    # Never on a pull request, and it runs no repository code: only names the failed run.
+                    self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
+                    self.assertEqual(job["if"], "${{ failure() && github.ref == 'refs/heads/main' }}")
+                    self.assertFalse([step for step in job["steps"] if "uses" in step])
+                    self.assertEqual(permissions, {"issues": "write"})
                 elif (path, job_id) == (".github/workflows/tool-versions.yml", "compare"):
                     # Never on a pull request: keeps one issue about outdated tools.
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
@@ -1864,6 +1882,12 @@ python3() {
                     with self.subTest(workflow=path, job=name):
                         packages = step.get("with", {}).get("emulators") == ""
                         self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
+        # The packages are only the way back; the libraries come from the same bundle.
+        packages, prepare, *newest = [step for step in action["runs"]["steps"] if "inputs.emulators" in step.get("if", "")]
+        self.assertEqual(packages["if"], "${{ inputs.emulators == '' }}")
+        self.assertEqual({step["if"] for step in (prepare, *newest)}, {"${{ inputs.emulators != '' }}"})
+        bundle_sum, = re.findall(r"echo '([0-9a-f]{64})  bundle\.tar' \| sha256sum --check", prepare["run"])
+        self.assertIn(f"bundle_sum='{bundle_sum}'", packages["run"])
         restore, firmware = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
         for step in restore, firmware:
             self.assertTrue(step["uses"].startswith("actions/cache/restore@"))
@@ -1885,11 +1909,18 @@ python3() {
         self.assertEqual(mount["if"], "${{ inputs.run-in-memory == 'true' }}")
         self.assertIn('tmpfs "$NOS_BUILD_DIR/run"', mount["run"])
         for name, job in (("milestone-acceptance", "milestone-acceptance"),
-                          ("storage-resilience", "s08"), ("volume-acceptance", "m6e")):
+                          ("storage-resilience", "s08"), ("volume-acceptance", "m6e"),
+                          ("native-system", "native-system")):
             job = self.workflows[f".github/workflows/{name}.yml"]["jobs"][job]
             setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
-            self.assertEqual(setup["with"], {"run-in-memory": "true"})
+            self.assertEqual(setup["with"]["run-in-memory"], "true")
             self.assertIn("NOS_BUILD_DIR", job["env"])
+        # The network and TCP steps attach a volume in a build folder of their own.
+        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        mounted, = (step["run"] for step in steps if "mount -t tmpfs" in step.get("run", ""))
+        used = {folder for step in steps if re.search(r"tools/(run_net_link|test_net_system|test_tcp_system)\.py", step.get("run", ""))
+                for folder in re.findall(r"/build/([a-z-]+-ci)\b", step["run"] + step.get("env", {}).get("NOS_BUILD_DIR", ""))}
+        self.assertEqual(set(re.search(r"for name in ([a-z -]+);", mounted)[1].split()), used)
 
     def test_every_workspace_crate_has_a_hosted_test(self):
         """Name a new crate in "Root Rust host tests" of ci.yml, or in a component suite of the catalogue."""
@@ -3745,7 +3776,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                          "tools/test_image_viewer.py",
                          "tools/preflight.py --strict", "sdk/examples/window-session/Cargo.toml",
                          "ui/surface-protocol/Cargo.toml", "ui/graphics/Cargo.toml",
-                         "for crate in materiaal calculator", "dpkg-query -W qemu-system-x86 ovmf seabios"):
+                         "for crate in materiaal calculator", "qemu-system-x86_64 --version; dpkg-query -W ovmf seabios;"):
             with self.subTest(required=required):
                 self.assertIn(required, commands)
         for operation in ("test", "clippy", "fmt"):

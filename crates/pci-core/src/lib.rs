@@ -4,6 +4,8 @@
 //! Bounded PCI configuration access and conventional segment-zero enumeration.
 
 pub mod bridge;
+pub mod route;
+pub mod windows;
 
 pub use driver_core::PciAddress;
 use driver_core::{DriverMatch, PciDeviceDescriptor, PciHeaderError};

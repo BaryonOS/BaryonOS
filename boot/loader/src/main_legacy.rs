@@ -696,7 +696,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     #[cfg(feature = "signed-boot")]
     let file_length = {
         // The SMP profiles have no kernel part that confirms a trial.
-        signed::load(&fw, device, file_address, &None)?.0
+        signed::load(&fw, device, file_address, &None)?.length
     };
     #[cfg(not(feature = "signed-boot"))]
     let file_length = {

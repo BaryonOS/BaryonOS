@@ -6,7 +6,7 @@
 use core::fmt;
 pub use keyring_core::records::{RecordContext, RecordKind};
 pub use keyring_core::{health::HealthFailure, State, Status, MAX_PLAINTEXT, MAX_SEALED};
-use keyring_core::{wire, DOMAINS, KEYS_PER_DOMAIN, NONCE_BYTES, TAG_BYTES};
+use keyring_core::{wire, DOMAINS, KEYS_PER_DOMAIN, NONCE_BYTES, OPEN_DOMAINS, TAG_BYTES};
 use nieuw_os_sdk_runtime::{Error as RuntimeError, Outgoing, ReceiveEndpoint, SendEndpoint};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -227,7 +227,7 @@ impl<T: Transport> Session<T> {
         budget: usize,
     ) -> Result<Self, Error> {
         if service_pid == 0
-            || expected_domain >= DOMAINS
+            || expected_domain >= OPEN_DOMAINS
             || send.handle() == receive.handle()
             || budget == 0
             || budget > MAX_POLL_BUDGET

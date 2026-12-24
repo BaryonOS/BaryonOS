@@ -19,7 +19,9 @@ healthy and resets, confirms the healthy one, and the loader finalizes it.
 The `failure` and `failure-alone` cases run a release whose session fails in
 four ways (ADR-AUTOMATIC-RESET-20261222), with and without a recovery slot, on a
 machine that really resets and has no debug-exit device; `failure-tpm` is
-`failure` on an enrolled swtpm, whose update records must not change. The
+`failure` on an enrolled swtpm, whose update records must not change. In
+`failure-alone` the machine has no usable ICH9 timer and the kernel uses the
+watchdog of an ACPI table, which the product in `release` only reports. The
 `display` case ends the display service four times: three restarts of the service,
 then one of the machine. TEST keys and disposable images only; no network device."""
 from __future__ import annotations
@@ -85,6 +87,43 @@ FAILURE_CASES = {
                     [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15"], True),
 }
 
+# A machine without a usable ICH9 timer: its ports answer nothing, and an ACPI table describes another watchdog, so
+# a hang ends only when the kernel operates that one as the table says.
+TABLE_CASE = "failure-alone"
+TABLE_USED = [b"WATCHDOG:TABLE_FOUND", b"WATCHDOG:TABLE"]
+# The same table with a port of something else: the PM1 registers of the chipset, and the first port that OVMF gives
+# to a PCI function. The kernel refuses both and keeps the ICH9 timer.
+REFUSED_PORTS = {"failure": 0x600, "failure-tpm": 0x6000}
+# What the kernel says about the table at each start. The product may only report it.
+TABLE_LINES = {TABLE_CASE: TABLE_USED, "release": TABLE_USED[:1],
+               **dict.fromkeys(REFUSED_PORTS, [b"WATCHDOG:TABLE_REJECTED"])}
+
+
+def table_lines(serial: bytes) -> list[bytes]:
+    return [line for line in serial.replace(b"\r", b"").splitlines() if line.startswith(b"WATCHDOG:")]
+
+
+def watchdog_table(stop: int = 0x441) -> bytes:
+    """The body of a WDAT for the ISA watchdog of QEMU (ib700); QEMU adds the header and the checksum.
+
+    A write to port 0x443 starts it with 30 s less twice the value; a write to 0x441 stops it. It has no separate
+    count, so the time that the kernel asks for is written first, and "serve" then always sets 14 s. The session of
+    15 s therefore ends by itself only when the service repeats. No register in memory: OVMF
+    lists no page that the kernel accepts, so that path has host tests only."""
+    port, byte, start = 1, 1, 0x443
+    actions = [(1, 2, start, 8), (6, 3, start, 0), (9, 2, start, 8), (11, 2, stop, 0)]
+    return (struct.pack("<IHBBBxxxIIIBxxxI", 32, 0xff, 0xff, 0xff, 0xff, 15000, 15, 1, 1, len(actions))
+            + b"".join(struct.pack("<BBxxBBBBQII", action, instruction, port, 8, 0, byte, address, value, 0xf)
+                       for action, instruction, address, value in actions))
+
+
+TABLE_OPTION = "-acpitable", "sig=WDAT,rev=1,data=wdat.bin"
+
+
+def table_machine(directory: Path) -> list[str]:
+    (directory / "wdat.bin").write_bytes(watchdog_table())
+    return ["-global", "ICH9-LPC.enable_tco=off", "-device", "ib700", *TABLE_OPTION]
+
 
 # Three restarts of the display service, then one of the machine, which starts the same release.
 DISPLAY_SESSIONS = re.compile(rb"RESTARTS=0:TOTAL=0:PREVIOUS=NONE\nRESTART\n"
@@ -119,16 +158,16 @@ class UsbKey(net.RelinkFault):
         if self.actions or b"\nUSB:READY" not in serial or DISPLAY_SHOWN.search(serial) is None:
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
-        before, end = None, time.monotonic() + 30
-        while (shown := self.screen()) != before:  # The desktop still draws.
-            if time.monotonic() > end:
+        before = None
+        while (shown := self.screen()) != before:  # The desktop still draws: 10 s here, over 30 s on a hosted runner.
+            if time.monotonic() > self.deadline:
                 raise ValueError("the lock page keeps changing")
             before = shown
             time.sleep(1)
         self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 50})
         # A clock or a cursor changes far less than one twentieth of the screen.
         while sum(a != b for a, b in zip(before, self.screen())) < len(before) // 20:
-            if time.monotonic() > end:
+            if time.monotonic() > self.deadline:
                 raise ValueError("the USB key did not change the screen")
             time.sleep(0.25)
         self.actions.append(dict(key="ret", completed_s=round(time.monotonic() - self.started, 3)))
@@ -177,6 +216,8 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     starts = serial.split(SIGNED)
     if len(starts) != 6:
         return False, f"{len(starts) - 1} starts"
+    if table_lines(serial) != TABLE_LINES[name] * 5:
+        return False, f"watchdog lines {table_lines(serial)}"
     decisions = [[line for line in start.decode("ascii", "replace").splitlines() if line.startswith("BOOT:")]
                  for start in starts[:5]]
     if decisions[4] != ["BOOT:EBS_OK", *lines]:
@@ -228,6 +269,11 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         # No PS/2 controller: a key can only come through USB, which needs an IOMMU.
         command[command.index("-machine") + 1] += ",i8042=off"
         command += ["-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
+    if directory.name in ("desktop-release", f"desktop-{TABLE_CASE}"):
+        command += table_machine(directory)
+    if failure in REFUSED_PORTS:
+        (directory / "wdat.bin").write_bytes(watchdog_table(REFUSED_PORTS[failure]))
+        command += TABLE_OPTION
     if failure == "display" or usb:
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:
@@ -250,6 +296,10 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         raise ValueError(error or result["control_error"])
     if usb and not result["evidence"]["actions"]:
         raise ValueError("no USB key reached the desktop")
+    if directory.name == "desktop-release" and (
+            table_lines(result["serial"]) != TABLE_LINES["release"]
+            or b"NO_WATCHDOG" not in SESSION_LINE.findall(result["serial"].replace(b"\r", b""))):
+        raise ValueError("the product did more with the watchdog table than report it")
     if runs and not (result["alive"] and result["settle_completed"]):
         raise ValueError("the desktop ended before it settled")
     if not runs and (result["alive"] or result["returncode"] != 0):

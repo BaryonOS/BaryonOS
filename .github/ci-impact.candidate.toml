@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 53
+revision = 55
 
 [policy]
 mode = "select"
@@ -178,10 +178,11 @@ evidence = ["sdk/examples/calculator/src/render.rs:9", "ui/native/src/design.rs:
 
 [[crate_escape]]
 crate = "ui/graphics"
-# The test packs the language file with the real tool, which reads all of ui/locales.
-when = "root"
-inputs = ["tools/language_resource.py", "ui/locales/**"]
-evidence = ["ui/graphics/tests/language_file.rs:22"]
+# The text probe packs the language file with the real tool, for the tests of the apps that depend on
+# this crate; the test of the crate does the same. The tool reads all of ui/locales.
+when = "always"
+inputs = ["tools/check_ui_text.py", "tools/language_resource.py", "ui/locales/**"]
+evidence = ["ui/graphics/src/probe.rs:48", "ui/graphics/tests/language_file.rs:22"]
 
 [[crate_escape]]
 crate = "sdk/examples/tls-principal"
@@ -696,6 +697,30 @@ id = "copilot-setup-steps"
 class = "advisory"
 activation = "automatic"
 timeout_minutes = 30
+evidence = []
+
+[[workflow]]
+# Nightly checks of the desktop with KVM; never a gate, never selected.
+path = ".github/workflows/desktop-nightly.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "schedule"]
+obligation = [{ cite = "docs/CI.md", anchor = "`desktop-nightly.yml`" }]
+
+[[workflow.job]]
+id = "desktop"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 100
+evidence = ["desktop-nightly-evidence"]
+
+[[workflow.job]]
+id = "report"
+class = "operational"
+activation = "schedule"
+needs = ["desktop"]
+condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
+timeout_minutes = 5
 evidence = []
 
 [[workflow]]

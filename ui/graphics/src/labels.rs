@@ -258,6 +258,11 @@ catalog! {
     notice_hint: "Tab to select · Delete to dismiss · Esc to close", "Tab kiezen · Delete verwijderen · Esc terug";
     minimize_window: "Minimize", "Minimaliseren";
     arrange_windows: "Arrange windows", "Vensters schikken";
+    windows_beside: "Side by side", "Naast elkaar";
+    windows_above: "One above the other", "Boven elkaar";
+    windows_beside_none: "No second window", "Geen tweede venster";
+    windows_beside_fixed: "Fixed size", "Vaste grootte";
+    windows_beside_room: "No room for both", "Geen plaats voor beide";
     show_windows: "Show all windows", "Alle vensters tonen";
     focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
@@ -642,6 +647,8 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    fs_protected_newer: "A newer version of Baryon OS made this file. It was not opened.", "Dit bestand is gemaakt met een nieuwere versie van Baryon OS. Het is niet geopend.";
+    fs_protected_newer_compact: "Newer version. File not opened.", "Nieuwere versie. Niet geopend.";
     open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
     opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
     sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
@@ -799,6 +806,8 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
+    sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
 }
 
 /// The words of the current language. Read them again for every frame.
