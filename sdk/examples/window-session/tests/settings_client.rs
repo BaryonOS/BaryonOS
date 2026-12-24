@@ -899,11 +899,15 @@ fn the_place_of_the_project_service_is_complete_or_empty() {
         let nobody = with(settings, half).unwrap().projects.unwrap();
         assert_eq!((nobody.service.pid(), nobody.service.send()), (0, None));
     }
-    for at in [712, 720, 736, 744, 992] {
+    for at in [712, 720, 736, 744, 984] {
         let mut stray = startup(settings);
         stray[at / 8] = 1;
         assert!(Bootstrap::decode(&stray).is_err(), "word {at}");
     }
+    // Word 992 is the length of the language file.
+    let mut language = startup(settings);
+    language[992 / 8] = 4096;
+    assert!(Bootstrap::decode(&language).is_ok());
 }
 
 #[test]

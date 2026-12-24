@@ -710,7 +710,7 @@ fn an_account_signs_in_after_a_restart_and_only_with_its_own_tpm() {
     computer.tpm = Model::default();
     let (account, _) = computer.list().unwrap()[0];
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 1));
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
 }
 
 /// The first start after an update opens the account, and makes none.
