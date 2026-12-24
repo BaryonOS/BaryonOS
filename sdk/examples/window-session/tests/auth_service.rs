@@ -759,6 +759,50 @@ fn a_trial_start_signs_in_and_makes_no_account() {
     }
 }
 
+/// The kernel confirms an update only while this holds.
+#[test]
+fn an_update_works_once_the_accounts_are_read_and_the_tpm_answers() {
+    let trial = || {
+        let mut computer = new(Model::default());
+        computer.world.borrow_mut().branch = Some(Branch::Open);
+        computer.tpm.phase = Some(Branch::Open.pcr13());
+        assert!(!computer.service.works());
+        computer
+    };
+    // No account yet is a good answer.
+    let mut computer = trial();
+    computer.turns(3);
+    assert!(computer.service.works());
+    assert_eq!(computer.world.borrow().operations, 1);
+
+    // No answer of the TPM, and then one for a start that has no approval.
+    let mut computer = trial();
+    computer.tpm.confirms = Some((0, true));
+    computer.turns(3);
+    assert_eq!(computer.world.borrow().operations, 1);
+    computer.tpm.phase = Some([7; 32]);
+    computer.world.borrow_mut().now += HZ;
+    computer.turns(3);
+    assert_eq!(computer.world.borrow().operations, 2);
+    assert!(!computer.service.works());
+    computer.tpm.phase = Some(Branch::Sealed.pcr13());
+    computer.world.borrow_mut().now += HZ;
+    computer.turns(3);
+    assert!(computer.service.works());
+
+    // The disk does not tell the accounts.
+    let mut computer = trial();
+    computer.world.borrow_mut().failing = true;
+    computer.turns(3);
+    assert!(!computer.service.works());
+
+    // An ordinary start has nothing to confirm.
+    let mut computer = new(Model::default());
+    computer.turns(3);
+    assert!(!computer.service.works());
+    assert_eq!(computer.world.borrow().operations, 0);
+}
+
 /// An account, and a trial start that the kernel confirms after `after` operations.
 fn in_a_trial(after: usize, stops: bool) -> (Computer<Model>, u64) {
     let mut computer = new(Model::default());

@@ -227,6 +227,10 @@ class Second(First):
         # No lock follows, so nothing else erases it.
         self.gone(WRONG)
         yield from self.enter()
+        yield from self.again()
+
+    def again(self):
+        """Lock and sign in once more. Once in every start: the kernel locks in its second opening."""
         yield lambda: self.waited(2)
         self.press("meta_l", "l")
         yield self.at(LOCK)

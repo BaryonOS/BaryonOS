@@ -27,6 +27,8 @@ const TO_STORE: u64 = 128;
 const STORE_PID: u64 = 136;
 /// The number of this link to the settings service.
 const STORE_LINK: u64 = 144;
+/// 1 while the kernel may confirm an update that is on trial.
+const WORKS: u64 = 544;
 /// 1 while the service waits between two turns, not in the middle of one. The kernel of a
 /// TEST image then looks at the stack (`window_erased_stacks.rs`).
 const BETWEEN: u64 = 976;
@@ -241,6 +243,7 @@ pub fn run() -> ! {
     support::put(40, 1);
     loop {
         turn(service);
+        support::put(WORKS, u64::from(service.works()));
         native::erase_stack();
         support::put(BETWEEN, 1);
     }
