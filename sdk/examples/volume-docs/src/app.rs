@@ -897,6 +897,14 @@ fn cut(app: &mut App, case: u64) {
         Err(_) => fail(32),
     }
     check(matches!(save(), Ok((2, _))), 33);
+    // The next reset follows a read. A new name has no content to flush, so it is refused
+    // before its first write, and the service goes on.
+    app.phase(2);
+    let read = app.client.read(object, 2, MAX_LENGTH, |_, _| {});
+    check(read == Ok(MAX_LENGTH), 37);
+    let mut rename = || app.client.rename(object, 2, b"Na de herstart");
+    check(rename() == Err(Status::Io), 38);
+    check(rename() == Ok(3), 39);
     fail(30);
 }
 

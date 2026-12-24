@@ -268,3 +268,15 @@ fn a_mount_never_repeats_a_flush_that_failed() {
     assert_eq!(mounted(&mut disk), Err(Status::Io));
     assert_eq!(disk.mutating_ops, first + 1);
 }
+
+#[test]
+fn a_shutdown_never_hides_a_flush_that_failed() {
+    let (mut service, mut disk) = shared();
+    let mut c = client(&mut service, &mut disk, EPOCH);
+    c.write(0, 0, b"Doc", 700, fill(0, 1)).unwrap();
+    c.write_partial(1, 0, b"Half", 900, 600, fill(1, 1))
+        .unwrap();
+    c.transport.disk.fail_once_at = Some(c.transport.disk.mutating_ops);
+    assert_eq!(c.shutdown(0), Err(Status::Unknown));
+    assert!(service.uncertain());
+}

@@ -70,7 +70,8 @@ are the length. It is the `epoch` of the disk's one `Policy` minus one, so witho
 only the length, as before. A number that no longer fits gives -14.
 
 A program keeps the number of its oldest read or write since its last confirmed flush
-(`block::Unflushed` in the SDK runtime). A flush that returns another number is an error (-16), and
+(`block::Unflushed` in the SDK runtime). A flush that returns another number is an error (`block::RESET`, -10,
+which the program that saves gets as an I/O error), and
 the service then ends all uploads that were running. Reads count, because a mount relies on what it
 read before its first flush. A failed read of one program also resets the disk, so it ends the
 running uploads of the others. That is the safe side.

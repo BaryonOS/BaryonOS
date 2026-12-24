@@ -35,6 +35,9 @@ pub const RESET: Error = Error::Kernel(-10);
 /// The oldest read or write of one user of a disk since its last confirmed flush. After a reset
 /// the drive may have lost what it accepted before, also when another program caused the reset,
 /// and a later flush succeeds all the same.
+///
+/// It cannot see a request that still runs: finish and record each read or write before the
+/// flush that has to cover it.
 #[derive(Debug, Default)]
 pub struct Unflushed(Option<u32>);
 

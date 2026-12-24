@@ -1396,9 +1396,10 @@ impl Service {
                 self.counters.aborted_sessions += 1;
             }
         }
-        // The uploads that a reset may have hit have just ended.
-        let _ = self.settle(disk);
-        if self.flush(disk).is_err() {
+        // The uploads that a reset may have hit have just ended. A flush that failed is
+        // something else: the next one can succeed all the same.
+        let settled = disk.settle();
+        if settled.is_err_and(|status| status != Status::Stale) || self.flush(disk).is_err() {
             // The barrier's outcome is unknowable; never claim durability.
             self.uncertain = true;
             return Err((Status::Unknown, 0));

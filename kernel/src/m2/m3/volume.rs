@@ -3562,6 +3562,16 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         if whole {
             m4::write_plan(&output, &lane.data[..usize::from(request.length)]);
             lane.policy.consume(binding, a[1]).map_err(err)?;
+            // Once the reader has its bytes, because a reset drops a read that waits.
+            #[cfg(feature = "test-volume-reset-data")]
+            if runtime().apps[0].phase == 2 {
+                use core::sync::atomic::{AtomicBool, Ordering};
+                static DONE: AtomicBool = AtomicBool::new(false);
+                if !DONE.swap(true, Ordering::Relaxed) {
+                    serial::write(b"VOLUME:RESET:READ\n");
+                    reset(runtime(), dev, s.ticks);
+                }
+            }
             return request.receipt(request.length.into()).ok_or(-14);
         }
         if request.operation == Operation::Identity {

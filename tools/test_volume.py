@@ -12,7 +12,8 @@ absent and a too-small archive disk, a cold restore from that disk alone, the
 wrong disk granted, and a power cut during an export over the older archive
 followed by a cold verify that must report Corrupt;
 reset-data (red control: the disk is reset between a write and its flush, the
-upload must not be called saved, and the next one succeeds); cut-data (real kill) -> cold
+upload must not be called saved, and the next one succeeds; the same for a
+new name after a read); cut-data (real kill) -> cold
 recover; cut-table (real kill) -> cold recover; cut-txn (real kill inside a
 multi-object transaction) -> cold recover; corrupt image refused;
 S09 L2: install (INSTALL_COLLECTION, then INSTALL of one object with three
