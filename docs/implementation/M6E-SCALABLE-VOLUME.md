@@ -79,11 +79,13 @@ After a table write a failed flush has an unknown outcome and closes the instanc
 without content of its own, such as a new name, first confirms what is still open (`Disk::settle`).
 A reset from before that commit then only refuses it, and the next attempt succeeds.
 
-A mount reads both table copies before its flush, and a sector of the other copy that cannot be
-read resets the disk each time. The mount then reads the chosen copy again and flushes once more.
+A mount reads both table copies before its flush. Reading ahead in a torn copy can reach a sector
+that cannot be read and that the scan does not need, which resets the disk each time. The mount then reads the chosen copy again and flushes once more.
 It goes on only when that copy still has the generation that the scan found, because a reset can
 bring back an older one. An empty volume has no copy to read again, so a reset during that mount
-closes it until the next start.
+closes it until the next start. A flush that itself fails also closes it, because a drive may still
+show what it lost. A sector that the scan does need keeps the volume closed, also in the other copy:
+that copy could be the newer one.
 
 `reset-data` in `tools/test_volume.py` resets the disk between a write and its flush without a word
 to the service. That upload has to end with an error, and a second one is saved.

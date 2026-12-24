@@ -172,10 +172,10 @@ fn mounted(disk: &mut SimDisk) -> Result<Found, Status> {
     Service::recover(EPOCH + 1, false, disk).map(|service| Found(*service.table()))
 }
 
-/// The scan of the copies goes past a sector of the older attempt that cannot be read, and
-/// that resets the disk at every mount.
+/// Reading ahead in a torn copy reaches a sector that cannot be read, which the scan itself
+/// does not need, and that resets the disk at every mount.
 #[test]
-fn an_unreadable_sector_of_the_other_copy_never_closes_the_volume() {
+fn a_sector_that_only_reading_ahead_needs_never_closes_the_volume() {
     let mut disk = SimDisk::v4();
     disk.shared = true;
     let mut service = Service::new(EPOCH, Table::EMPTY, false);
@@ -254,4 +254,17 @@ fn a_reset_during_a_mount_never_keeps_tables_that_are_gone() {
         assert_eq!(mounted(&mut disk), confirmed, "{at}");
     }
     assert!(open >= 1 && closed >= 1, "{open} {closed}");
+}
+
+/// A drive may still show what a failed flush lost, so reading that again proves nothing.
+#[test]
+fn a_mount_never_repeats_a_flush_that_failed() {
+    let (mut service, mut disk) = shared();
+    let mut c = client(&mut service, &mut disk, EPOCH);
+    c.write(0, 0, b"Doc", 700, fill(0, 1)).unwrap();
+    disk.keeps_unflushed = true;
+    disk.fail_once_at = Some(disk.mutating_ops);
+    let first = disk.mutating_ops;
+    assert_eq!(mounted(&mut disk), Err(Status::Io));
+    assert_eq!(disk.mutating_ops, first + 1);
 }

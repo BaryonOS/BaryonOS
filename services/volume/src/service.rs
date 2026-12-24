@@ -511,12 +511,13 @@ impl Service {
                 if !self.read_only {
                     let mut flushed = self.flush(disk);
                     // The disk was reset while the tables were read, so what they said may be
-                    // gone. The chosen copy counts when it is still there after the reset.
-                    if flushed == Err(Status::Unknown) && self.table.generation != 0 {
+                    // gone. The chosen copy counts when it is still there after the reset. Not
+                    // after a flush that failed: a drive may still show what it lost.
+                    if flushed == Err(Status::Stale) && self.table.generation != 0 {
                         table::read_again(disk, &mut self.table, &mut self.cache.bytes)?;
                         flushed = self.flush(disk);
                     }
-                    flushed?;
+                    flushed.map_err(device)?;
                 }
                 // What the previous session freed but did not wipe, or uploaded
                 // but did not commit. An error must not close the documents:

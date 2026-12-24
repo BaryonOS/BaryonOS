@@ -201,7 +201,7 @@ impl Disk for SimDisk {
             self.durable[sector as usize] = data;
         }
         match self.oldest_use.take() {
-            Some(oldest) if oldest != self.resets => Err(Status::Unknown),
+            Some(oldest) if oldest != self.resets => Err(Status::Stale),
             _ => Ok(()),
         }
     }

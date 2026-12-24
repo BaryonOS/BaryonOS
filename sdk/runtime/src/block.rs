@@ -28,6 +28,10 @@ pub const fn receipt(value: u64) -> (u64, u32) {
     (value & u32::MAX as u64, (value >> 32) as u32)
 }
 
+/// The flush itself succeeded, but the disk was reset since the oldest use before it. The
+/// block broker never answers a flush with this code.
+pub const RESET: Error = Error::Kernel(-10);
+
 /// The oldest read or write of one user of a disk since its last confirmed flush. After a reset
 /// the drive may have lost what it accepted before, also when another program caused the reset,
 /// and a later flush succeeds all the same.
@@ -55,9 +59,7 @@ impl Unflushed {
                 self.0 = None;
                 Err(error)
             }
-            Ok(resets) if self.0.take().is_some_and(|oldest| oldest != resets) => {
-                Err(Error::Kernel(-16))
-            }
+            Ok(resets) if self.0.take().is_some_and(|oldest| oldest != resets) => Err(RESET),
             Ok(_) => Ok(()),
         }
     }
