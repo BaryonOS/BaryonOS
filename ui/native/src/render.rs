@@ -70,9 +70,9 @@ impl FileColors {
     }
 }
 
-#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+#[cfg(not(target_os = "none"))]
 use preview_colors::*;
-#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+#[cfg(not(target_os = "none"))]
 mod preview_colors {
     use super::theme;
     use nieuw_os_graphics::tokens::dark;
@@ -897,9 +897,9 @@ impl<'a> Frame<'a> {
         let light = self.view.workspace.light;
         let files = self.layout.detail_x.is_some()
             && matches!(self.view.screen, Screen::Material | Screen::Filter);
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         let overlay = self.view.desktop.filter(|desktop| desktop.overlay());
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         let (files, light) = (files && overlay.is_none(), light && overlay.is_none());
         let colors = FileColors::new(self.view.high_contrast, light, files);
         let p = colors.palette;
@@ -928,7 +928,7 @@ impl<'a> Frame<'a> {
                 .map(|(x, y)| (x / viewport.scale().factor(), y / viewport.scale().factor())),
         };
         paint.pixels.fill(p.background);
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         if let Some(desktop) = overlay {
             paint.desktop(desktop, self.view);
             paint.pointer(self.view.cursor.filter(|_| self.view.draw_pointer));
@@ -1584,7 +1584,7 @@ impl<'a> Frame<'a> {
     #[inline(never)]
     fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
         let ui: &'static Labels = &UI;
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
             visit(SemanticNode {
                 id: SemanticId::Window,
@@ -2450,7 +2450,7 @@ pub enum Role {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SemanticId {
-    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+    #[cfg(not(target_os = "none"))]
     Desktop(crate::desktop::Target),
     Empty,
     Window,
@@ -3518,7 +3518,7 @@ impl Paint<'_> {
         self.canvas()
             .cursor(cursor::Role::Default, scale, hotspot, style);
     }
-    #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+    #[cfg(not(target_os = "none"))]
     fn desktop(&mut self, desktop: &crate::desktop::Desktop, view: View<'_>) {
         let p = self.colors.palette;
         let high = self.high_contrast;
@@ -4267,7 +4267,7 @@ impl Paint<'_> {
     }
 }
 
-#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+#[cfg(not(target_os = "none"))]
 impl Paint<'_> {
     fn orb(&mut self, x: u32, y: u32, diameter: u32, color: u32) {
         let f = self.scale.factor();

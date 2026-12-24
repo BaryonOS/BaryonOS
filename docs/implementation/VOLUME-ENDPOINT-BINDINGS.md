@@ -193,7 +193,11 @@ and carries nothing else.
 | Operation | Fields | Accepted from |
 |---|---|---|
 | GRANT (25) | object, revision, app in `aux`, 1 in `count` to save as well | `Full` on domain 0, which is Files |
-| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES` | `Full` on domain 0 or 1 (Files, init), or that app itself |
+| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES`. On domain 0 `count` can name one document, as its object plus one; 0 means any | `Full` on domain 0 or 1 (Files, init), or that app itself |
+
+A request that names a document leaves a right on another document alone and is
+answered with `Ok`. Sheets always names the document that it gives up: Files can
+have opened the next one before Sheets has read the notice about the first.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named

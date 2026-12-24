@@ -302,7 +302,7 @@ impl<'a, T: Transport> Document<'a, T> {
         if session.draft().is_none_or(|draft| draft.object != object) {
             // The unsaved cells go first. Their right is gone, and the new
             // one is not used.
-            let _ = session.end_in_app(self.app);
+            let _ = session.end_in_app(self.app, object);
             self.notice = Some(Notice::Reopen);
             return;
         }
@@ -587,13 +587,14 @@ impl<'a, T: Transport> Document<'a, T> {
         }) {
             // Init must know that Sheets needs new endpoints.
             let closed = session.is_closed();
-            return self.empty(Some(match error {
+            let notice = match error {
                 _ if closed => Notice::Failed(Error::Closed),
                 Error::ContentTooLarge => Notice::TooLarge,
                 Error::Service(Status::Corrupt) => Notice::Damaged,
                 Error::Service(Status::Io) => Notice::Failed(error),
                 _ => Notice::Reopen,
-            }));
+            };
+            return self.leave(Some(notice), Some(object));
         }
         match read(session.draft().map_or(b"", |draft| draft.contents)) {
             Ok(cells) => {
@@ -608,11 +609,20 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
-    /// End the right and keep nothing of the file.
+    /// End the right on the open file and keep nothing of it.
     fn empty(&mut self, notice: Option<Notice>) {
+        let session = self.session.as_ref();
+        let object = session.and_then(|s| s.draft()).map(|draft| draft.object);
+        self.leave(notice, object);
+    }
+
+    /// Files can have given a right on another file already, so the request names this one.
+    fn leave(&mut self, notice: Option<Notice>, object: Option<u64>) {
         if let Some(session) = self.session.as_mut() {
             // Init ends the right as well, also when this connection is lost.
-            let _ = session.end_in_app(self.app);
+            if let Some(object) = object {
+                let _ = session.end_in_app(self.app, object);
+            }
             let _ = session.discard_changes();
             let _ = session.release();
         }
