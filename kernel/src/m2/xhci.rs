@@ -405,10 +405,13 @@ fn execute(
             paging::zero_dynamic,
         )
         .map_err(|_| Error::Dma)?;
+    // All grants together fill the window: the event ring is the last page of a large
+    // grant, and the last two grants lie at the end of the leaf table.
+    const EVENT_PAGES: usize = device::MAX_DMA_PAGES - 3;
     let event = lease
         .allocate_dma(
             frames,
-            PAGE as usize,
+            PAGE as usize * EVENT_PAGES,
             device::DmaDirection::DeviceWrites,
             paging::zero_dynamic,
         )
@@ -430,7 +433,7 @@ fn execute(
         )
         .map_err(|_| Error::Dma)?;
     let command_pa = lease.dma_range(&command).map_err(|_| Error::Dma)?.start;
-    let event_pa = lease.dma_range(&event).map_err(|_| Error::Dma)?.start;
+    let event_pa = lease.dma_range(&event).map_err(|_| Error::Dma)?.end - PAGE;
     let erst_pa = lease.dma_range(&erst).map_err(|_| Error::Dma)?.start;
     let guard = frames
         .allocate(Owner::Kernel, |pa| {
@@ -452,12 +455,12 @@ fn execute(
     .map_err(|_| Error::Isolation)?;
     let command_io = domain.iova(0, 0).map_err(|_| Error::Dma)?;
     let event_io = if cfg!(feature = "test-xhci-dma-fault") {
-        if (0x100000..0x110000).contains(&guard) {
+        if (0x100000..0x200000).contains(&guard) {
             return Err(Error::Profile);
         }
         guard
     } else {
-        domain.iova(1, 0).map_err(|_| Error::Dma)?
+        domain.iova(1, EVENT_PAGES - 1).map_err(|_| Error::Dma)?
     };
     page_write(command_pa, &[(0, 0), (1, ((23u64 << 10) | 1) << 32)]);
     // One 256-TRB event segment. Remaining command entries have cycle=0.
