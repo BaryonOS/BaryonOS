@@ -134,6 +134,112 @@ fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
     assert_eq!(&**q.read(&mut s, &mut k, TABLE, 1).unwrap(), b"c");
     q.verify(&mut s, &mut k).unwrap();
 }
+fn swap_blocks(
+    p: Project,
+    s: &mut Ram,
+    k: &mut Ring,
+    range: Range<u32>,
+    new: &[Vec<u8>],
+) -> Result<Project> {
+    let mut new = new.iter();
+    p.replace_blocks(s, k, TEXT, range, |b| {
+        Ok(new.next().map(|d| {
+            b[..d.len()].copy_from_slice(d);
+            d.len()
+        }))
+    })
+}
+/// A text of `n` blocks, some that compress and some that do not, and two other parts.
+fn long_text(n: usize, parity: bool) -> (Ram, Ring, Project, Vec<Vec<u8>>) {
+    let (mut s, mut k) = (Ram::default(), Ring::default());
+    let text: Vec<Vec<u8>> = (0..n)
+        .map(|i| match i % 3 {
+            0 => vec![b'a' + i as u8; 700],
+            1 => vec![i as u8; 5],
+            _ => (0..600).map(|j| (j * 7 + i) as u8).collect(),
+        })
+        .collect();
+    let parts = [(INDEX, b"i".to_vec())].into_iter();
+    let parts = parts.chain(text.iter().map(|d| (TEXT, d.clone())));
+    let mut parts = parts.chain([(TABLE, b"t".to_vec())]);
+    let p = Project::create(&mut s, &mut k, parity, |b| {
+        Ok(parts.next().map(|(t, d)| {
+            b[..d.len()].copy_from_slice(&d);
+            (t, d.len())
+        }))
+    })
+    .unwrap();
+    (s, k, p, text)
+}
+#[test]
+fn replacing_some_blocks_keeps_every_other_byte_of_the_part() {
+    for parity in [false, true] {
+        let mut seen = 0;
+        for from in 0..=5u32 {
+            for to in from..=5 {
+                for add in 0..3usize {
+                    if from == 0 && to == 5 && add == 0 {
+                        continue;
+                    }
+                    let (mut s, mut k, p, mut text) = long_text(5, parity);
+                    let new: Vec<_> = (0..add).map(|i| vec![b'N'; 300 + i]).collect();
+                    let places: Vec<_> = (0..from).map(|i| p.location(TEXT, i)).collect();
+                    let table = p.location(TABLE, 0);
+                    let before = s.0.clone();
+                    swap_blocks(p, &mut s, &mut k, from..to, &new).unwrap();
+                    text.splice(from as usize..to as usize, new);
+                    assert!(s.0.starts_with(&before));
+                    let p = Project::open(&mut s, &mut k).unwrap();
+                    p.verify(&mut s, &mut k).unwrap();
+                    assert_eq!(p.blocks(TEXT), text.len());
+                    for (i, d) in text.iter().enumerate() {
+                        assert_eq!(&*p.read(&mut s, &mut k, TEXT, i as u32).unwrap(), d);
+                    }
+                    // What precedes the change is not written again.
+                    for (i, at) in places.into_iter().enumerate() {
+                        assert_eq!(p.location(TEXT, i as u32), at);
+                    }
+                    assert_eq!(p.location(TABLE, 0), table);
+                    // A second change, now on a part that is spread over two saves.
+                    let last = text.len() as u32 - 1;
+                    let more = [b"end".to_vec()];
+                    let p = swap_blocks(p, &mut s, &mut k, last..last + 1, &more).unwrap();
+                    p.verify(&mut s, &mut k).unwrap();
+                    assert_eq!(&**p.read(&mut s, &mut k, TEXT, last).unwrap(), b"end");
+                    seen += 1;
+                }
+            }
+        }
+        assert_eq!(seen, 62);
+    }
+}
+#[test]
+fn a_damaged_block_after_the_change_is_never_sealed_again() {
+    let (mut s, mut k, p, _) = long_text(5, false);
+    let (at, _) = p.location(TEXT, 4).unwrap();
+    s.0[at as usize + 20] ^= 1;
+    let head = k.head;
+    let got = swap_blocks(p, &mut s, &mut k, 1..2, &[b"new".to_vec()]);
+    assert_eq!(got.err(), Some(Error::Integrity));
+    assert_eq!(k.head, head);
+    // The caller still has the whole text and can replace all of it.
+    s.0.truncate(head.unwrap().end as usize);
+    let p = Project::open(&mut s, &mut k).unwrap();
+    let p = swap_blocks(p, &mut s, &mut k, 0..5, &[b"all".to_vec()]).unwrap();
+    assert_eq!(&**p.read(&mut s, &mut k, TEXT, 0).unwrap(), b"all");
+}
+#[test]
+fn a_range_outside_the_part_writes_nothing() {
+    #[allow(clippy::reversed_empty_ranges)]
+    for (range, add) in [(0..6, 1), (6..6, 1), (3..2, 1), (0..5, 0)] {
+        let (mut s, mut k, p, _) = long_text(5, false);
+        let (before, head) = (s.0.clone(), k.head);
+        let new = vec![b"x".to_vec(); add];
+        let got = swap_blocks(p, &mut s, &mut k, range, &new);
+        assert_eq!(got.err(), Some(Error::Bounds));
+        assert_eq!((&s.0, k.head), (&before, head));
+    }
+}
 #[test]
 fn search_excludes_content_and_wrong_domain_fails() {
     let (mut s, mut k, _) = sample();

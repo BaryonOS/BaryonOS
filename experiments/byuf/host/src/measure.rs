@@ -418,6 +418,38 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
         "byuf",
         (weight(&f.byuf)? - start) / edits,
     );
+    // Only the changed block and what follows it in the same part.
+    let last = text.len().div_ceil(BLOCK) - 1;
+    for (place, i) in [("first", 0), ("middle", last / 2), ("last", last)] {
+        let start = weight(&f.byuf)?;
+        let form = format!("byuf {place} block");
+        b.time("change one letter in a long text", &form, ready, |()| {
+            let mut s = open(&f.byuf, true)?;
+            text[i * BLOCK] ^= 1;
+            let p = Project::open(&mut s, &mut k)?;
+            let mut new = text.chunks(BLOCK).nth(i);
+            let i = i as u32;
+            p.replace_blocks(&mut s, &mut k, TEXT, i..i + 1, |buf| {
+                Ok(new.take().map(|d| {
+                    buf[..d.len()].copy_from_slice(d);
+                    d.len()
+                }))
+            })
+        })?;
+        size(
+            "growth per letter",
+            &form,
+            (weight(&f.byuf)? - start) / edits,
+        );
+    }
+    let mut s = open(&f.byuf, true)?;
+    let p = Project::open(&mut s, &mut k)?;
+    for (i, d) in text.chunks(BLOCK).enumerate() {
+        if **p.read(&mut s, &mut k, TEXT, i as u32)? != *d {
+            return Err(Error::Integrity);
+        }
+    }
+    drop(s);
     let before = weight(&f.byuf)?;
     let saves = 100;
     for _ in 0..saves {
