@@ -11,7 +11,9 @@ S09 test-only second disk at 00:06.0: export to it (disk 0 unchanged), an
 absent and a too-small archive disk, a cold restore from that disk alone, the
 wrong disk granted, and a power cut during an export over the older archive
 followed by a cold verify that must report Corrupt;
-cut-data (real kill) -> cold
+reset-data (red control: the disk is reset between a write and its flush, the
+upload must not be called saved, and the next one succeeds; the same for a
+new name after a read); cut-data (real kill) -> cold
 recover; cut-table (real kill) -> cold recover; cut-txn (real kill inside a
 multi-object transaction) -> cold recover; corrupt image and foreign data refused;
 S09 L2: install (INSTALL_COLLECTION, then INSTALL of one object with three
@@ -96,6 +98,7 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         ("archive-disk-small", "archive-export"), ("archive-disk-restore", "archive-disk-export"),
         ("archive-disk-wrong", "archive-disk-export"), ("archive-disk-cut", "archive-disk-export"),
         ("archive-disk-verify", "archive-disk-cut"),
+        ("reset-data", None),
         ("cut-data", None), ("recover-cut", "cut-data"), ("cut-table", None),
         ("recover-cut", "cut-table"), ("cut-txn", None), ("recover-cut", "cut-txn"), ("corrupt", None),
         ("foreign", None),
