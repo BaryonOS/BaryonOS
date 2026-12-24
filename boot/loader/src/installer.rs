@@ -30,7 +30,9 @@ pub fn start(
     scratch: u64,
     file_address: u64,
 ) -> Result<Loaded> {
-    if !matches!(disk, BootDisk::Installer { .. }) {
+    // The kernel reads the release only from a virtio medium, so another one stops here,
+    // before the first write to the TPM or the firmware (issue 1755).
+    if !matches!(disk, BootDisk::Installer { drive, .. } if drive.virtio_slot().is_some()) {
         fail(b"MEDIUM_LAYOUT");
     }
     let uefi_floor = floor(fw, FLOOR_NAME)?;

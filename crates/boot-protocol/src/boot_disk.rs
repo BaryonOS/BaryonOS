@@ -21,8 +21,8 @@ const _: () = assert!(DISK_OFFSET + BOOT_DISK_SIZE as u64 <= PAGE_SIZE);
 
 /// Bytes of the sectors that a [`Range`] counts, whatever the disk uses.
 const SECTOR: u64 = 512;
-/// Least bytes that a partition table keeps for its entries. The loader reads the header, so
-/// it also refuses a range outside the first and last usable sector that the header names.
+/// Least bytes that a partition table keeps for its entries. The ranges come from the firmware,
+/// which checks the entries and their checksum; the loader itself checks only the header.
 const TABLE: u64 = 16_384;
 
 /// Where the disk is: `device << 3 | function` of each bridge from the first root bus, and
@@ -323,8 +323,9 @@ impl BootDisk {
 
     /// As [`Self::volume_start`], for the slot and the size in sectors of 512 bytes of a virtio
     /// disk that works.
-    // shortcut: does not compare the GUID; use `volume_start` when the kernel reads the
-    // partition table of its virtio disk (issue 1755).
+    // shortcut: does not compare the GUID, and passes `None` for an `Unavailable` record
+    // without a reading of the disk, as before this record. Use `volume_start` when the kernel
+    // reads the partition table of its virtio disk (issue 1755).
     pub fn virtio_start(&self, device: Option<(u8, u64)>, needed: u64) -> Option<u64> {
         let found = match *self {
             Self::Captured { drive, .. } => Some(drive).filter(|drive| {

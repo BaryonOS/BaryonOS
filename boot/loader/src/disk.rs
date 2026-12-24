@@ -89,12 +89,10 @@ struct RootBridge {
 /// The record for the kernel. `store` is the handle that the store was found
 /// on, `boot` the one that this loader was read from, `scratch` one page of our own.
 pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle, scratch: u64) -> BootDisk {
-    // A store outside a partition also needs an answer about the kernel's disk,
-    // which a firmware that starts quickly may not have connected.
-    let connected = match path(fw, store).and_then(hard_drive) {
-        Some(_) => Ok(()),
-        None => connect_all(fw),
-    };
+    // The search for a copy of this disk, and for the kernel's disk beside a store outside
+    // a partition, must see every disk. A firmware that starts quickly may have connected
+    // only the one that it boots from.
+    let connected = connect_all(fw);
     // SAFETY: Live boot services at application level. Events at TPL_CALLBACK, where
     // firmware usually handles a device that comes or goes, wait until the data is
     // read. Events at TPL_NOTIFY and above still run.
@@ -213,12 +211,19 @@ fn scan(
         None => return Err(b"TABLE"),
     };
     // A copy of this disk, sector for sector. A disk that cannot be read, or that has a damaged
-    // table, is no copy: the kernel would not take it for this one either.
+    // table, is no copy: the kernel would not take it for this one either, and it must not
+    // block the start. The line on the serial port names no disk.
     let copy = |&handle: &efi::Handle| {
         handle != whole
             && path(fw, handle).is_none_or(|path| path.0 != disk)
             && self::sectors(fw, handle, false) == Ok(sectors)
-            && self::guid(fw, handle, scratch) == Ok(Some(guid))
+            && match self::guid(fw, handle, scratch) {
+                Ok(other) => other == Some(guid),
+                Err(_) => {
+                    serial::write(b"BOOT:DISK:OTHER_UNREAD\n");
+                    false
+                }
+            }
     };
     if handles.iter().any(copy) {
         return Err(b"COPY");

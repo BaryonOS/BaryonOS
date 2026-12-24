@@ -227,8 +227,9 @@ CASES = {
     "nvme-bridge": ([("disk", "nvme-bridge", 0, installed())], "", [MISMATCH], None),
     # The parts of the store share sectors of 4,096 bytes, so nothing starts from them.
     "large-sectors": ([("disk", "nvme-4096", 0, large_sectors)], "SECTOR_SIZE", ["BOOT:FAIL:SECTOR_SIZE"], None),
-    # Nothing tells two copies of one disk apart.
-    "clone": ([DISK, ("other", 9, 2, cloned)], "COPY", [REJECTED], None),
+    # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
+    # not have connected it.
+    "clone": ([DISK, ("other", 9, None, cloned)], "COPY", [REJECTED], None),
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),

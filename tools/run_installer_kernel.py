@@ -67,7 +67,7 @@ REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, 
            "damaged-release": 6, "no-release": 6, "old-release": 7,
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "taken-probe": 9}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
-         "installer-on-disk": b"BOOT:RECOVERY:REQUIRED"}
+         "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "nvme-medium": b"BOOT:FAIL:MEDIUM_LAYOUT"}
 SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
           "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "taken-probe": "probe-taken"}
 # The power goes after this write of the loader: the four trial indices, then the two of the firmware.
@@ -316,8 +316,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img"
                          + (",readonly=on" if name == "read-only-medium" else ""),
-               "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={serial_number},"
-                          "bootindex=0"]
+               "-device", ("nvme,drive=medium,addr=0x9" if name == "nvme-medium" else
+                           f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'}")
+               + f",serial={serial_number},bootindex=0"]
     if identity is not None:
         drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
         if name == "write-error":
