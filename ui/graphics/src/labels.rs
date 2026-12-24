@@ -610,7 +610,7 @@ catalog! {
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
     recovery_key: "Your recovery key", "Je herstelsleutel";
-    recovery_key_why: "Write it on paper.", "Write it on paper.";
+    recovery_key_why: "Write it on paper.", "Schrijf hem op papier.";
     recovery_key_once: "Nobody can show this key to you again.", "Niemand kan je deze sleutel nog eens laten zien.";
     recovery_making: "Making your recovery key", "Je herstelsleutel wordt gemaakt";
     recovery_copy: "Type your recovery key", "Typ je herstelsleutel over";
