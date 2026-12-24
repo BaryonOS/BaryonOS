@@ -35,6 +35,7 @@ import run_installer_kernel as medium
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import run_tpm
+import tpm_seed
 import volume_disk
 
 FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATURES["gpt"],
@@ -95,7 +96,10 @@ INSTALLS = {
     "flush-fails": (_empty(SIZE), "flush", "failed"),
     # A computer without a TPM: the installer says so, and no disk can be written.
     "no-tpm": (_empty(SIZE), None, "refused"),
+    # An earlier system left a password on the TPM, so the first start cannot register. Better no disk is written.
+    "owned-tpm": (_empty(SIZE), None, "refused"),
 }
+NO_TOKEN = "no-tpm", "owned-tpm"
 
 
 def installed(disk: Path, store: bytes) -> dict:
@@ -106,9 +110,9 @@ def installed(disk: Path, store: bytes) -> dict:
 def firmware_after(case: str, directory: Path) -> None:
     """The start of the medium leaves one record: the hash of the token that is on the disk."""
     found = medium.records(directory)
-    if case == "no-tpm":
+    if case in NO_TOKEN:
         if any(found):
-            raise ValueError("a computer without a TPM got a record in its firmware")
+            raise ValueError("a computer that cannot be registered got a record in its firmware")
         return
     floor, pending, registered = medium.live(found)
     if floor or registered or len(pending) != 1:
@@ -210,7 +214,7 @@ class Writes(desktop.net.RelinkFault):
 
 
 # The list does not offer these disks, so the person can agree to nothing.
-NOT_OFFERED = "used", "too-small", "large-sectors", "no-tpm"
+NOT_OFFERED = "used", "too-small", "large-sectors", *NO_TOKEN
 NO_TPM = f"INSTALLER:NO_TOKEN:{medium.REASONS['no-tpm']:020d}"
 TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 
@@ -234,10 +238,11 @@ def said(case: str, lines: list[str]) -> list[str]:
     marks = [line for line in lines if line.startswith("INSTALLER:")]
     end = {"installed": "INSTALLER:DONE", "failed": "INSTALLER:STOPPED", "refused": "INSTALLER:STOPPED"}[INSTALLS[case][2]]
     rights = marks.count("INSTALLER:WRITE_RIGHT")
-    if case == "no-tpm":
+    if case in NO_TOKEN:
         # The list may show the drive, but nothing can be chosen.
-        if marks[:2] != [NO_TPM, "INSTALLER:START"] or any(not mark.startswith("INSTALLER:TARGET") for mark in marks[2:]):
-            raise ValueError(f"expected only the reason that there is no TPM: {marks}")
+        reason = marks[:1] == [NO_TPM] if case == "no-tpm" else marks and marks[0].startswith("INSTALLER:NO_TOKEN:")
+        if not reason or marks[1:2] != ["INSTALLER:START"] or any(not mark.startswith("INSTALLER:TARGET") for mark in marks[2:]):
+            raise ValueError(f"expected only the reason why nothing can be installed: {marks}")
         return marks
     if marks[:1] != ["INSTALLER:START"] or not any(mark.startswith("INSTALLER:TARGET") for mark in marks):
         raise ValueError(f"no installer with a target: {marks}")
@@ -275,7 +280,7 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
         machine.pause(5)
         # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.
         for step, mark in enumerate((b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET")):
-            if case != "no-tpm":
+            if case not in NO_TOKEN:
                 machine.until(lambda: mark in machine.kernel())
             machine.pause(2)
             machine.keys("tab")
@@ -323,15 +328,17 @@ def copy_tpm(tpm: Path) -> Path:
 
 
 def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str) -> bool:
-    """The other cases start from what the case `empty` leaves, so that one runs first; `no-tpm` needs nothing."""
+    """The other cases start from what the case `empty` leaves, so that one runs first; `NO_TOKEN` needs nothing."""
     good, passed = None, True
-    needed = [] if cases == ["no-tpm"] else ["empty"]
+    needed = [] if set(cases) <= set(NO_TOKEN) else ["empty"]
     for case in [*needed, *(case for case in cases if case != "empty")]:
         directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
         directory.mkdir()
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
         try:
             tpm = None if case == "no-tpm" else copy_tpm(installed_tpm) if case == "never-started" else run_tpm.fresh_state()
+            if case == "owned-tpm":
+                tpm_seed.seed(*run_tpm.swtpm(), tpm, "foreign-owner")
             report["install"] = install(case, good, directory, roms, qemu, timeout, tpm)
             if case == "empty":
                 good, installed_tpm = directory, copy_tpm(tpm)  # before the first start from the disk
@@ -352,7 +359,7 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--case", action="append", choices=INSTALLS, help="install; `empty` runs first, except before `no-tpm` alone")
+    parser.add_argument("--case", action="append", choices=INSTALLS, help="install; `empty` runs first, except before `no-tpm` and `owned-tpm` alone")
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=900, help="seconds per start; an installation takes minutes")
