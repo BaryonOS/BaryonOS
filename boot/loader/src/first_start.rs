@@ -119,14 +119,9 @@ fn register(fw: &Firmware, pending: &Pending) -> core::result::Result<(), Stop> 
             Ok(indices) => indices,
             Err(reason) => return Err(tpm_stop(b"INDICES", reason)),
         };
-        let uefi_floor = match floor(fw, FLOOR_NAME) {
-            Ok(version) => version,
-            Err(code) => {
-                serial::write(b"BOOT:REGISTRATION:FLOOR:");
-                serial::write(code);
-                serial::write(b"\n");
-                return Err(Stop::Store);
-            }
+        let Ok(uefi_floor) = floor(fw, FLOOR_NAME) else {
+            serial::write(b"BOOT:REGISTRATION:FLOOR_READ\n");
+            return Err(Stop::Store);
         };
         let found = Progress {
             registered: read(fw, REGISTERED_NAME, Registered::decode),
