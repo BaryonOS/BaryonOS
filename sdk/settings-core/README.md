@@ -67,7 +67,7 @@ Each slot has the following fixed little-endian encoding:
 | Bytes | Meaning |
 |---|---|
 | 0–7 | Magic `BOSSET01` |
-| 8–11 | Schema version 1–7 (`u32`) |
+| 8–11 | Schema version 1–8 (`u32`) |
 | 12 | Previous-value-present flag, bit 0 only |
 | 13–15 | Zero reserved bytes |
 | 16–23 | Nonzero generation (`u64`) |
@@ -84,12 +84,13 @@ in bit 1 of byte 6. Schema 5 adds two idle timers as list positions: screen
 blanking in bits 2–4 (never, 1, 5, 15 or 60 minutes) and automatic lock in
 bits 5–7 (5, 15, 60 or 1 minutes). Schema 6 adds the language in byte 7: 0 when
 nobody chose one, else its position in `LANGUAGES` plus one. Schema 7 adds sticky
-keys in bit 7 of byte 7. All bits undefined by the selected schema must be zero.
+keys in bit 7 of byte 7. Schema 8 adds the time zone in bits 1–7 of byte 1: 0 when
+nobody chose one, else its number in `Zone`. All bits undefined by the selected schema must be zero.
 Absent fields decode to their defaults.
 Invalid values and zero generations are rejected even with a matching checksum.
 
 Each write uses the oldest schema that holds both the current and previous
-values: 7 for sticky keys, else 6 for a chosen language, else 5 for a changed
+values: 8 for a chosen time zone, else 7 for sticky keys, else 6 for a chosen language, else 5 for a changed
 timer, else 4 for right as primary, else 3. Restoring
 a default does not guarantee a safe downgrade. Older readers reject recovery
 while either slot contains a checksum-valid record of a newer schema.
