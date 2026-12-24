@@ -2,8 +2,8 @@
   "date": "2026-12-24",
   "source_commit": "0e5edbc2e633614e33c80b93020e7d9c2e772a1f",
   "assessment_basis": "parent_commit",
-  "branch": "claude/no-dead-buttons",
-  "task": "Take out the rows of Settings that only answered with an error (#1612)",
+  "branch": "claude/settings-undo",
+  "task": "Rows of Settings that do something, and undo of the last change (#1612)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. View permissions and Recovery settings always failed and are out of Settings until they work; both functions stay required and open. A test now presses every row of Settings."
+  "summary": "49/100 unchanged. View permissions and Recovery settings always failed and are out of Settings until they work; both functions stay required and open. A last row undoes the last stored change, also shown in a virtual machine. An undo per setting is not built, so no criterion gained formal acceptance."
 }
