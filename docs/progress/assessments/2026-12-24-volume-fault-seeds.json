@@ -5,5 +5,5 @@
  "branch": "claude/volume-fault-test",
  "task": "Random faults while all domains of a volume work at the same time (#1861)",
  "previous_score": 49,
- "summary": "49/100 unchanged. A host test compares every answer of the volume service with what is on the disk after failed writes, failed flushes, new mounts and damage to the newest table copy, which must be reported. No criterion is accepted by it."
+ "summary": "49/100 unchanged. A host test compares every answer of the volume service with what is on the disk after failed writes, failed flushes, new mounts and damage to the newest table copy, which must be reported. The writable mount now makes a damaged copy invalid for good, because a cut in the next save could bring it back without its content. No criterion is accepted by it."
 }

@@ -518,6 +518,11 @@ impl Service {
                     table::Recovered::Unclaimed => return Err(Status::Corrupt),
                 };
                 if !self.read_only {
+                    if self.change_lost {
+                        // An error must not close the documents: the next save
+                        // writes the same sector and gets the same error.
+                        let _ = table::retire(disk, 1 - Table::slot(self.table.generation));
+                    }
                     self.flush(disk)?;
                 }
                 // What the previous session freed but did not wipe, or uploaded

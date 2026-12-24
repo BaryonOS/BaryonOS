@@ -46,6 +46,10 @@ struct Known {
     content: Option<Vec<u8>>,
 }
 
+/// Whether a change frees the space of the state before it. An ordinary save and a
+/// delete keep that state as an older version.
+type Frees = bool;
+
 struct Upload {
     begin: Header,
     content: Vec<u8>,
@@ -75,13 +79,10 @@ struct World {
     disk: SimDisk,
     known: BTreeMap<u64, Known>,
     /// A change without a certain answer; the next mount decides.
-    open: Option<(u64, Known)>,
+    open: Option<(u64, Known, Frees)>,
     /// The object of the last change and its state before it, while the older
     /// table copy is still whole.
-    before_last: Option<(u64, Known)>,
-    /// The change that a damaged copy lost. A cut in the next save can put back
-    /// exactly the damaged bytes, and then the change is there again.
-    lost: Option<(u64, Known)>,
+    before_last: Option<(u64, Known, Frees)>,
     /// The domains with upload writes since the last change.
     written: [bool; DOMAINS],
     uploads: [Option<Upload>; DOMAINS],
@@ -99,7 +100,6 @@ impl World {
             known: BTreeMap::new(),
             open: None,
             before_last: None,
-            lost: None,
             written: [false; DOMAINS],
             uploads: [const { None }; DOMAINS],
             failures: 0,
@@ -126,9 +126,8 @@ impl World {
         self.known.get(&object).cloned().unwrap_or_default()
     }
 
-    fn change(&mut self, object: u64, next: Known) {
-        self.before_last = Some((object, self.known(object)));
-        self.lost = None;
+    fn change(&mut self, object: u64, next: Known, frees: Frees) {
+        self.before_last = Some((object, self.known(object), frees));
         self.written = [false; DOMAINS];
         self.known.insert(object, next);
     }
@@ -183,16 +182,9 @@ impl World {
             let stored = self
                 .stored(object)
                 .unwrap_or_else(|error| panic!("object {object} was saved and reads {error:?}"));
-            if self
-                .lost
-                .as_ref()
-                .is_some_and(|(at, next)| *at == object && stored == *next)
-            {
-                self.change(object, stored.clone());
-            }
-            if let Some((_, next)) = self.open.take_if(|(at, _)| *at == object) {
+            if let Some((_, next, frees)) = self.open.take_if(|(at, ..)| *at == object) {
                 if stored == next {
-                    self.change(object, next);
+                    self.change(object, next, frees);
                 } else {
                     // The save that failed may have torn the older copy.
                     self.before_last = None;
@@ -243,7 +235,7 @@ impl World {
     /// One sector of the newest table copy goes bad. The next mount shows the
     /// state before the last change, says so, and has lost nothing else.
     fn damage(&mut self, seen: &mut Seen) {
-        let Some((object, previous)) = self.before_last.take() else {
+        let Some((object, previous, frees)) = self.before_last.take() else {
             return;
         };
         let slot = Table::slot(self.service.table().generation);
@@ -259,12 +251,12 @@ impl World {
         self.service = Service::recover(self.epoch, false, &mut self.disk).expect("older copy");
         assert!(self.change_lost(), "an older state without a warning");
         seen.change_lost += 1;
-        let last = self.known.insert(object, previous).unwrap_or_default();
+        self.known.insert(object, previous);
         // A later upload may have reused the space that the lost change freed, and
-        // the system domain wipes that space at once. The checksum then refuses the
-        // old content; nothing else may suffer.
+        // the system domain wipes what is no longer referenced. The checksum then
+        // refuses the old content; nothing else may suffer.
         let domain = object as usize / PER_DOMAIN;
-        let unreadable = (self.written[domain] || domain == SYSTEM_DOMAIN)
+        let unreadable = (frees && self.written[domain] || domain == SYSTEM_DOMAIN)
             && self.stored(object) == Err(Status::Corrupt);
         self.check_except(unreadable.then_some(object));
         if unreadable {
@@ -272,9 +264,6 @@ impl World {
             self.disk = SimDisk::v5();
             self.service = Service::new(self.epoch, Table::EMPTY, false);
             self.known.clear();
-            self.lost = None;
-        } else {
-            self.lost = Some((object, last));
         }
     }
 
@@ -289,12 +278,18 @@ impl World {
     }
 
     /// The answer to a change: saved, certainly not saved, or unknown.
-    fn settle(&mut self, object: u64, next: Known, status: Status, failed: bool, seen: &mut Seen) {
+    fn settle(
+        &mut self,
+        (object, next, frees): (u64, Known, Frees),
+        status: Status,
+        failed: bool,
+        seen: &mut Seen,
+    ) {
         match status {
-            Status::Ok => self.change(object, next),
+            Status::Ok => self.change(object, next, frees),
             Status::Unknown => {
                 seen.unknown += 1;
-                self.open = Some((object, next));
+                self.open = Some((object, next, frees));
             }
             Status::Io => {
                 seen.refused_save += 1;
@@ -367,7 +362,8 @@ impl World {
                     content,
                 };
                 let failed = self.failed_since(upload.failures);
-                self.settle(object, new, status, failed, seen);
+                let frees = next.count == wire::REPLACE;
+                self.settle((object, new, frees), status, failed, seen);
                 seen.saved += u64::from(status == Status::Ok);
                 if !self.service.uncertain() && !self.disk.crashed {
                     self.check();
@@ -394,7 +390,7 @@ impl World {
                 content: None,
             };
             let failed = self.failed_since(before);
-            self.settle(object, gone, status, failed, seen);
+            self.settle((object, gone, false), status, failed, seen);
             seen.deleted += u64::from(status == Status::Ok);
         } else {
             let mut begin = self.header(wire::BEGIN, object);
