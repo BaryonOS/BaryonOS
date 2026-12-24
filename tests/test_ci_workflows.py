@@ -3400,7 +3400,7 @@ WINDOW_STEP_ASSERTS = {
     "library-write.txt": {
         'assert report["passed"] is True and report["library_gate"] is True',
         'assert report["library_cold"] is False and report["native_gate"] is False',
-        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 11',
+        'assert report["raw_qemu_exit"] == 33 and len(report["phases"]) == 12',
     },
     "--library-cold-parent": {
         'assert report["passed"] is True and report["library_gate"] is True',
@@ -3653,7 +3653,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_assertion_moved_between_steps_is_rejected(self):
         """Swapping the library write and cold phase counts must fail."""
-        write = 'len(report["phases"]) == 11'
+        write = 'len(report["phases"]) == 12'
         six = 'len(report["phases"]) == 6'
         # Anchored on the cold step's own preceding line: other steps may also pin six phases.
         cold = ('assert report["library_cold"] is True and report["native_gate"] is False\n'
