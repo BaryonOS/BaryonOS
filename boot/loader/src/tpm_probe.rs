@@ -176,6 +176,19 @@ pub(super) fn codec_fail(error: nieuw_os_tpm_crb::codec::Error) -> Fail {
     }
 }
 
+#[cfg(feature = "product-boot-test")]
+pub(super) fn session_fail(error: tpm_session::Error<Fail>) -> Fail {
+    use tpm_session::Error;
+    match error {
+        Error::Transport(fail) => fail,
+        Error::Tpm(error) => codec_fail(error),
+        Error::Entropy => (b"ENTROPY", 0),
+        Error::Curve => (b"CURVE", 0),
+        Error::OtherKey => (b"OTHER_KEY", 0),
+        Error::Proof => (b"HMAC", 0),
+    }
+}
+
 /// Zeroed with volatile writes when dropped, on every exit path.
 pub(super) struct Wiped<const N: usize>(pub(super) [u8; N]);
 impl<const N: usize> Drop for Wiped<N> {
@@ -489,7 +502,7 @@ impl Tpm {
             exchange(self.protocol, self.submit, command, response)
         };
         let (handle, public) =
-            tpm_session::create_ek(&mut submit).map_err(|_| (b"EK" as &[u8], 0))?;
+            tpm_session::create_ek(&mut submit).map_err(session_fail)?;
         self.command(Request::FlushObject { handle })?;
         Ok(tpm_session::ek_name(&public))
     }

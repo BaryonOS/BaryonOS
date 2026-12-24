@@ -72,23 +72,41 @@ fn stop(fw: &Firmware, reason: Stop) -> ! {
     fail(b"REGISTRATION")
 }
 
+/// Names on the serial port which step of the TPM failed and its answer, no secret.
+fn tpm_stop(place: &[u8], (step, number): tpm_probe::Fail) -> Stop {
+    serial::write(b"BOOT:REGISTRATION:TPM:");
+    serial::write(place);
+    serial::write(b":");
+    serial::write(step);
+    serial::write(b":");
+    serial::hex(number);
+    serial::write(b"\n");
+    Stop::Tpm
+}
+
 fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(), Stop>> {
     // Before the first write: a TPM that has this endorsement key, in the phase
     // before any image.
-    let Ok(Some(tpm)) = tpm_probe::Tpm::present(fw) else {
-        return Ok(Err(Stop::Tpm));
+    let tpm = match tpm_probe::Tpm::present(fw) {
+        Ok(Some(tpm)) => tpm,
+        Ok(None) => return Ok(Err(tpm_stop(b"PRESENT", (b"ABSENT", 0)))),
+        Err(reason) => return Ok(Err(tpm_stop(b"PRESENT", reason))),
     };
-    let Ok(ek_name) = tpm.endorsement() else {
-        return Ok(Err(Stop::Tpm));
+    let ek_name = match tpm.endorsement() {
+        Ok(name) => name,
+        Err(reason) => return Ok(Err(tpm_stop(b"KEY", reason))),
     };
-    let prove = || tpm_probe::prove(fw, tpm.protocol, &ek_name).ok();
-    if prove().is_none_or(|(pcr, _)| pcr != PCR_ZERO) {
-        return Ok(Err(Stop::Tpm));
+    let prove = || tpm_probe::prove(fw, tpm.protocol, &ek_name);
+    match prove() {
+        Ok((PCR_ZERO, _)) => {}
+        Ok(_) => return Ok(Err(tpm_stop(b"PROOF", (b"PCR_DIRTY", 0)))),
+        Err(error) => return Ok(Err(tpm_stop(b"PROOF", tpm_probe::session_fail(error)))),
     }
     let mut last = None;
     loop {
-        let Ok(indices) = tpm.indices() else {
-            return Ok(Err(Stop::Tpm));
+        let indices = match tpm.indices() {
+            Ok(indices) => indices,
+            Err(reason) => return Ok(Err(tpm_stop(b"INDICES", reason))),
         };
         let found = Progress {
             registered: read(fw, REGISTERED_NAME, Registered::decode),
@@ -135,7 +153,7 @@ fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(),
                         }
                         && anchor.generation.is_some()
                 };
-                if !prove().is_some_and(|(pcr, anchor)| pcr == PCR_ZERO && complete(anchor)) {
+                if !prove().is_ok_and(|(pcr, anchor)| pcr == PCR_ZERO && complete(anchor)) {
                     return Ok(Err(Stop::Proof));
                 }
                 write(fw, PENDING_NAME, &mut []);
