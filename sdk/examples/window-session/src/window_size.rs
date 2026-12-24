@@ -137,6 +137,8 @@ mod tests {
             APP_RESIZE,
             REQUEST,
             REFUSED,
+            volume_core::notice::OPEN,
+            app_exit::SHOW_APP,
         ];
         numbers.sort_unstable();
         assert!(numbers.windows(2).all(|pair| pair[0] < pair[1]));

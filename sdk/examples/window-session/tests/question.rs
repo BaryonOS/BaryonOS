@@ -346,6 +346,38 @@ fn a_question_that_nobody_can_answer_leaves_the_screen() {
 }
 
 #[test]
+fn a_new_service_starts_with_question_one_and_gets_no_old_answer() {
+    const NEXT: u64 = 91;
+    let next = |d: &mut Desk, payload: &[u8]| d.turn(Some((NEXT, 0, TAG, payload)));
+    let first = frame(ask::RESTORE, 1, 1, b"Plums");
+    for allowed in [false, true] {
+        let mut d = Desk::new();
+        d.ask(ask::RESTORE, 1);
+        if allowed {
+            // The answer waits when the lock comes.
+            let questions = d.scene.shell.questions().unwrap();
+            assert!(questions.choose(true, d.now));
+        }
+        d.scene.shell.connect_projects(0);
+        d.turn(None);
+        assert_eq!((d.scene.shell.page(), d.sent()), (Page::Desktop, vec![]));
+        // Nobody is the service now, also not the old one.
+        d.receive(&first);
+        next(&mut d, &first);
+        assert_eq!((d.scene.shell.page(), d.sent()), (Page::Desktop, vec![]));
+
+        d.scene.shell.connect_projects(NEXT);
+        d.receive(&first);
+        assert_eq!(d.scene.shell.page(), Page::Desktop);
+        next(&mut d, &first);
+        assert_eq!(d.scene.shell.page(), Page::Question);
+        let shown = d.scene.shell.questions().unwrap().shown().unwrap().name() == "Plums";
+        assert!(shown);
+        assert_eq!(d.sent(), [(1, outcome::WAITING)], "no answer from before");
+    }
+}
+
+#[test]
 fn a_silent_service_loses_its_question() {
     let mut d = Desk::new();
     // Silence without a question says nothing about the client.

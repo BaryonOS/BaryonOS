@@ -1,5 +1,5 @@
 <h2>Where should everyday work live?</h2>
-<p>Core tasks are intended to work on local storage. Documents, collections, metadata and revisions belong to the Material model. Confirmed changes need explicit durability and recovery behaviour; an uncertain write must not be reported as safely stored.</p>
+<p>Core tasks are intended to work on local storage. One storage service on the device is meant to keep documents, collections, their properties and earlier versions for all apps, so that they do not depend on one app. Confirmed changes need explicit durability and recovery behaviour; an uncertain write must not be reported as safely stored.</p>
 
 <h2>How can a personal or shared NAS be used?</h2>
 <p>The design lets a user explicitly pair a personal NAS or receive capacity from family or friends; authenticated pairing between devices is not yet available. The client is designed to encrypt content, names and sensitive metadata before transfer. The NAS administrator can set quotas, revoke access and remove hosted copies, but should receive no content keys or permission to erase the user's local copies.</p>
