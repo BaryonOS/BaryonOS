@@ -3071,8 +3071,37 @@ impl Scene {
         }
         Ok(())
     }
-    /// Full composite path, retained as the original raster oracle for the
-    /// opaque-body optimization. It performs the same normal bounds checks.
+    /// The place in the stacking order of the highest window that hides all of `rect`: its
+    /// frame is opaque, except for the rounded corners. Nothing below it can be seen there.
+    fn covering_window(&self, rect: Rect) -> Option<usize> {
+        let corner = (FRAME_RADIUS * self.scale) as i32;
+        let within = |inner: Rect| {
+            rect.x >= inner.x
+                && rect.y >= inner.y
+                && i64::from(rect.x) + i64::from(rect.width)
+                    <= i64::from(inner.x) + i64::from(inner.width)
+                && i64::from(rect.y) + i64::from(rect.height)
+                    <= i64::from(inner.y) + i64::from(inner.height)
+        };
+        self.stacking_order().iter().rposition(|&index| {
+            let f = self.frame(index);
+            let cut = 2 * corner as u32;
+            self.visible(index)
+                && (within(Rect::new(
+                    f.x + corner,
+                    f.y,
+                    f.width.saturating_sub(cut),
+                    f.height,
+                )) || within(Rect::new(
+                    f.x,
+                    f.y + corner,
+                    f.width,
+                    f.height.saturating_sub(cut),
+                )))
+        })
+    }
+    /// Full composite path, the raster oracle for the opaque-body optimization. It skips only
+    /// what a window hides, and performs the normal bounds checks for what it draws.
     pub fn render_reference(
         &self,
         rect: Rect,
@@ -3107,13 +3136,14 @@ impl Scene {
                 && i64::from(rect.y) + i64::from(rect.height)
                     <= i64::from(dock.y) + i64::from(dock.height)
         });
-        if !under_frost {
+        let covered = self.covering_window(rect);
+        if !under_frost && covered.is_none() {
             theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
         }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
         let title_hover = self.title_hover();
-        for &index in self.stacking_order() {
+        for &index in &self.stacking_order()[covered.unwrap_or(0)..] {
             let body = self.windows[index].body;
             let frame = self.frame(index);
             if !self.visible(index) || !self.paint_bounds(index).intersects(rect) {
