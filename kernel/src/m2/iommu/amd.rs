@@ -13,7 +13,7 @@
 
 use super::{
     flush_table, paging, ptr, table_write, Error, Fault, Frames, Granted, Ordering, Owner,
-    Registers, FRAME_COUNT, DENY_LIMIT, PAGE,
+    Registers, DENY_LIMIT, FRAME_COUNT, PAGE,
 };
 use boot_protocol::ivrs::Unit;
 use core::{ops::Range, sync::atomic::fence};
