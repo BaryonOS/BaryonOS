@@ -817,6 +817,7 @@ fn failures() -> impl Iterator<Item = Status> {
         StorageError::ProjectsReadOnly,
         StorageError::ProjectsFull,
         StorageError::ProjectDamaged,
+        StorageError::ProjectNewer,
         StorageError::AskLater,
         StorageError::NameTooLong,
         StorageError::Service(V::Full),
@@ -1067,6 +1068,7 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::Undeleted,
         Status::Purged,
         Status::OpenedInSheets,
+        Status::SheetsSaving,
         Status::SheetsClosed,
     ]
     .into_iter()

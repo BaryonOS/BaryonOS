@@ -45,6 +45,13 @@ fn phase_values() {
     assert_eq!(DIGEST_SEAL, sha(&[EVENT_SEAL]));
     assert_eq!(P_OPEN, extend(PCR_ZERO, EVENT_OPEN));
     assert_eq!(P_CLOSED, extend(PCR_ZERO, EVENT_CLOSED));
+    assert_eq!(P_RECOVERY, extend(PCR_ZERO, EVENT_RECOVERY));
+    assert_eq!(P_INSTALL, extend(PCR_ZERO, EVENT_INSTALL));
+    // Neither start can use what is bound to the other phases or to the loader.
+    for own in [P_RECOVERY, P_INSTALL] {
+        assert!(![PCR_ZERO, P_OPEN, P_CLOSED].contains(&own));
+    }
+    assert_ne!(P_RECOVERY, P_INSTALL);
     // The kernel's SEAL must close the CONFIRM window.
     assert_eq!(P_SEALED, extend(P_OPEN, EVENT_SEAL));
     assert_ne!(P_SEALED, P_OPEN);
@@ -234,4 +241,12 @@ fn matches_is_fail_closed() {
     let squat = a.attributes & !(0xf << 4);
     assert!(!a.matches(TPM_ALG_SHA256, squat | TPM_NT_COUNTER, &[], 32));
     assert!(!a.matches(TPM_ALG_SHA256, squat, &[], 32));
+}
+
+#[test]
+fn only_a_successful_read_can_skip_the_read_back_of_pcr_13() {
+    assert_eq!(untouched::<_, ()>(Ok(Some((7, PCR_ZERO)))), Ok(Some(7)));
+    assert_eq!(untouched::<_, ()>(Ok(Some((7, P_CLOSED)))), Ok(None));
+    assert_eq!(untouched::<u8, ()>(Ok(None)), Ok(None));
+    assert_eq!(untouched::<u8, _>(Err("read")), Err("read"));
 }

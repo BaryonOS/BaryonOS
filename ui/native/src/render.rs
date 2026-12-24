@@ -2639,6 +2639,7 @@ fn status_labels(status: Status) -> [&'static &'static str; 2] {
         Status::Purged => return [&ui.fs_purged; 2],
         Status::PurgeRefreshFailed => return [&ui.fs_purge_refresh_failed; 2],
         Status::OpenedInSheets => return [&ui.opened_in_sheets; 2],
+        Status::SheetsSaving => return [&ui.sheets_saving, &ui.sheets_saving_compact],
         Status::SheetsClosed => return [&ui.sheets_closed, &ui.sheets_closed_compact],
     };
     let error = match error {
@@ -2666,6 +2667,7 @@ fn status_labels(status: Status) -> [&'static &'static str; 2] {
         S::NotAllowed => return [&ui.fs_not_allowed; 2],
         S::AskLater => return [&ui.fs_ask_later, &ui.fs_ask_later_compact],
         S::ProjectDamaged => return [&ui.fs_protected_damaged, &ui.fs_protected_damaged_compact],
+        S::ProjectNewer => return [&ui.fs_protected_newer, &ui.fs_protected_newer_compact],
         S::NameTooLong => return [&ui.fs_name_too_long; 2],
         S::ReadOnly => {
             return [

@@ -33,6 +33,9 @@ const DONE: u64 = 208;
 const TOTAL: u64 = 216;
 const WHY: u64 = 224;
 const LEFT: u64 = 232;
+/// Why the loader gave no token: 0 when it gave one. Any other number is a refusal.
+const REASON: u64 = 248;
+const TOKEN: u64 = 256;
 /// In ticks of 10 ms: how often the write right is looked for.
 const PASS: u64 = 10;
 /// How long another request on the same disk may hold it, for example that of init.
@@ -207,6 +210,15 @@ fn confirmed() -> Option<DiskIdentity> {
     DiskIdentity::new(bytes.get(..support::word(LENGTH) as usize)?)
 }
 
+/// Goes only to the installed disk: never into a message or a log.
+fn token() -> [u8; 32] {
+    let mut token = [0; 32];
+    for (i, part) in token.chunks_exact_mut(8).enumerate() {
+        part.copy_from_slice(&support::word(TOKEN + i as u64 * 8).to_le_bytes());
+    }
+    token
+}
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -217,13 +229,17 @@ fn run() -> ! {
     if native::check_abi().is_err() {
         native::exit(1);
     }
-    let mut random = [0; 64];
-    let entropy = EntropySource::from_handle(handle(ENTROPY).unwrap_or_else(|| native::exit(3)));
-    let ids = native::entropy_request(entropy, random.len())
-        .and_then(|ticket| native::entropy_wait(entropy, ticket, &mut random, usize::MAX))
-        .ok()
-        .and_then(|()| Ids::from_random(random))
-        .unwrap_or_else(|| native::exit(4));
+    // Without a token no installed disk could start, so no disk can be chosen.
+    let ids = (support::word(REASON) == 0).then(|| {
+        let mut random = [0; 64];
+        let entropy =
+            EntropySource::from_handle(handle(ENTROPY).unwrap_or_else(|| native::exit(3)));
+        native::entropy_request(entropy, random.len())
+            .and_then(|ticket| native::entropy_wait(entropy, ticket, &mut random, usize::MAX))
+            .ok()
+            .and_then(|()| Ids::from_random(random, token()))
+            .unwrap_or_else(|| native::exit(4))
+    });
     let medium = BlockDevice::from_handle(handle(MEDIUM).unwrap_or_else(|| native::exit(5)));
     let drive = describe(medium).unwrap_or_else(|| native::exit(6));
     let target = handle(TARGET).map(|disk| Disk(BlockDevice::from_handle(disk)));

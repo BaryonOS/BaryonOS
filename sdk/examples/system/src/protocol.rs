@@ -25,9 +25,13 @@ pub const VOLUME_ID: [u8; 16] = *b"NOS-SYSTEM-VOL01";
 /// Domain-0 object that holds the sealed record (owned by the app).
 pub const SEALED_OBJECT: u64 = 1;
 pub const SEALED_NAME: &[u8] = b"verzegeld";
-/// First domain-1 object: the encrypted key-state snapshot (owned by init).
-pub const KEYSTATE_OBJECT: u64 = 8;
-pub const KEYSTATE_NAME: &[u8] = b"sleutelstatus";
+/// The encrypted key state of the first account, in domain 1 (owned by init).
+const KEYSTATE: (u64, &[u8]) = match keyring_core::persistent::stored_object(0) {
+    Some(place) => place,
+    None => panic!("the first account has a place"),
+};
+pub const KEYSTATE_OBJECT: u64 = KEYSTATE.0;
+pub const KEYSTATE_NAME: &[u8] = KEYSTATE.1;
 /// TEST-only freshness commitment embedded in the inspected system image.
 /// The replayable volume cannot select either expected value.
 pub const KEYSTATE_GENERATION: u64 = 3;

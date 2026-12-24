@@ -1478,8 +1478,8 @@ pub(super) fn execute(
                         | u16::from(controller.address.function);
                     if fault.requester != requester
                         || fault.address != io[GUARD]
-                        || !fault.write
-                        || fault.reason != 5
+                        || fault.write == Some(false)
+                        || !fault.denied
                     {
                         return Err(Error::Isolation);
                     }

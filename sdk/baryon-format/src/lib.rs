@@ -439,9 +439,10 @@ impl Project {
         if &h[..8] != MAGIC {
             return Err(Error::InvalidMagic);
         }
-        if &h[8..12] != b"PRV1" || h[12] > 1 {
+        if &h[8..12] != b"PRV1" {
             return Err(Error::Unsupported);
         }
+        check(h[12] <= 1)?;
         if s.extent()? != trusted.end {
             return Err(Error::Rollback);
         }
