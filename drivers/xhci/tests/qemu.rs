@@ -18,6 +18,7 @@ use std::rc::Rc;
 const REGISTERS: u32 = 0xe000_0000;
 const PAGES: u64 = 0x10_0000;
 
+#[derive(Debug)]
 struct Qemu {
     child: Child,
     input: ChildStdin,
@@ -68,7 +69,7 @@ impl Drop for Qemu {
 
 /// A machine without a guest, and what a kernel does before the driver starts: one BAR,
 /// memory decoding and bus mastering.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Machine {
     qemu: Rc<RefCell<Qemu>>,
     register_bytes: u64,
@@ -135,9 +136,13 @@ impl Machine {
         ));
     }
     fn add(&self, driver: &str, id: &str) {
+        self.add_at(driver, "", id);
+    }
+    /// `place` is empty or `"port":"...",`.
+    fn add_at(&self, driver: &str, place: &str, id: &str) {
         self.monitor(&format!(
             "{{\"execute\":\"device_add\",\"arguments\":{{\"driver\":\"{driver}\",\
-             \"bus\":\"x.0\",\"id\":\"{id}\"}}}}"
+             \"bus\":\"x.0\",{place}\"id\":\"{id}\"}}}}"
         ));
     }
     fn remove(&self, id: &str) {
@@ -319,29 +324,67 @@ fn other_devices_are_refused_once_and_do_not_disturb_a_keyboard() {
     let mut run = Run::new(
         "others",
         "qemu-xhci,p2=8,p3=8",
-        &[
-            "usb-hub,bus=x.0,port=1",
-            "usb-tablet,bus=x.0,port=2",
-            "usb-kbd,bus=x.0,port=3",
-        ],
+        &["usb-tablet,bus=x.0,port=2", "usb-kbd,bus=x.0,port=3"],
     );
     let events = run.events(1_500);
     assert_eq!(ready(&events).len(), 1);
-    for (port, reason) in [(1, Reason::Hub), (2, Reason::NoInput)] {
-        let refused = Event::Refused {
-            // The USB 2 ports of this controller follow its USB 3 ports.
-            port: port
-                + if events.contains(&Event::Refused { port, reason }) {
-                    0
-                } else {
-                    8
-                },
-            reason,
-        };
-        let count = events.iter().filter(|event| **event == refused).count();
-        assert_eq!(count, 1, "{events:?}");
-    }
+    // The USB 2 ports of this controller come before or after its USB 3 ports.
+    let refused = |event: &&Event| {
+        let reason = Reason::NoInput;
+        [2, 10]
+            .map(|port| Event::Refused { port, reason })
+            .contains(event)
+    };
+    assert_eq!(events.iter().filter(refused).count(), 1, "{events:?}");
     run.machine.key("c", true);
     assert_eq!(run.keys(), [(vec![6], vec![])]);
+    run.stop();
+}
+
+#[test]
+#[ignore = "needs QEMU"]
+fn devices_behind_hubs_work_and_leave_with_their_hub() {
+    let mut run = Run::new(
+        "hubs",
+        "qemu-xhci",
+        &[
+            "usb-hub,bus=x.0,port=1,id=h1",
+            "usb-mouse,bus=x.0,port=1.3,usb_version=1",
+            "usb-hub,bus=x.0,port=1.8,id=h2",
+        ],
+    );
+    assert_eq!(ready(&run.events(2_000)).len(), 1);
+    for turn in 0..5 {
+        // Behind both hubs, plugged in while they work.
+        let id = format!("k{turn}");
+        run.machine
+            .add_at("usb-kbd", "\"usb_version\":1,\"port\":\"1.8.2\",", &id);
+        let events = run.events(3_000);
+        eprintln!("{turn} {events:?} {:?}", run.controller);
+        let device = ready(&events)[0];
+        run.machine.key("b", true);
+        assert_eq!(run.keys(), [(vec![5], vec![])]);
+        run.machine.remove(&id);
+        let events = run.events(300);
+        let [Event::Input { changes, .. }, Event::Removed(removed)] = events[..] else {
+            panic!("{events:?}");
+        };
+        let Changes::Keyboard(changes) = changes else {
+            panic!("{changes:?}");
+        };
+        assert_eq!((changes.released(), device), (&[5][..], removed));
+        run.machine.key("b", false);
+    }
+    // The first hub leaves with all that is behind it.
+    run.machine
+        .add_at("usb-kbd", "\"usb_version\":1,\"port\":\"1.8.1\",", "last");
+    assert_eq!(ready(&run.events(600)).len(), 1);
+    run.machine.key("c", true);
+    assert_eq!(run.keys(), [(vec![6], vec![])]);
+    run.machine.remove("h1");
+    let events = run.events(300);
+    let [Event::Input { .. }, Event::Removed(_), Event::Removed(_)] = events[..] else {
+        panic!("{events:?}");
+    };
     run.stop();
 }
