@@ -1548,7 +1548,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
-timeout_minutes = 20
+timeout_minutes = 45
 input_sets = ["native"]
 evidence = ["native-window-session-readonly-compile-evidence"]
 

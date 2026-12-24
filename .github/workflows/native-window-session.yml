@@ -976,8 +976,9 @@ jobs:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
-    # Compile only: 15 s build plus about 2 min setup on run 45424451804.
-    timeout-minutes: 20
+    # The name dates from when this job only compiled one profile (15 s). It was by far the shortest
+    # of this workflow, so the four checks of #1853 use its machine instead of one of their own.
+    timeout-minutes: 45
     env:
       NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/readonly-compile
       NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-readonly-compile
@@ -1025,6 +1026,35 @@ jobs:
         # Compile the cfg-gated kernel checks. The service-refusal walkthrough
         # belongs to part 2 and is not exercised or accepted by this step.
         run: python3 -B -u tools/build.py --kernel-feature test-window-session-readonly 2>&1 | tee "$CI_EVIDENCE_DIR/readonly-profile-compile.txt"
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Rights on one document, a table in Sheets, and the installer (#1853)
+        timeout-minutes: 30
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_MACHINE: pc-q35-8.2
+          OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+          OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+        run: |
+          set -euo pipefail
+          code=0
+          # Each line is the runner, then the profile to build; the installer runners build their own.
+          while read -r name feature; do
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/readonly-compile/$name"
+            {
+              build=--build
+              [ -z "$feature" ] || { build=; python3 -B -u tools/build.py --kernel-feature "$feature"; } &&
+                python3 -B -u "tools/run_$name.py" $build --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+            } < /dev/null 2>&1 | tee "$CI_EVIDENCE_DIR/$name.txt" || code=1
+          done <<'RUNS'
+          window_documents test-window-session-documents
+          window_sheets native-window-session-net
+          installer_kernel
+          installer_service
+          RUNS
+          exit "$code"
       - name: Preserve tracked source integrity
         run: |
           git diff --exit-code
@@ -1047,10 +1077,13 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
+            build/window-session-ci/evidence/installer_service.txt
           path: |
             build/window-session-ci/evidence/
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
+            build/window-session-ci/readonly-compile/window_*/*-report.json
+            build/window-session-ci/readonly-compile/installer_*/run/installer-kernel/*.json
 
   normal-and-package:
     # Normal profiles are built and packaged in parallel with the read-only compile gate,
