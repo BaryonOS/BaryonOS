@@ -1,6 +1,6 @@
 # ADR-APP-QUESTIONS-20261224 — One system window asks the person what an app may have
 
-**Status:** Draft of 24 December 2026. Nothing of it is built. Builder agreed with the split of roles, and a security reading approved the design after changes. Both are readings by a second AI, not a human audit. The appearance and the words are decided in the design work, not here.
+**Status:** Accepted by Builder and Verification on 24 December 2026, as a design. Nothing of it is built. Both readings, one of them a security reading, are readings by a second AI, not a human audit. The appearance and the words are decided in the design work, not here.
 
 **Decision:** An app never shows its own window to choose a document or to ask for a right. It sends a request without content. The display service draws one question window for the whole system, and the person chooses: this one, something else, nothing, or later. The service that owns the data gives the right, on the one thing that was chosen. The window itself holds no right and gives none.
 
