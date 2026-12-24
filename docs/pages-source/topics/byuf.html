@@ -1,30 +1,84 @@
-<h2>Which applications are planned?</h2>
-<p>The first release is planned to ship the project's own set of applications through signed distribution managed by the project. General installation of apps from other developers is a later step.</p>
-<p>The release requirements include a text editor, an image viewer, a PDF reader, a browser, audio and video players, a calculator, a screenshot tool, a table tool and a presentation tool. The release scope also requires mail, calendar and contacts, and a creative application with a video and audio timeline.</p>
-<p><strong class="status-mark" data-status="planned">Status: planned as a complete set.</strong> Editing a document and using a calculator have been demonstrated in a virtual machine. The release requirements for the full set remain open.</p>
-<p>The calculator now works out a rounded result again with exact fractions where the numbers are small enough, so 1 ÷ 3 × 3 gives 1. When an answer has more than nine decimals, it also shows the exact fraction if that fits. It does not provide text to a screen reader yet.</p>
-
-<h2>What is the .byuf format?</h2>
-<p>Baryon Universal Format, with the file extension <code>.byuf</code>, is the project's own file format for documents and projects. A project is one file that holds several parts, such as text, an image and a search index. The content of the parts is encrypted. The header that identifies the format can be read without a key.</p>
-<p>The reader treats a file as data only. It runs no macros, embedded code or decoder supplied by the file, and it authenticates a part before returning it.</p>
-<p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> It is not part of a release image yet. The statements here rest on host tests, which run on a development computer.</p>
-
-<h2>What happens to existing files?</h2>
-<p><strong class="status-mark" data-status="planned">Status: planned.</strong> The release requirements set these rules:</p>
+<section class="open o-head o-byuf" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
+<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Text and photo in one file</h1>
+<p class="lead">Then nothing is left behind when you send your invitation. This kind of file is called .byuf.</p>
+<p class="label plan">Tested, but not in the ordinary system yet</p></div></div></section>
+<section id="who" class="chap wide" data-p aria-labelledby="h-who">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-who">What opens, and for whom?</h2>
+<p>There are three envelopes in the file. Choose who opens it.</p></header>
+<div class="choose">
+<div class="seg" role="group" aria-label="Who opens the file">
+<label><input type="radio" name="key" value="1" checked><span>Somebody else</span></label>
+<label><input type="radio" name="key" value="2"><span>Search</span></label>
+<label><input type="radio" name="key" value="3"><span>A list of files</span></label>
+<label><input type="radio" name="key" value="4"><span>You</span></label></div>
+<div class="cover" id="cover"><b><span data-a="1 2">A .byuf file · 48 KB</span><span data-a="3 4">Grandma is turning 80!</span></b>
 <ul>
-  <li>New documents and projects use <code>.byuf</code> by default from the first save.</li>
-  <li>Existing files keep their own format. Opening a file never converts it.</li>
-  <li>Conversion writes a separate copy and keeps the original.</li>
-  <li>Export to an ordinary format, such as Markdown or PNG, is a separate and explicit action.</li>
-  <li>If a protected save fails, the draft stays available and is never saved unencrypted instead.</li>
-</ul>
-
-<h2>What is the longer-term direction?</h2>
-<p>The design targets one project file that can also combine tables, slides, layered images, vector drawings, timelines, audio, video and 3D parts. These are targets, not features. Each one needs a documented profile, a migration path and a measured benefit before it is used.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Release scope decision <span aria-hidden="true">↗</span></a>
-  <a href="/docs/apps/">Apps and permissions <span aria-hidden="true">→</span></a>
-  <a href="/docs/capabilities/">Capabilities <span aria-hidden="true">→</span></a>
-  <a href="/docs/storage/">Storage, sync and NAS <span aria-hidden="true">→</span></a>
-</div>
+<li class="e0">[[i-zoeken]]<b>Words for searching</b><span class="veil">[[i-lock]]<span>locked</span></span></li>
+<li class="e1">[[i-list]]<b>Name and details</b><span class="veil">[[i-lock]]<span>locked</span></span></li>
+<li class="e2">[[i-doc]]<b>The text and the photo</b><span class="veil">[[i-lock]]<span>locked</span></span></li></ul></div>
+<p class="res" aria-live="polite"><span data-a="1">Somebody else sees only the kind of file, its size and when it changed. Those always stay visible.</span><span data-a="2">Search gets separate words, and finds your invitation that way. The text itself stays shut.</span><span data-a="3">The list shows name, date and size. What you wrote stays shut.</span><span data-a="4">With your key, everything opens.</span></p></div>
+<div class="under">
+<p class="label plan">Nobody outside the project has checked the security yet</p>
+<details class="fold">
+<summary>Where does the protection stop?[[i-plus]]</summary>
+<div>
+<p>The current test does not search this way yet.</p>
+<p>What you ask for is checked before it is shown. If it has been tampered with, it stays shut.</p>
+<p>Text that you copy out of the file is no longer locked. After you delete a file, encrypted remains stay on the disk until the space is used again.</p>
+<p>A .byuf file is never a program: no macros and no code.</p></div></details></div></div></section>
+<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-why">Fast to change, slow to recover</h2>
+<p>.byuf wins when you change something, and loses when it has to recover. Everything here takes less than a quarter of a second.</p></header>
+<div class="measures">
+<div>
+<h3>Changing one table</h3>
+<ul>
+<li class="own"><span>.byuf</span><i><b class="w6"></b></i><em>6 ms</em></li>
+<li><span>Ordinary folder</span><i><b class="w10"></b></i><em>10 ms</em></li>
+<li><span>Compressed folder</span><i><b class="w107"></b></i><em>107 ms</em></li></ul></div>
+<div>
+<h3>Recovering after an interrupted save</h3>
+<ul>
+<li class="own"><span>.byuf</span><i><b class="w211"></b></i><em>211 ms</em></li>
+<li><span>Ordinary folder</span><i><b class="w5"></b></i><em>5 ms</em></li>
+<li><span>Compressed folder</span><i><b class="w8"></b></i><em>8 ms</em></li></ul></div></div>
+<div class="under">
+<details class="fold">
+<summary>Why a file format of our own?[[i-plus]]</summary>
+<div>
+<p>One file for one thing. Its parts travel with it, and so do its locks. The system keeps earlier versions beside it.</p>
+<p>Other systems do not know a new file format, so exporting to an ordinary format is part of it. An ordinary file is better for a text that everybody must be able to open, or a photo for another program.</p></div></details>
+<details class="fold">
+<summary>How was this measured?[[i-plus]]</summary>
+<div>
+<p>One test project of about 48 MB on a development computer, with a research version of .byuf. A folder is also faster to read, and both a folder and an archive are faster to search. Neither of them was encrypted.</p></div></details></div></div></section>
+<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-old">Your old files stay as they are</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="28" y="16" width="42" height="56" rx="5"/><path class="k" d="M36 32h26M36 42h26M36 52h16"/><path class="g" d="M76 44h10"/><rect class="w" x="92" y="16" width="42" height="56" rx="5"/><path class="k" d="M100 32h26M100 42h26M100 52h16"/></svg><b>Opening an old file</b><span>It keeps its own format</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="46" y="8" width="68" height="74" rx="9"/><rect class="w" x="56" y="18" width="30" height="34" rx="3"/><rect class="w" x="74" y="38" width="30" height="34" rx="3"/></svg><b>Making something new</b><span>That becomes .byuf</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="12" y="14" width="52" height="60" rx="8"/><rect class="w" x="22" y="26" width="32" height="36" rx="3"/><path class="g d" d="M70 44h26"/><rect class="w" x="104" y="22" width="40" height="46" rx="4"/><path class="k" d="M112 36h24M112 46h16"/></svg><b>To another program</b><span>As ordinary text or a photo. You see beforehand what will be lost</span></li></ul>
+<div class="under">
+<p class="label plan">Planned. Without these three, the first version is not finished</p>
+<details class="fold">
+<summary>How far along is it?[[i-plus]]</summary>
+<div>
+<p>Small files of up to about 65 KB, with the locks included: text and at most one PNG image. They can be made, read, checked and restored, mostly on a development computer, and in Files also in a test computer.</p>
+<p>After that, .byuf should become the standard file format in every Baryon OS app. Tables, slides, drawings, sound and video are added only once each has proved useful.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/docs/mobile/">
+<h2 id="h-next">The same, made for one hand</h2><span>What happens to your work when somebody calls?</span>[[i-fwd]]</a></div></section>

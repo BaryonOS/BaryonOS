@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Hoe een uitgevallen dienst hoort te herstellen, welke regels vaststaan en wat is aangetoond.">
+  <meta name="description" content="Als er iets uitvalt, hoort het systeem dat deel te herstellen en je werk met rust te laten.">
   <link rel="canonical" href="https://baryonos.org/nl/docs/recovery/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/recovery/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/recovery/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="nl_NL">
-  <meta property="og:title" content="Herstel en betrouwbaarheid · Documentatie van Baryon OS">
-  <meta property="og:description" content="Hoe een uitgevallen dienst hoort te herstellen, welke regels vaststaan en wat is aangetoond.">
+  <meta property="og:title" content="Herstel en betrouwbaarheid · Baryon OS">
+  <meta property="og:description" content="Als er iets uitvalt, hoort het systeem dat deel te herstellen en je werk met rust te laten.">
   <meta property="og:url" content="https://baryonos.org/nl/docs/recovery/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,161 +25,155 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Herstel en betrouwbaarheid · Documentatie van Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Herstel en betrouwbaarheid · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentatie","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Herstel en betrouwbaarheid","item":"https://baryonos.org/nl/docs/recovery/"}],"inLanguage":"nl"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Alle onderwerpen","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Herstel en betrouwbaarheid","item":"https://baryonos.org/nl/docs/recovery/"}],"inLanguage":"nl"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Naar de inhoud</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/nl/" aria-label="Startpagina van Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Hoofdnavigatie">
-        <ul class="nav-list">
-          <li><a href="/nl/">Overzicht</a></li>
-          <li><a href="/nl/docs/" aria-current="true">Documentatie</a></li>
-          <li><a href="/nl/status/">Status</a></li>
-          <li><a href="/nl/contribute/">Bijdragen</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Zoeken op de website van Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Zoeken">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Taal: </span>Nederlands</summary>
-              <ul>
-                <li><a href="/docs/recovery/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" aria-current="true"><span aria-hidden="true">✓ </span>Nederlands</a></li>
-                <li><a href="/de/docs/recovery/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/recovery/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/nl/docs/">Documentatie</a><span aria-hidden="true">/</span>Herstel en betrouwbaarheid</p>
-        <h1 id="guide-title">Herstel en betrouwbaarheid</h1>
-        <p class="lead">Hoe een uitgevallen dienst hoort te herstellen, welke regels vaststaan en wat is aangetoond.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Wat hoort er te gebeuren als een systeemdienst uitvalt?</h2>
-        <p>In het ontwerp wordt een uitgevallen systeemdienst afzonderlijk vervangen terwijl de rest van het systeem blijft werken. Volledig opnieuw opstarten is het laatste redmiddel. De projecteigenaar heeft dit op 22 december 2026 geaccepteerd als basiseigenschap van de architectuur.</p>
-        <p><strong class="status-mark" data-status="planned">Status: gepland als geheel.</strong> De onderstaande regels zijn bindend voor het ontwerp. Een eerste deel van het gedeelde mechanisme bestaat. Dat omvat de netwerkdienst, en de beelddienst samen met de twee diensten die invoer verwerken. De andere systeemdiensten hebben het nog niet.</p>
+<body data-page="docs-recovery">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Naar de inhoud</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/nl/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Hoofdnavigatie"><a href="/nl/">Start</a> <a href="/nl/docs/future/">Toekomst</a> <a href="/nl/docs/byuf/">Hoe het werkt</a> <a href="/nl/docs/organisations/">Voor organisaties</a> <a href="/nl/status/">Wat werkt al</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alle pagina’s</button>
+<button type="button" popovertarget="langs" aria-label="Taal: Nederlands (NL)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>NL</button>
+</div>
+<p class="name glass" role="status" data-name="Drie deeltjes samen vormen één baryon. Daar komt de naam vandaan."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-recovery">
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Herstel en betrouwbaarheid</h1>
+<p class="lead">Als er iets uitvalt, hoort het systeem dat deel te herstellen en je werk met rust te laten.</p>
+<p class="why"><b>Waarom dat telt.</b> Op elke computer gaat weleens iets mis. Het gaat erom wat je dan kwijt bent.</p>
+<details class="fold inpage">
+<summary>Op deze pagina<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<ol>
+<li><a href="#part-1">Wat hoort er te gebeuren als een systeemdienst uitvalt?</a></li>
+<li><a href="#part-2">Welke regels staan vast?</a></li>
+<li><a href="#part-3">Wat als het bureaublad niet start?</a></li>
+<li><a href="#part-4">Wat wordt er getest?</a></li>
+<li><a href="#part-5">Wat is aangetoond?</a></li>
+</ol>
+</details>
+</div>
+</section>
+<div class="wrap read">
+<nav class="rail" aria-label="Op deze pagina">
+<ol>
+<li><a href="#part-1">Wat hoort er te gebeuren als een systeemdienst uitvalt?</a></li>
+<li><a href="#part-2">Welke regels staan vast?</a></li>
+<li><a href="#part-3">Wat als het bureaublad niet start?</a></li>
+<li><a href="#part-4">Wat wordt er getest?</a></li>
+<li><a href="#part-5">Wat is aangetoond?</a></li>
+</ol>
+</nav>
+<article class="text">
 
-        <h2>Welke regels staan vast?</h2>
-        <ul>
-          <li><strong>Eén herstelmechanisme.</strong> Diensten delen één contract en één pad via de kernel. Geen enkele dienst brengt eigen herstartcode mee.</li>
-          <li><strong>Nieuwe rechten voor een vervanger.</strong> De rechten en verbindingen van de uitgevallen dienst vervallen. De vervanger krijgt alleen de rechten die in het eigen manifest staan.</li>
-          <li><strong>Drie systeemtoestanden.</strong> Het systeem bevindt zich in een normale toestand, een beperkte toestand of een hersteltoestand. De <a href="/nl/docs/security/">Security Floor</a> is in alle drie gelijk.</li>
-          <li><strong>Een limiet aan het aantal pogingen.</strong> Herstel wordt niet eindeloos herhaald. Na de limiet gaat het systeem over naar de beperkte toestand of naar herstel.</li>
-          <li><strong>Een fout wordt niet behandeld als een compromittering.</strong> Na een gewone softwarefout mag een dienst verdergaan vanuit een vertrouwde toestand. Een toestand waarmee mogelijk is geknoeid, wordt nooit blindelings hersteld.</li>
-          <li><strong>Niet afhankelijk van generatieve AI.</strong> Detectie, inperking, integriteitscontroles en herstel werken zonder generatieve AI. AI mag uitleg geven of voorstellen doen, maar heeft over die functies geen bevoegdheid.</li>
-        </ul>
-
-        <h2>Wat als het bureaublad niet start?</h2>
-        <p>De geplande herstelomgeving staat los van het bureaublad, de diensten en instellingen daarvan en het opslagvolume van de gebruiker. Ze is ontworpen om dat volume alleen-lezen te openen en om bevestiging te vragen voordat ze iets schrijft, herstelt of wist. Installatie en toegankelijk herstel op ondersteunde hardware staan nog open.</p>
-
-        <h2>Wat wordt er getest?</h2>
-        <p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> Deze onderdelen hebben tests met opzettelijk veroorzaakte storingen in een virtuele machine doorstaan. Ze tellen nog niet mee als geaccepteerde resultaten op de roadmap.</p>
-        <ul>
-          <li><strong>Netwerkdienst.</strong> Een netwerkdienst die door een fout was gestopt, werd vervangen terwijl de bureaubladsessie doorging. Toen de limiet aan het aantal pogingen was bereikt, bleef het netwerk uit en ging de sessie offline verder.</li>
-          <li><strong>Beeld en invoer.</strong> Toen een van de twee invoerdiensten stopte, werd die samen met de beelddienst vervangen. De actieve apps gingen door.</li>
-          <li><strong>Automatisch opnieuw opstarten.</strong> Na een fatale storing of een systeem dat niet meer reageerde, startte de machine uit zichzelf opnieuw op. Toen hetzelfde systeemimage bleef falen, startte de loader een tweede, afzonderlijk ondertekend testimage vanuit het herstelslot. Zonder zo'n image bleef de machine na de volgende storing gestopt. Het testimage was een gewoon bureaublad, niet de geplande herstelomgeving.</li>
-          <li><strong>Storingslogboek.</strong> Het systeem houdt een logboek van storingen in diensten en sessies bij dat na een herstart bewaard blijft. Het logboek bevat hoogstens 40 vermeldingen. Een vermelding legt tijdstippen en de duur van de sessie vast. Ze bevat geen inhoud, bestandsnaam, adres of identiteit van het apparaat of de gebruiker, en er wordt niets vanaf het apparaat verzonden.</li>
-          <li><strong>Apps die niet reageren.</strong> Zo'n app houdt de vervanging van de beelddienst of de start van een sessie niet langer op.</li>
-        </ul>
-        <p>Er zijn bekende beperkingen. Een systeemdienst die blijft draaien maar niet meer reageert, wordt nog niet vervangen. Er is nog geen scherm dat het logboek toont, exporteert of wist. Storingen van apps en updates worden niet vastgelegd. Als de instellingendienst zelf uitvalt, worden latere storingen in die sessie niet vastgelegd. Een storing die de machine stopt, kan in het logboek ontbreken als daarna de stroom wegvalt. Het systeem laat de gebruiker nog niet weten dat een app niet meer reageert. De herstartlimiet en de detectie van een systeem dat niet meer reageert, zijn niet getest op fysieke hardware, waar ze mogelijk niet werken.</p>
-
-        <h2>Wat is aangetoond?</h2>
-        <p>Afzonderlijke onderdelen hebben hun acceptatiecontroles in een virtuele machine doorstaan:</p>
-        <ul>
-          <li><strong>Diensten.</strong> In een testprofiel van de kernel startte een supervisor een dienst opnieuw nadat die was gestopt en na een processorfout, en de resources die de dienst had gebruikt, werden vrijgegeven.</li>
-          <li><strong>Beeld.</strong> Na een fout in de beeldcompositor nam een nieuwe het over terwijl twee actieve apps hun niet-opgeslagen werk behielden.</li>
-          <li><strong>Opslag.</strong> Opzettelijk veroorzaakte schrijffouten werden gemeld als een onbekend resultaat in plaats van een onterechte bevestiging, en de onzekere schrijfbewerking werd niet herhaald. Na schrijffouten, time-outs en een vol volume kon dezelfde opslag alleen-lezen worden heropend. Beschadigde opslag werd gemeld en niet stilzwijgend gerepareerd.</li>
-          <li><strong>Updates.</strong> Met testsleutels weigerde de loader een oudere versie, viel de loader terug op het andere systeemslot toen er één faalde en liet een onderbroken update het draaiende systeem intact.</li>
-        </ul>
-        <p>Deze resultaten tonen niet aan dat elke dienst herstelt en zeggen niets over fysieke hardware. Hersteltijden worden releasecriteria na een reproduceerbare nulmeting.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Besluit over herstel van diensten <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Besluit over automatisch opnieuw opstarten <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Besluit over het storingslogboek (voorgesteld) <span aria-hidden="true">↗</span></a>
-          <a href="/nl/docs/storage/">Opslag, synchronisatie en NAS <span aria-hidden="true">→</span></a>
-          <a href="/nl/docs/packages/">Pakketten en updates <span aria-hidden="true">→</span></a>
-          <a href="/nl/docs/progress/">Roadmap en bewijs <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/nl/docs/#topics"><span aria-hidden="true">←</span> Alle onderwerpen in de documentatie</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Onderwerpen in de documentatie">
-        <p class="guide-topics-title">Onderwerpen</p>
-        <ul>
-          <li class="guide-topic-heading">Binnenin het systeem</li>
-          <li><a href="/nl/docs/architecture/">Systeemarchitectuur</a></li>
-          <li><a href="/nl/docs/security/">Beveiligingsmodel</a></li>
-          <li><a href="/nl/docs/recovery/" aria-current="page">Herstel en betrouwbaarheid</a></li>
-          <li><a href="/nl/docs/packages/">Pakketten en updates</a></li>
-          <li><a href="/nl/autoference/">Autoference in Baryon OS</a></li>
-          <li><a href="/nl/docs/research/">Onderzoekslijnen</a></li>
-          <li class="guide-topic-heading">Verkennen</li>
-          <li><a href="/nl/docs/#topics">Alle onderwerpen in de documentatie</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Onafhankelijk onderzoek naar besturingssystemen</p>
-      <div>
-        <a href="/nl/docs/">Documentatie</a>
-        <a href="/nl/status/">Status</a>
-        <a href="/nl/contribute/">Bijdragen</a>
-        <a href="/search/">Zoeken</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Een kwetsbaarheid melden</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a>
-      </div>
-      <div id="languages">
-        <h2>Taal</h2>
-        <a href="/docs/recovery/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/recovery/" lang="nl" hreflang="nl" aria-current="true"><span aria-hidden="true">✓ </span>Nederlands</a>
-        <a href="/de/docs/recovery/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/recovery/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/recovery/" lang="es" hreflang="es">Español</a>
-        <p>Vertalingen worden gemaakt en gecontroleerd door afzonderlijke AI-modellen. Tenzij anders vermeld heeft geen mens ze beoordeeld.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<section id="part-1" aria-labelledby="h-1">
+<h2 id="h-1">Wat hoort er te gebeuren als een systeemdienst uitvalt?</h2>
+<p>In het ontwerp wordt een uitgevallen systeemdienst afzonderlijk vervangen terwijl de rest van het systeem blijft werken. Volledig opnieuw opstarten is het laatste redmiddel. De projecteigenaar heeft dit op 22 december 2026 geaccepteerd als basiseigenschap van de architectuur.</p>
+<p><strong class="status-mark" data-status="planned">Status: gepland als geheel.</strong> De onderstaande regels zijn bindend voor het ontwerp. Een eerste deel van het gedeelde mechanisme bestaat. Dat omvat de netwerkdienst, en de beelddienst samen met de twee diensten die invoer verwerken. De andere systeemdiensten hebben het nog niet.</p>
+</section>
+<section id="part-2" aria-labelledby="h-2">
+<h2 id="h-2">Welke regels staan vast?</h2>
+<ul>
+  <li><strong>Eén herstelmechanisme.</strong> Diensten delen één contract en één pad via de kernel. Geen enkele dienst brengt eigen herstartcode mee.</li>
+  <li><strong>Nieuwe rechten voor een vervanger.</strong> De rechten en verbindingen van de uitgevallen dienst vervallen. De vervanger krijgt alleen de rechten die in het eigen manifest staan.</li>
+  <li><strong>Drie systeemtoestanden.</strong> Het systeem bevindt zich in een normale toestand, een beperkte toestand of een hersteltoestand. De <a href="/nl/docs/security/">Security Floor</a> is in alle drie gelijk.</li>
+  <li><strong>Een limiet aan het aantal pogingen.</strong> Herstel wordt niet eindeloos herhaald. Na de limiet gaat het systeem over naar de beperkte toestand of naar herstel.</li>
+  <li><strong>Een fout wordt niet behandeld als een compromittering.</strong> Na een gewone softwarefout mag een dienst verdergaan vanuit een vertrouwde toestand. Een toestand waarmee mogelijk is geknoeid, wordt nooit blindelings hersteld.</li>
+  <li><strong>Niet afhankelijk van generatieve AI.</strong> Detectie, inperking, integriteitscontroles en herstel werken zonder generatieve AI. AI mag uitleg geven of voorstellen doen, maar heeft over die functies geen bevoegdheid.</li>
+</ul>
+</section>
+<section id="part-3" aria-labelledby="h-3">
+<h2 id="h-3">Wat als het bureaublad niet start?</h2>
+<p>De geplande herstelomgeving staat los van het bureaublad, de diensten en instellingen daarvan en het opslagvolume van de gebruiker. Ze is ontworpen om dat volume alleen-lezen te openen en om bevestiging te vragen voordat ze iets schrijft, herstelt of wist. Installatie en toegankelijk herstel op ondersteunde hardware staan nog open.</p>
+</section>
+<section id="part-4" aria-labelledby="h-4">
+<h2 id="h-4">Wat wordt er getest?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> Deze onderdelen hebben tests met opzettelijk veroorzaakte storingen in een virtuele machine doorstaan. Ze tellen nog niet mee als geaccepteerde resultaten op de roadmap.</p>
+<ul>
+  <li><strong>Netwerkdienst.</strong> Een netwerkdienst die door een fout was gestopt, werd vervangen terwijl de bureaubladsessie doorging. Toen de limiet aan het aantal pogingen was bereikt, bleef het netwerk uit en ging de sessie offline verder.</li>
+  <li><strong>Beeld en invoer.</strong> Toen een van de twee invoerdiensten stopte, werd die samen met de beelddienst vervangen. De actieve apps gingen door.</li>
+  <li><strong>Automatisch opnieuw opstarten.</strong> Na een fatale storing of een systeem dat niet meer reageerde, startte de machine uit zichzelf opnieuw op. Toen hetzelfde systeemimage bleef falen, startte de loader een tweede, afzonderlijk ondertekend testimage vanuit het herstelslot. Zonder zo'n image bleef de machine na de volgende storing gestopt. Het testimage was een gewoon bureaublad, niet de geplande herstelomgeving.</li>
+  <li><strong>Storingslogboek.</strong> Het systeem houdt een logboek van storingen in diensten en sessies bij dat na een herstart bewaard blijft. Het logboek bevat hoogstens 40 vermeldingen. Een vermelding legt tijdstippen en de duur van de sessie vast. Ze bevat geen inhoud, bestandsnaam, adres of identiteit van het apparaat of de gebruiker, en er wordt niets vanaf het apparaat verzonden.</li>
+  <li><strong>Apps die niet reageren.</strong> Zo'n app houdt de vervanging van de beelddienst of de start van een sessie niet langer op.</li>
+</ul>
+<p>Er zijn bekende beperkingen. Een systeemdienst die blijft draaien maar niet meer reageert, wordt nog niet vervangen. Er is nog geen scherm dat het logboek toont, exporteert of wist. Storingen van apps en updates worden niet vastgelegd. Als de instellingendienst zelf uitvalt, worden latere storingen in die sessie niet vastgelegd. Een storing die de machine stopt, kan in het logboek ontbreken als daarna de stroom wegvalt. Het systeem laat de gebruiker nog niet weten dat een app niet meer reageert. De herstartlimiet en de detectie van een systeem dat niet meer reageert, zijn niet getest op fysieke hardware, waar ze mogelijk niet werken.</p>
+</section>
+<section id="part-5" aria-labelledby="h-5">
+<h2 id="h-5">Wat is aangetoond?</h2>
+<p>Afzonderlijke onderdelen hebben hun acceptatiecontroles in een virtuele machine doorstaan:</p>
+<ul>
+  <li><strong>Diensten.</strong> In een testprofiel van de kernel startte een supervisor een dienst opnieuw nadat die was gestopt en na een processorfout, en de resources die de dienst had gebruikt, werden vrijgegeven.</li>
+  <li><strong>Beeld.</strong> Na een fout in de beeldcompositor nam een nieuwe het over terwijl twee actieve apps hun niet-opgeslagen werk behielden.</li>
+  <li><strong>Opslag.</strong> Opzettelijk veroorzaakte schrijffouten werden gemeld als een onbekend resultaat in plaats van een onterechte bevestiging, en de onzekere schrijfbewerking werd niet herhaald. Na schrijffouten, time-outs en een vol volume kon dezelfde opslag alleen-lezen worden heropend. Beschadigde opslag werd gemeld en niet stilzwijgend gerepareerd.</li>
+  <li><strong>Updates.</strong> Met testsleutels weigerde de loader een oudere versie, viel de loader terug op het andere systeemslot toen er één faalde en liet een onderbroken update het draaiende systeem intact.</li>
+</ul>
+<p>Deze resultaten tonen niet aan dat elke dienst herstelt en zeggen niets over fysieke hardware. Hersteltijden worden releasecriteria na een reproduceerbare nulmeting.</p>
+</section>
+</article>
+</div>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Hierna</p>
+<a class="go1" href="/nl/docs/packages/">
+<h2 id="h-next">Pakketten en updates</h2>
+<span>Voordat een nieuwe app of update wordt gebruikt, hoort het systeem na te gaan waar die vandaan komt en of er iets aan is veranderd.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a>
+<div class="onward">
+<h3>Meer hierover</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Besluit over herstel van diensten</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Besluit over automatisch opnieuw opstarten</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Besluit over het storingslogboek (voorgesteld)</a></li>
+<li><a href="/nl/docs/storage/">Opslag, synchronisatie en NAS</a></li>
+<li><a href="/nl/docs/packages/">Pakketten en updates</a></li>
+<li><a href="/nl/docs/progress/">Roadmap en bewijs</a></li>
+</ul>
+</div>
+</div>
+</section>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Onthouden tijdens dit bezoek:</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Vergeet</button></div>
+<div class="stack"><h3>Wat deze site van je weet</h3><p class="quiet">Ze plaatst geen cookies, telt niets en laadt niets van anderen. Zoals bij elke website kan het bedrijf dat de site host je IP-adres zien en welke pagina wordt opgevraagd.</p></div>
+<p class="quiet">Onafhankelijk, open om te lezen, in ontwikkeling.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Broncode</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Een kwetsbaarheid melden</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licentievoorwaarden</a></p>
+<div class="stack">
+<h3>Taal</h3>
+<p class="small quiet">Vertalingen worden gemaakt en gecontroleerd door afzonderlijke AI-modellen. Tenzij anders vermeld heeft geen mens ze beoordeeld.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Vaste plekken"><a href="/nl/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Start</a><a href="/nl/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Toekomst</a><a href="/nl/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisaties</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Alles</button></nav>
+<nav id="pages" popover aria-label="Alle pagina’s">
+<div class="filter" hidden>
+<label for="find-page">Zoek een pagina</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="Geen pagina past hierbij. Dit is de hele lijst."></p>
+</div>
+<div class="pagelist">
+<div><h3>Begrijpen</h3><ul><li data-k="Een nieuw besturingssysteem waarin jij bepaalt welke app wat ziet. In ontwikkeling, nog niet te installeren."><a href="/nl/">Start</a></li><li data-k="Waar Baryon OS voor is, en hoe je dat controleert."><a href="/nl/docs/mission/">Missie en visie</a></li><li data-k="2031, 2036 en 2051: wat onderzoek steunt, wat wij verwachten en wat wij kiezen."><a href="/nl/docs/future/">De toekomst van de pc</a></li><li data-k="Wat er voor Baryon OS is onderzocht, wat eruit kwam en wat het veranderde."><a href="/nl/docs/research/">Onderzoek</a></li></ul></div>
+<div><h3>Hoe het werkt</h3><ul><li data-k="Waarom Baryon OS een eigen soort bestand heeft, en wat jij eraan hebt."><a href="/nl/docs/byuf/">Bestanden en .byuf</a></li><li data-k="Wat elke app doet, waarom dat zo is gekozen en hoe ver het is."><a href="/nl/docs/functions/">Keuzes per app</a></li><li data-k="Wie in Baryon OS wat te zien krijgt, en wat deze site onthoudt."><a href="/nl/docs/privacy/">Privacy</a></li><li data-k="Baryon OS bestaat uit kleine onderdelen, elk met een eigen taak. Zo passen ze in elkaar."><a href="/nl/docs/architecture/">Systeemarchitectuur</a></li></ul></div>
+<div><h3>Voor wie</h3><ul><li data-k="Wat er gepland is voor telefoon en tablet, en waarom de pc eerst komt."><a href="/nl/docs/mobile/">Telefoon en tablet</a></li><li data-k="Een voorstel om computers op het werk te beheren zonder in privébestanden te kijken."><a href="/nl/docs/organisations/">Organisaties</a></li><li data-k="Wat er in een testcomputer werkt, wat niet, en wat er nog nodig is."><a href="/nl/status/">Hoe ver het is</a></li><li data-k="Help met vragen, productfeedback en reproduceerbare meldingen. Wijzigingen in de repository van buiten het project worden nog niet aangenomen."><a href="/nl/contribute/">Meehelpen</a></li><li data-k="Alles op deze site, per vraag."><a href="/nl/docs/">Alle onderwerpen</a></li></ul></div>
+<div data-more hidden><h3>Meer onderwerpen</h3><ul><li data-k="Baryon OS is een nieuw besturingssysteem dat we vanaf de grond opbouwen. Je kunt het nog niet installeren."><a href="/nl/docs/project/">Over Baryon OS</a></li><li data-k="Baryon OS moet voor jou blijven werken, wat een ander bedrijf ook beslist."><a href="/nl/docs/independence/">Europese onafhankelijkheid</a></li><li data-k="Voorlopig is Baryon OS iets om te volgen en over mee te denken, niet om op te werken."><a href="/nl/docs/fit/">Is Baryon OS iets voor mij?</a></li><li data-k="Met Baryon OS moet je ooit je dagelijkse dingen kunnen doen, van internetten tot foto’s. Het meeste moet nog worden gemaakt."><a href="/nl/docs/capabilities/">Geplande mogelijkheden</a></li><li data-k="Elk systeem maakt keuzes voor jou. Dit zijn de onze, met de redenen erbij."><a href="/nl/docs/choices/">Waarom deze keuzes?</a></li><li data-k="We tellen een onderdeel pas mee als het af is en er bewijs voor is."><a href="/nl/docs/progress/">Roadmap en bewijs</a></li><li data-k="Korte antwoorden op de vragen die mensen het eerst stellen."><a href="/nl/docs/faq/">Veelgestelde vragen</a></li><li data-k="Het bureaublad moet vertrouwd aanvoelen: vensters, een taakbalk en je bestanden waar je ze liet."><a href="/nl/docs/design/">Bureaublad en bestanden</a></li><li data-k="Iedereen die de computer gebruikt, moet een eigen plek krijgen, ingesteld zoals het bij die persoon past."><a href="/nl/docs/profiles/">Profielen en toegankelijkheid</a></li><li data-k="Een app hoort alleen te krijgen wat jij geeft, ook nadat je hem hebt geïnstalleerd."><a href="/nl/docs/apps/">Apps en toestemmingen</a></li><li data-k="Haven is ons plan voor een plek om apps te halen: zonder reclame, en zonder account voor gratis apps."><a href="/nl/docs/haven/">Appwinkel Haven</a></li><li data-k="Je bestanden horen bij jou te blijven, en een kopie ergens anders hoort onleesbaar te zijn voor wie die bewaart."><a href="/nl/docs/storage/">Opslag, synchronisatie en NAS</a></li><li data-k="AI in Baryon OS moet op je eigen apparaat helpen, alleen als jij het vraagt en alleen met wat jij kiest."><a href="/nl/docs/local-ai/">Lokale AI</a></li><li data-k="Elk onderdeel van het systeem hoort alleen te kunnen wat het nodig heeft."><a href="/nl/docs/security/">Beveiligingsmodel</a></li><li data-k="Als er iets uitvalt, hoort het systeem dat deel te herstellen en je werk met rust te laten."><a href="/nl/docs/recovery/" aria-current="page">Herstel en betrouwbaarheid</a></li><li data-k="Voordat een nieuwe app of update wordt gebruikt, hoort het systeem na te gaan waar die vandaan komt en of er iets aan is veranderd."><a href="/nl/docs/packages/">Pakketten en updates</a></li><li data-k="Autoference moet de juiste instellingen voor je computer vinden, zodat jij dat niet hoeft te doen."><a href="/nl/autoference/">Autoference in Baryon OS</a></li><li data-k="Er is nog geen versie die je thuis kunt installeren. Ontwikkelaars testen in een computer die door software wordt nagebootst."><a href="/nl/docs/try/">De ontwikkelbuild</a></li><li data-k="Baryon OS is nog niet klaar voor een echte pc. Hier lees je wat daar eerst voor moet gebeuren."><a href="/nl/docs/hardware/">Hardware en releasegereedheid</a></li><li data-k="Elke test bewijst iets, maar nooit alles. Hier lees je wat elk soort test ons vertelt."><a href="/nl/docs/testing/">Testen en bewijs</a></li><li data-k="We veranderen Baryon OS in kleine stappen, en elke stap wordt gecontroleerd voordat hij erbij komt."><a href="/nl/docs/workflow/">Werkwijze voor ontwikkeling</a></li><li data-k="Alle broncode is te lezen. Hier zie je waar je wat vindt."><a href="/nl/docs/repository/">Gids voor de repository</a></li><li data-k="Wat je op deze site leest, komt uit de documenten van het project zelf. Hier vind je welk document dat is."><a href="/nl/docs/sources/">Bronnen en documentatie</a></li><li data-k="Moeilijke woorden, uitgelegd in gewone taal."><a href="/nl/docs/glossary/">Begrippenlijst</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Taal"><div class="pagelist"><ul>
+<li><a href="/docs/recovery/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" aria-current="true">Nederlands</a></li>
+<li><a href="/de/docs/recovery/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+<li><a href="/es/docs/recovery/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Beste antwoord:","shown":"Al getoond:","over":"Vanzelf klaar. Er loopt niets meer.","yours":"Jij hebt het overgenomen.","time":"16.#","until":"tot 17.00","none":"Hier staat nog geen antwoord.","nothing":"niets","kept":"Alleen in deze browser bewaard.","language":"Dat je de vraag over de taal hebt beantwoord","count":"Getoonde pagina’s: #","still":"Dat je de beweging stilzette, tot je dit tabblad sluit","photo":"je foto","document":"je document","light":"één lichtpunt","lights":"# lichtpunten"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>

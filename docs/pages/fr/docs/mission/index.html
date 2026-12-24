@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="À quoi sert Baryon OS, comment l’usage de l’ordinateur peut évoluer d’ici 2051 et ce que le projet choisit aujourd’hui.">
+  <meta name="description" content="À quoi sert Baryon OS, et comment vous pouvez le vérifier.">
   <link rel="canonical" href="https://baryonos.org/fr/docs/mission/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/mission/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/mission/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:title" content="Mission et vision · Documentation de Baryon OS">
-  <meta property="og:description" content="À quoi sert Baryon OS, comment l’usage de l’ordinateur peut évoluer d’ici 2051 et ce que le projet choisit aujourd’hui.">
+  <meta property="og:title" content="Mission et vision · Baryon OS">
+  <meta property="og:description" content="À quoi sert Baryon OS, et comment vous pouvez le vérifier.">
   <meta property="og:url" content="https://baryonos.org/fr/docs/mission/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -25,158 +25,156 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Mission et vision · Documentation de Baryon OS</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>Mission et vision · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Mission et vision","item":"https://baryonos.org/fr/docs/mission/"}],"inLanguage":"fr"}</script>
+  <link rel="stylesheet" href="/assets/site-4.css?v=1">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tous les sujets","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Mission et vision","item":"https://baryonos.org/fr/docs/mission/"}],"inLanguage":"fr"}</script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Aller au contenu</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/fr/" aria-label="Accueil de Baryon OS">
-        <picture>
-          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
-          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
-        </picture>
-      </a>
-      <nav aria-label="Navigation principale">
-        <ul class="nav-list">
-          <li><a href="/fr/">Vue d’ensemble</a></li>
-          <li><a href="/fr/docs/" aria-current="true">Documentation</a></li>
-          <li><a href="/fr/status/">État</a></li>
-          <li><a href="/fr/contribute/">Contribuer</a></li>
-          <li class="nav-search">
-            <form class="header-search" role="search" action="/search/" method="get">
-              <label class="header-search-label" for="site-header-search">Rechercher sur le site de Baryon OS</label>
-              <svg class="header-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                <path d="M15.3 15.3 18.6 18.6"></path>
-                <circle class="header-search-particle" cx="19.6" cy="19.6" r="2"></circle>
-              </svg>
-              <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Rechercher">
-            </form>
-          </li>
-          <li class="language-menu">
-            <details>
-              <summary><span class="visually-hidden">Langue: </span>Français</summary>
-              <ul>
-                <li><a href="/docs/mission/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
-                <li><a href="/nl/docs/mission/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/mission/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/docs/mission/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a></li>
-                <li><a href="/es/docs/mission/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  </header>
-  <main id="main" tabindex="-1">
-    <section class="sky guide-sky">
-      <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-        <g class="orbit-nodes">
-          <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-        </g>
-      </svg>
-      <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/fr/docs/">Documentation</a><span aria-hidden="true">/</span>Mission et vision</p>
-        <h1 id="guide-title">Mission et vision</h1>
-        <p class="lead">À quoi sert Baryon OS, comment l’usage de l’ordinateur peut évoluer d’ici 2051 et ce que le projet choisit aujourd’hui.</p>
-      </div>
-    </section>
-    <div class="wrap guide-layout">
-      <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Mission</h2>
-        <p>Développer un système d’exploitation indépendant sur lequel chacun peut travailler normalement, voir où vont ses données et décider de ce que chaque application peut faire. Le projet a une orientation européenne et construit son propre noyau. Une meilleure protection de la vie privée ne doit pas se traduire par un ordinateur plus lent, moins connecté ou moins soigné.</p>
-
-        <h2>Vision : qui décide de l’étape suivante ?</h2>
-        <p>Le projet s’attend à ce que les ordinateurs préparent une part croissante du travail. Il devient alors plus important qu’une personne puisse comprendre une proposition, la modifier et la refuser. Baryon OS est conçu pour que l’utilisateur fixe l’objectif et garde la maîtrise de ses données, de son attention et de ses décisions.</p>
-        <p>La vision décrit en trois étapes ce que le projet prévoit sur 25 ans. Les années sont des repères, et non des dates de sortie, et la prévision peut se révéler fausse :</p>
-        <ul>
-          <li><strong>2031 : la proposition.</strong> Le système montre d’abord ce qui changerait. L’utilisateur peut modifier ou refuser la proposition avant que quoi que ce soit ne se produise.</li>
-          <li><strong>2036 : l’activité.</strong> Plusieurs outils servent un même objectif. Chaque outil ne peut utiliser que les données dont il a besoin.</li>
-          <li><strong>2051 : le contexte.</strong> L’utilisateur choisit, dans chaque situation, l’aide qu’il souhaite et le moment où la technologie s’efface.</li>
-        </ul>
-        <p>Ces années ne justifient pas de reporter ce qui est déjà utile et réalisable.</p>
-
-        <h2>Qu’est-ce que cela signifie au quotidien ?</h2>
-        <p>Ces choix guident la conception. Ils ne signifient pas que chaque fonction existe déjà ; la <a href="/fr/status/">page d’état</a> montre ce qui fonctionne.</p>
-        <ul>
-          <li><strong>Une prise en main familière.</strong> La barre des tâches, les fenêtres des applications, la recherche et les raccourcis fonctionnent de manière reconnaissable. Le passage à Baryon OS suit une voie sûre et compréhensible.</li>
-          <li><strong>Des fichiers qui appartiennent à l’utilisateur.</strong> Un document garde ses versions antérieures lorsqu’une autre application l’ouvre. Chaque application a besoin de sa propre autorisation.</li>
-          <li><strong>Les conséquences d’abord.</strong> Avant une modification importante ou un partage, le système montre ce qui va changer, qui reçoit quoi et ce qui ne pourra pas être annulé. Une modification simple et annulable est appliquée immédiatement.</li>
-          <li><strong>Connecté et privé.</strong> L’accès à Internet est un élément ordinaire du système. Le système est conçu pour que les données personnelles restent sur les appareils de l’utilisateur ou soient chiffrées avant d’être conservées ailleurs. Une application autorisée à la fois à lire un fichier et à utiliser Internet peut tout de même envoyer ce fichier.</li>
-          <li><strong>Une IA facultative.</strong> L’IA fonctionne sur l’appareil, avec les données choisies par l’utilisateur et sans accès au réseau. Il reste toujours possible de travailler à la main.</li>
-          <li><strong>La liberté de s’arrêter.</strong> Chacun peut emporter son travail, retirer un accès et terminer sans être entraîné vers une nouvelle tâche.</li>
-        </ul>
-
-        <h2>Pourquoi un bon principe ne suffit-il pas ?</h2>
-        <p>Dans l’Eurobaromètre 2026 sur la décennie numérique, 58 % des personnes interrogées se sont dites d’accord avec l’idée qu’elles seraient prêtes à passer à un <em>fournisseur de services numériques</em> établi dans l’UE, même à un coût légèrement plus élevé. L’enquête ne demandait pas si elles installeraient un système d’exploitation européen.</p>
-        <div class="decision-callout"><strong>La question de recherche :</strong> que doit offrir un système d’exploitation européen pour que l’on puisse changer sans renoncer à la rapidité, à la fiabilité, à ses habitudes de travail ou à une expérience soignée ?</div>
-        <p>Les études examinées indiquent que l’origine et la vie privée ne sont pas seules en cause. Les applications nécessaires, le matériel, le transfert des données, les habitudes acquises, la collaboration, l’assistance et la maintenance à long terme peuvent tous influencer ce changement. Baryon OS considère donc la vie privée et un noyau indépendant comme une base, et non comme une raison suffisante d’utiliser le produit.</p>
-
-        <h2>En quoi s’agit-il d’un programme de recherche ?</h2>
-        <p>Chaque partie de la vision est une question qui exige des preuves. Des études publiées conduisent à une hypothèse, un contrat technique en fait une limite vérifiable, et un test montre si cette limite tient. Les résultats obtenus dans une machine virtuelle, sur un ordinateur physique et lors d’une étude avec des utilisateurs répondent à des questions différentes et sont présentés séparément.</p>
-
-        <h2>Ce que la mission n’affirme pas</h2>
-        <p>Le résultat de 58 % ne prédit pas combien de personnes passeraient à un système d’exploitation européen. Une origine européenne ne prouve ni la protection de la vie privée, ni la sécurité, ni la qualité. Le projet n’a démontré ni demande massive, ni parité avec les plateformes établies, ni version prise en charge pour un usage quotidien. Il faut pour cela de la compatibilité, un usage volontaire durable et une validation complète du produit.</p>
-
-        <div class="guide-links">
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Vision de l’avenir 2026–2051 <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/2026-11-02/european-adoption-barriers.md">Recherche sur l’adoption en Europe <span aria-hidden="true">↗</span></a>
-          <a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Publication officielle de l’Eurobaromètre <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Ambition de conception <span aria-hidden="true">↗</span></a>
-        </div>
-        <div class="guide-return">
-          <a class="button button-secondary" href="/fr/docs/#topics"><span aria-hidden="true">←</span> Tous les sujets de la documentation</a>
-        </div>
-      </article>
-      <nav class="guide-topics" aria-label="Sujets de la documentation">
-        <p class="guide-topics-title">Sujets de la documentation</p>
-        <ul>
-          <li class="guide-topic-heading">Déterminer si le projet vous convient</li>
-          <li><a href="/fr/docs/project/">À propos de Baryon OS</a></li>
-          <li><a href="/fr/docs/mission/" aria-current="page">Mission et vision</a></li>
-          <li><a href="/fr/docs/independence/">Indépendance européenne</a></li>
-          <li><a href="/fr/docs/fit/">Baryon OS est-il fait pour moi ?</a></li>
-          <li><a href="/fr/docs/capabilities/">Fonctionnalités prévues</a></li>
-          <li><a href="/fr/docs/choices/">Pourquoi ces choix ?</a></li>
-          <li><a href="/fr/docs/progress/">Feuille de route et preuves</a></li>
-          <li><a href="/fr/docs/faq/">Questions fréquentes</a></li>
-          <li class="guide-topic-heading">Explorer</li>
-          <li><a href="/fr/docs/#topics">Tous les sujets de la documentation</a></li>
-        </ul>
-      </nav>
-    </div>
-  </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Baryon OS <span>·</span> Recherche indépendante sur les systèmes d’exploitation</p>
-      <div>
-        <a href="/fr/docs/">Documentation</a>
-        <a href="/fr/status/">État</a>
-        <a href="/fr/contribute/">Contribuer</a>
-        <a href="/search/">Recherche</a>
-        <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a>
-        <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a>
-      </div>
-      <div id="languages">
-        <h2>Langue</h2>
-        <a href="/docs/mission/" lang="en" hreflang="en">English</a>
-        <a href="/nl/docs/mission/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/mission/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/docs/mission/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a>
-        <a href="/es/docs/mission/" lang="es" hreflang="es">Español</a>
-        <p>Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
-      </div>
-    </div>
-  </footer>
-<script src="/assets/language.js?v=1" defer></script>
+<body data-page="docs-mission">
+<svg hidden width="0" height="0"><filter id="lens" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feImage href="/assets/lens.png" preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="sky" aria-hidden="true"></div>
+<div class="stream" aria-hidden="true"><i></i></div>
+<header class="top bar">
+<div class="glass">
+<a class="brand" href="/fr/"><span class="mark"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#mk"/></svg><i class="red"></i><i class="blue"></i><i class="green"></i></span>Baryon OS</a>
+<nav class="menu" aria-label="Navigation principale"><a href="/fr/">Accueil</a> <a href="/fr/docs/future/">Avenir</a> <a href="/fr/docs/byuf/">Comment ça marche</a> <a href="/fr/docs/organisations/">Pour les organisations</a> <a href="/fr/status/">Ce qui marche</a></nav>
+<button type="button" class="all" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Toutes les pages</button>
+<button type="button" popovertarget="langs" aria-label="Langue: Français (FR)"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#sg-lang"/></svg>FR</button>
+</div>
+<p class="name glass" role="status" data-name="Trois particules forment ensemble un baryon. C’est de là que vient le nom."></p>
+</header>
+<main id="main" tabindex="-1" class="pg-docs-mission">
+<section class="open o-head o-mission" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-mission-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-mission-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-mission-light.webp">
+<img src="/assets/stage-mission-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Vous décidez de ce que fait votre ordinateur</h1>
+<p class="lead">Les ordinateurs font de plus en plus de choses tout seuls. C’est pourquoi nous créons Baryon OS : il propose ; vous comprenez sa proposition, la modifiez ou la refusez.</p></div></div></section>
+<section id="sharing" class="chap wide" data-p aria-labelledby="h-sharing">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-sharing">Voir d’abord ce qui se passe</h2>
+<p>Imaginez : vous avez partagé une photo avec Noor et l’imprimeur. Voici ce qui se passe si vous arrêtez.</p></header>
+<div class="sharing" id="shared">
+<figure class="frame"><span>
+<img src="/assets/foto-5.webp" alt="Votre photo de la plage" width="420" height="280" loading="lazy" decoding="async"></span><figcaption>Votre ordinateur</figcaption></figure><span class="thread" aria-hidden="true"></span>
+<div class="others">
+<figure class="frame noor"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>Noor</b><em>Peut la regarder</em><small class="ahead">Après : ne voit plus rien</small></figcaption></figure>
+<figure class="frame press"><span>
+<img src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy" decoding="async"></span><figcaption><b>L’imprimeur</b><em>A sa propre copie</em><small class="ahead">Après : garde cette copie</small></figcaption></figure></div></div>
+<div class="under">
+<div class="row">
+<button type="button" class="btn needs" id="unshare">Ne plus partager</button></div>
+<p class="res" role="status" id="shared-said">Noor et l’imprimeur ont votre photo.</p>
+<p class="label plan">Une maquette. Vous pouvez l’essayer ici</p></div></div></section>
+<section id="choices" class="chap wide" data-p aria-labelledby="h-choices">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-choices">Six questions pour nous juger</h2>
+<p>Aujourd’hui, la réponse est six fois : pas encore. Une case ne compte qu’une fois la preuve faite. <a href="/fr/status/">Voir où en est le projet</a>.</p></header>
+<ul class="plates six">
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="22" width="34" height="46" rx="5"/><path class="g d" d="M54 45h20"/><rect class="g d" x="80" y="22" width="34" height="46" rx="5"/><rect class="g d" x="122" y="22" width="24" height="46" rx="5"/></svg><b>Voyez-vous à l’avance ce qui va se passer ?</b><span>Conçu, pas encore réalisé</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="p" x="10" y="54" width="140" height="22" rx="7"/><circle class="a" cx="30" cy="65" r="5"/><circle class="a" cx="50" cy="65" r="5"/><circle class="a" cx="70" cy="65" r="5"/><path class="g" d="M96 46l12-32 12 32M101 35h14M130 46l6-16 6 16M132 41h8"/></svg><b>Retrouvez-vous tout avec des lettres plus grandes ?</b><span>Conçu, pas encore réalisé</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="b" x="16" y="42" width="128" height="36" rx="7"/><circle class="bright" cx="80" cy="60" r="4"/><rect class="w" x="24" y="10" width="22" height="26" rx="3"/><rect class="w" x="54" y="10" width="22" height="26" rx="3"/><rect class="w" x="84" y="10" width="22" height="26" rx="3"/><rect class="w" x="114" y="10" width="22" height="26" rx="3"/></svg><b>Peut-on recevoir quatre photos et pas le reste ?</b><span>Non, Fichiers a encore accès à tout</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="12" y="28" width="34" height="34" rx="5"/><path class="g" d="M50 45h44M86 38l8 7-8 7"/><rect class="p" x="102" y="24" width="46" height="42" rx="8"/><path class="l" d="M110 38h30M110 50h20"/></svg><b>Voyez-vous où vont vos données ?</b><span>Conçu, pas encore réalisé</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g d" x="14" y="14" width="132" height="62" rx="10"/><path class="l" d="M28 32h84M28 44h60"/><circle class="a" cx="34" cy="61" r="6"/><circle class="a" cx="52" cy="61" r="6"/></svg><b>Voyez-vous ce qui est incertain ?</b><span>L’IA n’est pas encore utile</span></li>
+<li><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M12 45h72"/><path class="g d faint" d="M96 45h52"/><rect class="a" x="80" y="35" width="20" height="20" rx="4"/></svg><b>Pouvez-vous continuer tout de suite par vous-même ?</b><span>Seulement dans la conception</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>Ce que nous voulons dire<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Ce sont des objectifs. La plupart ne fonctionnent pas encore.</p>
+<p><b>Les conséquences d’abord.</b> Avant une modification importante, ou avant de partager quelque chose, vous voyez ce qui va changer et ce qui ne peut pas être annulé. Ce qui est petit se fait tout de suite.</p>
+<p><b>En terrain connu.</b> La barre des tâches, les fenêtres, la recherche et les raccourcis devraient marcher comme vous en avez l’habitude, même sur un autre écran.</p>
+<p><b>Des fichiers qui sont à vous.</b> Un document devrait garder ses versions antérieures, même dans une autre application. <a href="/fr/docs/future/#y2036">Essayez avec une exposition</a></p>
+<p><b>Connecté et privé.</b> Internet en fait simplement partie. Vos données restent sur vos propres appareils, ou sont mises sous clé avant d’être stockées ailleurs.</p>
+<p><b>L’IA seulement si vous le voulez.</b> Elle doit tourner sur votre propre appareil, avec ce que vous avez choisi, sans le réseau. Le faire à la main devrait toujours être possible.</p>
+<p><b>Libre d’arrêter.</b> Emportez votre travail, retirez l’accès et c’est fini. <a href="/fr/docs/future/#y2051">Essayez : arrêtez à mi-chemin</a></p></div></details>
+<details class="fold">
+<summary>Les limites<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Une application qui peut lire un fichier et utiliser internet peut quand même envoyer ce fichier.</p></div></details></div></div></section>
+<section id="vision" class="chap wide" aria-labelledby="h-vision">
+<div class="wrap mid">
+<header class="say mid">
+<h2 id="h-vision">Où vont les choses, selon nous</h2>
+<p>En 2031 une proposition, en 2036 un seul but, en 2051 de l’aide à votre façon. Nous pouvons nous tromper.</p></header><nav class="years" aria-label="Trois moments"><a href="/fr/docs/future/#y2031">2031</a><a href="/fr/docs/future/#y2036">2036</a><a href="/fr/docs/future/#y2051">2051</a></nav>
+<details class="fold">
+<summary>Le sens des années<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Les années sont des repères, pas des dates de sortie. Ce qui est utile et possible maintenant n’a pas à attendre.</p>
+<p>2031 : voir d’abord une proposition, et la modifier. 2036 : plusieurs outils, un seul but, chacun avec seulement ce qu’il lui faut. 2051 : vous choisissez l’aide, et quand elle s’efface.</p></div></details></div></section>
+<section id="not" class="chap" aria-labelledby="h-not">
+<div class="wrap">
+<header class="say">
+<h2 id="h-not">Ce que nous ne prétendons pas</h2></header>
+<ul class="open-dots">
+<li>Que c’est prêt pour un usage quotidien</li>
+<li>Que beaucoup de gens veulent changer</li>
+<li>Qu’« européen » veut forcément dire privé, sûr ou bon</li>
+<li>Qu’il sait faire tout ce que fait votre système actuel</li></ul>
+<details class="fold">
+<summary>Qui veut quelque chose d’européen ?<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
+<div>
+<p>Dans une enquête de 2026 dans l’UE, 58 % étaient d’accord pour dire qu’ils seraient prêts à passer à un service numérique de l’UE, même un peu plus cher (<a href="https://digital-strategy.ec.europa.eu/en/library/digital-decade-2026-special-eurobarometer">Digital Decade 2026: Special Eurobarometer, Commission européenne</a>).</p>
+<p class="k may"><b>Les limites</b>Personne n’a été interrogé sur un système d’exploitation. Cela ne prédit pas combien de personnes changeraient.</p>
+<p class="k dot"><b>Ce que nous voulons découvrir</b>Que faut-il pour changer sans renoncer à la vitesse, à la fiabilité ni à ses habitudes de travail ?</p></div></details></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p><a class="go1" href="/fr/status/">
+<h2 id="h-next">Où en est le projet</h2><span>Jusqu’où va chaque partie.</span><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-fwd"/></svg></a></div></section>
+<script type="application/json" id="say">{
+"stop": "Ne plus partager",
+"again": "Repartager avec Noor",
+"sees": "Peut la regarder",
+"nothing": "Ne voit plus rien",
+"copy": "A sa propre copie",
+"keeps": "Celle-là, vous ne pouvez pas la reprendre",
+"both": "Noor et l’imprimeur ont votre photo.",
+"gone": "Noor ne l’a plus. L’imprimeur a sa propre copie, et celle-là reste. Pour vous, rien ne change."
+}</script>
+</main>
+<footer class="wrap">
+<div class="mem" hidden><p><b>Retenu pendant cette visite :</b> <span></span></p><button type="button" class="btn soft forget"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-trash"/></svg>Oublier</button></div>
+<div class="stack"><h3>Ce que ce site sait de vous</h3><p class="quiet">Il ne dépose pas de cookies, ne compte rien et ne charge rien provenant de tiers. Comme pour tout site web, l’entreprise qui l’héberge peut voir votre adresse IP et quelle page est demandée.</p></div>
+<p class="quiet">Indépendant, ouvert à la lecture, en développement.</p>
+<p class="links"><a href="https://github.com/BaryonOS/BaryonOS">Code source</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Signaler une vulnérabilité</a> <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Conditions de licence</a></p>
+<div class="stack">
+<h3>Langue</h3>
+<p class="small quiet">Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
+</div>
+</footer>
+<nav class="dock glass" aria-label="Emplacements fixes"><a href="/fr/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-huis"/></svg>Accueil</a><a href="/fr/docs/future/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-klok"/></svg>Avenir</a><a href="/fr/docs/organisations/"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-coll"/></svg>Organisations</a><button type="button" popovertarget="pages"><svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-list"/></svg>Pages</button></nav>
+<nav id="pages" popover aria-label="Toutes les pages">
+<div class="filter" hidden>
+<label for="find-page">Trouver une page</label>
+<input id="find-page" type="search" autocomplete="off" data-filter="#pages .pagelist">
+<p role="status" data-none="Aucune page ne correspond. Voici la liste complète."></p>
+</div>
+<div class="pagelist">
+<div><h3>Comprendre</h3><ul><li data-k="Un nouveau système d’exploitation où vous décidez quelle application voit quoi. En développement, pas encore installable."><a href="/fr/">Accueil</a></li><li data-k="À quoi sert Baryon OS, et comment vous pouvez le vérifier."><a href="/fr/docs/mission/" aria-current="page">Mission et vision</a></li><li data-k="2031, 2036 et 2051 : ce que la recherche confirme, ce que nous prévoyons et ce que nous choisissons."><a href="/fr/docs/future/">L’avenir du PC</a></li><li data-k="Ce qui a été étudié pour Baryon OS, ce qui en est ressorti et ce que cela a changé."><a href="/fr/docs/research/">Recherche</a></li></ul></div>
+<div><h3>Comment ça marche</h3><ul><li data-k="Pourquoi Baryon OS a son propre format de fichier, et ce que vous y gagnez."><a href="/fr/docs/byuf/">Fichiers et .byuf</a></li><li data-k="Ce que fait chaque application, pourquoi elle a été conçue ainsi et où elle en est."><a href="/fr/docs/functions/">Choix par application</a></li><li data-k="Qui peut voir quoi dans Baryon OS, et ce que ce site retient."><a href="/fr/docs/privacy/">Confidentialité</a></li><li data-k="Baryon OS se compose de petits éléments, chacun avec sa propre tâche. Voici comment ils s’assemblent."><a href="/fr/docs/architecture/">Architecture du système</a></li></ul></div>
+<div><h3>Pour qui</h3><ul><li data-k="Ce qui est prévu pour téléphone et tablette, et pourquoi le PC passe en premier."><a href="/fr/docs/mobile/">Téléphone et tablette</a></li><li data-k="Une proposition pour gérer les ordinateurs au travail sans regarder dans les fichiers privés."><a href="/fr/docs/organisations/">Organisations</a></li><li data-k="Ce qui fonctionne dans un ordinateur de test, ce qui ne fonctionne pas et ce qui manque encore."><a href="/fr/status/">Où en est le projet</a></li><li data-k="Apportez votre aide par des questions, des retours sur le produit et des signalements reproductibles. Les modifications du dépôt provenant de l’extérieur du projet ne sont pas encore acceptées."><a href="/fr/contribute/">Participer</a></li><li data-k="Tout ce qui se trouve sur ce site, par question."><a href="/fr/docs/">Tous les sujets</a></li></ul></div>
+<div data-more hidden><h3>Autres sujets</h3><ul><li data-k="Baryon OS est un nouveau système d’exploitation que nous construisons à partir de zéro. Vous ne pouvez pas encore l’installer."><a href="/fr/docs/project/">À propos de Baryon OS</a></li><li data-k="Baryon OS doit continuer à fonctionner pour vous, quoi que décide une autre entreprise."><a href="/fr/docs/independence/">Indépendance européenne</a></li><li data-k="Pour l’instant, Baryon OS est un projet à suivre et auquel réfléchir avec nous, pas un outil de travail."><a href="/fr/docs/fit/">Baryon OS est-il fait pour moi ?</a></li><li data-k="Un jour, vous devriez pouvoir faire vos tâches quotidiennes avec Baryon OS, de la navigation sur le web aux photos. L’essentiel reste à créer."><a href="/fr/docs/capabilities/">Fonctionnalités prévues</a></li><li data-k="Tout système fait des choix à votre place. Voici les nôtres, avec leurs raisons."><a href="/fr/docs/choices/">Pourquoi ces choix ?</a></li><li data-k="Nous ne comptons un élément que lorsqu’il est terminé et qu’il existe une preuve."><a href="/fr/docs/progress/">Feuille de route et preuves</a></li><li data-k="Des réponses courtes aux questions que l’on pose en premier."><a href="/fr/docs/faq/">Questions fréquentes</a></li><li data-k="Le bureau doit sembler familier : des fenêtres, une barre des tâches et vos fichiers là où vous les avez laissés."><a href="/fr/docs/design/">Bureau et fichiers</a></li><li data-k="Chaque personne qui utilise l’ordinateur doit avoir son propre espace, réglé comme cela lui convient."><a href="/fr/docs/profiles/">Profils et accessibilité</a></li><li data-k="Une application ne doit recevoir que ce que vous lui donnez, même après son installation."><a href="/fr/docs/apps/">Applications et autorisations</a></li><li data-k="Haven est le lieu que nous prévoyons pour obtenir des applications : sans publicité, et sans compte pour les applications gratuites."><a href="/fr/docs/haven/">Boutique d’applications Haven</a></li><li data-k="Vos fichiers doivent rester chez vous, et une copie placée ailleurs doit être illisible pour la personne qui la conserve."><a href="/fr/docs/storage/">Stockage, synchronisation et NAS</a></li><li data-k="L’IA de Baryon OS doit aider sur votre propre appareil, seulement si vous le demandez et seulement avec ce que vous choisissez."><a href="/fr/docs/local-ai/">IA locale</a></li><li data-k="Chaque élément du système ne doit pouvoir faire que ce dont il a besoin."><a href="/fr/docs/security/">Modèle de sécurité</a></li><li data-k="Quand quelque chose tombe en panne, le système doit réparer cette partie et ne pas toucher à votre travail."><a href="/fr/docs/recovery/">Récupération et fiabilité</a></li><li data-k="Avant d’utiliser une nouvelle application ou une mise à jour, le système doit vérifier d’où elle vient et si elle a été modifiée."><a href="/fr/docs/packages/">Paquets et mises à jour</a></li><li data-k="Autoference doit trouver les bons réglages pour votre ordinateur, afin que vous n’ayez pas à le faire."><a href="/fr/autoference/">Autoference dans Baryon OS</a></li><li data-k="Il n’existe pas encore de version à installer chez vous. Les développeurs testent sur un ordinateur simulé par un logiciel."><a href="/fr/docs/try/">La version de développement</a></li><li data-k="Baryon OS n’est pas encore prêt pour un vrai PC. Cette page explique ce qui doit d’abord se passer."><a href="/fr/docs/hardware/">Matériel et état de préparation à la publication</a></li><li data-k="Chaque test prouve quelque chose, mais jamais tout. Vous pouvez lire ici ce que chaque type de test nous apprend."><a href="/fr/docs/testing/">Tests et preuves</a></li><li data-k="Nous modifions Baryon OS par petites étapes, et chaque étape est vérifiée avant d’être ajoutée."><a href="/fr/docs/workflow/">Méthode de développement</a></li><li data-k="Tout le code source peut être lu. Cette page vous montre où trouver chaque chose."><a href="/fr/docs/repository/">Guide du dépôt</a></li><li data-k="Ce que vous lisez sur ce site vient des documents du projet lui-même. Vous pouvez voir ici de quel document il s’agit."><a href="/fr/docs/sources/">Sources et documentation</a></li><li data-k="Des mots difficiles, expliqués en langage courant."><a href="/fr/docs/glossary/">Glossaire</a></li></ul></div>
+</div>
+</nav>
+<nav id="langs" popover aria-label="Langue"><div class="pagelist"><ul>
+<li><a href="/docs/mission/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+<li><a href="/nl/docs/mission/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+<li><a href="/de/docs/mission/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+<li><a href="/fr/docs/mission/" lang="fr" hreflang="fr" aria-current="true">Français</a></li>
+<li><a href="/es/docs/mission/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+</ul></div></nav>
+<script type="application/json" id="words">{"found":"Meilleure réponse :","shown":"Déjà montrées :","over":"Terminé de lui-même. Plus rien n’est en cours.","yours":"Vous avez pris la main.","time":"16:#","until":"jusqu’à 17:00","none":"Pas encore de réponse ici.","nothing":"rien","kept":"Conservé uniquement dans ce navigateur.","language":"Que vous avez répondu à la question sur la langue","count":"Pages affichées : #","still":"Que vous avez arrêté les mouvements, jusqu’à la fermeture de cet onglet","photo":"votre photo","document":"votre document","light":"un point lumineux","lights":"# points lumineux"}</script>
+<script src="/assets/site-4.js?v=1" defer></script>
+<script src="/assets/language.js?v=2" defer></script>
 </body>
 </html>
