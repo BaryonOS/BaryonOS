@@ -44,6 +44,12 @@ pub fn auth_lock_epoch() -> Result<u64, Error> {
     }
 }
 
+/// AUTH_SIGNAL of the Key Service: it is open and can serve. The kernel starts the
+/// clients of the keys only after this signal, and only in the epoch `epoch`.
+pub fn auth_unlock_ready(epoch: u64) -> Result<(), Error> {
+    zero_return(call(0x93, [2, epoch, 0, 0, 0, 0]))
+}
+
 /// AUTH_TPM: hands one fixed TPM operation of the AUTH process to the kernel.
 pub fn auth_tpm_submit(op: u64, request: &[u8]) -> Result<(), Error> {
     let args = [op, request.as_ptr() as u64, request.len() as u64, 0, 0, 0];
