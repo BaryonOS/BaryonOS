@@ -81,7 +81,7 @@ matrix is [`docs/drivers/hardware-matrix.json`](../drivers/hardware-matrix.json)
 | ID | Criterion | Physical step | Protocol | Ready when |
 |---|---|---|---|---|
 | H-R1 | H06, FR-H03, FR-R03 | Read-only native hardware inventory of RC-1 | `HW-INV` v3 | G1–G4 |
-| H-R2 | H02, FR-H01 | USB keyboard and mouse through native xHCI and USB-HID | `H02-USB` v2 | H-R1; reference controller admitted beyond the QEMU allowlist |
+| H-R2 | H02, FR-H01 | USB keyboard and mouse through native xHCI and USB-HID | `H02-USB` v2 | H-R1; reference controller admitted beyond the QEMU allowlist; also on a computer that has a PS/2 controller and no PS/2 keyboard |
 | H-R3 | H03, FR-H02 | UEFI GOP framebuffer output and HD Audio playback within the H03 budgets | `H03-AV` | H-R1; H03 PCM path passes natively |
 | H-R4 | H04, FR-H03, FR-N01 | Wired Ethernet link and bounded exchange with an isolated test peer | `H04-NET` | H-R1; G6 for the NIC |
 | H-R5 | H05, FR-S04 | Native ACPI S5 power-off | `H05-S5` | H-R1 |

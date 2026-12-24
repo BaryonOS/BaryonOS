@@ -34,9 +34,9 @@ import volume_disk as v
 
 FEATURE = "native-window-session-net"
 FAULT = "test-window-session-net-recovery"
-# Process 5, the input source, faults once at tick 5000 (50 s).
+# Process 5, the input source, faults once at tick 7000 (70 s).
 # Process 2 is the storage service.
-FAULTS = {"fault": "5 1 5000 1", "storage-files": "2 1 4000 1", "storage-sheets": "2 1 5000 1"}
+FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1"}
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
