@@ -494,7 +494,9 @@ impl Service {
                 let initialized = match recovered {
                     table::Recovered::Mounted(initialized) => initialized,
                     table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
-                    table::Recovered::Unclaimed => return Err(Status::Corrupt),
+                    table::Recovered::Unclaimed | table::Recovered::Unfinished => {
+                        return Err(Status::Corrupt)
+                    }
                 };
                 if !self.read_only {
                     disk.flush()?;

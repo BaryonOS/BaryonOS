@@ -20,7 +20,7 @@
 //!
 //! v5 adds domain 3 in the same way: its own pool and a second extension,
 //! whose logical indices follow those of the first.
-use crate::page::{Change, Layout, Root};
+use crate::page::{Change, Layout, Root, META_FIRST};
 use crate::{
     checksum_update, chunks_for, domain_of, get16, get32, get64, pool, put16, put32, put64, quota,
     valid_name, Disk, Status, ALL_CHUNKS, CHUNK, CHUNKS, CHUNK_SECTORS, COLLECTIONS, DATA_START,
@@ -611,6 +611,29 @@ pub const fn address(slot: u64, index: u64) -> u64 {
     }
 }
 
+/// Block, counted from `DATA_START`, where the base sectors of copy 1 of a v7 table begin.
+/// At their older place both copies had sectors in one 4096-byte block of the disk, and a
+/// drive may rewrite such a block as a whole.
+const COPY_ONE: u64 = 512;
+/// The volume begins at this sector of a partition, which begins on a whole MiB.
+const VOLUME_FIRST: u64 = 4;
+const _: () = {
+    assert!((VOLUME_FIRST + address_v7(1, 0)).is_multiple_of(CHUNK_SECTORS));
+    assert!((VOLUME_FIRST + address_v7(0, TABLE_SECTORS)).is_multiple_of(CHUNK_SECTORS));
+    assert!(EXTENSION_SECTORS.is_multiple_of(CHUNK_SECTORS));
+    assert!(address_v7(1, 0) >= VOLUME_SECTORS_V5);
+    assert!(address_v7(1, TABLE_SECTORS - 1) < DATA_START + META_FIRST * CHUNK_SECTORS);
+};
+
+/// `address` of a v7 table. Copy 0 stays where every version looks for it.
+pub const fn address_v7(slot: u64, index: u64) -> u64 {
+    if slot == 1 && index < TABLE_SECTORS {
+        DATA_START + COPY_ONE * CHUNK_SECTORS + index
+    } else {
+        address(slot, index)
+    }
+}
+
 /// Object and chunk counts a header records: the legacy values below v4,
 /// so v2/v3 copies stay byte-identical, and the extended geometry in v4 and
 /// v5, so a header describes the copy it heads. `QUOTA` (domains 0 and 1) is
@@ -733,6 +756,10 @@ impl Table {
     pub fn write_next(&self, disk: &mut impl Disk, next: &Next) -> Result<(), Option<Status>> {
         let slot = Self::slot(next.generation);
         let attempt = self.attempt_digest(next);
+        let address = match next.format {
+            VERSION_V7 => address_v7,
+            _ => address,
+        };
         for index in TABLE_SECTORS..copy_sectors(next.format) {
             disk.write(
                 address(slot, index),
@@ -1261,7 +1288,7 @@ pub fn recover_with_state_scoped(
 ) -> Result<bool, Status> {
     match recover_or_unclaimed(disk, out, sectors, &mut [0; CHUNK])? {
         Recovered::Mounted(initialized) => Ok(initialized),
-        Recovered::Unclaimed => Err(Status::Corrupt),
+        Recovered::Unclaimed | Recovered::Unfinished => Err(Status::Corrupt),
     }
 }
 
@@ -1275,6 +1302,48 @@ pub enum Recovered {
     /// scope is not zero: it holds data that was never ours. `out` is left
     /// empty. A torn copy of our own (any sealed sector) stays `Corrupt`.
     Unclaimed,
+    /// Making a v7 volume broke off here. There is nothing to keep.
+    Unfinished,
+}
+
+/// What sector 0 holds while a v7 volume is made. The first commit after the volume is
+/// complete replaces it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Making {
+    /// The range may still have parts of an older volume.
+    Erasing = 1,
+    /// Both table copies were empty when this became durable.
+    Writing = 2,
+}
+
+const MAKING_MAGIC: &[u8; 8] = b"BRYNMAKE";
+
+impl Making {
+    /// Durable when this returns.
+    pub fn write(self, disk: &mut impl Disk) -> Result<(), Status> {
+        disk.write(0, &self.sector())?;
+        disk.flush()
+    }
+
+    /// The two differ in one byte, so a torn write of the second is one of them.
+    fn sector(self) -> [u8; SECTOR] {
+        let mut sector = [0; SECTOR];
+        sector[..8].copy_from_slice(MAKING_MAGIC);
+        sector[8] = self as u8;
+        sector
+    }
+
+    fn of(sector: &[u8; SECTOR]) -> Option<Self> {
+        [Self::Erasing, Self::Writing]
+            .into_iter()
+            .find(|making| making.sector() == *sector)
+    }
+
+    /// The first write of all broke off on an empty disk.
+    fn torn(sector: &[u8; SECTOR]) -> bool {
+        let length = sector.iter().rposition(|byte| *byte != 0);
+        length.is_some_and(|last| MAKING_MAGIC.starts_with(&sector[..=last]))
+    }
 }
 
 /// `recover_with_state_scoped` that tells an unclaimed non-zero scope apart
@@ -1290,6 +1359,11 @@ pub fn recover_or_unclaimed(
         first: 0,
         length: 0,
         bytes: buffer,
+        address: if Layout::of(sectors).is_some() {
+            address_v7
+        } else {
+            address
+        },
     };
     let mut unread = false;
     let mut scan = |slot| match SlotScan::scan(slot, |index| ahead.table(disk, slot, index), out) {
@@ -1307,6 +1381,36 @@ pub fn recover_or_unclaimed(
                 .iter()
                 .any(|state| matches!(state, SectorState::Valid(..)))
     });
+    let v7 = Layout::of(sectors).is_some();
+    let mut torn = false;
+    if v7 && !unread && zero.valid.is_none() && one.valid.is_none() {
+        let mut first = [0; SECTOR];
+        disk.read(0, &mut first)?;
+        let rest = &zero.states[1..];
+        let unfinished = match Making::of(&first) {
+            // Before the old copies are gone. The person already agreed to that.
+            Some(Making::Erasing) => true,
+            Some(Making::Writing) => {
+                rest.iter().all(|state| *state == SectorState::Zero)
+                    && one.states.iter().all(|state| {
+                        matches!(
+                            state,
+                            SectorState::Zero | SectorState::Valid(1, _) | SectorState::Invalid
+                        )
+                    })
+            }
+            None => {
+                torn = Making::torn(&first)
+                    && rest.iter().all(|state| *state == SectorState::Zero)
+                    && one.all_zero();
+                false
+            }
+        };
+        if unfinished {
+            *out = Table::EMPTY;
+            return Ok(Recovered::Unfinished);
+        }
+    }
     let chosen = match choose([zero, one]) {
         Err(Status::Newer) => return Err(Status::Newer),
         // Only a whole v7 copy can do without the other one.
@@ -1315,6 +1419,7 @@ pub fn recover_or_unclaimed(
         // Our writer seals every table sector it writes, so table slots that
         // hold bytes but no seal or marker were never ours (#1209: md v1.2
         // and LUKS2 secondary headers lie there).
+        Err(Status::Corrupt) if torn => None,
         Err(Status::Corrupt) if !sealed => {
             *out = Table::EMPTY;
             return Ok(Recovered::Unclaimed);
@@ -1325,12 +1430,14 @@ pub fn recover_or_unclaimed(
         None => {
             let initialized = zero.format_marker_only();
             if !initialized {
-                let mut empty = zero.all_zero() && one.all_zero();
+                let mut empty = torn || zero.all_zero() && one.all_zero();
                 if empty {
                     // The loop puts other sectors in the buffer.
                     ahead.length = 0;
                     let end = sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5);
-                    for first in (DATA_START..end).step_by(CHUNK_SECTORS as usize) {
+                    // Of a v7 table nothing lies directly behind copy 0.
+                    let start = if v7 { TABLE_SECTORS } else { DATA_START };
+                    for first in (start..end).step_by(CHUNK_SECTORS as usize) {
                         let length = (end - first).min(CHUNK_SECTORS) as usize * SECTOR;
                         let bytes = &mut ahead.bytes[..length];
                         if !blank(disk, first, bytes)? {
@@ -1349,14 +1456,15 @@ pub fn recover_or_unclaimed(
                 }
             }
             *out = Table::EMPTY;
+            if torn {
+                return Ok(Recovered::Unfinished);
+            }
             Ok(Recovered::Mounted(initialized))
         }
         Some(slot) => {
             Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
             // A range has one kind of table for its whole life; nothing converts it.
-            if (out.format == VERSION_V7) != Layout::of(sectors).is_some()
-                || out.root.sectors > sectors
-            {
+            if (out.format == VERSION_V7) != v7 || out.root.sectors > sectors {
                 *out = Table::EMPTY;
                 return Err(Status::Corrupt);
             }
@@ -1410,6 +1518,7 @@ struct ReadAhead<'a> {
     first: u64,
     length: usize,
     bytes: &'a mut [u8; CHUNK],
+    address: fn(u64, u64) -> u64,
 }
 impl ReadAhead<'_> {
     fn table(
@@ -1418,7 +1527,7 @@ impl ReadAhead<'_> {
         slot: u64,
         index: u64,
     ) -> Result<[u8; SECTOR], Status> {
-        let sector = address(slot, index);
+        let sector = (self.address)(slot, index);
         let mut at = sector
             .wrapping_sub(self.first)
             .saturating_mul(SECTOR as u64) as usize;

@@ -44,6 +44,7 @@ fn version(revision: u64, length: u64) -> Version {
         top: 3,
         check: 9,
         damaged: false,
+        wrong: false,
     }
 }
 
@@ -146,8 +147,8 @@ fn a_damaged_or_lost_page_comes_from_its_other_place() {
     // A broken-off attempt in the other place is newer than the root.
     assert_eq!(load_from(5, 7, 6), Ok((Found::CurrentUnclean, 5)));
     assert_eq!(load_from(5, UNREADABLE, 6), Ok((Found::CurrentUnclean, 5)));
-    assert_eq!(load_from(UNREADABLE, 4, 6), Ok((Found::Recovered, 4)));
-    assert_eq!(load_from(UNREADABLE, 7, 6), Err(Status::Corrupt));
+    assert_eq!(load_from(UNREADABLE, 4, 6), Ok((Found::Unread, 4)));
+    assert_eq!(load_from(UNREADABLE, 7, 6), Err(Status::Io));
     assert_eq!(load_from(0, 7, 6), Err(Status::Corrupt));
     assert_eq!(load_from(0, 0, 6), Err(Status::Corrupt));
 }
@@ -198,7 +199,7 @@ fn a_record_keeps_every_field_and_refuses_the_rest() {
     });
     for at in (56..64).chain(75..128).chain(versions) {
         let mut other = bytes;
-        other[at] = 2;
+        other[at] = 4;
         assert_eq!(Record::decode(&other, 8, 100), Err(Status::Corrupt), "{at}");
     }
     // A damaged version has no blocks, and a lost document no versions.

@@ -4,6 +4,11 @@
 //! A page carries the random number of its volume, so that a page of an earlier
 //! installation never counts. The checksum finds damage and mix-ups. It is not
 //! authentication.
+//!
+//! A later version may encrypt the pages. Its 24-byte nonce and 16-byte tag then take the
+//! 40 bytes behind the content, checksum included, because the tag does its work. The
+//! nonce is random for every write and never made from the generation: a commit that broke
+//! off and the one after it have the same generation with other content.
 use crate::{
     checksum_update, get16, get32, get64, put16, put32, put64, valid_name, Disk, Status, CHUNK,
     CHUNK_SECTORS, COLLECTIONS, DATA_START, FNV_OFFSET, HISTORY, NAME,
@@ -21,6 +26,7 @@ pub const COMMIT_PAGES: usize = 48;
 
 const HEAD: usize = 24;
 const TAIL: usize = 4056;
+const _: () = assert!(CHUNK - TAIL == 24 + 16);
 pub const RECORD: usize = 800;
 pub const RECORDS_PER_PAGE: u32 = 5;
 const DOCUMENT: usize = 128;
@@ -371,6 +377,8 @@ pub enum Found {
     /// The current place is damaged, or the drive lost its last write. The page
     /// comes from the other place, and the last change to it may be missing.
     Recovered,
+    /// The same, only because the current place could not be read. It may be readable later.
+    Unread,
 }
 
 enum Place {
@@ -381,7 +389,8 @@ enum Place {
 
 /// Read a page. Both places are read, because an old page in the current place is
 /// intact too: then the drive confirmed a write and lost it. `spare` ends with the
-/// other place.
+/// other place. Without a good place the answer is `Io` when one could not be read, and
+/// `Corrupt` otherwise.
 pub fn load(
     disk: &mut impl Disk,
     layout: &Layout,
@@ -393,16 +402,28 @@ pub fn load(
 ) -> Result<Found, Status> {
     let kind = layout.kind(number);
     let second = root.second(number);
-    let mut read = |second, out: &mut Block| match disk.read_run(layout.sector(number, second), out)
-    {
-        Ok(()) => Ok(match check(out, kind, number, &root.volume) {
-            Some(found) if found <= generation => Place::Good(found),
-            Some(_) => Place::Unclean,
-            None => Place::Damaged,
-        }),
-        // Only this place cannot be read; the other one may still be good.
-        Err(Status::Io) => Ok(Place::Unclean),
-        Err(error) => Err(error),
+    let mut unread = false;
+    let mut read = |second, out: &mut Block| {
+        let first = layout.sector(number, second);
+        // shortcut: a lost write is not seen while the other place cannot be read, twice in
+        // a row. Refusing would make one bad sector stop every save.
+        let result = match disk.read_run(first, out) {
+            Err(Status::Io) => disk.read_run(first, out),
+            result => result,
+        };
+        match result {
+            Ok(()) => Ok(match check(out, kind, number, &root.volume) {
+                Some(found) if found <= generation => Place::Good(found),
+                Some(_) => Place::Unclean,
+                None => Place::Damaged,
+            }),
+            // Only this place cannot be read; the other one may still be good.
+            Err(Status::Io) => {
+                unread = true;
+                Ok(Place::Unclean)
+            }
+            Err(error) => Err(error),
+        }
     };
     let mut current = read(second, page)?;
     let other = read(!second, spare)?;
@@ -417,10 +438,15 @@ pub fn load(
         (Place::Good(current), Place::Good(other)) if other <= current => Ok(Found::Current),
         (_, Place::Good(_)) => {
             core::mem::swap(page, spare);
-            Ok(Found::Recovered)
+            Ok(if unread {
+                Found::Unread
+            } else {
+                Found::Recovered
+            })
         }
         (Place::Good(_), Place::Damaged) => Ok(Found::Current),
         (Place::Good(_), Place::Unclean) => Ok(Found::CurrentUnclean),
+        _ if unread => Err(Status::Io),
         _ => Err(Status::Corrupt),
     }
 }
@@ -455,6 +481,8 @@ pub struct Version {
     /// A repair could not find its blocks, or another document has them. It keeps its name
     /// and length, and has no blocks.
     pub damaged: bool,
+    /// A repair found content blocks that do not fit. Only a repair uses this.
+    pub wrong: bool,
 }
 
 /// Levels of map blocks above a content of `length` bytes. `None`: too long.
@@ -488,7 +516,7 @@ impl Version {
         put64(out, 76, self.check);
         out[92] = self.name_length as u8;
         out[93] = depth(self.length).unwrap_or(0);
-        out[94] = u8::from(self.damaged);
+        out[94] = u8::from(self.damaged) | u8::from(self.wrong) << 1;
     }
 
     fn decode(bytes: &[u8], blocks: u32) -> Result<Self, Status> {
@@ -505,12 +533,13 @@ impl Version {
             name_length: usize::from(bytes[92]),
             top: get32(bytes, 72),
             check: get64(bytes, 76),
-            damaged: bytes[94] == 1,
+            damaged: bytes[94] & 1 != 0,
+            wrong: bytes[94] & 2 != 0,
         };
         version.name.copy_from_slice(&bytes[40..72]);
         let empty = version.length == 0 || version.damaged;
         let ok = version.revision != 0
-            && bytes[94] <= 1
+            && bytes[94] <= 3
             && version.remaining <= version.length
             && depth(version.length) == Some(bytes[93])
             && version.name_length <= NAME

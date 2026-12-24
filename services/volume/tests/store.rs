@@ -27,6 +27,12 @@ struct Sparse {
     unreadable: BTreeSet<u64>,
     /// The drive confirms a write here and forgets it.
     lost: BTreeSet<u64>,
+    /// Never readable, although writes succeed.
+    broken: BTreeSet<u64>,
+    /// The number of the read that fails, counted down.
+    fail_read: Option<usize>,
+    /// How many reads after it fail as well.
+    fail_more: usize,
     refuse_writes: bool,
 }
 
@@ -63,7 +69,18 @@ impl Sparse {
 
 impl Disk for Sparse {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
-        if self.off || self.unreadable.contains(&sector) {
+        if let Some(left) = self.fail_read {
+            self.fail_read = match left {
+                0 if self.fail_more == 0 => None,
+                0 => Some(0),
+                left => Some(left - 1),
+            };
+            if left == 0 {
+                self.fail_more = self.fail_more.saturating_sub(1);
+                return Err(Status::Io);
+            }
+        }
+        if self.off || self.unreadable.contains(&sector) || self.broken.contains(&sector) {
             return Err(Status::Io);
         }
         let pending = self.pending.iter().rev().find(|(at, _)| *at == sector);
@@ -321,16 +338,23 @@ fn a_power_cut_while_the_volume_is_made_leaves_none_or_an_empty_one() {
         match open_with(&mut disk, SMALL, false) {
             Ok(mut store) => {
                 empty += 1;
-                assert_eq!(store.health(), Health::Good);
+                if store.health() == Health::Damaged {
+                    repair(&mut store, &mut disk).unwrap();
+                }
                 assert_eq!(save(&mut store, &mut disk, 0, 0, b"first"), Ok(1));
             }
-            Err(_) => {
+            Err(status) => {
                 none += 1;
+                assert_eq!(status, Status::NotFound);
                 assert_eq!(disk.changes, 0);
+                if none % 50 == 0 {
+                    let mut store = create_with(&mut disk, SMALL, VOLUME).unwrap();
+                    assert_eq!(save(&mut store, &mut disk, 0, 0, b"first"), Ok(1));
+                }
             }
         }
     });
-    assert!(none > 0 && empty > 0);
+    assert!(none > 100 && empty > 100);
 }
 
 /// A volume with documents 0 (page P) and 40 (page Q), and the image of a save of 0 that
@@ -543,7 +567,7 @@ fn a_range_keeps_its_kind_of_table() {
     let before = disk.clone();
     assert_eq!(
         open_with(&mut disk, SMALL, false).err(),
-        Some(Status::Corrupt)
+        Some(Status::Foreign)
     );
     assert!(disk.durable == before.durable && disk.changes == before.changes);
 
@@ -708,29 +732,30 @@ fn a_volume_made_over_an_older_one_is_the_only_one() {
         let action = |disk: &mut Sparse| {
             let _ = create_with(disk, SMALL, [8; 16]);
         };
-        let mut new = 0;
+        let (mut old, mut none, mut new) = (0, 0, 0);
+        let known = store.record(&mut disk, 0).unwrap().0.current.revision;
         cuts(&disk, action, |image| {
-            // Before the first flush the older one may still open, read-only or whole.
+            // The older volume stays until its copies are gone. Then the range has no
+            // volume, and never a damaged one.
             let mut disk = Sparse::of(image);
-            if let Ok(mut store) = open_with(&mut disk, SMALL, false) {
-                if store.table().root.volume == [8; 16] {
-                    new += 1;
-                    assert_eq!(store.health(), Health::Good);
-                    assert!(!store.record(&mut disk, 0).unwrap().0.present);
+            let mut store = match open_with(&mut disk, SMALL, false) {
+                Ok(store) => store,
+                Err(status) => {
+                    assert_eq!(status, Status::NotFound);
+                    none += 1;
+                    return;
                 }
+            };
+            let record = store.record(&mut disk, 0).unwrap().0;
+            if store.table().root.volume == [8; 16] {
+                assert!(!record.present);
+                new += 1;
+            } else {
+                assert!(record.current.revision + 1 >= known);
+                old += 1;
             }
         });
-        assert!(new > 0);
-        // The first flush makes the older one unreadable, before anything of the new one
-        // is written.
-        let flushed = (0..).find_map(|cut| {
-            let mut image = disk.clone();
-            (image.changes, image.cut) = (0, Some(cut));
-            action(&mut image);
-            (image.durable != disk.durable).then_some(image.durable)
-        });
-        let mut image = Sparse::of(flushed.unwrap());
-        assert!(open_with(&mut image, SMALL, true).is_err());
+        assert!(old > 0 && none > 100 && new > 100, "{old} {none} {new}");
         create_with(&mut disk, SMALL, [8; 16]).unwrap();
         let mut store = open(&mut disk);
         assert_eq!(store.table().root.volume, [8; 16]);
@@ -1286,7 +1311,7 @@ fn a_root_that_the_drive_lost_does_not_stop_the_newer_one() {
         let (mut store, mut disk) = three_versions();
         let next = store.table().generation + 1;
         disk.lost
-            .extend(lost.map(|index| table::address(Table::slot(next), index)));
+            .extend(lost.map(|index| table::address_v7(Table::slot(next), index)));
         save(&mut store, &mut disk, 32, 0, b"one").unwrap();
         disk.lost.clear();
         save(&mut store, &mut disk, 33, 0, b"two").unwrap();
@@ -1308,7 +1333,8 @@ fn a_root_that_cannot_be_read_leaves_the_volume_readable() {
     // The newest root may be the one that cannot be read, so nothing writes here.
     for (bad, revisions) in [(generation - 1, 3), (generation, 2)] {
         let mut disk = disk.clone();
-        disk.unreadable.insert(table::address(Table::slot(bad), 5));
+        disk.unreadable
+            .insert(table::address_v7(Table::slot(bad), 5));
         let mut store = open(&mut disk);
         assert_eq!(store.health(), Health::Damaged);
         assert_eq!(versions(&mut store, &mut disk, 0).len(), revisions);
@@ -1325,7 +1351,7 @@ fn a_root_that_cannot_be_read_leaves_the_volume_readable() {
     // Two unreadable roots are no volume to write to.
     let mut disk = disk.clone();
     for slot in 0..2 {
-        disk.unreadable.insert(table::address(slot, 5));
+        disk.unreadable.insert(table::address_v7(slot, 5));
     }
     assert_eq!(open_with(&mut disk, SMALL, false).err(), Some(Status::Io));
 }
@@ -1516,7 +1542,7 @@ fn a_purge_of_scattered_versions_takes_more_commits() {
         (table.generation, table.request_id) = (generation, 1);
         table.clocks = [generation, 0, 0, 0];
         for index in 0..table::copy_sectors(table.format) {
-            let at = table::address(Table::slot(generation), index);
+            let at = table::address_v7(Table::slot(generation), index);
             disk.durable.insert(at, table.encode_sector(index));
         }
     }
@@ -1571,4 +1597,104 @@ fn a_record_without_meaning_does_not_stop_every_repair() {
     assert_eq!(store.record(&mut disk, 0).unwrap().0.state, State::Lost);
     assert_eq!(versions(&mut store, &mut disk, 1), [b"neighbour"]);
     assert_free_map(&mut store, &mut disk);
+}
+
+#[test]
+fn a_mark_never_hides_a_volume() {
+    // A whole volume without a usable copy is damaged, also when the drive lost the write
+    // that replaced the mark.
+    let (mut store, mut disk) = three_versions();
+    assert_eq!(store.health(), Health::Good);
+    save(&mut store, &mut disk, 32, 0, b"x").unwrap();
+    let mut mark = [0; SECTOR];
+    mark[..8].copy_from_slice(b"BRYNMAKE");
+    mark[8] = 2;
+    disk.durable.insert(0, mark);
+    disk.durable.insert(table::address_v7(1, 5), [9; SECTOR]);
+    let opened = open_with(&mut disk, SMALL, false);
+    assert_eq!(opened.err(), Some(Status::Corrupt));
+    // Something else on the range is not a volume that broke off.
+    for (sector, data) in [(0, *b"BRYNMAKX"), (0, *b"XRYNMAKE"), (40, *b"BRYNMAKE")] {
+        let mut other = [0; SECTOR];
+        other[..8].copy_from_slice(&data);
+        let mut disk = Sparse::of(Image::from([(sector, other)]));
+        let opened = open_with(&mut disk, SMALL, false);
+        assert_eq!(opened.err(), Some(Status::Foreign));
+    }
+}
+
+/// Each read in turn fails during a repair, also twice in a row. Nothing may be lost
+/// without `give_up`, and with it no block may get two owners.
+#[test]
+fn a_read_that_fails_once_costs_nothing() {
+    let lost = lost_page();
+    let mut damaged = lost.clone();
+    let place = place_now(&open(&mut damaged.clone()), 0);
+    damaged.durable.insert(place + 1, [9; SECTOR]);
+    let cases = [(&lost, 0), (&damaged, 1)];
+    for ((base, more), give_up) in cases
+        .iter()
+        .flat_map(|case| [(*case, false), (*case, true)])
+    {
+        let mut whole = base.clone();
+        let mut store = open(&mut whole);
+        store
+            .repair(&mut whole, &mut [[0; CHUNK]; 2], give_up)
+            .unwrap();
+        let all = |store: &mut Store, disk: &mut Sparse| {
+            [0, 1, 32].map(|document| {
+                let record = store.record(disk, document).unwrap().0;
+                [record.current, record.history[0], record.history[1]]
+                    .map(|version| (version.damaged, read(store, disk, &version)))
+            })
+        };
+        let good = all(&mut store, &mut whole);
+        let mut ended = 0;
+        // Every read of the first ones, and then a part of the many.
+        for at in (0..60).chain((60..).step_by(37)) {
+            let mut disk = base.clone();
+            let mut store = open(&mut disk);
+            (disk.fail_read, disk.fail_more) = (Some(at), more);
+            let result = store.repair(&mut disk, &mut [[0; CHUNK]; 2], give_up);
+            let last = disk.fail_read.take().is_some_and(|left| left > 0);
+            if result.is_ok() {
+                // No live block may be free, also when something was given up.
+                assert_free_map(&mut store, &mut disk);
+                ended += 1;
+            }
+            if !give_up {
+                if result.is_err() {
+                    store = open(&mut disk);
+                    if store.health() == Health::Damaged {
+                        repair(&mut store, &mut disk).unwrap();
+                    }
+                }
+                let found = all(&mut store, &mut disk);
+                assert!(found == good, "read {at}");
+            }
+            if last {
+                break;
+            }
+        }
+        assert!(ended > 0);
+    }
+}
+
+#[test]
+fn a_root_place_that_stays_bad_never_costs_the_other_root() {
+    let (store, disk) = three_versions();
+    let generation = store.table().generation;
+    let mut disk = disk.clone();
+    disk.broken
+        .insert(table::address_v7(Table::slot(generation - 1), 5));
+    for _ in 0..3 {
+        let mut store = open(&mut disk);
+        assert_eq!(store.health(), Health::Damaged);
+        for _ in 0..2 {
+            assert!(store.repair(&mut disk, &mut [[0; CHUNK]; 2], true).is_err());
+            assert!(save(&mut store, &mut disk, 1, 0, b"x").is_err());
+        }
+        assert_eq!(open(&mut disk).table().generation, generation);
+        assert_first_document(&mut store, &mut disk);
+    }
 }
