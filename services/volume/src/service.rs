@@ -504,40 +504,49 @@ impl Service {
         }
         self.cache.valid = false;
         let buffer = &mut self.cache.bytes;
-        let mounted = table::recover_or_unclaimed(disk, &mut self.table, sectors, buffer).and_then(
-            |recovered| {
-                let initialized = match recovered {
-                    table::Recovered::Mounted {
-                        initialized,
-                        change_lost,
-                    } => {
-                        self.change_lost = change_lost;
-                        initialized
-                    }
-                    table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
-                    table::Recovered::Unclaimed => return Err(Status::Corrupt),
-                };
-                if !self.read_only {
-                    if self.change_lost {
-                        // An error must not close the documents: the next save
-                        // writes the same sector and gets the same error.
-                        let _ = table::retire(disk, 1 - Table::slot(self.table.generation));
-                    }
-                    self.flush(disk)?;
+        let mut read = || table::recover_or_unclaimed(disk, &mut self.table, sectors, buffer);
+        // The bytes can have been read wrongly once. Only what is wrong twice is
+        // given up below.
+        let recovered = read().and_then(|recovered| match recovered {
+            table::Recovered::Mounted {
+                change_lost: true, ..
+            } => read(),
+            recovered => Ok(recovered),
+        });
+        let mounted = recovered.and_then(|recovered| {
+            let initialized = match recovered {
+                table::Recovered::Mounted {
+                    initialized,
+                    change_lost,
+                } => {
+                    self.change_lost = change_lost;
+                    initialized
                 }
-                // What the previous session freed but did not wipe, or uploaded
-                // but did not commit. An error must not close the documents:
-                // the next writable mount tries again.
-                if !self.read_only && self.table.format >= table::version_for(SYSTEM_DOMAIN) {
-                    for chunk in pool(SYSTEM_DOMAIN) {
-                        if !self.table.references(chunk) {
-                            let _ = self.wipe(chunk, disk);
-                        }
+                table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
+                table::Recovered::Unclaimed => return Err(Status::Corrupt),
+            };
+            if !self.read_only {
+                if self.change_lost {
+                    // An error must not close the documents. The next save writes
+                    // the same sector and mostly gets the same error. When it
+                    // does not, a cut can still bring the copy back, until a
+                    // later mount retires it.
+                    let _ = table::retire(disk, 1 - Table::slot(self.table.generation));
+                }
+                self.flush(disk)?;
+            }
+            // What the previous session freed but did not wipe, or uploaded
+            // but did not commit. An error must not close the documents:
+            // the next writable mount tries again.
+            if !self.read_only && self.table.format >= table::version_for(SYSTEM_DOMAIN) {
+                for chunk in pool(SYSTEM_DOMAIN) {
+                    if !self.table.references(chunk) {
+                        let _ = self.wipe(chunk, disk);
                     }
                 }
-                Ok(Some(initialized))
-            },
-        );
+            }
+            Ok(Some(initialized))
+        });
         match mounted {
             Ok(found) => {
                 // Unclaimed: no flush happened above, and none may follow.

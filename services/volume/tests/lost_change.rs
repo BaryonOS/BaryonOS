@@ -7,7 +7,7 @@ use volume_core::{
     client::Client,
     service::Service,
     table::{self, Table},
-    Status, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, VOLUME_SECTORS_V4,
+    Disk, Status, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, VOLUME_SECTORS_V4,
 };
 
 const EPOCH: u64 = 5;
@@ -93,6 +93,38 @@ fn a_damaged_newest_copy_is_reported() {
                 "generation {generation}, sectors {sectors:?}"
             );
         }
+    }
+}
+
+/// Gives one sector wrong bytes at its first read only.
+struct Misread(SimDisk, Option<u64>);
+
+impl Disk for Misread {
+    fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+        self.0.read(sector, buffer)?;
+        if self.1.take_if(|wrong| *wrong == sector).is_some() {
+            buffer[100] ^= 1;
+        }
+        Ok(())
+    }
+    fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
+        self.0.write(sector, buffer)
+    }
+    fn flush(&mut self) -> Result<(), Status> {
+        self.0.flush()
+    }
+}
+
+#[test]
+fn a_copy_that_was_read_wrongly_once_is_not_given_up() {
+    let images = images(4);
+    let first = first_sector(4) as u64;
+    for sector in first..first + TABLE_SECTORS {
+        let mut disk = Misread(SimDisk::from_image(images[4].clone()), Some(sector));
+        let service = Service::recover(EPOCH, false, &mut disk).unwrap();
+        assert_eq!(disk.1, None);
+        assert_eq!(service.table().generation, 4, "sector {sector}");
+        assert_eq!(mounted(disk.0.settled()), Ok((4, false)));
     }
 }
 
@@ -223,7 +255,8 @@ fn a_damaged_copy_does_not_come_back_without_its_content() {
                     break;
                 }
                 for keep in 0..=disk.pending.len() {
-                    for tear in [None, Some(256)] {
+                    // 101 is just past the damaged byte.
+                    for tear in [None, Some(101), Some(256)] {
                         let mut disk = SimDisk::from_image(disk.crash_image(keep, tear));
                         let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
                         let mut client = client(&mut service, &mut disk, domain);
