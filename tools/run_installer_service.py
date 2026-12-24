@@ -99,6 +99,16 @@ class Undecided(Person):
 
     choice = KEYS[:-1]
 
+class LeavesPlan(Person):
+    """Not now, shut down, before a drive is chosen."""
+
+    choice = ("tab", "tab", "ret")
+
+class LeavesChosen(Person):
+    """Not now, shut down, one step after the button that installs."""
+
+    choice = (*KEYS[:-1], "tab", "ret")
+
 class Picture(net.RelinkFault):
     """A picture of the desktop, a few seconds after it reported complete."""
 
@@ -211,6 +221,16 @@ def refused(size: int = SIZE):
         return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found} on {seen}"
     return check
 
+
+def left(drives: int):
+    """The person shut the computer down, and there was no right to write."""
+    def check(_case, serial, evidence):
+        found = steps(serial)
+        lines = serial.replace(b"\r", b"").split(b"\n")
+        seen = sum(line.startswith(SEEN) for line in medium.lines(serial))
+        passed = found == START and OFF in lines and seen == drives
+        return passed and evidence["actions"][-1:] == [dict(picture="end")], f"leaving reported {found} on {seen} drives"
+    return check
 
 def stopped(_case, serial, evidence):
     """The reading of the whole disk before the first write found content of its own."""
@@ -451,7 +471,16 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def undecided() -> dict:
         one = bench("undecided")
         one.empty()
-        return unchanged("undecided", refused(), one, person=Undecided)
+        return dict(unchanged("undecided", refused(), one, person=Undecided), kept=remains(one))
+
+    def leaves(name: str, person, drives: int) -> dict:
+        one = bench(name)
+        one.empty()
+        return dict(unchanged(name, left(drives), one, person=person), kept=remains(one))
+
+    def remains(one: Bench) -> dict:
+        state = sorted(path for path in one.tpm.rglob("*") if path.is_file() and path.stat().st_size)
+        return dict(variables=medium.digest(one.directory / "OVMF_VARS.fd"), tpm=[(p.name, medium.digest(p)) for p in state])
 
     def early() -> dict:
         one = bench("no-token")
@@ -537,9 +566,13 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "no-answer": pool.submit(no_answer),
                 "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
+                "leaves-plan": pool.submit(leaves, "leaves-plan", LeavesPlan, 0),
+                "leaves-chosen": pool.submit(leaves, "leaves-chosen", LeavesChosen, 1),
                 "content": pool.submit(content), "no-token": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
+        if len({report[name]["kept"]["variables"] for name in ("undecided", "leaves-plan", "leaves-chosen")}) != 1:
+            raise ValueError("leaving changed the firmware variables")
         report["cuts"] = [job.result() for job in cuts]
 
 
