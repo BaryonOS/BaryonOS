@@ -135,6 +135,11 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert_eq!(UI.language_tag, other);
     assert_eq!(scene.shell.page(), Page::Settings);
     assert_eq!(scene.shell.heading(), UI.time_language);
+    // Nobody chose a time zone, so the clock follows the language: 08:00 UTC in winter.
+    assert_eq!(
+        scene.shell.clock(),
+        if other == "nl" { "09:00" } else { "08:00" }
+    );
     assert_ne!(scene.shell.heading(), page);
     let shows = |shell: &Shell, label: &str| {
         let controls = shell.controls(D.0, D.1, D.2);

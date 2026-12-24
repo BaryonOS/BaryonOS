@@ -446,6 +446,7 @@ fn collection_state_is_readable_and_resolves_unknown() {
     // The table write of the next COLLECTION commit fails after all its
     // sectors were written: the outcome is Unknown and the instance closes.
     let attempt = c.next_request_id();
+    c.transport.disk.keeps_unflushed = true;
     c.transport.disk.fail_once_at =
         Some(c.transport.disk.mutating_ops + volume_core::table::TABLE_SECTORS_USIZE);
     assert_eq!(c.collection(0, 2, 0, b"Huis"), Err((Status::Unknown, 0)));

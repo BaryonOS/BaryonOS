@@ -157,7 +157,7 @@
             "docs/verification/issue42-native-input-20261114/README.md",
             "docs/verification/issue42-native-input-20261114/reports/xhci-noop-report.json"
           ],
-          "note": "Opt-in native QEMU qemu-xhci fixture with VT-d-contained bus mastering (native-xhci-probe, native-usb-hid-probe); no IRQ, hub or general hotplug support."
+          "note": "The listed report is of 14 November 2026 and of the first test driver, which the general driver replaced; the runs of the general driver are not recorded as evidence yet. No interrupts and no USB storage (docs/implementation/NATIVE-USB-HID.md)."
         },
         {
           "id": "nvme",
@@ -275,7 +275,7 @@
           "status": "pending",
           "evidence_level": "none",
           "evidence": [],
-          "note": "kernel/src/m2/xhci.rs accepts only QEMU's qemu-xhci (1b36:000d) and maps its discovered BAR0 (at most 64 KiB, at or above 0x80000000, not overlapping the register window of the DMAR unit that native DMA would use, when one qualifies) at the fixed kernel virtual address 0x3f210000."
+          "note": "USB keyboards and mice have QEMU evidence only. The kernel uses the first controller on PCI bus 0, and only behind an IOMMU with simple firmware tables; otherwise USB stays off (docs/implementation/NATIVE-USB-HID.md)."
         },
         {
           "id": "nvme",
@@ -363,7 +363,7 @@
           "status": "pending",
           "evidence_level": "none",
           "evidence": [],
-          "note": "kernel/src/m2/xhci.rs accepts only QEMU's qemu-xhci (1b36:000d) and maps its discovered BAR0 (at most 64 KiB, at or above 0x80000000, not overlapping the register window of the DMAR unit that native DMA would use, when one qualifies) at the fixed kernel virtual address 0x3f210000; physical controllers are rejected."
+          "note": "USB keyboards and mice have QEMU evidence only. The kernel uses the first controller on PCI bus 0, and only behind an IOMMU with simple firmware tables; otherwise USB stays off (docs/implementation/NATIVE-USB-HID.md); no physical controller has been tried."
         },
         {
           "id": "nvme",

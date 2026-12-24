@@ -21,14 +21,19 @@ use core::{
     sync::atomic::{fence, AtomicBool, Ordering},
 };
 use kernel_core::{
-    device_execution::{DeviceLease, DmaDirection, DmaGrant, PciAddress},
+    device_execution::{DeviceLease, DmaDirection, DmaGrant, PciAddress, MAX_DMA_GRANTS},
     Frames, Owner, PAGE,
 };
 
 const WINDOW: u64 = super::paging::IOMMU_MMIO;
 pub(super) const IOVA_BASE: u64 = 0x10_0000;
-const MAX_PAGES: usize = 16;
+/// All grants together. They end where the one leaf table ends.
+const MAX_PAGES: usize = 256;
+const _: () = assert!(IOVA_BASE as usize / PAGE as usize + MAX_PAGES <= 512);
 const LIMIT: usize = 1_000_000;
+/// For `deny_all`, which runs in the timer. The device is off by then, so an IOMMU that does
+/// not answer in this time costs no containment.
+const DENY_LIMIT: usize = 1_000;
 const TE: u32 = 1 << 31;
 const SRTP: u32 = 1 << 30;
 const INVALIDATE: u64 = 1 << 63;
@@ -65,6 +70,7 @@ struct Registers {
     iotlb: u64,
     fault_start: u64,
     fault_count: u16,
+    limit: usize,
 }
 
 enum Hardware {
@@ -76,6 +82,31 @@ enum Hardware {
     Amd(amd::Iommu),
 }
 
+/// The pages of one grant, which lie next to each other.
+#[derive(Clone, Copy)]
+struct Granted {
+    physical: u64,
+    pages: usize,
+    /// Place of the first page behind `IOVA_BASE`.
+    first: usize,
+    /// 1 reads, 2 writes.
+    rights: u64,
+}
+
+impl Granted {
+    const NONE: Self = Self {
+        physical: 0,
+        pages: 0,
+        first: 0,
+        rights: 0,
+    };
+    /// Index in the leaf table and physical address of each page.
+    fn entries(self) -> impl Iterator<Item = (usize, u64)> {
+        let base = IOVA_BASE as usize / PAGE as usize + self.first;
+        (0..self.pages).map(move |page| (base + page, self.physical + page as u64 * PAGE))
+    }
+}
+
 /// A hardware-established domain, bound to the live lease by its Rust borrow.
 /// The private constructor requires actual table installation, invalidation
 /// completion and translation-enable readback. Dropping it releases nothing.
@@ -83,9 +114,7 @@ pub(super) struct Domain<'a> {
     _lease: &'a DeviceLease,
     requester: PciAddress,
     hardware: Hardware,
-    starts: [u8; MAX_PAGES],
-    counts: [u8; MAX_PAGES],
-    grants: usize,
+    grants: [Granted; MAX_DMA_GRANTS],
     active: bool,
 }
 
@@ -120,41 +149,45 @@ pub(super) fn establish<'a>(
         ),
         _ => return Err(Error::Inventory),
     };
-    if grants.is_empty() || grants.len() > MAX_PAGES {
+    if grants.is_empty() || grants.len() > MAX_DMA_GRANTS {
         return Err(Error::Grant);
     }
-    let mut pages = [0; MAX_PAGES];
-    let mut permissions = [0; MAX_PAGES];
-    let mut starts = [0; MAX_PAGES];
-    let mut counts = [0; MAX_PAGES];
+    let mut granted = [Granted::NONE; MAX_DMA_GRANTS];
     let mut count = 0;
     for (index, grant) in grants.iter().enumerate() {
-        let addresses = lease.dma_pages(grant).map_err(|_| Error::Grant)?;
-        let permission = match lease.dma_direction(grant).map_err(|_| Error::Grant)? {
+        let range = lease.dma_range(grant).map_err(|_| Error::Grant)?;
+        let rights = match lease.dma_direction(grant).map_err(|_| Error::Grant)? {
             DmaDirection::DeviceReads => 1,
             DmaDirection::DeviceWrites => 2,
             DmaDirection::DeviceReadsWrites => 3,
         };
-        if addresses.is_empty() || addresses.len() > MAX_PAGES - count {
+        let pages = ((range.end - range.start) / PAGE) as usize;
+        if pages == 0 || pages > MAX_PAGES - count {
             return Err(Error::Grant);
         }
-        starts[index] = count as u8;
-        counts[index] = addresses.len() as u8;
-        for &address in addresses {
+        if granted[..index].iter().any(|other| {
+            range.start < other.physical + other.pages as u64 * PAGE && other.physical < range.end
+        }) {
+            return Err(Error::Address);
+        }
+        for address in range.clone().step_by(PAGE as usize) {
             if address == 0
                 || address >= PAGE * FRAME_COUNT as u64
                 || !kernel_core::physical_page_fits(address, address_width)
-                || pages[..count].contains(&address)
             {
                 return Err(Error::Address);
             }
             if !matches!(frames.owner(address), Ok(Owner::Dma(_))) {
                 return Err(Error::Ownership);
             }
-            pages[count] = address;
-            permissions[count] = permission;
-            count += 1;
         }
+        granted[index] = Granted {
+            physical: range.start,
+            pages,
+            first: count,
+            rights,
+        };
+        count += pages;
     }
     // CLFLUSH also supports non-coherent VT-d page walks (QEMU reports C=0).
     // SAFETY: CPUID leaf 1 is present on the supported x86-64 bootstrap CPU;
@@ -185,25 +218,16 @@ pub(super) fn establish<'a>(
         iotlb: 0,
         fault_start: 0,
         fault_count: 0,
+        limit: LIMIT,
     };
     let devfn = usize::from(device) * 8 + usize::from(function);
     if let Some(unit) = amd {
-        let hardware = amd::Iommu::start(
-            registers,
-            unit,
-            frames,
-            cache_line,
-            devfn,
-            &pages[..count],
-            &permissions[..count],
-        )?;
+        let hardware = amd::Iommu::start(registers, unit, frames, cache_line, devfn, &granted)?;
         return Ok(Domain {
             _lease: lease,
             requester,
             hardware: Hardware::Amd(hardware),
-            starts,
-            counts,
-            grants: grants.len(),
+            grants: granted,
             active: true,
         });
     }
@@ -259,12 +283,10 @@ pub(super) fn establish<'a>(
     table_write(tables[1], devfn * 2, tables[2] | 1);
     table_write(tables[2], 0, tables[3] | 3);
     table_write(tables[3], 0, tables[4] | 3);
-    for index in 0..count {
-        table_write(
-            tables[4],
-            IOVA_BASE as usize / PAGE as usize + index,
-            pages[index] | permissions[index],
-        );
+    for grant in granted {
+        for (index, page) in grant.entries() {
+            table_write(tables[4], index, page | grant.rights);
+        }
     }
     for table in tables {
         flush_table(table, cache_line);
@@ -289,18 +311,12 @@ pub(super) fn establish<'a>(
             context: tables[1],
             cache_line,
         },
-        starts,
-        counts,
-        grants: grants.len(),
+        grants: granted,
         active: true,
     })
 }
 
 impl Domain<'_> {
-    pub(super) fn requester(&self) -> PciAddress {
-        self.requester
-    }
-
     pub(super) fn translation_enabled(&self) -> bool {
         self.active
             && match &self.hardware {
@@ -310,10 +326,11 @@ impl Domain<'_> {
     }
 
     pub(super) fn iova(&self, grant: usize, page: usize) -> Result<u64, Error> {
-        if !self.active || grant >= self.grants || page >= usize::from(self.counts[grant]) {
+        let grant = self.grants.get(grant).ok_or(Error::Grant)?;
+        if !self.active || page >= grant.pages {
             return Err(Error::Grant);
         }
-        Ok(IOVA_BASE + (u64::from(self.starts[grant]) + page as u64) * PAGE)
+        Ok(IOVA_BASE + (grant.first + page) as u64 * PAGE)
     }
 
     pub(super) fn fault(&self) -> Result<Option<Fault>, Error> {
@@ -363,6 +380,7 @@ impl Domain<'_> {
             } => (registers, *context, *cache_line),
             Hardware::Amd(iommu) => return iommu.deny(devfn),
         };
+        registers.limit = DENY_LIMIT;
         table_write(context, devfn * 2, 0);
         flush_table(context, cache_line);
         registers.invalidate()?;
@@ -407,7 +425,7 @@ impl Registers {
     }
 
     fn wait32(&self, offset: u64, mask: u32, expected: u32) -> Result<(), Error> {
-        for _ in 0..LIMIT {
+        for _ in 0..self.limit {
             if self.read32(offset) & mask == expected {
                 return Ok(());
             }
@@ -417,7 +435,7 @@ impl Registers {
     }
 
     fn wait_invalidation(&self, offset: u64, actual: u64) -> Result<(), Error> {
-        for _ in 0..LIMIT {
+        for _ in 0..self.limit {
             let value = self.read64(offset);
             if value & INVALIDATE == 0 {
                 return if value & (actual * 3) == actual {

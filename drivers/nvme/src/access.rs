@@ -1,4 +1,4 @@
-//! The boundary to the hardware: registers and five DMA pages.
+//! The boundary to the hardware: registers and six pages.
 //!
 //! The protocol code is safe and generic over [`Access`]. `Mapped` is the only
 //! implementation with raw pointers; tests put a model of a controller here.
@@ -6,7 +6,7 @@
 /// Bytes of one DMA page. It is also the memory page size of the controller (CC.MPS = 0).
 pub const PAGE_BYTES: usize = 4096;
 /// DMA pages of one disk.
-pub const DMA_PAGES: usize = 5;
+pub const DMA_PAGES: usize = 6;
 
 /// The use of each DMA page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +21,9 @@ pub enum Page {
     Completion,
     /// Identify data while the disk starts, then the sectors of one request.
     Data,
+    /// Sectors of a request that covers only a part of a larger sector of the disk. The
+    /// controller is never told where this page is.
+    Kept,
 }
 impl Page {
     /// Every page, in the order of the addresses given to `Mapped::new`.
@@ -30,6 +33,7 @@ impl Page {
         Self::Submission,
         Self::Completion,
         Self::Data,
+        Self::Kept,
     ];
 }
 

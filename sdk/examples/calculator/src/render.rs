@@ -1,6 +1,6 @@
 //! Bounded Orbital v2 calculator surface. The immutable proportional UI atlas is
 //! shared with the compositor; no parser, device, allocator or model mutation.
-use crate::model::{Model, Notice, HISTORY_BUTTON, LABELS};
+use crate::model::{Model, Notice, HISTORY_BUTTON, LABELS, MEMORY_BUTTON};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{
@@ -155,8 +155,44 @@ impl Layout {
     pub fn hit(self, x: u32, y: u32) -> Option<usize> {
         (0..LABELS.len()).find(|i| self.button(*i).contains(x, y))
     }
+    /// The bar below the keys: the last result, and beside it the memory.
+    pub fn history_button(self) -> Rect {
+        Rect {
+            width: self.width - 80,
+            ..self.history
+        }
+    }
+    pub fn memory_button(self) -> Rect {
+        Rect {
+            x: self.x + self.width - 76,
+            width: 76,
+            ..self.history
+        }
+    }
+    pub fn bar_hit(self, x: u32, y: u32) -> Option<usize> {
+        [
+            (HISTORY_BUTTON, self.history_button()),
+            (MEMORY_BUTTON, self.memory_button()),
+        ]
+        .into_iter()
+        .find_map(|(button, rect)| rect.contains(x, y).then_some(button))
+    }
+    /// Store has a word and gets two of the five parts; M+, M- and MC get one each.
+    fn memory_action(self, button: usize) -> Rect {
+        let edge = |part: usize| self.x + part as u32 * (self.width + 4) / 5;
+        let (from, to) = if button == 0 {
+            (0, 2)
+        } else {
+            (button + 1, button + 2)
+        };
+        Rect {
+            x: edge(from),
+            width: edge(to) - edge(from) - 4,
+            ..self.history
+        }
+    }
     pub fn history_action(self, model: &Model, index: usize) -> Rect {
-        let count = model.recent_count();
+        let count = model.panel_rows();
         if index >= model.history_actions() {
             Rect::default()
         } else if index < count {
@@ -166,7 +202,9 @@ impl Layout {
                 height,
                 ..self.history
             }
-        } else if index == count && count != 0 {
+        } else if model.memory_open() && index + 1 < model.history_actions() {
+            self.memory_action(index - count)
+        } else if index == count && count != 0 && !model.memory_open() {
             self.history
         } else {
             Rect {
@@ -326,7 +364,8 @@ pub fn render_tile(
         .physical(layout.history)
         .intersects(paint.canvas.bounds())
     {
-        paint.history_summary(model, layout.history);
+        paint.history_summary(model, layout.history_button());
+        paint.memory_summary(model, layout.memory_button());
     }
     let field = paint.physical(layout.expression);
     if field.intersects(paint.canvas.bounds()) {
@@ -621,7 +660,7 @@ impl Paint<'_> {
         } else {
             ""
         };
-        let left = right - font.measure(label).div_ceil(self.scale);
+        let left = right.saturating_sub(font.measure(label).div_ceil(self.scale));
         self.small(x, y, UI.editor_history, self.palette.text);
         x += font.measure(UI.editor_history).div_ceil(self.scale) + 8;
         self.small(x, y, "(H)", self.palette.muted);
@@ -633,13 +672,53 @@ impl Paint<'_> {
         }
     }
 
+    fn memory_summary(&mut self, model: &Model, r: Rect) {
+        self.history_row(r, model, MEMORY_BUTTON);
+        let newest = model.memory_value(0);
+        let color = newest.map_or(self.palette.muted, |_| self.palette.text);
+        self.small(r.x + 8, r.y + 3, "M", color);
+        if let Some(answer) = newest {
+            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+            let value = answer.value.format();
+            let prefix = if answer.rounded { "~" } else { "" };
+            let width = |text: &str| font.measure(text).div_ceil(self.scale);
+            let (sign, number) = (width(prefix), width(value.as_str()));
+            // A number that does not fit is left out, never cut.
+            if width("M") + sign + number + 20 <= r.width {
+                let x = r.x + r.width - 8 - number;
+                self.small(x - sign, r.y + 3, prefix, self.palette.muted);
+                self.small(x, r.y + 3, value.as_str(), self.palette.muted);
+            }
+        }
+    }
+
     fn history(&mut self, model: &Model, layout: Layout) {
-        let count = model.recent_count();
+        let count = model.panel_rows();
+        let memory = model.memory_open();
+        let (title, empty) = if memory {
+            (UI.calculator_memory, UI.calculator_memory_empty)
+        } else {
+            (UI.editor_history, UI.calculator_history_empty)
+        };
         let p = self.palette;
-        self.heading(layout.x, 1, UI.editor_history);
+        self.heading(layout.x, 1, title);
         if count == 0 {
-            self.heading(layout.x + 12, 44, UI.calculator_history_empty);
-            self.small(layout.x + 12, 70, UI.calculator_history_session, p.muted);
+            self.heading(layout.x + 8, 44, empty);
+            // Longer than one line in some languages.
+            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+            let (mut rest, mut y) = (UI.calculator_history_session, 70);
+            while !rest.is_empty() {
+                let ends = rest.match_indices(' ').map(|(at, _)| at);
+                let fits =
+                    |end: &usize| font.measure(&rest[..*end]) <= (layout.width - 8) * self.scale;
+                let end = ends
+                    .chain([rest.len()])
+                    .take_while(fits)
+                    .last()
+                    .unwrap_or(rest.len());
+                self.small(layout.x + 8, y, &rest[..end], p.muted);
+                (rest, y) = (rest[end..].trim_start(), y + 18);
+            }
         }
         for id in 0..model.history_actions() {
             let r = layout.history_action(model, id);
@@ -648,8 +727,15 @@ impl Paint<'_> {
             }
             self.history_row(r, model, id);
             let x = r.x + 12;
-            let Some((formula, answer)) = model.calculation(id) else {
-                let label = if count != 0 && id == count {
+            let row = if memory {
+                model.memory_value(id).map(|answer| ("", answer))
+            } else {
+                model.calculation(id)
+            };
+            let Some((formula, answer)) = row else {
+                let label = if memory && id + 1 < model.history_actions() {
+                    [UI.calculator_memory_store, "M+", "M-", "MC"][id - count]
+                } else if !memory && count != 0 && id == count {
                     UI.calculator_history_clear
                 } else {
                     UI.close
@@ -658,7 +744,7 @@ impl Paint<'_> {
                 continue;
             };
             let value = answer.value.format();
-            let stacked = r.height >= 48;
+            let stacked = r.height >= 48 && !memory;
             let y = r.y + (r.height - if stacked { 44 } else { 22 }) / 2;
             let body = Font::new(Size::Body, Weight::Semibold, self.scale == 2);
             let offset = if answer.rounded {

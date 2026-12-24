@@ -14,8 +14,9 @@ milestone-m2 = []
 # (0x3f200000) with its page-table audit and scratch, shared by the isolated
 # xHCI and virtio-snd fixtures.
 if0-device-window = []
-# H02: isolated single-CPU QEMU VT-d/xHCI DMA gate; no service/IRQ authority.
-native-xhci-probe = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:driver-core", "dep:nieuw-os-xhci"]
+# USB keyboards and mice behind an IOMMU. Alone, it is the test image that shows the input
+# on the serial line; `usb-input` gives it to the input service.
+native-xhci-probe = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:driver-core", "dep:nieuw-os-xhci", "dep:nieuw-os-usb-core"]
 # Internal: the virtio-snd transport (pinned bounce pool, bring-up, TX path).
 # Not a profile; it grants no device capability. Select a profile below.
 virtio-snd-transport = ["if0-device-window", "dep:pci-core", "dep:nieuw-os-virtio-snd"]
@@ -24,17 +25,15 @@ virtio-snd-transport = ["if0-device-window", "dep:pci-core", "dep:nieuw-os-virti
 native-virtio-snd-probe = ["milestone-m2", "virtio-snd-transport"]
 test-snd-fence-reinit = ["native-virtio-snd-probe"]
 test-snd-quarantine = ["native-virtio-snd-probe"]
-native-usb-hid-probe = ["native-xhci-probe", "dep:nieuw-os-usb-core"]
-# Internal: the shared same-port USB reattach path; selected only through the
-# keyboard and mouse reattach profiles below.
-usb-hid-reattach-core = ["native-usb-hid-probe"]
-native-usb-hid-reattach = ["usb-hid-reattach-core"]
-# H02-T4: same-port USB mouse reattach; a separate boot from the keyboard profile.
-native-usb-hid-mouse-reattach = ["usb-hid-reattach-core"]
-# H02-T5: per-port refusal of an out-of-profile device on root port 1, service of
-# the port-2 mouse, and same-port recovery with an in-profile keyboard.
-native-usb-hid-refusal = ["native-usb-hid-probe"]
-test-usb-hid-readonly-fault = ["native-usb-hid-probe"]
+usb-input = ["native-xhci-probe"]
+# The first page that the controller writes lies outside its pages, or in those it only reads.
+test-xhci-readonly-fault = ["native-xhci-probe"]
+# Internal: an NVMe disk of the boot record (path, checks, pinned DMA pages). Not a
+# profile and no capability. Select a profile below.
+nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
+# Issue 1755: kernel-only start, transfer, reset and refusal of an emulated NVMe disk
+# (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
+native-nvme-probe = ["milestone-m2", "nvme-disk"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
@@ -143,7 +142,7 @@ native-window-session-probe = ["native-window-session"]
 # FR-R02: the product profile also follows the NIC carrier (native-net-link),
 # so the service withdraws and re-acquires its lease across a link down/up.
 # A stop first ends the Key Service and erases its stack (keylock).
-native-window-session-net = ["native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer"]
+native-window-session-net = ["native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer", "usb-input"]
 # The product restarts itself after a failure (ADR-AUTOMATIC-RESET-20261222).
 automatic-reset = ["acpi-s5-core", "dep:pci-core"]
 # TEST: use the watchdog that the firmware describes. The product only reports it, until
@@ -197,10 +196,9 @@ test-window-session-readonly = ["native-window-session-probe"]
 # imply test-window-session-readonly, which stays the word-112=0 service-refusal
 # leg and its negative control.
 test-window-session-readonly-mode = ["native-window-session-probe"]
-native-hid-input-probe = ["native-window-session"]
 # Friday candidate: keep the xHCI USB keyboard/mouse live in the M3 session
 # (statics, no probe exit) and expose raw boot reports through 0x85.
-session-xhci-hid = ["native-window-session", "native-usb-hid-probe"]
+session-xhci-hid = ["native-window-session", "usb-input"]
 native-window-session-hidpi = ["native-window-session"]
 # Document apps (TEST only): one fixture in the place of Files and of two document
 # apps; init closes the volume while the first app still sends.
@@ -788,6 +786,7 @@ capability-core = { path = "../crates/capability-core" }
 update-core = { path = "../crates/update-core", default-features = false, optional = true }
 virtio-core = { path = "../crates/virtio-core" }
 virtio-blk-driver = { path = "../drivers/virtio-blk" }
+nvme-driver = { path = "../drivers/nvme", optional = true }
 virtio-rng-driver = { path = "../drivers/virtio-rng", optional = true }
 virtio-net-driver = { path = "../drivers/virtio-net", optional = true }
 block-protocol = { path = "../services/block" }

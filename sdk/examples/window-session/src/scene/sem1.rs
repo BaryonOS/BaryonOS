@@ -61,6 +61,8 @@ pub const STICKY: u32 = 70;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
+/// Open again, in the window of a stopped app; the slot is added.
+pub const OPEN_AGAIN: u32 = 900;
 pub const KEY: u32 = 1000;
 /// Includes the Search panel, its results and up to 47 keyboard buttons,
 /// and four keys that stay down.
@@ -229,10 +231,26 @@ impl Scene {
                         States::ENABLED
                     },
                     label: work_names()[index],
-                    description: Some(app_name(index)),
+                    description: Some(shell.run_status(index).unwrap_or(app_name(index))),
                     bounds: rect(self.frame(index))?,
                     ..Node::default()
                 })?;
+                if let Some(button) = self.open_button(index) {
+                    out.push(Node {
+                        id: OPEN_AGAIN + index as u32,
+                        parent: FRAME + index as u32,
+                        role: Role::Button,
+                        states: if self.focused == index {
+                            States::ENABLED | States::FOCUSED
+                        } else {
+                            States::ENABLED
+                        },
+                        label: UI.app_open_again,
+                        description: Some(UI.app_loss),
+                        bounds: rect(button)?,
+                        ..Node::default()
+                    })?;
+                }
             }
             // It lies over the dock, so nothing there can be used meanwhile.
             if let Some(board) = shell.keyboard(self.width, self.height, s) {

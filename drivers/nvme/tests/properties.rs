@@ -83,11 +83,13 @@ fn a_successful_flush_survives_every_power_cut() {
         let mut expected = vec![new; SECTORS as usize];
         for step in 0..120u64 {
             if random.below(12) == 0 {
-                host.0.borrow_mut().fault =
-                    Some(faults[random.below(faults.len() as u64) as usize]);
+                let mut state = host.0.borrow_mut();
+                state.fault = Some(faults[random.below(faults.len() as u64) as usize]);
+                // Also in the middle of a request that takes several commands.
+                state.good_before_fault = random.below(4) as u32;
             }
-            let count = blocks * (1 + random.below(8 / blocks));
-            let sector = random.below((SECTORS - count) / blocks + 1) * blocks;
+            let count = 1 + random.below(8);
+            let sector = random.below(SECTORS - count + 1);
             let value = step as u8 + 1;
             let length = count * 512;
             let operation = match random.below(5) {
@@ -102,7 +104,8 @@ fn a_successful_flush_survives_every_power_cut() {
             let mut bytes = vec![value; length as usize];
             let input = matches!(operation, Operation::Write { .. }).then(|| bytes.clone());
             let mut outcome = device.submit(operation, input.as_deref(), 0).map(|()| None);
-            for now in [0, 1, u64::MAX] {
+            // At most four commands for one request.
+            for now in [0, 0, 0, 1, u64::MAX] {
                 if outcome == Ok(None) {
                     outcome = device.poll_into(now, &mut bytes);
                 }
@@ -146,6 +149,7 @@ fn a_successful_flush_survives_every_power_cut() {
             let cut = random.below(20) == 0;
             if cut || device.fault().is_some() {
                 host.0.borrow_mut().fault = None;
+                host.0.borrow_mut().good_before_fault = 0;
                 if cut {
                     cuts += 1;
                     host.0.borrow_mut().power_cut();
@@ -233,8 +237,11 @@ impl Access for Hostile {
         self.bent(self.truth.load32(page, offset))
     }
     fn load(&self, page: Page, offset: usize, bytes: &mut [u8]) {
-        assert_eq!(page, Page::Data, "queues are read word by word");
         self.truth.load(page, offset, bytes);
+        if page == Page::Kept {
+            return;
+        }
+        assert_eq!(page, Page::Data, "queues are read word by word");
         for byte in bytes {
             *byte = self.bent(u32::from(*byte)) as u8;
         }
@@ -242,7 +249,7 @@ impl Access for Hostile {
     fn store(&mut self, page: Page, offset: usize, bytes: &[u8]) {
         assert!(!matches!(page, Page::AdminCompletion | Page::Completion));
         assert!(offset + bytes.len() <= PAGE_BYTES);
-        if page != Page::Data {
+        if !matches!(page, Page::Data | Page::Kept) {
             check_command(bytes);
         }
         self.truth.store(page, offset, bytes);
@@ -296,8 +303,17 @@ fn no_value_of_the_controller_breaks_the_driver() {
             ready += 1;
             assert!(disk.capacity != 0 && matches!(disk.sector_bytes, 512 | 4096));
             for _ in 0..random.below(30) {
-                let operation = match random.below(4) {
+                let operation = match random.below(6) {
                     3 => Operation::Identity,
+                    4 => Operation::Read {
+                        sector: 13,
+                        offset: 0,
+                        length: 4096,
+                    },
+                    5 => Operation::Write {
+                        sector: 13,
+                        count: 8,
+                    },
                     0 => Operation::Read {
                         sector: 0,
                         offset: 0,
@@ -310,12 +326,7 @@ fn no_value_of_the_controller_breaks_the_driver() {
                     _ => Operation::Flush,
                 };
                 let mut data = [1; PAGE_BYTES];
-                let input = (operation
-                    == Operation::Write {
-                        sector: 8,
-                        count: 8,
-                    })
-                .then_some(data);
+                let input = matches!(operation, Operation::Write { .. }).then_some(data);
                 if device
                     .submit(operation, input.as_ref().map(|d| &d[..]), now)
                     .is_err()
@@ -355,5 +366,5 @@ fn no_value_of_the_controller_breaks_the_driver() {
         ready > 1_000 && closed > 1_000 && unknown > 100,
         "{ready} {closed} {unknown}"
     );
-    assert_eq!(DMA_PAGES, 5);
+    assert_eq!(DMA_PAGES, 6);
 }

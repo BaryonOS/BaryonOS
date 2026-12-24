@@ -84,6 +84,7 @@ fn states() -> Vec<(String, Model)> {
         ClipboardTooLong,
         ClipboardUnavailable,
         ClipboardUnsupported,
+        MemoryFull,
     ];
     for notice in failed.into_iter().chain(others) {
         let mut model = typed("12+34");
@@ -99,6 +100,10 @@ fn states() -> Vec<(String, Model)> {
     states.push(("redo".into(), undone));
     // Every key and the history, each with the keyboard on it.
     let mut model = Model::new();
+    let mut empty = model.clone();
+    empty.pointer(Some(LABELS.len()), true, false);
+    empty.pointer(Some(LABELS.len()), false, true);
+    states.push(("empty history".into(), empty));
     for formula in ["2+3", "1/3", long, "4", "5", "6", "7*8", "9-10"] {
         for byte in formula.bytes() {
             model.command(Command::Insert(byte));
@@ -125,6 +130,38 @@ fn states() -> Vec<(String, Model)> {
         assert!(model.history_focus().is_some());
         states.push((format!("history row {row}"), model.clone()));
         model.command(Command::Tab(false));
+    }
+    // The memory: empty, one value, and full with the keyboard on every row and button.
+    for count in [0, 1, 8] {
+        let mut model = Model::new();
+        for formula in ["0", "2+3", "1/3", "-9999999999.123456789"]
+            .iter()
+            .cycle()
+            .take(count)
+        {
+            model.command(Command::Reset);
+            for byte in formula.bytes() {
+                model.command(Command::Insert(byte));
+            }
+            model.command(Command::MemoryStore);
+        }
+        model.command(Command::Reset);
+        assert_eq!(model.memory_count(), count);
+        states.push((format!("{count} in memory"), model.clone()));
+        model.pointer(Some(button + 1), true, false);
+        model.pointer(Some(button + 1), false, true);
+        for row in 0..count + 5 {
+            assert!(model.memory_open() && model.history_focus().is_some());
+            states.push((
+                if row == 0 {
+                    format!("{count} in memory, open")
+                } else {
+                    format!("tab {row} of {count} in memory")
+                },
+                model.clone(),
+            ));
+            model.command(Command::Tab(false));
+        }
     }
     states
 }

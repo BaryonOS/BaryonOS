@@ -282,11 +282,24 @@ fn stores_and_returns_sectors() {
                 count: 3,
             };
             let outcome = run(&mut device, clock, part, &mut [0xee; 1536]);
-            if sector_bytes == 512 {
-                assert_eq!(outcome, Ok(Completion::Success));
-            } else {
-                assert_eq!(outcome, Err(Error::Range));
-            }
+            assert_eq!(outcome, Ok(Completion::Success));
+            // Over the boundary of two large sectors.
+            let across = Operation::Write {
+                sector: 21,
+                count: 7,
+            };
+            let outcome = run(&mut device, clock, across, &mut [0xdd; 3584]);
+            assert_eq!(outcome, Ok(Completion::Success));
+            let read = Operation::Read {
+                sector: 20,
+                offset: 0,
+                length: 4096,
+            };
+            let mut data = vec![0; PAGE_BYTES];
+            let outcome = run(&mut device, clock, read, &mut data);
+            assert_eq!(outcome, Ok(Completion::Success));
+            assert!(data[..512] == pattern(16)[2048..2560]);
+            assert!(data[512..] == [0xdd; 3584]);
             let flushed = run(&mut device, clock, Operation::Flush, &mut []);
             assert_eq!(flushed, Ok(Completion::Success));
 
@@ -302,7 +315,7 @@ fn stores_and_returns_sectors() {
             while !device.poll_reset(now(clock)).unwrap() {}
             let mut device = start(&machine, clock);
             let read = Operation::Read {
-                sector: 16,
+                sector: 32,
                 offset: 0,
                 length: 4096,
             };
@@ -311,17 +324,18 @@ fn stores_and_returns_sectors() {
                 run(&mut device, clock, read, &mut data),
                 Ok(Completion::Success)
             );
-            assert!(data == pattern(16));
+            assert!(data == pattern(32));
             device.begin_shutdown(now(clock)).unwrap();
             while !device.poll_shutdown(now(clock)).unwrap() {}
             drop((device, machine));
 
             assert!(image.bytes(disk.capacity - 8, 4096) == pattern(disk.capacity - 8));
             let mut second = pattern(8);
-            if sector_bytes == 512 {
-                second[512..2048].fill(0xee);
-            }
+            second[512..2048].fill(0xee);
             assert!(image.bytes(8, 4096) == second);
+            let mut third = [pattern(16), pattern(24)].concat();
+            third[5 * 512..12 * 512].fill(0xdd);
+            assert!(image.bytes(16, 8192) == third);
         }
     }
 }

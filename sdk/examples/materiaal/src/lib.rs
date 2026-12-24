@@ -528,6 +528,11 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             if turn != 0 && clean && self.controller.document().is_dirty() {
                 break;
             }
+            // Text typed now would be lost with the document that an app has got. It
+            // waits in the queue until the caller has passed the notice on.
+            if self.controller.hands_over() {
+                break;
+            }
             let offer = match self.input.peek() {
                 Ok(Peek::Empty) => {
                     self.input_responded = true;

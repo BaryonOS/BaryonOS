@@ -59,8 +59,8 @@ NATIVE_BINDINGS = {
 }
 MAX_REPORT = 4 * 1024 * 1024
 HEX64 = re.compile(r"[0-9a-f]{64}")
-XHCI_LIMIT = ("kernel/src/m2/xhci.rs accepts only QEMU's qemu-xhci (PCI 1b36:000d) as the fixture controller "
-              "(BAR0 mapped at a fixed kernel virtual address), so xHCI stays pending outside the QEMU profile")
+XHCI_LIMIT = ("kernel/src/m2/xhci.rs has run only with QEMU's qemu-xhci (PCI 1b36:000d), "
+              "so xHCI stays pending outside the QEMU profile")
 
 
 def local_file(root: Path, name: str) -> Path:

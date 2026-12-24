@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "ae7bf0918d0516e6fc2a17459d03a25d57a197b1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/two-rights",
+  "task": "Let a document app save its document before it opens the next one",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A document app can hold a right on two documents for a short time. When Files opens another table while Sheets has unsaved cells, Sheets saves them, gives that right back and then opens the new table, also when Files has closed. A third document is refused with a message, and Files says that a document was opened only after the notice was sent. Shown by host tests of the real service, Files and Sheets code; the native trial covers the single-table path. No criterion or acceptance requirement changes."
+}

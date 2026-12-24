@@ -10,6 +10,8 @@ pub const MAX_UNITS: usize = 8;
 const HEADER: usize = 48;
 /// The registers of one IOMMU take at least 16 KiB and start at a multiple of it.
 pub const REGISTER_BYTES: u64 = 4 * PAGE_SIZE;
+/// With performance counters they take 512 KiB. The table does not say which of the two.
+pub const MOST_REGISTER_BYTES: u64 = 128 * PAGE_SIZE;
 const ADDRESS_LIMIT: u64 = 1 << 52;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

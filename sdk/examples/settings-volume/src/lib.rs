@@ -55,6 +55,7 @@ pub fn encode(settings: Settings) -> u64 {
     };
     theme
         | u64::from(settings.reduced_motion()) << 8
+        | u64::from(settings.zone().number()) << 9
         | u64::from(settings.text_scale_percent()) << 16
         | u64::from(settings.contrast() == Contrast::High) << 32
         | (settings.pointer_size() as u64) << 40

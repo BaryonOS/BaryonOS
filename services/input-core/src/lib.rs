@@ -1,6 +1,6 @@
 #![no_std]
 #![forbid(unsafe_code)]
-//! Allocation-free input service policy over existing PS/2, boot-HID and IPC primitives.
+//! Allocation-free input service policy over existing PS/2, USB and IPC primitives.
 //! No device I/O or kernel authority is implemented here. `Received` must come
 //! from the real kernel adapter; parsing bytes on a host proves no provenance.
 
@@ -10,9 +10,10 @@ pub mod touch;
 pub mod wire;
 use nieuw_os_sdk_runtime::{ReceiveEndpoint, Received};
 use ui_core::{
-    Cursor, FocusOwner, FocusToken, InputRouter, KeyboardEvent, MouseEvent, Ps2Mouse, Set1Keyboard,
+    Cursor, FocusOwner, FocusToken, InputRouter, KeyboardEvent, MouseButtons, MouseEvent, Ps2Mouse,
+    Set1Keyboard,
 };
-use wire::{Operation, Request};
+use wire::{Change, Operation, Request};
 
 pub const MAX_CLIENTS: usize = 8;
 pub const QUEUE_CAPACITY: usize = 16;
@@ -134,9 +135,11 @@ pub struct Service {
     clients: [Option<Client>; MAX_CLIENTS],
     keyboard: Set1Keyboard,
     mouse: Ps2Mouse,
-    hid_keyboard: hid::Keyboard,
-    hid_mouse: hid::Mouse,
-    source_profile: Option<u64>,
+    usb_keyboard: hid::Keyboard,
+    usb_buttons: u8,
+    ps2_buttons: u8,
+    /// Held PS/2 buttons that no longer count, until that mouse reports them up.
+    ps2_ignored: u8,
     cursor: Cursor,
     router: InputRouter,
     queue: [Option<Queued>; QUEUE_CAPACITY],
@@ -198,9 +201,10 @@ impl Service {
             clients,
             keyboard: Set1Keyboard::new(),
             mouse: Ps2Mouse::new(),
-            hid_keyboard: hid::Keyboard::new(),
-            hid_mouse: hid::Mouse::new(),
-            source_profile: None,
+            usb_keyboard: hid::Keyboard::new(),
+            usb_buttons: 0,
+            ps2_buttons: 0,
+            ps2_ignored: 0,
             cursor: Cursor::new(c.width, c.height).ok_or(Error::Configuration)?,
             router: InputRouter::new(),
             queue: [None; QUEUE_CAPACITY],
@@ -293,11 +297,7 @@ impl Service {
             (route, request.operation),
             (
                 Route::Source,
-                Operation::Sync
-                    | Operation::Sample
-                    | Operation::HidKeyboard
-                    | Operation::HidMouse
-                    | Operation::HidDetach
+                Operation::Sync | Operation::Sample | Operation::Change
             ) | (Route::Compositor, Operation::Focus)
                 | (
                     Route::Supervisor,
@@ -430,17 +430,8 @@ impl Service {
             return Err(Error::StaleRequest);
         }
         if request.operation == Operation::Sync {
-            // A source profile is fixed for the entire service epoch. A change
-            // needs fresh bootstrap authority, not a payload-selected decoder.
-            if self
-                .source_profile
-                .is_some_and(|profile| profile != request.arg0)
-            {
-                return Err(Error::Malformed);
-            }
             self.last_source = request.id;
             self.reset_input(CancelReason::Resync, true)?;
-            self.source_profile = Some(request.arg0);
             self.online = true;
             return Ok(());
         }
@@ -452,15 +443,9 @@ impl Service {
         if !contiguous {
             return self.source_fault(Error::StreamLost);
         }
-        let hid = matches!(
-            request.operation,
-            Operation::HidKeyboard | Operation::HidMouse | Operation::HidDetach
-        );
-        if hid != (self.source_profile == Some(wire::HID_PROFILE)) {
-            return self.source_fault(Error::Malformed);
-        }
-        if hid {
-            return self.hid(request);
+        if request.operation == Operation::Change {
+            let change = Change::decode(request.arg0).ok_or(Error::Malformed)?;
+            return self.change(change);
         }
         let (status, byte) = (request.arg0 as u8, request.arg1 as u8);
         if status & 1 == 0 || status & 0xc0 != 0 {
@@ -468,28 +453,16 @@ impl Service {
         }
         if status & 0x20 == 0 {
             match self.keyboard.feed(byte) {
-                Ok(Some(input)) => {
-                    if let Some(routed) = self.router.route_key(input) {
-                        self.enqueue(routed.token(), Event::Key(routed.into_event()))?;
-                    }
-                }
+                Ok(Some(input)) => self.route_key(input)?,
                 Ok(None) => {}
                 Err(_) => return self.source_fault(Error::DecodeFault),
             }
         } else {
             match self.mouse.feed(byte) {
                 Ok(Some(input)) => {
-                    let (x, y) = self.cursor.apply(input);
-                    if let Some(routed) = self.router.route_mouse(input) {
-                        self.enqueue(
-                            routed.token(),
-                            Event::Mouse {
-                                input: routed.into_event(),
-                                x,
-                                y,
-                            },
-                        )?;
-                    }
+                    self.ps2_ignored &= input.buttons.bits();
+                    self.ps2_buttons = input.buttons.bits() & !self.ps2_ignored;
+                    self.route_mouse(input)?;
                 }
                 Ok(None) => {}
                 Err(_) => return self.source_fault(Error::DecodeFault),
@@ -498,23 +471,17 @@ impl Service {
         Ok(())
     }
 
-    fn route_keys(&mut self, keys: hid::Keys) -> Result<(), Error> {
-        // Apply the complete absolute report before publication can fill the
-        // queue and cancel its generation. Otherwise a mid-batch return could
-        // lose physical releases or assign later presses to the new generation.
-        let mut batch = [None; 20];
-        for (index, input) in keys.events().enumerate() {
-            if let Some(routed) = self.router.route_key(input) {
-                batch[index] = Some((routed.token(), routed.into_event()));
-            }
-        }
-        for (token, input) in batch.into_iter().flatten() {
-            self.enqueue(token, Event::Key(input))?;
+    fn route_key(&mut self, input: KeyboardEvent) -> Result<(), Error> {
+        if let Some(routed) = self.router.route_key(input) {
+            self.enqueue(routed.token(), Event::Key(routed.into_event()))?;
         }
         Ok(())
     }
 
-    fn route_mouse(&mut self, input: MouseEvent) -> Result<(), Error> {
+    fn route_mouse(&mut self, mut input: MouseEvent) -> Result<(), Error> {
+        // One pointer: a button is down while a mouse holds it.
+        input.buttons =
+            MouseButtons::checked(self.ps2_buttons | self.usb_buttons).ok_or(Error::Malformed)?;
         let (x, y) = self.cursor.apply(input);
         if let Some(routed) = self.router.route_mouse(input) {
             self.enqueue(
@@ -529,33 +496,42 @@ impl Service {
         Ok(())
     }
 
-    fn hid(&mut self, request: Request) -> Result<(), Error> {
-        let bytes = request.arg0.to_le_bytes();
-        match request.operation {
-            Operation::HidKeyboard => match self.hid_keyboard.update(&bytes) {
-                Ok(keys) => self.route_keys(keys),
-                Err(_) => self.source_fault(Error::DecodeFault),
+    fn change(&mut self, change: Change) -> Result<(), Error> {
+        let mouse = |dx: i8, dy: i8| MouseEvent {
+            dx: i16::from(dx),
+            // The kernel counts down; the shared event contract counts up.
+            dy: -i16::from(dy),
+            buttons: MouseButtons::default(),
+            changed: MouseButtons::default(),
+            x_overflow: false,
+            y_overflow: false,
+        };
+        match change {
+            Change::Key(usage, down) => match self.usb_keyboard.change(usage, down) {
+                Some(input) => self.route_key(input),
+                None => Ok(()),
             },
-            Operation::HidMouse => match self.hid_mouse.update(&bytes[..request.arg1 as usize]) {
-                Ok(input) => self.route_mouse(input),
-                Err(_) => self.source_fault(Error::DecodeFault),
-            },
-            Operation::HidDetach => {
-                // Actual detach cancels delivery before clearing only the lost
-                // device's physical markers. Sync/loss deliberately retain HID
-                // report state so a fresh absolute report can release old holds.
-                self.reset_input(CancelReason::SourceLost, false)?;
-                if request.arg0 & 1 != 0 {
-                    let releases = self.hid_keyboard.detach();
-                    self.route_keys(releases)?;
-                }
-                if request.arg0 & 2 != 0 {
-                    let release = self.hid_mouse.detach();
-                    self.route_mouse(release)?;
-                }
-                Ok(())
+            Change::Button(button, down) => {
+                let bit = 1 << button;
+                self.usb_buttons = (self.usb_buttons & !bit) | (u8::from(down) << button);
+                // Otherwise a PS/2 mouse that fails while it holds a button blocks this one.
+                self.ps2_ignored |= self.ps2_buttons & bit;
+                self.ps2_buttons &= !bit;
+                self.route_mouse(mouse(0, 0))
             }
-            _ => Err(Error::WrongRole),
+            Change::Move(dx, dy) => self.route_mouse(mouse(dx, dy)),
+            Change::ReleaseAll => {
+                // The client cancels what it holds, so it needs no release events. The router
+                // must see them, or the next press would count as a key that is still held.
+                self.reset_input(CancelReason::SourceLost, false)?;
+                for usage in 0..=u8::MAX {
+                    if let Some(input) = self.usb_keyboard.change(usage, false) {
+                        self.route_key(input)?;
+                    }
+                }
+                self.usb_buttons = 0;
+                self.route_mouse(mouse(0, 0))
+            }
         }
     }
     fn enqueue(&mut self, token: FocusToken, event: Event) -> Result<(), Error> {

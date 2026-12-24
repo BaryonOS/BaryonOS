@@ -427,22 +427,29 @@ impl<const N: usize> Frames<N> {
     }
 
     // Device execution creates pins through this crate-internal lifecycle.
-    // The existing batch preflight makes resource failure atomic; no pinned
-    // owner is published until all zeroing has completed.
-    fn allocate_dma_pages(
+    // The pages lie next to each other. The search makes resource failure atomic;
+    // no pinned owner is published until all zeroing has completed.
+    fn allocate_dma_range(
         &mut self,
         pin: DmaPin,
-        output: &mut [u64],
-        zero: impl FnMut(u64),
-    ) -> Result<(), Error> {
+        pages: usize,
+        mut zero: impl FnMut(u64),
+    ) -> Result<u64, Error> {
         if pin.lease == 0 || pin.record == 0 {
             return Err(Error::Owner);
         }
-        self.allocate_many(Owner::Kernel, output, zero)?;
-        for &address in output.iter() {
-            self.owners[(address / PAGE) as usize] = Owner::Dma(pin);
+        if pages == 0 {
+            return Err(Error::Range);
         }
-        Ok(())
+        let first = self
+            .owners
+            .windows(pages)
+            .position(|run| run.iter().all(|owner| *owner == Owner::Free))
+            .ok_or(Error::Exhausted)?;
+        let run = first..first + pages;
+        run.clone().for_each(|index| zero(index as u64 * PAGE));
+        self.owners[run].fill(Owner::Dma(pin));
+        Ok(first as u64 * PAGE)
     }
 
     fn free_dma_page(

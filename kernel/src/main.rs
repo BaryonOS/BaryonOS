@@ -34,10 +34,10 @@ compile_error!("the FR-R02 baseline profile exists only in the current m2 kernel
 // through the A03 session calls, which live only in m2/m3.rs.
 #[cfg(all(feature = "native-smp-legacy", feature = "native-system-nas-probe"))]
 compile_error!("native-system-nas-probe exists only in the current m2 kernel");
-// The legacy module and the synthetic HID image do not run the required LOCK path.
+// The legacy module does not run the required LOCK path.
 #[cfg(all(
     feature = "native-window-session-keylock",
-    any(feature = "native-hid-input-probe", feature = "native-smp-legacy")
+    feature = "native-smp-legacy"
 ))]
 compile_error!("window LOCK requires the current window init and Key Service");
 
@@ -106,7 +106,7 @@ mod memory;
 mod serial;
 #[cfg(all(
     feature = "native-xhci-probe",
-    not(feature = "session-xhci-hid"),
+    not(feature = "usb-input"),
     any(
         feature = "milestone-m3",
         feature = "native-smp",
@@ -121,7 +121,7 @@ compile_error!("native-xhci-probe exclusively owns the single-CPU IF0 DMA fixtur
 // The session variant lives beside milestone-m3/framebuffer but keeps the
 // single-CPU invariant: its live state is touched only under KERNEL at IF=0.
 #[cfg(all(
-    feature = "session-xhci-hid",
+    feature = "usb-input",
     any(
         feature = "native-smp",
         feature = "native-smp-legacy",
@@ -130,7 +130,7 @@ compile_error!("native-xhci-probe exclusively owns the single-CPU IF0 DMA fixtur
         feature = "native-acpi-s3"
     )
 ))]
-compile_error!("session-xhci-hid requires the single-CPU IF0 session");
+compile_error!("usb-input requires the single-CPU IF0 session");
 // Other native profiles reach this list through milestone-m3, framebuffer,
 // native-smp, native-xhci-probe or acpi-s3-core; a new profile that implies none
 // of them must be added here.
@@ -145,6 +145,7 @@ compile_error!("session-xhci-hid requires the single-CPU IF0 session");
         feature = "acpi-s3-core",
         feature = "native-xhci-probe",
         feature = "native-virtio-snd-probe",
+        feature = "native-nvme-probe",
         feature = "native-dispi-probe"
     )
 ))]
@@ -157,39 +158,12 @@ compile_error!(
     not(any(feature = "native-virtio-snd-probe", feature = "test-h03-audio-pcm"))
 ))]
 compile_error!("virtio-snd-transport is internal; select a profile that owns it");
-#[cfg(all(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar"))]
-compile_error!("xHCI negative cases require separate boots");
-#[cfg(all(
-    feature = "native-usb-hid-probe",
-    any(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar")
+#[cfg(any(
+    all(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar"),
+    all(feature = "test-xhci-dma-fault", feature = "test-xhci-readonly-fault"),
+    all(feature = "test-xhci-no-dmar", feature = "test-xhci-readonly-fault")
 ))]
-compile_error!("USB HID and legacy xHCI negative cases require separate boots");
-#[cfg(all(
-    feature = "usb-hid-reattach-core",
-    feature = "test-usb-hid-readonly-fault"
-))]
-compile_error!("USB reattach and the read-only DMA fault require separate boots");
-#[cfg(all(
-    feature = "native-usb-hid-refusal",
-    any(
-        feature = "usb-hid-reattach-core",
-        feature = "test-usb-hid-readonly-fault"
-    )
-))]
-compile_error!("USB refusal, reattach and the read-only DMA fault require separate boots");
-#[cfg(all(
-    feature = "native-usb-hid-reattach",
-    feature = "native-usb-hid-mouse-reattach"
-))]
-compile_error!("USB keyboard and mouse reattach require separate boots");
-#[cfg(all(
-    feature = "usb-hid-reattach-core",
-    not(any(
-        feature = "native-usb-hid-reattach",
-        feature = "native-usb-hid-mouse-reattach"
-    ))
-))]
-compile_error!("usb-hid-reattach-core is internal; select a reattach profile");
+compile_error!("select one xHCI containment case");
 #[cfg(all(
     feature = "native-virtio-snd-probe",
     any(
@@ -204,6 +178,25 @@ compile_error!("usb-hid-reattach-core is internal; select a reattach profile");
     )
 ))]
 compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audio DMA fixture");
+// Issue 1755: the disk part is internal and only reachable through a profile.
+#[cfg(all(feature = "nvme-disk", not(feature = "native-nvme-probe")))]
+compile_error!("nvme-disk is internal; select a profile that owns it");
+#[cfg(all(
+    feature = "native-nvme-probe",
+    any(
+        feature = "milestone-m3",
+        feature = "framebuffer",
+        feature = "native-smp",
+        feature = "native-smp-legacy",
+        feature = "native-rtc",
+        feature = "native-acpi-s5",
+        feature = "native-acpi-s3",
+        feature = "native-xhci-probe",
+        feature = "native-virtio-snd-probe",
+        feature = "native-dispi-probe"
+    )
+))]
+compile_error!("native-nvme-probe exclusively owns the single-CPU IF0 disk fixture");
 #[cfg(all(feature = "test-snd-fence-reinit", feature = "test-snd-quarantine"))]
 compile_error!("virtio-snd fence cases require separate boots");
 #[cfg(all(

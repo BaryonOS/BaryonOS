@@ -13,7 +13,7 @@ use nieuw_os_input_core::{
 };
 use nieuw_os_materiaal::{
     controller::{Controller, Screen, Status},
-    render::{Frame, Role, SemanticNode, MAX_SEMANTIC_NODES},
+    render::{Frame, Role, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
     Scale, Viewport,
 };
 use nieuw_os_materiaal_app::{bootstrap::Bootstrap, App, Error};
@@ -3893,4 +3893,62 @@ fn only_a_stop_without_unsaved_work_shortens_a_read() {
     assert_eq!(read_wait_end(550, true, 500, false), 550);
     assert_eq!(read_wait_end(3000, true, 500, true), 3000);
     assert_eq!(read_wait_end(3000, false, 500, false), 3000);
+}
+
+#[test]
+fn text_typed_after_the_handover_waits_until_the_notice_went_out() {
+    let h = Host::new();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let buffers = Buffers {
+        draft: &mut d,
+        original: &mut o,
+        staging: &mut s,
+    };
+    let mut a = app(&h, buffers);
+    {
+        let host = &mut *h.borrow_mut();
+        struct Direct<'a>(&'a mut Service, &'a mut Ram);
+        impl CoreTransport for Direct<'_> {
+            fn call(
+                &mut self,
+                b: &[u8; volume::wire::SIZE],
+            ) -> Result<[u8; volume::wire::SIZE], VolumeStatus> {
+                Ok(self.0.handle(0, b, self.1))
+            }
+        }
+        let table = b"a,b";
+        let direct = Direct(&mut host.volume, &mut host.disk);
+        Client::new(direct, DOC_EPOCH, 800_000)
+            .write(1, 0, b"t.csv", table.len(), |offset, out| {
+                out.copy_from_slice(&table[offset..offset + out.len()])
+            })
+            .unwrap();
+    }
+    finish_paint(&mut a);
+    let ui = a.controller_mut();
+    ui.offer_sheets();
+    ui.refresh().unwrap();
+    ui.open(1).unwrap();
+    // The first key brings the focus, which would close the menu.
+    keys(&h, &mut a, &[0x2a, 0xaa]);
+    let ui = a.controller_mut();
+    let generation = ui.view().generation;
+    ui.activate_semantic(SemanticId::DocumentMenu, generation)
+        .unwrap();
+    finish_paint(&mut a);
+    // The second entry, and then Enter and a letter in one batch.
+    keys(&h, &mut a, &[0xe0, 0x50, 0xe0, 0xd0]);
+    for b in [0x1c, 0x23] {
+        h.borrow_mut().key(b);
+    }
+    let before = a.evidence().input_acks;
+    a.step().unwrap();
+    assert_eq!(a.evidence().input_acks - before, 1);
+    let ui = a.controller_mut();
+    let notice = ui.take_handover().unwrap();
+    assert!(!ui.document().is_dirty());
+    ui.handed_over(notice, true).unwrap();
+    a.step().unwrap();
+    assert_eq!(a.evidence().input_acks - before, 2);
+    assert_eq!(a.controller().view().status, Status::OpenedInSheets);
 }

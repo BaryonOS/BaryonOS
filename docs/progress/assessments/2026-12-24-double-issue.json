@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "fb0d325c9b0a23bdb2cf30f5ac922b3c0c4aed2d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/double-issue",
+  "task": "Name double work on one issue and refuse new uses of the former product name",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The advisory metadata check also reports a second open pull request for one issue, and host-quality refuses new uses of the former product name. The held-transmit job keeps its test images in memory. No criterion gained formal acceptance."
+}

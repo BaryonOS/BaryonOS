@@ -66,6 +66,11 @@ impl Changes {
         self.sent &= !(1 << slot);
         known
     }
+    /// A new process in this slot starts at the first size.
+    pub fn started(&mut self, slot: usize) {
+        self.sent &= !(1 << slot);
+        self.owed &= !(1 << slot);
+    }
     /// A replaced display starts every app at its first size.
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -139,6 +144,8 @@ mod tests {
             REFUSED,
             volume_core::notice::OPEN,
             app_exit::SHOW_APP,
+            app_exit::OPEN_REQUEST,
+            app_exit::OPEN_ANSWER,
         ];
         numbers.sort_unstable();
         assert!(numbers.windows(2).all(|pair| pair[0] < pair[1]));

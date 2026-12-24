@@ -419,3 +419,15 @@ fn the_identifier_of_a_disk_has_no_readable_form() {
     let text = format!("{:?}", BootDisk::new(store, data, drive, LAST_BUS));
     assert!(text.contains("guid: Guid }"), "{text}");
 }
+
+#[test]
+fn a_partition_has_no_range_on_an_unknown_sector_size() {
+    for sector_bytes in [0, 511, 520, 1024, 2048, 8192] {
+        let identity = Identity {
+            sector_bytes,
+            sectors: 1 << 30,
+            guid: Guid::new([1; 16]).unwrap(),
+        };
+        assert_eq!(identity.range(34, 7), None);
+    }
+}
