@@ -218,13 +218,13 @@ pub struct PreviewedKeys {
 
 /// The typing for a sign-in that goes on while the desktop opens: a password must not end in
 /// an app. Every key is dropped until the desktop is on the screen, and after that until no key
-/// was pressed for half a second.
+/// came for half a second. A key has no time of its own, so only an empty queue ends it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LateKeys {
     #[default]
     Over,
     Opening,
-    /// The desktop was painted, or the last of these keys pressed, at this tick.
+    /// The desktop was painted, or the last of these keys came, at this tick.
     Since(u64),
 }
 impl LateKeys {
@@ -234,13 +234,17 @@ impl LateKeys {
             *self = Self::Since(now);
         }
     }
+    /// No key waits at this tick.
+    pub fn drained(&mut self, now: u64) {
+        if matches!(*self, Self::Since(last) if now.saturating_sub(last) >= Self::PAUSE) {
+            *self = Self::Over;
+        }
+    }
     /// Whether a key that is pressed now belongs to that typing.
     pub fn take(&mut self, now: u64) -> bool {
-        *self = match *self {
-            Self::Since(last) if now.saturating_sub(last) < Self::PAUSE => Self::Since(now),
-            Self::Opening => Self::Opening,
-            _ => Self::Over,
-        };
+        if matches!(self, Self::Since(_)) {
+            *self = Self::Since(now);
+        }
         *self != Self::Over
     }
 }
@@ -2342,7 +2346,22 @@ impl Scene {
             self.late_keys = LateKeys::Over;
         }
         if let Event::Key(key) = event {
-            if key.action == KeyAction::Press && self.late_keys.take(now) {
+            use PhysicalKey::*;
+            // The lock key goes on to the shell.
+            let locks = key.key == L && key.modifiers.super_key();
+            // On its own none of these types anything, and the keys that lock need them.
+            let held = matches!(
+                key.key,
+                LeftAlt
+                    | RightAlt
+                    | LeftControl
+                    | RightControl
+                    | LeftSuper
+                    | RightSuper
+                    | LeftShift
+                    | RightShift
+            );
+            if key.action == KeyAction::Press && !held && !locks && self.late_keys.take(now) {
                 self.revoked_keys |= 1u128 << key.key as u8;
                 return Ok(AckDecision::Ignored);
             }
@@ -2397,8 +2416,9 @@ impl Scene {
 
     /// Old input has no timestamp. Wait for the service to report an empty
     /// queue before admitting fresh input on the lock screen.
-    pub fn input_drained(&mut self) {
+    pub fn input_drained(&mut self, now: u64) {
         self.drain_after_lock = false;
+        self.late_keys.drained(now);
     }
 
     /// Call this in every turn before the input. Whatever covered the desktop, or locked
@@ -4003,22 +4023,35 @@ mod tests {
         assert!(scene.finish_unlock(false, [Some(1); 2]));
         scene
     }
-    /// Whether the desktop gets this key at this tick.
-    fn gets(scene: &mut Scene, now: u64, key: PhysicalKey, action: KeyAction) -> bool {
+    fn press(
+        scene: &mut Scene,
+        now: u64,
+        key: PhysicalKey,
+        action: KeyAction,
+        modifiers: ui_core::KeyboardModifiers,
+    ) -> AckDecision {
         let event = scene.prepare_input(Event::Key(KeyboardEvent {
             key,
             action,
-            modifiers: Default::default(),
+            modifiers,
         }));
-        let decision = scene.accept_acknowledged_input(
-            now,
-            event,
-            &mut Damage::new(1280, 720).unwrap(),
-            [&mut None, &mut None],
-            &mut [],
-            &mut crate::clipboard::Broker::new(),
-        );
-        matches!(decision.unwrap(), AckDecision::Forward(_))
+        scene
+            .accept_acknowledged_input(
+                now,
+                event,
+                &mut Damage::new(1280, 720).unwrap(),
+                [&mut None, &mut None],
+                &mut [],
+                &mut crate::clipboard::Broker::new(),
+            )
+            .unwrap()
+    }
+    /// Whether the desktop gets this key at this tick.
+    fn gets(scene: &mut Scene, now: u64, key: PhysicalKey, action: KeyAction) -> bool {
+        matches!(
+            press(scene, now, key, action, Default::default()),
+            AckDecision::Forward(_)
+        )
     }
     #[test]
     fn typing_that_goes_on_after_a_sign_in_reaches_no_app() {
@@ -4037,11 +4070,46 @@ mod tests {
             assert!(!gets(&mut scene, now, PhysicalKey::C, Repeat));
             assert!(!gets(&mut scene, now, PhysicalKey::C, Release));
         }
+        // A long wait is not a pause: these keys can be older than the paint.
+        for now in [720, 800] {
+            assert!(!gets(&mut scene, now, PhysicalKey::D, Press));
+        }
+        scene.input_drained(849);
+        assert!(!gets(&mut scene, 849, PhysicalKey::D, Press));
         // Half a second without a key, and then the desktop gets each of them.
-        scene.question_painted(650);
-        for now in [690, 691] {
+        scene.input_drained(899);
+        for now in [900, 901] {
             assert!(gets(&mut scene, now, PhysicalKey::D, Press));
             assert!(gets(&mut scene, now, PhysicalKey::D, Release));
+        }
+    }
+    #[test]
+    fn the_keys_that_lock_work_while_the_desktop_opens() {
+        use PhysicalKey::*;
+        for painted in [false, true] {
+            for keys in [&[LeftControl, LeftAlt, Delete][..], &[LeftSuper, L]] {
+                let mut scene = opened(true);
+                if painted {
+                    scene.question_painted(1);
+                }
+                let mut modifiers = ui_core::KeyboardModifiers::default();
+                let mut last = AckDecision::Ignored;
+                for key in keys {
+                    match key {
+                        LeftControl => modifiers.left_control = true,
+                        LeftAlt => modifiers.left_alt = true,
+                        LeftSuper => modifiers.left_super = true,
+                        _ => {}
+                    }
+                    last = press(&mut scene, 2, *key, KeyAction::Press, modifiers);
+                }
+                // The shell locks at the second one.
+                match keys.len() {
+                    3 => assert!(matches!(last, AckDecision::Locked)),
+                    _ => assert!(matches!(last, AckDecision::Forward(Event::Key(key))
+                        if key.key == L && key.modifiers.super_key())),
+                }
+            }
         }
     }
     #[test]

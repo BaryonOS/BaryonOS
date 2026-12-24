@@ -673,7 +673,7 @@ fn run() -> ! {
                 };
                 let keys = scene.preview_keys(offer.as_ref().map(|offer| offer.event()));
                 if offer.is_none() && keys.event.is_none() {
-                    scene.input_drained();
+                    scene.input_drained(turn_now);
                     input_backlog = false;
                     break;
                 }

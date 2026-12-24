@@ -492,7 +492,7 @@ impl Screen {
         }
         let event = event.and_then(|event| self.scene.prepare_input(event));
         if event.is_none() {
-            self.scene.input_drained();
+            self.scene.input_drained(0);
         }
         let decision = self
             .scene
