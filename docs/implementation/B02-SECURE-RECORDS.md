@@ -107,7 +107,7 @@ is refused. Removing an account does not exist yet.
 
 A state has four domains. 0 and 1 are the system domains and 2 holds the project keys of
 the account. Domain 3 is reserved and is not a second user: `OPEN_DOMAINS` closes it for
-every operation, and a state or recovery blob that uses it is refused. This replaces the
+every operation on keys, records and state (random bytes hold no key), and a state or recovery blob that uses it is refused. This replaces the
 use of domain 3 in ADR-BYUF-PROJECT-SERVICE-20261222.
 
 The persistent blob is exactly 136 bytes:
