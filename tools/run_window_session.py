@@ -1171,20 +1171,49 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         if not {b"USB:STARTED", b"PS2:ABSENT"} <= set(lines(raw)):
                             raise ValueError("USB is not the only input of this session")
                         time.sleep(0.5)  # QEMU gives a device input only after its first poll.
+                        def hold(code, down):
+                            control.command("input-send-event", {"events": [
+                                {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": code}}}]})
+
+                        def app_keys(expected):
+                            observe(f"{expected} keys", lambda raw: app_input_progress(raw)["MATERIAL"]["KEYS"] == expected)
+
+                        def page(expected):
+                            observe(f"shell page {expected}", lambda raw: comp(raw).get("SHELL") == expected
+                                    and comp(raw).get("SHELL_READY") == 1)
+
+                        keyboards = [0]
+
+                        def new_keyboard():
+                            """Pulls the keyboard out, puts a new one in its place and lets it be polled."""
+                            removed, ready = (observed_serial().count(line) for line in (b"USB:REMOVED\n", b"USB:READY\n"))
+                            control.command("device_del", {"id": f"hid-kbd{'-%d' % keyboards[0] if keyboards[0] else ''}"})
+                            observe("unplug", lambda raw: raw.count(b"USB:REMOVED\n") == removed + 1)
+                            keyboards[0] += 1
+                            control.command("device_add", {"driver": "usb-kbd", "id": f"hid-kbd-{keyboards[0]}",
+                                                           "bus": "xhci.0", "port": "1", "usb_version": 1})
+                            observe("new keyboard", lambda raw: raw.count(b"USB:READY\n") == ready + 1)
+                            time.sleep(0.5)
+
+                        page(4)
                         key("a")
-                        # A key that is held when its keyboard goes away is released for the application.
-                        before = app_input_progress(observed_serial())["MATERIAL"]["KEYS"]
-                        control.command("input-send-event", {"events": [
-                            {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "b"}}}]})
-                        observe("held USB key", lambda raw: app_input_progress(raw)["MATERIAL"]["KEYS"] == before + 1)
-                        control.command("device_del", {"id": "hid-kbd"})
-                        observe("release after unplug", lambda raw: b"USB:REMOVED\n" in raw
-                                and app_input_progress(raw)["MATERIAL"]["KEYS"] == before + 2)
-                        control.command("device_add", {"driver": "usb-kbd", "id": "hid-kbd-2", "bus": "xhci.0",
-                                                       "port": "1", "usb_version": 1})
-                        observe("second USB keyboard", lambda raw: raw.count(b"USB:READY\n") == 3)
-                        time.sleep(0.5)
-                        key("c")
+                        keys = app_input_progress(observed_serial())["MATERIAL"]["KEYS"]
+                        # The application gets the release of a key whose keyboard goes away.
+                        hold("b", True); app_keys(keys + 1)
+                        new_keyboard(); app_keys(keys + 2)
+                        # A key held during the lock ends there, and so does one held at the lock page.
+                        hold("shift", True); hold("b", True); app_keys(keys + 4)
+                        control.command("send-key", {"keys": [{"type": "qcode", "data": k} for k in ("meta_l", "l")], "hold-time": 1})
+                        page(0)
+                        hold("b", False); hold("shift", False); hold("x", True)
+                        new_keyboard()
+                        for shown in (1, 2, 4):
+                            control.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 1})
+                            page(shown)
+                        app_keys(keys + 4)
+                        for code in ("b", "x"):
+                            key(code)
+                        app_keys(keys + 8)
                         if any(line.startswith((b"USB:STOPPED", b"USB:REFUSED")) for line in lines(observed_serial())):
                             raise ValueError("USB failed during the session")
                     else:
