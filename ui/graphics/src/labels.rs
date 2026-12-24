@@ -781,6 +781,14 @@ catalog! {
     settings_updates: "Updates", "Updates";
     ins_shutting_down: "Shutting down. If this screen stays, hold the power button until the computer is off.", "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.";
     ins_no_shutdown: "The computer did not shut down. Try again.", "De computer is niet afgesloten. Probeer het opnieuw.";
+    sheets_cycle: "circular cell reference", "circulaire celverwijzing";
+    sheets_unknown_name: "unknown name", "onbekende naam";
+    sheets_bad_reference: "cell reference outside A1:P256", "celverwijzing buiten A1:P256";
+    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar een verwijderde cel";
+    sheets_unclear_comma: "ambiguous comma; use ;", "onduidelijke komma; gebruik ;";
+    sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
+    sheets_no_numbers: "no numbers", "geen getallen";
+    sheets_too_much_work: "too much calculation", "te veel rekenwerk";
 }
 
 /// The words of the current language. Read them again for every frame.

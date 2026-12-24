@@ -2713,6 +2713,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "körkörös cellahivatkozás",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "ismeretlen név",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "cellahivatkozás az A1:P256 tartományon kívül",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "hivatkozás törölt cellára",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "nem egyértelmű vessző; használja: ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "szöveg, ahol szám kell",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "nincsenek számok",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "túl sok számítás",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "nincs elég memória",
    "source": "01f16625",

@@ -2713,6 +2713,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "referință circulară",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "nume necunoscut",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "referință în afara intervalului A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "referință la o celulă ștearsă",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "virgulă ambiguă; folosiți ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "text unde este nevoie de un număr",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "niciun număr",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "prea multe calcule",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "memorie insuficientă",
    "source": "01f16625",

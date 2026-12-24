@@ -14,6 +14,7 @@ use nieuw_os_calculator::{
     decimal::{Evaluation, Kind},
     model::Notice,
 };
+use nieuw_os_graphics::text::labels::UI;
 
 pub const MAX_COLUMNS: usize = 16;
 pub const MAX_ROWS: usize = 256;
@@ -107,25 +108,14 @@ impl fmt::Display for Address {
 impl fmt::Display for CellError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match *self {
-            Self::Cycle => localized("circular cell reference", "circulaire celverwijzing"),
-            Self::UnknownName => localized("unknown name", "onbekende naam"),
-            Self::InvalidReference => localized(
-                "cell reference outside A1:P256",
-                "celverwijzing buiten A1:P256",
-            ),
-            Self::Gone => localized(
-                "reference to a cell that is gone",
-                "verwijzing naar een cel die weg is",
-            ),
-            Self::AmbiguousComma => {
-                localized("ambiguous comma; use ;", "onduidelijke komma; gebruik ;")
-            }
-            Self::Text => localized(
-                "text where a number is needed",
-                "tekst waar een getal nodig is",
-            ),
-            Self::NoNumbers => localized("no numbers", "geen getallen"),
-            Self::TooMuchWork => localized("too much calculation", "te veel rekenwerk"),
+            Self::Cycle => UI.sheets_cycle,
+            Self::UnknownName => UI.sheets_unknown_name,
+            Self::InvalidReference => UI.sheets_bad_reference,
+            Self::Gone => UI.sheets_gone_reference,
+            Self::AmbiguousComma => UI.sheets_unclear_comma,
+            Self::Text => UI.sheets_text_in_sum,
+            Self::NoNumbers => UI.sheets_no_numbers,
+            Self::TooMuchWork => UI.sheets_too_much_work,
             Self::Arithmetic(kind) => {
                 Notice::Arithmetic(decimal::Error { kind, position: 0 }).label()
             }

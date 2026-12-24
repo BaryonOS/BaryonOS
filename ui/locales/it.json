@@ -2713,6 +2713,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "riferimento circolare",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "nome sconosciuto",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "riferimento fuori da A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "riferimento a una cella eliminata",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "virgola ambigua; usare ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "testo dove serve un numero",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "nessun numero",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "troppi calcoli",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "memoria insufficiente",
    "source": "01f16625",
