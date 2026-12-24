@@ -20,6 +20,7 @@ each row of starts has its own copy of the disk, and three rows run at the same 
   history, and an export that is allowed saves an ordinary document with the text of the other file;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document;
+* the time zone is changed in Settings: the clock shows its hour, also after a restart;
 * the language is changed in Settings while a changed text is open. Files says in Dutch that it is
   not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text;
 * "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
@@ -57,6 +58,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
@@ -117,6 +119,8 @@ DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
+ZONE = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d+)\r?$", re.M)
+HOURS = (1198, 690, 1212, 712)  # of the clock at the bottom, before the colon
 CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
 FIELD = (524, 176, 547, 200)  # the search text, without the caret
 LIST = (110, 226, 440, 350)  # the first two names in the list
@@ -510,7 +514,7 @@ def works(start, report: dict) -> None:
 
     # The longest first.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             searches, recovery, damaged_keys, lost_change)
+             searches, recovery, damaged_keys, lost_change, lambda: time_zone(start, saved))
 
 
 def language(start, image: bytes) -> None:
@@ -538,6 +542,40 @@ def language(start, image: bytes) -> None:
         files.until("the open document", lambda: fingerprint(files.frame(), HEADING) != PROTECTED_NL)
         files.keys("end")  # the caret hides part of a letter elsewhere
         files.until("the same text", lambda: line(files.frame()) == text)
+        files.stop()
+
+
+def time_zone(start, image: bytes) -> None:
+    """The clock at the bottom follows the chosen zone, and still does after the next start."""
+    def hours(files) -> str:
+        return fingerprint(files.frame(), HOURS)
+
+    def zone(files) -> int:
+        """The zone in the last record that the service stored and the desktop shows."""
+        return int(ZONE.findall(files.serial())[-1]) >> 9 & 31
+
+    # Far from a new hour, and in summer: Athens is three hours ahead.
+    clock = ("-rtc", "base=2026-07-01T09:30:00")
+    with start("time zone", image, *clock) as files:
+        files.ready(1)
+        files.settle()  # the clock is painted last
+        universal = hours(files)
+        files.keys(*run_settings.ZONE_KEYS)
+        files.until("Azores", lambda: zone(files) == 2)
+        for number, city in enumerate(("Lisbon", "Berlin", "Athens"), 3):
+            # A key while the last choice is still being stored would ask for the same zone again.
+            files.keys("ret")
+            files.until(f"stored: {city}", lambda: zone(files) == number)
+        files.keys("esc")  # Settings covers the clock
+        files.settle()
+        files.until("the hour of Athens", lambda: hours(files) != universal)
+        athens = hours(files)
+        changed = files.stop()
+    with start("next start in the zone", changed, *clock) as files:
+        files.ready(1)
+        files.until("the hour of Athens again", lambda: hours(files) == athens)
+        files.keys(*run_settings.ZONE_KEYS, "esc")  # goes round to universal time
+        files.until("universal time", lambda: hours(files) == universal)
         files.stop()
 
 
@@ -705,8 +743,8 @@ def main() -> int:
                   qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, began_s={}, error=None)
     started = time.monotonic()
 
-    def start(name: str, image: bytes | None) -> Desktop:
-        running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env)
+    def start(name: str, image: bytes | None, *extra: str) -> Desktop:
+        running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra)
         report["starts"][name] = running.steps
         report["began_s"][name] = round(time.monotonic() - started, 1)
         return running

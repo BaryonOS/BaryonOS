@@ -22,8 +22,9 @@ pub struct Documents<T: Transport> {
     apps: [u8; DOCUMENT_APPS + 1],
     ended: u8,
     retry: u64,
-    /// The last notice for each document app, until the app has it.
-    notices: [Option<Notice>; DOCUMENT_APPS],
+    /// The notices for each document app, oldest first, until the app has them. It
+    /// can hold a right on two documents, and gives back what it does not use.
+    notices: [[Option<Notice>; 2]; DOCUMENT_APPS],
 }
 impl<T: Transport> Documents<T> {
     pub fn new(store: Client<T>, apps: [u8; DOCUMENT_APPS]) -> Self {
@@ -35,7 +36,7 @@ impl<T: Transport> Documents<T> {
             apps: places,
             ended: 0,
             retry: 0,
-            notices: [None; DOCUMENT_APPS],
+            notices: [[None; 2]; DOCUMENT_APPS],
         }
     }
     /// Take a notice that Files sent. False for one that names no living app.
@@ -47,8 +48,15 @@ impl<T: Transport> Documents<T> {
         if app >= DOCUMENT_APPS || self.apps[app] & !gone == 0 {
             return false;
         }
-        // A newer right replaced the older one, so only the last notice counts.
-        self.notices[app] = Some(notice);
+        // A newer right on the same document replaced the older one.
+        // shortcut: a third notice drops the first, whose right then lasts until the app
+        // ends; possible only when a document is deleted before the app hears of it.
+        let [first, second] = &mut self.notices[app];
+        let same = |held: &Option<Notice>| held.is_some_and(|held| held.object == notice.object);
+        if same(first) || second.is_some() && !same(second) {
+            *first = second.take();
+        }
+        *if first.is_none() { first } else { second } = Some(notice);
         true
     }
     /// The document apps, one bit for each in init's list of apps.
@@ -58,12 +66,12 @@ impl<T: Transport> Documents<T> {
     /// Pass the notices on. `send` gets the place in the list of apps, and says whether
     /// the app has the message. If not, the next call tries again.
     pub fn pass_on(&mut self, gone: u8, mut send: impl FnMut(usize, &[u8]) -> bool) {
-        for (notice, bit) in self.notices.iter_mut().zip(self.apps) {
-            let Some(found) = *notice else {
-                continue;
-            };
-            if bit & !gone == 0 || send(bit.trailing_zeros() as usize, &found.encode()) {
-                *notice = None;
+        for (notices, bit) in self.notices.iter_mut().zip(self.apps) {
+            while let Some(found) = notices[0] {
+                if bit & !gone != 0 && !send(bit.trailing_zeros() as usize, &found.encode()) {
+                    break;
+                }
+                *notices = [notices[1], None];
             }
         }
     }
@@ -87,6 +95,14 @@ impl<T: Transport> Documents<T> {
     pub fn ended(&self) -> u8 {
         self.ended
     }
+    /// Whether the right of the old process of this app has ended, or it never had one.
+    pub fn is_free(&self, bit: u8) -> bool {
+        !self.apps.contains(&bit) || self.ended & bit != 0
+    }
+    /// A new process has the place of this app; its right ends when it does.
+    pub fn started(&mut self, bit: u8) {
+        self.ended &= !bit;
+    }
     /// The last flush; the volume accepts no change after it. Every save that
     /// was confirmed is already on the disk, so a failure stops nothing.
     pub fn close(&mut self) -> bool {
@@ -99,6 +115,23 @@ mod tests {
     use super::*;
     use std::{cell::RefCell, rc::Rc, vec::Vec};
     use volume_core::{wire, Status};
+
+    #[test]
+    fn a_new_process_waits_for_the_end_of_the_old_right() {
+        let service = Rc::new(RefCell::new(Service::default()));
+        let mut documents = Documents::new(
+            Client::new(Link(service.clone()), 7, 1),
+            core::array::from_fn(|app| if app == 0 { 2 } else { 0 }),
+        );
+        // Bit 4 is an app without a document.
+        assert!(!documents.is_free(2) && documents.is_free(4));
+        documents.end_rights(2, 0);
+        assert!(documents.is_free(2));
+        documents.started(2);
+        assert!(!documents.is_free(2));
+        documents.end_rights(2, 1);
+        assert_eq!(service.borrow().seen.len(), 2);
+    }
 
     #[derive(Default)]
     struct Service {
@@ -149,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn an_app_gets_the_last_notice_once_and_an_ended_app_gets_none() {
+    fn an_app_gets_each_notice_once_and_an_ended_app_gets_none() {
         let store = Client::new(Link(Rc::default()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);
         let notice = |app, object| {
@@ -168,10 +201,11 @@ mod tests {
         assert!(!d.opened(&[1], 0));
         assert_eq!(d.apps(), 1 << 3);
         d.pass_on(0, |_, _| panic!("nothing to send"));
-        // A full queue keeps the notice. The next document takes its place.
-        assert!(d.opened(&notice(0, 2), 0));
-        d.pass_on(0, |_, _| false);
-        assert!(d.opened(&notice(0, 4), 0));
+        // A full queue keeps the notices of both documents; the last one opened is last.
+        for object in [2, 4, 4, 2] {
+            assert!(d.opened(&notice(0, object), 0));
+            d.pass_on(0, |_, _| false);
+        }
         let mut sent = Vec::new();
         for _ in 0..2 {
             d.pass_on(0, |place, bytes| {
@@ -179,7 +213,7 @@ mod tests {
                 true
             });
         }
-        assert_eq!(sent, [(3, notice(0, 4).to_vec())]);
+        assert_eq!(sent, [4, 2].map(|object| (3, notice(0, object).to_vec())));
         // The app ended before it read the notice.
         assert!(d.opened(&notice(0, 2), 0));
         d.pass_on(1 << 3, |_, _| panic!("an ended app reads nothing"));

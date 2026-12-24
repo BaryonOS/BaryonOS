@@ -1413,6 +1413,21 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 wait("undo-explicit-evaluation", lambda raw, s: s["CALCULATOR"] and
                      calculator_undo_matches(s["CALCULATOR"][-1], baseline, b"2+3", True, 2) and
                      comp(raw).get("CALCULATOR") == s["CALCULATOR"][-1]["GEN"])
+                # The memory: 5 is stored, the panel opens, and the value comes back at the caret.
+                for name, chord, expression, current in (
+                    ("memory-stored", ("ctrl", "m"), b"2+3", True),
+                    ("memory-open", ("m",), b"2+3", True),
+                    ("memory-recalled", ("ret",), b"2+35", False),
+                ):
+                    before = captured[next(reversed(captured))]
+                    shown = snapshots(serial(directory / "serial.txt"), "CALCULATOR")[-1]["GEN"]
+                    key(*chord)
+                    wait(name, lambda raw, s: s["CALCULATOR"] and s["CALCULATOR"][-1]["GEN"] > shown and
+                         calculator_undo_matches(s["CALCULATOR"][-1], baseline, expression, current, 2) and
+                         comp(raw).get("CALCULATOR") == s["CALCULATOR"][-1]["GEN"],
+                         image_check=lambda image: crop(image, CALCULATOR_BODY) != crop(before, CALCULATOR_BODY))
+                    if changed_outside(before, captured[name], CALCULATOR_BODY):
+                        raise ValueError("Calculator memory painted outside the calculator body")
                 key("f10")
             elif calculator_result:
                 move(1260, 50)
@@ -2013,6 +2028,26 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("ret")
                         wait("leaf-loss-unlocked", lambda raw, s:
                              comp(raw).get("SHELL") == 4, material_retired=True)
+                        # The stopped app left a message above the one of the clipboard, so the
+                        # panel is a row higher until it is dismissed. Look below the lower shadow.
+                        before = captured["leaf-loss-unlocked"]
+                        right = profile_geometry(scale)[0]
+                        header = (300 * scale, 0, 240 * scale, 44 * scale)
+                        panel, second_row = ((right - 460 * scale, y * scale, 424 * scale, height * scale)
+                                             for y, height in ((64, 216), (306, 40)))
+                        shell_key("alt", "n")
+                        wait("leaf-notice", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, second_row) != crop(before, second_row),
+                             material_retired=True)
+                        shell_key("delete")
+                        wait("leaf-notice-dismissed", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, second_row) == crop(before, second_row)
+                             and crop(image, panel) != crop(before, panel), material_retired=True)
+                        shell_key("esc")
+                        wait("leaf-notice-gone", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, panel) == crop(before, panel) and
+                             crop(image, header) != crop(before, header),
+                             material_retired=True)
                         report["leaf_loss_gate"] = True
                 key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))

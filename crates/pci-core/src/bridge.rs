@@ -85,6 +85,20 @@ pub fn resolve<A: PciConfigAccess>(
     path: &PciPath,
     class: [u8; 3],
 ) -> Result<PciAddress, PathError> {
+    let mut address = Err(PathError::Absent);
+    walk(access, last_bus, path, class, |step| address = Ok(step))?;
+    address
+}
+
+/// As [`resolve`], and gives `visit` the address of each bridge in the path and then of the
+/// function. After an error, what `visit` received means nothing.
+pub(crate) fn walk<A: PciConfigAccess>(
+    access: &mut A,
+    last_bus: u8,
+    path: &PciPath,
+    class: [u8; 3],
+    mut visit: impl FnMut(PciAddress),
+) -> Result<(), PathError> {
     let mut bus = Bus::root(last_bus);
     let steps = path.steps();
     let (&last, bridges) = steps.split_last().ok_or(PathError::Absent)?;
@@ -92,12 +106,14 @@ pub fn resolve<A: PciConfigAccess>(
         let function = Function::read(access, bus.number, step)?.ok_or(PathError::Absent)?;
         let shared = bus.shared(access)?;
         bus = bus.behind(&function, &shared)?;
+        visit(function.address);
     }
     let function = Function::read(access, bus.number, last)?.ok_or(PathError::Absent)?;
     if function.header != 0 || function.class != class {
         return Err(PathError::WrongClass);
     }
-    Ok(function.address)
+    visit(function.address);
+    Ok(())
 }
 
 /// Gives `visit` the path and address of every function that [`resolve`] would accept

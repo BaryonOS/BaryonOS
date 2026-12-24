@@ -110,22 +110,23 @@ S5_TAIL = ("POWER:S5:PM1A=0x0604:SLP_TYP=0:SCI_EN=1", "POWER:S5:WRITE")
 # B02 persistence objects: the app's sealed record (domain 0) and init's
 # encrypted key-state snapshot (domain 1). Both are ciphertext, never fixtures.
 SEALED_OBJECT, SEALED_LENGTH, SEALED_NAME = 1, 168, "verzegeld"
-KEYSTATE_OBJECT, KEYSTATE_LENGTH, KEYSTATE_NAME = 8, 128, "sleutelstatus"
+KEYSTATE_OBJECT, KEYSTATE_LENGTH, KEYSTATE_NAME = 8, 136, "key-state-0"
 OPAQUE_OBJECTS = frozenset({SEALED_OBJECT, KEYSTATE_OBJECT})
 VOLUME_ID = b"NOS-SYSTEM-VOL01"
-KEYSTATE_HEADER = b"NOSKEY01" + (2).to_bytes(2, "little") + (1).to_bytes(2, "little") + VOLUME_ID + bytes(4)
+KEYSTATE_HEADER = (b"NOSKEY01" + (3).to_bytes(2, "little") + (1).to_bytes(2, "little") + bytes(4) + VOLUME_ID
+                   + (1).to_bytes(8, "little"))
 # Per-case B02 evidence: normal exports/commits before the app commits
 # ciphertext; recover restores from the unchanged image before any key work.
 PERSIST_EXACT = {
     "normal": {"CRYPTO_SEAL": 3, "CRYPTO_UNSEAL": 2, "CRYPTO_TAMPER_DENIED": 10, "CRYPTO_RESTORES": 1,
                "KEYSTATE_EXPORTS": 1, "KEYSTATE_RESTORES": 1, "KEYSTATE_WRONG_SECRET_DENIED": 1,
-               "KEYSTATE_FLOOR_DENIED": 1, "KEYSTATE_ADMIN_OP_DENIED": 1, "KEYSTATE_BYTES": 128,
+               "KEYSTATE_FLOOR_DENIED": 1, "KEYSTATE_ADMIN_OP_DENIED": 1, "KEYSTATE_BYTES": 136,
                "KEYSTATE_GENERATION": 3, "ADMIN_REQUESTS": 5, "ADMIN_DENIED": 3,
                "RECORD_PERSISTED": 1, "RECORD_RESTORED_UNSEAL": 0, "RECORD_RESTORED_REVOKED_DENIED": 0,
                "RECORD_RESTORED_TAMPER_DENIED": 0, "RECORD_ADMIN_DENIED": 2, "RECORD_OBJECT_REVISION": 1},
     "recover": {"CRYPTO_SEAL": 2, "CRYPTO_UNSEAL": 3, "CRYPTO_TAMPER_DENIED": 11, "CRYPTO_RESTORES": 1,
                 "KEYSTATE_EXPORTS": 0, "KEYSTATE_RESTORES": 1, "KEYSTATE_WRONG_SECRET_DENIED": 1,
-                "KEYSTATE_FLOOR_DENIED": 1, "KEYSTATE_ADMIN_OP_DENIED": 1, "KEYSTATE_BYTES": 128,
+                "KEYSTATE_FLOOR_DENIED": 1, "KEYSTATE_ADMIN_OP_DENIED": 1, "KEYSTATE_BYTES": 136,
                 "KEYSTATE_GENERATION": 3, "ADMIN_REQUESTS": 4, "ADMIN_DENIED": 3,
                 "RECORD_PERSISTED": 0, "RECORD_RESTORED_UNSEAL": 1, "RECORD_RESTORED_REVOKED_DENIED": 1,
                 "RECORD_RESTORED_TAMPER_DENIED": 1, "RECORD_ADMIN_DENIED": 2, "RECORD_OBJECT_REVISION": 1},
@@ -134,7 +135,7 @@ PERSIST_EXACT = {
     # init's commit, so there is no wrong-secret restore (one tamper fewer).
     "relay": {"CRYPTO_SEAL": 3, "CRYPTO_UNSEAL": 2, "CRYPTO_TAMPER_DENIED": 9, "CRYPTO_RESTORES": 0,
               "KEYSTATE_EXPORTS": 0, "KEYSTATE_RESTORES": 0, "KEYSTATE_WRONG_SECRET_DENIED": 0,
-              "KEYSTATE_FLOOR_DENIED": 0, "KEYSTATE_ADMIN_OP_DENIED": 1, "KEYSTATE_BYTES": 128,
+              "KEYSTATE_FLOOR_DENIED": 0, "KEYSTATE_ADMIN_OP_DENIED": 1, "KEYSTATE_BYTES": 136,
               "KEYSTATE_GENERATION": 3, "ADMIN_REQUESTS": 3, "ADMIN_DENIED": 2,
               "RECORD_PERSISTED": 1, "RECORD_RESTORED_UNSEAL": 0, "RECORD_RESTORED_REVOKED_DENIED": 0,
               "RECORD_RESTORED_TAMPER_DENIED": 0, "RECORD_ADMIN_DENIED": 2, "RECORD_OBJECT_REVISION": 1},
@@ -656,7 +657,7 @@ def check_disk(oracle: dict) -> None:
     keystate = _opaque_bytes(_single_version(objects[KEYSTATE_OBJECT], "key-state snapshot",
                                              {"revision": 1, "length": KEYSTATE_LENGTH, "name": KEYSTATE_NAME}),
                              KEYSTATE_LENGTH, "key-state snapshot")
-    if keystate[:len(KEYSTATE_HEADER)] != KEYSTATE_HEADER or not any(keystate[32:56]):
+    if keystate[:len(KEYSTATE_HEADER)] != KEYSTATE_HEADER or not any(keystate[40:64]):
         raise ValueError("key-state snapshot header/volume binding or nonce is wrong")
     untouched = [obj for index, obj in enumerate(objects) if index not in (0, SEALED_OBJECT, KEYSTATE_OBJECT)]
     if any(obj["present"] or obj["revision"] for obj in untouched):
@@ -696,7 +697,7 @@ def check_disk_relay(oracle: dict, checksum: int) -> None:
         if blob[:len(KEYSTATE_HEADER)] != KEYSTATE_HEADER:
             raise ValueError("key-state snapshot header/volume binding is wrong")
         blobs.append(blob)
-    nonces = [blob[32:56] for blob in blobs]
+    nonces = [blob[40:64] for blob in blobs]
     if not all(any(nonce) for nonce in nonces) or len(set(nonces)) != len(nonces):
         raise ValueError("key-state snapshot nonces are empty or repeated")
     if volume_disk.fnv(blobs[0]) != checksum:

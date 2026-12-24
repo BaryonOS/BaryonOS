@@ -204,8 +204,13 @@ struct Grant {
     /// From the same never-reused counter as the `CreateOnly` identifiers.
     id: u32,
     object: usize,
+    /// The one that Files named; a save does not change it.
+    revision: u64,
     write: bool,
 }
+
+/// The documents that one app can hold: the one that it still saves and the next.
+const GRANTS: usize = 2;
 
 /// Simultaneously live `CreateOnly` bindings: 2 in total (3.2).
 pub const CREATE_ONLY_BINDINGS: usize = 2;
@@ -380,7 +385,7 @@ pub struct Service {
     /// Live `CreateOnly` bindings; identifiers are never reused (3.1).
     bindings: [Option<CreateOnly>; CREATE_ONLY_BINDINGS],
     /// The live grant of each document app.
-    grants: [Option<Grant>; DOCUMENT_APPS],
+    grants: [[Option<Grant>; GRANTS]; DOCUMENT_APPS],
     /// The document apps and Files that ended, as init reported. Nothing starts
     /// them again yet; the step that will (5.3) clears the mark.
     ended: [bool; DOCUMENT_APPS + 1],
@@ -481,7 +486,7 @@ impl Service {
             uncertain: false,
             next_upload_token: [1; DOMAINS],
             bindings: [None; CREATE_ONLY_BINDINGS],
-            grants: [None; DOCUMENT_APPS],
+            grants: [[None; GRANTS]; DOCUMENT_APPS],
             ended: [false; DOCUMENT_APPS + 1],
             next_binding: 1,
             counters: Counters {
@@ -942,8 +947,9 @@ impl Service {
 
     /// GRANT, admitted only from Files: give document app `app` the right to read, and
     /// with `write` also to save, `object` of domain 0 as it is at `revision`
-    /// (3.4). The new grant replaces the app's previous one and discards its
-    /// staged upload. A refusal changes nothing.
+    /// (3.4). It replaces the app's grant on the same document and discards its
+    /// staged upload. An app can hold `GRANTS`, so that it can save one document while
+    /// the next one waits; one more is `Busy`. A refusal changes nothing.
     pub fn grant(
         &mut self,
         app: usize,
@@ -967,28 +973,50 @@ impl Service {
         if entry.revision != revision {
             return Err(Status::Stale);
         }
+        let held = &self.grants[app];
+        let place = held
+            .iter()
+            .position(|held| held.is_some_and(|held| held.object == object))
+            .or_else(|| held.iter().position(Option::is_none))
+            .ok_or(Status::Busy)?;
         let id = self.next_binding;
         self.next_binding = id.checked_add(1).ok_or(Status::Busy)?;
-        self.end_grant(app);
-        self.grants[app] = Some(Grant { id, object, write });
+        self.end_grants(app, |held| held.object == object);
+        self.grants[app][place] = Some(Grant {
+            id,
+            object,
+            revision,
+            write,
+        });
         Ok(())
     }
 
-    /// END_GRANT, or the end of the document: end the grant of `app` and
-    /// discard its staged upload. Idempotent.
+    /// END_GRANT without a document: end every grant of `app` and discard its
+    /// staged upload. Idempotent.
     pub fn end_grant(&mut self, app: usize) {
-        if let Some(grant) = self.grants.get_mut(app).and_then(Option::take) {
-            self.end_binding(grant.id);
+        self.end_grants(app, |_| true);
+    }
+
+    fn end_grants(&mut self, app: usize, which: impl Fn(&Grant) -> bool) {
+        for place in 0..GRANTS {
+            let held = self.grants.get_mut(app).map(|held| &mut held[place]);
+            if let Some(grant) = held.and_then(|held| held.take_if(|held| which(held))) {
+                self.end_binding(grant.id);
+            }
         }
+    }
+
+    fn granted(&self, app: usize, object: u64) -> Option<Grant> {
+        let mut held = self.grants.get(app)?.iter().flatten();
+        held.find(|held| held.object as u64 == object).copied()
     }
 
     /// A grant ends with its document: a new document in the same slot needs
     /// a new grant.
     fn end_grants_of_deleted(&mut self) {
+        let present = self.store.table.entries.each_ref().map(|entry| entry.present);
         for app in 0..DOCUMENT_APPS {
-            if self.grants[app].is_some_and(|g| !self.store.table.entries[g.object].present) {
-                self.end_grant(app);
-            }
+            self.end_grants(app, |held| !present[held.object]);
         }
     }
 
@@ -1034,13 +1062,12 @@ impl Service {
                 }
             }
             Binding::Object(app) => {
-                let Some(grant) = self.grants.get(app).copied().flatten() else {
+                let Some(grant) = self.granted(app, request.object) else {
                     return Err(Status::Access);
                 };
                 let own = owner == Some(grant.id);
                 let writes = operation == wire::BEGIN || continues(operation);
-                if request.object != grant.object as u64
-                    || writes && !grant.write
+                if writes && !grant.write
                     // Older versions are not part of the opened document.
                     || operation == wire::READ && request.name_length != 0
                     || continues(operation) && !own
@@ -1064,7 +1091,12 @@ impl Service {
             }
             Binding::Full => {
                 let foreign = owner.is_some_and(|owner| owner != 0);
-                let app = self.grants.iter().flatten().any(|g| owner == Some(g.id));
+                let app = self
+                    .grants
+                    .iter()
+                    .flatten()
+                    .flatten()
+                    .any(|g| owner == Some(g.id));
                 if operation == wire::BEGIN && foreign
                     || matches!(operation, wire::INSTALL_BEGIN | wire::INSTALL_COLLECTION) && app
                 {
@@ -1296,13 +1328,16 @@ impl Service {
                     self.ended[place] |= domain == 1;
                     if place == wire::FILES {
                         self.end_client(0);
-                    } else if request.count == 0
-                        || self.grants[place]
-                            .is_some_and(|g| g.object + 1 == request.count as usize)
-                    {
+                    } else if request.count == 0 {
                         self.end_grant(place);
+                    } else {
+                        // A later grant on the same document is another right.
+                        self.end_grants(place, |held| {
+                            held.object + 1 == request.count as usize
+                                && held.revision == request.revision
+                        });
                     }
-                    Ok(reply(&request, self.epoch, 0, 0, 0, &[]))
+                    Ok(reply(&request, self.epoch, request.revision, 0, 0, &[]))
                 }
                 wire::COLLECTION_STAT => Ok(self.collection_stat(domain, &request)),
                 wire::TRANSACT => self.transact(domain, &request, body, disk),
@@ -1328,7 +1363,7 @@ impl Service {
                 match binding {
                     Binding::CreateOnly(id) => self.record(domain, id, &request),
                     Binding::Object(app) => {
-                        if let Some(grant) = self.grants[app] {
+                        if let Some(grant) = self.granted(app, request.object) {
                             self.record(domain, grant.id, &request);
                         }
                     }
