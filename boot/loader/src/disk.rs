@@ -153,7 +153,8 @@ fn scan(
             return Err(b"DATA_COUNT");
         }
     }
-    let (other, record): (_, fn(Range, Range, u64, u8) -> Disk) = match (kind == STORE_TYPE, data) {
+    type Record = fn(Range, Range, u64, u8) -> Disk;
+    let (other, record): (_, Record) = match (kind == STORE_TYPE, data) {
         (true, Some(data)) => (data, Disk::new),
         // An installation medium has no data partition; it is told apart by its own type.
         (false, None) => match partition(fw, boot, &boot_node)? {

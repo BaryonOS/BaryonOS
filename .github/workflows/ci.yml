@@ -296,6 +296,11 @@ jobs:
           cargo +1.100.0 test --locked -p destination-native --features test-dest-id
           cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none -- -D warnings
           cargo +1.100.0 clippy --locked -p destination-native --lib --target x86_64-unknown-none --features test-dest-id -- -D warnings
+          # The loader (#494): the parts of it that no other check compiles broke unseen.
+          for features in "" desktop-mode desktop-phase-test signed-desktop-test product-cut-test product-tpm-fault-test \
+            policy-ingress-test signed-policy-probe-test tpm-loader-probe-test tpm-hauth-provision-test graphics-g0,test-ebs-retry; do
+            cargo +1.100.0 clippy --locked -p os-loader --target x86_64-unknown-uefi --features "$features" -- -D warnings
+          done
           cargo +1.100.0 fmt --all -- --check
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).

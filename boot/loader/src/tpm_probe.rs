@@ -47,6 +47,7 @@ pub(super) struct Tcg2 {
 pub(super) type Fail = (&'static [u8], u64);
 
 /// The last trial index stands for the epoch counter of an account.
+#[cfg(feature = "product-boot-test")]
 const _: () = {
     use nieuw_os_tpm_crb::codec::EPOCH_ATTRIBUTES;
     let probe = update_core::trial_tpm::PROBES[4];
@@ -564,6 +565,7 @@ impl Tpm {
 
     /// Removes what [`Self::accepts`] left at a power cut. False: something at these
     /// numbers is not from there, and it stays.
+    #[expect(clippy::manual_try_fold, reason = "a try_fold would stop at the first error")]
     pub(super) fn clear_probes(&self) -> Result<bool, Fail> {
         use update_core::registration::Index;
         // Also after an error, so that as little as possible stays behind.
