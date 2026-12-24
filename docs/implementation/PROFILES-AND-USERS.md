@@ -113,6 +113,22 @@ they differ, the chosen variant is stated below.
 
 "Standard user" in this document is the user profile.
 
+**Project-owner decision of 23 December 2026 on company files**, given in the
+project. It is a decision only; no part of it is built. An organisation may open
+a file in its own company space when an employee is no longer available, under
+all of these conditions:
+
+- Two people open it together. One administrator can never do this alone.
+- They give a reason.
+- The opening is written to a log.
+- The employee is told.
+
+This applies to the company space only. Private files always stay closed, and
+the rule above for the files of other profiles does not change. How the keys of
+a company space make this possible has not been designed in this document. Before
+it is built, that design must be reconciled with the rules against key escrow in
+this document and in `docs/LOCAL-PRIVACY-CONTRACT.md`.
+
 **Proposals, not decided.** They fill gaps in the decision and need the
 approval of the project owner before implementation:
 
