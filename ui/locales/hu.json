@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Ezt a fájlt a Baryon OS újabb verziója készítette. Nem lett megnyitva.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Ez a név túl hosszú.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Sérült. A fájl nem lett megnyitva.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Újabb verzió. Nem lett megnyitva.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Egymás mellett",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Egymás felett",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Nincs másik ablak",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Rögzített méret",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Nem fér el mindkettő",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Minden ablak mutatása",
    "source": "b21204a4",
@@ -1641,7 +1676,7 @@
   "sign_in_no_chip": {
    "text": "A biztonsági chip nem válaszol. Próbálja újra, vagy indítsa újra.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "A bejelentkezés nem érhető el. A biztonsági chip hiányzik.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Frissítések",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Elfelejtette a jelszót?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Gépelje be a papírjáról. Ezután új jelszót választ.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Töltse ki mind a nyolc csoportot.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Ez a helyreállítási kulcs nem egyezik.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Új jelszó",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Régi jelszó megtartása",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Egy frissítés próbája folyik. Újraindítás után módosítsa a jelszavát.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "A biztonsági chip zárolt. Próbálja újra 10 perc múlva. Ne indítsa újra a gépet.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Ez a számítógép nem jóváhagyott módon indult el.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "A belépési adatok sérültek, vagy nem ehhez a géphez tartoznak.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Egy frissítés próbája folyik. Indítsa újra a gépet, majd hozzon létre profilt.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "A profilhoz válaszoló biztonsági chip szükséges.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Ezután az indítás után nem hozható létre profil. Indítsa újra a lemezről.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Kevesebb mint egy perc maradt. További 10 percért nyomja meg az F2-t.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "További 10 perce van.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "További 10 perc",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Elfelejtett jelszó még nem cserélhető. Őrizze meg a kulcsát.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Válasszon jelszót. Ha elfelejti, egyelőre nem állíthat be újat.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Válasszon új jelszót. A helyreállítási kulcsa érvényes marad.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "A lemez nem válaszol.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

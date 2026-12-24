@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Tento súbor vytvorila novšia verzia Baryon OS. Neotvoril sa.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Tento názov je príliš dlhý.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Poškodené. Súbor sa neotvoril.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Novšia verzia. Neotvorené.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Vedľa seba",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Nad sebou",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Žiadne druhé okno",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Pevná veľkosť",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Obe sa nezmestia",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Zobraziť všetky okná",
    "source": "b21204a4",
@@ -1641,7 +1676,7 @@
   "sign_in_no_chip": {
    "text": "Bezpečnostný čip neodpovedá. Skúste to znova alebo reštartujte.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Prihlásenie nie je dostupné. Bezpečnostný čip chýba.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Aktualizácie",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Zabudnuté heslo?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Odpíšte ho z papiera. Potom si zvolíte nové heslo.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Vyplňte všetkých osem skupín.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Tento kľúč na obnovu nesúhlasí.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Nové heslo",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Ponechať staré heslo",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Skúša sa aktualizácia. Heslo zmeňte po reštarte.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Bezpečnostný čip je zablokovaný. Skúste to o 10 minút. Nereštartujte.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Tento počítač bol spustený spôsobom, ktorý nie je schválený.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Prihlasovacie údaje sú poškodené alebo z iného počítača.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Skúša sa aktualizácia. Reštartujte a potom si vytvorte profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Profil potrebuje bezpečnostný čip, ktorý odpovedá.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Po tomto spustení nemožno vytvoriť profil. Reštartujte z disku.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Zostáva menej ako minúta. Stlačte F2 a získate ďalších 10 minút.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Máte ďalších 10 minút.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "Ďalších 10 minút",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Zabudnuté heslo sa zatiaľ nedá obnoviť. Kľúč si uschovajte.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Zvoľte heslo. Ak ho zabudnete, zatiaľ sa nedá obnoviť.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Zvoľte nové heslo. Váš kľúč na obnovu zostáva platný.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Disk neodpovedá.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

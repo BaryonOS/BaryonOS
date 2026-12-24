@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Šo failu izveidoja jaunāka Baryon OS versija. Tas netika atvērts.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Šis nosaukums ir pārāk garš.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Bojāts. Fails netika atvērts.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Jaunāka versija. Nav atvērts.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Blakus",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Viens virs otra",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Nav otra loga",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Nemainīgs izmērs",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Abiem nav vietas",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Rādīt visus logus",
    "source": "b21204a4",
@@ -1641,7 +1676,7 @@
   "sign_in_no_chip": {
    "text": "Drošības mikroshēma nereaģē. Mēģiniet vēlreiz vai restartējiet.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Pierakstīšanās nav pieejama. Trūkst drošības mikroshēmas.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Atjauninājumi",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Aizmirsāt paroli?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Ievadiet to no sava papīra. Pēc tam izvēlēsieties jaunu paroli.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Aizpildiet visas astoņas grupas.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Šī atkopšanas atslēga neatbilst.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Jauna parole",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Paturēt veco paroli",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Tiek izmēģināts atjauninājums. Mainiet paroli pēc restartēšanas.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Drošības mikroshēma ir bloķēta. Mēģiniet pēc 10 minūtēm. Nerestartējiet.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Šis dators tika startēts neapstiprinātā veidā.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Pierakstīšanās dati ir bojāti vai neatbilst šim datoram.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Tiek izmēģināts atjauninājums. Restartējiet, tad izveidojiet profilu.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Profilam vajadzīga drošības mikroshēma, kas reaģē.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Pēc šīs startēšanas profilu nevar izveidot. Restartējiet no diska.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Atlikusi mazāk nekā minūte. Nospiediet F2, lai iegūtu vēl 10 minūtes.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Jums ir vēl 10 minūtes.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "Vēl 10 minūtes",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Paroli vēl nevar atiestatīt. Glabājiet savu atkopšanas atslēgu.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Izvēlieties paroli. Ja to aizmirsīsiet, vēl nevarēsiet to atiestatīt.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Izvēlieties jaunu paroli. Jūsu atkopšanas atslēga paliek derīga.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Disks nereaģē.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

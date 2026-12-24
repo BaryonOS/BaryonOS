@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Filen er lavet med en nyere version af Baryon OS. Den blev ikke åbnet.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Dette navn er for langt.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Beskadiget. Fil ikke åbnet.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Nyere version. Fil ikke åbnet.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Side om side",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Over hinanden",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Intet andet vindue",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Fast størrelse",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Ikke plads til begge",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Vis alle vinduer",
    "source": "b21204a4",
@@ -1641,7 +1676,7 @@
   "sign_in_no_chip": {
    "text": "Sikkerhedschippen svarer ikke. Prøv igen, eller genstart.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Login er ikke tilgængeligt. Sikkerhedschippen mangler.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Opdateringer",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Glemt adgangskoden?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Skriv den af fra papiret. Derefter vælger du en ny adgangskode.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Udfyld alle otte grupper.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Denne genoprettelsesnøgle passer ikke.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Ny adgangskode",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Behold den gamle",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "En opdatering afprøves. Skift adgangskode efter en genstart.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Sikkerhedschippen er låst. Prøv igen om 10 minutter. Genstart ikke.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Computeren er startet på en måde, der ikke er godkendt.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Logindata er beskadiget eller passer ikke til denne computer.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "En opdatering afprøves. Genstart, og opret derefter din profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "En profil kræver en sikkerhedschip, der svarer.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Der kan ikke oprettes en profil efter denne start. Genstart fra disken.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Under et minut tilbage. Tryk på F2 for at få 10 minutter mere.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Du har 10 minutter mere.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "10 minutter mere",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Du kan endnu ikke nulstille en adgangskode. Gem din nøgle.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Vælg en adgangskode. Glemmer du den, kan den endnu ikke nulstilles.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Vælg en ny adgangskode. Din genoprettelsesnøgle gælder stadig.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Disken svarer ikke.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

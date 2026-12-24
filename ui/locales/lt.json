@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Šį failą sukūrė naujesnė „Baryon OS“ versija. Jis neatvertas.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Šis vardas per ilgas.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Sugadinta. Failas neatvertas.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Naujesnė versija. Neatverta.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Greta",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Vienas virš kito",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Nėra kito lango",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Pastovus dydis",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Abu netelpa",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Rodyti visus langus",
    "source": "b21204a4",
@@ -1641,7 +1676,7 @@
   "sign_in_no_chip": {
    "text": "Saugos lustas neatsako. Bandykite dar kartą arba paleiskite iš naujo.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Prisijungti negalima. Trūksta saugos lusto.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Naujiniai",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Pamiršote slaptažodį?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Įveskite jį iš savo lapo. Tada pasirinksite naują slaptažodį.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Užpildykite visas aštuonias grupes.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Šis atkūrimo raktas netinka.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Naujas slaptažodis",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Palikti senąjį",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Išbandomas naujinimas. Slaptažodį keiskite paleidę iš naujo.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Saugos lustas užrakintas. Bandykite po 10 minučių. Nepaleiskite iš naujo.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Šis kompiuteris paleistas nepatvirtintu būdu.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Prisijungimo duomenys sugadinti arba netinka šiam kompiuteriui.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Išbandomas naujinimas. Paleiskite iš naujo, tada susikurkite profilį.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Profiliui reikia saugos lusto, kuris atsako.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Po šio paleidimo profilio sukurti negalima. Paleiskite iš naujo iš disko.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Liko mažiau nei minutė. Paspauskite F2 ir gausite dar 10 minučių.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Turite dar 10 minučių.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "Dar 10 minučių",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Slaptažodžio dar negalite nustatyti iš naujo. Saugokite raktą.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Pasirinkite slaptažodį. Pamiršę dar negalėsite jo nustatyti iš naujo.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Pasirinkite naują slaptažodį. Jūsų atkūrimo raktas toliau galioja.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Diskas neatsako.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

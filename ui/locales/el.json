@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Το αρχείο δημιουργήθηκε με νεότερη έκδοση του Baryon OS. Δεν ανοίχτηκε.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Αυτό το όνομα είναι πολύ μεγάλο.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Βλάβη. Το αρχείο δεν ανοίχτηκε.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Νεότερη έκδοση. Δεν ανοίχτηκε.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Δίπλα δίπλα",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Πάνω και κάτω",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Χωρίς άλλο παράθυρο",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Σταθερό μέγεθος",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Δεν χωρούν και τα δύο",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Όλα τα παράθυρα",
    "source": "b21204a4",
@@ -1639,9 +1674,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Το τσιπ ασφαλείας δεν αποκρίνεται. Δοκιμάστε ξανά ή κάντε επανεκκίνηση.",
+   "text": "Το τσιπ ασφαλείας δεν απαντά. Δοκιμάστε ξανά ή επανεκκινήστε.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας λείπει.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Ενημερώσεις",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Ξεχάσατε τον κωδικό;",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Πληκτρολογήστε το από το χαρτί. Έπειτα επιλέγετε νέο κωδικό.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Συμπληρώστε και τις οκτώ ομάδες.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Αυτό το κλειδί αποκατάστασης δεν ταιριάζει.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Νέος κωδικός πρόσβασης",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Διατήρηση παλιού",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Δοκιμάζεται μια ενημέρωση. Αλλάξτε κωδικό μετά από επανεκκίνηση.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Τσιπ ασφαλείας κλειδωμένο. Δοκιμάστε σε 10 λεπτά. Μην επανεκκινήσετε.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Αυτός ο υπολογιστής ξεκίνησε με τρόπο που δεν έχει εγκριθεί.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Στοιχεία σύνδεσης κατεστραμμένα ή από άλλον υπολογιστή.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Δοκιμάζεται ενημέρωση. Επανεκκινήστε και μετά δημιουργήστε προφίλ.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Ένα προφίλ χρειάζεται τσιπ ασφαλείας που αποκρίνεται.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Αυτή η εκκίνηση δεν επιτρέπει νέο προφίλ. Επανεκκινήστε από τον δίσκο.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Απομένει λιγότερο από ένα λεπτό. Πατήστε F2 για 10 λεπτά ακόμη.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Έχετε 10 λεπτά ακόμη.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "10 λεπτά ακόμη",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Δεν γίνεται ακόμη επαναφορά κωδικού. Φυλάξτε το κλειδί σας.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Επιλέξτε κωδικό. Αν τον ξεχάσετε, δεν γίνεται ακόμη επαναφορά.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Επιλέξτε νέο κωδικό. Το κλειδί αποκατάστασής σας παραμένει έγκυρο.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Ο δίσκος δεν αποκρίνεται.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

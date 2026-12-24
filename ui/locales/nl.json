@@ -1371,27 +1371,27 @@
   "windows_beside": {
    "text": "Naast elkaar",
    "source": "a3d7b387",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_above": {
    "text": "Boven elkaar",
    "source": "a306a9f9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_beside_none": {
    "text": "Geen tweede venster",
    "source": "5e84d4e1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_beside_fixed": {
    "text": "Vaste grootte",
    "source": "1a1f61ae",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_beside_room": {
    "text": "Geen plaats voor beide",
    "source": "f7b7d79f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "show_windows": {
    "text": "Alle vensters tonen",
@@ -1676,7 +1676,7 @@
   "sign_in_no_chip": {
    "text": "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Aanmelden kan niet. De beveiligingschip ontbreekt.",
@@ -3911,102 +3911,102 @@
   "forgot_password": {
    "text": "Wachtwoord vergeten?",
    "source": "30c1d8d3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_key_why": {
    "text": "Typ hem over van je papier. Daarna kies je een nieuw wachtwoord.",
    "source": "dd2bc6ea",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_key_short": {
    "text": "Vul alle acht groepen in.",
    "source": "270e606e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_key_wrong": {
    "text": "Deze herstelsleutel klopt niet.",
    "source": "668c85e2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new_password": {
    "text": "Nieuw wachtwoord",
    "source": "3dd9df44",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_password": {
    "text": "Oude wachtwoord houden",
    "source": "ebf623d5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "password_after_restart": {
    "text": "Er wordt een update geprobeerd. Wijzig je wachtwoord na opnieuw opstarten.",
    "source": "225704da",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "De beveiligingschip is geblokkeerd. Wacht 10 minuten zonder opnieuw op te starten.",
+   "text": "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.",
    "source": "fbcd8fc1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_start_changed": {
    "text": "Deze computer is opgestart op een manier die niet is goedgekeurd.",
    "source": "20177d71",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_damaged": {
    "text": "Aanmeldgegevens beschadigd of niet van deze computer.",
    "source": "99127ce0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_after_restart": {
    "text": "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.",
    "source": "44f6442c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_no_chip": {
    "text": "Een profiel heeft een beveiligingschip nodig die reageert.",
    "source": "10c97081",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_start_changed": {
    "text": "Na deze start kan geen profiel worden gemaakt. Start opnieuw vanaf de schijf.",
    "source": "68788a11",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_time": {
    "text": "Nog geen minuut over. Druk op F2 voor 10 minuten extra.",
    "source": "79023bba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_time_added": {
    "text": "Je hebt 10 minuten extra.",
    "source": "d0f26887",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "more_time": {
    "text": "10 minuten extra",
    "source": "b2b1ea83",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "forgot_not_yet": {
-   "text": "Een nieuw wachtwoord kan nog niet. Bewaar je herstelsleutel.",
+   "text": "Wachtwoord herstellen kan nog niet. Bewaar je herstelsleutel.",
    "source": "9fc03071",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_password_first": {
-   "text": "Kies een wachtwoord. Vergeet je het, dan kan een nieuw nog niet.",
+   "text": "Kies een wachtwoord. Vergeet je het, dan kun je het nog niet herstellen.",
    "source": "f7dbf2b3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_password_why": {
    "text": "Kies een nieuw wachtwoord. Je herstelsleutel blijft geldig.",
    "source": "40e3ad41",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "drive_silent": {
    "text": "De schijf reageert niet.",
    "source": "e2c6cf96",
-   "status": "machine-translated"
+   "status": "ai-verified"
   }
  }
 }

@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Diese Datei stammt aus einer neueren Version von Baryon OS. Sie wurde nicht geöffnet.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Dieser Name ist zu lang.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Beschädigt. Datei nicht geöffnet.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Neuere Version. Nicht geöffnet.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Nebeneinander",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Übereinander",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Kein zweites Fenster",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Feste Größe",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Kein Platz für beide",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Alle Fenster zeigen",
    "source": "b21204a4",
@@ -1639,9 +1674,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Der Sicherheitschip reagiert nicht. Erneut versuchen oder neu starten.",
+   "text": "Sicherheitschip reagiert nicht. Versuch es erneut oder starte neu.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Die Anmeldung ist nicht verfügbar. Der Sicherheitschip fehlt.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Updates",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Passwort vergessen?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Tippe ihn von deinem Papier ab. Danach wählst du ein neues Passwort.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Fülle alle acht Gruppen aus.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Dieser Wiederherstellungsschlüssel stimmt nicht.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Neues Passwort",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Altes Passwort behalten",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Ein Update wird erprobt. Ändere dein Passwort nach einem Neustart.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Sicherheitschip gesperrt. Versuch es in 10 Minuten erneut. Nicht neu starten.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Dieser Computer wurde auf eine nicht genehmigte Weise gestartet.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Anmeldedaten beschädigt oder nicht von diesem Computer.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Ein Update wird erprobt. Starte neu und erstelle dann dein Profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Ein Profil braucht einen Sicherheitschip, der reagiert.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Nach diesem Start ist kein Profil möglich. Starte vom Datenträger neu.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Weniger als eine Minute übrig. Drücke F2 für 10 weitere Minuten.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Du hast 10 weitere Minuten.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "10 weitere Minuten",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Zurücksetzen geht noch nicht. Bewahre den Schlüssel gut auf.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Wähle ein Passwort. Vergisst du es, geht Zurücksetzen noch nicht.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Wähle ein neues Passwort. Der Wiederherstellungsschlüssel gilt weiter.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Der Datenträger reagiert nicht.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

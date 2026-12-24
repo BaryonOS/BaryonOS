@@ -248,6 +248,14 @@ class UiTextTests(unittest.TestCase):
         # The first account: notes of one line and the lines about the recovery key.
         room |= dict.fromkeys(["recovery_making", "recovery_no_u", "accounts_unread"], (488, 0, 5))
         room |= dict.fromkeys(["recovery_key_why", "recovery_key_once", "recovery_copy_why"], (512, 1, 6))
+        # The same limits as the test every_refusal_fits_its_line of the shell.
+        room |= dict.fromkeys(["reset_key_why", "choose_password_first", "reset_password_why"], (512, 1, 6))
+        room |= dict.fromkeys(["forgot_not_yet", "sign_in_damaged"], (464, 1, 6))
+        room |= dict.fromkeys(["sign_in_no_chip", "reset_key_short", "reset_key_wrong", "drive_silent",
+                               "recovery_time_added"], (488, 1, 6))
+        room |= dict.fromkeys(["sign_in_chip_locked", "sign_in_start_changed", "setup_after_restart",
+                               "setup_no_chip", "setup_start_changed", "recovery_time",
+                               "password_after_restart"], (488, 0, 5))
         english = json.loads((checker.LOCALES / "en.json").read_text(encoding="utf-8"))["messages"]
         self.assertLessEqual(set(" ".join(room).split()), english.keys())
         advances = {name: self.advances(name) for name in ("latin", *set(checker.LETTER_SETS.values()))}

@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Ten plik utworzono w nowszej wersji Baryon OS. Nie otwarto go.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Ta nazwa jest za długa.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Uszkodzony. Nie otwarto pliku.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Nowsza wersja. Nie otwarto.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Obok siebie",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Jedno nad drugim",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Brak drugiego okna",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Stały rozmiar",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Oba się nie mieszczą",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Pokaż wszystkie okna",
    "source": "b21204a4",
@@ -1639,9 +1674,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Chip zabezpieczający nie odpowiada. Spróbuj ponownie lub uruchom ponownie.",
+   "text": "Chip zabezpieczający nie odpowiada. Ponów próbę lub zrestartuj.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Logowanie jest niedostępne. Brakuje chipu zabezpieczającego.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Aktualizacje",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Nie pamiętasz hasła?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Przepisz go z kartki. Potem wybierzesz nowe hasło.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Wypełnij wszystkie osiem grup.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Ten klucz odzyskiwania nie pasuje.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Nowe hasło",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Zachowaj stare hasło",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Trwa próba aktualizacji. Zmień hasło po ponownym uruchomieniu.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Chip zabezpieczający jest zablokowany. Spróbuj za 10 minut. Nie restartuj.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Ten komputer uruchomiono w niezatwierdzony sposób.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Dane logowania są uszkodzone lub nie z tego komputera.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Trwa próba aktualizacji. Uruchom ponownie, a potem utwórz profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Profil wymaga chipu zabezpieczającego, który odpowiada.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Po tym uruchomieniu nie można utworzyć profilu. Uruchom ponownie z dysku.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Została mniej niż minuta. Naciśnij F2, aby dostać 10 minut więcej.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Masz jeszcze 10 minut.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "Jeszcze 10 minut",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Nie możesz jeszcze zresetować hasła. Zachowaj swój klucz.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Wybierz hasło. Jeśli go zapomnisz, nie da się go jeszcze zresetować.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Wybierz nowe hasło. Twój klucz odzyskiwania pozostaje ważny.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Dysk nie odpowiada.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

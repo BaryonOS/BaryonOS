@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Dan il-fajl sar b'verżjoni aktar ġdida ta' Baryon OS. Ma nfetaħx.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Dan l-isem huwa twil wisq.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Bil-ħsara. Il-fajl ma nfetaħx.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Verżjoni aktar ġdida. Ma nfetaħx.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Ħdejn xulxin",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Fuq xulxin",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "L-ebda tieqa oħra",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Daqs fiss",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "M'hemmx post għat-tnejn",
+   "source": "f7b7d79f",
+   "status": "ai-verified"
+  },
   "show_windows": {
    "text": "Uri t-twieqi kollha",
    "source": "b21204a4",
@@ -1639,9 +1674,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Iċ-ċippa tas-sigurtà mhix qed tirrispondi. Erġa’ pprova jew irristartja.",
+   "text": "Iċ-ċippa tas-sigurtà mhix qed tirrispondi. Erġa' pprova jew irristartja.",
    "source": "05e889ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Id-dħul fil-kont mhux disponibbli. Iċ-ċippa tas-sigurtà hija nieqsa.",
@@ -3871,6 +3906,106 @@
   "settings_updates": {
    "text": "Aġġornamenti",
    "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Insejt il-password?",
+   "source": "30c1d8d3",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Ittajpjaha mill-karta tiegħek. Imbagħad tagħżel password ġdida.",
+   "source": "dd2bc6ea",
+   "status": "ai-verified"
+  },
+  "reset_key_short": {
+   "text": "Imla t-tmien gruppi kollha.",
+   "source": "270e606e",
+   "status": "ai-verified"
+  },
+  "reset_key_wrong": {
+   "text": "Din iċ-ċavetta tal-irkupru ma taqbilx.",
+   "source": "668c85e2",
+   "status": "ai-verified"
+  },
+  "new_password": {
+   "text": "Password ġdida",
+   "source": "3dd9df44",
+   "status": "ai-verified"
+  },
+  "keep_password": {
+   "text": "Żomm il-password l-antika",
+   "source": "ebf623d5",
+   "status": "ai-verified"
+  },
+  "password_after_restart": {
+   "text": "Qed jiġi ppruvat aġġornament. Ibdel il-password wara li tirristartja.",
+   "source": "225704da",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Iċ-ċippa tas-sigurtà hija msakkra. Erġa' pprova wara 10 minuti. Tirristartjax.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Dan il-kompjuter inbeda b'mod li mhux approvat.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Dettalji tad-dħul bil-ħsara jew ta' kompjuter ieħor.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Qed jiġi ppruvat aġġornament. Irristartja, imbagħad oħloq il-profil tiegħek.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Profil jeħtieġ ċippa tas-sigurtà li tirrispondi.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Ma jistax jinħoloq profil wara dan l-istartjar. Irristartja mid-disk.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "recovery_time": {
+   "text": "Fadal inqas minn minuta. Agħfas F2 għal 10 minuti oħra.",
+   "source": "79023bba",
+   "status": "ai-verified"
+  },
+  "recovery_time_added": {
+   "text": "Għandek 10 minuti oħra.",
+   "source": "d0f26887",
+   "status": "ai-verified"
+  },
+  "more_time": {
+   "text": "10 minuti oħra",
+   "source": "b2b1ea83",
+   "status": "ai-verified"
+  },
+  "forgot_not_yet": {
+   "text": "Għadek ma tistax tirrisettja password. Żomm iċ-ċavetta tiegħek.",
+   "source": "9fc03071",
+   "status": "ai-verified"
+  },
+  "choose_password_first": {
+   "text": "Agħżel password. Jekk tinsieha, għadek ma tistax tirrisettjaha.",
+   "source": "f7dbf2b3",
+   "status": "ai-verified"
+  },
+  "reset_password_why": {
+   "text": "Agħżel password ġdida. Iċ-ċavetta tal-irkupru tiegħek tibqa' valida.",
+   "source": "40e3ad41",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Id-disk mhux qed jirrispondi.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   }
  }

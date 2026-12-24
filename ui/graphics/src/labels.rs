@@ -506,7 +506,7 @@ catalog! {
     not_signed_in: "Not signed in yet", "Nog niet aangemeld";
     keyboard_layout: "Keyboard: English (US)", "Toetsenbord: Engels (VS)";
     sign_in_failed: "Sign-in failed. Try again.", "Aanmelden is mislukt. Probeer het opnieuw.";
-    sign_in_no_chip: "The security chip does not respond. Try again or restart.", "The security chip does not respond. Try again or restart.";
+    sign_in_no_chip: "The security chip does not respond. Try again or restart.", "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.";
     sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Aanmelden kan niet. De beveiligingschip ontbreekt.";
     password_length: "Use 8 to 128 characters.", "Gebruik 8 tot 128 tekens.";
     fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
@@ -809,23 +809,23 @@ catalog! {
     forgot_password: "Forgot password?", "Wachtwoord vergeten?";
     reset_key_why: "Type it from your paper. Then you choose a new password.", "Typ hem over van je papier. Daarna kies je een nieuw wachtwoord.";
     reset_key_short: "Fill in all eight groups.", "Vul alle acht groepen in.";
-    reset_key_wrong: "This recovery key does not match.", "This recovery key does not match.";
+    reset_key_wrong: "This recovery key does not match.", "Deze herstelsleutel klopt niet.";
     new_password: "New password", "Nieuw wachtwoord";
     keep_password: "Keep the old password", "Oude wachtwoord houden";
-    password_after_restart: "An update is being tried. Change your password after a restart.", "An update is being tried. Change your password after a restart.";
-    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "The security chip is locked. Try again in 10 minutes. Do not restart.";
-    sign_in_start_changed: "This computer started in a way that is not approved.", "This computer started in a way that is not approved.";
-    sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "The sign-in data is damaged or does not fit this computer.";
-    setup_after_restart: "An update is being tried. Restart, then create your profile.", "An update is being tried. Restart, then create your profile.";
-    setup_no_chip: "A profile needs a security chip that responds.", "A profile needs a security chip that responds.";
-    setup_start_changed: "No profile can be made after this start. Restart from the drive.", "No profile can be made after this start. Restart from the drive.";
-    recovery_time: "Less than a minute left. Press F2 for 10 more minutes.", "Less than a minute left. Press F2 for 10 more minutes.";
+    password_after_restart: "An update is being tried. Change your password after a restart.", "Er wordt een update geprobeerd. Wijzig je wachtwoord na opnieuw opstarten.";
+    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
+    sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
+    setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
+    setup_no_chip: "A profile needs a security chip that responds.", "Een profiel heeft een beveiligingschip nodig die reageert.";
+    setup_start_changed: "No profile can be made after this start. Restart from the drive.", "Na deze start kan geen profiel worden gemaakt. Start opnieuw vanaf de schijf.";
+    recovery_time: "Less than a minute left. Press F2 for 10 more minutes.", "Nog geen minuut over. Druk op F2 voor 10 minuten extra.";
     recovery_time_added: "You have 10 more minutes.", "Je hebt 10 minuten extra.";
     more_time: "10 more minutes", "10 minuten extra";
-    forgot_not_yet: "You cannot reset a password yet. Keep your recovery key.", "You cannot reset a password yet. Keep your recovery key.";
-    choose_password_first: "Choose a password. If you forget it, you cannot reset it yet.", "Choose a password. If you forget it, you cannot reset it yet.";
-    reset_password_why: "Choose a new password. Your recovery key stays valid.", "Choose a new password. Your recovery key stays valid.";
-    drive_silent: "The drive does not respond.", "The drive does not respond.";
+    forgot_not_yet: "You cannot reset a password yet. Keep your recovery key.", "Wachtwoord herstellen kan nog niet. Bewaar je herstelsleutel.";
+    choose_password_first: "Choose a password. If you forget it, you cannot reset it yet.", "Kies een wachtwoord. Vergeet je het, dan kun je het nog niet herstellen.";
+    reset_password_why: "Choose a new password. Your recovery key stays valid.", "Kies een nieuw wachtwoord. Je herstelsleutel blijft geldig.";
+    drive_silent: "The drive does not respond.", "De schijf reageert niet.";
 }
 
 /// The words of the current language. Read them again for every frame.
