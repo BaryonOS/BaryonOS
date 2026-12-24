@@ -1581,6 +1581,17 @@ fn the_controller_runs_only_after_the_kernel_can_turn_on_bus_mastering() {
         run.model.set(halted),
         "it runs before its memory is allowed"
     );
+    // It may read the event table as soon as it knows the address.
+    let addresses = run.model.set(|world| {
+        [
+            OPERATIONAL + 0x18,
+            OPERATIONAL + 0x30,
+            RUNTIME + 0x30,
+            RUNTIME + 0x38,
+        ]
+        .map(|register| world.register64(register))
+    });
+    assert_eq!(addresses, [0; 4], "it knows its memory already");
     run.controller.poll(run.now + 1).unwrap();
     assert!(!run.model.set(halted));
 }
