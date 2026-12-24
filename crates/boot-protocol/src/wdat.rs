@@ -15,8 +15,11 @@ pub const MAX_SIZE: usize = HEADER + MAX_ENTRIES * ENTRY;
 const MAX_STEPS: usize = 12;
 const PAGE: u64 = 4096;
 const ENABLED: u8 = 1;
-/// The kernel serves the watchdog once per second.
-const SHORTEST: u64 = 10_000;
+/// Milliseconds that the kernel gives a slow start: the longest time must reach
+/// that, or such a machine would be reset for ever.
+const LONGEST_NEEDED: u64 = 120_000;
+/// A hang must still end the session soon.
+const SHORTEST_ALLOWED: u64 = 60_000;
 
 /// What the kernel asks of the watchdog, with the number of the action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,8 +137,11 @@ impl Program {
         let counted = program
             .of(Action::SetCount)
             .any(|step| step.value.is_none());
-        let long = u64::from(program.period) * u64::from(program.maximum) >= SHORTEST;
-        (complete && counted && long && program.minimum <= program.maximum)
+        let time = |count| u64::from(program.period) * u64::from(count);
+        let suitable = time(program.maximum) >= LONGEST_NEEDED
+            && time(program.minimum.max(1)) <= SHORTEST_ALLOWED
+            && program.minimum <= program.maximum;
+        (complete && counted && suitable)
             .then_some(program)
             .ok_or(Error::TableHeader)
     }
@@ -219,7 +225,7 @@ impl Program {
 }
 
 /// Device memory below 4 GiB, without the interrupt controllers, the HPET, the
-/// TPM and the flash.
+/// TPM and the flash. The kernel knows the places that differ per machine.
 fn free_memory(address: u64) -> bool {
     matches!(address, 0x8000_0000..0xff00_0000)
         && !matches!(

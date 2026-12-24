@@ -267,6 +267,19 @@ impl Discovery {
         }
     }
 
+    /// Whether this page belongs to an IOMMU or to PCI configuration space.
+    pub fn claims(&self, page: u64) -> bool {
+        let overlaps = |base: u64, bytes: u64| {
+            page < base.saturating_add(bytes) && base < page.saturating_add(4096)
+        };
+        self.mcfg[..usize::from(self.mcfg_count)]
+            .iter()
+            .any(|region| overlaps(region.base, (u64::from(region.end_bus) + 1) << 20))
+            || self.dmar[..usize::from(self.dmar_count)]
+                .iter()
+                .any(|unit| overlaps(unit.register_base, unit.register_bytes))
+    }
+
     /// ACPI discovery is only inventory; no IOMMU is enabled by this interface.
     pub const fn dma_execution_allowed(self) -> bool {
         false
@@ -1082,6 +1095,10 @@ mod tests {
         assert_eq!(discovered.dmar[0].register_base, 0x1000);
         assert!(discovered.dmar_has_reserved_memory);
         assert!(!discovered.dma_execution_allowed());
+        let claimed = |page| discovered.claims(page);
+        let end = 0x8000_0000 + ((u64::from(discovered.mcfg[0].end_bus) + 1) << 20);
+        assert!(claimed(0x1000) && claimed(0x8000_0000) && claimed(end - 0x1000));
+        assert!(!claimed(end) && !claimed(0x7fff_f000) && !claimed(0));
     }
 
     #[test]

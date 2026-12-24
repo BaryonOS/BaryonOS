@@ -82,8 +82,10 @@ FAILURE_CASES = {
 }
 
 # What the firmware of a machine without an ICH9 chipset has: a table that describes its watchdog. This one describes
-# the timer of the virtual machine, so a hang ends only when the kernel operates it as the table says. The last action
-# reaches a register in memory, at the address where OVMF places the chipset registers.
+# the timer of the virtual machine, so a hang ends only when the kernel operates it as the table says. The timer counts
+# 2.5 times as fast as the table says and ends a session after about 8 s without service, so the 15 s of every session
+# show that the service repeats. The last action reaches a register in memory, at the address where OVMF places the
+# chipset registers; the loader set the same bit already, so this shows a harmless access, not its effect.
 TABLE_CASE = "failure-alone"
 TABLE_USED = b"WATCHDOG:TABLE"
 
@@ -95,7 +97,7 @@ def watchdog_table() -> bytes:
     actions = [(1, 2, port, 2, timer, 1, 0x1ff), (6, 3, port, 2, timer + 0x12, 0, 0x3ff),
                (9, 2 | keep, port, 2, timer + 8, 0, 0x800), (11, 2 | keep, port, 2, timer + 8, 0x800, 0x800),
                (17, 2 | keep, memory, 3, 0xfed1f410, 0, 0x20)]
-    return (struct.pack("<IHBBBxxxIIIBxxxI", 32, 0xff, 0xff, 0xff, 0xff, 1200, 0x3ff, 4, 1, len(actions))
+    return (struct.pack("<IHBBBxxxIIIBxxxI", 32, 0xff, 0xff, 0xff, 0xff, 3000, 0x3ff, 4, 1, len(actions))
             + b"".join(struct.pack("<BBxxBBBBQII", action, instruction, space, 8 * 2 ** (width - 1), 0, width,
                                    address, value, mask)
                        for action, instruction, space, width, address, value, mask in actions))

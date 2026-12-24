@@ -43,12 +43,13 @@ const TCO_CONTROL: u16 = 8;
 const TCO_TIME: u16 = 0x12;
 const TCO_HALT: u16 = 1 << 11;
 /// Seconds until the watchdog resets the machine. Until the first tick, a slow
-/// start gets more.
+/// start gets more; `Program` refuses a timer that cannot do that.
 const HANG: u32 = 20;
 const SLOW_START: u32 = 120;
 /// Marks the watchdog that the firmware describes in `PROGRAM`; no timer has
 /// this port.
 const TABLE: u16 = 1;
+const TABLE_REJECTED: &[u8] = b"WATCHDOG:TABLE_REJECTED\n";
 /// Written once by `find_watchdog`, before any other CPU or user code runs.
 static mut PROGRAM: Option<Program> = None;
 /// The time that runs in the watchdog of `PROGRAM`, or 0 while it stands still.
@@ -117,7 +118,7 @@ pub fn find_watchdog(reader: &mut impl PhysicalRead, table: u64, is_device: impl
         Ok(program) if program.memory.is_none_or(is_device) => unsafe {
             ptr::addr_of_mut!(PROGRAM).write(Some(program));
         },
-        _ => serial::write(b"WATCHDOG:TABLE_REJECTED\n"),
+        _ => serial::write(TABLE_REJECTED),
     }
 }
 
@@ -133,9 +134,13 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut paging::Paging) {
     kernel.map_session(frames, PAGE).expect("session page");
     MAPPED.store(true, Relaxed);
     let mapped = |program: &&Program| {
-        program
+        let mapped = program
             .memory
-            .is_none_or(|page| kernel.map_watchdog(frames, page).is_ok())
+            .is_none_or(|page| kernel.map_watchdog(frames, page).is_ok());
+        if !mapped {
+            serial::write(TABLE_REJECTED);
+        }
+        mapped
     };
     if let Some(program) = program().filter(mapped) {
         // The firmware knows its machine better than the loader, and both may

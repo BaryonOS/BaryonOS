@@ -122,9 +122,9 @@ fn the_time_stays_within_the_limits_of_the_timer() {
         [4, 4, 34, 200, 0x3ff]
     );
     // Fewer bits than the stated maximum: never a count that loses its top.
-    let narrow = with(4, entry(6, COUNT, 1, 2, 0x672, 0, 0x3f)).unwrap();
-    assert_eq!(narrow.count(120), 0x3f);
-    assert!(with(4, entry(6, COUNT, 1, 2, 0x672, 0, 0xf)).is_err());
+    let narrow = with(4, entry(6, COUNT, 1, 2, 0x672, 0, 0xff)).unwrap();
+    assert_eq!(narrow.count(u32::MAX), 0xff);
+    assert!(with(4, entry(6, COUNT, 1, 2, 0x672, 0, 0x7f)).is_err());
     assert!(with(4, entry(6, COUNT, 1, 2, 0x672, 0, 0x3f0)).is_err());
 }
 
@@ -225,11 +225,18 @@ fn an_incomplete_or_disabled_table_is_refused() {
         seal(&mut bad);
         assert!(Program::parse(&bad).is_err(), "{offset}");
     }
-    for period in [0u32, 9] {
+    // None, too short for a slow start, too long after a hang.
+    for period in [0u32, 117, 15_001, u32::MAX] {
         let mut bad = good.clone();
         bad[48..52].copy_from_slice(&period.to_le_bytes());
         seal(&mut bad);
         assert!(Program::parse(&bad).is_err());
+    }
+    for period in [118u32, 15_000] {
+        let mut usable = good.clone();
+        usable[48..52].copy_from_slice(&period.to_le_bytes());
+        seal(&mut usable);
+        assert!(Program::parse(&usable).is_ok());
     }
     let mut damaged = good.clone();
     damaged[90] ^= 1;

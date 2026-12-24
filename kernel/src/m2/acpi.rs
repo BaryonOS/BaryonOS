@@ -98,7 +98,9 @@ fn discover_tables(
     acpi::discover_into(&handoff, &mut reader, scratch, result);
     #[cfg(feature = "automatic-reset")]
     if let Ok(map) = MemoryMap::new(map_bytes, info.descriptor_size, info.descriptor_version) {
-        super::session::find_watchdog(&mut reader, result.wdat, |page| is_device(&map, page));
+        super::session::find_watchdog(&mut reader, result.wdat, |page| {
+            is_device(&map, page) && !result.claims(page)
+        });
     }
     #[cfg(any(
         feature = "native-acpi-s5",
