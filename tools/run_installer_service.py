@@ -265,7 +265,7 @@ class Bench:
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
               random: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0,
-              bus: str = "virtio") -> dict:
+              bus: str = "virtio", exits: bool = True) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name.
         With `ends` it is a start of an own medium that ends in the loader with that exit code."""
         own = self.directory / "medium.img"
@@ -294,7 +294,9 @@ class Bench:
         if fault:
             source = ("driver=blkdebug,werror=report,image.driver=raw,image.file.driver=file,image.file.filename=target.img,"
                       f"inject-error.0.event=none,inject-error.0.errno=5,inject-error.0.{fault}")
-            # As on a real computer: a failure restarts it, up to the limit.
+        if fault or not exits:
+            # As on a real computer: a failure does not end the machine. It restarts, up to the
+            # limit, or the loader stops with its text on the screen.
             place = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
             del command[place - 1:place + 1]
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
@@ -498,7 +500,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         held = Held(one.tpm)
         held.start()
         one.timeout, one.control = NO_ANSWER_S, "held.sock"
-        result = unchanged("no-answer", gave_up, one, with_medium=False, person=partial(NoAnswer, held))
+        result = unchanged("no-answer", gave_up, one, with_medium=False, person=partial(NoAnswer, held),
+                           exits=False)
         one.timeout, one.control = timeout, "ctrl.sock"
         first_starts(one, layout)
         return result
@@ -550,8 +553,12 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "content": pool.submit(content),
                 "medium-usb": pool.submit(other_bus, "usb"), "medium-nvme": pool.submit(other_bus, "nvme"), "no-token": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
-        report.update({name: job.result() for name, job in jobs.items()})
-        report["cuts"] = [job.result() for job in cuts]
+    # Every case ran, so one that failed does not hide another.
+    errors = [str(job.exception()) for job in (*jobs.values(), *cuts) if job.exception()]
+    if errors:
+        raise ValueError("; ".join(errors))
+    report.update({name: job.result() for name, job in jobs.items()})
+    report["cuts"] = [job.result() for job in cuts]
 
 
 def main() -> int:
