@@ -2633,6 +2633,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "De laatst opgeslagen wijziging kan ontbreken. Controleer je nieuwste bestanden.",
+   "source": "c1e2fe35",
+   "status": "machine-translated"
+  },
+  "fs_change_lost_compact": {
+   "text": "De laatste wijziging kan ontbreken.",
+   "source": "0ba3b147",
+   "status": "machine-translated"
+  },
   "ask_restore": {
    "text": "Oudere versie terugzetten?",
    "source": "aba86fcc",

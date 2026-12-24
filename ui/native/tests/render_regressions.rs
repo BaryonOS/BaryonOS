@@ -1038,6 +1038,7 @@ fn every_status() -> impl Iterator<Item = Status> {
     [
         Status::Ready,
         Status::ReadOnly,
+        Status::ChangeLost,
         Status::Opened,
         Status::Dirty,
         Status::Saving {

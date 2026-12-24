@@ -1739,6 +1739,16 @@
    "context": "Same, on one narrow line",
    "critical": true
   },
+  "fs_change_lost": {
+   "text": "The last saved change may be missing. Check your latest files.",
+   "context": "Status line: the disk is damaged or lost power during a save, so files may show an older state than the last saved one",
+   "critical": true
+  },
+  "fs_change_lost_compact": {
+   "text": "The last change may be missing.",
+   "context": "Same, on one narrow line",
+   "critical": true
+  },
   "ask_restore": {
    "text": "Restore an older version?",
    "context": "Heading of a trusted system question; the app Files wants to put back an older version of a protected file",
