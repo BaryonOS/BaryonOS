@@ -7,7 +7,7 @@ use volume_core::{
     table::Table,
     upload,
     wire::{self, Header},
-    Status, PER_DOMAIN,
+    Status, PER_DOMAIN, SECTOR,
 };
 
 const EPOCH: u64 = 7;
@@ -407,4 +407,52 @@ fn domain_counters_are_independent_and_equal_tokens_keep_distinct_owners() {
     assert_eq!(s.detach(10), 1);
     let (_, second_a) = call(&mut s, &mut disk, 0, 10, &a, b"DomainA", 0);
     assert_eq!(second_a, 2);
+}
+
+/// A failed flush of one domain may drop what the others wrote before it. None of
+/// them may then say that it is saved, also not after a flush that succeeds.
+#[test]
+fn a_failed_flush_ends_the_uploads_of_every_domain() {
+    let (mut s, mut disk) = (Service::new(EPOCH, Table::EMPTY, false), SimDisk::v5());
+    let text = [b'x'; SECTOR];
+    let save = |s: &mut Service, disk: &mut SimDisk, domain, h: &Header, fail| {
+        let (status, token) = call(s, disk, domain, 10, h, b"Name", 0);
+        assert_eq!(status, Status::Ok);
+        for (index, part) in text.chunks(wire::DATA).enumerate() {
+            let offset = (index * wire::DATA) as u64;
+            let append = chunk(h, wire::APPEND, offset, part.len() as u32);
+            assert_eq!(
+                call(s, disk, domain, 10, &append, part, token).0,
+                Status::Ok
+            );
+        }
+        if fail {
+            disk.fail_once_at = Some(disk.mutating_ops);
+        }
+        token
+    };
+    let commit = |h: &Header| chunk(h, wire::COMMIT, SECTOR as u64, 0);
+    for other in [1, 2, 3] {
+        let object = (other * PER_DOMAIN) as u64;
+        let (waiting, failing) = (begin(0, b"Name", SECTOR), begin(object, b"Name", SECTOR));
+        let first = save(&mut s, &mut disk, 0, &waiting, false);
+        let second = save(&mut s, &mut disk, other, &failing, true);
+        let answer = |s: &mut Service, disk: &mut SimDisk, domain, h: &Header, token| {
+            call(s, disk, domain, 10, &commit(h), &[], token).0
+        };
+        assert_eq!(
+            answer(&mut s, &mut disk, other, &failing, second),
+            Status::Io
+        );
+        assert_eq!(answer(&mut s, &mut disk, 0, &waiting, first), Status::Io);
+        assert_eq!(s.table().entries[0].revision, 0, "nothing was saved");
+    }
+    // The next upload is a whole one again.
+    let again = begin(0, b"Name", SECTOR);
+    let token = save(&mut s, &mut disk, 0, &again, false);
+    assert_eq!(
+        call(&mut s, &mut disk, 0, 10, &commit(&again), &[], token).0,
+        Status::Ok
+    );
+    assert_eq!(s.table().entries[0].revision, 1);
 }
