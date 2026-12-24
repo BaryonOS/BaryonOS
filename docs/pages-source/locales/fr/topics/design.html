@@ -1,20 +1,19 @@
-<!-- source: 03e959b2 status: ai-verified -->
+<!-- source: fad17045 status: ai-verified -->
 <h2>Comment fonctionne le bureau Orbital v2 ?</h2>
 <p>La conception conserve une barre des tâches familière, le Menu, la Recherche et des fenêtres redimensionnables. Dans la conception, un fichier ouvert dans Notes peut se trouver à côté d’une photo, et la même paire peut être rouverte plus tard. Orbit donne aux applications fréquemment utilisées et aux fenêtres ouvertes une place stable sur le bureau.</p>
 
-<h2>Quelle version se trouve sur chaque appareil ?</h2>
-<p>Dans l’<a href="/#preview">aperçu interactif de la conception</a>, la note sur cet appareil est à la version 3. La copie qui se trouve sur un serveur de stockage domestique (NAS domestique) est encore à la version 2. Choisissez une version pour en lire le texte. Les repères indiquent où les copies sont stockées. Sélectionner une version laisse les deux copies inchangées.</p>
-<p>L’aperçu utilise un texte fictif. Il s’exécute dans la page sans lire de fichiers ni se connecter à un serveur de stockage. Il illustre la conception, et non les fonctionnalités actuelles du bureau natif.</p>
+<h2>Et si vous regrettez une modification ?</h2>
+<p>L’<a href="/#preview">exemple de la page d’accueil</a> montre une invitation. Mardi, elle contenait l’adresse. Aujourd’hui, le texte a été raccourci et l’adresse a été supprimée. Comme la version antérieure existe encore, l’adresse peut être relue. Le serveur à la maison (NAS) conserve lui aussi la version de mardi, car la modification d’aujourd’hui ne lui est pas encore parvenue.</p>
+<p>Choisir une version ne fait que l’afficher ; les deux copies restent telles quelles. Dans la conception prévue, rétablir une version antérieure crée une nouvelle version, de sorte que le texte d’aujourd’hui n’est pas perdu non plus. L’exemple utilise un texte inventé et ne lit aucun fichier. Dans une machine virtuelle, des versions de test du système ont conservé jusqu’à deux versions antérieures d’un document et en ont rétabli une. Le stockage chiffré pour un serveur à la maison n’existe que sous forme de prototype sur un ordinateur de développement. Copier un document vers ce serveur depuis Baryon OS et comparer les deux copies ne fonctionne pas encore.</p>
 
-<h2>Qu’est-ce que le Matériau ?</h2>
-<p>Le Matériau, appelé Materiaal dans des documents antérieurs et dans des noms techniques, est le modèle des documents, des collections, de l’historique et des droits d’accès. Une application est un outil destiné à une tâche autorisée, et non le propriétaire de chaque fichier qu’elle peut atteindre. Le parcours quotidien visé consiste à trouver un document, à accorder à une application un accès limité, à enregistrer une révision, puis à rouvrir plus tard le document avec un autre outil. Ce modèle a sa place dans une application Fichiers et des boîtes de dialogue d’autorisation familières, et non dans un écran d’accueil inhabituel et obligatoire.</p>
+<h2>À qui appartient un fichier ?</h2>
+<p>Un fichier appartient à l’utilisateur, et non à l’application qui l’a ouvert. Une application est un outil destiné à une seule tâche autorisée. Le parcours quotidien visé consiste à trouver un document, à donner à une application un accès limité, à enregistrer une modification, puis à ouvrir plus tard le document avec une autre application. Les versions antérieures doivent rester attachées au document, et chaque application doit avoir sa propre autorisation. Tout cela doit se passer dans une application Fichiers familière et dans des boîtes de dialogue d’autorisation claires, sans un nouveau type d’écran d’accueil.</p>
 
 <h2>Qu’est-ce qui rend la conception utilisable et accessible ?</h2>
 <p>L’utilisation au clavier, une mise à l’échelle lisible, un focus clairement visible, des autorisations formulées de manière compréhensible et la réduction des mouvements sont des exigences de conception. Le bureau natif, la mise en application complète des autorisations et des résultats indépendants sur l’utilisabilité nécessitent encore un travail d’intégration et des tests supplémentaires. Consultez <a href="/docs/progress/">Feuille de route et preuves</a> avant d’interpréter une conception ou un prototype comme une fonction opérationnelle.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/DESKTOP-SHELL.md">Conception de l’environnement de bureau <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-SPEC.md">Spécification du produit Matériau <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Vision de l’avenir 2026–2051 <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Critères relatifs à la conception et aux tâches <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Material.md">Guide de lecture sur le Matériau <span aria-hidden="true">↗</span></a>
 </div>
