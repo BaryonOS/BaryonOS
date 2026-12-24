@@ -22,10 +22,12 @@ import hw_inventory_image as esp_image
 import install_disk
 import run_product_boot as rpb
 import run_tpm
+from run_signed_desktop import TABLE_USED, table_machine
 import run_window_session_net as net
 import tpm_seed
 
 FEATURE = "test-window-session-installer"
+PROJECTS_FEATURE = "test-window-session-key-gates"
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
@@ -50,7 +52,10 @@ ENDED = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 3)), "INSTALLER:WRITE_
          f"INSTALLER:STOPPED:{0:020d}"]
 # A bad question closes the first one; another question after the right was given; done and gone at once.
 SPOILED, OTHER_FIRST, AT_ONCE = SIZE // 2, SIZE // 4, SIZE // 8
-SIZES = {"screen": REPLACED, "ends": ENDS, "spoiled": SPOILED, "other-first": OTHER_FIRST, "at-once": AT_ONCE}
+# One step of the writing takes longer than the watchdog of the firmware's table, which resets after 14 s.
+LONG_STEP = SIZE // 16
+SIZES = {"screen": REPLACED, "ends": ENDS, "spoiled": SPOILED, "other-first": OTHER_FIRST, "at-once": AT_ONCE,
+         "long-step": LONG_STEP}
 
 
 def sized(expected: list[str], size: int) -> list[str]:
@@ -72,6 +77,7 @@ CASES = {
     "spoiled": (KNOWN, "", "MEDIUM", sized(REFUSED, SPOILED)),
     "other-first": (KNOWN, "", "MEDIUM", sized(GIVEN, OTHER_FIRST)),
     "at-once": (KNOWN, "", "MEDIUM", sized(GIVEN, AT_ONCE)),
+    "long-step": (KNOWN, "", "MEDIUM", sized(GIVEN, LONG_STEP)),
     # The disk in the slot of the medium has another size than the loader saw.
     "other-medium": (KNOWN, "", "MEDIUM", ["DISK:REJECTED:MISMATCH", "INSTALLER:START", "INSTALLER:REFUSED",
                                            f"TEST:INSTALLER_EXIT:{100:020d}"]),
@@ -82,6 +88,8 @@ CASES = {
     # The loader wants the recovery image in the inbox for a trial, and may not install it on the medium.
     "inbox": (KNOWN, "", "MEDIUM", GIVEN),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
+    # An image with a sign-in, key and project service stops before it makes any process.
+    "projects": (KNOWN, "", "MEDIUM", []),
 }
 
 
@@ -187,10 +195,16 @@ def prepare(env: dict, qemu: str) -> None:
     rpb.pack(env, rpb.OUT / "store.img", ("a",), "A")
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i1")
+    build(SIGNED_DESKTOP_LOADER, PROJECTS_FEATURE, "signed-key-gates")
+    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "i3.elf")
+    rpb.sign(env, "i3", 1)
+    projects = bytearray(store)
+    rpb.place(projects, "A", "i3")
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     image = esp_image.build_image(rpb.OUT / "esp-installer")
     install_disk.write(OUT / "medium.img", bytes(store), image, MEDIUM, medium=True)
+    install_disk.write(OUT / "projects-medium.img", bytes(projects), image, MEDIUM, medium=True)
     # The same release as version 2, with recovery images of versions 1 and 2.
     shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i2.elf")
     rpb.sign(env, "i2", 2)
@@ -211,7 +225,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     for image in ("medium.img", "OVMF_VARS.fd"):
-        shutil.copyfile(OUT / (f"raised-{image}" if name == "raised-floor" else image), directory / image)
+        shutil.copyfile(OUT / {("raised-floor", "medium.img"): "raised-medium.img",
+                               ("raised-floor", "OVMF_VARS.fd"): "raised-OVMF_VARS.fd",
+                               ("projects", "medium.img"): "projects-medium.img"}.get((name, image), image), directory / image)
     tpm = inbox_medium(directory, env) if name == "inbox" else None
     target = directory / "target.img"
     if name == "occupied":
@@ -237,9 +253,13 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
                      "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=pwritev,"
                      f"inject-error.0.sector={SECTOR},inject-error.0.errno=5")
+        if name == "long-step":
+            drive += ",throttling.iops-write=1"
         command += ["-drive", drive, "-device",
                     "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
                     + (f",serial={identity}" if identity else "") + options]
+    if name == "long-step":
+        command += table_machine(directory)
     if tpm:
         socket = os.path.relpath(tpm / "ctrl.sock", directory)
         command += ["-chardev", f"socket,id=tpmsock,path={socket}", "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
@@ -253,8 +273,13 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         found = lines(serial)
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
+        if name == "projects":
+            # KS-01 is the first line of the kernel's own start, long before the first process.
+            good = b"WINDOW:FAIL:PROJECTS_ON_MEDIUM" in serial and b"KS-01:" not in serial
         if name == "raised-floor":
             good = good and b"BOOT:RECOVERY:0:RETIRE_FAILED" in serial and b":RETIRED" not in serial
+        if name == "long-step":
+            good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         if name == "inbox":
             good = good and b"BOOT:RECOVERY:INBOX:REJECTED:WRITE" in serial and b":INSTALLED" not in serial
         return good, f"lines {found}, {answers} answers"
@@ -267,7 +292,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:
         raise ValueError(result["control_error"] or error)
-    if not (result["alive"] and result["settle_completed"]):
+    if name != "projects" and not (result["alive"] and result["settle_completed"]):
         raise ValueError("the system stopped after the installer ended")
     if name == "other-medium":
         with (directory / "medium.img").open("r+b") as file:

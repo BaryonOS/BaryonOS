@@ -371,6 +371,9 @@ pub struct Service {
     /// written, and no request gets an answer from it.
     refused: Option<Status>,
     admission_checked: bool,
+    /// `Store::epoch` when the upload of each domain began. A drive may drop
+    /// every earlier write when a flush fails.
+    begun: [u64; DOMAINS],
     uncertain: bool,
     // Separate counters avoid revealing another domain's upload activity.
     next_upload_token: [u32; DOMAINS],
@@ -474,6 +477,7 @@ impl Service {
             format_initialized,
             refused: None,
             admission_checked: false,
+            begun: [0; DOMAINS],
             uncertain: false,
             next_upload_token: [1; DOMAINS],
             bindings: [None; CREATE_ONLY_BINDINGS],
@@ -571,8 +575,7 @@ impl Service {
                     }
                 };
                 if !self.read_only {
-                    disk.flush()?;
-                    self.counters.flushes += 1;
+                    self.flush(disk)?;
                 }
                 self.wipe_unused(disk);
                 Ok(Some(initialized))
@@ -1256,6 +1259,16 @@ impl Service {
             Err((status, 0))
         } else {
             match request.operation {
+                // Its content may be gone, and no later flush brings it back.
+                operation
+                    if continues(operation)
+                        && operation != wire::ABORT
+                        && self.begun[domain] != self.store.epoch()
+                        && self.sessions[domain].take().is_some() =>
+                {
+                    self.counters.aborted_sessions += 1;
+                    Err((Status::Io, 0))
+                }
                 wire::STAT => self.stat(binding, &request),
                 wire::BEGIN => self.begin(domain, binding, &request, body, disk),
                 wire::APPEND => self.append(domain, &request, body, disk),
@@ -1474,6 +1487,7 @@ impl Service {
         }
         self.counters.chunk_allocations += needed as u64;
         self.sessions[domain] = Some(Staged::Upload(session));
+        self.begun[domain] = self.store.epoch();
         Ok(reply(
             request,
             self.epoch,
@@ -1599,12 +1613,11 @@ impl Service {
                 self.counters.aborted_sessions += 1;
             }
         }
-        if disk.flush().is_err() {
+        if self.flush(disk).is_err() {
             // The barrier's outcome is unknowable; never claim durability.
             self.uncertain = true;
             return Err((Status::Unknown, 0));
         }
-        self.counters.flushes += 1;
         self.read_only = true;
         Ok(reply(request, self.epoch, 0, 0, 0, &[]))
     }
@@ -1649,8 +1662,7 @@ impl Service {
                 let next = Self::data_sector(&session, used - 1) + 1;
                 self.zero(next..next + CHUNK_SECTORS - rest, disk)?;
             }
-            disk.flush()?;
-            self.counters.flushes += 1;
+            self.flush(disk)?;
             Ok::<(), Status>(())
         })();
         if let Err(status) = staged {
@@ -2174,12 +2186,19 @@ impl Service {
         }
     }
 
+    /// The flush for every use while uploads can run: a failed one ends those of
+    /// every domain, not only the one that asked for it (`Store::epoch`).
+    fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        self.store.flush(disk)?;
+        self.counters.flushes += 1;
+        Ok(())
+    }
+
     /// Zero one free chunk.
     fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
         let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
         if self.zero(first..first + CHUNK_SECTORS, disk)? {
-            disk.flush()?;
-            self.counters.flushes += 1;
+            self.flush(disk)?;
         }
         Ok(())
     }
@@ -2690,6 +2709,7 @@ impl Service {
         self.counters.chunk_allocations += needed as u64;
         let total = session.total() as u64;
         self.sessions[domain] = Some(Staged::Install(session));
+        self.begun[domain] = self.store.epoch();
         Ok(reply(request, self.epoch, 0, total, needed as u32, &[]))
     }
 
@@ -2764,11 +2784,10 @@ impl Service {
             self.counters.aborted_sessions += 1;
             return Err((Status::Range, 0));
         }
-        if let Err(status) = disk.flush() {
+        if let Err(status) = self.flush(disk) {
             self.counters.aborted_sessions += 1;
             return Err((device(status), 0));
         }
-        self.counters.flushes += 1;
         let clock = self.next_clock(domain)?;
         let n = session.n;
         let mut versions = [Version::EMPTY; INSTALL_MAX];

@@ -6,7 +6,8 @@ use sparse::Sparse;
 use volume_core::client::{Client, Transport};
 use volume_core::service::{Binding, Service};
 use volume_core::table::Table;
-use volume_core::{wire, Status, CHUNK, MAX_LENGTH, SECTOR, VOLUME_SECTORS_V5};
+use volume_core::wire::{self, Header};
+use volume_core::{Status, CHUNK, DOMAINS, MAX_LENGTH, PER_DOMAIN, SECTOR, VOLUME_SECTORS_V5};
 
 const SMALL: u64 = 16 * 2048 - 4;
 const VOLUME: [u8; 16] = [7; 16];
@@ -541,4 +542,57 @@ fn a_collection_stays_while_a_record_cannot_be_read() {
         let removed = client(&mut service, &mut disk, 0, 20).collection(0, 1, 1, b"");
         assert!(removed.is_err(), "{number} {forever}");
     }
+}
+
+/// One disk serves every domain: what a failed flush of one domain dropped may belong to
+/// another. Its save then fails, or everything it saved can be read.
+#[test]
+fn a_failed_write_or_flush_of_one_domain_never_makes_another_lose_what_it_saved() {
+    let commit = |service: &mut Service, disk: &mut Sparse, domain: usize, id| {
+        let mut header = Header::new(wire::COMMIT, id, EPOCH, (domain * PER_DOMAIN) as u64);
+        header.aux = SECTOR as u64;
+        let reply = service.handle(domain, &wire::encode(&header, &[]), disk);
+        Status::from_code(i64::from(wire::header(&reply).status))
+    };
+    let text = |domain: usize| move |_: usize, out: &mut [u8]| out.fill(b'a' + domain as u8);
+    let mut ended = 0;
+    for (waiting, failing) in (0..DOMAINS).flat_map(|a| (0..DOMAINS).map(move |b| (a, b))) {
+        if waiting == failing {
+            continue;
+        }
+        for number in 0.. {
+            let mut disk = Sparse::default();
+            let mut service = mount(&mut disk);
+            save(&mut client(&mut service, &mut disk, 0, 1), 1, 0, 90).unwrap();
+            let [first, second] = [waiting, failing].map(|domain| {
+                client(&mut service, &mut disk, domain, 100)
+                    .write_partial(
+                        (domain * PER_DOMAIN) as u64,
+                        0,
+                        b"n",
+                        SECTOR,
+                        SECTOR,
+                        text(domain),
+                    )
+                    .unwrap()
+            });
+            disk.fail_change = Some(disk.changes + number);
+            commit(&mut service, &mut disk, failing, second);
+            if disk.fail_change.is_some() {
+                assert!(number > 1);
+                break;
+            }
+            let saved = commit(&mut service, &mut disk, waiting, first);
+            let object = (waiting * PER_DOMAIN) as u64;
+            if saved == Status::Ok {
+                let mut service = mount(&mut disk);
+                let mut client = client(&mut service, &mut disk, waiting, 200);
+                let content = read(&mut client, object, 1, SECTOR);
+                assert_eq!(content, Ok(vec![b'a' + waiting as u8; SECTOR]));
+            } else {
+                ended += 1;
+            }
+        }
+    }
+    assert!(ended > 0);
 }

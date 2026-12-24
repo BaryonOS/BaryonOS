@@ -91,14 +91,14 @@ mod fault {
 use core::cell::UnsafeCell;
 use disk::{status, tick, NativeDisk, POLL_LIMIT};
 use nieuw_os_sdk_runtime::{
-    native, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
-    WaitCondition, IPC_WAIT_HORIZON_TICKS,
+    native, peer::Peer, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint,
+    SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
 use volume_core::{
     foreign,
     service::{identify, Binding, Service},
-    upload, wire, Disk, Status, DOCUMENT_APPS, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4,
-    VOLUME_SECTORS_V5,
+    upload, wire, Disk, Status, DOCUMENT_APPS, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS,
+    VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
 };
 
 fn evidence(service: &Service) {
@@ -229,46 +229,49 @@ pub extern "C" fn _start() -> ! {
     let no_disk = block == 0 && !cfg!(feature = "r5-portal");
     // Nothing uses the stand-in: every request is refused before it reaches the disk.
     let device = BlockDevice::from_handle(handle(if no_disk { support::word(56) } else { block }));
-    // Optional ingresses, each as receive, reply send and client PID; all zero
-    // = absent. The system domain (desktop settings, #1198), then protected
-    // projects, which need the system domain.
-    let optional = [[144, 152, 184], [264, 272, 280]].map(|words| words.map(support::word));
-    let ingresses = match optional {
-        [[0, 0, 0], [0, 0, 0]] => 2,
-        [_, [0, 0, 0]] => 3,
-        [[0, 0, 0], _] => startup_error(Status::Invalid),
+    // Optional ingresses; zero = absent. The system domain (desktop settings,
+    // #1198) as receive, reply send and client PID, then protected projects, which
+    // need the system domain. The project service can end and start again, so there
+    // the ingress alone says that the domain is served.
+    let ingresses = match ([144, 152, 184].map(support::word), support::word(264)) {
+        ([0, 0, 0], 0) => 2,
+        (_, 0) => 3,
+        ([0, 0, 0], _) => startup_error(Status::Invalid),
         _ => 4,
     };
     // Absent, the second ingress's words fill the unused entries.
-    let at = |domain: usize, word: usize, second: u64| {
-        if domain < ingresses {
-            optional[domain - 2][word]
-        } else {
-            support::word(second)
-        }
+    let at = |domain: usize, word: u64, second: u64| {
+        support::word(if domain < ingresses { word } else { second })
     };
     let roots = [
         support::word(56),
         support::word(80),
-        at(2, 0, 80),
-        at(3, 0, 80),
+        at(2, 144, 80),
+        at(3, 264, 80),
     ]
     .map(|word| ReceiveEndpoint::from_handle(handle(word)));
     let conditions = roots.map(WaitCondition::receive);
+    let projects = project_service();
     let replies = [
         SendEndpoint::from_handle(handle(support::word(88))),
         SendEndpoint::from_handle(handle(support::word(72))),
-        SendEndpoint::from_handle(handle(at(2, 1, 72))),
-        SendEndpoint::from_handle(handle(at(3, 1, 72))),
+        SendEndpoint::from_handle(handle(at(2, 152, 72))),
+        projects
+            .send()
+            .unwrap_or(SendEndpoint::from_handle(handle(support::word(72)))),
     ];
     let clients = [
         support::word(160),
         support::word(168),
-        at(2, 2, 168),
-        at(3, 2, 168),
+        at(2, 184, 168),
+        if ingresses > PROJECT_DOMAIN {
+            projects.pid()
+        } else {
+            support::word(168)
+        },
     ];
     if epoch == 0
-        || clients.contains(&0)
+        || clients[..PROJECT_DOMAIN].contains(&0)
         || (1..ingresses).any(|i| clients[..i].contains(&clients[i]))
     {
         startup_error(Status::Invalid);
@@ -383,9 +386,16 @@ pub extern "C" fn _start() -> ! {
             clients,
             app_replies,
             app_pids,
+            projects,
             fault,
         },
     )
+}
+
+/// The process that owns protected projects now; nobody between a lock and the
+/// unlock.
+fn project_service() -> Peer {
+    Peer::read(support::word)
 }
 
 struct ServeContext {
@@ -402,6 +412,7 @@ struct ServeContext {
     clients: [u64; 4],
     app_replies: [SendEndpoint; DOCUMENT_APPS],
     app_pids: [u64; DOCUMENT_APPS],
+    projects: Peer,
     fault: fault::Arm,
 }
 
@@ -417,10 +428,11 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
         ingresses,
         roots,
         conditions,
-        replies,
-        clients,
+        mut replies,
+        mut clients,
         app_replies,
         app_pids,
+        mut projects,
         mut fault,
     } = context;
     evidence(service);
@@ -442,6 +454,17 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             let had_caps = message.cap_count() != 0;
             if had_caps {
                 let _ = native::close_received_caps(&message);
+            }
+            // Drop everything of the old process before the next request. What
+            // it still had in the queue comes from a number nobody has now.
+            let now = project_service();
+            if ingresses > PROJECT_DOMAIN && now != projects {
+                service.end_client(PROJECT_DOMAIN);
+                projects = now;
+                clients[PROJECT_DOMAIN] = now.pid();
+                if let Some(send) = now.send() {
+                    replies[PROJECT_DOMAIN] = send;
+                }
             }
             let Some((domain, binding)) = identify(ingress, message.sender(), &clients, &app_pids)
             else {

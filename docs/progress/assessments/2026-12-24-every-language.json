@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d11f90c3092fab5ea196f3e4e7075de18344e199",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/every-language",
+  "task": "Draw the texts of four apps in all 24 languages in CI (#1629)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host tests that look for cut or unreadable text in Calculator, Diagnostics and Help, Photos and Sheets now draw the 24 languages of the real language file instead of the two that are built in."
+}

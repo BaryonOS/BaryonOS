@@ -96,7 +96,7 @@ pub struct Upload {
 const BROKEN: u64 = u64::MAX;
 
 fn next_epoch() -> u64 {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
+    static NEXT: AtomicU64 = AtomicU64::new(1); // `Store::new` starts at 0.
     NEXT.fetch_add(1, Relaxed)
 }
 
@@ -337,7 +337,12 @@ impl Store {
         )
     }
 
-    fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+    /// Changes when content that was not saved yet may be gone from the disk.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    pub fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
         disk.flush().inspect_err(|_| self.epoch = next_epoch())
     }
 

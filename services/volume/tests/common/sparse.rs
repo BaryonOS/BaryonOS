@@ -97,7 +97,13 @@ impl Disk for Sparse {
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
-        self.change()?;
+        if let Err(status) = self.change() {
+            if !self.off {
+                // A drive may forget what it could not store, and the next flush succeeds.
+                self.pending.clear();
+            }
+            return Err(status);
+        }
         self.durable.extend(self.pending.drain(..));
         Ok(())
     }

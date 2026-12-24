@@ -121,7 +121,7 @@ No component test or native test case was removed for this change.
 | OVMF and SeaBIOS of the gates on Ubuntu 24.04 | `2026.11+ds-1` and `1.17.0-1`, Debian packages with their SHA-256 | `tools/ci/emulators/firmware.sha256` |
 | OVMF and SeaBIOS, as the way back | `2024.02-2ubuntu0.10` and `1.16.3-2` | `.github/actions/setup-qemu/action.yml` |
 | iPXE-QEMU | `1.21.1+git-20220113.fbbdc3926-0ubuntu2` | Same QEMU setup |
-| swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | Installed beside the build where a job asks for `swtpm` |
+| swtpm / libtpms0 | `0.7.3-0ubuntu5.24.04.1` / `0.9.3-0ubuntu4.24.04.1` | The way back, same QEMU setup, where a job asks for `swtpm` |
 | JavaScript coverage | [c8 12.0.0](https://github.com/bcoe/c8/releases/tag/v12.0.0), locked registry packages | `.github/tools/coverage/` |
 
 Dependabot checks the CI Python requirements weekly and can open one version
@@ -133,7 +133,8 @@ Both installations require matching hashes and binary packages and disable
 dependency resolution. Only the host-quality job installs coverage.py.
 The separate Ubuntu 26.04 system-Python profile retains its own version check.
 
-The 17 regular QEMU job definitions plus Copilot reuse one installation from
+The jobs on Ubuntu 24.04 use the emulators and firmware of ADR-CI-EMULATORS-20261223 and take only
+two libraries from the bundle below. The jobs on Ubuntu 26.04 reuse one installation from
 a pinned package bundle (release `ci-qemu-apt-20261111-r2`, ADR-CI-QEMU-BUNDLE-20261111).
 The bundle contains the Ubuntu-signed indexes and packages; APT checks the
 signature and hashes as it would for a normal source. If the bundle becomes

@@ -145,14 +145,17 @@ native-window-session-probe = ["native-window-session"]
 # A stop first ends the Key Service and erases its stack (keylock).
 native-window-session-net = ["native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer"]
 # The product restarts itself after a failure (ADR-AUTOMATIC-RESET-20261222).
-automatic-reset = ["acpi-s5-core"]
+automatic-reset = ["acpi-s5-core", "dep:pci-core"]
+# TEST: use the watchdog that the firmware describes. The product only reports it, until
+# there are computers on which it was tested (ADR-AUTOMATIC-RESET-20261222).
+test-watchdog-table = []
 # Issue 1623: an installation medium starts the installer instead of the desktop. The
 # release image holds it; on its own this feature is no profile.
 native-window-session-installer = []
 # TEST: a probe in the place of the installer, and init asks for one known disk.
-test-window-session-installer = ["native-window-session-net"]
+test-window-session-installer = ["native-window-session-net", "test-watchdog-table"]
 # TEST: the session fails on its own, each start in another way.
-test-window-session-net-failure = ["native-window-session-net"]
+test-window-session-net-failure = ["native-window-session-net", "test-watchdog-table"]
 # ADR-SERVICE-RECOVERY-20261222 (TEST only): one process ends or hangs at a tick
 # that the host chooses (window_faults.rs). Never part of a product profile.
 test-window-session-net-recovery = ["native-window-session-net"]
@@ -406,6 +409,12 @@ native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 test-window-session-assist = ["native-window-session-keylock"]
 # TEST only: AUTH is launched with the enrolment right of syscall 0x94.
 test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
+# The two gates of an unlock (window_keys.rs): the Key Service and the project
+# service run only between an unlock and the next LOCK. TEST only while the project
+# profile is: its key state still has a public secret.
+native-key-gates = ["native-window-session-auth", "test-window-session-projects-files"]
+# TEST only: the kernel acts as init and as the sign-in service, without a TPM.
+test-window-session-key-gates = ["native-key-gates"]
 # Labelled acceptance fixture (A2-A6, A9, A10), TEST profile only.
 test-system-lock = ["native-system-lock"]
 # Red controls: no stack scrub; the Key Service exits on its own before LOCK.
