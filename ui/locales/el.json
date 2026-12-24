@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Η εφαρμογή είναι απασχολημένη. Δοκιμάστε ξανά.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Εφαρμογή δεν έκλεισε. Συνδεθείτε για να δείτε γιατί.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Δεν είναι βέβαιο τι υπάρχει τώρα σε αυτόν τον δίσκο. Επανεκκινήστε για νέο έλεγχο.",
-   "source": "8d91b857",
+   "text": "Δεν είναι βέβαιο τι υπάρχει τώρα σε αυτόν τον δίσκο. Τερματίστε τον υπολογιστή, αφαιρέστε τον δίσκο εγκατάστασης και ανοίξτε τον υπολογιστή. Αν το Baryon OS δεν ξεκινήσει, ξεκινήστε ξανά τον υπολογιστή από τον δίσκο εγκατάστασης.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Ο υπολογιστής τερματίζεται. Αν αυτή η οθόνη παραμείνει, κρατήστε πατημένο το κουμπί λειτουργίας μέχρι να σβήσει ο υπολογιστής.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Ο υπολογιστής δεν τερματίστηκε. Δοκιμάστε ξανά.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Το Baryon OS εγκαταστάθηκε",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Αφαιρέστε τον δίσκο εγκατάστασης. Έπειτα επανεκκινήστε.",
-   "source": "1b3fde9b",
+   "text": "Τερματίστε τον υπολογιστή. Έπειτα αφαιρέστε τον δίσκο εγκατάστασης και ανοίξτε τον υπολογιστή.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Απομένει",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Άνοιγμα στα Υπολογιστικά φύλλα",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Άνοιξε στα Υπολογιστικά φύλλα.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Τα Υπολογιστικά φύλλα έκλεισαν. Επανεκκινήστε για να τα χρησιμοποιήσετε.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Τα Υπολογιστικά φύλλα έκλεισαν.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

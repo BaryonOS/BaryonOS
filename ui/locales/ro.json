@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Aplicația este ocupată. Încercați din nou.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "O aplicație nu s-a închis. Conectați-vă pentru a vedea de ce.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Nu este sigur ce se află acum pe acest disc. Reporniți pentru a verifica din nou.",
-   "source": "8d91b857",
+   "text": "Nu este sigur ce se află acum pe acest disc. Opriți calculatorul, scoateți discul de instalare și porniți calculatorul. Dacă Baryon OS nu pornește, porniți din nou calculatorul de pe discul de instalare.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Calculatorul se oprește. Dacă acest ecran nu dispare, țineți apăsat butonul de pornire până când calculatorul se oprește.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Calculatorul nu s-a oprit. Încercați din nou.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS este instalat",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Scoateți discul de instalare. Apoi reporniți.",
-   "source": "1b3fde9b",
+   "text": "Opriți calculatorul. Apoi scoateți discul de instalare și porniți calculatorul.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Urmează",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Deschideți în Foi de calcul",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Deschis în Foi de calcul.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Foi de calcul este închisă. Reporniți pentru a o folosi.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Foi de calcul este închisă.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Az alkalmazás foglalt. Próbálja újra.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Egy alkalmazás nem záródott be. Jelentkezzen be, hogy megtudja az okát.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Nem biztos, hogy most mi van ezen a lemezen. Indítsa újra az eszközt, és nézze meg ismét.",
-   "source": "8d91b857",
+   "text": "Nem biztos, hogy most mi van ezen a lemezen. Kapcsolja ki a számítógépet, vegye ki a telepítőlemezt, és kapcsolja be a számítógépet. Ha a Baryon OS nem indul el, indítsa el újra a számítógépet a telepítőlemezről.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "A számítógép leáll. Ha ez a képernyő nem tűnik el, tartsa lenyomva a bekapcsológombot, amíg a számítógép ki nem kapcsol.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "A számítógép nem állt le. Próbálja újra.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "A Baryon OS telepítve van",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Vegye ki a telepítőlemezt. Ezután indítsa újra az eszközt.",
-   "source": "1b3fde9b",
+   "text": "Kapcsolja ki a számítógépet. Ezután vegye ki a telepítőlemezt, és kapcsolja be a számítógépet.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Még hátravan",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Megnyitás a Táblázatokban",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Megnyitva a Táblázatokban.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "A Táblázatok bezárult. A használatához indítsa újra az eszközt.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "A Táblázatok bezárult.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

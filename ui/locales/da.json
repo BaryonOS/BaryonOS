@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Appen er optaget. Prøv igen.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "En app lukkede ikke. Log ind for at se hvorfor.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Det er ikke sikkert, hvad der er på denne disk nu. Genstart for at se igen.",
-   "source": "8d91b857",
+   "text": "Det er ikke sikkert, hvad der er på denne disk nu. Luk computeren ned, tag installationsdisken ud, og tænd computeren. Hvis Baryon OS ikke starter, så start computeren igen fra installationsdisken.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Computeren lukker ned. Hvis dette skærmbillede bliver stående, så hold tænd/sluk-knappen nede, indtil computeren er slukket.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Computeren lukkede ikke ned. Prøv igen.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS er installeret",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Tag installationsdisken ud. Genstart derefter.",
-   "source": "1b3fde9b",
+   "text": "Luk computeren ned. Tag derefter installationsdisken ud, og tænd computeren.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Mangler endnu",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Åbn i Regneark",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Åbnet i Regneark.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Regneark er lukket. Genstart for at bruge det.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Regneark er lukket.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

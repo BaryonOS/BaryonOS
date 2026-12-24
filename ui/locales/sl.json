@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Aplikacija je zasedena. Poskusite znova.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Aplikacija se ni zaprla. Prijavite se, da vidite zakaj.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Ni gotovo, kaj je zdaj na tem disku. Znova zaženite in poglejte še enkrat.",
-   "source": "8d91b857",
+   "text": "Ni gotovo, kaj je zdaj na tem disku. Zaustavite računalnik, odstranite namestitveni disk in vklopite računalnik. Če se Baryon OS ne zažene, računalnik znova zaženite z namestitvenega diska.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Računalnik se zaustavlja. Če ta zaslon ostane, držite gumb za vklop, dokler se računalnik ne izklopi.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Računalnik se ni zaustavil. Poskusite znova.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS je nameščen",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Odstranite namestitveni disk. Nato znova zaženite.",
-   "source": "1b3fde9b",
+   "text": "Zaustavite računalnik. Nato odstranite namestitveni disk in vklopite računalnik.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Še sledi",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Odpri v Preglednicah",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Odprto v Preglednicah.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Preglednice so zaprte. Za uporabo znova zaženite.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Preglednice so zaprte.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

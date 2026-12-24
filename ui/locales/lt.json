@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Programa užimta. Bandykite dar kartą.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Programa neužsivėrė. Prisijunkite, kad pamatytumėte kodėl.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Neaišku, kas dabar yra šiame diske. Paleiskite iš naujo ir pažiūrėkite dar kartą.",
-   "source": "8d91b857",
+   "text": "Neaišku, kas dabar yra šiame diske. Išjunkite kompiuterį, išimkite diegimo diską ir įjunkite kompiuterį. Jei Baryon OS nepasileidžia, vėl paleiskite kompiuterį iš diegimo disko.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Kompiuteris išjungiamas. Jei šis ekranas nedingsta, laikykite nuspaudę maitinimo mygtuką, kol kompiuteris išsijungs.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Kompiuteris neišsijungė. Bandykite dar kartą.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "„Baryon OS“ įdiegta",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Išimkite diegimo diską. Tada paleiskite iš naujo.",
-   "source": "1b3fde9b",
+   "text": "Išjunkite kompiuterį. Tada išimkite diegimo diską ir įjunkite kompiuterį.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Dar liko",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Atverti programoje Skaičiuoklės",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Atverta programoje Skaičiuoklės.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Programa Skaičiuoklės užverta. Norėdami ją naudoti, paleiskite iš naujo.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Programa Skaičiuoklės užverta.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {
