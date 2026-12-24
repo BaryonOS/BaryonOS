@@ -4,6 +4,7 @@ use nieuw_os_xhci_probe::controller::{
     pages_needed, Access, Controller, Error, Event, Reason, PAGE_BYTES,
 };
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 const LEGACY: usize = 0x500; // extended capabilities, behind the port registers
@@ -57,10 +58,50 @@ fn receiver() -> Usb {
     )
 }
 
+fn hub(speed: u32) -> Usb {
+    let mut configuration = vec![9, 2, 25, 0, 1, 1, 0, 0xe0, 0, 9, 4, 0, 0, 1, 9, 0, 0, 0];
+    configuration.extend([7, 5, 0x81, 3, 1, 0, 12]);
+    Usb {
+        speed,
+        device: [18, 1, 0, 2, 9, 0, 0, 64],
+        configuration,
+        faults: Vec::new(),
+    }
+}
+/// The place of a device is its root port and then, in steps of 4 bits from bit 8, the port
+/// of each hub on the way: 0x213 is port 2 of the hub on port 1 of the hub on root port 3.
+///
+fn behind(place: usize, port: usize) -> usize {
+    place | port << (8 + 4 * depth(place))
+}
+fn depth(place: usize) -> usize {
+    (0..5)
+        .take_while(|tier| place >> (8 + 4 * tier) != 0)
+        .count()
+}
+/// The hub of a place and the port on it, or the root port.
+fn parent(place: usize) -> Option<(usize, usize)> {
+    let shift = 4 + 4 * depth(place);
+    (place > 0xff).then(|| (place & ((1 << shift) - 1), place >> shift))
+}
+fn is_behind(place: usize, hub: usize) -> bool {
+    let mut next = parent(place);
+    while let Some((at, _)) = next {
+        if at == hub {
+            return true;
+        }
+        next = parent(at);
+    }
+    false
+}
+const HUB_PORTS: usize = 4;
+
 /// A slot of the controller: its port and, for each endpoint, the place in its ring.
 #[derive(Clone)]
 struct Slot {
     port: usize,
+    /// Number of ports, when the driver said that this is a hub.
+    ports: u32,
     rings: [Option<(u64, u32)>; 32],
     /// Entry, buffer and length of a transfer that waits for a report.
     waiting: [Option<(u64, u64, u32)>; 32],
@@ -69,7 +110,16 @@ struct Slot {
 struct World {
     registers: Vec<u32>,
     memory: Vec<[u32; PAGE_BYTES / 4]>,
-    usb: [Option<Usb>; PORTS + 1],
+    usb: BTreeMap<usize, Usb>,
+    /// State and changes of the hub ports that have power.
+    hub_ports: BTreeMap<usize, u32>,
+    hub_resets: Vec<(usize, u64)>,
+    /// What a hub says about its number of ports.
+    hub_count: u8,
+    /// Bytes of a port status that arrive.
+    status_bytes: usize,
+    /// The reset of this hub port never ends.
+    endless: usize,
     slots: Vec<Option<Slot>>,
     command: (u64, u32),
     event: (usize, u32),
@@ -189,17 +239,79 @@ impl World {
         }
     }
     fn plug(&mut self, port: usize, device: Usb) {
-        self.usb[port] = Some(device);
-        self.port(port, 1 | 1 << 17);
+        self.usb.insert(port, device);
+        if parent(port).is_none() {
+            self.port(port, 1 | 1 << 17);
+        } else if let Some(state) = self.hub_ports.get_mut(&port) {
+            *state |= 1 | 1 << 16;
+        }
+    }
+    /// The answer of a hub to a request of its own kind.
+    fn hub_answer(&mut self, hub: usize, setup: [u8; 8]) -> Vec<u8> {
+        let place = behind(hub, setup[4].into());
+        let state = self.hub_ports.get_mut(&place);
+        let bit = 1 << (setup[2] % 32);
+        match (setup[0], setup[1], setup[2]) {
+            (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 50, 0, 0, 0xff],
+            (0xa0, 0, _) => return vec![0; 4],
+            (0xa3, 0, _) => {
+                let state = state.map_or(0, |state| *state).to_le_bytes();
+                return state[..self.status_bytes].to_vec();
+            }
+            (0x23, 3, 8) => {
+                let connected = self.usb.contains_key(&place);
+                let state = if connected { 0x1_0101 } else { 0x100 };
+                self.hub_ports.entry(place).or_insert(state);
+            }
+            (0x23, 3, 4) => {
+                *state.unwrap() |= bit;
+                self.hub_resets.push((place, self.clock));
+            }
+            (0x23, 1, 16..=20) => *state.unwrap() &= !bit,
+            _ => panic!("request {setup:?}"),
+        }
+        Vec::new()
+    }
+    fn tick_hubs(&mut self) {
+        let clock = self.clock;
+        let (done, wait) = std::mem::take(&mut self.hub_resets)
+            .into_iter()
+            .partition::<Vec<_>, _>(|(at, since)| *at != self.endless && clock >= since + 15);
+        self.hub_resets = wait;
+        for (place, _) in done {
+            let speed = self.usb.get(&place).map(|device| device.speed);
+            if let (Some(state), Some(speed)) = (self.hub_ports.get_mut(&place), speed) {
+                let speed = [0, 0, 1 << 9, 1 << 10][speed as usize];
+                *state = *state & !(1 << 4) | 2 | speed | 1 << 20;
+                self.unpower(place);
+            }
+        }
+        // A hub reports its changes at its interval.
+        if clock.is_multiple_of(8) {
+            let mut reports = BTreeMap::new();
+            for (place, _) in self.hub_ports.iter().filter(|port| *port.1 >> 16 != 0) {
+                let (hub, port) = parent(*place).unwrap();
+                *reports.entry(hub).or_insert(0) |= 1 << port;
+            }
+            for (hub, ports) in reports {
+                self.report(hub, 1, &[ports], 1, 0);
+            }
+        }
+    }
+    /// A hub that is reset or gone gives no power.
+    fn unpower(&mut self, hub: usize) {
+        self.hub_ports.retain(|place, _| !is_behind(*place, hub));
     }
     fn reset_done(&mut self, port: usize) {
-        if let Some(device) = &self.usb[port] {
+        if let Some(device) = self.usb.get(&port) {
             self.registers[port_register(port)] |= 2 | device.speed << 10;
+            self.unpower(port);
             self.port(port, 1 << 21);
         }
     }
     fn tick(&mut self, now: u64) {
         self.clock = now;
+        self.tick_hubs();
         if self.registers[STATUS / 4] & 1 == 0 && self.command.0 != 0 && now >= self.busy {
             self.run_commands();
         }
@@ -217,7 +329,15 @@ impl World {
         }
     }
     fn pull(&mut self, port: usize) {
-        self.usb[port] = None;
+        self.usb
+            .retain(|place, _| *place != port && !is_behind(*place, port));
+        self.unpower(port);
+        if parent(port).is_some() {
+            if let Some(state) = self.hub_ports.get_mut(&port) {
+                *state = 1 << 8 | 1 << 16;
+            }
+            return;
+        }
         self.registers[port_register(port)] &= !(0xf << 10 | 3);
         self.port(port, 1 << 17);
     }
@@ -269,6 +389,7 @@ impl World {
             };
             self.slots[free] = Some(Slot {
                 port: 0,
+                ports: 0,
                 rings: [None; 32],
                 waiting: [None; 32],
             });
@@ -279,14 +400,32 @@ impl World {
         };
         let mut code = 1;
         match kind {
-            10 => return (1, slot),
+            10 => {
+                let left = |other: &Slot| parent(other.port).is_some_and(|p| p.0 == state.port);
+                let alone = !self.slots.iter().flatten().any(left);
+                assert!(!strict || alone, "a hub leaves after its devices");
+                return (1, slot);
+            }
             11 => {
-                state.port = (self.word(input + 64 + 4) >> 16 & 0xff) as usize;
+                let route = self.word(input + 64) & 0xf_ffff;
+                let root = self.word(input + 64 + 4) >> 16 & 0xff;
+                state.port = (root | route << 8) as usize;
                 let speed = self.word(input + 64) >> 20 & 15;
-                match &self.usb[state.port] {
+                match self.usb.get(&state.port) {
                     Some(device) => assert!(!strict || speed == device.speed),
                     None => code = 4,
                 }
+                if let Some((hub, _)) = parent(state.port) {
+                    let enabled = |port: &u32| port & 0x13 == 3;
+                    if !self.hub_ports.get(&state.port).is_some_and(enabled) {
+                        code = 4;
+                    }
+                    let slots = || self.slots.iter().flatten();
+                    let known = slots().any(|s| s.port == hub && s.ports == HUB_PORTS as u32);
+                    assert!(!strict || known, "the hub comes first");
+                }
+                let translator = self.word(input + 64 + 8) & 0xffff;
+                assert!(!strict || translator == self.translator(state.port, speed));
                 if self.resetting.is_some() {
                     code = 4;
                 }
@@ -295,11 +434,19 @@ impl World {
             }
             12 => {
                 let added = self.word(input + 4);
+                let is_hub = self.usb.get(&state.port).is_some_and(|d| d.device[4] == 9);
+                if self.word(input + 64) >> 26 & 1 == 1 {
+                    assert!(!strict || is_hub && added == 1);
+                    state.ports = self.word(input + 64 + 4) >> 24;
+                    let think = self.word(input + 64 + 8) >> 16 & 3;
+                    let high = self.word(input + 64) >> 20 & 15 == 3;
+                    assert!(!strict || think == u32::from(high) * 3);
+                }
                 for index in (2..32).filter(|index| added >> index & 1 == 1) {
                     let dequeue = self.long(endpoint(index) + 8);
                     assert_eq!(self.word(endpoint(index) + 4) >> 3 & 7, 7);
                     let interval = self.word(endpoint(index)) >> 16;
-                    assert!(!strict || interval == 6, "10 ms becomes 8 ms");
+                    assert!(!strict || is_hub || interval == 6, "10 ms becomes 8 ms");
                     state.rings[index as usize] = Some((dequeue & !1, dequeue as u32 & 1));
                 }
             }
@@ -315,6 +462,19 @@ impl World {
         self.slots[slot] = Some(state);
         (code, slot)
     }
+    /// Slot and port of the nearest high-speed hub, for a slower device.
+    fn translator(&self, place: usize, speed: u32) -> u32 {
+        let mut next = parent(place).filter(|_| speed != 3);
+        while let Some((hub, port)) = next {
+            if self.usb.get(&hub).is_some_and(|device| device.speed == 3) {
+                let is_hub = |slot: &Option<Slot>| slot.as_ref().is_some_and(|s| s.port == hub);
+                let slot = self.slots.iter().position(is_hub).unwrap_or(0);
+                return (slot | port << 8) as u32;
+            }
+            next = parent(hub);
+        }
+        0
+    }
     fn doorbell(&mut self, slot: usize, target: usize) {
         if slot == 0 {
             return self.run_commands();
@@ -327,7 +487,7 @@ impl World {
         let (mut length, mut fault, mut setup) = (0, None, [0; 8]);
         while let Some((at, entry)) = self.entry(&mut ring) {
             let buffer = u64::from(entry[0]) | u64::from(entry[1]) << 32;
-            let device = &mut self.usb[state.port];
+            let device = self.usb.get_mut(&state.port);
             match entry[3] >> 10 & 63 {
                 1 => state.waiting[target] = Some((at, buffer, entry[2] & 0x1_ffff)),
                 2 => {
@@ -344,6 +504,7 @@ impl World {
                         continue;
                     };
                     let bytes = match setup[3] {
+                        _ if setup[0] & 0x60 != 0 => self.hub_answer(state.port, setup),
                         1 => device.device.to_vec(),
                         _ => device.configuration.clone(),
                     };
@@ -358,7 +519,12 @@ impl World {
                     Some(code) => {
                         self.event([at as u32, u32::from(code) << 24 | length as u32, event]);
                     }
-                    None => self.event([at as u32, 1 << 24, event]),
+                    None => {
+                        if matches!(setup[0], 0x20 | 0x23) {
+                            self.hub_answer(state.port, setup);
+                        }
+                        self.event([at as u32, 1 << 24, event]);
+                    }
                 },
                 kind => panic!("transfer {kind}"),
             }
@@ -465,8 +631,13 @@ impl Model {
         }
         Self(Rc::new(RefCell::new(World {
             registers,
-            memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; 24],
-            usb: [const { None }; PORTS + 1],
+            memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; 40],
+            usb: BTreeMap::new(),
+            hub_ports: BTreeMap::new(),
+            hub_resets: Vec::new(),
+            hub_count: HUB_PORTS as u8,
+            status_bytes: 4,
+            endless: 0,
             slots: vec![None; 33],
             command: (0, 0),
             event: (0, 1),
@@ -529,7 +700,7 @@ struct Run {
 }
 impl Run {
     fn new(model: Model) -> Self {
-        assert_eq!(pages_needed(&model), Ok(24));
+        assert_eq!(pages_needed(&model), Ok(40));
         Self {
             controller: Controller::start(model.clone(), 7, 0).unwrap(),
             model,
@@ -793,11 +964,13 @@ fn a_device_gets_three_attempts_and_a_new_chance_when_it_is_plugged_in_again() {
 #[test]
 fn lies_in_descriptors_refuse_the_device() {
     type Lie = fn(&mut Usb);
-    let lies: [(Lie, Reason); 11] = [
+    let lies: [(Lie, Reason); 12] = [
         (|d| d.device[1] = 2, Reason::Descriptor),
         (|d| d.device[7] = 64, Reason::Descriptor),
         (|d| d.device[7] = 0, Reason::Descriptor),
+        // A slow hub, and a hub without a hub interface.
         (|d| d.device[4] = 9, Reason::Hub),
+        (|d| (d.device[4], d.speed) = (9, 1), Reason::Descriptor),
         (|d| d.configuration[1] = 1, Reason::Descriptor),
         (|d| d.configuration[2] = 8, Reason::Descriptor),
         (|d| d.configuration[2] = 200, Reason::Descriptor),
@@ -970,6 +1143,7 @@ fn random_values_never_break_the_driver() {
         let mut now = 0;
         for _ in 0..1_500 {
             now += model.set(|world| world.random() % 4);
+            model.set(|world| world.tick(now));
             match controller.poll(now) {
                 Ok(Some(Event::Ready(_))) => starts += 1,
                 Ok(Some(Event::Input { .. })) => inputs += 1,
@@ -985,12 +1159,16 @@ fn random_values_never_break_the_driver() {
             model.set(|world| {
                 let port = 3 + (world.random() % 2) as usize;
                 match world.random() % 60 {
-                    0 if world.usb[port].is_some() => world.pull(port),
-                    1 if world.usb[port].is_none() => world.plug(port, receiver()),
+                    0 if world.usb.contains_key(&port) => world.pull(port),
+                    1 if !world.usb.contains_key(&port) => {
+                        world.plug(port, hub(3));
+                        world.plug(behind(port, 2), receiver());
+                    }
                     2..20 => {
                         let report = world.random().to_le_bytes();
                         let endpoint = 1 + (world.random() % 2) as usize;
                         world.report(port, endpoint, &report, 1, 0);
+                        world.report(behind(port, 2), endpoint, &report, 1, 0);
                     }
                     _ => {}
                 }
@@ -1002,4 +1180,215 @@ fn random_values_never_break_the_driver() {
         starts > 100 && errors > 100 && inputs > 100,
         "{starts} {errors} {inputs}"
     );
+}
+
+fn removed(events: &[Event]) -> usize {
+    let removed = |event: &&Event| matches!(event, Event::Removed(_));
+    events.iter().filter(removed).count()
+}
+fn ready(events: &[Event]) -> usize {
+    let ready = |event: &&Event| matches!(event, Event::Ready(_));
+    events.iter().filter(ready).count()
+}
+
+#[test]
+fn hubs_of_both_speeds_carry_devices_of_all_speeds() {
+    for speeds in [[3, 3], [3, 1], [1, 1]] {
+        let model = Model::new();
+        let (first, second) = (behind(3, 1), behind(behind(3, 1), 4));
+        model.set(|world| {
+            world.plug(3, hub(speeds[0]));
+            world.plug(first, hub(speeds[1]));
+            world.plug(behind(3, 2), receiver());
+        });
+        let mut run = Run::new(model);
+        let events = run.events(3_000);
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        for _ in 0..40 {
+            run.model.set(|world| world.plug(second, keyboard()));
+            let events = run.events(500);
+            assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+            assert!(run.model.set(|w| w.report(second, 1, &KEY_A, 1, 0)));
+            assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+            run.model.set(|world| world.pull(second));
+            let events = run.events(50);
+            assert_eq!(keys(&events[0]), (&[][..], &[4][..]));
+            assert_eq!((events.len(), removed(&events)), (2, 1));
+        }
+        // Pulled and plugged in between two reports.
+        run.model.set(|world| {
+            world.pull(behind(3, 2));
+            world.plug(behind(3, 2), keyboard());
+        });
+        let events = run.events(500);
+        assert!(matches!(events[..], [Event::Removed(_), Event::Ready(_)]));
+    }
+}
+
+#[test]
+fn a_hub_leaves_with_everything_behind_it_at_every_moment() {
+    let (first, second) = (behind(3, 1), behind(behind(3, 1), 4));
+    let plug = |world: &mut World| {
+        world.plug(3, hub(3));
+        world.plug(first, hub(3));
+        world.plug(second, keyboard());
+        world.plug(behind(3, 3), keyboard());
+    };
+    let (mut before, mut after) = (0, 0);
+    for polls in (0..1_800).step_by(7) {
+        let model = Model::new();
+        model.set(plug);
+        let mut run = Run::new(model);
+        let mut events = run.events(polls);
+        let held = run.model.set(|w| w.report(second, 1, &KEY_A, 1, 0));
+        run.model.set(|world| world.pull(3));
+        events.extend(run.events(1_500));
+        assert_eq!(ready(&events), removed(&events), "{polls}: {events:?}");
+        assert_eq!(events.len(), 2 * ready(&events) + 2 * usize::from(held));
+        if ready(&events) == 2 {
+            after += 1;
+        } else {
+            before += 1;
+        }
+        let free = |w: &mut World| w.slots.iter().all(Option::is_none);
+        assert!(run.model.set(free), "{polls}");
+        run.model.set(plug);
+        assert_eq!(ready(&run.events(3_000)), 2);
+    }
+    assert!(
+        before > 0 && after > 0,
+        "both sides of the start were tested"
+    );
+}
+
+#[test]
+fn a_hub_that_fails_a_request_starts_again_and_is_given_up_after_three_times() {
+    for (request, limit) in [(0, 30), (1, 12), (3, 7), (6, 5), (9, 3)] {
+        for code in [4, 6, SILENT] {
+            for count in [1, limit] {
+                let model = Model::new();
+                model.set(|world| {
+                    let mut hub = hub(3);
+                    hub.faults = vec![(request, code); count];
+                    world.plug(3, hub);
+                    world.plug(behind(3, 2), keyboard());
+                });
+                let mut run = Run::new(model);
+                let events = run.events(40_000);
+                let refused = matches!(events[..], [Event::Refused { port: 3, .. }]);
+                let works = matches!(events[..], [Event::Ready(_)]);
+                assert!(
+                    works || refused && count > 1,
+                    "{request} {code} {count}: {events:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_noisy_hub_does_not_stop_other_ports() {
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        world.plug(behind(3, 1), keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(ready(&run.events(1_500)), 1);
+    run.model.set(|world| world.plug(4, keyboard()));
+    let mut events = Vec::new();
+    for _ in 0..1_000 {
+        // Ports 2 to 4 always say that something changed.
+        run.model.set(|world| {
+            for port in 2..=4 {
+                *world.hub_ports.get_mut(&behind(3, port)).unwrap() |= 0x1f << 16;
+            }
+        });
+        events.extend(run.events(1));
+    }
+    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+}
+
+#[test]
+fn only_five_hubs_fit_in_one_line() {
+    let model = Model::new();
+    model.set(|world| {
+        let mut place = 3;
+        for _ in 0..5 {
+            world.plug(place, hub(3));
+            place = behind(place, 4);
+        }
+        world.plug(place, hub(3));
+    });
+    let reason = Reason::Hub;
+    let events = Run::new(model).events(9_000);
+    assert_eq!(events, [Event::Refused { port: 3, reason }]);
+}
+
+#[test]
+fn a_hub_that_works_again_gets_all_its_attempts_back() {
+    let place = behind(3, 2);
+    let model = Model::new();
+    model.set(|world| world.plug(3, hub(3)));
+    let mut run = Run::new(model);
+    run.events(1_000);
+    for _ in 0..6 {
+        run.model.set(|world| {
+            world.usb.get_mut(&3).unwrap().faults = vec![(0, 4)];
+            world.plug(place, keyboard());
+        });
+        let events = run.events(2_000);
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        run.model.set(|world| world.pull(place));
+        assert_eq!(removed(&run.events(100)), 1);
+    }
+    // It still reports changes, but does not say which. That is no reason to go on.
+    run.model.set(|world| {
+        world.status_bytes = 2;
+        world.plug(place, keyboard());
+    });
+    let reason = Reason::Transfer;
+    let refused = [Event::Refused { port: 3, reason }];
+    assert_eq!(run.events(10_000), refused);
+}
+
+#[test]
+fn a_hub_port_gets_a_new_chance_with_a_new_device() {
+    let place = behind(3, 2);
+    let reason = Reason::Transfer;
+    let refused = [Event::Refused { port: 3, reason }];
+    let model = Model::new();
+    model.set(|world| {
+        world.endless = place;
+        world.plug(3, hub(3));
+        world.plug(place, keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(run.events(6_000), refused);
+    // Between two looks at the port, so only the change tells it.
+    run.model.set(|world| {
+        world.endless = 0;
+        world.pull(place);
+        world.plug(place, keyboard());
+    });
+    let events = run.events(1_000);
+    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+}
+
+#[test]
+fn a_hub_with_a_strange_number_of_ports_is_harmless() {
+    for count in [0, 1, 16, 255] {
+        let model = Model::new();
+        model.set(|world| {
+            world.hub_count = count;
+            world.noise = u64::MAX;
+            world.plug(3, hub(3));
+            world.plug(behind(3, 1), keyboard());
+        });
+        let events = Run::new(model).events(6_000);
+        match count {
+            0 => assert!(matches!(events[..], [Event::Refused { port: 3, .. }])),
+            _ => assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}"),
+        }
+    }
 }

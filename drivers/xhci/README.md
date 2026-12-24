@@ -7,7 +7,7 @@ driver yet, so Baryon OS cannot use a USB keyboard on a normal PC with this crat
 ## Driver
 
 `controller` runs one xHCI 1.x controller and gives the input of boot keyboards and boot
-mice on its USB 2 root ports. It has no `unsafe` and no allocation. It works by polling,
+mice on its USB 2 ports, also behind hubs. It has no `unsafe` and no allocation. It works by polling,
 and no function waits: each step gets the time in milliseconds and has a limit.
 
 | Step | Functions |
@@ -23,13 +23,20 @@ and no function waits: each step gets the time in milliseconds and has a limit.
 - A device that fails gets three attempts, then it is refused until it is plugged in again.
 - A device that does not answer delays only the start and the removal of other devices, not
   the input of devices that already work.
-- At most eight devices work at the same time.
+- Up to five hubs in one line work, with the first 15 ports of each. A hub gives no events
+  of its own. When it leaves, everything behind it is released and removed.
+- A hub that stops answering starts again with all that is behind it. After three attempts
+  without a complete answer it is refused.
+- All ports take turns, so a hub that always reports a change does not stop the others.
+- At most 16 devices work at the same time, and each hub is one of them.
 
 ### Not supported
 
-Hubs (refused with `Reason::Hub`), devices on USB 3 ports, keyboards without the boot
+A sixth hub in one line (refused with `Reason::Hub`), devices on USB 3 ports, keyboards without the boot
 protocol, extra mouse buttons and the wheel, keyboard lights, interrupts, sleep, and
-controllers that share their ports with an older EHCI controller.
+controllers that share their ports with an older EHCI controller. An overcurrent at a hub port
+is cleared but not reported. After a failed transfer to a slow device behind a high-speed
+hub, the driver does not clear the buffer of the translator in that hub.
 
 ### Duties of the kernel
 
@@ -37,11 +44,12 @@ controllers that share their ports with an older EHCI controller.
    processor at a time uses the driver.
 2. Give at least `pages_needed` pages for the driver only. Turn on bus mastering before
    the first `poll`: the firmware may still use the controller until then.
-3. Contain the DMA before the first `poll`. The controller writes the pages 2 and 3, of the pages 5 to 20 the odd
-   ones, and all pages from 21 on. It only reads the others.
+3. Contain the DMA before the first `poll`. The controller writes the pages 2 and 3, of
+   the pages 5 to 36 the odd ones, and all pages from 37 on. It only reads the others.
 4. Pass a monotonic clock in milliseconds, and a `name` that no other controller and no
    other start gets. Otherwise two devices can have the same identity.
-5. After an error from `poll`, and before `begin_stop`, release all keys and buttons, because no more events come.
+5. After an error from `poll`, and before `begin_stop`, release all keys and buttons,
+   because no more events come.
 6. `poll_stop` returns `true` when the controller reports that it stopped. Before the pages
    get another use, also turn off bus mastering and take them out of the DMA containment,
    with the invalidation finished. Without `true`, turn off bus mastering and keep them
@@ -62,9 +70,10 @@ cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml
 cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu -- --ignored
 ```
 
-The first command runs the driver against a model, with faults, lies, devices that are
-pulled at every moment, and random values. The second needs `qemu-system-x86_64` (or the
-program in `XHCI_TEST_QEMU`) and uses its two emulated controllers. Neither shows behaviour
+The first command runs the driver against a model, with faults, lies, devices and
+hubs that are pulled at every moment, and random values. The second needs `qemu-system-x86_64` (or the
+program in `XHCI_TEST_QEMU`) and uses its two emulated controllers and its hub, which is a
+full-speed one. Neither shows behaviour
 in the kernel or with physical devices.
 
 ## Capability probe

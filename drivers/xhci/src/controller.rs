@@ -1,4 +1,5 @@
-//! Driver for one xHCI controller, for boot keyboards and boot mice on its USB 2 root ports.
+//! Driver for one xHCI controller, for boot keyboards and boot mice on its USB 2 ports,
+//! also behind hubs.
 //!
 //! It works by polling and no function waits: each step gets the time in milliseconds and
 //! has a limit. Section numbers refer to the xHCI specification, revision 1.2c. Every value
@@ -7,12 +8,16 @@ use crate::{ControllerCapabilities, Error as LayoutError, RegisterAccess};
 use nieuw_os_usb_core::{
     boot_interface::{Protocol, Speed},
     boot_session::{Changes, CompletionStatus, Lifetime, Session, Token},
+    DescriptorIter,
 };
+
+mod hub;
+use hub::{Hub, HubStep, Place, Way};
 
 /// Bytes of one DMA page, which is also the page size of the controller.
 pub const PAGE_BYTES: usize = 4096;
 /// Devices that can be in use at the same time.
-pub const DEVICES: usize = 8;
+pub const DEVICES: usize = 16;
 
 // The use of the DMA pages. The controller writes EVENTS, DATA, the first page of each
 // device and the scratchpad pages, and only reads the others.
@@ -85,6 +90,8 @@ const ADDRESS_DEVICE: u32 = 11;
 const CONFIGURE_ENDPOINT: u32 = 12;
 const EVALUATE_CONTEXT: u32 = 13;
 const STOP_ENDPOINT: u32 = 15;
+/// A normal transfer with an event on completion and on a short packet.
+const INTERRUPT_TRANSFER: u32 = 1 << 10 | 1 << 5 | 1 << 2;
 const NO_OPERATION: u32 = 23 << 10;
 const SUCCESS: u8 = 1;
 const NO_SLOTS: u8 = 9;
@@ -135,7 +142,7 @@ pub enum Error {
 /// Why a device is not used. It is tried again only after it was unplugged.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Reason {
-    /// A hub. Devices behind it are not visible.
+    /// A hub behind too many other hubs.
     Hub,
     /// It has no boot keyboard and no boot mouse.
     NoInput,
@@ -161,7 +168,7 @@ pub enum Event {
     },
     /// A device that was ready is gone. Everything that it held was released before.
     Removed(Lifetime),
-    /// The device on this root port is not used.
+    /// A device on this root port, or behind it, is not used.
     Refused {
         /// Root port, from 1.
         port: u8,
@@ -257,13 +264,15 @@ struct Input {
 
 #[derive(Debug)]
 struct Device {
-    port: u8,
+    place: Place,
+    way: Way,
     speed: Speed,
     lifetime: Lifetime,
     control: Ring,
     packet: u16,
     /// A keyboard and a mouse; one receiver often has both.
     inputs: [Option<Input>; 2],
+    hub: Option<Hub>,
     ready: bool,
     /// It must go: unplugged (`gone`) or faulty.
     leaving: bool,
@@ -289,6 +298,7 @@ enum Step {
     Protocol(usize),
     Stop(usize),
     Disable,
+    Hub(HubStep),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -316,7 +326,11 @@ struct Done {
 /// The one device that is being started or removed.
 #[derive(Clone, Copy, Debug)]
 struct Job {
-    port: u8,
+    place: Place,
+    /// Known when a hub told it.
+    speed: Option<Speed>,
+    /// Value that selects the configuration.
+    configuration: u8,
     /// 0 while the device has no slot.
     slot: u8,
     step: Step,
@@ -346,7 +360,8 @@ pub struct Controller<A: Access> {
     devices: [Option<Device>; DEVICES],
     /// Ports to look at, one bit each.
     attention: [u32; 8],
-    last_port: u8,
+    /// The last port that was looked at, in the order of `choose`.
+    last_port: usize,
     /// Failed attempts of each port.
     failures: [u8; 256],
     name: u64,
@@ -653,6 +668,7 @@ impl<A: Access> Controller<A> {
         if let Some(event) = self.refused.take() {
             return Ok(Some(event));
         }
+        self.spread();
         // The controller can add events faster than they are handled, so this is bounded.
         for _ in 0..EVENT_ENTRIES {
             if let Some(event) = self.release() {
@@ -723,7 +739,7 @@ impl<A: Access> Controller<A> {
                 if endpoint != 1 {
                     return Ok(self.input(slot, endpoint, pointer, code, left));
                 }
-                if let Some(job) = self.job.as_mut().filter(|job| job.slot == slot) {
+                if let Some(job) = self.job.as_mut().filter(|job| job.target() == slot) {
                     job.transfer(pointer, code, left);
                 }
             }
@@ -759,6 +775,9 @@ impl<A: Access> Controller<A> {
         left: usize,
     ) -> Option<Event> {
         let index = usize::from(slot).checked_sub(1)?;
+        if self.hub_report(index, endpoint, pointer, code, left) {
+            return None;
+        }
         let device = self.devices.get_mut(index)?.as_mut()?;
         let which = device.inputs.iter().position(|input| {
             input.as_ref().is_some_and(|input| {
@@ -792,8 +811,10 @@ impl<A: Access> Controller<A> {
             .complete_input(token, status, &report[..actual])
         {
             Ok(changes) => {
-                let (device, port) = (device.lifetime, device.port);
-                self.failures[usize::from(port)] = 0;
+                let (device, place) = (device.lifetime, device.place);
+                if let Some(failures) = self.failures(place) {
+                    *failures = 0;
+                }
                 self.submit(index, which);
                 (!unchanged(changes)).then_some(Event::Input { device, changes })
             }
@@ -818,13 +839,10 @@ impl<A: Access> Controller<A> {
             return;
         };
         let buffer = self.access.address(page) + (REPORTS + which * REPORT_BYTES) as u64;
-        // Interrupt on completion and on a short packet.
-        let entry = input.ring.push(
-            &mut self.access,
-            buffer,
-            u32::from(input.length),
-            1 << 10 | 1 << 5 | 1 << 2,
-        );
+        let length = u32::from(input.length);
+        let entry = input
+            .ring
+            .push(&mut self.access, buffer, length, INTERRUPT_TRANSFER);
         input.pending = Some((entry, submission.token));
         let endpoint = input.endpoint;
         self.ring_doorbell(index as u8 + 1, endpoint);
@@ -857,12 +875,16 @@ impl<A: Access> Controller<A> {
         let gone = value & CONNECTED == 0 || value & CONNECT_CHANGE != 0;
         if gone {
             self.failures[usize::from(port)] = 0;
-            if let Some(job) = self.job.as_mut().filter(|job| job.port == port) {
+            if let Some(job) = self
+                .job
+                .as_mut()
+                .filter(|job| job.place == Place::root(port))
+            {
                 job.lost = true;
             }
         }
         for device in self.devices.iter_mut().flatten() {
-            if device.port == port && device.ready && (gone || value & ENABLED == 0) {
+            if device.place == Place::root(port) && device.ready && (gone || value & ENABLED == 0) {
                 device.leaving = true;
                 device.gone |= gone;
             }
@@ -873,30 +895,54 @@ impl<A: Access> Controller<A> {
     /// Selects the next device to remove or to start.
     fn choose(&mut self, now: u64) -> Result<(), Error> {
         for index in 0..DEVICES {
-            if let Some(device) = self.devices[index].as_ref().filter(|d| d.leaving) {
-                let mut job = Job::new(device.port, now);
-                job.slot = index as u8 + 1;
+            // What is behind a hub goes before the hub.
+            let slot = index as u8 + 1;
+            let last = !self.devices.iter().flatten().any(|d| d.place.hub == slot);
+            if let Some(device) = self.devices[index].as_ref().filter(|d| d.leaving && last) {
+                let mut job = Job::new(device.place, now);
+                job.slot = slot;
                 job.lost = device.gone;
                 self.stop(&mut job, 0, now);
                 self.job = Some(job);
                 return Ok(());
             }
         }
-        for _ in 0..self.caps.max_ports {
-            self.last_port = self.last_port % self.caps.max_ports + 1;
-            let port = self.last_port;
+        // All ports take turns: first the root ports, then 16 for each device.
+        let roots = usize::from(self.caps.max_ports);
+        let ports = roots + 16 * DEVICES;
+        for _ in 0..ports {
+            self.last_port = (self.last_port + 1) % ports;
+            if let Some(behind) = self.last_port.checked_sub(roots) {
+                let hub = self.devices[behind / 16]
+                    .as_mut()
+                    .filter(|device| device.ready && !device.leaving)
+                    .and_then(|device| device.hub.as_mut());
+                let bit = 1 << (behind % 16);
+                if let Some(hub) = hub.filter(|hub| hub.changed & bit != 0) {
+                    hub.changed &= !bit;
+                    let place = Place {
+                        hub: (behind / 16) as u8 + 1,
+                        port: (behind % 16) as u8,
+                    };
+                    self.look_behind(place, now);
+                    return Ok(());
+                }
+                continue;
+            }
+            let port = self.last_port as u8 + 1;
             let (word, bit) = (usize::from(port / 32), 1 << (port % 32));
             if self.attention[word] & bit == 0 {
                 continue;
             }
             let connected = self.look(port)? & CONNECTED != 0;
             self.attention[word] &= !bit;
+            let place = Place::root(port);
             if connected
                 && self.failures[usize::from(port)] < ATTEMPTS
-                && !self.devices.iter().flatten().any(|d| d.port == port)
+                && !self.devices.iter().flatten().any(|d| d.place == place)
                 && usb2_slot_type(&self.access, &self.caps, port).is_some()
             {
-                self.job = Some(Job::new(port, now));
+                self.job = Some(Job::new(place, now));
                 return Ok(());
             }
         }
@@ -922,8 +968,10 @@ impl<A: Access> Controller<A> {
     fn control(&mut self, job: &mut Job, now: u64, setup: [u8; 8]) {
         let length = usize::from(u16::from_le_bytes([setup[6], setup[7]]));
         let buffer = self.access.address(DATA);
-        let index = usize::from(job.slot) - 1;
-        let Some(device) = &mut self.devices[index] else {
+        let Some(device) = usize::from(job.target())
+            .checked_sub(1)
+            .and_then(|index| self.devices[index].as_mut())
+        else {
             return;
         };
         let (kind, direction) = if length == 0 {
@@ -957,7 +1005,7 @@ impl<A: Access> Controller<A> {
             },
             now,
         );
-        self.ring_doorbell(job.slot, 1);
+        self.ring_doorbell(job.target(), 1);
     }
     fn descriptor(&mut self, job: &mut Job, now: u64, kind: u8, length: usize) {
         let [low, high] = (length as u16).to_le_bytes();
@@ -973,18 +1021,27 @@ impl<A: Access> Controller<A> {
             value,
         );
     }
-    fn new_context(&mut self, job: &Job, added: u32, last: u32, speed: Speed) {
+    fn speed_bits(&self, index: usize) -> u32 {
+        let speed = self.devices[index].as_ref().map(|device| device.speed);
+        match speed {
+            Some(Speed::Full) | None => 1 << 20,
+            Some(Speed::Low) => 2 << 20,
+            Some(Speed::High) => 3 << 20,
+        }
+    }
+    /// An input context that adds the parts in `added` to the device.
+    fn new_context(&mut self, index: usize, added: u32, last: u32) {
         for offset in (0..33 * self.context_bytes).step_by(4) {
             self.access.store32(COMMANDS, INPUT_CONTEXT + offset, 0);
         }
         self.context(0, 1, added);
-        let speed = match speed {
-            Speed::Full => 1,
-            Speed::Low => 2,
-            Speed::High => 3,
+        let Some(way) = self.devices[index].as_ref().map(|device| device.way) else {
+            return;
         };
-        self.context(1, 0, speed << 20 | last << 27);
-        self.context(1, 1, u32::from(job.port) << 16);
+        self.context(1, 0, way.route | self.speed_bits(index) | last << 27);
+        self.context(1, 1, u32::from(way.root) << 16);
+        let [slot, port] = way.translator.map(u32::from);
+        self.context(1, 2, slot | port << 8);
     }
     /// An endpoint with its ring; `average` is the average length of a transfer.
     fn endpoint_context(&mut self, endpoint: u8, kind: u32, packet: u16, ring: Ring, average: u32) {
@@ -1043,17 +1100,21 @@ impl<A: Access> Controller<A> {
             Next::Fail(reason) => return Ok(self.fail(job, reason, now)),
             Next::Ready(lifetime) => return Ok(Some(Event::Ready(lifetime))),
             Next::Finished => return Ok(self.finish(job)),
+            Next::Done => {}
         }
         Ok(None)
     }
 
     fn step(&mut self, job: &mut Job, done: Done, elapsed: u64, now: u64) -> Result<Next, Error> {
         let good = done.code == SUCCESS;
-        let port = Self::port_offset(job.port);
+        let port = Self::port_offset(job.place.port.max(1));
         let index = usize::from(job.slot).wrapping_sub(1);
         match job.step {
+            Step::Hub(step) => return Ok(self.hub_step(job, step, done, elapsed, now)),
             Step::Settle => {
-                if elapsed >= DEBOUNCE {
+                if elapsed >= DEBOUNCE && job.place.hub != 0 {
+                    self.reset_behind(job, now);
+                } else if elapsed >= DEBOUNCE {
                     let value = self.read(port);
                     self.write(port, value & KEEP | PORT_RESET);
                     job.go(Step::Reset, now);
@@ -1069,7 +1130,8 @@ impl<A: Access> Controller<A> {
             }
             Step::Recover => {
                 if elapsed >= RECOVERY {
-                    let Some(kind) = usb2_slot_type(&self.access, &self.caps, job.port) else {
+                    let root = self.way(job.place, Speed::High).root;
+                    let Some(kind) = usb2_slot_type(&self.access, &self.caps, root) else {
                         return Err(Error::Protocol);
                     };
                     self.command(job, now, ENABLE_SLOT, 0, kind << 16);
@@ -1089,10 +1151,11 @@ impl<A: Access> Controller<A> {
                     return Err(Error::Protocol);
                 }
                 job.slot = slot as u8;
-                let speed = match self.read(port) >> 10 & 15 {
-                    1 => Speed::Full,
-                    2 => Speed::Low,
-                    3 => Speed::High,
+                let speed = match (job.speed, self.read(port) >> 10 & 15) {
+                    (Some(speed), _) => speed,
+                    (_, 1) => Speed::Full,
+                    (_, 2) => Speed::Low,
+                    (_, 3) => Speed::High,
                     _ => return self.unaddressed(job, now),
                 };
                 self.address(job, speed, now);
@@ -1137,19 +1200,22 @@ impl<A: Access> Controller<A> {
                 return Ok(self.configure(job, done.value, now));
             }
             Step::Endpoints => {
-                let binding = self.devices[index]
-                    .as_ref()
-                    .and_then(|device| device.inputs.iter().flatten().next())
-                    .map(|input| input.session.binding());
-                let (true, Some(binding)) = (good, binding) else {
+                if !good {
                     return Ok(Next::Fail(Reason::Resources));
-                };
-                self.control(job, now, [0, 9, binding.configuration_value, 0, 0, 0, 0, 0]);
+                }
+                self.control(job, now, [0, 9, job.configuration, 0, 0, 0, 0, 0]);
                 job.step = Step::Configured;
             }
             Step::Configured => {
                 if !good {
                     return Ok(Next::Fail(Reason::Transfer));
+                }
+                if self.devices[index]
+                    .as_ref()
+                    .is_some_and(|d| d.hub.is_some())
+                {
+                    self.describe_hub(job, now);
+                    return Ok(Next::Wait);
                 }
                 return Ok(self.protocol(job, 0, now));
             }
@@ -1195,8 +1261,10 @@ impl<A: Access> Controller<A> {
         // A full-speed device may have a larger packet, which its descriptor tells.
         let packet = if speed == Speed::High { 64 } else { 8 };
         let control = Ring::new(rings, 0);
+        let way = self.way(job.place, speed);
         self.devices[index] = Some(Device {
-            port: job.port,
+            place: job.place,
+            way,
             speed,
             lifetime: Lifetime {
                 device: self.name,
@@ -1205,12 +1273,13 @@ impl<A: Access> Controller<A> {
             control,
             packet,
             inputs: [None, None],
+            hub: None,
             ready: false,
             leaving: false,
             gone: false,
             released: 0,
         });
-        self.new_context(job, 3, 1, speed);
+        self.new_context(index, 3, 1);
         self.endpoint_context(1, 4, packet, control, 8);
         let address = self.access.address(output);
         self.store64(TABLES, usize::from(job.slot) * 8, address);
@@ -1246,17 +1315,17 @@ impl<A: Access> Controller<A> {
         if done.value != 8 || head[1] != 1 || !allowed {
             return Next::Fail(Reason::Descriptor);
         }
-        if head[4] == 9 {
+        let (known, ring) = (device.packet, device.control);
+        device.packet = packet;
+        if head[4] == 9 && !self.found_hub(index) {
             return Next::Fail(Reason::Hub);
         }
-        if packet == device.packet {
+        if packet == known {
             self.descriptor(job, now, 2, 9);
             job.step = Step::Header;
             return Next::Wait;
         }
-        device.packet = packet;
-        let (speed, ring) = (device.speed, device.control);
-        self.new_context(job, 1 << 1, 1, speed);
+        self.new_context(index, 1 << 1, 1);
         self.endpoint_context(1, 4, packet, ring, 8);
         let context = self.input_context();
         self.command(job, now, EVALUATE_CONTEXT, context, 0);
@@ -1276,6 +1345,9 @@ impl<A: Access> Controller<A> {
         let Some(device) = &mut self.devices[index] else {
             return Next::Fail(Reason::Transfer);
         };
+        if device.hub.is_some() {
+            return self.configure_hub(job, bytes, now);
+        }
         let interfaces = bytes[4];
         for number in 0..interfaces {
             let Ok(session) = Session::new(device.lifetime, bytes, number, device.speed) else {
@@ -1301,35 +1373,42 @@ impl<A: Access> Controller<A> {
                 pending: None,
             });
         }
-        let speed = device.speed;
         let found = [0, 1].map(|which| {
             device.inputs[which].as_ref().map(|input| {
                 let interval = input.session.binding().interval_ms;
                 (input.endpoint, input.length, input.ring, interval)
             })
         });
-        let Some(last) = found.iter().flatten().map(|input| input.0).max() else {
+        if found.iter().all(Option::is_none) {
             return Next::Fail(Reason::NoInput);
-        };
-        let added = found
-            .iter()
-            .flatten()
-            .fold(1, |flags, input| flags | 1 << input.0);
-        self.new_context(job, added, u32::from(last), speed);
+        }
+        job.configuration = bytes[5];
+        self.add_endpoints(job, found, now);
+        Next::Wait
+    }
+    /// Gives the controller interrupt endpoints: index, packet size, ring and interval.
+    fn add_endpoints(&mut self, job: &mut Job, found: [Option<(u8, u16, Ring, u8)>; 2], now: u64) {
+        let index = usize::from(job.slot) - 1;
+        let numbers = || found.iter().flatten().map(|input| input.0);
+        let last = numbers().max().unwrap_or(1);
+        self.new_context(index, numbers().fold(1, |f, i| f | 1 << i), u32::from(last));
+        let high = self.devices[index]
+            .as_ref()
+            .is_some_and(|device| device.speed == Speed::High);
         for (endpoint, packet, ring, interval) in found.into_iter().flatten() {
             let packet_bytes = u32::from(packet);
             self.endpoint_context(endpoint, 7, packet, ring, packet_bytes << 16 | packet_bytes);
             // 6.2.3.6: a power of two, counted in units of 125 microseconds.
-            let exponent = match speed {
-                Speed::High => u32::from(interval) - 1,
-                _ => 3 + interval.ilog2(),
+            let exponent = if high {
+                u32::from(interval.min(16)) - 1
+            } else {
+                3 + interval.ilog2()
             };
             self.context(usize::from(endpoint) + 1, 0, exponent << 16);
         }
         let context = self.input_context();
         self.command(job, now, CONFIGURE_ENDPOINT, context, 0);
         job.step = Step::Endpoints;
-        Next::Wait
     }
 
     /// Sets the boot protocol of each input from `which` on, then asks for reports.
@@ -1364,7 +1443,8 @@ impl<A: Access> Controller<A> {
         let endpoints = device.map_or([0; 3], |device| {
             let [first, second] =
                 [0, 1].map(|i| device.inputs[i].as_ref().map_or(0, |i| i.endpoint));
-            [1, first, second]
+            let hub = device.hub.as_ref().map_or(0, |hub| hub.endpoint);
+            [1, first.max(hub), second]
         });
         for (which, endpoint) in endpoints.into_iter().enumerate().skip(which) {
             if endpoint != 0 {
@@ -1391,20 +1471,22 @@ impl<A: Access> Controller<A> {
         let device = usize::from(job.slot)
             .checked_sub(1)
             .and_then(|index| self.devices[index].take());
-        let port = usize::from(job.port);
-        let failures = &mut self.failures[port];
-        if !job.lost {
-            *failures = match job.reason {
-                Reason::Transfer => *failures + 1,
-                _ => ATTEMPTS,
-            };
+        let mut count = 0;
+        if let Some(failures) = self.failures(job.place) {
+            if !job.lost {
+                *failures = match job.reason {
+                    Reason::Transfer => *failures + 1,
+                    _ => ATTEMPTS,
+                };
+            }
+            count = *failures;
         }
-        self.attention[port / 32] |= 1 << (port % 32);
-        let refused = (*failures >= ATTEMPTS).then_some(Event::Refused {
-            port: job.port,
+        self.attend(job.place);
+        let refused = (count >= ATTEMPTS).then_some(Event::Refused {
+            port: self.way(job.place, Speed::High).root,
             reason: job.reason,
         });
-        match device.filter(|device| device.ready) {
+        match device.filter(|device| device.ready && device.hub.is_none()) {
             Some(device) => {
                 self.refused = refused;
                 Some(Event::Removed(device.lifetime))
@@ -1418,13 +1500,18 @@ enum Next {
     Wait,
     Fail(Reason),
     Ready(Lifetime),
+    /// The slot of the device is free again.
     Finished,
+    /// The work is done, without anything to report.
+    Done,
 }
 
 impl Job {
-    fn new(port: u8, now: u64) -> Self {
+    fn new(place: Place, now: u64) -> Self {
         Self {
-            port,
+            place,
+            speed: None,
+            configuration: 0,
             slot: 0,
             step: Step::Settle,
             since: now,
@@ -1432,6 +1519,14 @@ impl Job {
             done: None,
             lost: false,
             reason: Reason::Transfer,
+        }
+    }
+    /// The device that gets the control transfers: before it has a slot, its hub.
+    fn target(&self) -> u8 {
+        if self.slot == 0 {
+            self.place.hub
+        } else {
+            self.slot
         }
     }
     fn go(&mut self, step: Step, now: u64) {
