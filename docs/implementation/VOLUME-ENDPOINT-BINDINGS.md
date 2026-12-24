@@ -197,7 +197,9 @@ and carries nothing else.
 
 A request that names a document leaves a right on another document alone and is
 answered with `Ok`. Sheets always names the document that it gives up: Files can
-have opened the next one before Sheets has read the notice about the first.
+have opened the next one before Sheets has read the notice about the first. The
+request names no revision: when Files opens the same document again in that time,
+Sheets can still end the newer right. The document must then be opened once more.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named
@@ -434,9 +436,13 @@ time limit and keeps its cells. When Sheets loses its display and init replaces
 nothing within a minute, it ends and unsaved cells are lost; otherwise it would
 refuse every shutdown without a visible question.
 
-The window of Sheets does not come to the front by itself yet, also not when it
-refuses a shutdown: then Files is in front, and the question is in the window of
-Sheets.
+When the app has the notice, init asks the display service to bring its window to
+the front: the number 24 and the place of the app. Init does the same for an app
+that refuses a shutdown, so its question is visible. The display service does this
+only while Files is visible in front or has ended, and nothing covers the
+windows; a person who went on with something else keeps that window. When the
+shutdown was refused under the lock, the window comes to the front after the
+sign-in.
 
 ### 5.3 A client that starts again *[built for the project service]*
 

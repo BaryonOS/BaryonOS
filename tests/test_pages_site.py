@@ -127,14 +127,14 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn("58%", mission)
         self.assertIn("EU-based <em>digital service provider</em>", mission)
         self.assertIn("did not ask whether they would install a European operating system", mission)
-        self.assertIn("not an OS adoption forecast", mission)
+        self.assertIn("not a forecast of how many people would switch to a European operating system", mission)
 
     def test_plain_language_choices_page_covers_visitor_facing_decisions(self):
         choices = self.pages[SITE / "docs" / "choices" / "index.html"]
         for heading in (
             "Why keep the desktop familiar?",
             "Why build an independent kernel?",
-            "Why organise work around Material?",
+            "Why does a file not belong to an app?",
             "Why are app permissions narrow?",
             "Why is local-first still connected?",
             "Why is accessibility part of the identity?",

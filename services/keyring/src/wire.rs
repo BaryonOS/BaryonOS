@@ -5,10 +5,12 @@
 use zeroize::Zeroizing;
 
 use crate::{
-    persistent::{KeyStateStore, SnapshotInfo, StoreError, WriteAheadError, PERSISTENT_BLOB},
+    persistent::{
+        KeyStateStore, Owner, SnapshotInfo, StoreError, WriteAheadError, PERSISTENT_BLOB,
+    },
     records::{RecordContext, RecordKind, RECORD_SUITE, RECORD_VERSION},
-    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, NONCE_BYTES, RECOVERY_BLOB,
-    SECRET_BYTES, TAG_BYTES,
+    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, NONCE_BYTES, OPEN_DOMAINS,
+    RECOVERY_BLOB, SECRET_BYTES, TAG_BYTES,
 };
 
 pub const TAG: u64 = 0x4b45_5931;
@@ -46,14 +48,19 @@ pub const RANDOM_PREFIX: usize = 16;
 pub const REPLY: u8 = 0x80;
 pub const RECORD_CONTEXT: usize = 64;
 pub const VOLUME_ID: usize = 16;
+/// The owner of a key state: volume id, account number (u64).
+pub const OWNER: usize = VOLUME_ID + 8;
 /// Nonsecret snapshot information: generation (u64), then created and
 /// revoked counters (u16 each) per domain.
 pub const SNAPSHOT_INFO: usize = 8 + DOMAINS * 4;
-/// EXPORT body: volume id, caller secret. Reply: blob, snapshot info.
-pub const EXPORT_PERSISTENT_BODY: usize = VOLUME_ID + SECRET_BYTES;
+/// EXPORT body: owner, caller secret. Reply: blob, snapshot info.
+pub const EXPORT_PERSISTENT_BODY: usize = OWNER + SECRET_BYTES;
 pub const EXPORT_PERSISTENT_REPLY: usize = PERSISTENT_BLOB + SNAPSHOT_INFO;
-/// RESTORE body: volume id, caller secret, minimum generation (u64), blob.
-pub const RESTORE_PERSISTENT_BODY: usize = VOLUME_ID + SECRET_BYTES + 8 + PERSISTENT_BLOB;
+/// RESTORE body: owner, caller secret, minimum generation (u64), blob.
+pub const RESTORE_PERSISTENT_BODY: usize = OWNER + SECRET_BYTES + 8 + PERSISTENT_BLOB;
+
+/// SUPPLY_SECRET body: account number (u64), caller secret.
+pub const SUPPLY_SECRET_BODY: usize = 8 + SECRET_BYTES;
 
 /// Header: op (1), key index (1), body length (2 LE), request id (8), reserved (4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,7 +249,7 @@ pub fn encode_record_context(context: RecordContext) -> Result<[u8; RECORD_CONTE
 }
 
 pub fn decode_record_context(domain: usize, bytes: &[u8]) -> Result<RecordContext, Status> {
-    if domain >= DOMAINS
+    if domain >= OPEN_DOMAINS
         || bytes.len() != RECORD_CONTEXT
         || &bytes[..8] != b"NOSCTX01"
         || bytes[8..10] != RECORD_VERSION.to_le_bytes()
@@ -407,7 +414,7 @@ pub fn dispatch_domain(
 /// Write-ahead context of one domain ingress, held by the service adapter
 /// from its own configuration. Never built from request bytes.
 pub struct Durable<'a, S: KeyStateStore> {
-    pub volume: &'a [u8; VOLUME_ID],
+    pub owner: &'a Owner,
     pub secret: &'a [u8; SECRET_BYTES],
     pub store: &'a mut S,
 }
@@ -443,13 +450,8 @@ pub fn dispatch_domain_durable<S: KeyStateStore>(
         return reply(header, Status::Invalid, &[]);
     }
     if header.op == GENERATE {
-        match service.generate_durable(
-            domain,
-            durable.volume,
-            durable.secret,
-            durable.store,
-            source,
-        ) {
+        match service.generate_durable(domain, durable.owner, durable.secret, durable.store, source)
+        {
             Ok(index) => reply(header, Status::Ok, &[index]),
             Err(error) => reply(header, durable_status(error), &[]),
         }
@@ -457,7 +459,7 @@ pub fn dispatch_domain_durable<S: KeyStateStore>(
         match service.revoke_durable(
             domain,
             header.index,
-            durable.volume,
+            durable.owner,
             durable.secret,
             durable.store,
             source,
@@ -468,33 +470,76 @@ pub fn dispatch_domain_durable<S: KeyStateStore>(
     }
 }
 
-/// External secret held by a relay-mode service instance. No `Clone`, no
-/// `Debug`; the bytes are wiped when the value is dropped.
-pub struct HeldSecret(Zeroizing<[u8; SECRET_BYTES]>);
+/// External secret held by a relay-mode service instance, with the account that
+/// it belongs to. No `Clone`, no `Debug`; the bytes are wiped when the value is
+/// dropped.
+pub struct HeldSecret {
+    account: u64,
+    secret: Zeroizing<[u8; SECRET_BYTES]>,
+}
 
 impl HeldSecret {
+    fn new(account: u64, secret: &[u8]) -> Self {
+        let mut held = Self {
+            account,
+            secret: Zeroizing::new([0u8; SECRET_BYTES]),
+        };
+        held.secret.copy_from_slice(secret);
+        held
+    }
     pub fn secret(&self) -> &[u8; SECRET_BYTES] {
-        &self.0
+        &self.secret
+    }
+    pub fn owner(&self, volume: &[u8; VOLUME_ID]) -> Owner {
+        Owner {
+            volume: *volume,
+            account: self.account,
+        }
+    }
+}
+
+fn encode_owner(owner: &Owner) -> [u8; OWNER] {
+    let mut out = [0u8; OWNER];
+    out[..VOLUME_ID].copy_from_slice(&owner.volume);
+    out[VOLUME_ID..].copy_from_slice(&owner.account.to_le_bytes());
+    out
+}
+
+fn decode_owner(bytes: &[u8; OWNER]) -> Owner {
+    let (volume, account) = bytes.split_at(VOLUME_ID);
+    Owner {
+        volume: volume.try_into().expect("sixteen bytes"),
+        account: u64::from_le_bytes(account.try_into().expect("eight bytes")),
     }
 }
 
 /// Administrative SUPPLY_SECRET request. The caller wipes its own copy.
-pub fn supply_secret_request(request_id: u64, secret: &[u8; SECRET_BYTES]) -> [u8; SIZE] {
-    request(SUPPLY_SECRET, 0, request_id, secret).expect("32-byte body fits")
+pub fn supply_secret_request(
+    request_id: u64,
+    account: u64,
+    secret: &[u8; SECRET_BYTES],
+) -> [u8; SIZE] {
+    let mut body = Zeroizing::new([0u8; SUPPLY_SECRET_BODY]);
+    body[..8].copy_from_slice(&account.to_le_bytes());
+    body[8..].copy_from_slice(secret);
+    request(SUPPLY_SECRET, 0, request_id, &*body).expect("40-byte body fits")
 }
 
 pub fn decode_supply_secret(header: &Header, body: &[u8]) -> Result<HeldSecret, Status> {
     if header.op != SUPPLY_SECRET
         || header.index != 0
         || header.status != 0
-        || usize::from(header.length) != SECRET_BYTES
-        || body.len() != SECRET_BYTES
+        || usize::from(header.length) != SUPPLY_SECRET_BODY
+        || body.len() != SUPPLY_SECRET_BODY
     {
         return Err(Status::Invalid);
     }
-    let mut held = Zeroizing::new([0u8; SECRET_BYTES]);
-    held.copy_from_slice(body);
-    Ok(HeldSecret(held))
+    let (account, secret) = body.split_at(8);
+    let account = u64::from_le_bytes(account.try_into().expect("eight bytes"));
+    if account == 0 {
+        return Err(Status::Invalid);
+    }
+    Ok(HeldSecret::new(account, secret))
 }
 
 /// The one opening of a Key Service instance behind sign-in (B01-KEYRING-LOCK
@@ -549,10 +594,13 @@ impl Opening {
         }
         Some(match header.op {
             SUPPLY_SECRET => match decode_supply_secret(header, body) {
-                Ok(first) => match service.freeze_for_lock(volume, first.secret(), store, source) {
-                    Ok(info) => (reply(header, Status::Ok, &encode_snapshot_info(info)), None),
-                    Err(error) => (reply(header, durable_status(error), &[]), None),
-                },
+                Ok(first) => {
+                    let owner = first.owner(volume);
+                    match service.freeze_for_lock(&owner, first.secret(), store, source) {
+                        Ok(info) => (reply(header, Status::Ok, &encode_snapshot_info(info)), None),
+                        Err(error) => (reply(header, durable_status(error), &[]), None),
+                    }
+                }
                 Err(_) => refused,
             },
             RESTORE_PERSISTENT if body.starts_with(volume) => {
@@ -560,9 +608,8 @@ impl Opening {
                 let opened =
                     Header::decode(&answer).is_some_and(|sent| sent.status == Status::Ok.code());
                 let held = opened.then(|| {
-                    let mut secret = Zeroizing::new([0u8; SECRET_BYTES]);
-                    secret.copy_from_slice(&body[VOLUME_ID..VOLUME_ID + SECRET_BYTES]);
-                    HeldSecret(secret)
+                    let (owner, rest) = body.split_first_chunk().expect("exact restore body");
+                    HeldSecret::new(decode_owner(owner).account, &rest[..SECRET_BYTES])
                 });
                 (answer, held)
             }
@@ -659,12 +706,12 @@ pub fn decode_snapshot_info(bytes: &[u8]) -> Option<SnapshotInfo> {
 /// its own copy of the returned message after sending it.
 pub fn export_persistent_request(
     request_id: u64,
-    volume: &[u8; VOLUME_ID],
+    owner: &Owner,
     secret: &[u8; SECRET_BYTES],
 ) -> Option<[u8; SIZE]> {
     let mut body = Zeroizing::new([0u8; EXPORT_PERSISTENT_BODY]);
-    body[..VOLUME_ID].copy_from_slice(volume);
-    body[VOLUME_ID..].copy_from_slice(secret);
+    body[..OWNER].copy_from_slice(&encode_owner(owner));
+    body[OWNER..].copy_from_slice(secret);
     request(EXPORT_PERSISTENT, 0, request_id, &*body)
 }
 
@@ -674,15 +721,15 @@ pub fn export_persistent_request(
 /// for monotonic live-state merges.
 pub fn restore_persistent_request(
     request_id: u64,
-    volume: &[u8; VOLUME_ID],
+    owner: &Owner,
     secret: &[u8; SECRET_BYTES],
     minimum_generation: u64,
     blob: &[u8; PERSISTENT_BLOB],
 ) -> Option<[u8; SIZE]> {
     let mut body = Zeroizing::new([0u8; RESTORE_PERSISTENT_BODY]);
-    let secret_end = VOLUME_ID + SECRET_BYTES;
-    body[..VOLUME_ID].copy_from_slice(volume);
-    body[VOLUME_ID..secret_end].copy_from_slice(secret);
+    let secret_end = OWNER + SECRET_BYTES;
+    body[..OWNER].copy_from_slice(&encode_owner(owner));
+    body[OWNER..secret_end].copy_from_slice(secret);
     body[secret_end..secret_end + 8].copy_from_slice(&minimum_generation.to_le_bytes());
     body[secret_end + 8..].copy_from_slice(blob);
     request(RESTORE_PERSISTENT, 0, request_id, &*body)
@@ -694,9 +741,9 @@ pub fn restore_persistent_request(
 /// `export_persistent`/`restore_persistent` or return a snapshot blob; in the
 /// durable dispatch the blob goes only to `KeyStateStore::commit`.
 /// Every format check precedes the cryptographic work. A refused call leaves
-/// the key namespace and the volume binding unchanged (a failed entropy reseed
+/// the key namespace and the owner binding unchanged (a failed entropy reseed
 /// can still degrade the service); a successful EXPORT or RESTORE binds the
-/// instance to the request's volume. In write-ahead mode EXPORT is refused
+/// instance to the request's owner. In write-ahead mode EXPORT is refused
 /// (`NotReady`) until state is settled and RESTORE is refused (`Invalid`).
 pub fn dispatch_persistent(
     service: &mut Service,
@@ -719,15 +766,15 @@ pub fn dispatch_persistent(
     {
         return reply(header, Status::Invalid, &[]);
     }
-    let mut volume = [0u8; VOLUME_ID];
-    volume.copy_from_slice(&body[..VOLUME_ID]);
+    let (owner, rest) = body.split_first_chunk().expect("bounded above");
+    let owner = decode_owner(owner);
     let mut secret = Zeroizing::new([0u8; SECRET_BYTES]);
-    secret.copy_from_slice(&body[VOLUME_ID..VOLUME_ID + SECRET_BYTES]);
+    secret.copy_from_slice(&rest[..SECRET_BYTES]);
     if header.op == EXPORT_PERSISTENT {
         let mut out = [0u8; EXPORT_PERSISTENT_REPLY];
         let (blob, info) = out.split_at_mut(PERSISTENT_BLOB);
         let blob: &mut [u8; PERSISTENT_BLOB] = blob.try_into().expect("exact blob length");
-        match service.export_persistent(&volume, &secret, source, blob) {
+        match service.export_persistent(&owner, &secret, source, blob) {
             Ok(snapshot) => {
                 info.copy_from_slice(&encode_snapshot_info(snapshot));
                 reply(header, Status::Ok, &out)
@@ -735,9 +782,9 @@ pub fn dispatch_persistent(
             Err(status) => reply(header, status, &[]),
         }
     } else {
-        let at = VOLUME_ID + SECRET_BYTES;
+        let at = OWNER + SECRET_BYTES;
         let minimum = u64::from_le_bytes(body[at..at + 8].try_into().expect("eight bytes"));
-        match service.restore_persistent(&volume, &secret, &body[at + 8..], minimum, source) {
+        match service.restore_persistent(&owner, &secret, &body[at + 8..], minimum, source) {
             Ok(snapshot) => reply(header, Status::Ok, &encode_snapshot_info(snapshot)),
             Err(status) => reply(header, status, &[]),
         }
@@ -820,6 +867,10 @@ mod relay_tests {
     use super::*;
 
     const VOLUME: [u8; VOLUME_ID] = *b"NOS-SYSTEM-VOL01";
+    const OWNER_7: Owner = Owner {
+        volume: VOLUME,
+        account: 7,
+    };
     const SECRET: [u8; SECRET_BYTES] = [0x5a; SECRET_BYTES];
 
     struct Entropy(u64);
@@ -840,6 +891,7 @@ mod relay_tests {
         outcomes: [Result<(), StoreError>; 4],
         calls: usize,
         generations: [u64; 4],
+        last: [u8; PERSISTENT_BLOB],
     }
     impl KeyStateStore for Script {
         fn commit(
@@ -852,6 +904,7 @@ mod relay_tests {
             let (seen, carried) = decode_commit_request(&request).expect("canonical request");
             assert_eq!((seen, &carried), (generation, blob));
             self.generations[self.calls] = generation;
+            self.last = carried;
             let outcome = self.outcomes[self.calls];
             self.calls += 1;
             let header = Header::decode(&request).unwrap();
@@ -881,7 +934,7 @@ mod relay_tests {
         let request = request(op, index, 7, &[]).unwrap();
         let header = Header::decode(&request).unwrap();
         let mut durable = Durable {
-            volume: &VOLUME,
+            owner: &OWNER_7,
             secret: &SECRET,
             store,
         };
@@ -892,9 +945,13 @@ mod relay_tests {
     #[test]
     fn relay_opcodes_are_refused_by_every_service_dispatch_without_state_change() {
         let (mut service, mut source) = ready();
+        let supply = supply_secret_request(9, 7, &SECRET);
         for op in [SUPPLY_SECRET, COMMIT_KEYSTATE] {
             assert_eq!(body_bounds(op), None);
-            let bodies: [&[u8]; 2] = [&SECRET, &[0u8; PERSISTENT_BLOB]];
+            let bodies: [&[u8]; 2] = [
+                &supply[HEADER..HEADER + SUPPLY_SECRET_BODY],
+                &[0u8; PERSISTENT_BLOB],
+            ];
             for body in bodies {
                 let message = request(op, 0, 9, body).unwrap();
                 let header = Header::decode(&message).unwrap();
@@ -918,14 +975,21 @@ mod relay_tests {
 
     #[test]
     fn supply_decode_refuses_noncanonical_requests() {
-        let good = supply_secret_request(3, &SECRET);
+        let good = supply_secret_request(3, 7, &SECRET);
         let header = Header::decode(&good).unwrap();
-        let held = decode_supply_secret(&header, &good[HEADER..HEADER + SECRET_BYTES]).unwrap();
+        let held =
+            decode_supply_secret(&header, &good[HEADER..HEADER + SUPPLY_SECRET_BODY]).unwrap();
         assert_eq!(held.secret(), &SECRET);
-        let body = &good[HEADER..HEADER + SECRET_BYTES];
+        assert_eq!(held.owner(&VOLUME), OWNER_7);
+        let nobody = supply_secret_request(3, 0, &SECRET);
+        assert_eq!(
+            decode_supply_secret(&header, &nobody[HEADER..HEADER + SUPPLY_SECRET_BODY]).err(),
+            Some(Status::Invalid)
+        );
+        let body = &good[HEADER..HEADER + SUPPLY_SECRET_BODY];
         for bad in [
             Header {
-                length: 31,
+                length: 39,
                 ..header
             },
             Header { index: 1, ..header },
@@ -944,7 +1008,7 @@ mod relay_tests {
             );
         }
         assert_eq!(
-            decode_supply_secret(&header, &body[..31]).err(),
+            decode_supply_secret(&header, &body[..39]).err(),
             Some(Status::Invalid)
         );
         // A dirty tail never decodes to a header in the first place.
@@ -1032,6 +1096,7 @@ mod relay_tests {
             ],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         };
         let first = call(&mut service, &mut source, &mut store, GENERATE, 0);
         assert_eq!(first.status, Status::NotReady.code());
@@ -1055,6 +1120,7 @@ mod relay_tests {
             outcomes: [Ok(()), Err(StoreError::Unknown), Ok(()), Ok(())],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         };
         let ok = call(&mut service, &mut source, &mut store, GENERATE, 0);
         assert_eq!((ok.status, ok.length), (Status::Ok.code(), 1));
@@ -1077,14 +1143,18 @@ mod relay_tests {
             outcomes: [Ok(()); 4],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         };
         assert_eq!(
             call(&mut service, &mut source, &mut store, GENERATE, 0).status,
             0
         );
-        let other = *b"other-volume-id!";
+        let other = Owner {
+            volume: *b"other-volume-id!",
+            ..OWNER_7
+        };
         let mut durable = Durable {
-            volume: &other,
+            owner: &other,
             secret: &SECRET,
             store: &mut store,
         };
@@ -1106,16 +1176,17 @@ mod relay_tests {
             outcomes: [outcome; 4],
             calls: 0,
             generations: [0; 4],
+            last: [0; PERSISTENT_BLOB],
         }
     }
 
     /// The stored state of an earlier instance with one key, at generation 1.
-    fn stored(volume: &[u8; VOLUME_ID]) -> [u8; PERSISTENT_BLOB] {
+    fn stored(owner: &Owner) -> [u8; PERSISTENT_BLOB] {
         let (mut service, mut source) = ready();
         service.generate(0, &mut source).unwrap();
         let mut blob = [0u8; PERSISTENT_BLOB];
         let info = service
-            .export_persistent(volume, &SECRET, &mut source, &mut blob)
+            .export_persistent(owner, &SECRET, &mut source, &mut blob)
             .unwrap();
         assert_eq!(info.generation, 1);
         blob
@@ -1136,12 +1207,13 @@ mod relay_tests {
             opening.receive(sender, &header, body, service, &mut source, &VOLUME, store)?;
         if let Some(held) = &held {
             assert_eq!(held.secret(), &SECRET);
+            assert_eq!(held.owner(&VOLUME), OWNER_7);
         }
         Some((Header::decode(&answer).unwrap().status, held.is_some()))
     }
 
     fn restore(secret: &[u8; SECRET_BYTES], minimum: u64) -> [u8; SIZE] {
-        restore_persistent_request(5, &VOLUME, secret, minimum, &stored(&VOLUME)).unwrap()
+        restore_persistent_request(5, &OWNER_7, secret, minimum, &stored(&OWNER_7)).unwrap()
     }
 
     #[test]
@@ -1183,8 +1255,8 @@ mod relay_tests {
         );
         assert_eq!(service.snapshot_info().generation, 1);
         // An open instance takes no second opening and gives no state away.
-        let export = export_persistent_request(6, &VOLUME, &SECRET).unwrap();
-        for again in [good, supply_secret_request(7, &SECRET), export] {
+        let export = export_persistent_request(6, &OWNER_7, &SECRET).unwrap();
+        for again in [good, supply_secret_request(7, 7, &SECRET), export] {
             assert_eq!(
                 open(&mut opening, OPENER, &mut service, &again, &mut store),
                 Some((Status::Invalid.code(), false))
@@ -1201,16 +1273,27 @@ mod relay_tests {
     fn a_refused_opening_ends_the_instance() {
         let mut damaged = restore(&SECRET, 1);
         damaged[HEADER + RESTORE_PERSISTENT_BODY - 1] ^= 1;
-        let other = *b"other-volume-id!";
+        let other = Owner {
+            volume: *b"other-volume-id!",
+            ..OWNER_7
+        };
         let foreign = restore_persistent_request(5, &other, &SECRET, 1, &stored(&other)).unwrap();
+        let account_8 = Owner {
+            account: 8,
+            ..OWNER_7
+        };
+        // The state of account 7 with its own secret, claimed for account 8.
+        let someone_else =
+            restore_persistent_request(5, &account_8, &SECRET, 1, &stored(&OWNER_7)).unwrap();
         for wrong in [
             restore(&[0x11; SECRET_BYTES], 1),
+            someone_else,
             damaged,
             foreign,
             // A state older than the last known one, or without a known floor.
             restore(&SECRET, 2),
             restore(&SECRET, 0),
-            export_persistent_request(6, &VOLUME, &SECRET).unwrap(),
+            export_persistent_request(6, &OWNER_7, &SECRET).unwrap(),
             request(GENERATE, 0, 7, &[]).unwrap(),
             request(SUPPLY_SECRET, 0, 8, &SECRET[1..]).unwrap(),
         ] {
@@ -1220,7 +1303,7 @@ mod relay_tests {
             for message in [
                 wrong,
                 restore(&SECRET, 1),
-                supply_secret_request(9, &SECRET),
+                supply_secret_request(9, 7, &SECRET),
             ] {
                 let (status, held) =
                     open(&mut opening, OPENER, &mut service, &message, &mut store).unwrap();
@@ -1240,7 +1323,7 @@ mod relay_tests {
             let (mut service, mut source) = ready();
             let mut store = commits(outcome);
             let mut opening = Opening::new(OPENER);
-            let supply = supply_secret_request(9, &SECRET);
+            let supply = supply_secret_request(9, 7, &SECRET);
             assert_eq!(
                 open(&mut opening, OPENER, &mut service, &supply, &mut store),
                 Some((answer.code(), false))
@@ -1249,6 +1332,17 @@ mod relay_tests {
             let refused = call(&mut service, &mut source, &mut store, GENERATE, 0);
             assert_ne!(refused.status, Status::Ok.code());
             assert_eq!(store.calls, 1);
+            // The committed state is that of the account in the message.
+            for (account, opened) in [(8, Status::Auth), (7, Status::Ok)] {
+                let owner = Owner { account, ..OWNER_7 };
+                let again = restore_persistent_request(5, &owner, &SECRET, 1, &store.last).unwrap();
+                let (mut later, _) = ready();
+                let header = Header::decode(&again).unwrap();
+                let body = &again[HEADER..HEADER + usize::from(header.length)];
+                let mut entropy = Entropy(0x0dd_ba11);
+                let reply = dispatch_management(&mut later, &mut entropy, &header, body);
+                assert_eq!(Header::decode(&reply).unwrap().status, opened.code());
+            }
         }
     }
 }

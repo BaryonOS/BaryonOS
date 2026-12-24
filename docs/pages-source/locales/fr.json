@@ -193,8 +193,8 @@
       "status": "ai-verified"
     },
     "topic.mission.summary": {
-      "text": "La question de recherche européenne, la mission qui en est issue et l’expérience future visée.",
-      "source": "c629c71f",
+      "text": "À quoi sert Baryon OS, comment l’usage de l’ordinateur peut évoluer d’ici 2051 et ce que le projet choisit aujourd’hui.",
+      "source": "a5b660a8",
       "status": "ai-verified"
     },
     "topic.independence.title": {
@@ -263,13 +263,13 @@
       "status": "ai-verified"
     },
     "topic.design.title": {
-      "text": "Bureau et Matériau",
-      "source": "8735b30c",
+      "text": "Bureau et fichiers",
+      "source": "e84b9210",
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Comment Orbit, les interactions familières du bureau et le modèle de documents s’articulent.",
-      "source": "6620e1c9",
+      "text": "Comment fonctionne le bureau, à quoi servent les versions antérieures et pourquoi un fichier n’appartient pas à une application.",
+      "source": "1c172033",
       "status": "ai-verified"
     },
     "topic.profiles.title": {

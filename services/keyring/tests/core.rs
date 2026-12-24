@@ -3,7 +3,7 @@
 //! deterministic fake entropy source. A host test proves the model, not the
 //! native run.
 use chacha20poly1305::aead::{inout::InOutBuf, AeadInOut, KeyInit};
-use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::{Key, XChaCha20Poly1305};
 use hex_literal::hex;
 use hkdf::Hkdf;
 use keyring_core::health::{Health, HealthFailure, APT_CUTOFF, APT_WINDOW, RCT_CUTOFF};
@@ -604,4 +604,45 @@ fn recovery_blob_and_sealed_value_open_with_the_documented_labels() {
         .unwrap();
     let aad = [&b"baryon-os seal v1"[..], &[2, index]].concat();
     assert_eq!(open(&key, &aad, &sealed[..len]), b"labels");
+}
+
+#[test]
+fn recovery_refuses_a_revocation_in_the_reserved_domain() {
+    let (mut service, mut source) = ready();
+    let (mut secret, mut blob) = ([0u8; SECRET_BYTES], [0u8; RECOVERY_BLOB]);
+    service
+        .export_recovery(&mut source, &mut secret, &mut blob)
+        .unwrap();
+    const LABEL: &[u8] = b"baryon-os recovery v1";
+    let mut key = Key::default();
+    Hkdf::<Sha256>::new(Some(LABEL), &secret)
+        .expand(b"wrap", &mut key)
+        .unwrap();
+    let cipher = XChaCha20Poly1305::new(&key);
+    let (nonce, rest) = blob.split_at_mut(24);
+    let nonce: &[u8; 24] = (&*nonce).try_into().unwrap();
+    let (body, tag) = rest.split_at_mut(rest.len() - 16);
+    let old: [u8; 16] = (&*tag).try_into().unwrap();
+    cipher
+        .decrypt_inout_detached(
+            nonce.into(),
+            LABEL,
+            InOutBuf::from(&mut *body),
+            (&old).into(),
+        )
+        .unwrap();
+    // The last two bytes are the revocations of domain 3.
+    body[body.len() - 1] = 0x80;
+    let new = cipher
+        .encrypt_inout_detached(nonce.into(), LABEL, InOutBuf::from(&mut *body))
+        .unwrap();
+    tag.copy_from_slice(&new);
+    let mut fresh = Service::new();
+    fresh.start(&mut source).unwrap();
+    let before = fresh.snapshot_info();
+    assert_eq!(
+        fresh.restore(&secret, &blob, &mut source),
+        Err(Status::Invalid)
+    );
+    assert_eq!(fresh.snapshot_info(), before);
 }
