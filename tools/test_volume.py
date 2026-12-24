@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Complete M6e/S06 gate: host tests, then fifty-four real QEMU invocations, each after its parent.
+"""Complete M6e/S06 gate: host tests, then fifty-five real QEMU invocations, each after its parent.
 
 normal -> cold read-only recover (same image) -> S09 archive export into a
 disjoint range of that image (volume mounted read-only) -> restore of only that
@@ -13,7 +13,7 @@ wrong disk granted, and a power cut during an export over the older archive
 followed by a cold verify that must report Corrupt;
 cut-data (real kill) -> cold
 recover; cut-table (real kill) -> cold recover; cut-txn (real kill inside a
-multi-object transaction) -> cold recover; corrupt image refused;
+multi-object transaction) -> cold recover; corrupt image and foreign data refused;
 S09 L2: install (INSTALL_COLLECTION, then INSTALL of one object with three
 fixture versions, into never-used slots) -> cold read-only install-recover;
 install-cut (real kill inside the INSTALL_COMMIT table write) -> cold
@@ -98,6 +98,7 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         ("archive-disk-verify", "archive-disk-cut"),
         ("cut-data", None), ("recover-cut", "cut-data"), ("cut-table", None),
         ("recover-cut", "cut-table"), ("cut-txn", None), ("recover-cut", "cut-txn"), ("corrupt", None),
+        ("foreign", None),
         ("install", None), ("install-recover", "install"), ("install-cut", None),
         ("recover-cut", "install-cut"),
         ("l2-export", "archive-export"), ("l2-restore", "l2-export"), ("l2-corrupt", "l2-export"),
