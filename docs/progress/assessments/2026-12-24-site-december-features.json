@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d11f90c3092fab5ea196f3e4e7075de18344e199",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Describe the installation program, sign-in parts, interface languages and input functions on the visitor site in five languages, with their limits.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Text of the visitor site only. No product behaviour changed and no criterion accepted."
+}
