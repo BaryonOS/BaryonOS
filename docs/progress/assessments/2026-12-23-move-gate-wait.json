@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "47c62aecb4ef6bf7b3762d6916ff20ffe40eea27",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/move-gate-wait",
+  "task": "Desktop gate: wait for the Alt press before counting keys",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The full desktop gate read the key count of the apps before a slow computer had delivered the Alt press that opens the window move. No criterion changes. No criterion gained formal acceptance."
+}

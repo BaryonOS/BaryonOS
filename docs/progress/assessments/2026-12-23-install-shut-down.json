@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "2444f2e445fe27555c51cad2f2f9afd81342c15e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/install-power-off",
+  "task": "Shut down after an installation instead of restarting",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. After an installation that is or may be complete the screen offers only to shut down, because a restart with the installation drive in would start the installer again. While the computer shuts down the screen asks to hold the power button if it stays on. A restart remains where nothing was written, where the copy failed, and where the kernel refused the drive. The shutdown trial has a new case without a random-number device; the kernel needed no change for it. Tested on the host and in QEMU; no physical computer was tested. No criterion or acceptance requirement changes."
+}

@@ -79,6 +79,10 @@ included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` nam
 that still contain x86 code; the check fails when a listed library compiles, so the list only
 becomes shorter.
 
+The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme` against the NVMe
+controller of QEMU when a change can affect the driver. It builds no kernel. A failure stops the
+merge. A pass is no evidence for the kernel or a physical disk.
+
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own

@@ -478,6 +478,11 @@
    "text": "Unsaved changes",
    "critical": true
   },
+  "editor_unsaved_compact": {
+   "text": "Not saved",
+   "critical": true,
+   "context": "State of the open file below its name, where the full words do not fit"
+  },
   "editor_close_app": {
    "text": "Close app"
   },
@@ -1499,6 +1504,22 @@
   "primary_right": {
    "text": "Primary mouse button · Right"
   },
+  "sticky_keys_on": {
+   "text": "Keys one at a time · On",
+   "context": "Setting: a modifier key such as Shift stays down until the next key, so that combinations need one key at a time"
+  },
+  "sticky_keys": {
+   "text": "Keys one at a time · Off",
+   "context": "Setting: a modifier key such as Shift stays down until the next key, so that combinations need one key at a time"
+  },
+  "sticky_once": {
+   "text": "Stays down for the next key",
+   "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
+  },
+  "sticky_locked": {
+   "text": "Stays down until you press it again",
+   "context": "Read aloud after the name of a modifier key such as Shift that stays down without a finger"
+  },
   "blank_never": {
    "text": "Blank screen · Never"
   },
@@ -1560,6 +1581,9 @@
   },
   "app_stop_timeout": {
    "text": "App did not close. Esc to return."
+  },
+  "app_is_busy": {
+   "text": "App is busy. Try again."
   },
   "app_stop_locked": {
    "text": "An app did not close. Sign in to see why."
@@ -1809,6 +1833,38 @@
   "sheets_too_wide": {
    "text": "number too wide for the cell"
   },
+  "sheets_cycle": {
+   "text": "circular cell reference",
+   "context": "Reason beside a cell whose formula depends on itself."
+  },
+  "sheets_unknown_name": {
+   "text": "unknown name",
+   "context": "Reason beside a cell: the formula uses a function or name that does not exist."
+  },
+  "sheets_bad_reference": {
+   "text": "cell reference outside A1:P256",
+   "context": "Reason beside a cell: the formula names a cell that a table cannot have."
+  },
+  "sheets_gone_reference": {
+   "text": "reference to a cell that is gone",
+   "context": "Reason beside a cell: a cell that the formula used was deleted with its row or column."
+  },
+  "sheets_unclear_comma": {
+   "text": "ambiguous comma; use ;",
+   "context": "Reason beside a cell: the comma in a formula can be a decimal comma or a separator; the person has to write a semicolon between the values."
+  },
+  "sheets_text_in_sum": {
+   "text": "text where a number is needed",
+   "context": "Reason beside a cell: the formula calculates with a cell that holds text."
+  },
+  "sheets_no_numbers": {
+   "text": "no numbers",
+   "context": "Reason beside a cell: the formula asks for an average, lowest or highest value of cells without numbers."
+  },
+  "sheets_too_much_work": {
+   "text": "too much calculation",
+   "context": "Reason beside a cell: the formula needs more calculation than the app allows."
+  },
   "sheets_out_of_memory": {
    "text": "out of memory"
   },
@@ -1953,7 +2009,7 @@
    "critical": true
   },
   "ins_unclear": {
-   "text": "It is not certain what is on this drive now. Restart to look again.",
+   "text": "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.",
    "context": "After the installation stopped",
    "critical": true
   },
@@ -1965,17 +2021,20 @@
    "text": "The restart did not begin. Try again.",
    "context": "After the installation, when Restart had no effect"
   },
-  "ins_may_start": {
-   "text": "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.",
-   "context": "After the installation stopped during its last writes",
-   "critical": true
+  "ins_shutting_down": {
+   "text": "Shutting down. If this screen stays, hold the power button until the computer is off.",
+   "context": "After the installation, when the person chose Shut down"
+  },
+  "ins_no_shutdown": {
+   "text": "The computer did not shut down. Try again.",
+   "context": "After the installation, when Shut down had no effect"
   },
   "ins_complete": {
    "text": "Baryon OS is installed",
    "context": "Title"
   },
   "ins_take_out": {
-   "text": "Take the installation drive out. Then restart.",
+   "text": "Shut down. Then take the installation drive out and start the computer.",
    "context": "After the installation"
   },
   "ins_why_medium": {
@@ -2122,6 +2181,613 @@
   "ins_to_come": {
    "text": "Still to come",
    "context": "A part of the installation, for a screen reader"
+  },
+  "open_in_sheets": {
+   "text": "Open in Spreadsheets"
+  },
+  "opened_in_sheets": {
+   "text": "Opened in Spreadsheets."
+  },
+  "sheets_closed": {
+   "text": "Spreadsheets is closed. Restart to use it."
+  },
+  "sheets_closed_compact": {
+   "text": "Spreadsheets is closed."
+  },
+  "calculator_expression": {
+   "text": "Expression",
+   "context": "Heading above the field where the user types a calculation such as 2+3"
+  },
+  "calculator_history_empty": {
+   "text": "No calculations yet",
+   "context": "Shown in the empty history list"
+  },
+  "calculator_history_session": {
+   "text": "Results stay in this session.",
+   "context": "The history is not saved; it is gone after signing out or restarting",
+   "critical": true
+  },
+  "calculator_history_clear": {
+   "text": "Clear history",
+   "context": "Button: remove all earlier calculations from the list"
+  },
+  "photos_denied": {
+   "text": "Access to this image was denied.",
+   "context": "The app has no permission for this file",
+   "critical": true
+  },
+  "photos_revoked": {
+   "text": "Access to this image was revoked.",
+   "context": "The permission existed and was taken back while the image was open",
+   "critical": true
+  },
+  "photos_changed": {
+   "text": "The selected version has changed. Reopen the image.",
+   "context": "The file was changed after the user selected it"
+  },
+  "photos_read_failed": {
+   "text": "Could not read the image.",
+   "context": "Reading from storage failed"
+  },
+  "photos_too_large": {
+   "text": "The image exceeds the memory limit.",
+   "context": "The image is larger than this app may use"
+  },
+  "photos_damaged": {
+   "text": "The image is damaged.",
+   "context": "The file content is not a valid image"
+  },
+  "photos_unsupported": {
+   "text": "This image format is not supported."
+  },
+  "photos_memory": {
+   "text": "Not enough memory to open the image.",
+   "context": "The computer has too little free memory now"
+  },
+  "photos_cancelled": {
+   "text": "Opening cancelled.",
+   "context": "The user stopped opening the image"
+  },
+  "photos_failed": {
+   "text": "Could not process the image.",
+   "context": "Any other failure while decoding the image"
+  },
+  "photos_empty": {
+   "text": "No image open.",
+   "context": "Status of the image viewer"
+  },
+  "photos_opening": {
+   "text": "Opening image.",
+   "context": "Status: the image is being opened now"
+  },
+  "photos_opened": {
+   "text": "Image opened.",
+   "context": "Status: the image is now shown"
+  },
+  "photos_closed": {
+   "text": "Image viewer closed.",
+   "context": "Status after closing the app"
+  },
+  "downloads_title": {
+   "text": "Download portal",
+   "context": "Name of the app, as its title"
+  },
+  "downloads_label": {
+   "text": "Download portal, not a browser",
+   "context": "Name for a screen reader: the app only downloads files and shows no web pages"
+  },
+  "downloads_not_browser": {
+   "text": "Not a browser",
+   "context": "Heading that is always visible: the app shows no web pages"
+  },
+  "downloads_saves_only": {
+   "text": "Saves files without opening them.",
+   "context": "Explanation below the heading Not a browser"
+  },
+  "downloads_address": {
+   "text": "Address (http:// only)",
+   "context": "Label of the field for a web address; keep http:// as it is"
+  },
+  "downloads_enter_address": {
+   "text": "Enter an address and select Fetch.",
+   "context": "Fetch is the button downloads_fetch; use the same word"
+  },
+  "downloads_fetch": {
+   "text": "Fetch",
+   "context": "Button: get the file from the web address"
+  },
+  "downloads_cancel": {
+   "text": "Cancel",
+   "context": "Button: stop the running download"
+  },
+  "downloads_save": {
+   "text": "Save to Files",
+   "context": "Button; Files is the app for files, use its translated name"
+  },
+  "downloads_fetching": {
+   "text": "Fetching...",
+   "context": "Status: the download is running"
+  },
+  "downloads_fetched": {
+   "text": "File fetched without opening it.",
+   "context": "The file was received and waits for the user to save it"
+  },
+  "downloads_saving": {
+   "text": "Saving...",
+   "context": "Status: the file is being saved"
+  },
+  "downloads_saved": {
+   "text": "Saved to Files.",
+   "context": "Files is the app for files, use its translated name"
+  },
+  "downloads_url": {
+   "text": "Invalid HTTP address.",
+   "context": "The typed web address is not valid"
+  },
+  "downloads_https": {
+   "text": "HTTPS is unavailable. The portal never switches to HTTP.",
+   "context": "Security: the app cannot use the encrypted HTTPS and never silently uses unencrypted HTTP instead",
+   "critical": true
+  },
+  "downloads_not_found": {
+   "text": "Address not found.",
+   "context": "The web address does not exist"
+  },
+  "downloads_denied": {
+   "text": "This app has no network permission for this address.",
+   "critical": true
+  },
+  "downloads_timeout": {
+   "text": "The request timed out.",
+   "context": "The server did not answer in time"
+  },
+  "downloads_malformed": {
+   "text": "The server sent an invalid response."
+  },
+  "downloads_too_large": {
+   "text": "The file exceeds 63 KiB.",
+   "context": "63 KiB is a fixed limit of the app"
+  },
+  "downloads_quota": {
+   "text": "Not enough space in Files.",
+   "context": "The file cannot be saved; Files is the app for files",
+   "critical": true
+  },
+  "downloads_truncated": {
+   "text": "The connection closed before the file arrived in full.",
+   "context": "The download is incomplete and is not kept",
+   "critical": true
+  },
+  "downloads_redirect": {
+   "text": "The portal did not follow the redirect.",
+   "context": "The server points to another address; the app does not go there by itself",
+   "critical": true
+  },
+  "downloads_refused": {
+   "text": "The server refused to send the file.",
+   "context": "The server answered with an error"
+  },
+  "downloads_network": {
+   "text": "Network error."
+  },
+  "downloads_cancelled": {
+   "text": "Cancelled.",
+   "context": "Status: the user stopped the download"
+  },
+  "downloads_save_unavailable": {
+   "text": "Saving to Files is unavailable here.",
+   "context": "The file cannot be saved in this system; Files is the app for files",
+   "critical": true
+  },
+  "downloads_save_failed": {
+   "text": "Save failed.",
+   "context": "The file was not saved",
+   "critical": true
+  },
+  "downloads_bytes": {
+   "text": "Size in bytes: ",
+   "context": "A number follows, for example 42; keep the space at the end"
+  },
+  "downloads_status": {
+   "text": "HTTP status: ",
+   "context": "A three-digit code from the server follows, for example 404; keep the space at the end"
+  },
+  "downloads_waiting": {
+   "text": "Waiting for confirmation",
+   "context": "Footer while the file is being saved: the storage has not confirmed yet"
+  },
+  "downloads_keys": {
+   "text": "Enter to select · Esc to go back",
+   "context": "Footer: names of two keys and what they do"
+  },
+  "help_title": {
+   "text": "Help and diagnostics",
+   "context": "Name of the app, as its title"
+  },
+  "help_tab_help": {
+   "text": "Help",
+   "context": "Tab with the help topics",
+   "max": 8
+  },
+  "help_tab_diagnostics": {
+   "text": "Diagnostics",
+   "context": "Tab with messages from the system log",
+   "max": 12
+  },
+  "help_severity_debug": {
+   "text": "Debug",
+   "context": "Severity of a log message: technical detail",
+   "max": 15
+  },
+  "help_severity_info": {
+   "text": "Info",
+   "context": "Severity of a log message: normal event",
+   "max": 15
+  },
+  "help_severity_warning": {
+   "text": "Warning",
+   "context": "Severity of a log message",
+   "max": 15
+  },
+  "help_severity_error": {
+   "text": "Error",
+   "context": "Severity of a log message: an operation failed",
+   "max": 15
+  },
+  "help_severity_critical": {
+   "text": "Critical",
+   "context": "Severity of a log message: a component stopped",
+   "max": 15
+  },
+  "help_means_debug": {
+   "text": "Technical detail",
+   "context": "Explains the severity Debug"
+  },
+  "help_means_info": {
+   "text": "Normal event",
+   "context": "Explains the severity Info"
+  },
+  "help_means_warning": {
+   "text": "Needs attention",
+   "context": "Explains the severity Warning"
+  },
+  "help_means_error": {
+   "text": "Operation failed",
+   "context": "Explains the severity Error"
+  },
+  "help_means_critical": {
+   "text": "Component stopped",
+   "context": "Explains the severity Critical"
+  },
+  "help_area_kernel": {
+   "text": "Kernel",
+   "context": "Part of the system that a log message is about: the core of the operating system",
+   "max": 14
+  },
+  "help_area_processes": {
+   "text": "Processes",
+   "context": "Part of the system that a log message is about: running programs",
+   "max": 14
+  },
+  "help_area_permissions": {
+   "text": "Permissions",
+   "context": "Part of the system that a log message is about: what apps may do",
+   "max": 14
+  },
+  "help_area_storage": {
+   "text": "Storage",
+   "context": "Part of the system that a log message is about: disks and files",
+   "max": 14
+  },
+  "help_area_network": {
+   "text": "Network",
+   "context": "Part of the system that a log message is about",
+   "max": 14
+  },
+  "help_area_runtime": {
+   "text": "Runtime",
+   "context": "Part of the system that a log message is about: the environment that runs apps",
+   "max": 14
+  },
+  "help_area_security": {
+   "text": "Security",
+   "context": "Part of the system that a log message is about",
+   "max": 14
+  },
+  "help_area_updates": {
+   "text": "Updates",
+   "context": "Part of the system that a log message is about: new versions of the system",
+   "max": 14
+  },
+  "help_system_information": {
+   "text": "System information",
+   "context": "Status for a screen reader on the tab System"
+  },
+  "help_choose_topic": {
+   "text": "Choose a topic",
+   "context": "Status for a screen reader on the list of help topics"
+  },
+  "help_offline": {
+   "text": "Offline help",
+   "context": "Status for a screen reader while a help topic is open; the text is stored on the device"
+  },
+  "help_no_source": {
+   "text": "No diagnostic source granted",
+   "context": "The app has no permission to read the system log",
+   "critical": true
+  },
+  "help_no_source_log": {
+   "text": "This app has no access to the system log.",
+   "critical": true
+  },
+  "help_no_source_status": {
+   "text": "No system status is shown here.",
+   "context": "Follows: This app has no access to the system log."
+  },
+  "help_no_source_help": {
+   "text": "Help still works offline.",
+   "context": "Help is the tab with the help topics"
+  },
+  "help_denied": {
+   "text": "Diagnostics denied",
+   "context": "The system refused to show the log to this app",
+   "critical": true
+  },
+  "help_denied_request": {
+   "text": "The system denied this request.",
+   "critical": true
+  },
+  "help_denied_details": {
+   "text": "Only administrators can see private details.",
+   "critical": true
+  },
+  "help_no_messages": {
+   "text": "No messages",
+   "context": "Heading: the system log holds no messages"
+  },
+  "help_no_messages_text": {
+   "text": "There are no messages.",
+   "context": "Text below the heading No messages"
+  },
+  "help_messages": {
+   "text": "Messages",
+   "context": "Heading above the messages from the system log"
+  },
+  "help_redacted_messages": {
+   "text": "Redacted messages",
+   "context": "Status for a screen reader: messages without their private details",
+   "critical": true
+  },
+  "help_redacted": {
+   "text": "Redacted. Details were omitted.",
+   "context": "Private details were left out of the messages below",
+   "critical": true
+  },
+  "help_redacted_short": {
+   "text": "Details hidden",
+   "context": "Short form of: Redacted. Details were omitted.",
+   "critical": true
+  },
+  "help_overwritten": {
+   "text": "Redacted. Older messages were overwritten.",
+   "context": "Private details were left out, and the oldest messages are gone",
+   "critical": true
+  },
+  "help_overwritten_short": {
+   "text": "Older messages overwritten",
+   "context": "Short form of: Redacted. Older messages were overwritten.",
+   "critical": true
+  },
+  "help_details_omitted": {
+   "text": "details omitted",
+   "context": "In the copied report, after one message: its private details were left out",
+   "critical": true
+  },
+  "help_no_details": {
+   "text": "no details",
+   "context": "In the copied report, after one message: there were no private details"
+  },
+  "help_work_area": {
+   "text": "Work area",
+   "context": "Label before a size in pixels: the part of the screen where windows can be"
+  },
+  "help_window": {
+   "text": "Window",
+   "context": "Label before the size in pixels of this window"
+  },
+  "help_scale": {
+   "text": "Scale",
+   "context": "Label before a percentage: how much larger the interface is drawn"
+  },
+  "help_kernel_abi": {
+   "text": "Kernel ABI",
+   "context": "Label before a version such as 1.4 of the interface between apps and the kernel; ABI stays"
+  },
+  "help_unknown": {
+   "text": "Unknown",
+   "context": "Instead of a version that could not be read"
+  },
+  "help_back": {
+   "text": "Back (Esc)",
+   "context": "Button to the list of topics, with its key"
+  },
+  "help_hint_open": {
+   "text": "Enter opens",
+   "context": "Footer: the key Enter opens the topic",
+   "max": 22
+  },
+  "help_hint_scroll": {
+   "text": "Arrows to scroll",
+   "context": "Footer: the arrow keys scroll the text",
+   "max": 22
+  },
+  "help_hint_back": {
+   "text": "Esc goes back",
+   "context": "Footer: the key Esc returns to the list",
+   "max": 22
+  },
+  "help_hint_diagnostics": {
+   "text": "Tab System · F1 Help",
+   "context": "Footer: the key Tab goes to the tab System, the key F1 to the tab Help"
+  },
+  "help_hint_system": {
+   "text": "Tab Help",
+   "context": "Footer: the key Tab goes to the tab Help"
+  },
+  "help_hint_system_scroll": {
+   "text": "Tab Help · Arrows to scroll",
+   "context": "Footer: the key Tab goes to the tab Help, the arrow keys scroll",
+   "max": 40
+  },
+  "help_welcome": {
+   "text": "Welcome to Baryon OS",
+   "context": "Title of a help topic"
+  },
+  "help_welcome_about": {
+   "text": "Find help here and check diagnostic messages."
+  },
+  "help_welcome_offline": {
+   "text": "Help is stored on this device and works without an internet connection."
+  },
+  "help_welcome_choose": {
+   "text": "Choose a topic with the arrow keys and press Enter to open it. Press Esc to return to the list. Press Tab to move to the next tab.",
+   "context": "Enter, Esc and Tab are keys"
+  },
+  "help_keys": {
+   "text": "Windows and keys",
+   "context": "Title of a help topic about windows on the screen and keys on the keyboard"
+  },
+  "help_keys_super": {
+   "text": "Super is the key with the logo.",
+   "context": "Super is the name of a key"
+  },
+  "help_keys_desktop": {
+   "text": "Press Super+D to show the desktop. Press again to restore windows."
+  },
+  "help_keys_files": {
+   "text": "Super+E focuses Files.",
+   "context": "Files is the app for files, use its translated name"
+  },
+  "help_keys_settings": {
+   "text": "Super+I opens Settings.",
+   "context": "Settings is an app, use its translated name"
+  },
+  "help_keys_cover": {
+   "text": "Super+L covers the screen. This does not secure an account.",
+   "context": "Security: the screen is only hidden, no password is asked",
+   "critical": true
+  },
+  "help_keys_focus": {
+   "text": "Press F6 to move focus to the next window. Only the focused window receives keystrokes."
+  },
+  "help_keys_app": {
+   "text": "In this app:",
+   "context": "Heading above a list of keys"
+  },
+  "help_keys_arrows": {
+   "text": "  Up and Down arrows: choose topic or line",
+   "context": "List item; keep the two spaces at the start"
+  },
+  "help_keys_page": {
+   "text": "  Page Up and Page Down: a screen back or ahead",
+   "context": "List item; keep the two spaces at the start"
+  },
+  "help_keys_enter": {
+   "text": "  Enter or space: open topic",
+   "context": "List item; keep the two spaces at the start"
+  },
+  "help_keys_esc": {
+   "text": "  Esc: back to the list",
+   "context": "List item; keep the two spaces at the start"
+  },
+  "help_keys_tab": {
+   "text": "  Tab: Help, Diagnostics and System",
+   "context": "List item with the names of the three tabs; keep the two spaces at the start"
+  },
+  "help_keys_shift_tab": {
+   "text": "  Shift+Tab: previous tab",
+   "context": "List item; keep the two spaces at the start"
+  },
+  "help_keys_system": {
+   "text": "System shows the dimensions of the work area and this window in pixels, plus the scale. The kernel ABI is the version of the interface that the app uses to communicate with the kernel.",
+   "context": "System is the third tab; use the words of help_work_area, help_scale and help_kernel_abi"
+  },
+  "help_privacy": {
+   "text": "Permissions and privacy",
+   "context": "Title of a help topic"
+  },
+  "help_privacy_granted": {
+   "text": "An app only gets the permissions you grant it. Installing an app gives it no access to your files, the network or admin features.",
+   "critical": true
+  },
+  "help_privacy_self": {
+   "text": "This app itself has no access to your files, the network or devices. The app sees diagnostic information only if the system assigns it a redacted diagnostic source.",
+   "context": "Redacted: private details were left out",
+   "critical": true
+  },
+  "help_reading": {
+   "text": "Reading diagnostics",
+   "context": "Title of a help topic: how to read the messages"
+  },
+  "help_reading_source": {
+   "text": "The Diagnostics tab shows messages from the system log, if that source has been assigned.",
+   "context": "Use the word of help_tab_diagnostics"
+  },
+  "help_reading_severity": {
+   "text": "Severity of a message:",
+   "context": "Heading above a list"
+  },
+  "help_reading_info": {
+   "text": "  Info: normal event",
+   "context": "List item; use the word of help_severity_info; keep the two spaces at the start"
+  },
+  "help_reading_warning": {
+   "text": "  Warning: something needs attention",
+   "context": "List item; use the word of help_severity_warning; keep the two spaces at the start"
+  },
+  "help_reading_error": {
+   "text": "  Error: an operation failed",
+   "context": "List item; use the word of help_severity_error; keep the two spaces at the start"
+  },
+  "help_reading_critical": {
+   "text": "  Critical: a component has stopped",
+   "context": "List item; use the word of help_severity_critical; keep the two spaces at the start"
+  },
+  "help_reading_redacted": {
+   "text": "Redacted means privacy-sensitive details, such as process and program data, are hidden.",
+   "context": "Explains the word used in help_redacted",
+   "critical": true
+  },
+  "help_reading_older": {
+   "text": "Older messages may have been overwritten; the app says so when that happens."
+  },
+  "help_report": {
+   "text": "Reporting a problem",
+   "context": "Title of a help topic"
+  },
+  "help_report_describe": {
+   "text": "Describe what you did and what you expected."
+  },
+  "help_report_export": {
+   "text": "A diagnostics export contains only the redacted messages: no process identity, program hash or error context.",
+   "context": "Privacy: what the exported report does not contain",
+   "critical": true
+  },
+  "help_report_file": {
+   "text": "You cannot save an export to a file yet."
+  },
+  "language_name": {
+   "text": "English",
+   "context": "The name of this language, written in this language",
+   "max": 16
+  },
+  "settings_apps": {
+   "text": "Apps",
+   "context": "Category in the list in Settings: the installed programs"
+  },
+  "settings_updates": {
+   "text": "Updates",
+   "context": "Category in the list in Settings: new versions of the system"
   }
  }
 }

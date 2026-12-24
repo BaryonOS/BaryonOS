@@ -3696,6 +3696,24 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertIn(required, lines)
         self.assertNotIn(KVM_TWIN_JOB, self.jobs["normal-and-package"]["needs"])
 
+    def test_protected_files_have_their_own_job(self):
+        """#1539: the case keeps its report, a hung start ends within the job and no other job waits."""
+        job = self.jobs["window-files-projects"]
+        self.assert_gated_root(job)
+        self.assertNotIn("continue-on-error", json.dumps(job))
+        steps = {step.get("name"): step for step in job["steps"]}
+        run = steps["Protected files in Files (TEST profile)"]["run"]
+        self.assertIn("set -eo pipefail", run)
+        self.assertIn("tools/build.py --kernel-feature test-window-session-projects-files", run)
+        self.assertIn("tools/run_window_files_projects.py", run)
+        seconds = int(re.search(r"--timeout (\d+)", run).group(1))
+        self.assertGreaterEqual(int(job["timeout-minutes"]), 2 * seconds // 60 + WINDOW_SETUP_MINUTES)
+        report = "projects-files/test-window-session-projects-files-report.json"
+        upload = steps["Preserve compact evidence and report archive availability"]["with"]
+        self.assertIn(report, upload["required-paths"])
+        self.assertIn("projects-files/run/*/failed-screen.png", upload["path"])
+        self.assertNotIn("window-files-projects", self.jobs["normal-and-package"]["needs"])
+
     def test_six_proof_artifacts_keep_unique_names(self):
         names = []
         for job in self.jobs.values():
@@ -3718,8 +3736,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_layout_is_host_native_readonly_and_packaging(self):
         self.assertEqual(set(self.jobs), {GATE_JOB, "host-checks", "native-window-session",
-                                          "native-window-session-kvm", "readonly-compile",
-                                          "normal-and-package"})
+                                          "native-window-session-kvm", "window-files-projects",
+                                          "readonly-compile", "normal-and-package"})
         self.assertNotIn("actions/download-artifact", self.text)
         self.assertNotIn("actions/upload-artifact", self.text)
 
@@ -4817,7 +4835,7 @@ class CiImpactShadowTests(unittest.TestCase):
 
     def test_phase4_select_jobs_render_the_base_plan_and_gate_their_workflow(self):
         """Phase 4 (#494): a select job per selected workflow; no gate needs merge-hold."""
-        cases = {"component-leaves": ["component-quality"], "app-management-quality": ["app-package-quality"],
+        cases = {"component-leaves": ["component-quality", "nvme-qemu"], "app-management-quality": ["app-package-quality"],
                  "net-tls-quality": ["net-tls-quality"]}
         host_checkout = next(step for step in self.ci["jobs"]["host-quality"]["steps"]
                              if step.get("uses", "").startswith("actions/checkout@"))
@@ -5283,7 +5301,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
         # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
         # reproducibility (#1262) adds its two builds and compare below the gate.
-        self.assertEqual(len(below_any), 43)
+        # native-window-session#window-files-projects (#1539) runs beside the packaging, below the gate.
+        self.assertEqual(len(below_any), 44)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
