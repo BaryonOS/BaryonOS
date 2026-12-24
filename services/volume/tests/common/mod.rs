@@ -33,6 +33,8 @@ pub struct SimDisk {
     pub fail_reads_from: Option<u64>,
     /// This one sector cannot be read.
     pub bad_sector: Option<u64>,
+    /// This one sector cannot be written.
+    pub unwritable: Option<u64>,
     /// A smaller block scope: reads and writes at or beyond it fail with
     /// `Io` instead of reaching the image (no panic, nothing logged).
     pub scope: Option<u64>,
@@ -65,6 +67,7 @@ impl SimDisk {
             keeps_unflushed: false,
             fail_reads_from: None,
             bad_sector: None,
+            unwritable: None,
             scope: None,
             log: Vec::new(),
         }
@@ -147,6 +150,9 @@ impl Disk for SimDisk {
         }
         assert!(sector < self.durable.len() as u64, "write outside scope");
         self.mutating()?;
+        if self.unwritable == Some(sector) {
+            return Err(Status::Io);
+        }
         self.ops += 1;
         self.log.push((Op::Write, sector));
         self.pending.push((sector, *buffer));

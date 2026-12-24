@@ -221,6 +221,35 @@ fn damage_in_an_extension_sector_counts_like_the_rest_of_its_copy() {
     }
 }
 
+/// Whether a mount of `image` finds the first document, and the second one as it
+/// was, as it was saved again, or not at all.
+fn whole(image: Image, domain: usize, first: u64) -> bool {
+    let mut disk = SimDisk::from_image(image);
+    let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
+    let mut client = client(&mut service, &mut disk, domain);
+    let mut read = |object| {
+        let stat = client.stat(object).map_err(|(status, _)| status)?;
+        let mut bytes = Vec::new();
+        client.read_version(object, stat.revision, 0, 700, |_, part| {
+            bytes.extend_from_slice(part)
+        })?;
+        Ok::<_, Status>(bytes)
+    };
+    let content = |object, seed| {
+        let mut bytes = vec![0; 700];
+        fill(object, seed)(0, &mut bytes);
+        Ok(bytes)
+    };
+    let second = read(first + 1);
+    read(first) == content(first, 0)
+        && [
+            content(first + 1, 0),
+            content(first + 1, 9),
+            Err(Status::NotFound),
+        ]
+        .contains(&second)
+}
+
 /// The next save reuses the space of the lost change, and then writes over the
 /// damaged copy. A cut there can put back exactly the damaged bytes. That copy
 /// must not count again: its content is gone.
@@ -240,34 +269,36 @@ fn a_damaged_copy_does_not_come_back_without_its_content() {
         let generation = service.table().generation;
         let mut wrong = Vec::new();
         let last = table::copy_sectors(service.table().format) - 1;
-        for index in [0, 1, last] {
+        // The first extension sector is written before the base; domain 0 has none.
+        for index in [0, TABLE_SECTORS.min(last)] {
             let sector = table::address(Table::slot(generation), index) as usize;
             let start = SimDisk::from_image(damaged(&disk.settled(), &[sector]));
-            // Every write and flush of the mount and of the save after it.
-            for crash_at in 0.. {
-                let mut disk = start.clone();
-                disk.crash_at = Some(crash_at);
-                if let Ok(mut service) = Service::recover(EPOCH, false, &mut disk) {
-                    assert_eq!(service.table().generation, generation - 1);
-                    let _ = write(&mut service, &mut disk, first + 1, 9);
-                }
-                if !disk.crashed {
-                    break;
-                }
-                for keep in 0..=disk.pending.len() {
-                    // 101 is just past the damaged byte.
-                    for tear in [None, Some(101), Some(256)] {
-                        let mut disk = SimDisk::from_image(disk.crash_image(keep, tear));
-                        let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
-                        let mut client = client(&mut service, &mut disk, domain);
-                        for object in [first, first + 1] {
-                            let read = client.stat(object).and_then(|stat| {
-                                client
-                                    .read_version(object, stat.revision, 0, 700, |_, _| ())
-                                    .map_err(|status| (status, 0))
-                            });
-                            if !matches!(read, Ok(_) | Err((Status::NotFound, _))) {
-                                wrong.push((object, index, crash_at, keep, tear));
+            let base = table::address(Table::slot(generation), 0);
+            // Making the copy invalid works, fails once, or never works.
+            for (once, never) in [(None, None), (Some(0), None), (None, Some(base))] {
+                // Every write and flush of the mount and of the save after it.
+                for crash_at in 0.. {
+                    let mut disk = start.clone();
+                    (disk.fail_once_at, disk.unwritable) = (once, never);
+                    disk.crash_at = Some(crash_at);
+                    if let Ok(mut service) = Service::recover(EPOCH, false, &mut disk) {
+                        assert_eq!(service.table().generation, generation - 1);
+                        let saved = write(&mut service, &mut disk, first + 1, 9);
+                        if !disk.crashed {
+                            let expected = never.map_or(Ok(()), |_| Err(Status::Io));
+                            assert_eq!(saved.map(|_| ()), expected);
+                            assert!(!service.uncertain());
+                        }
+                    }
+                    if !disk.crashed {
+                        break;
+                    }
+                    for keep in 0..=disk.pending.len() {
+                        // 101 is just past the damaged byte.
+                        for tear in [None, Some(101)] {
+                            let image = disk.crash_image(keep, tear);
+                            if !whole(image, domain, first) {
+                                wrong.push((index, once, never, crash_at, keep, tear));
                             }
                         }
                     }

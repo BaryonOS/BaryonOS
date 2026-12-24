@@ -358,6 +358,8 @@ pub struct Service {
     /// Found at mount, kept until the next one: the first save overwrites the
     /// damaged copy (#1862).
     change_lost: bool,
+    /// The damaged copy could not be retired yet; no save before it is.
+    retire_first: bool,
     /// Something else uses the device (#1209, #1623): the scope is then never
     /// written, and no request gets an answer from it.
     refused: Option<Status>,
@@ -425,6 +427,7 @@ impl Service {
             read_only,
             format_initialized,
             change_lost: false,
+            retire_first: false,
             refused: None,
             admission_checked: false,
             failed_flushes: 0,
@@ -526,13 +529,9 @@ impl Service {
                 table::Recovered::Unclaimed => return Err(Status::Corrupt),
             };
             if !self.read_only {
-                if self.change_lost {
-                    // An error must not close the documents. The next save writes
-                    // the same sector and mostly gets the same error. When it
-                    // does not, a cut can still bring the copy back, until a
-                    // later mount retires it.
-                    let _ = table::retire(disk, 1 - Table::slot(self.table.generation));
-                }
+                // An error must not close the documents: the next save tries again.
+                self.retire_first = self.change_lost
+                    && table::retire(disk, 1 - Table::slot(self.table.generation)).is_err();
                 self.flush(disk)?;
             }
             // What the previous session freed but did not wipe, or uploaded
@@ -1862,6 +1861,14 @@ impl Service {
         let collections = patch.collections.unwrap_or(self.table.collections);
         let mut clocks = self.table.clocks;
         clocks[domain] += 1;
+        // Its content can be gone by now. A cut among the writes below could make
+        // it whole again.
+        if self.retire_first {
+            table::retire(disk, Table::slot(generation))
+                .and_then(|()| self.flush(disk))
+                .map_err(|status| (device(status), 0))?;
+            self.retire_first = false;
+        }
         // Every commit of domain 2 or 3 changes an own object (they have no
         // collections), so the first one upgrades the volume.
         let format = self
