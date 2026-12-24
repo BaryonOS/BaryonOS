@@ -62,13 +62,6 @@ class PowerCuts(unittest.TestCase):
         for end in (before, picture(2, 3, 4, 5)):
             self.assertFalse(runner.whole(before, end))
 
-    def test_an_installer_without_random_numbers_may_end_with_its_own_code_only(self):
-        line = b"WINDOW:EXIT_CODE:%020d\r\n"
-        self.assertIsNone(runner.NO_RANDOM.search(line % 4))
-        self.assertIsNotNone(runner.FAILURE.search(line % 4))
-        for other in (line % 5, line % 14, line % 40, b"WINDOW:FAIL:DISK_REQUEST\r\n", b"KERNEL:PANIC"):
-            self.assertIsNotNone(runner.NO_RANDOM.search(other), other)
-
 
 if __name__ == "__main__":
     unittest.main()

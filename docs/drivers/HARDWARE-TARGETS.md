@@ -32,7 +32,7 @@ profiles. One driver then covers QEMU, VMware and most physical PCs.
 | Display | UEFI GOP framebuffer | yes | yes | yes | present (G0/U01) |
 | Input | PS/2 (i8042) | yes | yes | often (laptop keyboard) | present, polled |
 | Input/USB | xHCI + USB-HID boot protocol | `qemu-xhci` | yes | yes | native QEMU fixture only (`qemu-xhci` `1b36:000d`); physical controllers rejected (H02). A general driver (`drivers/xhci`, `controller`) is a library that the kernel does not use yet, tested against a model and the emulated QEMU controllers |
-| Storage | NVMe | `nvme` | yes | yes | driver library only (`drivers/nvme`), host-tested and tested against the emulated QEMU device; not connected to the kernel |
+| Storage | NVMe | `nvme` | yes | yes | `drivers/nvme`, host-tested and tested against the emulated QEMU device; the kernel drives it only in the QEMU profile `native-nvme-probe`, not for the volume or the installer |
 | Storage | AHCI/SATA | `ich9-ahci` | yes | older PCs | later |
 | Networking | Intel e1000e (82574/I219 family) | `e1000e` | `e1000e` | Intel Ethernet | next step (H04) |
 | Audio | Intel HD Audio | `intel-hda` | `hdaudio` | yes | next step (H03) |

@@ -36,7 +36,8 @@ pub struct Installer<T, M> {
     medium: M,
     /// How the medium is shown: a disk that cannot be chosen.
     medium_drive: wire::Drive,
-    ids: Ids,
+    /// `None` when the loader gave no token: then no disk can be chosen.
+    ids: Option<Ids>,
     list: u32,
     /// The target as the last list showed it. The person agreed to this.
     shown: Option<DiskEntry>,
@@ -47,7 +48,13 @@ pub struct Installer<T, M> {
 }
 
 impl<T: Target, M: Medium> Installer<T, M> {
-    pub fn new(target: Option<T>, medium: M, name: wire::Name, sectors: u64, ids: Ids) -> Self {
+    pub fn new(
+        target: Option<T>,
+        medium: M,
+        name: wire::Name,
+        sectors: u64,
+        ids: Option<Ids>,
+    ) -> Self {
         Self {
             target,
             medium,
@@ -102,6 +109,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
             if entry.is_some_and(|entry| entry.capacity_sectors != capacity) {
                 return None;
             }
+            let entry = entry.filter(|_| self.ids.is_some());
             self.shown = entry;
             Some(wire::Drive {
                 name,
@@ -151,10 +159,11 @@ impl<T: Target, M: Medium> Installer<T, M> {
         let consent = plan(&[shown], confirmed)
             .and_then(|plan| plan.confirm())
             .ok_or(unchanged(Failure::Changed))?;
+        let ids = self.ids.ok_or(unchanged(Failure::Changed))?;
         let medium = &mut self.medium;
         let approved = revalidate_target(&[shown], consent, target, medium, |at| work.go_on(at))
             .map_err(unchanged)?;
-        install(approved, medium, self.ids, |at| work.go_on(at))
+        install(approved, medium, ids, |at| work.go_on(at))
     }
 }
 

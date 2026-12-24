@@ -417,12 +417,24 @@ const ALLOW: u8 = 41;
 pub enum Command {
     None,
     Activate(usize),
+    /// Start an app that ended. Init decides whether it may.
+    Open(usize),
     Hide(usize),
     RunQuantum,
     Shutdown,
     Restart,
     /// A key of the on-screen keyboard for the app in front, with Shift or without.
     Type(PhysicalKey, bool),
+}
+/// Whether an app runs, and if not, why it cannot be used.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Run {
+    Running,
+    Ended,
+    Starting,
+    NotStarted,
+    TooOften,
+    NoRoom,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Effect {
@@ -542,8 +554,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     activators: u128,
     pub hidden: [bool; MAX_APPS],
     desktop_restore: Option<[bool; MAX_APPS]>,
-    /// Apps that exited cleanly this session; never restored (#1041).
+    /// Apps that exited cleanly and have no window (#1041).
     pub closed: [bool; MAX_APPS],
+    pub(crate) run: [Run; MAX_APPS],
     app_count: usize,
     settings: Settings,
     network: NetworkStatus,
@@ -650,6 +663,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             desktop_restore: None,
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
+            run: [Run::Running; MAX_APPS],
             app_count: 2,
             settings: Settings::new(),
             network: NetworkStatus::default(),
@@ -2499,8 +2513,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         )
     }
 
+    /// What to say about an app that does not run.
+    pub(crate) fn run_status(&self, index: usize) -> Option<&'static str> {
+        match self.run[index] {
+            Run::Running => None,
+            Run::Ended if self.closed[index] => Some(UI.closed),
+            Run::Ended => Some(UI.app_stopped),
+            Run::Starting => Some(UI.app_starting),
+            Run::NotStarted => Some(UI.app_not_started),
+            Run::TooOften => Some(UI.app_too_often),
+            Run::NoRoom => Some(UI.app_no_room),
+        }
+    }
+    pub(crate) fn set_run(&mut self, index: usize, run: Run) {
+        self.run[index] = run;
+        if matches!(self.page, Page::Launcher | Page::Search) {
+            if let Some(status) = self.run_status(index) {
+                self.set_settings_notice(status);
+            } else if self.notice.as_str() == UI.app_starting {
+                self.set_settings_notice("");
+            }
+        }
+    }
     fn window_status(&self, index: usize) -> &'static str {
-        if self.closed[index] {
+        if let Some(status) = self.run_status(index) {
+            status
+        } else if self.closed[index] {
             UI.closed
         } else if self.hidden[index] {
             UI.minimized
@@ -3038,6 +3076,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
             self.set_settings_notice(UI.not_installed);
+        } else if self.run[index] != Run::Running && crate::apps::opens_again(index) {
+            return Command::Open(index);
         } else if self.closed[index] {
             self.set_settings_notice(UI.closed);
         } else {
@@ -3579,6 +3619,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     for index in 0..self.app_count {
                         if !self.closed[index] && hit(orbit.app(index)) {
+                            // A stopped app shows its window, which offers to open it again.
                             self.reveal(index);
                             return Effect::take(true, Command::Activate(index));
                         }

@@ -1322,6 +1322,35 @@
   "size_hint_short": {
    "text": "Size · Enter to keep · Esc to cancel"
   },
+  "app_stopped": {
+   "text": "This app stopped.",
+   "context": "In the window of an app that crashed"
+  },
+  "app_loss": {
+   "text": "Unsaved changes may be lost.",
+   "context": "Below This app stopped",
+   "critical": true
+  },
+  "app_open_again": {
+   "text": "Open again",
+   "context": "Button in the window of an app that stopped"
+  },
+  "app_starting": {
+   "text": "Starting…",
+   "context": "State of an app that was closed and is opened again"
+  },
+  "app_not_started": {
+   "text": "This app did not start.",
+   "context": "State of an app"
+  },
+  "app_too_often": {
+   "text": "Started too often. Wait a minute.",
+   "context": "State of an app that keeps stopping"
+  },
+  "app_no_room": {
+   "text": "Make another window smaller first.",
+   "context": "State of an app: its window does not fit in memory next to the others"
+  },
   "quantum_run": {
    "text": "Run local quantum simulation"
   },
@@ -2210,6 +2239,12 @@
   },
   "opened_in_sheets": {
    "text": "Opened in Spreadsheets."
+  },
+  "sheets_saving": {
+   "text": "Spreadsheets cannot open another file now. Look there first."
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is busy with a file."
   },
   "sheets_closed": {
    "text": "Spreadsheets is closed. Restart to use it."
