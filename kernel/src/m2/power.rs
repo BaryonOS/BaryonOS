@@ -294,6 +294,8 @@ pub(crate) fn ready() -> bool {
 /// Callers run with IF=0 on the only CPU, so nothing runs between their
 /// checks and the PM1 write.
 pub(crate) fn off() {
+    #[cfg(feature = "usb-input")]
+    super::xhci::quiet();
     // SAFETY: Written once during discovery on this CPU; read-only from here.
     let state = unsafe { *ptr::addr_of!(STATE) };
     let plan = match state {
@@ -360,6 +362,8 @@ pub(crate) fn off() {
     allow(dead_code)
 )]
 pub(crate) fn reset() {
+    #[cfg(feature = "usb-input")]
+    super::xhci::quiet();
     // SAFETY: Written once during discovery on this CPU; read-only from here.
     let fadt = unsafe { &*ptr::addr_of!(FADT) };
     let length = u32::from_le_bytes([fadt[4], fadt[5], fadt[6], fadt[7]]) as usize;

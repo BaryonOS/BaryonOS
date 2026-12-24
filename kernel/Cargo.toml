@@ -136,7 +136,7 @@ native-window-session-probe = ["native-window-session"]
 # FR-R02: the product profile also follows the NIC carrier (native-net-link),
 # so the service withdraws and re-acquires its lease across a link down/up.
 # A stop first ends the Key Service and erases its stack (keylock).
-native-window-session-net = ["native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer"]
+native-window-session-net = ["native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer", "usb-input"]
 # The product restarts itself after a failure (ADR-AUTOMATIC-RESET-20261222).
 automatic-reset = ["acpi-s5-core"]
 # Issue 1623: an installation medium starts the installer instead of the desktop. The
