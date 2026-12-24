@@ -110,7 +110,8 @@ impl<H: Host> Guarded<H> {
         self.revoked = self.host.close();
     }
 
-    /// The disk is closed, and the kernel saw that the controller can no longer reach memory.
+    /// The disk is closed, and the controller and every bridge above it read back as closed. A
+    /// controller that lies about that is not detected.
     pub fn revoked(&self) -> bool {
         self.revoked
     }

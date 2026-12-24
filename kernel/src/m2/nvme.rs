@@ -133,7 +133,8 @@ fn close(route: &Route, pci: &mut Mechanism1) -> bool {
     closed
 }
 
-/// The registers touch no RAM, no firmware and nothing of the platform.
+/// The registers touch no RAM, no firmware and nothing of the platform. The registers of other
+/// PCI devices are not compared yet: that is needed before another profile uses this.
 fn apart(memory: &MemoryMap, registers: &Registers) -> bool {
     let described = (0..memory.len()).filter_map(|index| {
         let d = memory.descriptor(index)?;
