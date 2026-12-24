@@ -356,6 +356,13 @@ catalog! {
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
     size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
+    app_stopped: "This app stopped.", "Deze app is gestopt.";
+    app_loss: "Unsaved changes may be lost.", "Unsaved changes may be lost.";
+    app_open_again: "Open again", "Opnieuw openen";
+    app_starting: "Starting…", "Wordt gestart…";
+    app_not_started: "This app did not start.", "Deze app is niet gestart.";
+    app_too_often: "Started too often. Wait a minute.", "Te vaak gestart. Wacht een minuut.";
+    app_no_room: "Make another window smaller first.", "Maak eerst een ander venster kleiner.";
     quantum_run: "Run local quantum simulation", "Lokale quantumsimulatie starten";
     quantum_running: "Quantum simulation started", "Quantumsimulatie gestart";
     quantum_busy: "Quantum simulation already running", "Quantumsimulatie loopt al";
@@ -813,6 +820,10 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    calculator_memory: "Memory", "Geheugen";
+    calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
+    calculator_memory_store: "Store", "Opslaan";
+    calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
     sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
     sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
 }
