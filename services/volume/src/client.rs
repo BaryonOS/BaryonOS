@@ -147,7 +147,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 && h.aux != 0
                 && h.aux < h.revision
         }
-        wire::ABORT | wire::SHUTDOWN | wire::GRANT | wire::END_GRANT => {
+        wire::ABORT | wire::SHUTDOWN | wire::GRANT | wire::END_GRANT | wire::STARTED => {
             h.revision == request.revision && bare && h.count == 0 && h.aux == 0
         }
         wire::READ => {
@@ -623,8 +623,18 @@ impl<T: Transport> Client<T> {
     /// End the right of document app `app`; `object` is the first object of the
     /// caller's domain. Also right when the app has none.
     pub fn end_grant(&mut self, object: u64, app: usize) -> Result<(), Status> {
-        let mut header = Header::new(wire::END_GRANT, self.fresh(), self.epoch, object);
-        header.aux = app as u64;
+        self.place(wire::END_GRANT, object, app)
+    }
+
+    /// The kernel started a new process in `place`, a document app or `wire::FILES`. Only
+    /// for init, after `end_grant` for the last one; right again when that was done.
+    pub fn started(&mut self, object: u64, place: usize) -> Result<(), Status> {
+        self.place(wire::STARTED, object, place)
+    }
+
+    fn place(&mut self, operation: u16, object: u64, place: usize) -> Result<(), Status> {
+        let mut header = Header::new(operation, self.fresh(), self.epoch, object);
+        header.aux = place as u64;
         self.simple(&header, &[])
             .map(|_| ())
             .map_err(|(status, _)| status)

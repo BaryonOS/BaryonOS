@@ -1883,6 +1883,65 @@ fn malformed_grant_requests_are_invalid() {
 }
 
 #[test]
+fn a_new_process_starts_without_a_right_and_can_get_one() {
+    let started = |place| plain(wire::STARTED, PER_DOMAIN as u64, 0, place as u64);
+    let (mut s, mut d) = opened();
+    let (stat, grant) = (plain(wire::STAT, 0, 0, 0), give(0, 0, 2, 1));
+    // Only init says so.
+    for (domain, binding) in [
+        (0, Binding::Full),
+        (0, APP),
+        (1, APP),
+        (1, Binding::ReadOnly),
+    ] {
+        let status = call_in(&mut s, &mut d, domain, binding, &started(0));
+        assert_ne!(status, Status::Ok);
+    }
+    for (place, binding) in [(0, APP), (wire::FILES, Binding::Full)] {
+        let (h, data) = save(82, 2, 1);
+        assert_eq!(call(&mut s, &mut d, binding, &h, &data), Status::Ok);
+        let init = call_in(&mut s, &mut d, 1, Binding::Full, &ended(place));
+        assert_eq!(init, Status::Ok);
+        refused(&mut s, &mut d, binding, &stat, Status::Access);
+        for _ in 0..2 {
+            let init = call_in(&mut s, &mut d, 1, Binding::Full, &started(place));
+            assert_eq!(init, Status::Ok);
+        }
+        assert!(s.staged(0).is_none());
+        if place == 0 {
+            refused(&mut s, &mut d, binding, &stat, Status::Access);
+        }
+        let status = call_in(&mut s, &mut d, 0, Binding::Full, &grant);
+        assert_eq!(status, Status::Ok);
+        assert_eq!(
+            bound(&mut s, &mut d, 0, binding).stat(0).unwrap().revision,
+            2
+        );
+    }
+    let status = call_in(&mut s, &mut d, 1, Binding::Full, &started(wire::FILES + 1));
+    assert_eq!(status, Status::Invalid);
+}
+
+#[test]
+fn only_an_empty_place_takes_a_new_sender() {
+    let (mut clients, mut apps) = ([11, 12, 13, 14], [21, 22]);
+    let mut accept = |place, sender| service::accept(place, sender, &mut clients, &mut apps);
+    // A living process stays; the same number again is a repeated request.
+    assert!(!accept(0, 31) && accept(0, 21) && !accept(wire::FILES, 31));
+    assert!(!accept(0, 0) && !accept(wire::FILES + 1, 31));
+    for place in [0, wire::FILES] {
+        *service::sender_of(place, &mut clients, &mut apps).unwrap() = 0;
+        assert_eq!(service::identify(0, 0, &clients, &apps), None);
+        let mut accept = |sender| service::accept(place, sender, &mut clients, &mut apps);
+        // Not init, and not another app.
+        assert!(!accept(0) && !accept(12) && !accept(22));
+        assert!(accept(30 + place as u64) && accept(30 + place as u64) && !accept(40));
+    }
+    assert_eq!((clients, apps), ([32, 12, 13, 14], [30, 22]));
+    assert!(service::sender_of(wire::FILES + 1, &mut clients, &mut apps).is_none());
+}
+
+#[test]
 fn a_sender_gets_only_the_binding_of_its_own_ingress() {
     let (clients, apps) = ([11, 12, 13, 14], [21, 22]);
     let who = |ingress, sender| service::identify(ingress, sender, &clients, &apps);
@@ -2034,6 +2093,9 @@ fn an_uncertain_service_gives_no_right() {
         Status::Unknown
     );
     assert_eq!(s.grant(1, 1, 1, false), Err(Status::Unknown));
+    // Init is heard also now.
+    let init = call_in(&mut s, &mut d, 1, Binding::Full, &ended(0));
+    assert_eq!(init, Status::Ok);
     // Who may give one is decided before the state of the service.
     for domain in 1..4 {
         let request = give(1, (domain * PER_DOMAIN) as u64, 1, 0);

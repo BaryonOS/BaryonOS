@@ -190,6 +190,40 @@ pub fn identify(
     (clients.get(ingress) == Some(&sender)).then_some((ingress, Binding::Full))
 }
 
+/// The process that sends from `place`, a document app or `FILES`; 0 when the last one
+/// ended. `None` for any other place.
+pub fn sender_of<'a>(
+    place: usize,
+    clients: &'a mut [u64; DOMAINS],
+    apps: &'a mut [u64; DOCUMENT_APPS],
+) -> Option<&'a mut u64> {
+    if place == wire::FILES {
+        clients.first_mut()
+    } else {
+        apps.get_mut(place)
+    }
+}
+
+/// Accept `sender`, the number that the kernel gives for the new process of `place`
+/// (5.3). Only a place whose last process ended can take one. Again true for the same
+/// number, because init repeats a request that got no answer.
+pub fn accept(
+    place: usize,
+    sender: u64,
+    clients: &mut [u64; DOMAINS],
+    apps: &mut [u64; DOCUMENT_APPS],
+) -> bool {
+    let known = clients.contains(&sender) || apps.contains(&sender);
+    match sender_of(place, clients, apps) {
+        _ if sender == 0 => false,
+        Some(held) if *held == 0 && !known => {
+            *held = sender;
+            true
+        }
+        held => held.is_some_and(|held| *held == sender),
+    }
+}
+
 /// The ingress that the document apps share with init. The kernel keeps a
 /// place in the queue for each sender (ADR-QUEUE-SHARE-20261223), so an app
 /// that sends without pause cannot keep init out.
@@ -1030,6 +1064,22 @@ impl Service {
                 return wire::error_reply(&wire::header(body), self.epoch, status, 0);
             }
         };
+        // Init says what happened to a process. That is true whatever the volume does, and
+        // it reads and changes nothing there.
+        if domain == 1 && matches!(request.operation, wire::END_GRANT | wire::STARTED) {
+            let place = request.aux as usize;
+            // A new process starts without a right or an unfinished save: nobody could get
+            // one for this place since the end of the last process.
+            self.ended[place] = request.operation == wire::END_GRANT;
+            if self.ended[place] {
+                if place == wire::FILES {
+                    self.end_client(0);
+                } else {
+                    self.end_grant(place);
+                }
+            }
+            return reply(&request, self.epoch, 0, 0, 0, &[]);
+        }
         if self.uncertain {
             // Validation first; Unknown then reveals no state and grants nothing.
             return wire::error_reply(&request, self.epoch, Status::Unknown, 0);
@@ -1079,11 +1129,7 @@ impl Service {
                 }
                 wire::END_GRANT => {
                     let place = request.aux as usize;
-                    // From Files and an app it ends a right, not a process.
-                    self.ended[place] |= domain == 1;
-                    if place == wire::FILES {
-                        self.end_client(0);
-                    } else if request.count == 0 {
+                    if request.count == 0 {
                         self.end_grant(place);
                     } else {
                         // A later grant on the same document is another right.

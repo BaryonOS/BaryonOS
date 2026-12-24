@@ -183,13 +183,13 @@ an identifier. Two, so that the app can save one document while the next waits.
   ends the right before it puts another document in the same object.
 - The service does not notice that a process has ended. Init does, and sends
   END_GRANT with the number of the app, or with `FILES` (2) for Files. The
-  service then also gives that app no right again, because a request that it
-  left in the queue would count under a new one. For Files it drops the staged
+  service then gives that app no right until STARTED names its next process (5.3),
+  because a request that it left in the queue would count under a new one. For Files it drops the staged
   upload, which would keep every app out with `Busy`, and refuses with `Access`
   what Files left in its queue. The rights that Files gave stay.
 - Grants exist only in memory. A new service instance has none.
 
-Two wire operations reach these calls. A reply repeats the request's revision
+Two wire operations reach these calls; a third, STARTED (27), is in 5.3. A reply repeats the request's revision
 and carries nothing else.
 
 | Operation | Fields | Accepted from |
@@ -449,13 +449,26 @@ windows; a person who went on with something else keeps that window. When the
 shutdown was refused under the lock, the window comes to the front after the
 sign-in.
 
-### 5.3 A client that starts again *[design, not built]*
+### 5.3 A client that starts again *[the service part is built, the kernel part is not]*
 
-No client of the service can start again without a restart of the machine today,
-so only the end of a process is built (3.4), not its return. The first one that can (a document
-app, or the project service, which ends at every lock and starts again at the
-unlock) follows this form. It holds for every client, because each one is known
-only by its ingress and its process number.
+Files and the document apps follow this form in the service. The kernel does not
+start them again yet, so nothing sends STARTED in a product image. The project
+service, which ends at every lock and starts again at the unlock, follows the same
+form when it is built. It holds for every client, because each one is known only by
+its ingress and its process number.
+
+What the parts do for a document app or Files:
+
+| Step | Who | What |
+|---|---|---|
+| 1 | init | END_GRANT with the place, after the process has ended. The service drops the right or the upload, closes its reply endpoint to that process and sets the two startup words of the place to 0. From then on nothing with the old number counts |
+| 2 | init, kernel | Init asks the kernel for a new process. The kernel does this only while both words are 0, gives the process a send right on the ingress of its place, and writes the new reply endpoint and process number into the words: 400 and 408 for the first document app, 416 and 424 for the second, 88 and 160 for Files |
+| 3 | init | STARTED (27) on the base object of domain 1, with the place in `aux`. The service reads the words and answers `Ok`, or `Access` when the place still has a process, the words are 0 or the number belongs to another client |
+| 4 | init | lets the new process begin, only after that `Ok` |
+
+STARTED never contains the process number. The service accepts END_GRANT and
+STARTED of init also when it has no usable volume, so that a new process gets its
+answers at once.
 
 1. **Who says so.** Only the kernel or init. The message carries init's number,
    which the kernel stamps on it, or stands in a start-up word that only the
@@ -471,7 +484,7 @@ only by its ingress and its process number.
    in its queue, and the handles that the service holds for it. A saved document
    stays saved; an unfinished save did not happen.
 4. **Then the new number is accepted**, together with a new pair of endpoints.
-   For a document app this also clears the mark of 3.4.
+   This also clears the mark of 3.4.
    Between 3 and 4 the service knows no client in that place and answers nobody
    there.
 5. **The new process starts with nothing.** A document app has no right until

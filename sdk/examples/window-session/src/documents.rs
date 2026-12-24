@@ -91,6 +91,17 @@ impl<T: Transport> Documents<T> {
             }
         }
     }
+    /// The kernel started a new process for `app`, one bit in init's list of apps, after
+    /// `ended` named it. False when the service does not know it yet: then try again, and
+    /// let the app begin only after that.
+    pub fn started(&mut self, app: u8) -> bool {
+        let place = self.apps.iter().position(|bit| *bit == app);
+        let done = place.is_none_or(|place| self.store.started(OWN, place).is_ok());
+        if done {
+            self.ended &= !app;
+        }
+        done
+    }
     /// The apps whose right init has ended, as bits in its list of apps.
     pub fn ended(&self) -> u8 {
         self.ended
@@ -196,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn the_end_of_files_is_reported_once() {
+    fn the_end_of_each_files_process_is_reported_once() {
         let service = Rc::new(RefCell::new(Service::default()));
         let store = Client::new(Link(service.clone()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);
@@ -205,5 +216,15 @@ mod tests {
         }
         let files = (wire::END_GRANT, 8, FILES as u64);
         assert_eq!((d.ended(), &service.borrow().seen[..]), (1, &[files][..]));
+        // It starts again, and its next end is reported too.
+        service.borrow_mut().silent = true;
+        assert!(!d.started(1) && d.ended() == 1);
+        service.borrow_mut().silent = false;
+        service.borrow_mut().seen.clear();
+        // The Calculator has nothing at the volume service.
+        assert!(d.started(1) && d.ended() == 0 && d.started(1 << 1));
+        d.end_rights(1, 3);
+        let started = (wire::STARTED, 8, FILES as u64);
+        assert_eq!(service.borrow().seen, [started, files]);
     }
 }
