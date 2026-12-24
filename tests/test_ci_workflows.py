@@ -734,6 +734,11 @@ tar() { echo extracted; exit 99; }
         # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
         # one byte over it must now be retained.
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
+        # The report leaves the step without indentation, which was over a third of it.
+        report = "build/coverage-raw/rust-cobertura.xml"
+        run, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+                if f"--output-path {report}" in step.get("run", ""))
+        self.assertLess(run.index(f"--output-path {report}"), run.index(f"sed -i 's/^ *//' {report}"))
 
     def test_net_tls_feature_suites_run_in_the_hosted_gate(self):
         """p3-test suites (loopback, TLS1) exist only behind the feature; without these steps no gate runs them."""

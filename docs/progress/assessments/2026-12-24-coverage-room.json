@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "1a922914f36000a95d215133ba6293cf3d339e94",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/coverage-room",
+  "task": "Keep the Rust coverage report below its size limit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The Rust coverage report loses its indentation before it is kept: 6,224,300 bytes become 4,005,476 with the same content, below the unchanged limit of 6,291,456. No criterion gained formal acceptance."
+}
