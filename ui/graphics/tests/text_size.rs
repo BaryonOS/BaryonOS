@@ -27,8 +27,8 @@ fn every_step_is_larger_and_100_and_200_use_their_own_letters() {
         for double in [false, true] {
             let own = Font::new(size, weight, double);
             assert_eq!(own.percent(100), own);
-            let steps = [100, 125, 150, 175, 200].map(|percent| own.percent(percent));
-            for (pair, percent) in steps.windows(2).zip([125, 150, 175, 200]) {
+            let steps = [100, 125, 150, 200].map(|percent| own.percent(percent));
+            for (pair, percent) in steps.windows(2).zip([125, 150, 200]) {
                 assert!(pair[0].em() < pair[1].em());
                 assert!(pair[0].height() < pair[1].height());
                 assert!(pair[0].measure("Notes 12:30") < pair[1].measure("Notes 12:30"));
@@ -48,7 +48,7 @@ fn the_ink_of_a_line_stays_inside_the_line() {
     let text = "ÀÉÑŐŮ gjpqy |@€ 0123 Žluťoučký";
     for (size, weight) in ROLES {
         for double in [false, true] {
-            for percent in [125, 150, 175, 200] {
+            for percent in [125, 150, 200] {
                 let font = Font::new(size, weight, double).percent(percent);
                 let (area, pixels) = draw(font, text);
                 let edge = font.height();

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 /// Display and text size.
-const SCALES: [(u16, u16); 6] = [(1, 100), (2, 100), (1, 125), (1, 150), (1, 175), (2, 150)];
+const SCALES: [(u16, u16); 5] = [(1, 100), (2, 100), (1, 125), (1, 150), (2, 150)];
 
 fn press(app: &mut App, key: PhysicalKey) {
     app.input(Event::Key(KeyboardEvent {

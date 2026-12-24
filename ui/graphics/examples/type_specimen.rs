@@ -38,7 +38,7 @@ fn main() -> std::io::Result<()> {
             fonts.push((format!("{name}-{scale}"), Font::new(size, weight, double)));
         }
         fonts.push((format!("display-{scale}"), Font::display(double)));
-        for percent in [125, 150, 175, 200] {
+        for percent in [125, 150, 200] {
             for (size, weight, name) in [
                 (Size::Small, Weight::Regular, "small"),
                 (Size::Body, Weight::Regular, "body-regular"),

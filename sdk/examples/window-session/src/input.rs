@@ -670,6 +670,13 @@ mod tests {
         }
     }
     #[test]
+    fn letters_and_the_message_have_the_same_steps() {
+        assert_eq!(
+            nieuw_os_graphics::scale::TEXT_STEPS,
+            nieuw_os_input_core::wire::TEXT_STEPS
+        );
+    }
+    #[test]
     fn a_text_size_or_less_motion_alone_reaches_an_app() {
         let mut q = Queue::new(42, 1, 7).unwrap();
         let first = shown(Theme::Dark, "en");
@@ -677,11 +684,11 @@ mod tests {
         let mut last = first;
         let changed = [
             Shown {
-                text_percent: 175,
+                text_percent: 150,
                 ..first
             },
             Shown {
-                text_percent: 175,
+                text_percent: 150,
                 reduced_motion: true,
                 ..first
             },

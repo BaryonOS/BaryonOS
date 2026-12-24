@@ -18,7 +18,7 @@ const SIZES: [(u32, u32); 6] = [
     (640, 484),
 ];
 /// Display and text size. A display at 2 and letters of 200 percent draw the same.
-const SCALES: [(u32, u16); 6] = [(1, 100), (2, 100), (1, 125), (1, 150), (1, 175), (2, 150)];
+const SCALES: [(u32, u16); 5] = [(1, 100), (2, 100), (1, 125), (1, 150), (2, 150)];
 const THEMES: [(bool, bool); 3] = [(false, false), (false, true), (true, false)];
 
 fn draw(model: &Model, view: Viewport) {

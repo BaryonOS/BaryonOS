@@ -6,7 +6,7 @@ use crate::{Font, Size, Weight};
 use core::ops::{Div, Mul};
 
 /// The text sizes a person can choose, in percent.
-pub const TEXT_STEPS: [u16; 5] = [100, 125, 150, 175, 200];
+pub const TEXT_STEPS: [u16; 4] = [100, 125, 150, 200];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scale {
@@ -113,7 +113,7 @@ mod tests {
     fn a_window_that_is_too_small_gets_the_largest_step_that_fits() {
         let step = |percent, size| Scale::fitting(1, percent, size, (320, 240)).map(Scale::percent);
         assert_eq!(step(200, (640, 480)), Some(200));
-        assert_eq!(step(200, (639, 480)), Some(175));
+        assert_eq!(step(200, (639, 480)), Some(150));
         assert_eq!(step(200, (800, 418)), Some(150));
         assert_eq!(step(125, (1280, 720)), Some(125));
         // An unknown size counts as the step below it, and never as less than 100.

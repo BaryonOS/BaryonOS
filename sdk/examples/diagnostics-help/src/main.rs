@@ -169,8 +169,8 @@ pub extern "C" fn help_main() -> ! {
                     if let Some(next) = next {
                         (input, surface) = (next.input, next.surface);
                         (frame, next_tile, presented) = (0, 0, 0);
+                        send(config.registry, RESIZE_CONTROL);
                     }
-                    send(config.registry, RESIZE_CONTROL);
                 }
                 [8] if window_session && paused && support::word(656) == 1 => {
                     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));

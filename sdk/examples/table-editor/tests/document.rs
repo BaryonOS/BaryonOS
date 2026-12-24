@@ -1662,9 +1662,9 @@ fn every_text_is_whole_and_readable_in_every_language() {
                 for (width, height) in [(320, 260), SIZE] {
                     // Letters and room grow together, so between the steps only the
                     // rounding differs: every language at one step, two at all.
-                    let steps = [(1, 100), (2, 100), (1, 150), (1, 125), (1, 175), (2, 150)];
+                    let steps = [(1, 100), (2, 100), (1, 150), (1, 125), (2, 150)];
                     let two = ["en", "de"].contains(&tag);
-                    for (scale, percent) in &steps[..if two { 6 } else { 3 }] {
+                    for (scale, percent) in &steps[..if two { 5 } else { 3 }] {
                         let (scale, percent) = (*scale, *percent);
                         sheets.system_text(percent);
                         let grown =

@@ -59,7 +59,7 @@ pub struct Look {
     /// One of `TEXT_STEPS`.
     pub text_percent: u16,
 }
-pub const TEXT_STEPS: [u16; 5] = [100, 125, 150, 175, 200];
+pub const TEXT_STEPS: [u16; 4] = [100, 125, 150, 200];
 impl Default for Look {
     fn default() -> Self {
         Self {
