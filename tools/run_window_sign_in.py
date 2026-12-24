@@ -40,6 +40,7 @@ RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL = 2, 6  # operations in services/auth/src/wire.rs
+THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
 WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
 END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END = 1, 2, 3, 4, 5  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
@@ -248,6 +249,12 @@ class Look(First):
     def order(self, number, operation=0):
         guest_memory(self.pid, 256 * operation + number)
 
+    def told(self, status):
+        """The last reply to the screen had this status."""
+        last = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)[-1:]
+        if last != [b"%d" % status]:
+            raise RuntimeError(f"the last reply had status {last}, not {status}")
+
     def ended(self, count=1):
         return lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_ENDED") == count
 
@@ -307,6 +314,8 @@ class StoreEnded(EndedSaving):
         yield from self.look("the settings service ended during the save of the records", 3)
         if self.page in (WELCOME, LANGUAGE, NAME, PASSWORD):
             raise RuntimeError("a lost store opened first use")
+        # To the list, which a false account would be in.
+        self.told(UNAVAILABLE)
         self.gone(SECRET, key, key.replace("-", ""))
 
 
@@ -479,9 +488,13 @@ class Silent(Look):
             yield from self.look("no answer of the TPM", 60)
             if self.page == DESKTOP:
                 raise RuntimeError("the desktop opened without an answer of the TPM")
+            if not re.search(rb"SIGN_IN:REQUEST:0*%d\r?\n" % VERIFY, self.serial):
+                raise RuntimeError("the password never reached the service")
+            self.told(LOCKED)
         finally:
             ANSWERS.set()
         self.gone(SECRET)
+        yield from self.enter()
 
 
 class Without(Look):
@@ -515,6 +528,7 @@ class Guesses(Look):
         yield from self.look("the right password within the delay", 3)
         if self.page == DESKTOP:
             raise RuntimeError("the right password opened within the delay")
+        self.told(THROTTLED)
 
 
 class Again(Look):
