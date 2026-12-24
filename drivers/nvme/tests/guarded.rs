@@ -238,3 +238,13 @@ fn a_disk_that_shut_down_is_closed_without_a_reset() {
     assert_eq!(bus.0.borrow().writes, writes);
     is_closed(&bus, &seen, &mut disk);
 }
+
+#[test]
+fn closing_a_disk_in_use_stops_the_controller() {
+    let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
+    assert_eq!(finish(&mut disk, 0), Ok(()));
+    assert_eq!(bus.0.borrow().cc & 1, 1);
+    disk.close(10);
+    assert_eq!(bus.0.borrow().cc & 1, 0);
+    is_closed(&bus, &seen, &mut disk);
+}
