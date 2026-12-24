@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "18d4166ccd1ebc5a3a05bd1f4f91f3fb47c0661a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/usb-containment",
+  "task": "USB on computers with more forms of the Intel IOMMU table",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel starts USB behind more forms of the Intel table, takes the controller over from the firmware first, and refuses what the table leaves unclear. Tested in QEMU and with library tests only; no physical computer was used, so H02 and H06 stay open."
+}

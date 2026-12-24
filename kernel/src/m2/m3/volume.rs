@@ -2935,6 +2935,8 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
             r.lanes[0].quarantined = true;
         }
     }
+    #[cfg(feature = "native-window-session")]
+    token::erase();
 }
 
 /// Where lane 1 is: the medium of an installer start, or the test archive disk.
@@ -4742,6 +4744,9 @@ fn finish(s: &mut State) -> ! {
 
 #[path = "volume_install.rs"]
 pub(super) mod install;
+#[cfg(feature = "native-window-session")]
+#[path = "volume_token.rs"]
+mod token;
 
 /// Device progress only; volume fixture barriers/observers are not product policy.
 #[cfg(feature = "native-system")]
