@@ -1078,6 +1078,8 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
+            build/window-session-ci/evidence/run_window_documents.txt
+            build/window-session-ci/evidence/run_window_sheets.txt
             build/window-session-ci/evidence/run_installer_kernel.txt
           path: |
             build/window-session-ci/evidence/

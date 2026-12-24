@@ -162,7 +162,7 @@ runs beside its TCG leg on the standard hosted runner (owner decision of 16 Dece
 2026). GitHub gives that job an AMD or an Intel machine, and KVM delivers interrupts
 differently on each, so one pass proves only the processor in `cpu.txt` (#1866). A
 change to interrupts, the clock or processor state therefore also needs a run on the
-other kind, for example with `NOS_QEMU_ACCEL=kvm` on a machine with an AMD processor. The SMP profiles retain their own
+kind that `cpu.txt` does not name, with `NOS_QEMU_ACCEL=kvm`. The SMP profiles retain their own
 CPU counts and substantive checks. The existing guest and job time limits
 are retained; any capacity problems must first be measured on the current run.
 
