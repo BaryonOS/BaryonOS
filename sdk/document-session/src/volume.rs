@@ -1971,8 +1971,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// At most one APPEND or COMMIT per call. The caller may service input and
     /// cancel between calls. Draft edits are refused while an upload is live.
     pub fn save_next(&mut self) -> Result<SaveProgress, Error> {
-        // Another request can have closed the session. No COMMIT went out, so the old
-        // version stands and this save is over.
+        // Another request, `end_in_app`, can have closed the session. The COMMIT of a plain
+        // file waits for its answer, so none is on its way and the old version stands.
+        // Files makes no such request while it saves a protected file.
         self.available().inspect_err(|_| self.upload = None)?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         let upload = self.upload.ok_or(Error::InvalidRequest)?;
