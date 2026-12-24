@@ -358,7 +358,7 @@ def probe_taken(tpm):
 def nv_full(tpm):
     """Room for two more indices like TRIAL, and not for a third."""
     index = 0x01C10000
-    for size in (2048, 64):
+    for size in (1024, 64):
         while True:
             try:
                 tpm.define(RH_OWNER, index, ATTR_LREC, POLICY_WRITE, size)
