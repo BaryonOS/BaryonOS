@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Comment Orbit, les interactions familières du bureau et le modèle de documents s’articulent.">
+  <meta name="description" content="Comment fonctionne le bureau, à quoi servent les versions antérieures et pourquoi un fichier n’appartient pas à une application.">
   <link rel="canonical" href="https://baryonos.org/fr/docs/design/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/design/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/design/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:title" content="Bureau et Matériau · Documentation de Baryon OS">
-  <meta property="og:description" content="Comment Orbit, les interactions familières du bureau et le modèle de documents s’articulent.">
+  <meta property="og:title" content="Bureau et fichiers · Documentation de Baryon OS">
+  <meta property="og:description" content="Comment fonctionne le bureau, à quoi servent les versions antérieures et pourquoi un fichier n’appartient pas à une application.">
   <meta property="og:url" content="https://baryonos.org/fr/docs/design/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -26,11 +26,11 @@
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Bureau et Matériau · Documentation de Baryon OS</title>
+  <title>Bureau et fichiers · Documentation de Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Bureau et Matériau","item":"https://baryonos.org/fr/docs/design/"}],"inLanguage":"fr"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://baryonos.org/fr/docs/"},{"@type":"ListItem","position":2,"name":"Bureau et fichiers","item":"https://baryonos.org/fr/docs/design/"}],"inLanguage":"fr"}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
@@ -84,9 +84,9 @@
         </g>
       </svg>
       <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/fr/docs/">Documentation</a><span aria-hidden="true">/</span>Bureau et Matériau</p>
-        <h1 id="guide-title">Bureau et Matériau</h1>
-        <p class="lead">Comment Orbit, les interactions familières du bureau et le modèle de documents s’articulent.</p>
+        <p class="breadcrumb"><a href="/fr/docs/">Documentation</a><span aria-hidden="true">/</span>Bureau et fichiers</p>
+        <h1 id="guide-title">Bureau et fichiers</h1>
+        <p class="lead">Comment fonctionne le bureau, à quoi servent les versions antérieures et pourquoi un fichier n’appartient pas à une application.</p>
       </div>
     </section>
     <div class="wrap guide-layout">
@@ -94,21 +94,20 @@
         <h2>Comment fonctionne le bureau Orbital v2 ?</h2>
         <p>La conception conserve une barre des tâches familière, le Menu, la Recherche et des fenêtres redimensionnables. Dans la conception, un fichier ouvert dans Notes peut se trouver à côté d’une photo, et la même paire peut être rouverte plus tard. Orbit donne aux applications fréquemment utilisées et aux fenêtres ouvertes une place stable sur le bureau.</p>
 
-        <h2>Quelle version se trouve sur chaque appareil ?</h2>
-        <p>Dans l’<a href="/fr/#preview">aperçu interactif de la conception</a>, la note sur cet appareil est à la version 3. La copie qui se trouve sur un serveur de stockage domestique (NAS domestique) est encore à la version 2. Choisissez une version pour en lire le texte. Les repères indiquent où les copies sont stockées. Sélectionner une version laisse les deux copies inchangées.</p>
-        <p>L’aperçu utilise un texte fictif. Il s’exécute dans la page sans lire de fichiers ni se connecter à un serveur de stockage. Il illustre la conception, et non les fonctionnalités actuelles du bureau natif.</p>
+        <h2>Et si vous regrettez une modification ?</h2>
+        <p>L’<a href="/fr/#preview">exemple de la page d’accueil</a> montre une invitation. Mardi, elle contenait l’adresse. Aujourd’hui, le texte a été raccourci et l’adresse a été supprimée. Comme la version antérieure existe encore, l’adresse peut être relue. Le serveur à la maison (NAS) conserve lui aussi la version de mardi, car la modification d’aujourd’hui ne lui est pas encore parvenue.</p>
+        <p>Choisir une version ne fait que l’afficher ; les deux copies restent telles quelles. Dans la conception prévue, rétablir une version antérieure crée une nouvelle version, de sorte que le texte d’aujourd’hui n’est pas perdu non plus. L’exemple utilise un texte inventé et ne lit aucun fichier. Dans une machine virtuelle, des versions de test du système ont conservé jusqu’à deux versions antérieures d’un document et en ont rétabli une. Conserver une copie sur un serveur à la maison et la comparer avec celle de cet appareil n’est encore qu’un projet de conception.</p>
 
-        <h2>Qu’est-ce que le Matériau ?</h2>
-        <p>Le Matériau, appelé Materiaal dans des documents antérieurs et dans des noms techniques, est le modèle des documents, des collections, de l’historique et des droits d’accès. Une application est un outil destiné à une tâche autorisée, et non le propriétaire de chaque fichier qu’elle peut atteindre. Le parcours quotidien visé consiste à trouver un document, à accorder à une application un accès limité, à enregistrer une révision, puis à rouvrir plus tard le document avec un autre outil. Ce modèle a sa place dans une application Fichiers et des boîtes de dialogue d’autorisation familières, et non dans un écran d’accueil inhabituel et obligatoire.</p>
+        <h2>À qui appartient un fichier ?</h2>
+        <p>Un fichier appartient à l’utilisateur, et non à l’application qui l’a ouvert. Une application est un outil destiné à une seule tâche autorisée. Le parcours quotidien visé consiste à trouver un document, à donner à une application un accès limité, à enregistrer une modification, puis à ouvrir plus tard le document avec une autre application. Les versions antérieures doivent rester attachées au document, et chaque application doit avoir sa propre autorisation. Tout cela doit se passer dans une application Fichiers familière et dans des boîtes de dialogue d’autorisation claires, sans un nouveau type d’écran d’accueil.</p>
 
         <h2>Qu’est-ce qui rend la conception utilisable et accessible ?</h2>
         <p>L’utilisation au clavier, une mise à l’échelle lisible, un focus clairement visible, des autorisations formulées de manière compréhensible et la réduction des mouvements sont des exigences de conception. Le bureau natif, la mise en application complète des autorisations et des résultats indépendants sur l’utilisabilité nécessitent encore un travail d’intégration et des tests supplémentaires. Consultez <a href="/fr/docs/progress/">Feuille de route et preuves</a> avant d’interpréter une conception ou un prototype comme une fonction opérationnelle.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/DESKTOP-SHELL.md">Conception de l’environnement de bureau <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-SPEC.md">Spécification du produit Matériau <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Vision de l’avenir 2026–2051 <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Critères relatifs à la conception et aux tâches <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Material.md">Guide de lecture sur le Matériau <span aria-hidden="true">↗</span></a>
         </div>
         <div class="guide-return">
           <a class="button button-secondary" href="/fr/docs/#topics"><span aria-hidden="true">←</span> Tous les sujets de la documentation</a>
@@ -118,7 +117,7 @@
         <p class="guide-topics-title">Sujets de la documentation</p>
         <ul>
           <li class="guide-topic-heading">Expérience et données personnelles</li>
-          <li><a href="/fr/docs/design/" aria-current="page">Bureau et Matériau</a></li>
+          <li><a href="/fr/docs/design/" aria-current="page">Bureau et fichiers</a></li>
           <li><a href="/fr/docs/profiles/">Profils et accessibilité</a></li>
           <li><a href="/fr/docs/apps/">Applications et autorisations</a></li>
           <li><a href="/fr/docs/byuf/">Applications et .byuf</a></li>

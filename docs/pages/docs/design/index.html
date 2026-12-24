@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="How Orbit, familiar desktop interactions and the document model fit together.">
+  <meta name="description" content="How the desktop works, how earlier versions help and why files do not belong to an app.">
   <link rel="canonical" href="https://baryonos.org/docs/design/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/design/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/design/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Desktop and Material · Baryon OS Docs">
-  <meta property="og:description" content="How Orbit, familiar desktop interactions and the document model fit together.">
+  <meta property="og:title" content="Desktop and files · Baryon OS Docs">
+  <meta property="og:description" content="How the desktop works, how earlier versions help and why files do not belong to an app.">
   <meta property="og:url" content="https://baryonos.org/docs/design/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -26,11 +26,11 @@
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Desktop and Material · Baryon OS Docs</title>
+  <title>Desktop and files · Baryon OS Docs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Desktop and Material","item":"https://baryonos.org/docs/design/"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Desktop and files","item":"https://baryonos.org/docs/design/"}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -84,9 +84,9 @@
         </g>
       </svg>
       <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Desktop and Material</p>
-        <h1 id="guide-title">Desktop and Material</h1>
-        <p class="lead">How Orbit, familiar desktop interactions and the document model fit together.</p>
+        <p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Desktop and files</p>
+        <h1 id="guide-title">Desktop and files</h1>
+        <p class="lead">How the desktop works, how earlier versions help and why files do not belong to an app.</p>
       </div>
     </section>
     <div class="wrap guide-layout">
@@ -94,21 +94,20 @@
         <h2>How does the Orbital v2 desktop work?</h2>
         <p>The design keeps a familiar taskbar, Menu, Search and resizable windows. In the design, a file opened in Notes can sit beside a photo, and the same pair can be reopened later. Orbit gives frequently used apps and open windows a stable place on the desktop.</p>
 
-        <h2>Which version is on each device?</h2>
-        <p>In the <a href="/#preview">interactive design preview</a>, the note on this device is at version 3. The copy on a home storage server (Home NAS) is still at version 2. Choose a version to read its text. The markers show where the copies are stored. Selecting a version leaves both copies unchanged.</p>
-        <p>The preview uses fictional text. It runs in the page without reading files or connecting to a storage server. It illustrates the design, not the current capabilities of the native desktop.</p>
+        <h2>What if you regret a change?</h2>
+        <p>The <a href="/#preview">example on the home page</a> shows an invitation. On Tuesday it contained the address. Today the text was shortened, and the address was removed. Because the earlier version still exists, the address can be read again. The home server (NAS) also still holds Tuesday’s version, because it has not yet received today’s change.</p>
+        <p>Choosing a version only shows it; both copies stay as they are. In the design, putting an earlier version back creates a new version, so that today’s text is not lost either. The example uses made-up text and reads no files. In a virtual machine, test builds have kept up to two earlier versions of a document and restored one. Keeping a copy on a home server and comparing it with the copy on this device is still only a design.</p>
 
-        <h2>What is Material?</h2>
-        <p>Material, called Materiaal in earlier documents and technical names, is the model for documents, collections, history and access rights. An app is a tool for a permitted task, rather than the owner of every file it can reach. The intended everyday path is to find a document, grant one app limited access, save a revision, and later reopen it with another tool. This model belongs in a familiar Files app and permission dialogs, not in a mandatory unfamiliar home screen.</p>
+        <h2>Who does a file belong to?</h2>
+        <p>A file belongs to the user, not to the app that opened it. An app is a tool for one permitted task. The intended everyday path is to find a document, give one app limited access, save a change and later open the document with another app. The earlier versions are meant to stay with the document, and each app needs its own permission. This is meant to take place in a familiar Files app and in clear permission dialogs, without a new kind of home screen.</p>
 
         <h2>What makes the design usable and accessible?</h2>
         <p>Keyboard operation, readable scaling, clear focus, understandable permission language and reduced motion are design requirements. The native desktop, full permission enforcement and independent usability results still require further integration and testing. See <a href="/docs/progress/">roadmap and evidence</a> before interpreting a design or prototype as a working feature.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/DESKTOP-SHELL.md">Desktop shell design <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-SPEC.md">Material product specification <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Future vision 2026–2051 <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Design and task criteria <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Material.md">Material reading guide <span aria-hidden="true">↗</span></a>
         </div>
         <div class="guide-return">
           <a class="button button-secondary" href="/docs/#topics"><span aria-hidden="true">←</span> All Docs topics</a>
@@ -118,7 +117,7 @@
         <p class="guide-topics-title">Docs topics</p>
         <ul>
           <li class="guide-topic-heading">Experience and personal data</li>
-          <li><a href="/docs/design/" aria-current="page">Desktop and Material</a></li>
+          <li><a href="/docs/design/" aria-current="page">Desktop and files</a></li>
           <li><a href="/docs/profiles/">Profiles and accessibility</a></li>
           <li><a href="/docs/apps/">Apps and permissions</a></li>
           <li><a href="/docs/byuf/">Applications and .byuf</a></li>

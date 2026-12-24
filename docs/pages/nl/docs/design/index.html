@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Hoe Orbit, vertrouwde bureaubladinteracties en het documentmodel samenhangen.">
+  <meta name="description" content="Hoe het bureaublad werkt, hoe eerdere versies helpen en waarom een bestand niet bij één app hoort.">
   <link rel="canonical" href="https://baryonos.org/nl/docs/design/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/design/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/design/">
@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="nl_NL">
-  <meta property="og:title" content="Bureaublad en Materiaal · Documentatie van Baryon OS">
-  <meta property="og:description" content="Hoe Orbit, vertrouwde bureaubladinteracties en het documentmodel samenhangen.">
+  <meta property="og:title" content="Bureaublad en bestanden · Documentatie van Baryon OS">
+  <meta property="og:description" content="Hoe het bureaublad werkt, hoe eerdere versies helpen en waarom een bestand niet bij één app hoort.">
   <meta property="og:url" content="https://baryonos.org/nl/docs/design/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -26,11 +26,11 @@
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
-  <title>Bureaublad en Materiaal · Documentatie van Baryon OS</title>
+  <title>Bureaublad en bestanden · Documentatie van Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-2">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentatie","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Bureaublad en Materiaal","item":"https://baryonos.org/nl/docs/design/"}],"inLanguage":"nl"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentatie","item":"https://baryonos.org/nl/docs/"},{"@type":"ListItem","position":2,"name":"Bureaublad en bestanden","item":"https://baryonos.org/nl/docs/design/"}],"inLanguage":"nl"}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Naar de inhoud</a>
@@ -84,9 +84,9 @@
         </g>
       </svg>
       <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/nl/docs/">Documentatie</a><span aria-hidden="true">/</span>Bureaublad en Materiaal</p>
-        <h1 id="guide-title">Bureaublad en Materiaal</h1>
-        <p class="lead">Hoe Orbit, vertrouwde bureaubladinteracties en het documentmodel samenhangen.</p>
+        <p class="breadcrumb"><a href="/nl/docs/">Documentatie</a><span aria-hidden="true">/</span>Bureaublad en bestanden</p>
+        <h1 id="guide-title">Bureaublad en bestanden</h1>
+        <p class="lead">Hoe het bureaublad werkt, hoe eerdere versies helpen en waarom een bestand niet bij één app hoort.</p>
       </div>
     </section>
     <div class="wrap guide-layout">
@@ -94,21 +94,20 @@
         <h2>Hoe werkt het bureaublad Orbital v2?</h2>
         <p>Het ontwerp behoudt een vertrouwde taakbalk, Menu, Zoeken en vensters waarvan je de grootte kunt aanpassen. In het ontwerp kan een bestand dat in Notities is geopend naast een foto staan, en kan hetzelfde tweetal later opnieuw worden geopend. Orbit geeft veelgebruikte apps en geopende vensters een vaste plaats op het bureaublad.</p>
 
-        <h2>Welke versie staat op welk apparaat?</h2>
-        <p>In het <a href="/nl/#preview">interactieve ontwerpvoorbeeld</a> is de notitie op dit apparaat bij versie 3. De kopie op een opslagserver thuis (NAS thuis) is nog bij versie 2. Kies een versie om de tekst ervan te lezen. De markeringen laten zien waar de kopieën zijn opgeslagen. Een versie selecteren laat beide kopieën ongewijzigd.</p>
-        <p>Het voorbeeld gebruikt fictieve tekst. Het draait in de pagina zonder bestanden te lezen of verbinding te maken met een opslagserver. Het illustreert het ontwerp, niet de huidige mogelijkheden van het native bureaublad.</p>
+        <h2>Wat als je spijt hebt van een wijziging?</h2>
+        <p>Het <a href="/nl/#preview">voorbeeld op de startpagina</a> toont een uitnodiging. Op dinsdag stond het adres erin. Vandaag is de tekst ingekort en is het adres verwijderd. Omdat de eerdere versie nog bestaat, is het adres weer te lezen. Ook de server thuis (NAS) heeft nog de versie van dinsdag, omdat de wijziging van vandaag daar nog niet is aangekomen.</p>
+        <p>Een versie kiezen laat die alleen zien; beide kopieën blijven zoals ze zijn. In het ontwerp maakt het terugzetten van een eerdere versie een nieuwe versie, zodat ook de tekst van vandaag niet verloren gaat. Het voorbeeld gebruikt verzonnen tekst en leest geen bestanden. In een virtuele machine hebben testversies van het systeem tot twee eerdere versies van een document bewaard en er één teruggezet. Een kopie op een server thuis bewaren en die vergelijken met de kopie op dit apparaat is nog alleen een ontwerp.</p>
 
-        <h2>Wat is Materiaal?</h2>
-        <p>Materiaal (in het Engels Material), zoals het ook in eerdere documenten en technische namen heet, is het model voor documenten, verzamelingen, geschiedenis en toegangsrechten. Een app is een hulpmiddel voor een toegestane taak, niet de eigenaar van elk bestand waar die bij kan. De beoogde alledaagse route is een document vinden, één app beperkte toegang geven, een revisie opslaan en het document later met een ander hulpmiddel opnieuw openen. Dit model hoort thuis in een vertrouwde app Bestanden en in toestemmingsvensters, niet in een verplicht, onbekend startscherm.</p>
+        <h2>Van wie is een bestand?</h2>
+        <p>Een bestand is van de gebruiker, niet van de app die het heeft geopend. Een app is een hulpmiddel voor één toegestane taak. De beoogde alledaagse route is een document vinden, één app beperkte toegang geven, een wijziging opslaan en het document later met een andere app openen. Het is de bedoeling dat de eerdere versies bij het document blijven en dat elke app een eigen toestemming nodig heeft. Dit moet gebeuren in de vertrouwde app Bestanden en in duidelijke toestemmingsvensters, zonder een nieuw soort startscherm.</p>
 
         <h2>Wat maakt het ontwerp bruikbaar en toegankelijk?</h2>
         <p>Bediening met het toetsenbord, leesbare schaling, duidelijke focus, begrijpelijke taal bij toestemmingen en minder beweging zijn ontwerpeisen. Voor het native bureaublad, de volledige handhaving van toestemmingen en onafhankelijke resultaten over bruikbaarheid zijn nog verdere integratie en tests nodig. Lees <a href="/nl/docs/progress/">roadmap en bewijs</a> voordat je een ontwerp of prototype als een werkende functie opvat.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/DESKTOP-SHELL.md">Ontwerp van de bureaubladshell <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-SPEC.md">Productspecificatie van Materiaal <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Toekomstvisie 2026–2051 <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Criteria voor ontwerp en taken <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Material.md">Leeswijzer voor Materiaal <span aria-hidden="true">↗</span></a>
         </div>
         <div class="guide-return">
           <a class="button button-secondary" href="/nl/docs/#topics"><span aria-hidden="true">←</span> Alle onderwerpen in de documentatie</a>
@@ -118,7 +117,7 @@
         <p class="guide-topics-title">Onderwerpen</p>
         <ul>
           <li class="guide-topic-heading">Ervaring en persoonlijke gegevens</li>
-          <li><a href="/nl/docs/design/" aria-current="page">Bureaublad en Materiaal</a></li>
+          <li><a href="/nl/docs/design/" aria-current="page">Bureaublad en bestanden</a></li>
           <li><a href="/nl/docs/profiles/">Profielen en toegankelijkheid</a></li>
           <li><a href="/nl/docs/apps/">Apps en toestemmingen</a></li>
           <li><a href="/nl/docs/byuf/">Apps en .byuf</a></li>
