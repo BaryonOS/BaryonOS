@@ -1,0 +1,105 @@
+//! Takes the controller from the firmware and stops it (7.1), before it gets any memory.
+use super::{
+    extended, Access, Error, Registers, HALTED, HALT_LIMIT, NOT_READY, RUN, USBCMD, USBSTS,
+};
+use crate::ControllerCapabilities;
+
+const OWNER_LIMIT: u64 = 1_000; // milliseconds
+const FIRMWARE_OWNS: u32 = 1 << 16;
+const SYSTEM_OWNS: u32 = 1 << 24;
+/// The interrupts of the firmware (7.1.2).
+const INTERRUPTS: u32 = 0xe011;
+/// Fields that a write must repeat.
+const KEEP: u32 = 0x000e_1fee;
+/// Three pending interrupts. Writing a 1 clears one.
+const PENDING: u32 = 7 << 29;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Step {
+    Owner,
+    Ready,
+    Halt,
+    Done,
+}
+
+/// The way from a controller that the firmware uses to one that stands still. Until the end
+/// the controller can still use the memory of the firmware.
+#[derive(Debug)]
+pub struct Takeover {
+    operational: u64,
+    /// Offset of the ownership register. Without one the firmware cannot own the controller.
+    legacy: Option<u64>,
+    step: Step,
+    since: u64,
+}
+
+impl Takeover {
+    /// Asks the firmware for the controller. After an error, nothing was written.
+    pub fn start<A: Access>(access: &mut A, now: u64) -> Result<Self, Error> {
+        let bytes = access.register_bytes();
+        let caps = ControllerCapabilities::inspect(&mut Registers(access), bytes)
+            .map_err(Error::Layout)?;
+        let legacy = extended(access, &caps, |offset, value| {
+            (value & 0xff == 1).then_some((offset, value))
+        })?;
+        if let Some((offset, value)) = legacy {
+            access.write32(offset, value | SYSTEM_OWNS);
+        }
+        Ok(Self {
+            operational: caps.operational_offset,
+            legacy: legacy.map(|(offset, _)| offset),
+            step: Step::Owner,
+            since: now,
+        })
+    }
+
+    /// Returns `true` when the controller has stopped and the firmware has no part in it.
+    /// Firmware that does not answer keeps the controller: that is an error.
+    pub fn poll<A: Access>(&mut self, access: &mut A, now: u64) -> Result<bool, Error> {
+        let status = match access.read32(self.operational + USBSTS) {
+            u32::MAX => return Err(Error::Fault),
+            status => status,
+        };
+        let (next, limit, late) = match self.step {
+            Step::Owner => (self.handed_over(access)?, OWNER_LIMIT, Error::Firmware),
+            Step::Ready => (status & NOT_READY == 0, HALT_LIMIT, Error::Timeout),
+            Step::Halt => (status & HALTED != 0, HALT_LIMIT, Error::Timeout),
+            Step::Done => return Ok(true),
+        };
+        if !next {
+            return if now.saturating_sub(self.since) > limit {
+                Err(late)
+            } else {
+                Ok(false)
+            };
+        }
+        self.since = now;
+        self.step = match self.step {
+            Step::Owner => Step::Ready,
+            Step::Ready => {
+                let command = access.read32(self.operational + USBCMD);
+                access.write32(self.operational + USBCMD, command & !RUN);
+                Step::Halt
+            }
+            _ if self.handed_over(access)? => Step::Done,
+            _ => return Err(Error::Firmware),
+        };
+        Ok(self.step == Step::Done)
+    }
+
+    /// Whether the firmware gave the controller away. Then its interrupts go off.
+    fn handed_over<A: Access>(&self, access: &mut A) -> Result<bool, Error> {
+        let Some(legacy) = self.legacy else {
+            return Ok(true);
+        };
+        if access.read32(legacy) & (FIRMWARE_OWNS | SYSTEM_OWNS) != SYSTEM_OWNS {
+            return Ok(false);
+        }
+        let control = access.read32(legacy + 4);
+        access.write32(legacy + 4, control & KEEP | PENDING);
+        if access.read32(legacy + 4) & INTERRUPTS != 0 {
+            return Err(Error::Firmware);
+        }
+        Ok(true)
+    }
+}

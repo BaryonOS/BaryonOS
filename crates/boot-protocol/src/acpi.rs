@@ -3,6 +3,7 @@
 //! The loader copies only the fixed-size UEFI RSDP into the retained BootInfo
 //! page. Kernel callers provide a physical reader that validates firmware-memory
 //! ownership before mapping each table.
+use crate::dmar::{self, Named, Structures};
 use crate::ivrs::{Ivrs, Unit, MOST_REGISTER_BYTES, REGISTER_BYTES};
 use crate::{MemoryMap, PAGE_SIZE};
 
@@ -150,9 +151,7 @@ pub struct DmarUnit {
     pub register_bytes: u64,
     pub segment: u16,
     pub include_all: bool,
-    /// Direct endpoint scopes on bus zero. Bridge paths confer no membership.
-    pub direct_bus0: [u64; 4],
-    pub unknown_scopes: bool,
+    pub named: Named,
 }
 
 const EMPTY_MCFG: McfgRegion = McfgRegion {
@@ -166,8 +165,7 @@ const EMPTY_DMAR: DmarUnit = DmarUnit {
     register_bytes: 0,
     segment: 0,
     include_all: false,
-    direct_bus0: [0; 4],
-    unknown_scopes: false,
+    named: Named::NONE,
 };
 
 /// One enabled processor from the MADT. `apic_id` is the 8-bit xAPIC ID for
@@ -241,12 +239,11 @@ pub struct Discovery {
     pub dmar: [DmarUnit; MAX_DMAR_UNITS],
     pub dmar_count: u8,
     pub dmar_host_address_width: u8,
-    pub dmar_has_reserved_memory: bool,
-    pub dmar_has_other_structures: bool,
+    pub dmar_structures: Structures,
     /// The root names the table of AMD IOMMUs, also when that table is damaged.
     pub has_ivrs: bool,
     pub ivrs: Option<Ivrs>,
-    /// `place_ivrs` found nothing else where the registers of the AMD IOMMUs are.
+    /// `place_units` found nothing else where the registers of the AMD IOMMUs are.
     ivrs_placed: bool,
     pub madt: Madt,
     /// Physical address of the single FADT (`FACP`) root entry, 0 when absent
@@ -266,8 +263,7 @@ impl Discovery {
             dmar: [EMPTY_DMAR; MAX_DMAR_UNITS],
             dmar_count: 0,
             dmar_host_address_width: 0,
-            dmar_has_reserved_memory: false,
-            dmar_has_other_structures: false,
+            dmar_structures: Structures::NONE,
             has_ivrs: false,
             ivrs: None,
             ivrs_placed: false,
@@ -309,42 +305,8 @@ impl Discovery {
         false
     }
 
-    /// Inventory profile for the opt-in, direct bus-zero native DMA fixture.
-    /// This is not DMA authority: hardware activation and mapped pinned pages
-    /// remain mandatory. QEMU 10 reports explicit scopes, not INCLUDE_PCI_ALL.
-    pub fn native_dma_unit(&self, device: u8, function: u8) -> Option<DmarUnit> {
-        if self.availability != Availability::DiscoveryComplete
-            || self.has_ivrs // Two kinds of IOMMU at once: neither is trusted.
-            || self.dmar_count != 1
-            || !(39..=52).contains(&self.dmar_host_address_width)
-            || self.dmar_has_reserved_memory
-            || self.dmar_has_other_structures
-            || device > 31
-            || function > 7
-        {
-            return None;
-        }
-        let unit = self.dmar[0];
-        let devfn = usize::from(device) * 8 + usize::from(function);
-        if unit.segment != 0
-            || unit.unknown_scopes
-            || unit.register_base < 0x8000_0000
-            || !(PAGE_SIZE..=4 * PAGE_SIZE).contains(&unit.register_bytes)
-            || !unit.register_base.is_multiple_of(PAGE_SIZE)
-            || !unit.register_bytes.is_power_of_two()
-            || unit
-                .register_base
-                .checked_add(unit.register_bytes)
-                .is_none_or(|end| end > (1 << 52))
-            || (!unit.include_all && unit.direct_bus0[devfn / 64] & (1 << (devfn % 64)) == 0)
-        {
-            None
-        } else {
-            Some(unit)
-        }
-    }
-
-    /// The same for an AMD IOMMU, on a computer without the Intel table.
+    /// The AMD unit that can contain this function of bus 0, on a computer without the Intel
+    /// table.
     pub fn native_amd_unit(&self, device: u8, function: u8) -> Option<&Unit> {
         if self.availability != Availability::MissingDmar || !self.ivrs_placed {
             return None;
@@ -352,26 +314,36 @@ impl Discovery {
         self.ivrs.as_ref()?.unit_for(device, function)
     }
 
-    /// Compare the registers of the AMD IOMMUs with the memory map. The table can name any
+    /// Compare the registers of the IOMMUs with the memory map. The table can name any
     /// address, and the driver writes there: not to memory, so also not to the kernel or to
-    /// a page table, and not to the configuration space of PCI. The map may list the
-    /// registers as reserved (0) or as device memory (11), or leave them out. Until this
-    /// call `native_amd_unit` names nothing.
-    pub fn place_ivrs(&mut self, map: &MemoryMap<'_>) {
+    /// a page table, and not to the configuration space of PCI or to another unit. The map
+    /// may list the registers as reserved (0) or as device memory (11), or leave them out.
+    /// Until this call `intel_unit` and `native_amd_unit` name nothing.
+    pub fn place_units(&mut self, map: &MemoryMap<'_>) {
         let pci = &self.mcfg[..usize::from(self.mcfg_count)];
-        self.ivrs_placed = self.ivrs.as_ref().is_some_and(|table| {
-            table.units().iter().all(|unit| {
-                let (start, end) = (unit.register_base, unit.register_base + REGISTER_BYTES);
-                (0..map.len()).filter_map(|i| map.descriptor(i)).all(|d| {
-                    // `MemoryMap::new` refuses a range that does not fit.
-                    let after = d.physical_start + d.number_of_pages * PAGE_SIZE;
-                    matches!(d.memory_type, 0 | 11) || end <= d.physical_start || after <= start
-                }) && pci.iter().all(|region| {
-                    // The address counts from bus 0, whatever the first bus is.
-                    let after = region.base + ((u64::from(region.end_bus) + 1) << 20);
-                    end <= region.base || after <= start
-                })
+        let free = |start: u64, end: u64| {
+            (0..map.len()).filter_map(|i| map.descriptor(i)).all(|d| {
+                // `MemoryMap::new` refuses a range that does not fit.
+                let after = d.physical_start + d.number_of_pages * PAGE_SIZE;
+                matches!(d.memory_type, 0 | 11) || end <= d.physical_start || after <= start
+            }) && pci.iter().all(|region| {
+                // The address counts from bus 0, whatever the first bus is.
+                let after = region.base + ((u64::from(region.end_bus) + 1) << 20);
+                end <= region.base || after <= start
             })
+        };
+        self.ivrs_placed = self.ivrs.as_ref().is_some_and(|table| {
+            (table.units().iter())
+                .all(|unit| free(unit.register_base, unit.register_base + REGISTER_BYTES))
+        });
+        let units = &self.dmar[..usize::from(self.dmar_count)];
+        self.dmar_structures.placed = units.iter().enumerate().all(|(index, unit)| {
+            let (start, end) = (unit.register_base, unit.register_base + unit.register_bytes);
+            free(start, end)
+                && units[..index].iter().all(|other| {
+                    end <= other.register_base
+                        || other.register_base + other.register_bytes <= start
+                })
         });
     }
 
@@ -382,8 +354,7 @@ impl Discovery {
         self.mcfg_count = 0;
         self.dmar_count = 0;
         self.dmar_host_address_width = 0;
-        self.dmar_has_reserved_memory = false;
-        self.dmar_has_other_structures = false;
+        self.dmar_structures = Structures::NONE;
         self.has_ivrs = false;
         self.ivrs = None;
         self.ivrs_placed = false;
@@ -532,7 +503,7 @@ fn discover_tables(
                 .read(address, &mut table[..length])
                 .map_err(|_| Error::Read)?;
             validate_table(&table[..length], b"DMAR")?;
-            parse_dmar(&table[..length], result)?;
+            dmar::parse(&table[..length], result)?;
         } else if signature == b"IVRS" {
             // Damaged, too long or named twice: no AMD IOMMU, other inventory stays.
             let first = !core::mem::replace(&mut result.has_ivrs, true);
@@ -714,109 +685,6 @@ fn parse_mcfg(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
             end_bus,
         };
         result.mcfg_count += 1;
-    }
-    Ok(())
-}
-
-fn parse_dmar(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
-    if table.len() < 48
-        || table[36] > 63
-        // INTR_REMAP, X2APIC_OPT_OUT and DMA_CTRL_PLATFORM_OPT_IN; bits 3-7 reserved.
-        || table[37] & !7 != 0
-        || read_u16(table, 38)? != 0
-        || table[40..48] != [0; 8]
-    {
-        return Err(Error::Dmar);
-    }
-    result.dmar_host_address_width = table[36] + 1;
-    let mut offset = 48;
-    while offset < table.len() {
-        let kind = read_u16(table, offset)?;
-        let length = usize::from(read_u16(table, offset + 2)?);
-        if length < 4
-            || offset
-                .checked_add(length)
-                .is_none_or(|end| end > table.len())
-        {
-            return Err(Error::Dmar);
-        }
-        let structure = &table[offset..offset + length];
-        if kind == 0 {
-            // DRHD byte 5: bits 3:0 are the register-set size exponent
-            // (2^n pages); bits 7:4 are reserved.
-            if length < 16 || structure[4] & !1 != 0 || structure[5] & 0xf0 != 0 {
-                return Err(Error::Dmar);
-            }
-            let aperture = PAGE_SIZE << (structure[5] & 0x0f);
-            if result.dmar_count as usize == MAX_DMAR_UNITS {
-                return Err(Error::Capacity);
-            }
-            let register_base = read_u64(structure, 8)?;
-            if register_base == 0
-                || !register_base.is_multiple_of(PAGE_SIZE)
-                || register_base
-                    .checked_add(aperture)
-                    .is_none_or(|end| end > (1 << 52))
-            {
-                return Err(Error::Dmar);
-            }
-            let mut unit = DmarUnit {
-                register_base,
-                register_bytes: aperture,
-                segment: read_u16(structure, 6)?,
-                include_all: structure[4] & 1 != 0,
-                direct_bus0: [0; 4],
-                unknown_scopes: false,
-            };
-            let mut scope = 16;
-            while scope < length {
-                let remaining = &structure[scope..];
-                if remaining.len() < 8 {
-                    return Err(Error::Dmar);
-                }
-                let size = usize::from(remaining[1]);
-                if size < 8 || size > remaining.len() || size % 2 != 0 || remaining[2..4] != [0; 2]
-                {
-                    return Err(Error::Dmar);
-                }
-                for path in remaining[6..size].as_chunks::<2>().0 {
-                    if path[0] > 31 || path[1] > 7 {
-                        return Err(Error::Dmar);
-                    }
-                }
-                match remaining[0] {
-                    1 if size == 8 && remaining[5] == 0 => {
-                        let devfn = usize::from(remaining[6]) * 8 + usize::from(remaining[7]);
-                        unit.direct_bus0[devfn / 64] |= 1 << (devfn % 64);
-                    }
-                    1..=4 => {} // Other endpoints, bridges, IOAPIC and HPET are inventory only.
-                    _ => unit.unknown_scopes = true,
-                }
-                scope += size;
-            }
-            result.dmar[result.dmar_count as usize] = unit;
-            result.dmar_count += 1;
-        } else if kind == 1 {
-            result.dmar_has_reserved_memory = true;
-            if length < 24 || read_u16(structure, 4)? != 0 {
-                return Err(Error::Dmar);
-            }
-            let base = read_u64(structure, 8)?;
-            let limit = read_u64(structure, 16)?;
-            if !base.is_multiple_of(PAGE_SIZE)
-                || base >= (1 << 52)
-                || base > limit
-                || limit >= (1 << 52)
-                || !limit
-                    .checked_add(1)
-                    .is_some_and(|end| end.is_multiple_of(PAGE_SIZE))
-            {
-                return Err(Error::Dmar);
-            }
-        } else {
-            result.dmar_has_other_structures = true;
-        }
-        offset += length;
     }
     Ok(())
 }
@@ -1162,7 +1030,6 @@ mod tests {
         assert_eq!(discovered.mcfg[0].segment, 0);
         assert_eq!(discovered.dmar_count, 1);
         assert_eq!(discovered.dmar[0].register_base, 0x1000);
-        assert!(discovered.dmar_has_reserved_memory);
         assert!(!discovered.dma_execution_allowed());
         let claimed = |page| discovered.claims(page);
         let end = 0x8000_0000 + ((u64::from(discovered.mcfg[0].end_bus) + 1) << 20);
@@ -1250,7 +1117,7 @@ mod tests {
             assert_eq!(found.mcfg_count, 1);
             let unit = found.native_amd_unit(5, 0).map(|unit| unit.register_base);
             assert_eq!(unit, amd.then_some(0xfed8_0000));
-            assert_eq!(found.native_dma_unit(5, 0), None);
+            assert!(found.intel_unit(5, 0).is_err());
             found.reset(Availability::MissingDmar);
             assert_eq!((found.has_ivrs, found.ivrs), (false, None));
         }
@@ -1264,7 +1131,7 @@ mod tests {
                 bytes.extend_from_slice(&word.to_le_bytes());
             }
         }
-        found.place_ivrs(&MemoryMap::new(&bytes, 40, 1).unwrap());
+        found.place_units(&MemoryMap::new(&bytes, 40, 1).unwrap());
     }
 
     #[test]
@@ -1321,19 +1188,6 @@ mod tests {
     }
 
     #[test]
-    fn an_amd_table_takes_away_the_intel_unit() {
-        let mut result = Discovery::empty(Availability::DiscoveryComplete);
-        parse_dmar(
-            &direct_dma_fixture(&[1, 8, 0, 0, 0, 0, 5, 0], 0, 0),
-            &mut result,
-        )
-        .unwrap();
-        assert!(result.native_dma_unit(5, 0).is_some());
-        result.has_ivrs = true;
-        assert!(result.native_dma_unit(5, 0).is_none());
-    }
-
-    #[test]
     fn single_watchdog_table_is_recorded_and_duplicates_fail_closed() {
         let (handoff, mut fixture) = valid_fixture(false);
         assert_eq!(discover(&handoff, &mut fixture).wdat, 0);
@@ -1357,116 +1211,6 @@ mod tests {
         let discovered = discover(&handoff, &mut fixture);
         assert_eq!(discovered.availability, Availability::MissingDmar);
         assert!(!discovered.dma_execution_allowed());
-    }
-
-    fn direct_dma_fixture(scopes: &[u8], flags: u8, size: u8) -> Vec<u8> {
-        let mut body = vec![0; 12];
-        body[0] = 38; // 39-bit QEMU address width.
-        let mut unit = vec![0; 16];
-        unit[2..4].copy_from_slice(&(16u16 + scopes.len() as u16).to_le_bytes());
-        unit[4] = flags;
-        unit[5] = size;
-        unit[8..16].copy_from_slice(&0xfed9_0000u64.to_le_bytes());
-        body.extend_from_slice(&unit);
-        body.extend_from_slice(scopes);
-        table(b"DMAR", &body)
-    }
-
-    #[test]
-    fn native_dma_profile_requires_actual_requester_coverage() {
-        let mut result = Discovery::empty(Availability::DiscoveryComplete);
-        let scope = [1, 8, 0, 0, 0, 0, 5, 0];
-        parse_dmar(&direct_dma_fixture(&scope, 0, 0), &mut result).unwrap();
-        let unit = result.native_dma_unit(5, 0).unwrap();
-        assert_eq!(unit.register_bytes, PAGE_SIZE);
-        assert_eq!(unit.register_base, 0xfed9_0000);
-        assert_eq!(result.dmar_host_address_width, 39);
-        assert!(result.native_dma_unit(5, 1).is_none());
-        assert!(result.native_dma_unit(6, 0).is_none());
-        assert!(result.native_dma_unit(32, 0).is_none());
-        assert!(!result.dma_execution_allowed());
-
-        // An endpoint on another bus, a bridge or a nested path is not the
-        // direct bus-zero requester, even when its final device number matches.
-        for scope in [
-            vec![1, 8, 0, 0, 0, 1, 5, 0],
-            vec![2, 8, 0, 0, 0, 0, 5, 0],
-            vec![1, 10, 0, 0, 0, 0, 1, 0, 5, 0],
-        ] {
-            result.reset(Availability::DiscoveryComplete);
-            parse_dmar(&direct_dma_fixture(&scope, 0, 0), &mut result).unwrap();
-            assert!(result.native_dma_unit(5, 0).is_none());
-        }
-    }
-
-    #[test]
-    fn native_dma_profile_rejects_unsupported_or_ambiguous_inventory() {
-        let valid = direct_dma_fixture(&[], 1, 0);
-        let mut result = Discovery::empty(Availability::DiscoveryComplete);
-        parse_dmar(&valid, &mut result).unwrap();
-        assert!(result.native_dma_unit(5, 0).is_some());
-        for mutate in [
-            |d: &mut Discovery| d.dmar_has_reserved_memory = true,
-            |d: &mut Discovery| d.dmar_has_other_structures = true,
-            |d: &mut Discovery| d.dmar_count = 2,
-            |d: &mut Discovery| d.dmar[0].segment = 1,
-            |d: &mut Discovery| d.dmar[0].register_bytes = 8 * PAGE_SIZE,
-            |d: &mut Discovery| d.dmar[0].register_base = 0x1000,
-            |d: &mut Discovery| d.dmar_host_address_width = 38,
-            |d: &mut Discovery| d.dmar_host_address_width = 53,
-            |d: &mut Discovery| d.availability = Availability::InvalidTables,
-        ] {
-            let mut changed = result;
-            mutate(&mut changed);
-            assert!(changed.native_dma_unit(5, 0).is_none());
-        }
-        result.reset(Availability::DiscoveryComplete);
-        parse_dmar(
-            &direct_dma_fixture(&[9, 8, 0, 0, 0, 0, 5, 0], 1, 0),
-            &mut result,
-        )
-        .unwrap();
-        assert!(result.native_dma_unit(5, 0).is_none());
-        result.reset(Availability::MissingHandoff);
-        assert_eq!(result.dmar_host_address_width, 0);
-        assert!(!result.dmar_has_reserved_memory);
-        assert!(!result.dmar_has_other_structures);
-        assert!(result.native_dma_unit(5, 0).is_none());
-    }
-
-    #[test]
-    fn malformed_dmar_scope_never_establishes_requester_coverage() {
-        for scope in [
-            vec![1, 7, 0, 0, 0, 0, 5],
-            vec![1, 10, 0, 0, 0, 0, 5, 0],
-            vec![1, 8, 1, 0, 0, 0, 5, 0],
-            vec![1, 8, 0, 0, 0, 0, 32, 0],
-            vec![1, 8, 0, 0, 0, 0, 5, 8],
-        ] {
-            let mut result = Discovery::empty(Availability::DiscoveryComplete);
-            assert_eq!(
-                parse_dmar(&direct_dma_fixture(&scope, 0, 0), &mut result),
-                Err(Error::Dmar)
-            );
-            assert!(result.native_dma_unit(5, 0).is_none());
-        }
-    }
-
-    #[test]
-    fn unsupported_dmar_structures_remain_visible_to_native_profile() {
-        let mut bytes = direct_dma_fixture(&[], 1, 0);
-        // A syntactically bounded future structure is inventoried, not silently
-        // omitted from the narrower native profile's safety decision.
-        bytes.extend_from_slice(&[99, 0, 4, 0]);
-        let mut result = Discovery::empty(Availability::DiscoveryComplete);
-        parse_dmar(&bytes, &mut result).unwrap();
-        assert_eq!(result.dmar_count, 1);
-        assert!(result.dmar_has_other_structures);
-        assert!(result.native_dma_unit(5, 0).is_none());
-        result.reset(Availability::DiscoveryComplete);
-        parse_dmar(&direct_dma_fixture(&[], 1, 0), &mut result).unwrap();
-        assert!(!result.dmar_has_other_structures);
-        assert!(result.native_dma_unit(5, 0).is_some());
     }
 
     #[test]

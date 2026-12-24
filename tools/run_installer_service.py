@@ -565,7 +565,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
-    parser.add_argument("--timeout", type=int, default=300)
+    # Without hardware acceleration one installation takes 5 to 8 minutes here.
+    parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--build", action="store_true")
     args = parser.parse_args()
     frozen, env = source_hash(), environment()

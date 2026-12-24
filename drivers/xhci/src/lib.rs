@@ -107,20 +107,24 @@ impl Discovery {
     }
 }
 
+/// Whether this is an xHCI controller.
+pub fn is_controller(found: &pci_core::InventoryFunction) -> bool {
+    (found.class, found.subclass, found.prog_if) == (0x0c, 3, 0x30)
+}
+
 /// Enumerates segment zero, matches the xHCI PCI class, and grants BAR0 of the
 /// first function that is `usable`: that the caller can contain. It touches no other one.
-/// `quiet` must keep a controller from memory. It is called for every one that is found,
-/// also when none is usable or the chosen one is refused.
+/// The firmware can still use every controller. So the caller must take over the chosen one,
+/// and must keep all the others from memory, also after an error.
 ///
 /// The generic scanner is read-only. BAR probing temporarily writes the
 /// matched function's BAR registers and attempts to restore them. A failed
 /// restore is reported by PCI core as `PciBarError::Restore` and mapped here to
-/// `Error::InvalidBar`. Memory decoding and bus mastering remain disabled after
-/// a successful command disable write. An earlier command read or write failure
-/// may leave the previous command state in place.
+/// `Error::InvalidBar`. Memory decoding remains disabled after a successful
+/// command disable write. An earlier command read or write failure may leave
+/// the previous command state in place.
 pub fn discover<A: PciConfigAccess>(
     access: A,
-    mut quiet: impl FnMut(PciAddress) -> bool,
     mut usable: impl FnMut(PciAddress) -> bool,
 ) -> Result<Discovery, Error> {
     let mut access = access;
@@ -131,25 +135,17 @@ pub fn discover<A: PciConfigAccess>(
 
     let mut selected = None;
     let mut ambiguous = false;
-    let mut all_quiet = true;
     pci_core::enumerate(&mut access, |descriptor| {
         match registry.best_match(&descriptor) {
-            Ok(Some(driver_match)) => {
-                // Every one, before anything about it can be refused.
-                all_quiet &= quiet(descriptor.address);
-                if selected.is_none() && usable(descriptor.address) {
-                    selected = Some((descriptor, driver_match));
-                }
+            Ok(Some(driver_match)) if selected.is_none() && usable(descriptor.address) => {
+                selected = Some((descriptor, driver_match));
             }
             Err(RegistryError::AmbiguousMatch) => ambiguous = true,
-            Err(_) | Ok(None) => {}
+            Err(_) | Ok(_) => {}
         }
     })
     .map_err(map_scan_error)?;
 
-    if !all_quiet {
-        return Err(Error::Pci);
-    }
     if ambiguous {
         return Err(Error::Ambiguous);
     }

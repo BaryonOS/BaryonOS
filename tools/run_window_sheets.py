@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """A table goes from Files to Sheets in the product image (kernel feature native-window-session-net).
 
-Everything is done with the keyboard. One disk goes through two starts:
+Everything is done with the keyboard. One disk goes through four starts:
 
 * a table is typed in Files, gets a name that ends in .csv and is opened in Sheets from the menu.
   A cell is changed there and saved: the disk holds the new table and still has the older version;
 * after a cold start the same table is opened again and Sheets shows the same cells. With a changed
   cell the window does not close before the person answers, and a shutdown is refused without ending
   Files; after a save the window closes. Files then says
-  that Sheets is closed, gives no right to it and keeps its list.
+  that Sheets is closed, gives no right to it and keeps its list;
+* a second table is made in Files. With a changed cell of the first one in Sheets, Files opens the second:
+  the first is saved without a key in Sheets, and then the second is on the screen.
 
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
 not saved. The new display shows the same cells, and they are saved from there.
@@ -42,12 +44,15 @@ SAYS = {
 }
 files.SAYS.update(SAYS)
 FIRST, SECOND, THIRD = b"a,b\n1,2", b"a,b\n7,2", b"a,b\n8,2"
+OTHER = 1, b"meer.csv", b"c,d\n3,4"
 
 
 class Desktop(files.Desktop):
     def up(self) -> None:
+        started = time.monotonic()
         self.until("desktop", lambda: b"WINDOW:SETTINGS:SHOWN:" in self.serial())
         self.until("files", lambda: files.fingerprint(self.frame(), files.HEADING) == files.DOCUMENTS)
+        self.pace = max(1.0, (time.monotonic() - started) / 10)
 
     def edge(self, key: str, down: bool) -> None:
         self.control.command("input-send-event", {"events": [
@@ -66,37 +71,47 @@ class Desktop(files.Desktop):
         return files.lit(self.frame(), CELLS)
 
     def settled(self, what: str, test) -> bytes:
-        """The cells once two screens in a row are the same and `test` accepts them."""
+        """The cells once they stay the same for a tenth of the time of a start and `test`
+        accepts them: a slow machine stops for seconds between two parts of one screen."""
+        since, before = time.monotonic(), None
+
         def look():
-            before = self.cells()
+            nonlocal since, before
             time.sleep(0.5)
             now = self.cells()
-            return now if now == before and any(now) and test(now) else None
+            if now != before:
+                since, before = time.monotonic(), now
+            return now if time.monotonic() - since >= self.pace and any(now) and test(now) else None
         return self.until(what, look)
 
     def open_in_sheets(self, says: str) -> None:
         self.keys("shift+f10", "down", "ret")
         self.says(says)
 
-    def disk(self) -> list[tuple[int, bytes, bytes]]:
-        """Revision, name and bytes of each version of the first document, newest first."""
+    def disk(self, second: tuple = ()) -> list[tuple[int, bytes, bytes]]:
+        """Revision, name and bytes of each version of the first document, newest first.
+        Of the other documents there is only `second`, with its one version."""
         image = private_path(self.directory / "volume.img", regular=True).read_bytes()
         volume, found = files.entries(image)
-        others = [entry for entry in found[1:v.PER_DOMAIN] if entry["present"]]
-        files.expect("other documents", others, [])
-        versions = [found[0]["current"], *found[0]["history"]]
-        return [(e["revision"], e["name"], bytes(v.content(volume, e))) for e in versions if e["revision"]]
 
-    def saved(self, *texts: bytes) -> None:
+        def versions(entry) -> list[tuple[int, bytes, bytes]]:
+            return [(e["revision"], e["name"], bytes(v.content(volume, e)))
+                    for e in (entry["current"], *entry["history"]) if e["revision"]]
+        others = [versions(entry) for entry in found[1:v.PER_DOMAIN] if entry["present"]]
+        files.expect("other documents", others, [[second]] if second else [])
+        return versions(found[0])
+
+    def saved(self, *texts: bytes, second: tuple = (), newest: int = 0) -> None:
         name = b"cijfers.csv"
-        wanted = [(len(texts) - at, name, text) for at, text in enumerate(texts)]
+        newest = newest or len(texts)
+        wanted = [(newest - at, name, text) for at, text in enumerate(texts)]
 
         def look():
             try:
-                return self.disk() == wanted
+                return self.disk(second) == wanted
             except ValueError:  # read while the guest writes
                 return False
-        self.until(f"revision {len(texts)} on the disk", look)
+        self.until(f"revision {newest} on the disk", look)
 
     def stop(self) -> bytes:
         if found := net.FAILURE.search(self.serial()):
@@ -153,6 +168,35 @@ def works(start) -> None:
         d.says("opened")
         d.open_in_sheets("sheets closed")
         d.saved(THIRD, SECOND, FIRST)
+        image = d.stop()
+    with start("a second table", image) as d:
+        d.up()
+        d.keys("ret")
+        d.says("unsaved")
+        d.keys("c", "comma", "d", "ret", "3", "comma", "4", "f2")
+        time.sleep(1)
+        d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
+        d.says("saved")
+        d.saved(THIRD, SECOND, FIRST, second=OTHER)
+        typed = d.settled("the second table in Files", lambda _: True)
+        d.open_in_sheets("opened in sheets")
+        other = d.settled("the second table alone", lambda now: now not in (typed, changed))
+        image = d.stop()
+    with start("both", image) as d:
+        d.up()
+        d.until("the files in the list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
+        d.keys("tab", "tab", "tab", "tab", "ret")
+        d.says("opened")
+        d.open_in_sheets("opened in sheets")
+        opened = d.settled("the first table", lambda _: True)
+        d.keys("down", "7", "ret")
+        changed = d.settled("an unsaved cell", lambda now: now != opened)
+        d.window(2)
+        d.keys("tab", "tab", "tab", "tab", "tab", "ret")
+        d.says("opened")
+        d.open_in_sheets("opened in sheets")
+        d.saved(SECOND, THIRD, SECOND, second=OTHER, newest=4)
+        d.settled("the second table", lambda now: now == other)
         d.stop()
 
 

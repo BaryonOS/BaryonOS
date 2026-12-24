@@ -12,7 +12,9 @@ use nieuw_os_usb_core::{
 };
 
 mod hub;
+mod takeover;
 use hub::{Hub, HubStep, Place, Way};
+pub use takeover::Takeover;
 
 /// Bytes of one DMA page, which is also the page size of the controller.
 pub const PAGE_BYTES: usize = 4096;
@@ -55,7 +57,6 @@ const ATTEMPTS: u8 = 3;
 const CLEAR_AT_ONCE: usize = 4;
 
 // Limits in milliseconds.
-const OWNER_LIMIT: u64 = 1_000;
 const HALT_LIMIT: u64 = 1_000;
 const HALT_TIME: u64 = 16; // 5.4.1.1; until then the status can still be the old one
 const RESET_LIMIT: u64 = 10_000;
@@ -143,6 +144,8 @@ pub enum Error {
     Pages,
     /// The controller did not answer within the limit.
     Timeout,
+    /// The firmware did not hand over the controller, or it still gets interrupts from it.
+    Firmware,
     /// The controller reported a fault, lost events, or its registers are gone.
     Fault,
     /// The controller broke the protocol.
@@ -191,8 +194,6 @@ pub enum Event {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Phase {
-    /// The firmware still owns the controller.
-    Owner,
     Halt,
     Reset,
     Clear,
@@ -368,8 +369,6 @@ pub struct Controller<A: Access> {
     scratchpads: usize,
     /// Pages that are cleared after the reset.
     cleared: usize,
-    /// Offset of the ownership register, or 0.
-    legacy: u64,
     commands: Ring,
     event: usize,
     event_cycle: u32,
@@ -414,29 +413,31 @@ pub fn pages_needed<A: Access>(access: &A) -> Result<usize, Error> {
 }
 
 /// Calls `visit` with the offset and the first value of each extended capability (7),
-/// until it returns something.
+/// until it returns something. A list that does not end in the registers is an error.
 fn extended<A: Access, T>(
     access: &A,
     caps: &ControllerCapabilities,
     mut visit: impl FnMut(u64, u32) -> Option<T>,
-) -> Option<T> {
-    let mut offset = caps.extended_capability_offset?;
+) -> Result<Option<T>, Error> {
+    let Some(mut offset) = caps.extended_capability_offset else {
+        return Ok(None);
+    };
     for _ in 0..MAX_EXTENDED {
         // The longest part that the driver reads has 16 bytes.
         if offset + 16 > access.register_bytes() {
-            return None;
+            return Err(Error::Unsupported);
         }
         let value = access.read32(offset);
         if let Some(found) = visit(offset, value) {
-            return Some(found);
+            return Ok(Some(found));
         }
         let next = u64::from(value >> 8 & 0xff) * 4;
         if next == 0 {
-            return None;
+            return Ok(None);
         }
         offset += next;
     }
-    None
+    Err(Error::Unsupported)
 }
 
 /// Slot type of a USB 2 port (7.2), or nothing for another port.
@@ -451,16 +452,17 @@ fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8
             .contains(&u32::from(port))
             .then(|| (access.read32(offset + 12) & 31) as u8)
     })
+    .ok()?
 }
 
 impl<A: Access> Controller<A> {
-    /// Checks the controller and starts to take it over from the firmware.
+    /// Checks the controller, which a [`Takeover`] stopped before.
     ///
     /// `name` becomes the `device` of each [`Lifetime`]. It must be another number for each
     /// controller and for each start, so that no lifetime comes back.
     ///
     /// After an error, nothing was written to a register or a page.
-    pub fn start(mut access: A, name: u64, now: u64) -> Result<Self, Error> {
+    pub fn start(access: A, name: u64, now: u64) -> Result<Self, Error> {
         let bytes = access.register_bytes();
         let caps = ControllerCapabilities::inspect(&mut Registers(&access), bytes)
             .map_err(Error::Layout)?;
@@ -489,23 +491,15 @@ impl<A: Access> Controller<A> {
         {
             return Err(Error::Pages);
         }
-        // 7.1.1: ask the firmware for the controller.
-        let legacy = extended(&access, &caps, |offset, value| {
-            (value & 0xff == 1).then_some((offset, value))
-        });
-        if let Some((offset, value)) = legacy {
-            access.write32(offset, value | 1 << 24);
-        }
         Ok(Self {
             access,
-            phase: Phase::Owner,
+            phase: Phase::Halt,
             since: now,
             caps,
             context_bytes: if parameters & 1 << 2 == 0 { 32 } else { 64 },
             slots: caps.max_slots.min(DEVICES as u8),
             scratchpads,
             cleared: 0,
-            legacy: legacy.map_or(0, |(offset, _)| offset),
             commands: Ring::new(COMMANDS, 0),
             event: 0,
             event_cycle: 1,
@@ -606,29 +600,6 @@ impl<A: Access> Controller<A> {
 
     fn start_step(&mut self, now: u64) -> Result<(), Error> {
         match self.phase {
-            Phase::Owner => {
-                if self.legacy != 0 {
-                    let owner = self.access.read32(self.legacy);
-                    if owner & 1 << 16 != 0 {
-                        if self.within(now, OWNER_LIMIT).is_ok() {
-                            return Ok(());
-                        }
-                        // Firmware that does not answer loses the controller.
-                        self.access
-                            .write32(self.legacy, owner & !(1 << 16) | 1 << 24);
-                    }
-                    // 7.1.2: no more firmware interrupts; clear the three pending ones.
-                    let control = self.access.read32(self.legacy + 4);
-                    self.access
-                        .write32(self.legacy + 4, control & 0x000e_1fee | 7 << 29);
-                }
-                if self.status()? & NOT_READY != 0 {
-                    return self.within(now, RESET_LIMIT);
-                }
-                let command = self.read(USBCMD);
-                self.write(USBCMD, command & !RUN);
-                self.enter(Phase::Halt, now);
-            }
             Phase::Halt => {
                 if self.status()? & HALTED == 0 {
                     return self.within(now, HALT_LIMIT);

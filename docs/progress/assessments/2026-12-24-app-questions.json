@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "bfa70ed461173e604154698d6482dbcd730adca0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/app-questions",
+  "task": "Decision record for one system window that asks the person what an app may have, and the changed route of activation consent (A03, issue 536)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A contract only: no code, no native evidence and no acceptance. A03 stays open."
+}

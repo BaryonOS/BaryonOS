@@ -495,6 +495,8 @@ catalog! {
     fs_ask_later: "Asked too often. Try again in a few minutes.", "Te vaak gevraagd. Probeer het over een paar minuten opnieuw.";
     fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
     fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer het later.";
+    fs_change_lost: "The last saved change may be missing. Check your latest files.", "The last saved change may be missing. Check your latest files.";
+    fs_change_lost_compact: "The last change may be missing.", "The last change may be missing.";
     ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
     ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
     ask_export: "Export without protection?", "Exporteren zonder beveiliging?";
