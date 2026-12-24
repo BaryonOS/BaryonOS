@@ -92,6 +92,7 @@ import socket
 import stat
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -129,6 +130,8 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
 # A loop is only printed (window_silence.rs), not stored, and not for the app in slot 3.
 RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
             "service-device": ("8 3 2000 1", 1, 0),
+            # The service ends while its first request for random data is pending (#1581).
+            "service-random": ("8 5 0 1", 1, 0),
             "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
             "service-hang": ("8 2 2000 1;3 2 2000 1", 0, 0),
             "display-app-hang": ("7 2 900 1;4 1 2000 1", 0, 1),
@@ -143,6 +146,9 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
 # Diagnostics. One that loops does not.
 REBOUND = {**dict.fromkeys(RECOVERY, 31), "display-app-hang": 29, "start-app-hang": 30}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
+# Below the 0.64 seconds after which the kernel stops the source (TIMEOUT in keyring.rs). The service
+# waits 2.56 seconds for the requests of other processes, which are held too.
+RANDOM_HOLD_S = 0.3
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
 # #1198 recovery on a seeded domain-2 store. "settings-reopen" is boot 2 only.
@@ -644,6 +650,11 @@ def recovery_order(case: str, serial: bytes) -> None:
                 or max((int(ticks) for slot, ticks in loops if int(slot) == 3), default=0) < 100):
             raise ValueError(f"loops started in {numbers(b'RECOVERY:T0')}, longest {loops}")
     found = records(serial)
+    if case == "service-random":
+        # No random data, no search: the first service ends before any lease.
+        if found[-1:] != [EXPECTED] or EXPECTED in records(serial[:serial.index(b"SERVICE:RESTART_SLOT:")]):
+            raise ValueError(f"no lease after the replacement only in {found}")
+        return
     if EXPECTED not in found or services and NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
@@ -686,10 +697,12 @@ def guest_dhcp(path: Path) -> list[tuple[int, str | None, bool]]:
 
 
 def resumed(case: str, sent: list[tuple[int, str | None, bool]]) -> None:
-    """Only the first service searches. A replacement asks for the address of the one before it."""
+    """Only the first service searches. A replacement asks for the address of the one before it.
+
+    In service-random the first service ends before it can search, so its replacement does."""
     address = socket.inet_ntoa(EXPECTED["IPV4"].to_bytes(4, "big"))
     # The replacements of service-limit end before they send anything.
-    replacements = 0 if case == "service-limit" else RECOVERY[case][1]
+    replacements = 0 if case in ("service-limit", "service-random") else RECOVERY[case][1]
     wanted = [(1, None, False), (3, address, True)] + [(3, address, False)] * replacements
     if sent != wanted:
         raise ValueError(f"DHCP messages of the guest {sent}, expected {wanted}")
@@ -926,6 +939,53 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     return report
 
 
+class HeldRandom:
+    """Random source of QEMU (EGD protocol) for service-random.
+
+    An immediate answer comes before the process has ended. So once the kernel has read its fault
+    plan, an answer waits until the fault of slot 8 is on the serial line, or RANDOM_HOLD_S at most.
+    `outlived` counts the requests that were open at that fault. The firmware reads random data too."""
+
+    def __init__(self, directory: Path):
+        self.outlived = 0
+        self._output = directory / "serial.txt"
+        self._server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        # An absolute path can exceed the 107 bytes of a socket address.
+        handle = os.open(directory, os.O_PATH | os.O_DIRECTORY)
+        try:
+            self._server.bind(f"/proc/self/fd/{handle}/rng.sock")
+        finally:
+            os.close(handle)
+        self._server.listen(1)
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _seen(self, line: bytes) -> bool:
+        return self._output.exists() and re.search(rb"^" + line, self._output.read_bytes(), re.MULTILINE) is not None
+
+    def _serve(self) -> None:
+        fault = rb"WINDOW:FAULT_SLOT:0*8\r?$"
+        last = end = 0.0
+        try:
+            connection, _ = self._server.accept()
+            with connection, connection.makefile("rb") as stream:
+                # Command 2 is a blocking read of the length in the next byte.
+                while len(request := stream.read(2)) == 2 and request[0] == 2:
+                    # QEMU splits a guest request of 256 bytes into 255 and 1; both share one hold.
+                    if last != 255:
+                        end = time.monotonic() + RANDOM_HOLD_S
+                    last = request[1]
+                    if self._seen(rb"RECOVERY:PLAN:") and not self._seen(fault):
+                        while time.monotonic() < end and not self._seen(fault):
+                            time.sleep(0.005)
+                        self.outlived += self._seen(fault)
+                    connection.sendall(os.urandom(request[1]))
+        except OSError:
+            pass  # QEMU stopped; the verdict reads the guest and the count
+
+    def close(self) -> None:
+        self._server.close()
+
+
 def stage(directory: Path, bios_rom: Path, vga_rom: Path) -> None:
     """The boot files of one run, copied into its private directory."""
     code, variables = firmware()
@@ -979,6 +1039,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     if case in RECOVERY:
         command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0],
                     "-object", "filter-dump,id=dump0,netdev=net0,file=net.pcap"]
+    held_random = None
+    if case == "service-random":
+        held_random = HeldRandom(directory)
+        command[command.index("rng-random,id=rng0,filename=/dev/urandom")] = "rng-egd,id=rng0,chardev=rng-channel"
+        command[1:1] = ["-chardev", "socket,id=rng-channel,path=rng.sock"]
     if case in ("default", *LINK_CYCLES, BURST, "relink", *SETTINGS_CASES, *RECOVERY):
         command += NETWORK
     elif case == "no-nic":
@@ -1021,6 +1086,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     boot = stopped_boot(case, command, directory, env, timeout, check)
     serial, link_control = boot["serial"], boot["evidence"]
     passed, error = check(case, serial, link_control)
+    if held_random is not None:
+        held_random.close()
+        report["random_source"] = {"hold_s": RANDOM_HOLD_S, "outlived": held_random.outlived}
+        if passed and not held_random.outlived:
+            passed, error = False, "no request for random data was open when the service ended"
     if passed and case in RECOVERY:
         try:
             resumed(case, guest_dhcp(directory / "net.pcap"))
