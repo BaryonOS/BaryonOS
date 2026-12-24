@@ -266,6 +266,24 @@ def prepare(env: dict, qemu: str) -> None:
     save_json(OUT / "build.json", dict(source_sha256=source_hash()))
 
 
+# QEMU 11.2 can miss the end of a TPM command that the firmware waits for. The start then says
+# nothing until the firmware gives up after 90 s and offers no TPM. Seen in 1 of about 180 starts.
+SILENT_S = 60
+
+
+def boot(report: dict, tpm: Path | None, command: list, directory: Path, *rest, **more) -> dict:
+    """`net.stopped_boot`, again when nothing at all came out: no code of this system ran then.
+    The report counts those starts. Any other failure stays a failure."""
+    for left in (2, 1, 0):
+        with run_tpm.backend(report, tpm) if tpm else nullcontext():
+            result = net.stopped_boot("no-nic", command, directory, *rest, silent=SILENT_S, **more)
+        if result["serial"] or not left:
+            return result
+        report["silent_starts"] = report.get("silent_starts", 0) + 1
+        for name in ("serial.txt", "stderr.txt", "qmp.sock"):
+            (directory / name).unlink(missing_ok=True)
+
+
 def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
     """A start that ends in the loader with this exit code; what it wrote to the serial port."""
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
@@ -355,9 +373,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
         return good, f"lines {found}, {answers} answers"
-    with run_tpm.backend(report, tpm) if tpm else nullcontext():
-        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
-                                  hook=HOOKS.get(name))
+    result = boot(report, tpm, command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
     if name == "other-medium" and Medium.late:
         raise TooLate(result["control_error"])
     passed, error = check(name, result["serial"], None)

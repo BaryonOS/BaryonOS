@@ -221,9 +221,9 @@ class Bench:
                     + ("" if with_medium else ",bootindex=0")]
         command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
-        with run_tpm.backend({}, self.tpm):
-            result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
-                                      FAILURE.search, hook=person if with_medium or fault else Picture)
+        found = {}
+        result = medium.boot(found, self.tpm, command, self.directory, self.env, self.timeout, check,
+                             FAILURE.search, hook=person if with_medium or fault else Picture)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -237,7 +237,8 @@ class Bench:
         before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
-        return dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        return dict(lines=steps(result["serial"]), duration_s=result["duration_s"],
+                    silent_starts=found.get("silent_starts", 0))
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
