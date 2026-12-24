@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Tallentamatta",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Sulje sovellus",
    "source": "2e99a1bc",
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Näppäimet yksi kerrallaan · Päällä",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Näppäimet yksi kerrallaan · Pois",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Pysyy painettuna seuraavaa näppäintä varten",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Pysyy painettuna, kunnes painat sitä uudelleen",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Näytön sammutus · Ei koskaan",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "Sovellus ei sulkeutunut. Esc palaa.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "Sovellus on varattu. Yritä uudelleen.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "kehäviittaus",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "tuntematon nimi",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "soluviittaus alueen A1:P256 ulkopuolella",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "viittaus poistettuun soluun",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "epäselvä pilkku; käytä merkkiä ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "tekstiä, vaikka tarvitaan luku",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "ei lukuja",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "liikaa laskentaa",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "muisti ei riitä",
    "source": "01f16625",
@@ -2889,8 +2959,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Ei ole varmaa, mitä tällä levyllä on nyt. Käynnistä uudelleen ja katso uudelleen.",
-   "source": "8d91b857",
+   "text": "Ei ole varmaa, mitä tällä levyllä on nyt. Sammuta tietokone, irrota asennuslevy ja käynnistä tietokone. Jos Baryon OS ei käynnisty, käynnistä tietokone uudelleen asennuslevyltä.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2903,14 +2973,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Tietokone sammuu. Jos tämä näyttö ei katoa, pidä virtapainiketta painettuna, kunnes tietokone on sammunut.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Tietokone ei sammunut. Yritä uudelleen.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS on asennettu",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Irrota asennuslevy. Käynnistä sitten uudelleen.",
-   "source": "1b3fde9b",
+   "text": "Sammuta tietokone. Irrota sitten asennuslevy ja käynnistä tietokone.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3066,6 +3146,26 @@
   "ins_to_come": {
    "text": "Vielä tulossa",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Avaa Taulukoissa",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Avattu Taulukoissa.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Taulukot on suljettu. Käynnistä uudelleen, jos haluat käyttää sovellusta.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Taulukot on suljettu.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

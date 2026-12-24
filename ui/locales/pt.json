@@ -134,7 +134,7 @@
    "status": "ai-verified"
   },
   "clipboard_too_long": {
-   "text": "Seleção demasiado grande para a área de transferência.",
+   "text": "Seleção demasiado grande para copiar.",
    "source": "179ddc16",
    "status": "ai-verified"
   },
@@ -706,6 +706,11 @@
   "editor_unsaved": {
    "text": "Alterações por guardar",
    "source": "a710c2b9",
+   "status": "ai-verified"
+  },
+  "editor_unsaved_compact": {
+   "text": "Não guardado",
+   "source": "22b3467c",
    "status": "ai-verified"
   },
   "editor_close_app": {
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Teclas uma de cada vez · Ligado",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Teclas uma de cada vez · Desligado",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Fica premida para a tecla seguinte",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Fica premida até a premir novamente",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Desligar ecrã · Nunca",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "A app não fechou. Esc para voltar.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "A aplicação está ocupada. Tente novamente.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "referência circular",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "nome desconhecido",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "referência fora de A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "referência a uma célula eliminada",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "vírgula ambígua; use ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "texto onde é preciso um número",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "sem números",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "demasiados cálculos",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "memória insuficiente",
    "source": "01f16625",
@@ -2889,8 +2959,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Não é certo o que está agora neste disco. Reinicie para ver novamente.",
-   "source": "8d91b857",
+   "text": "Não é certo o que está agora neste disco. Encerre o computador, retire o disco de instalação e ligue o computador. Se o Baryon OS não arrancar, arranque novamente o computador a partir do disco de instalação.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2903,14 +2973,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "O computador está a encerrar. Se este ecrã não desaparecer, mantenha premido o botão de alimentação até o computador se desligar.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "O computador não encerrou. Tente novamente.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "O Baryon OS está instalado",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Retire o disco de instalação. Depois, reinicie.",
-   "source": "1b3fde9b",
+   "text": "Encerre o computador. Depois, retire o disco de instalação e ligue o computador.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3066,6 +3146,26 @@
   "ins_to_come": {
    "text": "Por fazer",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Abrir em Folhas de cálculo",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Aberto em Folhas de cálculo.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Folhas de cálculo está fechada. Reinicie para a usar.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Folhas de cálculo está fechada.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

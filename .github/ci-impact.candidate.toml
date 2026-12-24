@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 52
+revision = 53
 
 [policy]
 mode = "select"
@@ -670,7 +670,8 @@ inputs = ["services/pdf-render/**"]
 evidence = []
 
 [[workflow.job]]
-# The ignored tests of drivers/nvme on emulated disks; no loader or kernel is built.
+# The ignored tests of drivers/nvme and pci-core on emulated disks and bridges; no loader or
+# kernel is built.
 id = "nvme-qemu"
 needs = ["select"]
 condition = "${{ needs.select.outputs.run-nvme-qemu == 'true' }}"
@@ -678,7 +679,7 @@ name = "nvme-qemu"
 class = "rwa"
 activation = "automatic"
 timeout_minutes = 15
-cargo = ["drivers/nvme/Cargo.toml"]
+cargo = ["drivers/nvme/Cargo.toml", "crates/pci-core/Cargo.toml"]
 inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
 evidence = []
 
@@ -843,6 +844,24 @@ class = "core"
 activation = "automatic"
 timeout_minutes = 90
 ruleset_required = true
+evidence = []
+
+[[workflow]]
+# Reads only the event; a missing label or milestone is named, never a reason to refuse a merge.
+path = ".github/workflows/pr-metadata.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["pull_request"]
+obligation = [{ cite = "docs/decisions/ADR-PR-OWNERSHIP-20261222.md", anchor = "Labels, milestone, project fields and issue link" }]
+trigger.pull_request = { types = ["opened", "reopened", "synchronize", "labeled", "unlabeled", "milestoned", "demilestoned"] }
+
+[[workflow.job]]
+id = "label-and-milestone"
+name = "label-and-milestone"
+class = "advisory"
+activation = "automatic"
+condition = "github.event.pull_request.user.type != 'Bot'"
+timeout_minutes = 2
 evidence = []
 
 [[workflow]]
@@ -1507,7 +1526,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
-timeout_minutes = 80
+timeout_minutes = 82
 input_sets = ["native"]
 evidence = []
 variant = [

@@ -87,7 +87,7 @@ jobs:
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_usb_hid_probe.py -v
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_virtio_snd.py -v
           python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked -p boot-protocol -p kernel-core
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml
+          python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml -- --include-ignored
           python3 -B tools/tokenguard.py run -- cargo +1.100.0 clippy --locked --manifest-path drivers/xhci/Cargo.toml --all-targets -- -D warnings
           python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked --manifest-path drivers/usb/Cargo.toml
           python3 -B tools/tokenguard.py run -- cargo +1.100.0 clippy --locked --manifest-path drivers/usb/Cargo.toml --all-targets -- -D warnings

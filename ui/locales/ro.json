@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Nesalvat",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Închideți aplicația",
    "source": "2e99a1bc",
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Taste pe rând · Activate",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Taste pe rând · Dezactivate",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Rămâne apăsată pentru tasta următoare",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Rămâne apăsată până când o apăsați din nou",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Ecran negru · Niciodată",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "Aplicația nu s-a închis. Esc pentru revenire.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "Aplicația este ocupată. Încercați din nou.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "referință circulară",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "nume necunoscut",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "referință în afara intervalului A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "referință la o celulă ștearsă",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "virgulă ambiguă; folosiți ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "text unde este nevoie de un număr",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "niciun număr",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "prea multe calcule",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "memorie insuficientă",
    "source": "01f16625",
@@ -2889,8 +2959,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Nu este sigur ce se află acum pe acest disc. Reporniți pentru a verifica din nou.",
-   "source": "8d91b857",
+   "text": "Nu este sigur ce se află acum pe acest disc. Opriți calculatorul, scoateți discul de instalare și porniți calculatorul. Dacă Baryon OS nu pornește, porniți din nou calculatorul de pe discul de instalare.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2903,14 +2973,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Calculatorul se oprește. Dacă acest ecran nu dispare, țineți apăsat butonul de pornire până când calculatorul se oprește.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Calculatorul nu s-a oprit. Încercați din nou.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS este instalat",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Scoateți discul de instalare. Apoi reporniți.",
-   "source": "1b3fde9b",
+   "text": "Opriți calculatorul. Apoi scoateți discul de instalare și porniți calculatorul.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3066,6 +3146,26 @@
   "ins_to_come": {
    "text": "Urmează",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Deschideți în Foi de calcul",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Deschis în Foi de calcul.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Foi de calcul este închisă. Reporniți pentru a o folosi.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Foi de calcul este închisă.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

@@ -447,23 +447,6 @@ class WindowsQemuPackageTests(unittest.TestCase):
     def test_validates_exact_seven_app_esp_and_embedded_images(self):
         self.assertEqual(self.validated[1]["kernel_feature"], package.PROFILE)
 
-    def test_accepts_session_preview_only_with_the_same_exact_app_and_esp_binding(self):
-        self.manifest["kernel_feature"] = package.SESSION_PROFILE
-        (self.build / "manifest.json").write_text(json.dumps(self.manifest))
-        with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):
-            _, result = package.validate_build(self.build, verify_source=False)
-        self.assertEqual(result["kernel_feature"], package.SESSION_PROFILE)
-
-    def test_package_preserves_the_exact_session_preview_profile(self):
-        self.manifest["kernel_feature"] = package.SESSION_PROFILE
-        (self.build / "manifest.json").write_text(json.dumps(self.manifest))
-        output = self.root / "session-preview.zip"
-        self.package_to(output)
-        with zipfile.ZipFile(output) as archive:
-            manifest = json.loads(archive.read("manifest.json"))
-        self.assertEqual(manifest["kernel_feature"], package.SESSION_PROFILE)
-        self.assertIn(package.SESSION_PROFILE, manifest["scope"])
-
     def test_rejects_extra_esp_payload(self):
         (self.esp / "unexpected.txt").write_text("extra")
         with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):

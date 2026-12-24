@@ -5,5 +5,5 @@
   "branch": "claude/app-start-kernel",
   "task": "Issue #1758, kernel part: start an ended app again",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The kernel starts an ended app again when init asks through call 0x53, phase 3. Not in use yet: the shell part is on another branch and the lock rule waits for #1726. No criterion changes. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. The kernel starts an ended app again when init asks through call 0x53, phase 4, and never while the session is locked. Not in use yet: the shell part is on another branch. No criterion changes. No criterion gained formal acceptance."
 }

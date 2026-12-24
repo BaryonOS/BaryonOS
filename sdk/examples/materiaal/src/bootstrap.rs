@@ -1,14 +1,14 @@
 //! Narrow reader for the current kernel-supplied startup page, not authority
 //! from a self-declared PID, epoch, name or handle integer.
 use nieuw_os_materiaal::Scale;
-use nieuw_os_sdk_runtime::{Handle, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{peer::Peer, Handle, ReceiveEndpoint, SendEndpoint};
 
 /// The channel to the project service. Its replies arrive on the endpoint of
-/// the document replies, through a handle of their own.
+/// the document replies, through a handle of their own. The service can end and
+/// start again; without one Files has the place, and nobody answers there.
 #[derive(Clone, Copy, Debug)]
 pub struct Projects {
-    pub pid: u64,
-    pub send: SendEndpoint,
+    pub service: Peer,
     pub receive: ReceiveEndpoint,
 }
 #[derive(Clone, Copy, Debug)]
@@ -61,18 +61,19 @@ impl Bootstrap {
                 return None;
             }
         }
-        let projects = match (word(696), word(56), word(64)) {
-            (0, 0, 0) => None,
-            (pid, receive, send) => {
-                if pid == 0 || pids.contains(&pid) || receive == send {
+        let projects = match word(56) {
+            0 => None,
+            receive => {
+                let service = Peer::read(&word);
+                let to = service.send().map(|send| send.handle().raw());
+                if pids.contains(&service.pid()) || raw.contains(&receive) {
                     return None;
                 }
-                if raw.contains(&receive) || raw.contains(&send) {
+                if to.is_some_and(|to| to == receive || raw.contains(&to)) {
                     return None;
                 }
                 Some(Projects {
-                    pid,
-                    send: SendEndpoint::from_handle(Handle::from_raw(send).ok()?),
+                    service,
                     receive: ReceiveEndpoint::from_handle(Handle::from_raw(receive).ok()?),
                 })
             }

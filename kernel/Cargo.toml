@@ -129,7 +129,6 @@ display-input = ["framebuffer", "milestone-m4", "monotonic-clock", "fpu-context"
 native-display-probe = ["display-input"]
 native-system-display-input = ["native-system", "display-input"]
 native-system-materiaal = ["native-system-display-input", "ipc-wait"]
-native-system-session-preview = ["native-system-materiaal"]
 native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-system-clock"]
 # H05-T5f-1 (#564): advance the auth epoch on every granted LOCK.
 native-auth-signal = ["native-window-session-keylock"]
@@ -407,6 +406,12 @@ native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 test-window-session-assist = ["native-window-session-keylock"]
 # TEST only: AUTH is launched with the enrolment right of syscall 0x94.
 test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
+# The two gates of an unlock (window_keys.rs): the Key Service and the project
+# service run only between an unlock and the next LOCK. TEST only while the project
+# profile is: its key state still has a public secret.
+native-key-gates = ["native-window-session-auth", "test-window-session-projects-files"]
+# TEST only: the kernel acts as init and as the sign-in service, without a TPM.
+test-window-session-key-gates = ["native-key-gates"]
 # Labelled acceptance fixture (A2-A6, A9, A10), TEST profile only.
 test-system-lock = ["native-system-lock"]
 # Red controls: no stack scrub; the Key Service exits on its own before LOCK.

@@ -731,8 +731,10 @@ m2_dispatch:
  .endif
  mov al,0x20
  out 0x20,al
+ // The frame of the idle loop is on the service stack: a scrub that waits stays
+ // for the next return to ring 3.
  mov rax,rsp
- jmp m3_restore
+ jmp m3_unscrubbed
 m3_user_entry:
  mov rax,[rsp+144]
  and eax,3
@@ -767,9 +769,10 @@ m3_restore:
  .if {lock_scrub}
  // B01-LOCK KL4: after a LOCK, zero the whole service stack before the next
  // ring-3 instruction. Every path here has finished all Rust on that stack,
- // and RAX points to the saved context in STATE, not into the stack.
+ // and RAX points to the saved context in STATE, not into the stack. The idle
+ // loop is the one user of that stack that returns to ring 0: it goes past this.
  cmp byte ptr [rip+m3_scrub_pending],0
- je 7f
+ je m3_unscrubbed
  mov rdx,rax
  mov rdi,[rip+m3_service_stack]
  sub rdi,{scrub_bytes}
@@ -786,8 +789,8 @@ m3_restore:
  mov byte ptr [rip+m3_scrub_pending],0
  inc qword ptr [rip+m3_scrubs]
  mov rax,rdx
-7:
  .endif
+m3_unscrubbed:
  mov rsp,rax
  .if {fpu_context}
  cmp qword ptr [rsp+144],0x23

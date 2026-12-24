@@ -231,6 +231,7 @@ impl<T: Transport> VolumeSession<T> {
     }
 
     /// The exchange itself. An unknown result closes the session.
+    #[inline(never)]
     fn attempt(
         &mut self,
         h: &wire::Header,
@@ -690,6 +691,7 @@ impl Deleted {
 
 /// A read or CAS against another object than the loaded one: `Stale` means
 /// that object changed, so report Conflict without marking the editor.
+#[inline(never)]
 fn stale_is_conflict(error: Error) -> Error {
     if error == Error::Service(Status::Stale) {
         Error::Conflict
@@ -1789,10 +1791,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         result.map(drop).map_err(stale_is_conflict)
     }
 
-    /// End the right of document app `app`. An app can end only its own.
-    pub fn end_in_app(&mut self, app: usize) -> Result<(), Error> {
+    /// End the right of document app `app` on `object`; a right on another document
+    /// stays. An app can end only its own.
+    pub fn end_in_app(&mut self, app: usize, object: u64) -> Result<(), Error> {
         self.idle()?;
-        let h = self.end_request(app)?;
+        let mut h = self.end_request(app)?;
+        h.count = object
+            .checked_add(1)
+            .and_then(|named| u32::try_from(named).ok())
+            .ok_or(Error::InvalidRequest)?;
         self.session.exchange(&h, &[]).map(drop)
     }
 

@@ -54,22 +54,29 @@ without the group. The kernel holds the fixed service table and the limits for
 services and group; see
 [ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md).
 
-An ended app starts again through the same call with phase `a2=3` and its old process
+An ended app starts again through the same call with phase `a2=4` and its old process
 handle. Init asks; the image and the rights stay those of the fixed table. The kernel
 refuses a living app, another caller and a call while the display is replaced, and it
 answers "again" until the old process is cleaned up. Calculator, Photos and Diagnostics
 can start again. Files and Sheets cannot yet: the volume service knows only the process
-of the first start.
+of the first start, so the shell must not offer to open them again.
 
-Nothing asks for this phase yet, and it cannot succeed yet: init would have to hand on
-its way to the compositor, and it holds only the right to send. The change that adds the
-caller (issue #1758) has to settle first:
+- **The right to the display.** Init holds exactly `SEND | TRANSFER` on the ingress of the
+  compositor, and nothing of the kind on the source or the policy. The new app gets `SEND`
+  and cannot hand it on. The right of init ends with the compositor, and the next one gives
+  a new right.
+- **A locked session starts nothing.** In a profile with the two gates of an unlock
+  (B01-KEYRING-LOCK.md, 7.1) the kernel answers -28 before any other check of the app, from
+  the first LOCK call until Gate 2 opens again, and also when the Key Service ended on its
+  own.
+- **The kernel does not count the starts.** Init asks only after an action of the person,
+  for one app at a time, and never by itself after a crash. The change that adds the caller
+  (issue #1758) has to test that in init.
+- **Checks after a start.** The kernel audits the new process, init and the compositor, and
+  the invariants of the capability engine. Images for tests also audit every process.
 
-- whether init may hold that right for the whole session, or the kernel creates the way
-  of the new app without it;
-- a limit in the kernel, as services and the group have, or a cheaper check than the full
-  `audit`, which runs with interrupts off;
-- the refusal while the session is locked.
+Nothing asks for this phase yet. `run_window_key_gates.py` tests it with the kernel in the
+place of init.
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;
