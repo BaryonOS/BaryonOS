@@ -3937,6 +3937,21 @@
    "text": "Na deze start kan geen profiel worden gemaakt. Start opnieuw vanaf de schijf.",
    "source": "68788a11",
    "status": "machine-translated"
+  },
+  "recovery_time": {
+   "text": "Nog geen minuut over. Druk op F2 voor 10 minuten extra.",
+   "source": "79023bba",
+   "status": "machine-translated"
+  },
+  "recovery_time_added": {
+   "text": "Je hebt 10 minuten extra.",
+   "source": "d0f26887",
+   "status": "machine-translated"
+  },
+  "more_time": {
+   "text": "10 minuten extra",
+   "source": "b2b1ea83",
+   "status": "machine-translated"
   }
  }
 }

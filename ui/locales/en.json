@@ -2848,6 +2848,19 @@
    "text": "No profile can be made after this start. Restart from the drive.",
    "context": "First use is refused: a start without approval",
    "critical": true
+  },
+  "recovery_time": {
+   "text": "Less than a minute left. Press F2 for 10 more minutes.",
+   "context": "While the person copies the recovery key; F2 is a key",
+   "critical": true
+  },
+  "recovery_time_added": {
+   "text": "You have 10 more minutes.",
+   "context": "After the person asked for more time to copy the recovery key"
+  },
+  "more_time": {
+   "text": "10 more minutes",
+   "context": "Button: more time to copy the recovery key"
   }
  }
 }

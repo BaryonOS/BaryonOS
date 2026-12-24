@@ -258,6 +258,8 @@ pub enum EnrolFailure {
 pub enum EnrolReply<'a> {
     /// The recovery key: 8 groups of 4 with a hyphen between them.
     Key(&'a str),
+    /// The person has ten more minutes from now to copy the key.
+    MoreTime,
     /// The profile is stored.
     Created(AccountId),
     Failed(EnrolFailure),
@@ -267,6 +269,8 @@ const GROUPS: usize = 8;
 const KEY_BYTES: usize = GROUPS * 5 - 1;
 /// How long the recovery key can be copied; the service has the same limit.
 const COPY_MS: u64 = 600_000;
+/// The page asks this long before the end whether the person needs more time.
+const ASK_MS: u64 = 60_000;
 /// How long the screen waits for an answer of the enrolment service.
 const ENROL_MS: u64 = 60_000;
 /// How far the recovery key of a new profile is.
@@ -297,6 +301,14 @@ pub trait ProfileEnrolment {
     fn begin(&mut self, name: &str, secret: &[u8]) -> Result<(), EnrolFailure>;
     /// Sends the 32 symbols that the person typed.
     fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure>;
+    /// How often the person can get ten more minutes to copy the key.
+    fn extensions(&self) -> u8 {
+        0
+    }
+    /// Asks for ten more minutes. The answer is [`EnrolReply::MoreTime`].
+    fn more_time(&mut self) -> Result<(), EnrolFailure> {
+        Err(EnrolFailure::Unavailable)
+    }
     /// The person left. The service erases the name, password and key.
     fn abandon(&mut self);
 }
@@ -317,10 +329,15 @@ const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
 /// Puts control `at` and the next one side by side on their row.
 fn halve(controls: &mut [Option<Control<'_>>], at: usize, scale: u32) {
-    for (side, control) in controls[at..at + 2].iter_mut().flatten().enumerate() {
-        let b = &mut control.bounds;
-        b.width = (b.width - 8 * scale) / 2;
-        b.x += (side as u32 * (b.width + 8 * scale)) as i32;
+    share(controls, at, at + 1, scale);
+}
+fn share(controls: &mut [Option<Control<'_>>], left: usize, right: usize, scale: u32) {
+    for (side, at) in [left, right].into_iter().enumerate() {
+        if let Some(control) = &mut controls[at] {
+            let b = &mut control.bounds;
+            b.width = (b.width - 8 * scale) / 2;
+            b.x += (side as u32 * (b.width + 8 * scale)) as i32;
+        }
     }
 }
 /// The symbol of a recovery key that a typed character stands for.
@@ -600,6 +617,10 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     recovery_until: u64,
     /// When the time to copy ends, whatever the service answers in between.
     copy_until: u64,
+    /// The page asks whether more time is needed, and how often it was given.
+    time_asked: bool,
+    extending: bool,
+    extended: u8,
     recovery_key: TextBuf<KEY_BYTES>,
     recovery_copy: [TextBuf<4>; GROUPS],
     /// The group that the person has to correct, until the next change.
@@ -693,6 +714,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             recovery: Recovery::None,
             recovery_until: 0,
             copy_until: 0,
+            time_asked: false,
+            extending: false,
+            extended: 0,
             recovery_key: TextBuf::new(),
             recovery_copy: [const { TextBuf::new() }; GROUPS],
             wrong_copy: None,
@@ -1449,8 +1473,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// flow ended. While the service makes the person wait, only the button is.
     pub fn enabled(&self, index: usize) -> bool {
         match self.page {
-            Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
-            Page::RecoveryCopy if index <= GROUPS => return self.recovery == Recovery::Shown,
+            Page::RecoveryKey if index == 0 || index == 2 => {
+                return self.recovery == Recovery::Shown && !self.extending;
+            }
+            Page::RecoveryCopy if index < GROUPS => return self.recovery == Recovery::Shown,
+            Page::RecoveryCopy if index == GROUPS || index == GROUPS + 3 => {
+                return self.recovery == Recovery::Shown && !self.extending;
+            }
             Page::ResetKey if index <= GROUPS => {
                 return self.flow.phase() == Phase::CredentialEntry
                     && (index < GROUPS || self.flow.retry_policy().is_none());
@@ -1831,6 +1860,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.recovery_key.clear();
             self.recovery_copy.iter_mut().for_each(TextBuf::clear);
             self.wrong_copy = None;
+            (self.time_asked, self.extending, self.extended) = (false, false, 0);
         }
         if page != self.page {
             self.activators |= self.held_keys;
@@ -1870,6 +1900,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             // No account can be chosen any more, so the reason stays visible.
             self.notice.set(UI.sign_in_unavailable);
+        } else if self.time_asked {
+            self.notice.set(UI.recovery_time);
         } else {
             self.notice.clear();
         }
@@ -2064,6 +2096,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.recovery != Recovery::None && self.now_ms >= self.recovery_until {
             return self.enrolment_failed(EnrolFailure::Rejected);
+        }
+        if self.recovery == Recovery::Shown
+            && !self.time_asked
+            && self.extended < self.enrolment.extensions()
+            && self.now_ms.saturating_add(ASK_MS) >= self.copy_until
+        {
+            self.time_asked = true;
+            self.notice.set(UI.recovery_time);
+            return true;
         }
         // Called every turn, but the text changes once a second.
         let before = (self.notice.bytes, self.notice.len);
@@ -2321,6 +2362,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
     }
+    fn more_time(&mut self) {
+        if !self.time_asked || self.extending || self.recovery != Recovery::Shown {
+            return;
+        }
+        match self.enrolment.more_time() {
+            Ok(()) => self.extending = true,
+            Err(failure) => {
+                self.enrolment_failed(failure);
+            }
+        }
+    }
     fn send_copy(&mut self) {
         if let Some(short) = self.recovery_copy.iter().position(|group| group.len < 4) {
             self.wrong_group(short);
@@ -2376,6 +2428,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.clear();
                 true
             }
+            (Recovery::Shown, EnrolReply::MoreTime) if self.extending => {
+                (self.time_asked, self.extending) = (false, false);
+                self.extended += 1;
+                self.copy_until = self.now_ms.saturating_add(COPY_MS);
+                self.recovery_until = self.copy_until;
+                self.notice.set(UI.recovery_time_added);
+                // The button that had the focus is gone.
+                if self.field_action(self.focus).is_none() {
+                    self.focus = 0;
+                }
+                true
+            }
             (Recovery::Checking, EnrolReply::Created(id)) => {
                 self.recovery = Recovery::None;
                 // The list of the service names it from now on.
@@ -2397,7 +2461,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 true
             }
             (Recovery::None, _)
-            | (_, EnrolReply::Key(_) | EnrolReply::Created(_))
+            | (_, EnrolReply::Key(_) | EnrolReply::Created(_) | EnrolReply::MoreTime)
             | (Recovery::Shown, EnrolReply::Failed(EnrolFailure::Group(_))) => false,
             (_, EnrolReply::Failed(failure)) => self.enrolment_failed(failure),
         }
@@ -2818,6 +2882,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::RecoveryKey => {
                 add(0, 232, UI.setup_next, Icon::ChevronRight, 16);
                 add(1, 288, UI.editor_cancel, Icon::Close, 18);
+                if self.time_asked {
+                    add(2, 232, UI.more_time, Icon::Add, 38);
+                    share(&mut out, 0, 2, scale);
+                }
             }
             Page::ResetPassword => {
                 add(0, 112, UI.new_password, Icon::Key, 25);
@@ -2831,7 +2899,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(GROUPS, 224, UI.setup_next, Icon::ChevronRight, 16);
                 add(GROUPS + 1, 280, UI.editor_back, Icon::ChevronLeft, 17);
                 add(GROUPS + 2, 280, UI.editor_cancel, Icon::Close, 18);
+                let asks = self.page == Page::RecoveryCopy && self.time_asked;
+                if asks {
+                    // Last, so that the focus stays where the person types.
+                    add(GROUPS + 3, 224, UI.more_time, Icon::Add, 38);
+                }
                 halve(&mut out, GROUPS + 1, scale);
+                if asks {
+                    share(&mut out, GROUPS, GROUPS + 3, scale);
+                }
                 let step = (p.width - 48 * scale) / 4;
                 for (at, label) in GROUP_LABELS.into_iter().enumerate() {
                     out[at] = Some(Control {
@@ -3150,6 +3226,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             35 => self.read_accounts(false),
             36 => self.reset(),
+            38 => self.more_time(),
             37 if self.page == Page::ResetPassword => self.renew(false),
             30..=32 => {
                 let id = self.accounts[usize::from(action - 30)]
@@ -3447,6 +3524,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.settings.set_focus_visible(true);
         }
         if self.unseen() {
+            return Effect::take(true, Command::None);
+        }
+        if key.key == PhysicalKey::F2 && self.time_asked {
+            self.more_time();
             return Effect::take(true, Command::None);
         }
         if key.key == PhysicalKey::Escape {
@@ -7194,6 +7275,7 @@ mod profile_input_tests {
                 ] {
                     scene.shell.recovery = Recovery::Shown;
                     scene.shell.recovery_key.set(TEST_KEY);
+                    scene.shell.time_asked = true;
                     scene.shell.open(page);
                     // Without a service these pages do not open.
                     scene.shell.page = page;
@@ -7299,6 +7381,8 @@ mod profile_input_tests {
         copies: Vec<Vec<u8>>,
         abandoned: usize,
         refused: Option<EnrolFailure>,
+        extensions: u8,
+        extended: u8,
     }
     impl ProfileEnrolment for Enrolment {
         fn available(&self) -> bool {
@@ -7310,6 +7394,13 @@ mod profile_input_tests {
         }
         fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
             self.copies.push(copy.to_vec());
+            Ok(())
+        }
+        fn extensions(&self) -> u8 {
+            self.extensions
+        }
+        fn more_time(&mut self) -> Result<(), EnrolFailure> {
+            self.extended += 1;
             Ok(())
         }
         fn abandon(&mut self) {
@@ -7554,6 +7645,71 @@ mod profile_input_tests {
         assert_eq!(shell.listing, Listing::Unread);
         assert_eq!(shell.profiles().count(), 0);
         assert_eq!(shell.notice(), UI.accounts_unread);
+    }
+
+    #[test]
+    fn a_slow_writer_gets_more_time_ten_times() {
+        let mut shell = first_use();
+        shell.enrolment.extensions = 10;
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        type_copy(&mut shell, "a1b01");
+        // Nothing asked for time yet.
+        type_first_use(&mut shell, PhysicalKey::F2);
+        assert!(!shell.enrolment_reply(EnrolReply::MoreTime));
+        let mut start = 0;
+        for round in 1..=10 {
+            assert!(!shell.advance_time(start + COPY_MS - ASK_MS - 1));
+            assert!(shell.advance_time(start + COPY_MS - ASK_MS));
+            assert_eq!(shell.notice(), UI.recovery_time);
+            // The question comes once, and the person types on.
+            assert!(!shell.advance_time(start + COPY_MS - ASK_MS + 1));
+            assert_eq!(shell.recovery_copy[1].as_str(), "1");
+            if round % 2 == 0 {
+                type_first_use(&mut shell, PhysicalKey::F2);
+            } else {
+                shell.focus = GROUPS + 3;
+                type_first_use(&mut shell, PhysicalKey::Enter);
+            }
+            // One request, and no comparison before its answer.
+            type_first_use(&mut shell, PhysicalKey::F2);
+            assert_eq!(shell.enrolment.extended, round);
+            assert!(!shell.enabled(GROUPS) && shell.enabled(1));
+            start += COPY_MS - 1;
+            shell.advance_time(start);
+            assert!(shell.enrolment_reply(EnrolReply::MoreTime));
+            assert_eq!(shell.notice(), UI.recovery_time_added);
+            assert!(shell.focus < GROUPS && shell.enabled(GROUPS));
+            assert!(!shell.enrolment_reply(EnrolReply::MoreTime));
+        }
+        assert!(!shell.advance_time(start + COPY_MS - 1));
+        type_first_use(&mut shell, PhysicalKey::F2);
+        assert_eq!(shell.enrolment.extended, 10);
+        assert!(shell.advance_time(start + COPY_MS));
+        assert!(erased(&shell));
+    }
+
+    #[test]
+    fn time_that_the_service_does_not_give_ends_as_before() {
+        for refused in [false, true] {
+            let mut shell = first_use();
+            shell.enrolment.extensions = 10;
+            shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+            assert!(shell.advance_time(COPY_MS - ASK_MS));
+            type_first_use(&mut shell, PhysicalKey::F2);
+            // The question goes along to the next page and back.
+            shell.open(Page::RecoveryCopy);
+            assert_eq!(shell.notice(), UI.recovery_time);
+            if refused {
+                let failure = EnrolReply::Failed(EnrolFailure::Rejected);
+                assert!(shell.enrolment_reply(failure));
+            } else {
+                assert!(shell.advance_time(COPY_MS));
+            }
+            assert_eq!(shell.page(), Page::Users);
+            assert!(erased(&shell) && !shell.time_asked);
+            assert!(!shell.enrolment_reply(EnrolReply::MoreTime));
+        }
     }
 
     #[test]

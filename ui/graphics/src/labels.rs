@@ -812,6 +812,9 @@ catalog! {
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "An update is being tried. Restart, then create your profile.";
     setup_no_chip: "A profile needs a security chip that responds.", "A profile needs a security chip that responds.";
     setup_start_changed: "No profile can be made after this start. Restart from the drive.", "No profile can be made after this start. Restart from the drive.";
+    recovery_time: "Less than a minute left. Press F2 for 10 more minutes.", "Less than a minute left. Press F2 for 10 more minutes.";
+    recovery_time_added: "You have 10 more minutes.", "Je hebt 10 minuten extra.";
+    more_time: "10 more minutes", "10 minuten extra";
 }
 
 /// The words of the current language. Read them again for every frame.
