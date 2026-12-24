@@ -29,6 +29,16 @@ const SCRATCHPADS: usize = 4;
 const FIRST_DEVICE: usize = 5;
 const FIRST_SCRATCHPAD: usize = FIRST_DEVICE + 2 * DEVICES;
 
+/// Whether the controller writes this page. It only reads the other pages, so the kernel
+/// can refuse every write there.
+pub const fn written(page: usize) -> bool {
+    match page {
+        EVENTS | DATA => true,
+        FIRST_DEVICE..FIRST_SCRATCHPAD => (page - FIRST_DEVICE).is_multiple_of(2),
+        _ => page >= FIRST_SCRATCHPAD,
+    }
+}
+
 const SEGMENT_TABLE: usize = 2048; // in TABLES, behind the device context pointers
 const INPUT_CONTEXT: usize = 1024; // in COMMANDS, behind the command ring
 const REPORTS: usize = 2048; // in the first page of a device, behind its context
@@ -41,6 +51,8 @@ const MAX_CONFIGURATION: usize = 1024;
 const MAX_EXTENDED: usize = 64;
 /// Attempts to start one device before it is refused until it is plugged in again.
 const ATTEMPTS: u8 = 3;
+/// Pages that one poll clears: a poll stays short, also with many scratchpad pages.
+const CLEAR_AT_ONCE: usize = 4;
 
 // Limits in milliseconds.
 const OWNER_LIMIT: u64 = 1_000;
@@ -183,6 +195,8 @@ enum Phase {
     Owner,
     Halt,
     Reset,
+    Clear,
+    Prepared,
     Start,
     Run,
     Failed,
@@ -352,6 +366,8 @@ pub struct Controller<A: Access> {
     context_bytes: usize,
     slots: u8,
     scratchpads: usize,
+    /// Pages that are cleared after the reset.
+    cleared: usize,
     /// Offset of the ownership register, or 0.
     legacy: u64,
     commands: Ring,
@@ -482,6 +498,7 @@ impl<A: Access> Controller<A> {
             context_bytes: if parameters & 1 << 2 == 0 { 32 } else { 64 },
             slots: caps.max_slots.min(DEVICES as u8),
             scratchpads,
+            cleared: 0,
             legacy: legacy.map_or(0, |(offset, _)| offset),
             commands: Ring::new(COMMANDS, 0),
             event: 0,
@@ -512,6 +529,13 @@ impl<A: Access> Controller<A> {
             self.phase = Phase::Failed;
         }
         result
+    }
+
+    /// Whether the controller was reset and has its own pages. The next [`Self::poll`] lets it
+    /// run, so bus mastering must be on from here, and not earlier: work that the firmware
+    /// left cannot reach memory then.
+    pub fn prepared(&self) -> bool {
+        matches!(self.phase, Phase::Prepared | Phase::Start | Phase::Run)
     }
 
     /// Stops the controller, also after an error.
@@ -612,7 +636,21 @@ impl<A: Access> Controller<A> {
                 if self.read(USBCMD) & RESET != 0 || self.status()? & NOT_READY != 0 {
                     return self.within(now, RESET_LIMIT);
                 }
-                self.prepare();
+                self.enter(Phase::Clear, now);
+            }
+            Phase::Clear => {
+                let pages = FIRST_SCRATCHPAD + self.scratchpads;
+                for page in self.cleared..pages.min(self.cleared + CLEAR_AT_ONCE) {
+                    self.clear(page);
+                    self.cleared = page + 1;
+                }
+                if self.cleared == pages {
+                    self.prepare();
+                    self.enter(Phase::Prepared, now);
+                }
+            }
+            Phase::Prepared => {
+                self.write(USBCMD, RUN);
                 self.enter(Phase::Start, now);
             }
             _ => {
@@ -625,11 +663,8 @@ impl<A: Access> Controller<A> {
         Ok(())
     }
 
-    /// 4.2: gives the reset controller its memory and lets it run.
+    /// 4.2: gives the reset controller its memory.
     fn prepare(&mut self) {
-        for page in 0..FIRST_SCRATCHPAD + self.scratchpads {
-            self.clear(page);
-        }
         if self.scratchpads != 0 {
             for index in 0..self.scratchpads {
                 let address = self.access.address(FIRST_SCRATCHPAD + index);
@@ -654,7 +689,6 @@ impl<A: Access> Controller<A> {
         self.write64(interrupter + 0x18, events);
         self.write64(interrupter + 0x10, tables + SEGMENT_TABLE as u64);
         self.access.barrier();
-        self.write(USBCMD, RUN);
     }
     fn store64(&mut self, page: usize, offset: usize, value: u64) {
         self.access.store32(page, offset, value as u32);

@@ -106,8 +106,8 @@ impl Discovery {
     }
 }
 
-/// Enumerates segment zero, matches the xHCI PCI class, and grants the unique
-/// selected function's BAR0.
+/// Enumerates segment zero, matches the xHCI PCI class, and grants BAR0 of the
+/// first function that is `usable`: that the caller can contain. It touches no other one.
 ///
 /// The generic scanner is read-only. BAR probing temporarily writes the
 /// matched function's BAR registers and attempts to restore them. A failed
@@ -115,7 +115,10 @@ impl Discovery {
 /// `Error::InvalidBar`. Memory decoding and bus mastering remain disabled after
 /// a successful command disable write. An earlier command read or write failure
 /// may leave the previous command state in place.
-pub fn discover<A: PciConfigAccess>(access: A) -> Result<Discovery, Error> {
+pub fn discover<A: PciConfigAccess>(
+    access: A,
+    mut usable: impl FnMut(PciAddress) -> bool,
+) -> Result<Discovery, Error> {
     let mut access = access;
     let mut registry = DriverRegistry::<1>::new();
     registry
@@ -127,8 +130,8 @@ pub fn discover<A: PciConfigAccess>(access: A) -> Result<Discovery, Error> {
     pci_core::enumerate(&mut access, |descriptor| {
         match registry.best_match(&descriptor) {
             Ok(Some(driver_match)) => {
-                if selected.replace((descriptor, driver_match)).is_some() {
-                    ambiguous = true;
+                if selected.is_none() && usable(descriptor.address) {
+                    selected = Some((descriptor, driver_match));
                 }
             }
             Err(RegistryError::AmbiguousMatch) => ambiguous = true,

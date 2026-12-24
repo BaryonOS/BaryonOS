@@ -1,7 +1,7 @@
 //! The driver against a model of a controller with devices, which can break every rule.
 use nieuw_os_usb_core::boot_session::Changes;
 use nieuw_os_xhci_probe::controller::{
-    pages_needed, Access, Controller, Error, Event, Reason, PAGE_BYTES,
+    pages_needed, written, Access, Controller, Error, Event, Reason, PAGE_BYTES,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -197,6 +197,7 @@ impl World {
         for (i, byte) in bytes.iter().enumerate() {
             let (page, word) = self.at((address + i as u64) & !3);
             let shift = (address as usize + i) % 4 * 8;
+            assert!(written(page), "the controller writes page {page}");
             let old = &mut self.memory[page][word];
             *old = *old & !(0xff << shift) | u32::from(*byte) << shift;
         }
@@ -209,6 +210,7 @@ impl World {
             let table = self.register64(RUNTIME + 0x30);
             let entry = self.long(table) + self.event.0 as u64 * 16;
             let (page, word) = self.at(entry);
+            assert!(written(page), "the controller writes page {page}");
             self.memory[page][word..word + 3].copy_from_slice(&[event[0], 0, event[1]]);
             self.memory[page][word + 3] = event[2] | self.event.1;
             self.event.0 += 1;
@@ -447,7 +449,9 @@ impl World {
                     assert!(!strict || known, "the hub comes first");
                 }
                 let translator = self.word(input + 64 + 8) & 0xffff;
-                assert!(!strict || translator == self.translator(state.port, speed));
+                // Nothing is known here about a device that was just pulled.
+                let gone = !self.usb.contains_key(&state.port);
+                assert!(!strict || gone || translator == self.translator(state.port, speed));
                 if self.resetting.is_some() {
                     code = 4;
                 }
@@ -456,7 +460,8 @@ impl World {
             }
             12 => {
                 let added = self.word(input + 4);
-                let is_hub = self.usb.get(&state.port).is_some_and(|d| d.device[4] == 9);
+                // A device that was just pulled can have been a hub.
+                let is_hub = self.usb.get(&state.port).is_none_or(|d| d.device[4] == 9);
                 if self.word(input + 64) >> 26 & 1 == 1 {
                     assert!(!strict || is_hub && added == 1);
                     state.ports = self.word(input + 64 + 4) >> 24;
@@ -1558,4 +1563,24 @@ fn a_hub_with_a_strange_number_of_ports_is_harmless() {
             _ => assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}"),
         }
     }
+}
+
+#[test]
+fn the_controller_runs_only_after_the_kernel_can_turn_on_bus_mastering() {
+    let mut run = Run::with(3, keyboard());
+    let halted = |world: &mut World| world.registers[STATUS / 4] & 1 != 0;
+    let mut polls = 0;
+    while !run.controller.prepared() {
+        run.now += 1;
+        run.model.set(|world| world.tick(run.now));
+        assert_eq!(run.controller.poll(run.now), Ok(None));
+        polls += 1;
+        assert!(polls < 100);
+    }
+    assert!(
+        run.model.set(halted),
+        "it runs before its memory is allowed"
+    );
+    run.controller.poll(run.now + 1).unwrap();
+    assert!(!run.model.set(halted));
 }
