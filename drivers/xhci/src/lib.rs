@@ -10,8 +10,10 @@
 //! PCI decoding and bus mastering remain disabled; an earlier command read or
 //! write failure may leave the previous command state in place.
 //!
-//! This crate does not take controller ownership, enable bus mastering, or
-//! allocate DMA.
+//! The probe does not take controller ownership, enable bus mastering, or
+//! allocate DMA. [`controller`] is the driver that runs a controller.
+
+pub mod controller;
 
 use core::ptr::NonNull;
 use driver_core::{
