@@ -219,6 +219,15 @@ impl Ring {
         access.store32(self.page, at + 12, control | self.cycle);
         access.address(self.page) + at as u64
     }
+    /// Goes on at an entry whose address fits in the command ring register. No entry is
+    /// used again soon, so a late event of an old one belongs to no new command.
+    fn skip(&mut self) {
+        self.next = self.next.next_multiple_of(4);
+        if self.next >= RING_ENTRIES - 1 {
+            self.next = 0;
+            self.cycle ^= 1;
+        }
+    }
     /// Adds one entry and returns its address.
     ///
     /// The ring cannot overflow: at most three entries are in progress, because the
@@ -619,7 +628,7 @@ impl<A: Access> Controller<A> {
         let operational = self.caps.operational_offset;
         self.write(CONFIG, u32::from(self.slots));
         self.write64(operational + DCBAAP, tables);
-        self.write_command_ring(1);
+        self.write_command_ring(0);
         let interrupter = self.caps.runtime_offset + 0x20;
         self.access.write32(interrupter + 0x08, 1);
         self.write64(interrupter + 0x18, events);
@@ -889,10 +898,13 @@ impl<A: Access> Controller<A> {
         Ok(())
     }
 
-    /// Writes the start of the command ring with `flags`. A running ring ignores the address.
+    /// Tells the controller where the command ring goes on. A running ring ignores that,
+    /// and only takes `flags`.
     fn write_command_ring(&mut self, flags: u64) {
-        let start = Ring::new(COMMANDS, 0).start(&self.access);
-        self.write64(self.caps.operational_offset + CRCR, start | flags);
+        let ring = &self.commands;
+        let next = ring.start(&self.access) + ring.next as u64 * 16;
+        let value = next | u64::from(ring.cycle) | flags;
+        self.write64(self.caps.operational_offset + CRCR, value);
     }
     fn command(&mut self, job: &mut Job, now: u64, kind: u32, parameter: u64, control: u32) {
         let control = kind << 10 | u32::from(job.slot) << 24 | control;
@@ -990,6 +1002,7 @@ impl<A: Access> Controller<A> {
             (Wait::Command(_), None) => {
                 // This command waits for the device, so a silent device can block it.
                 if job.step == Step::Address && elapsed > TRANSFER_LIMIT {
+                    self.commands.skip();
                     self.write_command_ring(RING_ABORT);
                     job.begin(Wait::Abort(false), now);
                 } else if elapsed > COMMAND_LIMIT {
@@ -1009,12 +1022,7 @@ impl<A: Access> Controller<A> {
                 return Ok(None);
             }
             (Wait::Abort(true), _) => {
-                self.commands = Ring::new(COMMANDS, 0);
-                for offset in (0..RING_BYTES).step_by(4) {
-                    self.access.store32(COMMANDS, offset, 0);
-                }
-                self.access.barrier();
-                self.write_command_ring(1);
+                self.write_command_ring(0);
                 Done { code: 0, value: 0 }
             }
             (Wait::Control { .. }, None) if !job.lost && elapsed <= TRANSFER_LIMIT => {

@@ -83,6 +83,7 @@ struct World {
     hung: Option<u64>,
     /// The ring was aborted, and its last event has not come yet.
     stopped: bool,
+    aborted: Option<u64>,
     /// Until then, the controller does no command.
     busy: u64,
     clock: u64,
@@ -223,8 +224,14 @@ impl World {
     fn run_commands(&mut self) {
         let mut ring = self.command;
         while let (None, Some((at, entry))) = (self.hung, self.entry(&mut ring)) {
-            // The last event of an aborted ring can come late and name a new command, which
-            // is done a little later.
+            // The events of an aborted ring can come late, and the last one can name a new
+            // command, which is done a little later.
+            if entry[3] >> 10 & 63 == 10 {
+                if let Some(old) = self.aborted.take() {
+                    self.busy = self.clock + 3;
+                    return self.event([old as u32, 25 << 24, 33 << 10]);
+                }
+            }
             if entry[3] >> 10 & 63 == 9 && std::mem::take(&mut self.stopped) {
                 self.busy = self.clock + 3;
                 return self.event([at as u32, 24 << 24, 33 << 10]);
@@ -403,10 +410,9 @@ impl World {
             // While the ring runs, only an abort has an effect.
             CRCR if self.hung.is_some() => {
                 if value & 1 << 2 != 0 {
-                    let at = self.hung.take().unwrap() as u32;
-                    self.registers[index] = value & !0x3f;
+                    self.aborted = self.hung.take();
+                    self.registers[index] = value & !0x3e;
                     self.stopped = true;
-                    self.event([at, 25 << 24, 33 << 10]);
                 }
             }
             0x440..0x480 if offset.is_multiple_of(16) => {
@@ -470,6 +476,7 @@ impl Model {
             silent: 0,
             hung: None,
             stopped: false,
+            aborted: None,
             busy: 0,
             clock: 0,
             slow_reset: false,
@@ -721,6 +728,13 @@ fn a_device_that_never_takes_an_address_blocks_no_other_device() {
     assert_eq!(events, [Event::Refused { port: 4, reason }]);
     let used = run.model.set(|w| w.slots.iter().flatten().count());
     assert_eq!(used, 1);
+    // The command ring goes round many times.
+    for _ in 0..30 {
+        run.model.set(|world| world.pull(4));
+        run.events(1);
+        run.model.set(|world| world.plug(4, keyboard()));
+        assert_eq!(run.events(6_000), [Event::Refused { port: 4, reason }]);
+    }
     // Plugged in again, it answers.
     run.model.set(|world| {
         world.silent = 0;

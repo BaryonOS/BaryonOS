@@ -21,8 +21,8 @@ and no function waits: each step gets the time in milliseconds and has a limit.
   releases everything that it held down before `Removed`.
 - One device can be a keyboard and a mouse, as a wireless receiver often is.
 - A device that fails gets three attempts, then it is refused until it is plugged in again.
-- A device that does not answer delays only the start of other devices, not the input of
-  devices that already work.
+- A device that does not answer delays only the start and the removal of other devices, not
+  the input of devices that already work.
 - At most eight devices work at the same time.
 
 ### Not supported
