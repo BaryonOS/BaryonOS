@@ -826,6 +826,13 @@ fn a_change_lost_to_disk_damage_is_named_and_the_files_stay_usable() {
             assert_eq!((ui.view().status, asked(&host)), (idle, before));
             host.borrow_mut().deny_domain_stat = false;
             if mode != EditMode::ReadWrite {
+                // After another message the line explains again why nothing can change.
+                host.borrow_mut().disk.fail_reads = true;
+                let _ = ui.set_search_query("zebra");
+                assert_eq!(ui.view().status, Status::SearchNamesOnly);
+                host.borrow_mut().disk.fail_reads = false;
+                ui.set_search_query("").unwrap();
+                assert_eq!(ui.view().status, Status::ReadOnly);
                 continue;
             }
             ui.create().unwrap();
