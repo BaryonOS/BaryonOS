@@ -69,6 +69,8 @@ pub struct Controller {
     /// CC.SHN is answered.
     pub shuts_down: bool,
     pub removed: bool,
+    /// Every bridge and the function itself let DMA pass.
+    pub mastering: bool,
     pub fault: Option<Fault>,
     /// Commands of the I/O queue that go well before the one with the fault.
     pub good_before_fault: u32,
@@ -134,6 +136,7 @@ impl Controller {
             stuck: false,
             shuts_down: true,
             removed: false,
+            mastering: true,
             fault: None,
             good_before_fault: 0,
             medium: BTreeMap::new(),
@@ -153,6 +156,7 @@ impl Controller {
     pub fn replace(&mut self, other: Self) {
         *self = Self {
             pages: self.pages,
+            mastering: self.mastering,
             ..other
         };
     }
@@ -298,6 +302,10 @@ impl Controller {
     }
     fn serve(&mut self, queue: usize, tail: u32) {
         assert_eq!(self.csts & 1, 1, "command before the controller is ready");
+        assert!(
+            self.mastering,
+            "command that needs DMA without bus mastering"
+        );
         let ring = self.submission[queue]
             .as_mut()
             .expect("doorbell of a missing queue");

@@ -1,0 +1,169 @@
+//! One disk that takes requests only after its identity was checked, at the first start and
+//! after each later one.
+//!
+//! Firmware may have left the controller running, with queues in memory that now belongs to
+//! something else. It is therefore stopped with bus mastering off before each start.
+
+use crate::access::PAGE_BYTES;
+use crate::{Access, Completion, Device, Disk, Error, Identity, Operation, SECTOR_BYTES};
+
+/// What only the kernel can do, and what only it knows.
+pub trait Host {
+    /// Registers and DMA pages of the controller.
+    type Access: Access;
+    /// The registers and pages of this disk. An earlier value is no longer used when this is
+    /// called: the controller confirmed its stop, or this is the first call.
+    fn access(&mut self) -> Self::Access;
+    /// Lets the controller reach memory, or stops that, for it and every bridge above it.
+    /// `false`: that did not work.
+    #[must_use]
+    fn bus_mastering(&mut self, on: bool) -> bool;
+    /// Takes DMA and the registers away from the controller for good. The pages stay
+    /// reserved until the computer restarts.
+    fn close(&mut self);
+    /// This is the disk that the kernel looks for. `header` is the second sector of the disk,
+    /// where the header of its partition table is.
+    #[must_use]
+    fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Stopping,
+    Starting,
+    Checking,
+    Ready,
+    Closed,
+}
+
+/// A disk that is open only while it is the expected one.
+pub struct Guarded<H: Host> {
+    host: H,
+    device: Option<Device<H::Access>>,
+    phase: Phase,
+    since: u64,
+    limit_ms: u64,
+    /// Names from the first start.
+    names: Option<Identity>,
+}
+
+impl<H: Host> Guarded<H> {
+    /// Nothing is sent before the first [`Self::poll`]. Each start may take `limit_ms`, also
+    /// when the controller asks for more.
+    pub fn new(host: H, now_ms: u64, limit_ms: u64) -> Self {
+        Self {
+            host,
+            device: None,
+            phase: Phase::Stopping,
+            since: now_ms,
+            limit_ms,
+            names: None,
+        }
+    }
+
+    /// One step of the start. `true`: the disk is the expected one and takes requests. After
+    /// an error it is closed for good.
+    pub fn poll(&mut self, now_ms: u64) -> Result<bool, Error> {
+        let result = self.step(now_ms);
+        if result.is_err() {
+            self.close(now_ms);
+        }
+        result
+    }
+
+    /// The disk, while it takes requests. It can still close itself after a fault: then call
+    /// [`Self::restart`].
+    pub fn device(&mut self) -> Option<&mut Device<H::Access>> {
+        self.device.as_mut().filter(|_| self.phase == Phase::Ready)
+    }
+
+    /// Stops the controller and starts it again. A request that was with the controller has
+    /// an unknown result. A closed disk stays closed.
+    pub fn restart(&mut self, now_ms: u64) {
+        if self.phase == Phase::Closed {
+            return;
+        }
+        self.phase = Phase::Stopping;
+        self.since = now_ms;
+        if let Some(device) = &mut self.device {
+            device.begin_reset(now_ms);
+        }
+        if !self.host.bus_mastering(false) {
+            self.close(now_ms);
+        }
+    }
+
+    /// Closes the disk for good.
+    pub fn close(&mut self, now_ms: u64) {
+        if self.phase == Phase::Closed {
+            return;
+        }
+        self.phase = Phase::Closed;
+        if let Some(device) = &mut self.device {
+            device.begin_reset(now_ms);
+        }
+        self.host.close();
+    }
+
+    fn step(&mut self, now_ms: u64) -> Result<bool, Error> {
+        match self.phase {
+            Phase::Ready => return Ok(true),
+            Phase::Closed => return Err(Error::Offline),
+            _ if now_ms.saturating_sub(self.since) >= self.limit_ms => return Err(Error::Timeout),
+            _ => {}
+        }
+        let Some(device) = &mut self.device else {
+            if !self.host.bus_mastering(false) {
+                return Err(Error::Io);
+            }
+            let mut device = Device::start(self.host.access(), now_ms)?;
+            device.begin_reset(now_ms);
+            self.device = Some(device);
+            return Ok(false);
+        };
+        match self.phase {
+            Phase::Stopping => {
+                if device.poll_reset(now_ms)? {
+                    *device = Device::start(self.host.access(), now_ms)?;
+                    if !self.host.bus_mastering(true) {
+                        return Err(Error::Io);
+                    }
+                    self.phase = Phase::Starting;
+                }
+            }
+            Phase::Starting => {
+                if device.poll_start(now_ms)? {
+                    let disk = device.disk().ok_or(Error::Offline)?;
+                    let length = u64::from(disk.sector_bytes);
+                    let header = Operation::Read {
+                        sector: length / SECTOR_BYTES as u64,
+                        offset: 0,
+                        length,
+                    };
+                    device.submit(header, None, now_ms)?;
+                    self.phase = Phase::Checking;
+                }
+            }
+            _ => {
+                let mut header = [0; PAGE_BYTES];
+                match device.poll_into(now_ms, &mut header)? {
+                    None => {}
+                    Some(Completion::Success) => {
+                        let disk = device.disk().ok_or(Error::Offline)?;
+                        let names = *device.identity().ok_or(Error::Offline)?;
+                        let header = &header[..disk.sector_bytes as usize];
+                        if *self.names.get_or_insert(names) != names
+                            || !self.host.expected(&disk, device.namespace(), header)
+                        {
+                            return Err(Error::Invalid);
+                        }
+                        self.phase = Phase::Ready;
+                        return Ok(true);
+                    }
+                    Some(_) => return Err(Error::Io),
+                }
+            }
+        }
+        Ok(false)
+    }
+}

@@ -370,3 +370,33 @@ fn a_failed_access_never_leaves_an_open_function() {
         assert!(model.states().iter().all(|state| state & 7 == 0));
     }
 }
+
+#[test]
+fn registers_that_touch_memory_are_seen() {
+    let registers = Registers {
+        base: 0x8000_0000,
+        size: 0x4000,
+    };
+    for apart in [
+        (0, 0x8000_0000),
+        (0x8000_4000, u64::MAX),
+        (0x8000_1000, 0x8000_1000),
+        (0x8000_2000, 0x8000_1000),
+    ] {
+        assert!(registers.apart_from([apart]));
+    }
+    for touching in [
+        (0, 0x8000_0001),
+        (0x8000_3fff, 0x9000_0000),
+        (0x8000_1000, 0x8000_2000),
+        (0, u64::MAX),
+    ] {
+        assert!(!registers.apart_from([(0, 0x1000), touching]));
+    }
+    let highest = Registers {
+        base: 0u64.wrapping_sub(0x4000),
+        size: 0x4000,
+    };
+    assert!(highest.apart_from([(0, 0x1000)]));
+    assert!(!highest.apart_from([(0, u64::MAX)]));
+}

@@ -629,6 +629,7 @@ dependencies = [
  "nieuw-os-usb-core",
  "nieuw-os-virtio-snd",
  "nieuw-os-xhci-probe",
+ "nvme-driver",
  "object-core",
  "pci-core",
  "smp-lock",

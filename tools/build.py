@@ -266,6 +266,8 @@ KERNEL_FEATURES += ["test-h03-audio-full"]
 KERNEL_FEATURES += ["test-h03-audio-right"]
 # H03 row 6: broker-only PCM submission on the TEST profile.
 KERNEL_FEATURES += ["test-h03-audio-pcm"]
+# Issue 1755: kernel-only NVMe disk fixture (own line, same reason).
+KERNEL_FEATURES += ["native-nvme-probe"]
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 # R4c: the weight-pool profile builds the same users plus its own reference digest.

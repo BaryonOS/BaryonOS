@@ -13,10 +13,10 @@
 //! fence or quarantine; that bounds what this driver asks for, it is not DMA
 //! isolation. Device-writable data is limited to the control response, event
 //! buffers and TX status words; PCM is device-readable only.
+use super::clock::{rdtsc, Clock};
 use super::{paging, zero, FRAME_COUNT};
 use crate::serial;
 use core::{
-    arch::asm,
     hint::spin_loop,
     sync::atomic::{fence, Ordering},
 };
@@ -92,7 +92,6 @@ enum Fault {
     Pci,
     Profile,
     Mapping,
-    Pit,
     Timeout(&'static [u8]),
     Status(u8),
     State,
@@ -109,7 +108,6 @@ impl Fault {
             Self::Pci => b"PCI",
             Self::Profile => b"PROFILE",
             Self::Mapping => b"MAPPING",
-            Self::Pit => b"PIT",
             Self::Timeout(what) => what,
             Self::Status(_) => b"DEVICE_STATUS",
             Self::State => b"STATE",
@@ -158,73 +156,9 @@ fn hex_byte(label: &[u8], value: u8) {
     serial::write(&[digit(value >> 4), digit(value & 15), b'\n']);
 }
 
-fn rdtsc() -> u64 {
-    let (low, high): (u32, u32);
-    // SAFETY: RDTSC only reads the time-stamp counter into EDX:EAX.
-    unsafe { asm!("rdtsc", out("eax") low, out("edx") high, options(nomem, nostack)) };
-    u64::from(high) << 32 | u64::from(low)
-}
-
-fn inb(port: u16) -> u8 {
-    let value: u8;
-    // SAFETY: CPL0 IF=0 access to the PIT/port-B timer ports only; this profile
-    // has no other PIT user (native-smp is excluded by compile_error).
-    unsafe { asm!("in al, dx", in("dx") port, out("al") value, options(nomem, nostack)) };
-    value
-}
-
-fn outb(port: u16, value: u8) {
-    // SAFETY: Same exclusive PIT/port-B contract as `inb`.
-    unsafe { asm!("out dx, al", in("dx") port, in("al") value, options(nomem, nostack)) };
-}
-
-/// One-shot PIT channel 2 wait (local copy of the native-smp calibration).
-/// A spin bound turns a missing PIT into a failure instead of a hang.
-fn wait_us(us: u32) -> bool {
-    let ticks = (u64::from(us) * 1_193_182)
-        .div_ceil(1_000_000)
-        .clamp(2, 0xffff) as u16;
-    let control = inb(0x61) & 0x0c;
-    outb(0x61, control);
-    outb(0x43, 0xb0);
-    outb(0x42, ticks as u8);
-    outb(0x42, (ticks >> 8) as u8);
-    if inb(0x61) & 0x20 != 0 {
-        return false;
-    }
-    outb(0x61, control | 0x01);
-    let expired = (0..20_000_000u32).any(|_| {
-        spin_loop();
-        inb(0x61) & 0x20 != 0
-    });
-    outb(0x61, control);
-    expired
-}
-
-#[derive(Clone, Copy)]
-struct Clock {
-    per_ms: u64,
-}
-
-impl Clock {
-    /// Minimum of ten 10 ms PIT samples: delays only lengthen a sample.
-    fn calibrate() -> Result<Self, Fault> {
-        let mut per_ms = u64::MAX;
-        for _ in 0..10 {
-            let start = rdtsc();
-            if !wait_us(10_000) {
-                return Err(Fault::Pit);
-            }
-            per_ms = per_ms.min(rdtsc().wrapping_sub(start) / 10);
-        }
-        Ok(Self {
-            per_ms: per_ms.max(1),
-        })
-    }
-
-    fn after(self, ms: u64) -> u64 {
-        rdtsc().saturating_add(ms.saturating_mul(self.per_ms))
-    }
+/// The counter value `ms` from now.
+fn after(clock: Clock, ms: u64) -> u64 {
+    rdtsc().saturating_add(ms.saturating_mul(clock.per_ms))
 }
 
 fn past(deadline: u64) -> bool {
@@ -645,7 +579,7 @@ impl Device {
         }
         self.pci.set_command(MEMORY | INT_DISABLE)?;
         self.common.w8(DEVICE_STATUS, 0);
-        let deadline = self.clock.after(RESET_MS);
+        let deadline = after(self.clock, RESET_MS);
         while self.status() != 0 {
             if past(deadline) {
                 return Err(Fault::Timeout(b"RESET"));
@@ -738,7 +672,7 @@ impl Device {
         }
         serial::write(b"SND:OFFLINE:FEATURES\nSND:OFFLINE:BUS_MASTER=0:DRIVER_OK=0\n");
         self.common.w8(DEVICE_STATUS, 0);
-        let deadline = self.clock.after(RESET_MS);
+        let deadline = after(self.clock, RESET_MS);
         while self.status() != 0 {
             if past(deadline) {
                 return Err(Fault::Timeout(b"RESET"));
@@ -907,7 +841,7 @@ impl Device {
         }
         self.place(CONTROL, &chain)?;
         self.notify(CONTROL)?;
-        let deadline = self.clock.after(CONTROL_MS);
+        let deadline = after(self.clock, CONTROL_MS);
         loop {
             self.check_device()?;
             if let Some((_, reported)) = self.take_used(CONTROL)? {
@@ -1061,7 +995,7 @@ impl Device {
         let request = stream.start()?;
         self.stream_control(stream, request)?;
         serial::write(b"SND:START:OK\n");
-        let mut deadline = self.clock.after(TX_PROGRESS_MS);
+        let mut deadline = after(self.clock, TX_PROGRESS_MS);
         while completed < until {
             self.check_device()?;
             self.poll_events(Some(stream))?;
@@ -1081,7 +1015,7 @@ impl Device {
                 }
                 completed += 1;
                 free |= 1 << slot;
-                deadline = self.clock.after(TX_PROGRESS_MS);
+                deadline = after(self.clock, TX_PROGRESS_MS);
             }
             while completed < until && submitted < submit && free != 0 {
                 let slot = free.trailing_zeros() as u16;
@@ -1107,7 +1041,7 @@ impl Device {
         if self.rings[TX].outstanding() != 0 || self.rings[CONTROL].outstanding() != 0 {
             return Err(Fault::State);
         }
-        let end = self.clock.after(DRAIN_MS);
+        let end = after(self.clock, DRAIN_MS);
         while !past(end) {
             self.check_device()?;
             self.poll_events(Some(stream))?;
@@ -1222,7 +1156,7 @@ impl Device {
                 FenceStep::Quarantined => return Err(Fault::Quarantined),
             }
         }
-        let end = self.clock.after(STABLE_MS);
+        let end = after(self.clock, STABLE_MS);
         loop {
             let used = self.used_snapshot();
             let status = self.status();
@@ -1387,7 +1321,7 @@ fn quarantine(
 
 pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: Pool) {
     serial::write(b"SND:BEGIN\n");
-    let clock = Clock::calibrate().unwrap_or_else(|_| serial::fail(b"SND_PIT"));
+    let clock = Clock::calibrate().unwrap_or_else(|| serial::fail(b"SND_PIT"));
     decimal(b"SND:TSC_PER_MS:", clock.per_ms, b"\n");
     // SAFETY: CPL0, one CPU with IF=0. The profile guards in main.rs and
     // m3.rs exclude concurrent PCI users. No userspace process has started.
@@ -1577,7 +1511,7 @@ impl Pcm {
             }
             self.free |= 1 << slot;
             // A successful TX status acknowledges consumption, not WAV output.
-            self.deadline = Some(self.device.clock.after(DRAIN_MS));
+            self.deadline = Some(self.after(device.clock, DRAIN_MS));
         }
         Ok(())
     }
@@ -1620,7 +1554,7 @@ impl Pcm {
             self.device.stream_control(&mut self.stream, request)?;
             serial::write(b"SND:START:OK\n");
         }
-        self.deadline = Some(self.device.clock.after(TX_PROGRESS_MS));
+        self.deadline = Some(self.after(device.clock, TX_PROGRESS_MS));
         Ok(true)
     }
 }

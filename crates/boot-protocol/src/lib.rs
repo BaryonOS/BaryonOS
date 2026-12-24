@@ -10,6 +10,7 @@ pub mod disk;
 pub mod display_modes;
 pub mod firmware;
 pub mod floor;
+pub mod gpt;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub mod graphics;
 #[cfg(feature = "smp-legacy-wire")]

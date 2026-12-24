@@ -1039,3 +1039,39 @@ fn pages_and_registers_outside_the_contract_are_refused() {
     outside(&|| _ = access.load32(Page::Data, 4096));
     outside(&|| access.load(Page::Data, 4095, &mut [0; 2]));
 }
+
+#[test]
+fn a_request_in_parts_stops_with_the_controller() {
+    for removed in [false, true] {
+        let (host, mut device) = started(Controller::new(12, 10));
+        device.submit(write(5, 8), Some(&[7; 4096]), 0).unwrap();
+        // The first command was answered; then the controller goes or resets itself.
+        let sent = {
+            let mut controller = host.0.borrow_mut();
+            controller.removed = removed;
+            (controller.cc, controller.csts) = (0, 0);
+            (controller.opcodes.len(), controller.writes)
+        };
+        let outcome = device.poll_into(0, &mut []);
+        assert_eq!(outcome, Ok(Some(Completion::Unknown)));
+        assert_eq!(device.fault(), Some(Error::Offline));
+        let controller = host.0.borrow();
+        assert_eq!(controller.opcodes.len(), sent.0);
+        // Only the doorbell that takes the answer from the queue.
+        assert!(controller.writes <= sent.1 + 1);
+    }
+}
+
+#[test]
+fn a_part_without_data_does_not_show_the_part_before_it() {
+    let (host, mut device) = started(Controller::new(12, 10));
+    host.0.borrow_mut().medium.insert(0, vec![7; 4096]);
+    host.0.borrow_mut().medium.insert(1, vec![8; 4096]);
+    host.0.borrow_mut().fault = Some(Fault::NoData);
+    host.0.borrow_mut().good_before_fault = 1;
+    let mut data = [1; 4096];
+    let outcome = run_parts(&mut device, read(5, 8), &mut data);
+    assert_eq!(outcome, Ok(Some(Completion::Success)));
+    assert_eq!(data[..1536], [7; 1536]);
+    assert_eq!(data[1536..], [0; 2560]);
+}

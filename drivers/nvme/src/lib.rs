@@ -12,11 +12,13 @@
 //! The controller itself can write to any memory that its bus-master right reaches.
 //! These checks do not replace an IOMMU.
 mod access;
+mod guarded;
 #[cfg(target_arch = "x86_64")]
 mod mapped;
 mod wire;
 
 pub use access::{Access, Page, DMA_PAGES, PAGE_BYTES};
+pub use guarded::{Guarded, Host};
 #[cfg(target_arch = "x86_64")]
 pub use mapped::Mapped;
 pub use virtio_core::{Completion, Error, Operation, IDENTITY_BYTES, MAX_SECTORS};
@@ -264,6 +266,10 @@ impl<A: Access> Device<A> {
     /// The names of the disk, once it has started.
     pub fn identity(&self) -> Option<&Identity> {
         self.disk().map(|_| &self.identity)
+    }
+    /// Number of the one namespace, once the disk has started; 0 before.
+    pub fn namespace(&self) -> u32 {
+        self.namespace
     }
     /// Why the disk closed itself.
     pub fn fault(&self) -> Option<Error> {

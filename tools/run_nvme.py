@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Issue 1755 QEMU runner: the kernel drives an emulated NVMe disk without a process.
+
+One case per disposable guest, all with the kernel feature native-nvme-probe. The disk sits
+on bus 0 or behind a root port and has sectors of 512 or 4096 bytes. The firmware starts the
+controller first, so the kernel meets a controller that was in use.
+
+Oracles independent of the kernel's own report:
+- the exact serial lines after the single EBS handoff and raw exit 33;
+- the image after the run, byte for byte: the pattern in the sectors that the kernel wrote and
+  nothing else changed. A refused disk is unchanged as a whole.
+
+Scope: QEMU emulator and synthetic images only, never a physical disk. A flush is accepted by
+QEMU; this shows nothing about a power cut or about DMA isolation.
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+import shutil
+import struct
+import subprocess
+import time
+import uuid
+import zlib
+
+from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
+from evidence_paths import qemu_report_command, report_error
+from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, bounded, check_firmware_unchanged,
+                            check_output_bound, fixture_machine, qemu_path, run_bounded, stage_firmware)
+
+FEATURE = "native-nvme-probe"
+DISK_BYTES = 64 << 20
+GUID = b"synthetic-disk-1"
+FIRST = 4096
+# Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
+PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
+PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-error": 2}
+REFUSED = ("other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
+CASES = (*PASSING, *REFUSED, "no-device")
+
+
+def crc(data: bytes) -> int:
+    return zlib.crc32(data)
+
+
+def table(size: int, sector: int, guid: bytes) -> dict[int, bytes]:
+    """Protective MBR and both partition tables without partitions, by byte offset."""
+    last = size // sector - 1
+    entries = bytes(16384)
+    span = len(entries) // sector
+
+    def header(own: int, other: int, first_entry: int) -> bytes:
+        fields = [b"EFI PART", 0x10000, 92, 0, 0, own, other, 2 + span, last - span - 1, guid, first_entry, 128, 128,
+                  crc(entries)]
+        fields[3] = crc(struct.pack("<8sIIIIQQQQ16sQIII", *fields))
+        return struct.pack("<8sIIIIQQQQ16sQIII", *fields).ljust(sector, b"\0")
+
+    protective = bytes(446) + struct.pack("<8BII", 0, 0, 2, 0, 0xEE, 0xFF, 0xFF, 0xFF, 1, min(last, 0xFFFFFFFF))
+    return {0: protective.ljust(510, b"\0") + b"\x55\xaa", sector: header(1, last, 2), 2 * sector: entries,
+            (last - span) * sector: entries, last * sector: header(last, 1, last - span)}
+
+
+def place(case: str) -> int:
+    # Every refused disk is behind a root port with a 512-byte record, so both bridges close again.
+    return PASSING.get(case, 2)
+
+
+def image(case: str) -> bytes:
+    """The image before the run. Bytes outside the tables are not zero, so that a stray write shows."""
+    sector = 4096 if case == "other-sectors" else PLACES[place(case)][2]
+    size = DISK_BYTES * 2 if case == "other-size" else DISK_BYTES
+    data = bytearray(b"\xa5" * size)
+    guid = b"synthetic-disk-2" if case == "other-disk" else GUID
+    for offset, part in table(size, sector, guid).items():
+        data[offset:offset + len(part)] = part
+    if case == "damaged-table":
+        data[sector + 40] ^= 1
+    elif case == "no-table":
+        data[sector:sector + 8] = bytes(8)
+    return bytes(data)
+
+
+def pattern(sector: int, round_: int) -> bytes:
+    return bytes((sector * 31 & 0xFF) ^ (at & 0xFF) ^ round_ for at in range(512))
+
+
+def expected_image(case: str, before: bytes) -> bytes:
+    if case not in PASSING:
+        return before
+    after = bytearray(before)
+    for first, count, round_ in ((FIRST, 16, 1), (FIRST + 3, 1, 2), (FIRST + 6, 4, 3), (FIRST + 16, 1, 4)):
+        for sector in range(first, first + count):
+            after[sector * 512:(sector + 1) * 512] = pattern(sector, round_)
+    return bytes(after)
+
+
+def expected_lines(case: str) -> list[str]:
+    if case not in CASES:
+        raise ValueError("unknown NVMe case")
+    if case == "no-device":
+        return ["NVME:BEGIN", "NVME:ABSENT"]
+    lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}"]
+    if case in REFUSED:
+        return lines + ["NVME:REFUSED:OTHER_DISK"]
+    flush = "UNKNOWN" if case == "flush-error" else "OK"
+    return lines + ["NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}", "NVME:RESTART:SAME_DISK", "NVME:CLOSED"]
+
+
+def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
+    if timed_out or raw_exit != 33:
+        raise ValueError(f"raw exit {raw_exit} (timed_out={timed_out}), expected 33")
+    lines = stdout.splitlines()
+    if any(marker in line for line in lines for marker in FAILURES):
+        raise ValueError("failure marker present")
+    if lines.count(BOOT[0]) != 1:
+        raise ValueError("missing or repeated EBS handoff")
+    start = lines.index(BOOT[0])
+    if any(line.startswith("NVME:") for line in lines[:start]):
+        raise ValueError("NVME marker before the kernel handoff")
+    expected = [*BOOT, *expected_lines(case), *END]
+    if lines[start:] != expected:
+        raise ValueError(f"unexpected lines after the handoff: {lines[start:]}")
+
+
+def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
+    args = [qemu, "-machine", f"{machine},accel=tcg", "-cpu", "max", "-m", "512M", "-smp", "1",
+            "-nodefaults", "-no-user-config", "-display", "none", "-monitor", "none", "-serial", "stdio",
+            "-no-reboot", "-nic", "none", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={rel}/OVMF_CODE.fd",
+            "-drive", f"if=pflash,format=raw,unit=1,file={rel}/OVMF_VARS.fd",
+            "-drive", f"if=none,id=boot,format=raw,readonly=on,file=fat:{rel}/esp",
+            "-device", "virtio-blk-pci,drive=boot,bootindex=0,addr=0x3"]
+    if case == "no-device":
+        return args
+    device, port, sector = PLACES[place(case)]
+    sector = 4096 if case == "other-sectors" else sector
+    if case == "flush-error":
+        # Only the first flush after the kernel's writes fails; the firmware sends none.
+        args += ["-blockdev", json.dumps({"driver": "blkdebug", "node-name": "medium", "image": {
+            "driver": "file", "filename": f"{rel}/disk.img"}, "inject-error": [
+                {"event": "none", "iotype": "flush", "errno": 5, "once": True}]})]
+    else:
+        args += ["-blockdev", json.dumps({"driver": "file", "node-name": "medium", "filename": f"{rel}/disk.img"})]
+    args += ["-blockdev", json.dumps({"driver": "raw", "node-name": "disk", "file": "medium"})]
+    where = f"addr={device:#x}"
+    if port:
+        args += ["-device", f"pcie-root-port,id=above,chassis=1,addr={device:#x}"]
+        where = "bus=above"
+    return args + ["-device", f"nvme,serial=synthetic,drive=disk,{where},"
+                              f"logical_block_size={sector},physical_block_size={sector}"]
+
+
+def run_case(case: str, timeout: int) -> dict:
+    if case not in CASES or not 0 < timeout <= 240:
+        raise ValueError("unknown NVMe case or invalid timeout")
+    machine = fixture_machine()
+    if not BUILD.resolve().is_relative_to(ROOT.resolve()):
+        raise ValueError("NOS_BUILD_DIR must be inside the checkout for QEMU runs")
+    qemu_path(BUILD.resolve().relative_to(ROOT.resolve()).as_posix())
+    frozen = source_hash()
+    manifest_path = BUILD / "manifest.json"
+    manifest_hash = sha256(manifest_path)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (manifest.get("kernel_feature") != FEATURE or manifest.get("loader_feature") is not None
+            or manifest.get("source_fingerprint_version") != 3 or manifest.get("source_sha256") != frozen):
+        raise ValueError(f"build {FEATURE} from the current source first")
+    env = environment()
+    qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
+    if not qemu:
+        raise RuntimeError("qemu-system-x86_64 not found")
+    version = subprocess.run([qemu, "--version"], env=env, capture_output=True, text=True,
+                             timeout=30, check=True).stdout.strip()
+    if not version.startswith(QEMU_SERIES):
+        raise RuntimeError(f"fixture pinned to the QEMU series that it was tried with, found {version!r}")
+    code, variables = firmware()
+    run_dir = BUILD / "run" / f"nvme-{case}-{uuid.uuid4().hex[:10]}"
+    run_dir.mkdir(parents=True)
+    shutil.copytree(BUILD / "esp", run_dir / "esp")
+    for name, key in (("esp/kernel.elf", "kernel"), ("esp/EFI/BOOT/BOOTX64.EFI", "loader")):
+        if sha256(run_dir / name) != manifest[key]["sha256"]:
+            raise ValueError(f"snapshotted {name} does not match the build manifest")
+    firmware_hashes = stage_firmware(run_dir, code, variables)
+    disk, before = run_dir / "disk.img", b""
+    if case != "no-device":
+        before = image(case)
+        disk.write_bytes(before)
+    rel = run_dir.relative_to(ROOT).as_posix()
+    args = qemu_arguments(case, qemu, rel, machine)
+    started, start = datetime.now(timezone.utc).isoformat(), time.monotonic()
+    rc, out, err, timed_out, stats = run_bounded(args, env, timeout=timeout)
+    duration = time.monotonic() - start
+    stdout, stderr = bounded(out), bounded(err)
+    (run_dir / "serial.txt").write_text(stdout, encoding="utf-8")
+    (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
+    report = dict(schema_version=1, task="issue-1755", case=case, kernel_feature=FEATURE, started_utc=started,
+                  duration_s=round(duration, 3), timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
+                  command=qemu_report_command(args), qemu_version=version, qemu_machine=machine,
+                  source_fingerprint_version=3, source_sha256=frozen, manifest_sha256=manifest_hash,
+                  kernel_sha256=manifest["kernel"]["sha256"], loader_sha256=manifest["loader"]["sha256"],
+                  run_directory=rel, **firmware_hashes, **stats,
+                  scope="Emulated NVMe disk with a synthetic image, driven by the kernel alone. No process, "
+                        "physical disk, power cut or DMA isolation claim",
+                  stdout=stdout, stderr=stderr, passed=False)
+    try:
+        check_output_bound(out, err)
+        check_firmware_unchanged(run_dir, firmware_hashes)
+        if case != "no-device":
+            report["disk_sha256"] = sha256(disk)
+        check_serial(case, stdout, rc, timed_out)
+        if case != "no-device" and disk.read_bytes() != expected_image(case, before):
+            raise ValueError("the image does not hold exactly the expected sectors")
+        if source_hash() != frozen or sha256(manifest_path) != manifest_hash:
+            raise ValueError("source or manifest changed during the run")
+        report["passed"] = True
+        disk.unlink(missing_ok=True)
+    except Exception as error:
+        report["error"] = report_error(error, root=ROOT, build=BUILD)
+    save_json(run_dir / "result.json", report)
+    save_json(BUILD / f"nvme-{case}-report.json", report)
+    print(f"NVMe {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {rel}")
+    if "error" in report:
+        print(report["error"])
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=CASES, action="append", help="default: every case")
+    parser.add_argument("--timeout", type=int, default=120)
+    arguments = parser.parse_args()
+    results = [run_case(case, arguments.timeout) for case in arguments.case or CASES]
+    raise SystemExit(0 if all(result["passed"] for result in results) else 1)
