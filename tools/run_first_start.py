@@ -95,7 +95,7 @@ LATER = {
     "damaged-byte": (("BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:FAIL:NO_VALID_SLOT"), 35),
     "registered-lost": (("BOOT:FAIL:TPM_UNENROLLED", "BOOT:RECOVERY:REQUIRED"), 35),
 }
-CASES = ["new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
+CASES = ["new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost", "floor-refused",
          "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
@@ -223,9 +223,10 @@ def run(name: str, computer: Computer) -> None:
         # Only a medium uses that number for a moment: the first start goes on and leaves the index there.
         tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "probe-taken")
     computer.pose(pending(marked=int(name == "marked")), REQUEST)
-    if name == "lost":
-        # The TPM does not keep the seventh write.
-        computer.start(35, "BOOT:REGISTRATION:STOPPED:7", loader="cut", cut="6L")
+    if name in ("lost", "floor-refused"):
+        # The TPM does not keep the seventh write, or the firmware refuses the second and all later ones.
+        refused = ["BOOT:REGISTRATION:FIRMWARE:FLOOR_WRITE:8000000000000008"] if name == "floor-refused" else []
+        computer.start(35, *refused, "BOOT:REGISTRATION:STOPPED:7", loader="cut", cut="1L" if refused else "6L")
         if not computer.firmware()[1]:
             raise ValueError("PENDING went away before the registration was whole")
         computer.start(33, DONE, *NORMAL)

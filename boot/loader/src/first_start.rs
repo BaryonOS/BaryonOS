@@ -9,6 +9,7 @@ use super::{
     installer::{read, write, PENDING_NAME, REGISTERED_NAME},
     raise_floor, read_floor, Store, FLOOR_NAME,
 };
+use r_efi::efi;
 use update_core::{
     enroll::Enrollment,
     registration::{
@@ -157,7 +158,16 @@ fn register(fw: &Firmware, pending: &Pending) -> core::result::Result<(), Stop> 
                 Ok(())
             }
             Step::UefiFloor(version) => {
-                raise_floor(fw, FLOOR_NAME, version).map_err(|code| (code, 0))
+                let written = match super::tpm_write_fault(b'L') {
+                    true => Err(efi::Status::WRITE_PROTECTED),
+                    false => raise_floor(fw, FLOOR_NAME, version),
+                };
+                if let Err(status) = written {
+                    serial::write(b"BOOT:REGISTRATION:FIRMWARE:FLOOR_WRITE:");
+                    serial::hex(status.as_usize() as u64);
+                    serial::write(b"\n");
+                }
+                Ok(())
             }
             Step::DefineTrial => tpm.define(&NV_TRIAL),
             Step::DefineConfirm => tpm.define(&NV_CONFIRM),

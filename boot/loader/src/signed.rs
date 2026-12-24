@@ -361,7 +361,11 @@ fn read_floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> 
     Ok(u64::from_le_bytes(value))
 }
 
-fn raise_floor<const N: usize>(fw: &Firmware, mut name: [u16; N], version: u64) -> Result<()> {
+fn raise_floor<const N: usize>(
+    fw: &Firmware,
+    mut name: [u16; N],
+    version: u64,
+) -> core::result::Result<(), efi::Status> {
     let mut guid = FLOOR_GUID;
     let mut value = version.to_le_bytes();
     // SAFETY: Live runtime services before EBS; NV + BS attributes, 8 data bytes.
@@ -374,7 +378,10 @@ fn raise_floor<const N: usize>(fw: &Firmware, mut name: [u16; N], version: u64) 
             value.as_mut_ptr().cast(),
         )
     };
-    check(status, b"FLOOR_WRITE")
+    match status {
+        efi::Status::SUCCESS => Ok(()),
+        status => Err(status),
+    }
 }
 
 /// The store header is a hint only; a bad or unreadable one reads as slot A first.
@@ -670,7 +677,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                 // error still ends in `M1:FAIL:FLOOR_WRITE` (raw 35), never in
                 // a handover.
                 if manifest.version > floor {
-                    raise_floor(fw, FLOOR_NAME, manifest.version)?;
+                    raise_floor(fw, FLOOR_NAME, manifest.version).map_err(|_| b"FLOOR_WRITE" as &[u8])?;
                 }
                 serial::write(b"BOOT:SIGNED:OK\n");
                 return Ok((length, image_name(&manifest.image_sha256, false)));
