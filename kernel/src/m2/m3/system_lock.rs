@@ -344,6 +344,12 @@ pub(crate) fn wipe_stack() {
     };
 }
 
+/// Whether a wipe was asked for and has not run yet.
+#[cfg(feature = "native-window-session-auth")]
+pub(crate) fn wipe_waits() -> bool {
+    scrub_result().2 != 0
+}
+
 /// TEST: a number at the far end of the service stack, which only `wipe_stack` erases.
 #[cfg(feature = "test-window-session-sign-in")]
 fn stack_mark() -> *mut u64 {

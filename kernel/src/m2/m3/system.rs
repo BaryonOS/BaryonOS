@@ -18,6 +18,8 @@ pub(super) use keylock::lock;
 pub(super) use keylock::longest_scrub_wait;
 #[cfg(feature = "native-window-session-auth")]
 pub(super) use keylock::wipe_stack;
+#[cfg(feature = "native-window-session-auth")]
+pub(super) use keylock::wipe_waits;
 #[cfg(feature = "keyring-lock-core")]
 pub(super) use keylock::{
     asked as lock_asked, reserved as lock_reserved, started as process_started,

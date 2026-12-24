@@ -1798,6 +1798,11 @@ pub(super) fn poll(s: &mut State) {
     if !r.init_done {
         return;
     }
+    // The end of init asked for a wipe of this stack, which runs on the way back to ring 3.
+    #[cfg(feature = "native-window-session-auth")]
+    if system::wipe_waits() && s.ticks.saturating_sub(r.stop_tick) < 300 {
+        return;
+    }
     #[cfg(feature = "native-window-session-keylock")]
     require(
         (installer::installing() || system::erased()) && s.processes[KEY].status == Status::Dead,
