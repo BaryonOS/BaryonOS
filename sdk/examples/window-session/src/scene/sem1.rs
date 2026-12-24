@@ -117,6 +117,7 @@ impl<'a> Out<'_, 'a> {
                 Key::Abc => (6, UI.keyboard_letters),
                 Key::Numbers => (7, UI.keyboard_numbers),
                 Key::Symbols => (8, UI.keyboard_symbols),
+                Key::Search if board.is_step() => (9, UI.setup_next),
                 Key::Search if board.is_private() => (9, UI.unlock),
                 Key::Search if board.is_for_app() => (9, UI.enter_key),
                 Key::Search => (9, UI.search),

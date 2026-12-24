@@ -888,3 +888,61 @@ fn a_wait_from_the_service_is_kept_without_an_attempt() {
     enter(&mut flow);
     flow.submit_at(&mut broker, 1_000).unwrap();
 }
+
+#[test]
+fn a_recovery_key_opens_nothing_before_the_choice_about_the_password() {
+    let key = |flow: &mut SessionFlow, broker: &mut ServiceFixture| {
+        flow.select_account(user(1)).unwrap();
+        flow.select_method(AuthMethod::RecoveryMethod).unwrap();
+        flow.push_secret_byte(b'A').unwrap();
+        let request = flow.submit_at(broker, 100).unwrap();
+        flow.apply_reply_at(grant(request), 100).unwrap();
+        assert_eq!(flow.phase(), Phase::NewPassword);
+        request
+    };
+    // Neither another grant nor an opened session is an answer to a question here.
+    for opened in [false, true] {
+        let (mut flow, mut broker) = (SessionFlow::new(), ServiceFixture::default());
+        let request = key(&mut flow, &mut broker);
+        assert!(flow.activate_at(&mut broker, 101).is_err());
+        let reply = if opened {
+            BrokerReply::opened(request)
+        } else {
+            grant(request)
+        };
+        assert_eq!(
+            flow.apply_reply_at(reply, 101),
+            Err(Error::Auth(AuthFailure::InvalidReply))
+        );
+        assert_eq!((flow.identity(), broker.activations), (None, 0));
+        assert!(flow.keep_password().is_err());
+        assert!(flow.renew_at(&mut broker, b"new secret", 101).is_err());
+    }
+    // An adapter without the message refuses, and the ticket is gone.
+    let (mut flow, mut broker) = (SessionFlow::new(), ServiceFixture::default());
+    key(&mut flow, &mut broker);
+    assert_eq!(
+        flow.renew_at(&mut broker, b"new secret", 101),
+        Err(Error::Auth(AuthFailure::Unavailable))
+    );
+    assert!(flow.keep_password().is_err() && flow.identity().is_none());
+}
+
+#[test]
+fn a_locked_session_asks_for_the_password_after_the_recovery_page() {
+    let mut flow = SessionFlow::new();
+    let mut broker = ServiceFixture::default();
+    flow.select_account(user(1)).unwrap();
+    enter(&mut flow);
+    let request = flow.submit_at(&mut broker, 1).unwrap();
+    flow.apply_reply_at(grant(request), 1).unwrap();
+    flow.activate_at(&mut broker, 1).unwrap();
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    flow.select_method(AuthMethod::RecoveryMethod).unwrap();
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    assert_eq!(flow.context().purpose(), AuthPurpose::Unlock);
+    assert_eq!(flow.method(), AuthMethod::Password);
+    flow.push_password_byte(b'x').unwrap();
+}
