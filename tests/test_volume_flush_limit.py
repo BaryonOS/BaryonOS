@@ -25,6 +25,10 @@ class FlushLimitTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertLess(FLUSHES * flush, constant(path, name))
 
+    def test_the_destination_service_waits_as_long_as_the_kernel(self):
+        self.assertEqual(constant("services/destination/src/device.rs", "TIMEOUT"),
+                         constant("crates/virtio-core/src/lib.rs", "FLUSH_TICKS"))
+
     def test_both_kernel_paths_use_the_shared_limit(self):
         for name in ("volume.rs", "update.rs"):
             with self.subTest(name):
