@@ -21,7 +21,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{disk::Disk, install::Install, session::image_name, trial::TrialHandoff};
+use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{
@@ -481,7 +481,7 @@ pub struct Loaded {
     /// Its name in the session record.
     pub image: u64,
     /// Only from the product path.
-    pub disk: Option<Disk>,
+    pub disk: Option<BootDisk>,
     /// Only from an installation medium.
     pub install: Option<Install>,
 }
@@ -708,9 +708,9 @@ fn product(
     let Some(mut store) = locate(fw, device, scratch)? else {
         fail(b"NO_STORE");
     };
-    let disk = super::disk::find(fw, store.handle, device);
+    let disk = super::disk::find(fw, store.handle, device, scratch);
     // Never an installation medium, also not to retire a recovery image on it.
-    store.writable = matches!(disk, Disk::Unavailable | Disk::Captured { .. });
+    store.writable = matches!(disk, BootDisk::Unavailable | BootDisk::Captured { .. });
     if cfg!(feature = "product-cut-test") {
         plan_cut(fw, device, file_address)?;
     }

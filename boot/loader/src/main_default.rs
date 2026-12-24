@@ -666,18 +666,18 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     }
     #[cfg(feature = "signed-boot-test")]
     if let Some(disk) = disk {
-        use boot_protocol::disk::{DISK_OFFSET, DISK_SIZE};
-        // SAFETY: The zeroed, retained BootInfo page has room for this 56-byte
+        use boot_protocol::{boot_disk::BOOT_DISK_SIZE, disk::DISK_OFFSET};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 88-byte
         // extension at offset 480, clear of every other one (checked there).
         unsafe {
-            ((info_address + DISK_OFFSET) as *mut [u8; DISK_SIZE]).write(disk.to_bytes());
+            ((info_address + DISK_OFFSET) as *mut [u8; BOOT_DISK_SIZE]).write(disk.to_bytes());
         }
     }
     #[cfg(feature = "signed-boot-test")]
     if let Some(install) = install {
         use boot_protocol::install::{INSTALL_OFFSET, INSTALL_SIZE};
         // SAFETY: The zeroed, retained BootInfo page has room for this 48-byte
-        // extension at offset 536, clear of every other one (checked there).
+        // extension at offset 568, clear of every other one (checked there).
         unsafe {
             ((info_address + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE]).write(install.to_bytes());
         }

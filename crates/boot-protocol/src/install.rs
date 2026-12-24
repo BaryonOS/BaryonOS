@@ -1,13 +1,10 @@
 //! BootInfo record of an installer start: the one-time token of this medium, or
 //! why nothing can be installed here. The token is a secret until the first
 //! start of the installed system: it is never written to a log.
-use crate::{
-    disk::{DISK_OFFSET, DISK_SIZE},
-    PAGE_SIZE,
-};
+use crate::{boot_disk::BOOT_DISK_SIZE, disk::DISK_OFFSET, PAGE_SIZE};
 
 /// Byte offset within the BootInfo page, after the disk record.
-pub const INSTALL_OFFSET: u64 = DISK_OFFSET + DISK_SIZE as u64;
+pub const INSTALL_OFFSET: u64 = DISK_OFFSET + BOOT_DISK_SIZE as u64;
 /// Bytes of the record.
 pub const INSTALL_SIZE: usize = 48;
 const MAGIC: [u8; 8] = *b"BOSINST\0";

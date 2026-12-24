@@ -98,6 +98,11 @@ def installed(change=None):
     return make
 
 
+def cloned(path: Path) -> None:
+    """The disk of the same case, sector for sector: the same names and the same size."""
+    shutil.copyfile(path.with_name("disk.img"), path)
+
+
 def without_firmware(path: Path) -> None:
     """A copy whose first partition is no file system: the firmware lists the disk and cannot start from it."""
     installed()(path)
@@ -155,8 +160,9 @@ def volume(path: Path) -> tuple[int, int]:
     return 0, path.stat().st_size // SECTOR
 
 
-# Each drive: name, PCI device on bus 0, place in the boot order, maker. Then the reason that the
+# Each drive: name, PCI device on bus 0 or one of PLACES, place in the boot order, maker. Then the reason that the
 # loader gives, the lines before the desktop, and the drive that a save may change.
+PLACES = {"bridge": ("virtio-blk-pci", "bus=bridge"), "nvme": ("nvme", "addr=0x9"), "nvme-bridge": ("nvme", "bus=bridge")}
 DISK = ("disk", VOLUME_SLOT, 1, installed())
 SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
@@ -189,6 +195,11 @@ CASES = {
     "data-over-store": ([("disk", VOLUME_SLOT, 0, installed(data_over_store))], "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
     "other-over-data": refused(other_over_data, "DATA_COUNT"),
     "bridge": ([("disk", "bridge", 0, installed())], "SLOT", [REJECTED], None),
+    # The loader records an NVMe disk. The volume has no driver for it yet, so no process gets the disk.
+    "nvme": ([("disk", "nvme", 0, installed())], "", [MISMATCH], None),
+    "nvme-bridge": ([("disk", "nvme-bridge", 0, installed())], "", [MISMATCH], None),
+    # Nothing tells two copies of one disk apart.
+    "clone": ([DISK, ("other", 9, 2, cloned)], "COPY", [REJECTED], None),
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
@@ -293,13 +304,13 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
     for name, slot, order, _ in drives:
-        if slot == "bridge":
+        model, place = PLACES.get(slot) or ("virtio-blk-pci", f"addr={slot:#x}")
+        if place == "bus=bridge":
             command += ["-device", "pcie-root-port,id=bridge,addr=0x9,chassis=1"]
-        place = "bus=bridge" if slot == "bridge" else f"addr={slot:#x}"
+        own = f"serial=BARYON-TEST-{name.upper()}" if model == "nvme" else "disable-legacy=on,num-queues=1,queue-size=8"
         image = (images or {}).get(name, f"if=none,id={name},format=raw,cache=writeback,file={name}.img")
         command += ["-drive", image,
-                    "-device", f"virtio-blk-pci,drive={name},id={name}blk,{place},disable-legacy=on,num-queues=1,"
-                    "queue-size=8" + ("" if order is None else f",bootindex={order}")]
+                    "-device", f"{model},drive={name},id={name}blk,{place},{own}" + ("" if order is None else f",bootindex={order}")]
     command[-1] += options
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
