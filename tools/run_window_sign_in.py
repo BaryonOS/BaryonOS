@@ -577,7 +577,9 @@ def relay(control):
         except OSError:
             pass  # One of the two ended.
         finally:
-            target.close()
+            # Not `close`: `serve` can still wait for a message on it, and then sees the end.
+            with contextlib.suppress(OSError):
+                target.shutdown(socket.SHUT_RDWR)
 
     def start(*args):
         threading.Thread(target=pump, args=args, daemon=True).start()
