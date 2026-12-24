@@ -483,6 +483,21 @@ impl Tpm {
         })
     }
 
+    /// One update index, with the empty owner password of a new TPM.
+    pub(super) fn define(&self, spec: &update_core::trial_tpm::NvSpec) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvDefinition, NvIndex, Password};
+        self.command(Request::NvDefineSpace {
+            owner_auth: Password::new(&[]).map_err(codec_fail)?,
+            public: NvDefinition {
+                index: NvIndex::new(spec.handle).map_err(codec_fail)?,
+                attributes: spec.attributes,
+                auth_policy: spec.auth_policy.as_ref(),
+                size: spec.size,
+            },
+        })
+        .map(drop)
+    }
+
     /// Defines every index that the registration of this computer still needs, all at
     /// once at numbers for this only, and removes them. Nothing writes them: a written
     /// counter that is deleted raises the first value of every later counter.
