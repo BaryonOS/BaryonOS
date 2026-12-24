@@ -679,6 +679,17 @@ fn undo_does_nothing_in_a_question_or_in_a_file_that_may_only_be_read() {
     assert_eq!((sheets.cells().edits(), sheets.is_unsaved()), (0, false));
 }
 
+/// The file has changed since Files opened it here: Sheets shows nothing and keeps no right.
+#[test]
+fn a_table_that_cannot_be_opened_leaves_no_right_behind() {
+    let (host, mut sheets) = granted(b"a,b\n1,2\n", true);
+    host.borrow_mut().save(FILE, b"a,b\n3,4\n");
+    assert!(host.borrow_mut().app_may_read());
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
+}
+
 /// Files opens a second table before Sheets has read that the first one is there.
 #[test]
 fn a_late_refusal_or_close_leaves_the_right_on_the_next_table() {

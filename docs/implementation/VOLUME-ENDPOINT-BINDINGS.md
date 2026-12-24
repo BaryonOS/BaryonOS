@@ -197,7 +197,9 @@ and carries nothing else.
 
 A request that names a document leaves a right on another document alone and is
 answered with `Ok`. Sheets always names the document that it gives up: Files can
-have opened the next one before Sheets has read the notice about the first.
+have opened the next one before Sheets has read the notice about the first. The
+request names no revision: when Files opens the same document again in that time,
+Sheets can still end the newer right. The document must then be opened once more.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named
