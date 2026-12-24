@@ -246,15 +246,21 @@ fn turn(service: &mut Service) {
     service.turn(&mut O2);
 }
 
-pub fn run() -> ! {
-    // SAFETY: the only access, in a process with one thread; `run` never returns.
-    let service = unsafe { &mut *core::ptr::addr_of_mut!(SERVICE) }.write(AuthService::new(
+/// Not in the frame of `run`, which stays under every turn.
+#[inline(never)]
+fn start() -> &'static mut Service {
+    // SAFETY: the only access, in a process with one thread; `run` calls this once.
+    unsafe { &mut *core::ptr::addr_of_mut!(SERVICE) }.write(AuthService::new(
         HZ,
         Store::new(StoreLink, support::word(STORE_LINK)),
         ScreenLink,
         InitLink,
         Kernel,
-    ));
+    ))
+}
+
+pub fn run() -> ! {
+    let service = start();
     // For the kernel's report: the service runs.
     support::put(40, 1);
     loop {
