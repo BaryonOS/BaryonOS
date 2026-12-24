@@ -468,12 +468,21 @@ while `REGISTERED` exists. Both together with different tokens can only come
 from a changed firmware store, and stop the start.
 
 **Remaining risk.**
+- `PENDING` or `REGISTERED` that is there but is no valid record stops both the disk
+  and the medium, because nobody can tell whether the computer has a finished
+  registration. There is no repair in the system. The person can only have the
+  firmware erase its variables, where it offers that, and start the medium again.
+  When the medium then refuses because of records in the TPM, the TPM must be
+  cleared in the firmware too. That ends the access to all data that is sealed to it,
+  so it is only right without data on the disk that is still needed.
 - A copy of all sectors that is made before the first start has the same token. On
   the same computer it can register instead of the disk that was installed, while
   `PENDING` is there.
 - In the trials with QEMU 11.2.0 a helper sends a command to QEMU every second for the
   whole start, because that version can lose the wake-up after a TPM command. So
   they do not show how a start behaves without that help.
+- The three runners of these trials (`run_installer_kernel.py`, `run_first_start.py`
+  and `run_installer_service.py`) are not in CI yet. Their results are local evidence.
 - The registration trusts the computer as it is at that moment. Firmware or a
   TPM that was changed before the installation is registered as it is.
 - It needs Secure Boot with a loader that the computer authenticates, and a
