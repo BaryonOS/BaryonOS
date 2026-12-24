@@ -89,7 +89,7 @@ take 34 ms. A native process has one thread today, so BaryonOS cannot use that g
 | 1000 parts of 1 KB, space on disk | 4,116,480 (folder) | 188,416 | 581,632 |
 
 The levels come from changing the one number in `deflate`. The time to save at those levels
-was not measured. Only BYUF was encrypted. The archive comes from one compressor at level 3
+was not measured in these runs. All other BYUF figures on this page use level 1. Only BYUF was encrypted. The archive comes from one compressor at level 3
 without a content checksum. Another archive format can have one.
 
 Where BYUF cannot win: reading plain bytes from memory costs almost nothing, and
