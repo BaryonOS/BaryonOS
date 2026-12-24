@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """B03 P1 native cases (ADR-B03-PRODUCT-TPM-20261217): the product trial
-loader (`product-boot-test`) classifies the TPM, decides with
+loader (`product-boot-test`, here `enroll-file-test`, which also reads ENROLL) classifies the TPM, decides with
 `update_core::trial::product_step` and boots only the slot at the UEFI floor.
 When no release slot may run, it boots the lowest qualifying signed recovery
 image (ADR-B03-RECOVERY-SLOTS-20261222) or halts. The TEST recovery image is the
@@ -34,7 +34,7 @@ import struct
 import sys
 import time
 import uuid
-from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
+from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command, report_error
 import run_tpm
 import run_update as ru
@@ -141,7 +141,7 @@ CASES = {
                                      "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
     "enrolled-forged": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
                             enroll="forged", rng=True,
-                            lines=("BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_B, EMPTY_R0, EMPTY_R1,
+                            lines=(EMPTY_B, "BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_R0, EMPTY_R1,
                                    "BOOT:FAIL:TPM_IDENTITY", REQUIRED), boots=False),
     # A recovery image that is not newer than the selected one is refused, so the floor cannot rise.
     "enrolled-install-refused": dict(loader="product", slots=("a",), active="A",
@@ -158,7 +158,7 @@ CASES = {
 }
 # Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
 DESKTOP_IMAGE = 6 * 1024 * 1024
-LOADERS = {"test": "signed-boot-test", "product": "product-boot-test", "fault": "product-tpm-fault-test",
+LOADERS = {"test": "signed-boot-test", "strict": "product-boot-test", "product": "enroll-file-test", "fault": "product-tpm-fault-test",
            "cut": "product-cut-test"}
 INSTALLED = (EMPTY_R1, "BOOT:RECOVERY:1:INSTALLED")
 RETIRED = "BOOT:RECOVERY:0:RETIRED"
@@ -347,8 +347,7 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
                  "-device", "virtio-rng-pci,rng=rng0,addr=0x6"]
     if tpm_control is not None:
-        args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
-                 "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        args += tpm_args(tpm_control, ROOT)
     start = time.monotonic()
     rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT)
     (run_dir / "serial.txt").write_text(out, encoding="utf-8")
