@@ -323,6 +323,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
 
     if name in HALTS:
         serial = loader_ends(command, directory, env, report, tpm, 35)
+        said = b"This installation medium is damaged" if b"NO_INSTALLER" in HALTS[name] else b"The security chip or the firmware"
+        if serial.count(b"Baryon OS did not start.") != 1 or said not in serial:
+            raise ValueError("the message on the screen is wrong")
         if HALTS[name] not in serial or b"BOOT:EBS_OK" in serial or records(directory) != known:
             raise ValueError("the loader did not stop, or it wrote the firmware")
         if (digest(medium), digest(target)) != before[:2]:

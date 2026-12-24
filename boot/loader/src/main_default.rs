@@ -18,6 +18,8 @@ mod disk;
 #[cfg(feature = "framebuffer")]
 mod graphics;
 mod memory;
+#[cfg(feature = "product-boot-test")]
+mod screen;
 mod serial;
 mod session;
 mod watchdog;
@@ -90,8 +92,6 @@ struct Firmware {
         allow(dead_code)
     )]
     runtime: *mut efi::RuntimeServices,
-    #[cfg(feature = "product-boot-test")]
-    console: *mut efi::protocols::simple_text_output::Protocol,
 }
 
 const FILE_ABSENT: &[u8] = b"KERNEL_OPEN";
@@ -133,9 +133,12 @@ impl Firmware {
             services: table.boot_services,
             acpi_handoff: capture_acpi_handoff(table),
             runtime: table.runtime_services,
-            #[cfg(feature = "product-boot-test")]
-            console: table.con_out,
         };
+        #[cfg(feature = "product-boot-test")]
+        // SAFETY: The live system table names it, and `freeze` closes it.
+        unsafe {
+            screen::open(table.con_out);
+        }
         // SAFETY: Live service, disable watchdog; zero data size permits null data.
         check(
             unsafe { (services.set_watchdog_timer)(0, 0, 0, ptr::null_mut()) },
@@ -155,25 +158,6 @@ impl Firmware {
     fn runtime(&self) -> &efi::RuntimeServices {
         // SAFETY: Validated at construction; the live phase ends at freeze.
         unsafe { &*self.runtime }
-    }
-
-    /// Writes ASCII text on a cleared screen, for a person. A computer without a
-    /// screen has only the serial markers.
-    #[cfg(feature = "product-boot-test")]
-    fn show(&self, text: &[&[u8]]) {
-        if !aligned(self.console) {
-            return;
-        }
-        // SAFETY: The live system table named this protocol; checked null/alignment,
-        // and no other reference to it exists.
-        let console = unsafe { &*self.console };
-        // SAFETY: Live protocol of the firmware, before ExitBootServices.
-        let _ = unsafe { (console.clear_screen)(self.console) };
-        for &byte in text.iter().copied().flatten() {
-            let mut character = [u16::from(byte), 0];
-            // SAFETY: As above; the text ends with a zero and outlives the call.
-            let _ = unsafe { (console.output_string)(self.console, character.as_mut_ptr()) };
-        }
     }
 
     fn pages(&self, pages: usize, kind: efi::MemoryType, address: Option<u64>) -> Result<u64> {
@@ -434,6 +418,8 @@ impl Firmware {
     }
 
     fn freeze(self) -> Frozen {
+        #[cfg(feature = "product-boot-test")]
+        screen::close();
         Frozen {
             get_map: self.services().get_memory_map,
             exit: self.services().exit_boot_services,

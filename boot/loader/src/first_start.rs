@@ -4,7 +4,7 @@
 //! really there, so a start after a cut goes on where the last one stopped. The
 //! disk is only read.
 use super::{
-    super::{serial, tpm_probe, Firmware, Result},
+    super::{screen, serial, tpm_probe, Firmware, Result},
     cut, fail, floor,
     installer::{read, write, PENDING_NAME, REGISTERED_NAME},
     raise_floor, Store, FLOOR_NAME,
@@ -39,9 +39,9 @@ pub fn registered(
         Ok(None) => {}
         Ok(Some(pending)) => match register(fw, &pending)? {
             Ok(()) => serial::write(b"BOOT:REGISTRATION:DONE\n"),
-            Err(reason) => stop(fw, reason),
+            Err(reason) => stop(reason),
         },
-        Err(reason) => stop(fw, reason),
+        Err(reason) => stop(reason),
     }
     Ok(match known() {
         Variable::Is(record) => Some(Enrollment {
@@ -52,13 +52,13 @@ pub fn registered(
             mldsa_key_id: [0; 8],
         }),
         Variable::Absent => None,
-        Variable::Bad => stop(fw, Stop::Store),
+        Variable::Bad => stop(Stop::Store),
     })
 }
 
 /// No system and no recovery image starts; `PENDING` stays.
-fn stop(fw: &Firmware, reason: Stop) -> ! {
-    fw.show(&[
+fn stop(reason: Stop) -> ! {
+    screen::show(&[
         b"Baryon OS did not start.\r\n\r\n\
           The installation on this disk could not be completed on this computer.\r\n\
           Start the computer from the installation medium. It shows what you can do.\r\n\r\n\
