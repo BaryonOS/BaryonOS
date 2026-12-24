@@ -50,7 +50,9 @@ fn a_reset_with_nothing_at_stake_costs_one_attempt_and_never_the_service() {
     assert!(!c.transport.service.uncertain());
     assert_eq!(c.rename(0, 1, b"New"), Ok(2));
     assert_eq!(read_all(&mut c, 0, 2, 700), expected(0, 1, 700));
-    // The end of the session has nothing to lose either.
+    // The end of the session ends an upload that was not saved, and has nothing else to lose.
+    c.write_partial(1, 0, b"Half", 900, 600, fill(1, 1))
+        .unwrap();
     c.transport.disk.reset();
     assert_eq!(c.shutdown(0), Ok(()));
     let table = *service.table();
