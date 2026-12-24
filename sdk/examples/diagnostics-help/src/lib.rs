@@ -18,8 +18,8 @@
 
 pub mod help;
 
-use help::{Topic, ENGLISH_TOPICS, TOPICS};
-use nieuw_os_graphics::text::labels::UI;
+use help::{Text, TOPICS};
+use nieuw_os_graphics::text::labels::{following, Labels, UI};
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::Event;
@@ -171,7 +171,8 @@ pub struct App {
     tab: Tab,
     topic: usize,
     open: bool,
-    dutch_help: bool,
+    /// The words of the help topics; the reader may choose another language.
+    help: &'static Labels,
     scroll: usize,
     source: Source,
     entries: [Option<Entry>; MAX_ENTRIES],
@@ -183,49 +184,37 @@ pub struct App {
     high_contrast: bool,
 }
 
-fn dutch() -> bool {
-    UI.language_tag == "nl"
-}
-
-fn localized(english: &'static str, other: &'static str) -> &'static str {
-    if dutch() {
-        other
-    } else {
-        english
-    }
-}
-
 pub fn severity_label(severity: Severity) -> &'static str {
     match severity {
-        Severity::Debug => localized("Debug", "Detail"),
-        Severity::Info => localized("Info", "Info"),
-        Severity::Warning => localized("Warning", "Waarschuwing"),
-        Severity::Error => localized("Error", "Fout"),
-        Severity::Critical => localized("Critical", "Kritiek"),
+        Severity::Debug => UI.help_severity_debug,
+        Severity::Info => UI.help_severity_info,
+        Severity::Warning => UI.help_severity_warning,
+        Severity::Error => UI.help_severity_error,
+        Severity::Critical => UI.help_severity_critical,
     }
 }
 
 /// Short explanation shown beside a record.
 pub fn severity_explanation(severity: Severity) -> &'static str {
     match severity {
-        Severity::Debug => localized("Technical detail", "Technisch detail"),
-        Severity::Info => localized("Normal event", "Normale gebeurtenis"),
-        Severity::Warning => localized("Needs attention", "Vraagt aandacht"),
-        Severity::Error => localized("Operation failed", "Bewerking mislukt"),
-        Severity::Critical => localized("Component stopped", "Onderdeel gestopt"),
+        Severity::Debug => UI.help_means_debug,
+        Severity::Info => UI.help_means_info,
+        Severity::Warning => UI.help_means_warning,
+        Severity::Error => UI.help_means_error,
+        Severity::Critical => UI.help_means_critical,
     }
 }
 
 pub fn subsystem_label(subsystem: Subsystem) -> &'static str {
     match subsystem {
-        Subsystem::Kernel => localized("Kernel", "Kern"),
-        Subsystem::Process => localized("Processes", "Processen"),
-        Subsystem::Capability => localized("Permissions", "Rechten"),
-        Subsystem::Storage => localized("Storage", "Opslag"),
-        Subsystem::Network => localized("Network", "Netwerk"),
-        Subsystem::Runtime => localized("Runtime", "Uitvoering"),
-        Subsystem::Security => localized("Security", "Beveiliging"),
-        Subsystem::Update => localized("Updates", "Updates"),
+        Subsystem::Kernel => UI.help_area_kernel,
+        Subsystem::Process => UI.help_area_processes,
+        Subsystem::Capability => UI.help_area_permissions,
+        Subsystem::Storage => UI.help_area_storage,
+        Subsystem::Network => UI.help_area_network,
+        Subsystem::Runtime => UI.help_area_runtime,
+        Subsystem::Security => UI.help_area_security,
+        Subsystem::Update => UI.help_area_updates,
     }
 }
 
@@ -257,7 +246,7 @@ impl App {
             tab: Tab::Help,
             topic: 0,
             open: false,
-            dutch_help: dutch(),
+            help: &UI,
             scroll: 0,
             source: Source::NotGranted,
             entries: [None; MAX_ENTRIES],
@@ -306,42 +295,25 @@ impl App {
         }
     }
 
-    fn topics(&self) -> &'static [Topic] {
-        if self.dutch_help {
-            TOPICS
-        } else {
-            ENGLISH_TOPICS
-        }
-    }
-
     fn toggle_help_language(&mut self) {
-        self.dutch_help = !self.dutch_help;
+        self.help = following(self.help);
         self.scroll = 0;
         self.reveal_topic();
     }
 
     pub fn semantics(&self) -> Semantics {
         let status = match (self.tab, self.open, self.source) {
-            (Tab::System, _, _) => localized("System information", "Systeemgegevens"),
-            (Tab::Help, false, _) => localized("Choose a topic", "Kies een onderwerp"),
-            (Tab::Help, true, _) => localized("Offline help", "Hulp, offline"),
-            (Tab::Diagnostics, _, Source::NotGranted) => localized(
-                "No diagnostic source granted",
-                "Geen diagnosebron toegekend",
-            ),
-            (Tab::Diagnostics, _, Source::Denied) => {
-                localized("Diagnostics denied", "Diagnose geweigerd")
-            }
-            (Tab::Diagnostics, _, Source::Granted { count: 0, .. }) => {
-                localized("No messages", "Geen meldingen")
-            }
-            (Tab::Diagnostics, _, Source::Granted { .. }) => {
-                localized("Redacted messages", "Afgeschermde meldingen")
-            }
+            (Tab::System, _, _) => UI.help_system_information,
+            (Tab::Help, false, _) => UI.help_choose_topic,
+            (Tab::Help, true, _) => UI.help_offline,
+            (Tab::Diagnostics, _, Source::NotGranted) => UI.help_no_source,
+            (Tab::Diagnostics, _, Source::Denied) => UI.help_denied,
+            (Tab::Diagnostics, _, Source::Granted { count: 0, .. }) => UI.help_no_messages,
+            (Tab::Diagnostics, _, Source::Granted { .. }) => UI.help_redacted_messages,
         };
         Semantics {
             tab: self.tab,
-            topic: self.topics()[self.topic].title,
+            topic: (TOPICS[self.topic].title)(self.help),
             open: self.open,
             source: self.source,
             status,
@@ -403,15 +375,21 @@ impl App {
     }
 
     /// Body-text lines wrapped to the window width, in display order.
-    fn wrapped(&self, lines: &[&'static str], emit: &mut impl FnMut(&'static str)) {
+    fn wrapped(&self, lines: &[Text], emit: &mut impl FnMut(&'static str)) {
         let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
         let width = (self.logical_width() - 2 * PAD) * self.scale;
+        // Only the help topics follow the language that the reader chose here.
+        let words = if self.tab == Tab::Help {
+            self.help
+        } else {
+            &UI
+        };
         for line in lines {
-            wrap(line, font, width, emit);
+            wrap(line(words), font, width, emit);
         }
     }
 
-    fn wrapped_count(&self, lines: &[&'static str]) -> usize {
+    fn wrapped_count(&self, lines: &[Text]) -> usize {
         let mut count = 0;
         self.wrapped(lines, &mut |_| count += 1);
         count
@@ -424,12 +402,12 @@ impl App {
 
     fn rows(&self) -> usize {
         match (self.tab, self.open) {
-            (Tab::Help, true) => self.wrapped_count(self.topics()[self.topic].lines),
+            (Tab::Help, true) => self.wrapped_count(TOPICS[self.topic].lines),
             (Tab::Diagnostics, _) => match self.source {
                 Source::Granted { count, .. } if count > 0 => count,
                 _ => self.wrapped_count(self.diagnostic_message().1),
             },
-            (Tab::Help, false) => self.topics().len(),
+            (Tab::Help, false) => TOPICS.len(),
             (Tab::System, _) => SYSTEM_ROWS,
         }
     }
@@ -472,7 +450,7 @@ impl App {
     }
 
     fn key(&mut self, key: PhysicalKey, shift: bool) {
-        let last = self.topics().len() - 1;
+        let last = TOPICS.len() - 1;
         let (page, max) = (self.page(), self.max_scroll());
         match key {
             PhysicalKey::Tab => self.switch(match (self.tab, shift) {
@@ -535,13 +513,10 @@ impl App {
                     self.scroll = 0;
                     self.reveal_topic();
                 }
-            } else if let Some(row) =
-                ((y - layout.content) / ROW)
-                    .try_into()
-                    .ok()
-                    .filter(|row: &usize| {
-                        *row < self.page() && *row + self.scroll < self.topics().len()
-                    })
+            } else if let Some(row) = ((y - layout.content) / ROW)
+                .try_into()
+                .ok()
+                .filter(|row: &usize| *row < self.page() && *row + self.scroll < TOPICS.len())
             {
                 self.topic = row + self.scroll;
                 self.open = true;
@@ -552,7 +527,7 @@ impl App {
 
     /// The words changed: draw all of it again and keep everything else.
     pub fn language_changed(&mut self) -> Result<(), Error> {
-        self.dutch_help = dutch();
+        self.help = &UI;
         self.scroll = self.scroll.min(self.max_scroll());
         self.reveal_topic();
         self.changed()
@@ -566,7 +541,7 @@ impl App {
             self.topic,
             self.open,
             self.scroll,
-            self.dutch_help,
+            self.help.language_tag,
             self.high_contrast,
         );
         match event {
@@ -610,7 +585,7 @@ impl App {
             self.topic,
             self.open,
             self.scroll,
-            self.dutch_help,
+            self.help.language_tag,
             self.high_contrast,
         ) != before
         {
@@ -623,45 +598,36 @@ impl App {
         match (self.tab, self.open) {
             (Tab::Help, false) | (Tab::System, _) => return Err(Error::NothingToExport),
             (Tab::Help, true) => {
-                let topic = &self.topics()[self.topic];
-                for part in [
-                    PRODUCT,
-                    if self.dutch_help {
-                        " hulp: "
-                    } else {
-                        " help: "
-                    },
-                    topic.title,
-                    "\n\n",
-                ] {
+                let topic = &TOPICS[self.topic];
+                for part in [PRODUCT, "\n", (topic.title)(self.help), "\n\n"] {
                     emit(part.as_bytes());
                 }
                 for line in topic.lines {
-                    emit(line.as_bytes());
+                    emit(line(self.help).as_bytes());
                     emit(b"\n");
                 }
             }
             (Tab::Diagnostics, _) => {
-                emit(PRODUCT.as_bytes());
-                emit(
-                    localized(
-                        " diagnostics (redacted)\nsource: ",
-                        " diagnose (afgeschermd)\nbron: ",
-                    )
-                    .as_bytes(),
-                );
-                emit(match self.source {
-                    Source::NotGranted => localized("not granted\n", "niet toegekend\n").as_bytes(),
-                    Source::Denied => localized("denied\n", "geweigerd\n").as_bytes(),
-                    Source::Granted {
-                        overwritten: true, ..
-                    } => localized(
-                        "granted; older entries overwritten\n",
-                        "toegekend; oudere meldingen overschreven\n",
-                    )
-                    .as_bytes(),
-                    Source::Granted { .. } => localized("granted\n", "toegekend\n").as_bytes(),
-                });
+                for part in [
+                    PRODUCT,
+                    "\n",
+                    UI.help_title,
+                    "\n",
+                    match self.source {
+                        Source::NotGranted => UI.help_no_source,
+                        Source::Denied => UI.help_denied,
+                        Source::Granted {
+                            overwritten: true, ..
+                        } => UI.help_overwritten,
+                        Source::Granted { .. } if self.entries().next().is_none() => {
+                            UI.help_no_messages
+                        }
+                        Source::Granted { .. } => UI.help_redacted,
+                    },
+                    "\n",
+                ] {
+                    emit(part.as_bytes());
+                }
                 for entry in self.entries() {
                     let mut digits = [0u8; 20];
                     emit(decimal(entry.sequence, &mut digits));
@@ -672,9 +638,9 @@ impl App {
                         subsystem_label(entry.subsystem),
                         "\t",
                         if entry.redacted {
-                            localized("details omitted", "details weggelaten")
+                            UI.help_details_omitted
                         } else {
-                            localized("no details", "geen details")
+                            UI.help_no_details
                         },
                         "\n",
                     ] {
@@ -762,25 +728,14 @@ impl App {
             p.text(
                 PAD,
                 4,
-                localized("Help and diagnostics", "Hulp en diagnose"),
+                UI.help_title,
                 Size::Body,
                 Weight::Semibold,
                 palette.text,
             );
-            p.measure(
-                localized("Help and diagnostics", "Hulp en diagnose"),
-                Size::Body,
-                Weight::Semibold,
-            )
+            p.measure(UI.help_title, Size::Body, Weight::Semibold)
         } else {
-            heading(
-                p,
-                PAD,
-                16,
-                localized("Help and diagnostics", "Hulp en diagnose"),
-                width,
-                palette.text,
-            )
+            heading(p, PAD, 16, UI.help_title, width, palette.text)
         };
         let brand = p.measure(PRODUCT, Size::Small, Weight::Regular);
         // Narrow windows drop the product label rather than overlap the title.
@@ -795,13 +750,9 @@ impl App {
             );
         }
         for (tab, x, label) in [
-            (Tab::Help, PAD, localized("Help", "Hulp")),
-            (
-                Tab::Diagnostics,
-                TAB_DIAGNOSTICS_X,
-                localized("Diagnostics", "Diagnose"),
-            ),
-            (Tab::System, TAB_SYSTEM_X, localized("System", "Systeem")),
+            (Tab::Help, PAD, UI.help_tab_help),
+            (Tab::Diagnostics, TAB_DIAGNOSTICS_X, UI.help_tab_diagnostics),
+            (Tab::System, TAB_SYSTEM_X, UI.system),
         ] {
             let active = self.tab == tab;
             let color = if active {
@@ -829,8 +780,7 @@ impl App {
         }
         match (self.tab, self.open) {
             (Tab::Help, false) => {
-                for (row, topic) in self
-                    .topics()
+                for (row, topic) in TOPICS
                     .iter()
                     .enumerate()
                     .skip(self.scroll)
@@ -850,7 +800,7 @@ impl App {
                     p.text(
                         PAD,
                         y + 7,
-                        topic.title,
+                        (topic.title)(self.help),
                         Size::Body,
                         Weight::Regular,
                         palette.text,
@@ -858,11 +808,11 @@ impl App {
                 }
             }
             (Tab::Help, true) => {
-                let topic = &self.topics()[self.topic];
+                let topic = &TOPICS[self.topic];
                 p.text(
                     PAD,
                     layout.content,
-                    localized("Back (Esc)", "Terug (Esc)"),
+                    UI.help_back,
                     Size::Small,
                     Weight::Regular,
                     palette.accent,
@@ -870,7 +820,7 @@ impl App {
                 self.content_heading(
                     p,
                     layout.content + if layout.compact { 20 } else { 26 },
-                    topic.title,
+                    (topic.title)(self.help),
                 );
                 self.lines(p, layout.topic_body, topic.lines, palette.text);
             }
@@ -881,32 +831,28 @@ impl App {
         p.fill(0, footer, width, FOOTER, palette.surface);
         p.fill(0, footer, width, 1, palette.border);
         if self.tab == Tab::Help {
-            let switch = if self.dutch_help {
-                "Shift+F1 English"
-            } else {
-                "Shift+F1 Nederlands"
-            };
-            p.text(
-                width - 144,
-                footer + 8,
-                switch,
-                Size::Small,
-                Weight::Semibold,
-                palette.accent,
-            );
+            let (key, name) = ("Shift+F1 ", following(self.help).language_name);
+            for (x, text) in [
+                (0, key),
+                (p.measure(key, Size::Small, Weight::Semibold), name),
+            ] {
+                p.text(
+                    width - 144 + x,
+                    footer + 8,
+                    text,
+                    Size::Small,
+                    Weight::Semibold,
+                    palette.accent,
+                );
+            }
         }
         let hint = match (self.tab, self.open) {
-            (Tab::Help, false) => localized("Enter opens", "Enter opent"),
-            (Tab::Help, true) if self.max_scroll() > 0 => {
-                localized("Arrows to scroll", "Blader met pijltjes")
-            }
-            (Tab::Help, true) => localized("Esc goes back", "Esc terug"),
-            (Tab::Diagnostics, _) => localized("Tab System · F1 Help", "Tab Systeem · F1 Hulp"),
-            (Tab::System, _) if self.max_scroll() > 0 => localized(
-                "Tab Help · Arrows to scroll",
-                "Tab Hulp · Blader met pijltjes",
-            ),
-            (Tab::System, _) => localized("Tab Help", "Tab Hulp"),
+            (Tab::Help, false) => UI.help_hint_open,
+            (Tab::Help, true) if self.max_scroll() > 0 => UI.help_hint_scroll,
+            (Tab::Help, true) => UI.help_hint_back,
+            (Tab::Diagnostics, _) => UI.help_hint_diagnostics,
+            (Tab::System, _) if self.max_scroll() > 0 => UI.help_hint_system_scroll,
+            (Tab::System, _) => UI.help_hint_system,
         };
         p.text(
             PAD,
@@ -918,7 +864,7 @@ impl App {
         );
     }
 
-    fn lines(&self, p: &mut Paint<'_>, top: u32, lines: &[&'static str], color: u32) {
+    fn lines(&self, p: &mut Paint<'_>, top: u32, lines: &[Text], color: u32) {
         let (first, count) = (self.scroll, self.fit(top));
         let mut row = 0;
         self.wrapped(lines, &mut |line| {
@@ -938,44 +884,21 @@ impl App {
         }
     }
 
-    fn diagnostic_message(&self) -> (&'static str, &'static [&'static str]) {
-        if !dutch() {
-            return match self.source {
-                Source::NotGranted => (
-                    "No diagnostic source granted",
-                    &[
-                        "This app has no access to the system log.",
-                        "No system status is shown here.",
-                        "Help still works offline.",
-                    ],
-                ),
-                Source::Denied => (
-                    "Diagnostics denied",
-                    &[
-                        "The system denied this request.",
-                        "Only administrators can see private details.",
-                    ],
-                ),
-                Source::Granted { .. } => ("No messages", &["There are no messages."]),
-            };
-        }
+    fn diagnostic_message(&self) -> (&'static str, &'static [Text]) {
         match self.source {
             Source::NotGranted => (
-                "Geen diagnosebron toegekend",
+                UI.help_no_source,
                 &[
-                    "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
-                    "Daarom toont de app geen systeemstatus.",
-                    "De hulp werkt wel volledig offline.",
+                    |l| l.help_no_source_log,
+                    |l| l.help_no_source_status,
+                    |l| l.help_no_source_help,
                 ],
             ),
             Source::Denied => (
-                "Diagnose geweigerd",
-                &[
-                    "Het systeem weigerde deze aanvraag.",
-                    "Privacygevoelige details krijgt alleen beheer te zien.",
-                ],
+                UI.help_denied,
+                &[|l| l.help_denied_request, |l| l.help_denied_details],
             ),
-            Source::Granted { .. } => ("Geen meldingen", &["Er zijn geen meldingen."]),
+            Source::Granted { .. } => (UI.help_no_messages, &[|l| l.help_no_messages_text]),
         }
     }
 
@@ -983,30 +906,15 @@ impl App {
         let info = self.system_info();
         let (w, h) = info.window;
         let rows = [
+            (UI.help_work_area, Some(info.surface), " x ", " px"),
             (
-                localized("Workspace", "Werkvlak"),
-                Some(info.surface),
-                " x ",
-                " px",
-            ),
-            (
-                localized("Window", "Venster"),
+                UI.help_window,
                 Some((u32::from(w), u32::from(h))),
                 " x ",
                 " px",
             ),
-            (
-                localized("Scale", "Schaal"),
-                Some((info.scale_percent, 0)),
-                "",
-                "%",
-            ),
-            (
-                localized("Kernel ABI", "Kernel-ABI"),
-                info.kernel_abi,
-                ".",
-                "",
-            ),
+            (UI.help_scale, Some((info.scale_percent, 0)), "", "%"),
+            (UI.help_kernel_abi, info.kernel_abi, ".", ""),
         ];
         for (index, (label, value, separator, unit)) in rows
             .into_iter()
@@ -1030,7 +938,7 @@ impl App {
                     core::str::from_utf8(decimal(a.into(), &mut first)).unwrap_or("?"),
                     core::str::from_utf8(decimal(b.into(), &mut last)).unwrap_or("?"),
                 ),
-                None => (localized("Unknown", "Onbekend"), ""),
+                None => (UI.help_unknown, ""),
             };
             let parts = [
                 left,
@@ -1061,22 +969,14 @@ impl App {
         let layout = self.layout();
         if let Source::Granted { count, overwritten } = self.source {
             if count > 0 {
-                let note = if width < 600 && overwritten {
-                    localized("Older messages overwritten", "Oude meldingen overschreven")
-                } else if width < 600 {
-                    localized("Details hidden", "Details afgeschermd")
-                } else if overwritten {
-                    localized(
-                        "Redacted. Older messages were overwritten.",
-                        "Afgeschermd; oudere meldingen zijn al overschreven.",
-                    )
+                let (note, short) = if overwritten {
+                    (UI.help_overwritten, UI.help_overwritten_short)
                 } else {
-                    localized(
-                        "Redacted. Details were omitted.",
-                        "Afgeschermd: details zijn weggelaten.",
-                    )
+                    (UI.help_redacted, UI.help_redacted_short)
                 };
-                self.content_heading(p, layout.content, localized("Messages", "Meldingen"));
+                let fits = p.measure(note, Size::Small, Weight::Regular) <= width - 2 * PAD;
+                let note = if fits { note } else { short };
+                self.content_heading(p, layout.content, UI.help_messages);
                 p.text(
                     PAD,
                     layout.content + if layout.compact { 24 } else { 30 },
@@ -1234,14 +1134,16 @@ impl Paint<'_> {
 mod tests {
     extern crate std;
     use super::*;
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
 
     #[test]
     fn wrapping_fits_the_width_and_keeps_every_word() {
         for double in [false, true] {
             let font = Font::new(Size::Body, Weight::Regular, double);
             for width in [40, 120, 272, 600] {
-                for topic in TOPICS.iter().chain(ENGLISH_TOPICS) {
+                for (topic, words) in TOPICS.iter().flat_map(|t| [(t, &ENGLISH), (t, &DUTCH)]) {
                     for line in topic.lines {
+                        let line = line(words);
                         let mut joined = std::string::String::new();
                         wrap(line, font, width, &mut |piece| {
                             assert!(
