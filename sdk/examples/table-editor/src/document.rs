@@ -11,6 +11,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, DocumentSession, Error, ListEntry, SaveProgress, VolumeSession},
     EditMode,
 };
+use nieuw_os_graphics::text::labels::set_language;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::Status;
 
@@ -154,6 +155,10 @@ impl<'a, T: Transport> Document<'a, T> {
         };
         self.changes += u64::from(look != self.look);
         self.look = look;
+    }
+    /// The words of every later frame. The text, the cells and a question stay.
+    pub fn system_language(&mut self, tag: Option<&str>) {
+        self.changes += u64::from(set_language(tag));
     }
     pub fn cells(&self) -> &Editor {
         &self.cells

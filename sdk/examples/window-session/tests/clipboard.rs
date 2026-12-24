@@ -332,7 +332,7 @@ fn consumed_clear_delete_never_turns_into_app_delete_after_modifiers_are_release
 
 #[test]
 fn every_delayed_paste_retry_revalidates_without_retaining_plaintext() {
-    for cancellation in 0..5 {
+    for cancellation in 0..6 {
         let mut queues = queues();
         let mut broker = Broker::new();
         copy(&mut broker, &mut queues, "private-selection");
@@ -355,6 +355,8 @@ fn every_delayed_paste_retry_revalidates_without_retaining_plaintext() {
                 }
             }
             4 => broker.clear(&queues).unwrap(),
+            // The key itself still reaches the app, without its right.
+            5 => queues[1].leave(CancelReason::FocusLost).unwrap(),
             _ => unreachable!(),
         }
         let reply = broker.reply(&pending, focused, &queues[1]);

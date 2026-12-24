@@ -73,8 +73,15 @@ pub enum Delivery {
 pub struct CloseRequests {
     pending: u8,
     waiting_since: Option<u64>,
+    refused: bool,
 }
 impl CloseRequests {
+    /// Whether to say that a session action was refused: until the focused app took
+    /// its input. The notice covers nothing, so it costs the app no input either.
+    pub fn app_is_busy(&mut self, input: &Queue, reply_pending: bool) -> bool {
+        self.refused &= input.has_pending() || reply_pending;
+        self.refused
+    }
     /// Keep the original compositor offer unacknowledged until the last
     /// edit is delivered. A stalled client cannot hold later input forever.
     pub fn before_session_action(
@@ -88,6 +95,7 @@ impl CloseRequests {
             .is_some_and(|start| now.saturating_sub(start) >= 20)
         {
             self.waiting_since = None;
+            self.refused = true;
             return Delivery::Refuse;
         }
         if input.has_pending() || reply_pending {

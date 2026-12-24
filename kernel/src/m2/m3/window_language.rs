@@ -28,10 +28,8 @@ static TABLE: AtomicU64 = AtomicU64::new(0);
 static READERS: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 
 /// Only the screen and the apps draw text.
-/// Sheets has only its own English texts until it is translated.
-/// Not every profile has it.
 fn reads(slot: usize) -> bool {
-    slot == COMP || (APPS.contains(&slot) && APPS.get(3) != Some(&slot))
+    slot == COMP || APPS.contains(&slot)
 }
 fn first_page() -> u64 {
     ptr::addr_of!(FILE) as u64

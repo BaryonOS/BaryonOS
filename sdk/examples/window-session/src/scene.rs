@@ -27,6 +27,7 @@ use crate::shell::{desktop_shortcut, Chrome, Shell};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
+mod board;
 pub mod sem1;
 mod size;
 
@@ -224,10 +225,13 @@ pub struct Scene {
     /// The last press on a title, when and where, for a double press.
     title_press: Option<(usize, u64, (u32, u32))>,
     sizes: size::Sizes,
+    /// The on-screen keyboard for an app, as it is on screen.
+    board: Option<Rect>,
     pub moves: u64,
     pub switches: u64,
     mode: WorkspaceMode,
     clipboard_notice: ClipboardNotice,
+    app_is_busy: bool,
     palette: ProgramPalette,
     palette_keys: [bool; PhysicalKey::Menu as usize + 1],
     cancelled_keys: [bool; PhysicalKey::Menu as usize + 1],
@@ -412,6 +416,7 @@ impl Scene {
             switches: 0,
             mode: WorkspaceMode::Work,
             clipboard_notice: ClipboardNotice::None,
+            app_is_busy: false,
             palette: ProgramPalette::new(),
             palette_keys: [false; PhysicalKey::Menu as usize + 1],
             cancelled_keys: [false; PhysicalKey::Menu as usize + 1],
@@ -424,6 +429,7 @@ impl Scene {
             keyboard_move: None,
             title_press: None,
             sizes: size::Sizes::default(),
+            board: None,
             notifications_open: false,
             notice_dismissed: false,
             notification_focus_close: false,
@@ -732,6 +738,7 @@ impl Scene {
             || self.sizing_is_active()
             || self.switcher_mouse_capture
             || (self.overlay_pointer && self.close_press.is_none())
+            || self.on_app_board(self.pointer.0, self.pointer.1)
         {
             return None;
         }
@@ -937,7 +944,7 @@ impl Scene {
     }
     /// The header notice, Orbit clock and Windows control belong to Veld.
     pub fn desktop_control_at(&self, x: u32, y: u32) -> bool {
-        if self.shell.blocks_apps() {
+        if self.shell.blocks_apps() || self.on_app_board(x, y) {
             return false;
         }
         let (x, y) = (x as i32, y as i32);
@@ -994,9 +1001,10 @@ impl Scene {
     /// even over Orbit. A trusted cover always takes priority.
     pub fn veld_owns_pointer(&self, x: u32, y: u32) -> bool {
         self.overlay_is_open()
-            || self.desktop_control_at(x, y)
+            || (self.desktop_control_at(x, y) && !self.shell.holds_a_key())
             || self.switcher_owns_pointer()
-            || ((self.overlay_pointer || self.drag.is_some()) && !self.shell.blocks_apps())
+            || ((self.overlay_pointer || self.drag.is_some() || self.sizing_is_active())
+                && !self.shell.blocks_apps())
     }
 
     pub fn switcher_selected(&self) -> Option<usize> {
@@ -1347,6 +1355,7 @@ impl Scene {
         // shortcuts or the native shutdown/fault routes owned by the outer loop.
         if matches!(key.action, KeyAction::Press | KeyAction::Repeat) && trusted_shell_key(key) {
             self.close_overlays(damage);
+            self.shell.close_app_board();
             return Ok(false);
         }
         let index = key.key as usize;
@@ -1366,6 +1375,14 @@ impl Scene {
         // No workspace shortcut acts below the lock screen or another cover.
         if self.shell.blocks_apps() {
             return Ok(false);
+        }
+        // Physical input takes over from the on-screen keyboard.
+        if key.action == KeyAction::Press
+            && self.shell.close_app_board()
+            && key.key == PhysicalKey::Escape
+        {
+            self.palette_keys[index] = true;
+            return Ok(true);
         }
         let frames = core::array::from_fn(|i| self.paint_bounds(i));
         let states = self.shell.hidden;
@@ -1638,6 +1655,7 @@ impl Scene {
             || self.palette_is_open()
             || self.switcher_is_open()
             || self.shell.blocks_apps()
+            || self.on_app_board(self.pointer.0, self.pointer.1)
         {
             return None;
         }
@@ -1790,6 +1808,20 @@ impl Scene {
         true
     }
 
+    /// Say in the header that the focused app holds up a session action.
+    pub fn set_app_is_busy(&mut self, busy: bool) -> bool {
+        core::mem::replace(&mut self.app_is_busy, busy) != busy
+    }
+    pub(crate) fn header_status(&self) -> &'static str {
+        if self.app_is_busy {
+            UI.app_is_busy
+        } else if self.notification_is_present() {
+            self.clipboard_notice.label()
+        } else {
+            UI.notifications
+        }
+    }
+
     /// Return a window's repaint bounds, including its one-pixel contour.
     pub fn paint_bounds(&self, index: usize) -> Rect {
         if index >= self.active_count {
@@ -1886,7 +1918,7 @@ impl Scene {
     /// password they would tell which keys were pressed, so there are none.
     pub fn reported_pointer(&self, buttons: u64) -> [u64; 3] {
         let board = self.shell.keyboard(self.width, self.height, self.scale);
-        if self.shell.tells_a_letter() || board.is_some_and(|board| board.is_private()) {
+        if self.shell.tells_a_letter() || board.is_some_and(|board| board.is_quiet()) {
             [0; 3]
         } else {
             [self.pointer.0.into(), self.pointer.1.into(), buttons]
@@ -1913,6 +1945,10 @@ impl Scene {
         (was_blocked, was_hidden, previous_panel): (bool, [bool; N], Rect),
         damage: &mut Damage,
     ) {
+        if let Some(board) = self.settled_board() {
+            damage.mark(board);
+            return;
+        }
         damage.mark(self.shell_damage(was_blocked, was_hidden, previous_panel));
         if self.shell.entry_page() {
             damage.mark(crate::shell::power_area(
@@ -2076,11 +2112,14 @@ impl Scene {
                     || (key.key == PhysicalKey::I && desktop_shortcut(key))
             }
             Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
+                if self.on_app_board(x, y) {
+                    return false;
+                }
                 let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
                     || orbit.settings.contains(x as i32, y as i32)
                     || orbit.power.contains(x as i32, y as i32)
-                    || orbit.keyboard.contains(x as i32, y as i32)
+                    || (self.shell.front().is_none() && orbit.keyboard.contains(x as i32, y as i32))
             }
             _ => false,
         }
@@ -2209,9 +2248,11 @@ impl Scene {
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<AckDecision, Invalid> {
         let [capture, hover] = owners;
+        let held = capture.is_some();
         if self.lock_if_idle(now, damage, [&mut *capture, &mut *hover], queues, clipboard)? {
             return Ok(AckDecision::Locked);
         }
+        self.settle_board(held, damage);
         let Some(mut event) = event else {
             return Ok(AckDecision::Ignored);
         };
@@ -2521,6 +2562,7 @@ impl Scene {
             || self.switcher_mouse_capture
             || self.switcher_is_open()
             || self.overlay_is_open()
+            || self.on_app_board(self.pointer.0, self.pointer.1)
             || self.shell.blocks_apps();
         let body = self.windows[self.focused].body;
         let inside = body.contains(self.pointer.0 as i32, self.pointer.1 as i32);
@@ -2969,6 +3011,7 @@ impl Scene {
             || !inside
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
+            || self.app_board().is_some_and(|board| rect.intersects(board))
             || rect.intersects(self.pointer_bounds())
             || self.outline().iter().any(|strip| rect.intersects(*strip))
             || (self.palette_is_open() && rect.intersects(self.palette_paint_bounds()))
@@ -3220,10 +3263,8 @@ impl Scene {
                 } else {
                     UI.size_hint_short
                 }
-            } else if self.notification_is_present() {
-                self.clipboard_notice.label()
             } else {
-                UI.notifications
+                self.header_status()
             };
             // A status label cannot overwrite Offline, time or system identity.
             if font.measure(label).saturating_add(8 * s) <= bounds.width {

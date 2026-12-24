@@ -268,7 +268,10 @@ fn session_action_waits_for_the_last_letter_before_focus_cancellation() {
         closing.before_session_action(520, &queue, false),
         Delivery::Refuse
     );
+    // The notice about it stays until the app took its input.
+    assert!(closing.app_is_busy(&queue, false) && closing.app_is_busy(&queue, false));
     queue.retire();
+    assert!(!closing.app_is_busy(&queue, false));
     assert_eq!(
         closing.before_session_action(521, &queue, false),
         Delivery::Deliver

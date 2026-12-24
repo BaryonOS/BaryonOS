@@ -2378,6 +2378,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "De app is bezig. Probeer het opnieuw.",
+   "source": "dec5fb1d",
+   "status": "machine-translated"
+  },
   "app_stop_locked": {
    "text": "Een app sloot niet. Meld je aan om te zien waarom.",
    "source": "2d3f5e64",
