@@ -12,8 +12,9 @@ variables and the TPM of that start:
 - `damaged`: release 3 does not match its signature. Release 1 starts and the password opens.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
-- `ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service ends again and
-  again, cannot read the accounts, or gets no answer of the TPM. The kernel then does not confirm the release.
+- `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
+  ends again and again, loses the settings service after it read the accounts, cannot read them, or gets no answer of
+  the TPM. The kernel then does not confirm the release.
 - `no-account`: a trial start without an account makes none and shows no recovery key. The start after it does.
 
 Releases 1 and 3 hold the same program: this shows the states of the TPM and the loader, not a change of format. The
@@ -124,6 +125,16 @@ class Ended(rsi.Person):
         while True:
             rsi.guest_memory(self.pid, rsi.END)
             yield lambda: self.waited(2)
+
+
+class SettingsEnded(rsi.Person):
+    """The settings service ends once the screen has the list of accounts."""
+
+    def steps(self):
+        yield lambda: b"SIGN_IN:REPLY_STATUS:%020d" % (256 * rsi.LIST) in self.serial
+        rsi.guest_memory(self.pid, rsi.END_STORE)
+        yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
+        self.note("the settings service ended")
 
 
 class Unreadable(rsi.Person):
@@ -298,7 +309,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "unsigned": unsigned, "no-account": no_account,
-         "ended": refused(Ended), "unreadable": refused(Unreadable), "silent": refused(Silent)}
+         "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent)}
 
 
 def prepare(env) -> None:

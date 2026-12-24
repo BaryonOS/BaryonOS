@@ -4037,7 +4037,9 @@ mod tests {
         if account {
             let id = AccountId::new(1).unwrap();
             flow.select_account(Account::LocalUser(id)).unwrap();
-            flow.push_password_byte(b'a').unwrap();
+            for byte in b"typed" {
+                flow.push_password_byte(*byte).unwrap();
+            }
             flow.submit_at(&mut Accepts, 0).unwrap();
             let request = flow.pending_request().unwrap();
             let ticket = BrokerTicket::from_broker([1; 32]).unwrap();

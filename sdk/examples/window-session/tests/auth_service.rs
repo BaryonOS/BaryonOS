@@ -796,6 +796,37 @@ fn an_update_works_once_the_accounts_are_read_and_the_tpm_answers() {
     computer.turns(3);
     assert!(!computer.service.works());
 
+    // No random numbers: no password can be checked.
+    let mut computer = trial();
+    computer.world.borrow_mut().entropy = None;
+    computer.turns(3);
+    assert!(!computer.service.works());
+
+    // What failed at a password after a good answer counts until the next good answer.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.restart();
+    computer.world.borrow_mut().branch = Some(Branch::Open);
+    computer.tpm.phase = Some(Branch::Open.pcr13());
+    computer.turns(3);
+    assert!(computer.service.works());
+    computer.verify(account, Method::Password, b"wrong");
+    assert!(computer.service.works());
+    for disk in [false, true] {
+        computer.world.borrow_mut().now += 100 * HZ;
+        computer.world.borrow_mut().failing = disk;
+        computer.tpm.lost = (!disk).then_some(Fault::Unavailable);
+        let answer = computer.verify(account, Method::Password, PASSWORD);
+        assert_eq!(answer.status, wire::LOCKED);
+        computer.turns(3);
+        assert!(!computer.service.works());
+        computer.world.borrow_mut().failing = false;
+        computer.tpm.lost = None;
+        computer.world.borrow_mut().now += HZ;
+        computer.turns(3);
+        assert!(computer.service.works());
+    }
+
     // An ordinary start has nothing to confirm.
     let mut computer = new(Model::default());
     computer.turns(3);
