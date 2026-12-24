@@ -1940,8 +1940,8 @@ python3() {
                              "run_smp_legacy", "run_supervisor", "run_system", "run_tcp_system", "run_update",
                              "run_volume"), "started by another tool that a workflow names"),
         }
-        text = "\n".join(line for path in self.workflows for line in (ROOT / path).read_text(encoding="utf-8").splitlines()
-                         if not line.lstrip().startswith("#"))
+        text = "\n".join(re.sub(r"(^|\s)#.*|^\s*(- )?name:.*", "", line) for path in self.workflows
+                         for line in (ROOT / path).read_text(encoding="utf-8").splitlines())
         runners = {path.stem for path in (ROOT / "tools").glob("run_*.py")}
         self.assertEqual({name for name in runners if not re.search(rf"\b{name}\b", text)}, set(not_named))
 
