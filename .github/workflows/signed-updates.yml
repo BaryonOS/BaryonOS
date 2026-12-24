@@ -234,6 +234,11 @@ jobs:
           mkdir -p build
           python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
           df -h .
+      - name: The product writes to no other disk (#1853)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_install.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/install.txt
       - name: Signed desktop from one partitioned disk (#1623)
         shell: bash
         timeout-minutes: 12
@@ -256,6 +261,7 @@ jobs:
           path: |
             build/signed-desktop.txt
             build/disk-layouts.txt
+            build/install.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt
