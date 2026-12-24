@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "7d5d520e8cabd6b3d54deb0e18b8d88970a59814",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/double-issue",
+  "task": "Name an older open pull request that closes the same issue",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The advisory metadata check also reports a second open pull request for one issue, tested on #1847 and #1849. No criterion gained formal acceptance."
+}
