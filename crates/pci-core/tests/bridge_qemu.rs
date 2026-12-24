@@ -1,10 +1,11 @@
 //! The search on the bridges of QEMU, with the bus numbers that its firmware assigned. The
-//! test reads configuration space through the qtest protocol; no guest system is started
+//! test uses configuration space through the qtest protocol; no guest system is started
 //! and the disks have no image behind them.
 //!
 //! `cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
 //! is `qemu-system-x86_64` or the value of `PCI_TEST_QEMU`.
 use pci_core::bridge::{find, resolve, PathError, PciPath};
+use pci_core::route::{Route, RouteError};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -62,6 +63,15 @@ impl Machine {
     }
 }
 impl Machine {
+    fn select(&mut self, address: PciAddress, offset: u8) {
+        let step = u32::from(address.device << 3 | address.function);
+        let select = 1 << 31 | u32::from(address.bus) << 16 | step << 8 | u32::from(offset);
+        self.ask(&format!("outl 0xcf8 {select:#x}"));
+    }
+    fn memory(&mut self, address: u64) -> u32 {
+        let answer = self.ask(&format!("readl {address:#x}"));
+        u64::from_str_radix(answer.trim_start_matches("0x"), 16).unwrap() as u32
+    }
     /// Gives the bridge at `step` on bus 0 other bus numbers, as faulty firmware could.
     fn set_buses(&mut self, step: u32, secondary: u32, subordinate: u32) {
         self.ask(&format!("outl 0xcf8 {:#x}", 1 << 31 | step << 8 | 0x18));
@@ -84,18 +94,33 @@ impl Drop for Machine {
 }
 impl PciConfigAccess for Machine {
     fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
-        let step = u32::from(address.device << 3 | address.function);
-        let select = 1 << 31 | u32::from(address.bus) << 16 | step << 8 | u32::from(offset);
-        self.ask(&format!("outl 0xcf8 {select:#x}"));
+        self.select(address, offset);
         let answer = self.ask("inl 0xcfc");
         let value = u64::from_str_radix(answer.trim_start_matches("0x"), 16).unwrap();
         Ok(value as u32)
     }
-    fn write_u32(&mut self, _: PciAddress, _: u8, _: u32) -> Result<(), ConfigError> {
-        panic!("a write")
+    fn write_u32(
+        &mut self,
+        address: PciAddress,
+        offset: u8,
+        value: u32,
+    ) -> Result<(), ConfigError> {
+        self.select(address, offset);
+        self.ask(&format!("outl 0xcfc {value:#x}"));
+        Ok(())
     }
-    fn write_u16(&mut self, _: PciAddress, _: u8, _: u16) -> Result<(), ConfigError> {
-        panic!("a write")
+    fn write_u16(
+        &mut self,
+        address: PciAddress,
+        offset: u8,
+        value: u16,
+    ) -> Result<(), ConfigError> {
+        self.select(address, offset & !3);
+        self.ask(&format!(
+            "outw {:#x} {value:#x}",
+            0xcfc + u16::from(offset & 2)
+        ));
+        Ok(())
     }
 }
 
@@ -175,4 +200,52 @@ fn refuses_a_bridge_that_names_the_buses_of_another_root() {
     let wrong = PciPath::new(&[0x10, 0, 0]).unwrap();
     let error = Err(PathError::BusNumbers);
     assert_eq!(resolve(&mut machine, 63, &wrong, DISK), error);
+}
+
+#[test]
+#[ignore = "needs qemu-system-x86_64"]
+fn opens_and_closes_the_way_to_the_registers() {
+    let mut machine = Machine::new(&[
+        "pcie-root-port,id=above,addr=3,chassis=3",
+        "x3130-upstream,id=switch,bus=above",
+        "xio3130-downstream,id=below,bus=switch,addr=1,chassis=4",
+        "nvme,serial=A,bus=below",
+        "nvme,serial=B,addr=5",
+    ]);
+    for steps in [&[0x18, 0, 0x08, 0][..], &[0x28]] {
+        let path = PciPath::new(steps).unwrap();
+        let route = Route::new(&mut machine, 255, &path, DISK).unwrap();
+        let command =
+            |machine: &mut Machine| machine.read_u32(route.function(), 4).unwrap() as u16 & 0x407;
+        let registers = route.open(&mut machine, |_| true).unwrap();
+        assert!(registers.size >= 8192, "{registers:?}");
+        assert_eq!(command(&mut machine), 0x402);
+        // The version register of the controller: 1.0 or later.
+        let version = machine.memory(registers.base + 8);
+        assert!((0x1_0000..0x3_0000).contains(&version), "{version:#x}");
+        route.set_bus_mastering(&mut machine, true).unwrap();
+        assert_eq!(command(&mut machine), 0x406);
+        route.set_bus_mastering(&mut machine, false).unwrap();
+        assert_eq!(command(&mut machine), 0x402);
+        route.close(&mut machine).unwrap();
+        assert_eq!(command(&mut machine), 0x400);
+        assert_ne!(machine.memory(registers.base + 8), version);
+        // It opens again at the same place.
+        assert_eq!(route.open(&mut machine, |_| true), Ok(registers));
+        assert_eq!(machine.memory(registers.base + 8), version);
+    }
+    // A window that the firmware put elsewhere.
+    let path = PciPath::new(&[0x18, 0, 0x08, 0]).unwrap();
+    let route = Route::new(&mut machine, 255, &path, DISK).unwrap();
+    let port = resolve(&mut machine, 255, &PciPath::new(&[0x18]).unwrap(), DISK);
+    assert_eq!(port, Err(PathError::WrongClass));
+    let port = PciAddress {
+        segment: 0,
+        bus: 0,
+        device: 3,
+        function: 0,
+    };
+    machine.write_u32(port, 0x20, 0x0000_fff0).unwrap();
+    machine.write_u32(port, 0x24, 0x0000_fff0).unwrap();
+    assert_eq!(route.open(&mut machine, |_| true), Err(RouteError::Window));
 }

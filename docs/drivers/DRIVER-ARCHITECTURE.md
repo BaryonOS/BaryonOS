@@ -12,7 +12,8 @@ The `drivers/xhci` crate drives USB keyboards and mice, also behind hubs. The
 kernel adapter `kernel/src/m2/xhci.rs` gives it one controller, in the product
 (feature `usb-input`) and in the test image `native-xhci-probe`; see
 [USB keyboards and mice](../implementation/NATIVE-USB-HID.md).
-The NVMe driver in `drivers/nvme` is a library that the kernel does not use yet. A shared heterogeneous
+The NVMe driver in `drivers/nvme` runs in the kernel only in the QEMU profile
+`native-nvme-probe`; no process can use such a disk yet. A shared heterogeneous
 registry, interrupt broker and generic DMA/IOMMU resource broker are still
 absent.
 

@@ -308,16 +308,22 @@ pub(super) const IOMMU_MMIO: u64 = DEVICE_WINDOW;
 pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x100000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const XHCI_BYTES: u64 = 0x100000;
+/// Registers of the NVMe disk, at most `NVME_BYTES`.
+#[cfg(feature = "if0-device-window")]
+pub(super) const NVME_MMIO: u64 = DEVICE_WINDOW + 0x50000;
+#[cfg(feature = "if0-device-window")]
+pub(super) const NVME_BYTES: u64 = 0x10000;
 /// virtio-snd BAR, at most `SND_PAGES` pages.
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x10000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_PAGES: u64 = 64;
-// The session keeps VT-d, xHCI and virtio-snd mapped at once.
+// The session keeps VT-d, xHCI and virtio-snd mapped at once; a disk comes with them.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
     IOMMU_MMIO + 4 * PAGE <= SND_MMIO
-        && SND_MMIO + SND_PAGES * PAGE <= XHCI_MMIO
+        && SND_MMIO + SND_PAGES * PAGE <= NVME_MMIO
+        && NVME_MMIO + NVME_BYTES <= XHCI_MMIO
         && XHCI_MMIO + XHCI_BYTES <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
         && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
 );
