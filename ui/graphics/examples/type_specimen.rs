@@ -38,6 +38,17 @@ fn main() -> std::io::Result<()> {
             fonts.push((format!("{name}-{scale}"), Font::new(size, weight, double)));
         }
         fonts.push((format!("display-{scale}"), Font::display(double)));
+        for percent in [125, 150, 175, 200] {
+            for (size, weight, name) in [
+                (Size::Small, Weight::Regular, "small"),
+                (Size::Body, Weight::Regular, "body-regular"),
+                (Size::Body, Weight::Semibold, "body-semibold"),
+                (Size::Title, Weight::Semibold, "title"),
+            ] {
+                let font = Font::new(size, weight, double).percent(percent);
+                fonts.push((format!("{name}-{scale}x{percent}"), font));
+            }
+        }
     }
     for (name, font) in fonts {
         let pad = font.em() as i32 / 2 + 8;

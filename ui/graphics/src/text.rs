@@ -34,6 +34,8 @@ pub struct Font {
     clock_em: u16,
     // The Inter display record (48r) has no Size/Weight/double combination.
     display: bool,
+    /// The text size the person chose, for the records that have no letters of their own.
+    percent: u16,
 }
 impl Font {
     pub const fn new(size: Size, weight: Weight, double: bool) -> Self {
@@ -44,6 +46,57 @@ impl Font {
             magnify: false,
             clock_em: 0,
             display: false,
+            percent: 100,
+        }
+    }
+    /// The same font at a text size of 100 to 200 percent. 200 percent has letters of its
+    /// own at display scale 1; the steps between are drawn from the next larger letters.
+    pub const fn percent(self, percent: u16) -> Self {
+        let percent = if percent < 100 {
+            100
+        } else if percent > 200 {
+            200
+        } else {
+            percent
+        };
+        if percent == 200 && !self.double {
+            return Self {
+                double: true,
+                ..self
+            };
+        }
+        Self { percent, ..self }
+    }
+    /// The font whose letters are drawn, larger or smaller, for a text size between.
+    const fn source(self) -> Self {
+        if self.percent == 100 {
+            return self;
+        }
+        let size = match self.size {
+            _ if !self.double => self.size,
+            // At display scale 2 only the largest letters come near.
+            _ => Size::Title,
+        };
+        Self {
+            size,
+            double: true,
+            display: self.double && matches!(self.weight, Weight::Regular),
+            percent: 100,
+            ..self
+        }
+    }
+    /// The em to draw at when the letters are not used at their own size.
+    fn drawn_em(self) -> Option<u32> {
+        match (self.clock_em, self.percent) {
+            (0, 100) => None,
+            (0, percent) => {
+                let own = Self {
+                    percent: 100,
+                    ..self
+                };
+                Some((own.em() * u32::from(percent) + 50) / 100)
+            }
+            (em, _) => Some(em.into()),
         }
     }
     /// Fixed display face for clocks: the 64-pixel Open Sans record (48 px
@@ -58,6 +111,7 @@ impl Font {
             magnify: double,
             clock_em: 0,
             display: true,
+            percent: 100,
         }
     }
     /// Physical em for the lock clock. Use the linked display face, including
@@ -122,22 +176,32 @@ impl Font {
         if self.clock_em != 0 {
             return (u32::from(self.clock_em) * 106 + 50) / 100;
         }
+        if self.percent != 100 {
+            let own = Self {
+                percent: 100,
+                ..self
+            };
+            return (own.height() * u32::from(self.percent)).div_ceil(100);
+        }
         u32::from(Face::of(self).height) * self.factor()
     }
     pub fn em(self) -> u32 {
-        if self.clock_em != 0 {
-            return self.clock_em.into();
+        if let Some(em) = self.drawn_em() {
+            return em;
         }
         u32::from(Face::of(self).em) * self.factor()
     }
     fn glyph_advance(self, face: &Face, glyph: crate::Glyph) -> u32 {
         let advance = u32::from(glyph.advance);
-        if self.clock_em == 0 {
+        let Some(em) = self.drawn_em() else {
             return advance * self.factor();
-        }
-        let em = u32::from(self.clock_em);
+        };
         let base = u32::from(face.em);
-        let tracking = (em * 64 * 28 + 500) / 1000;
+        let tracking = if self.clock_em == 0 {
+            0
+        } else {
+            (em * 64 * 28 + 500) / 1000
+        };
         ((advance * em + base / 2) / base).saturating_sub(tracking)
     }
     /// Exact 26.6-pixel advance used by `Canvas::text`, including fallback.
@@ -204,6 +268,7 @@ struct Face {
 }
 impl Face {
     fn of(font: Font) -> Self {
+        let font = font.source();
         let active = usize::from(ACTIVE.load(Ordering::Acquire));
         let set = active.checked_sub(1).and_then(|at| SETS.get(at)?.get());
         let (record, em, height) = match set {
@@ -300,10 +365,15 @@ fn clock_glyph(
         return;
     }
     let base = i64::from(face.em);
-    let em = i64::from(font.clock_em);
+    let em = i64::from(font.em());
     // Distribute tracking across both side bearings so the final digit
     // does not lose its antialiased edge at the measured right boundary.
-    let gx = x + (i64::from(glyph.left) * em + base / 2).div_euclid(base) - (14 * em + 500) / 1000;
+    let gx = x + (i64::from(glyph.left) * em + base / 2).div_euclid(base)
+        - if font.clock_em == 0 {
+            0
+        } else {
+            (14 * em + 500) / 1000
+        };
     let gy = i64::from(y)
         + ((2 * i64::from(glyph.top) - i64::from(face.height)) * em
             + i64::from(font.height()) * base
@@ -393,10 +463,11 @@ pub(crate) fn draw(
 ) -> u32 {
     let face = Face::of(font);
     let factor = font.factor();
+    let scaled = font.drawn_em().is_some();
     let mut advance = 0u64;
     for ch in value.chars() {
         let glyph = face.glyph(ch);
-        if font.clock_em != 0 {
+        if scaled {
             clock_glyph(
                 canvas,
                 i64::from(x) + (advance / 64) as i64,
