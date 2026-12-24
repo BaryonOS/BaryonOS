@@ -953,3 +953,22 @@ fn a_full_store_never_leaves_the_line_half_moved() {
     }
     assert!(kept > 0, "no display here fills the store");
 }
+#[test]
+fn a_stopped_window_does_not_hold_the_line() {
+    let mut desk = Desk::new(1280, 720, 1);
+    beside(&mut desk);
+    settle(&mut desk);
+    let line = desk.scene.frame(1).x;
+    desk.pointer(line, 400, true, true);
+    desk.pointer(line + 100, 400, false, true);
+    desk.pointer(line + 100, 400, false, false);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, line + 100);
+    desk.scene.retire_leaf(1, &mut desk.damage).unwrap();
+    desk.repaint();
+    desk.scene.select(0).unwrap();
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    desk.arrow(PhysicalKey::Left);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(0).width as i32, line);
+}

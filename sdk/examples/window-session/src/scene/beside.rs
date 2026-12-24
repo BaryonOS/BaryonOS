@@ -90,7 +90,7 @@ impl Scene {
     /// A window that gets a place alone starts in the middle again.
     pub(super) fn center_split(&mut self, index: usize) {
         let mut others = (0..self.active_count)
-            .filter(|&i| i != index && !self.shell.closed[i])
+            .filter(|&i| i != index && !self.retired[i])
             .filter_map(|i| self.current_place(i));
         let (beside, above) = others
             .try_fold((false, false), |(x, y), place| {
