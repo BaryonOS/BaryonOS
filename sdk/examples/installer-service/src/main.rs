@@ -229,8 +229,8 @@ fn run() -> ! {
     if native::check_abi().is_err() {
         native::exit(1);
     }
-    // Without a token no installed disk could start, so no disk can be chosen.
-    let ids = (support::word(REASON) == 0).then(|| {
+    // Without a token no installed disk could start, so the screen gets the reason instead.
+    let ids = if support::word(REASON) == 0 {
         let mut random = [0; 64];
         let entropy =
             EntropySource::from_handle(handle(ENTROPY).unwrap_or_else(|| native::exit(3)));
@@ -238,8 +238,10 @@ fn run() -> ! {
             .and_then(|ticket| native::entropy_wait(entropy, ticket, &mut random, usize::MAX))
             .ok()
             .and_then(|()| Ids::from_random(random, token()))
-            .unwrap_or_else(|| native::exit(4))
-    });
+            .map_or_else(|| native::exit(4), Ok)
+    } else {
+        Err(support::word(REASON).try_into().unwrap_or(0))
+    };
     let medium = BlockDevice::from_handle(handle(MEDIUM).unwrap_or_else(|| native::exit(5)));
     let drive = describe(medium).unwrap_or_else(|| native::exit(6));
     let target = handle(TARGET).map(|disk| Disk(BlockDevice::from_handle(disk)));
