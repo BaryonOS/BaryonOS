@@ -1387,6 +1387,54 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
 }
 
 #[test]
+fn an_edit_that_was_refused_does_not_hide_the_undo_of_the_stored_one() {
+    let first = committed_light();
+    let mut shell = connected(COMMITTED, first);
+    click(&mut shell, UI.accessibility);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    let second = set.value;
+    // Before the answer: another change, which the client refuses.
+    click_motion(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, second));
+    assert_ne!(shell.settings_report() & settings::NOT_SAVED, 0);
+    // The next change goes back alone.
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    click(&mut shell, UI.undo_change);
+    assert_eq!(request(&mut shell).0.value, second);
+
+    let mut shell = connected(COMMITTED, first);
+    click(&mut shell, UI.accessibility);
+    click_theme(&mut shell);
+    let (_, frame) = request(&mut shell);
+    click_motion(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, second));
+    click(&mut shell, UI.undo_change);
+    assert_eq!(request(&mut shell).0.value, first);
+}
+
+#[test]
+fn focus_never_slides_from_undo_to_close() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.accessibility);
+    click_theme(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    click(&mut shell, UI.reset_settings);
+    let (reset, frame) = request(&mut shell);
+    key(&mut shell, PhysicalKey::Tab);
+    let focused = |shell: &Shell| {
+        let controls = shell.controls(D.0, D.1, D.2);
+        controls[shell.focus()].unwrap().label.to_string()
+    };
+    assert_eq!(focused(&shell), UI.undo_change);
+    assert!(deliver(&mut shell, &frame, COMMITTED, reset.value));
+    assert_eq!(focused(&shell), UI.undo_reset);
+}
+
+#[test]
 fn a_defaulted_or_lookalike_reply_cannot_confirm_reset() {
     for (status, value) in [
         (DEFAULTED, encode(proto::defaults())),

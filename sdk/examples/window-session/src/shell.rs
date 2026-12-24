@@ -791,22 +791,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         tag: u64,
         payload: &[u8],
     ) -> bool {
-        // The confirmation may insert or remove Reset immediately before Close.
-        let close = 80 + u32::from(SettingTarget::Back.action() - 64);
-        let closing = self.page == Page::Settings && self.control_id(self.focus) == close;
+        // The confirmation may insert or remove Reset or Undo immediately before Close.
+        let id = |target: SettingTarget| 80 + u32::from(target.action() - 64);
+        let focused = (self.page == Page::Settings).then(|| self.control_id(self.focus));
+        let closing = focused == Some(id(SettingTarget::Back));
+        let undoing = focused == Some(id(SettingTarget::UndoChange));
         let outcome = self
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
         let changed = self.settings_outcome(outcome);
-        if closing && changed {
-            self.focus = self
+        if changed && (closing || undoing) {
+            let last = self
                 .settings
                 .controls(Rect::new(0, 0, 800, 456), 1, self.settings_view())
                 .iter()
                 .flatten()
                 .count()
                 - 1;
+            // Without its row Undo leaves the focus on the row above, never on Close.
+            self.focus = if closing {
+                last
+            } else {
+                self.focus.min(last - 1)
+            };
         }
         changed
     }
@@ -992,6 +1000,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.input = input;
                 self.settings.timers = timers;
                 self.show_region(region);
+                // Every change that was stored can go back, also when a later one was refused.
+                let stored = self.service.as_ref().and_then(settings::Client::stored);
+                if stored.is_some() && stored != self.before_edit {
+                    self.settings.changed = self.before_edit.take().or(self.settings.changed);
+                }
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
                     Some(Choice::Restore {
@@ -1022,12 +1035,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                                 == (theme, reduced_motion, pointer, input, timers, region) =>
                     {
                         self.wanted = None;
-                        let stored = self.service.as_ref().and_then(settings::Client::stored);
-                        if let Some(old) =
-                            self.before_edit.take().filter(|&old| Some(old) != stored)
-                        {
-                            self.settings.changed = Some(old);
-                        }
                         ""
                     }
                     _ => "",
@@ -1111,7 +1118,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             region,
         ));
         self.settings.undo = None;
-        // Changes that are stored together also go back together.
         if self.before_edit.is_none() {
             self.before_edit = client.stored().filter(|_| self.page == Page::Settings);
         }

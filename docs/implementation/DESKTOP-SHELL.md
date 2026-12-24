@@ -141,8 +141,9 @@ zone is for display only: no lock, permission or certificate uses it.
 
 **Undo in Settings.** Display, Time and language, and Accessibility end with "Undo
 last change" once a change is stored. The row puts the whole record of before that
-change back, and pressed again it brings the change again. It covers one change, and it
-ends with a reset, a lock or leaving Settings. An undo per setting that outlasts
+change back, and pressed again it brings the change again. It covers one change, needs
+a stored record of before it, so not the very first change of a new system, and ends
+with a reset, a lock or leaving Settings. An undo per setting that outlasts
 Settings needs a history in the settings service and is not built. Settings shows no row
 that cannot do anything: "View permissions" and "Recovery settings" return when they
 work.
