@@ -76,7 +76,7 @@ fn stop(reason: Stop) -> ! {
             }
             _ => b"",
         },
-        b"Start the computer from the installation medium. It shows what you can do.\r\n\r\n\
+        b"Start the computer from the installation medium to see if it can install again.\r\n\r\n\
           Reason: ",
         &[b'0' + reason as u8],
         b"\r\n",

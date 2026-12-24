@@ -57,12 +57,12 @@ pub fn end(code: &[u8]) {
         ),
         b"NO_VALID_SLOT" => (
             b"No system on this disk is whole and allowed to start.\r\n",
-            b"Start the computer from the installation medium. It shows what you can do.\r\n",
+            b"Start the computer from the installation medium to see if it can install again.\r\n",
         ),
         _ => (
             b"Something went wrong before the system could start.\r\n",
             b"Switch the computer off and on again. If this text comes back, start the\r\n\
-              computer from a new installation medium. It shows what you can do.\r\n",
+              computer from a new installation medium to see if it can install again.\r\n",
         ),
     };
     let disk: &[u8] = if WRITTEN.load(Relaxed) {

@@ -1,5 +1,9 @@
 //! Fixed QEMU COM1 diagnostic endpoint; no firmware services or allocation.
 use core::arch::asm;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+/// The port never became ready, so nothing more goes to it.
+static GONE: AtomicBool = AtomicBool::new(false);
 
 fn out8(port: u16, value: u8) {
     // SAFETY: M1 runs at CPL0 in the documented QEMU profile. These ports are
@@ -29,6 +33,9 @@ pub fn init() {
 }
 
 pub fn write(bytes: &[u8]) {
+    if GONE.load(Relaxed) {
+        return;
+    }
     for &byte in bytes {
         let mut ready = false;
         for _ in 0..1_000_000 {
@@ -38,6 +45,11 @@ pub fn write(bytes: &[u8]) {
             }
         }
         if !ready {
+            // A computer of a person needs no serial port; a stop still has its text.
+            if cfg!(feature = "product-boot-test") {
+                GONE.store(true, Relaxed);
+                return;
+            }
             exit(0x11);
         }
         out8(0x3f8, byte);

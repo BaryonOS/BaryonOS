@@ -332,7 +332,7 @@ def enroll(env, state_dir, which: str, directory) -> bytes:
     return bytes(record)
 
 
-def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None):
+def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None, silent=False):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
@@ -342,6 +342,11 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
     if cut is not None:
         (run_dir / "esp/CUT").write_text(cut)
     args = ru.qemu_command(qemu, run_dir, state_dir)
+    if silent:
+        # COM1 answers and never gets ready. The console of the firmware goes to a serial port of its own.
+        args[args.index("-serial") + 1] = "none"
+        args += ["-chardev", "null,id=dead", "-device", "isa-debugcon,iobase=0x3fd,readback=0,chardev=dead",
+                 "-chardev", "stdio,id=console", "-device", "pci-serial,chardev=console,addr=0x7"]
     if rng:
         # A fixed slot, so that the boot disk stays where the seed boot found it (OVMF 2024.02 tries its shell first).
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",

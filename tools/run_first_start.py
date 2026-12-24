@@ -29,7 +29,7 @@ WRITES = 10  # REGISTERED, the firmware floor, four indices, TRIAL, FLOOR, GEN, 
 NORMAL = ("BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1")
 DONE = "BOOT:REGISTRATION:DONE"
 DAMAGED = ("No system on this disk is whole", "Nothing on the disk was changed.",
-           "Start the computer from the installation medium.")
+           "Start the computer from the installation medium to see")
 
 
 def pending(token=HASH, minimum=1, marked=0, attributes=3) -> bytes:
@@ -95,7 +95,7 @@ LATER = {
     "damaged-byte": (("BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:FAIL:NO_VALID_SLOT"), 35),
     "registered-lost": (("BOOT:FAIL:TPM_UNENROLLED", "BOOT:RECOVERY:REQUIRED"), 35),
 }
-CASES = ["new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost", "floor-refused",
+CASES = ["new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost", "floor-refused", "silent-port",
          "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
@@ -153,11 +153,27 @@ class Computer:
         shown = re.findall(r"Baryon OS did not start\.|Reason: (\w+)", text)
         if shown and shown[0] or len(shown) != 2 * (code == 35) or not set(shown[1:]) <= set(reasons):
             raise ValueError(f"the text on the screen is wrong: {shown}")
+        if any(marker.startswith("BOOT:REGISTRATION:STOPPED:") for marker in markers) and DAMAGED[-1] not in text:
+            raise ValueError("a stopped registration does not name the installation medium")
         if "BOOT:FAIL:NO_VALID_SLOT" in markers and any(line not in text for line in DAMAGED):
             raise ValueError("the text on the screen does not say what to do")
         # No kernel but the healthy one, and never as recovery.
         if ("M1:PASS" in text) != (code == 33) or "BOOT:MODE:RECOVERY" in text:
             raise ValueError(f"something else started: {markers}")
+        if (self.state / "store.img").read_bytes() != before:
+            raise ValueError("the disk was written")
+        return text
+
+    def silent(self) -> str:
+        """A start on a computer whose serial port never gets ready. The text is all that it says."""
+        before, found = (self.state / "store.img").read_bytes(), {}
+        with run_tpm.backend(found, self.tpm) as control:
+            found.update(rpb.boot(self.name, "strict", self.state, self.qemu, self.env, control, rng=True, silent=True))
+        text = found.pop("stdout")
+        self.report["starts"].append(found)
+        # The small test kernel does stop at that port, so both starts end with the same number.
+        if found["timed_out"] or found["raw_qemu_exit"] != 35 or "BOOT:" in text:
+            raise ValueError(f"exit {found['raw_qemu_exit']} without a serial port: {text[-300:]!r}")
         if (self.state / "store.img").read_bytes() != before:
             raise ValueError("the disk was written")
         return text
@@ -215,6 +231,16 @@ def run(name: str, computer: Computer) -> None:
         computer.start(35, "BOOT:REGISTRATION:STOPPED:7")
         if computer.facts() != before or computer.firmware()[2]:
             raise ValueError("something was written after the store was full")
+        return
+    if name == "silent-port":
+        computer.pose(pending(OTHER), REQUEST)
+        text = computer.silent()
+        if any(line not in text for line in ("Baryon OS did not start.", DAMAGED[-1], "Reason: 2")):
+            raise ValueError(f"a stop without a serial port shows no text: {text[-300:]!r}")
+        computer.pose(pending(), REQUEST)
+        if "Baryon OS did not start." in computer.silent():
+            raise ValueError("the registration stopped without a serial port")
+        computer.complete()
         return
     if name == "marked":
         # A newer medium after a registration that was cut: the TPM still has all of it.
