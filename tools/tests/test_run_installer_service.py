@@ -68,7 +68,10 @@ class PowerCuts(unittest.TestCase):
             with unittest.mock.patch.object(runner.medium.net, "stopped_boot", side_effect=[dict(serial=s) for s in outputs]) as boot:
                 result = runner.medium.boot(report, None, [], directory)
             self.assertEqual((boot.call_count, result["serial"]), (starts, outputs[-1]))
-            self.assertEqual(report.get("silent_starts", 0), min(starts - 1, 2))
+            self.assertEqual(report.get("silent_starts", 0), starts - 1)
+        with unittest.mock.patch.object(runner.medium.net, "stopped_boot", return_value=dict(serial=b"")) as boot:
+            runner.medium.boot(report, None, [], directory)  # the same case has used its two
+        self.assertEqual(boot.call_count, 1)
 
 
 

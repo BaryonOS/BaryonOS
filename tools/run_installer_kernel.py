@@ -274,11 +274,11 @@ SILENT_S = 60
 
 def boot(report: dict, tpm: Path | None, command: list, directory: Path, *rest, **more) -> dict:
     """`net.stopped_boot`, again when nothing at all came out: no code of this system ran then.
-    The report counts those starts. Any other failure stays a failure."""
-    for left in (2, 1, 0):
+    At most twice per report, which is one case, and the report counts them. Any other failure stays one."""
+    while True:
         with run_tpm.backend(report, tpm) if tpm else nullcontext():
             result = net.stopped_boot("no-nic", command, directory, *rest, silent=SILENT_S, **more)
-        if result["serial"] or not left:
+        if result["serial"] or report.get("silent_starts", 0) == 2:
             return result
         report["silent_starts"] = report.get("silent_starts", 0) + 1
         for name in ("serial.txt", "stderr.txt", "qmp.sock"):

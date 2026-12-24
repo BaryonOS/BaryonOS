@@ -183,6 +183,7 @@ class Bench:
             shutil.copyfile(source, directory / target)
         self.target = directory / "target.img"
         self.tpm = run_tpm.fresh_state()
+        self.silent = {}  # the starts that said nothing, counted over the whole case
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
               random: bool = True, person: type = Person, fault: str = "") -> dict:
@@ -221,8 +222,7 @@ class Bench:
                     + ("" if with_medium else ",bootindex=0")]
         command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
-        found = {}
-        result = medium.boot(found, self.tpm, command, self.directory, self.env, self.timeout, check,
+        result = medium.boot(self.silent, self.tpm, command, self.directory, self.env, self.timeout, check,
                              FAILURE.search, hook=person if with_medium or fault else Picture)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
@@ -238,7 +238,7 @@ class Bench:
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
         return dict(lines=steps(result["serial"]), duration_s=result["duration_s"],
-                    silent_starts=found.get("silent_starts", 0))
+                    silent_starts=self.silent.get("silent_starts", 0))
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
