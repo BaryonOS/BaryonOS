@@ -180,9 +180,19 @@ pub struct Drive {
     pub identity: Identity,
 }
 
+impl Drive {
+    /// There is a driver, and at least one bus for each bridge in the path.
+    fn reachable(&self, last_bus: u8) -> bool {
+        drives(self.path, self.kind) && self.path.count <= last_bus.saturating_add(1)
+    }
+}
+
 /// The record; the state byte is 0, 1, 3 and 2 in the order of this list. Every [`Range`]
 /// counts sectors of 512 bytes, also on a disk with larger ones: see [`Identity::range`].
 /// The kernel uses only a value from [`BootDisk::decode`], which has passed every check.
+///
+/// `last_bus` is the last bus number of the first root bus, from the firmware description of
+/// that root. The kernel follows no bridge beyond it; 0 means none at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BootDisk {
     /// The store is not in a partition: a separate drive for each purpose. The kernel then
@@ -195,6 +205,7 @@ pub enum BootDisk {
         store: Range,
         data: Range,
         drive: Drive,
+        last_bus: u8,
     },
     /// The system starts from an installation medium, `drive`, and has no volume.
     /// `firmware` is the partition that the loader was read from.
@@ -202,6 +213,7 @@ pub enum BootDisk {
         store: Range,
         firmware: Range,
         drive: Drive,
+        last_bus: u8,
     },
     /// The ranges, the disk or the absence of partitions cannot be trusted.
     Rejected,
@@ -209,25 +221,31 @@ pub enum BootDisk {
 
 impl BootDisk {
     /// `Captured` only when every check passes.
-    pub fn new(store: Range, data: Range, drive: Drive) -> Self {
-        if !drives(drive.path, drive.kind) || !drive.identity.fits(store, data, MIN_DATA_SECTORS) {
+    pub fn new(store: Range, data: Range, drive: Drive, last_bus: u8) -> Self {
+        if !drive.reachable(last_bus) || !drive.identity.fits(store, data, MIN_DATA_SECTORS) {
             return Self::Rejected;
         }
-        Self::Captured { store, data, drive }
+        Self::Captured {
+            store,
+            data,
+            drive,
+            last_bus,
+        }
     }
 
     /// The record of a start from an installation medium. A virtio disk at [`KERNEL_SLOT`] is
     /// the one that is installed to, so a medium there is refused. The kernel itself compares any
     /// other disk to install to with `drive`.
-    pub fn installer(store: Range, firmware: Range, drive: Drive) -> Self {
+    pub fn installer(store: Range, firmware: Range, drive: Drive, last_bus: u8) -> Self {
         let target = drive.kind == Kind::Virtio && drive.path.steps() == [KERNEL_SLOT];
-        if target || !drives(drive.path, drive.kind) || !drive.identity.fits(store, firmware, 1) {
+        if target || !drive.reachable(last_bus) || !drive.identity.fits(store, firmware, 1) {
             return Self::Rejected;
         }
         Self::Installer {
             store,
             firmware,
             drive,
+            last_bus,
         }
     }
 
@@ -259,20 +277,26 @@ impl BootDisk {
     pub fn to_bytes(&self) -> [u8; BOOT_DISK_SIZE] {
         let (state, content) = match *self {
             Self::Unavailable => (0, None),
-            Self::Captured { store, data, drive } => (1, Some((store, data, drive))),
+            Self::Captured {
+                store,
+                data,
+                drive,
+                last_bus,
+            } => (1, Some((store, data, drive, last_bus))),
             Self::Rejected => (2, None),
             Self::Installer {
                 store,
                 firmware,
                 drive,
-            } => (3, Some((store, firmware, drive))),
+                last_bus,
+            } => (3, Some((store, firmware, drive, last_bus))),
         };
         let mut b = [0; BOOT_DISK_SIZE];
         b[..8].copy_from_slice(&MAGIC);
         b[8..10].copy_from_slice(&VERSION.to_le_bytes());
         b[10..12].copy_from_slice(&(BOOT_DISK_SIZE as u16).to_le_bytes());
         b[12] = state;
-        let Some((store, other, drive)) = content else {
+        let Some((store, other, drive, last_bus)) = content else {
             return b;
         };
         let (kind, namespace) = match drive.kind {
@@ -281,6 +305,7 @@ impl BootDisk {
         };
         b[13] = kind;
         b[14] = drive.path.count;
+        b[15] = last_bus;
         b[16..24].copy_from_slice(&drive.path.steps);
         b[24..28].copy_from_slice(&namespace.to_le_bytes());
         b[28..32].copy_from_slice(&drive.identity.sector_bytes.to_le_bytes());
@@ -337,6 +362,6 @@ impl BootDisk {
         } else {
             Self::new
         };
-        Some(make(range(56), range(72), drive))
+        Some(make(range(56), range(72), drive, b[15]))
     }
 }

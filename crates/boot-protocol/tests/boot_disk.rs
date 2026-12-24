@@ -4,6 +4,7 @@ use boot_protocol::{
 };
 
 const NAMESPACE: u32 = 1;
+const LAST_BUS: u8 = 7;
 
 fn range(first: u64, count: u64) -> Range {
     Range { first, count }
@@ -37,8 +38,13 @@ fn tight(sector_bytes: u32) -> (Range, Range, Drive) {
 }
 /// The constructor and the decoder agree on whether this is offered.
 fn accepted(store: Range, data: Range, drive: Drive) -> bool {
-    let record = Captured { store, data, drive };
-    let disk = BootDisk::new(store, data, drive);
+    let record = Captured {
+        store,
+        data,
+        drive,
+        last_bus: LAST_BUS,
+    };
+    let disk = BootDisk::new(store, data, drive, LAST_BUS);
     assert_eq!(BootDisk::decode(&record.to_bytes()), disk);
     assert!(disk == record || disk == Rejected);
     disk == record
@@ -144,16 +150,30 @@ fn only_a_disk_that_the_kernel_can_drive_and_recognise_is_accepted() {
     }
     assert!(Path::new(&[]).is_none() && Path::new(&[0; 9]).is_none());
     assert!(Guid::new([0; 16]).is_none());
-    let mut unnamed = BootDisk::new(store, data, good).to_bytes();
+    let mut unnamed = BootDisk::new(store, data, good, LAST_BUS).to_bytes();
     unnamed[32..48].fill(0);
     assert_eq!(BootDisk::decode(&unnamed), Rejected);
+}
+
+#[test]
+fn a_path_needs_a_bus_for_each_bridge() {
+    let (store, data, good) = tight(512);
+    for steps in 1..=8u8 {
+        let path = Path::new(&[8; 8][..usize::from(steps)]).unwrap();
+        for last_bus in 0..=u8::MAX {
+            for make in [BootDisk::new, BootDisk::installer] {
+                let disk = make(store, data, Drive { path, ..good }, last_bus);
+                assert_eq!(disk != Rejected, steps - 1 <= last_bus);
+            }
+        }
+    }
 }
 
 #[test]
 fn an_altered_byte_never_changes_a_range_in_silence() {
     for bytes in [512, 4096] {
         let (store, data, drive) = tight(bytes);
-        let good = BootDisk::new(store, data, drive).to_bytes();
+        let good = BootDisk::new(store, data, drive, LAST_BUS).to_bytes();
         for at in 0..BOOT_DISK_SIZE {
             for flip in 1..=u8::MAX {
                 let mut record = good;
@@ -168,7 +188,13 @@ fn an_altered_byte_never_changes_a_range_in_silence() {
                         store: s,
                         data: d,
                         drive: other,
+                        last_bus: LAST_BUS,
                     } if names => assert!((s, d) == (store, data) && other != drive),
+                    // Another number of buses leaves the disk itself the same.
+                    Captured { last_bus, .. } if at == 15 => {
+                        assert!(last_bus == record[15] && last_bus >= 2);
+                        continue;
+                    }
                     // The other start, which has no volume at all.
                     Installer { .. } if (at, record[at]) == (12, 3) => {}
                     _ => panic!("byte {at} ^ {flip}: {disk:?}"),
@@ -210,7 +236,11 @@ fn neither_version_accepts_the_other() {
             assert_eq!(BootDisk::decode(&bytes), Rejected);
         }
     }
-    for new in [BootDisk::new(store, data, drive), Unavailable, Rejected] {
+    for new in [
+        BootDisk::new(store, data, drive, LAST_BUS),
+        Unavailable,
+        Rejected,
+    ] {
         let bytes = new.to_bytes()[..DISK_SIZE].try_into().unwrap();
         assert_eq!(Disk::decode(&bytes), Disk::Rejected);
     }
@@ -220,8 +250,8 @@ fn neither_version_accepts_the_other() {
 fn record_layout_is_fixed() {
     assert_eq!((DISK_OFFSET, BOOT_DISK_SIZE), (480, 88));
     let (store, data, drive) = tight(4096);
-    let bytes = BootDisk::new(store, data, drive).to_bytes();
-    assert_eq!(bytes[..16], *b"BOSDISK\0\x02\0\x58\0\x01\x02\x03\0");
+    let bytes = BootDisk::new(store, data, drive, LAST_BUS).to_bytes();
+    assert_eq!(bytes[..16], *b"BOSDISK\0\x02\0\x58\0\x01\x02\x03\x07");
     assert_eq!(bytes[16..32], *b"\x0b\x08\0\0\0\0\0\0\x01\0\0\0\0\x10\0\0");
     assert_eq!(bytes[32..48], *b"synthetic-guid-1");
     for (at, word) in [
@@ -238,7 +268,7 @@ fn record_layout_is_fixed() {
 #[test]
 fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
     let (store, data, drive) = tight(512);
-    let disk = BootDisk::new(store, data, drive);
+    let disk = BootDisk::new(store, data, drive, LAST_BUS);
     assert_eq!(disk.volume_start(Some(drive), 680), Some(data.first));
     assert_eq!(disk.volume_start(Some(drive), data.count), Some(data.first));
     assert_eq!(disk.volume_start(Some(drive), data.count + 1), None);
@@ -294,11 +324,12 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
     let (store, firmware, drive) = tight(4096);
     // A firmware partition may be smaller than a volume.
     let firmware = range(firmware.first, 8);
-    let disk = BootDisk::installer(store, firmware, drive);
+    let disk = BootDisk::installer(store, firmware, drive, LAST_BUS);
     let expected = Installer {
         store,
         firmware,
         drive,
+        last_bus: LAST_BUS,
     };
     assert_eq!(disk, expected);
     let good = disk.to_bytes();
@@ -316,6 +347,7 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
                 kind,
                 ..drive
             },
+            LAST_BUS,
         )
     };
     assert_eq!(at(&[KERNEL_SLOT], Kind::Virtio), Rejected);
@@ -323,8 +355,8 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
     assert!(matches!(at(&[KERNEL_SLOT], drive.kind), Installer { .. }));
     assert_eq!(at(&[9 << 3, 0], Kind::Virtio), Rejected);
     let none = range(firmware.first, 0);
-    assert_eq!(BootDisk::installer(store, none, drive), Rejected);
-    assert_eq!(BootDisk::installer(store, store, drive), Rejected);
+    assert_eq!(BootDisk::installer(store, none, drive, LAST_BUS), Rejected);
+    assert_eq!(BootDisk::installer(store, store, drive, LAST_BUS), Rejected);
     for state in (0..=u8::MAX).filter(|state| *state != 3) {
         let mut bytes = good;
         bytes[12] = state;
@@ -384,6 +416,6 @@ fn the_firmware_path_gives_place_and_namespace() {
 #[test]
 fn the_identifier_of_a_disk_has_no_readable_form() {
     let (store, data, drive) = tight(512);
-    let text = format!("{:?}", BootDisk::new(store, data, drive));
+    let text = format!("{:?}", BootDisk::new(store, data, drive, LAST_BUS));
     assert!(text.contains("guid: Guid }"), "{text}");
 }
