@@ -2607,6 +2607,7 @@ fn status_labels(status: Status) -> [&'static &'static str; 2] {
         Status::Failed(error) => error,
         Status::Ready => return [&ui.ready; 2],
         Status::ReadOnly => return [&ui.fs_readonly_device; 2],
+        Status::ChangeLost => return [&ui.fs_change_lost, &ui.fs_change_lost_compact],
         Status::Opened => return [&ui.fs_document_opened; 2],
         Status::Dirty => return [&ui.fs_unsaved_changes; 2],
         Status::Saving { .. } => return [&ui.fs_saving; 2],

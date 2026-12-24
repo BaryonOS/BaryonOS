@@ -1,6 +1,6 @@
 use nieuw_os_settings_core::{
     Contrast, Error, Language, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore,
-    Theme, Timers, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT,
+    Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT,
     MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
@@ -806,6 +806,10 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
         (SCHEMA_VERSION, 38, 4 << 5),
         (SCHEMA_VERSION, 39, 25),
         (SCHEMA_VERSION, 31, 0x80 | 25),
+        (SCHEMA_VERSION, 25, 6 << 1),
+        (SCHEMA_VERSION, 33, 6 << 1),
+        (7, 25, 1 << 1),
+        (7, 33, 1 << 1),
         (6, 31, 0x80),
         (6, 39, 0x80 | 18),
         (5, 31, 1),
@@ -835,4 +839,64 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
             "schema {schema} offset {offset} value {value}"
         );
     }
+}
+
+#[test]
+fn a_time_zone_round_trips_and_uses_schema_8_only_when_needed() {
+    let sticky = large_pointer().with_sticky_keys(true);
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, sticky), Ok(2));
+    assert_eq!(&media.slots[1][8..12], &7u32.to_le_bytes());
+    for (at, zone) in (1..=5).map_while(Zone::from_number).enumerate() {
+        let value = sticky.with_zone(zone);
+        assert_eq!(store.set(&mut media, value), Ok(at as u64 + 3));
+        assert_eq!(&media.slots[at % 2][8..12], &8u32.to_le_bytes());
+        let mut reloaded = SettingsStore::new();
+        assert_eq!(reloaded.recover(&mut media), Ok(at as u64 + 3));
+        assert_eq!(reloaded.get(), Ok(value));
+    }
+    assert_eq!(Zone::from_number(6), None);
+}
+
+#[test]
+fn summer_time_starts_and_ends_on_the_last_sundays() {
+    // Reference values: `date -u -d "<day> 01:00" +%s`.
+    for (start, end) in [
+        (1_711_846_800, 1_729_990_800), // 31 March and 27 October 2024, a leap year
+        (1_743_296_400, 1_761_440_400), // 30 March and 26 October 2025
+        (1_774_746_000, 1_792_890_000), // 29 March and 25 October 2026
+        (4_109_878_800, 4_128_627_600), // 28 March and 31 October 2100, no leap year
+    ] {
+        for (zone, winter) in [
+            (Zone::Azores, -1),
+            (Zone::Western, 0),
+            (Zone::Central, 1),
+            (Zone::Eastern, 2),
+        ] {
+            assert_eq!(zone.offset(start - 1), winter * 3600);
+            assert_eq!(zone.offset(start), (winter + 1) * 3600);
+            assert_eq!(zone.offset(end - 1), (winter + 1) * 3600);
+            assert_eq!(zone.offset(end), winter * 3600);
+        }
+        assert_eq!(Zone::Utc.offset(start), 0);
+    }
+}
+
+#[test]
+fn the_language_decides_until_somebody_chooses_a_zone() {
+    let usual = |code| Zone::None.or_usual(Language::from_code(code).unwrap());
+    assert_eq!(Zone::None.or_usual(Language::NONE), Zone::Utc);
+    assert_eq!(usual("en"), Zone::Utc);
+    assert_eq!(usual("nl"), Zone::Central);
+    assert_eq!(usual("pt"), Zone::Western);
+    assert_eq!(usual("fi"), Zone::Eastern);
+    let dutch = Language::from_code("nl").unwrap();
+    assert_eq!(Zone::Utc.or_usual(dutch), Zone::Utc);
+    // The choice goes round, and never back to nobody's choice.
+    let mut zone = Zone::Utc;
+    for _ in 0..5 {
+        zone = zone.next();
+        assert_ne!(zone, Zone::None);
+    }
+    assert_eq!(zone, Zone::Utc);
 }

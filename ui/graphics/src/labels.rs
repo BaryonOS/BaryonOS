@@ -460,6 +460,11 @@ catalog! {
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
     language: "Language · English", "Taal · Nederlands";
+    zone_utc: "Time zone · Universal time (UTC)", "Tijdzone · Wereldtijd (UTC)";
+    zone_azores: "Time zone · Azores", "Tijdzone · Azoren";
+    zone_western: "Time zone · Lisbon, London", "Tijdzone · Lissabon, Londen";
+    zone_central: "Time zone · Berlin, Paris", "Tijdzone · Berlijn, Parijs";
+    zone_eastern: "Time zone · Athens, Helsinki", "Tijdzone · Athene, Helsinki";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
     search_actions: "Search & actions", "Zoeken en acties";
@@ -483,6 +488,8 @@ catalog! {
     fs_ask_later: "Asked too often. Try again in a few minutes.", "Te vaak gevraagd. Probeer het over een paar minuten opnieuw.";
     fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
     fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer het later.";
+    fs_change_lost: "The last saved change may be missing. Check your latest files.", "The last saved change may be missing. Check your latest files.";
+    fs_change_lost_compact: "The last change may be missing.", "The last change may be missing.";
     ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
     ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
     ask_export: "Export without protection?", "Exporteren zonder beveiliging?";

@@ -1698,6 +1698,26 @@
   "language": {
    "text": "Language · English"
   },
+  "zone_utc": {
+   "text": "Time zone · Universal time (UTC)",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_azores": {
+   "text": "Time zone · Azores",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_western": {
+   "text": "Time zone · Lisbon, London",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_central": {
+   "text": "Time zone · Berlin, Paris",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
+  "zone_eastern": {
+   "text": "Time zone · Athens, Helsinki",
+   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
+  },
   "input": {
    "text": "Keyboard and mouse"
   },
@@ -1783,6 +1803,16 @@
   },
   "fs_ask_later_compact": {
    "text": "Asked too often. Try again later.",
+   "context": "Same, on one narrow line",
+   "critical": true
+  },
+  "fs_change_lost": {
+   "text": "The last saved change may be missing. Check your latest files.",
+   "context": "Status line: the disk is damaged or lost power during a save, so files may show an older state than the last saved one",
+   "critical": true
+  },
+  "fs_change_lost_compact": {
+   "text": "The last change may be missing.",
    "context": "Same, on one narrow line",
    "critical": true
   },
