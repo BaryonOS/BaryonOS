@@ -46,6 +46,8 @@ pub trait Transport {
         source: InputSource,
         out: &mut [u8; SIZE],
     ) -> Result<u64, RuntimeError>;
+    fn input_change(&mut self, source: InputSource, out: &mut [u8; 4])
+        -> Result<u64, RuntimeError>;
 }
 
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
@@ -80,6 +82,9 @@ impl Transport for NativeTransport {
     }
     fn input_read(&mut self, s: InputSource, out: &mut [u8; SIZE]) -> Result<u64, RuntimeError> {
         nieuw_os_sdk_runtime::native::input_read(s.handle(), out)
+    }
+    fn input_change(&mut self, s: InputSource, out: &mut [u8; 4]) -> Result<u64, RuntimeError> {
+        nieuw_os_sdk_runtime::native::input_change(s.handle(), out)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,6 +255,22 @@ impl<T: Transport> InputClient<T> {
         self.pending = None;
         self.ready = true;
         Ok(ResetProgress::Ready(report))
+    }
+    /// The next change of a USB keyboard or mouse. The input service checks what it says.
+    pub fn read_change(&mut self) -> Result<Option<[u8; 4]>, Error> {
+        if self.poisoned {
+            return Err(Error::Poisoned);
+        }
+        let mut bytes = [0; 4];
+        match self.transport.input_change(self.source, &mut bytes) {
+            Ok(4) => Ok(Some(bytes)),
+            Ok(_) => {
+                self.poisoned = true;
+                Err(Error::Protocol)
+            }
+            Err(e) if e.is_again() => Ok(None),
+            Err(e) => Err(Error::Runtime(e)),
+        }
     }
     pub fn read(&mut self) -> Result<Option<Sample>, Error> {
         if self.poisoned {

@@ -2558,6 +2558,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Tijdzone · Wereldtijd (UTC)",
+   "source": "122d69d9",
+   "status": "machine-translated"
+  },
+  "zone_azores": {
+   "text": "Tijdzone · Azoren",
+   "source": "b98229b4",
+   "status": "machine-translated"
+  },
+  "zone_western": {
+   "text": "Tijdzone · Lissabon, Londen",
+   "source": "2568147f",
+   "status": "machine-translated"
+  },
+  "zone_central": {
+   "text": "Tijdzone · Berlijn, Parijs",
+   "source": "fb12fdf3",
+   "status": "machine-translated"
+  },
+  "zone_eastern": {
+   "text": "Tijdzone · Athene, Helsinki",
+   "source": "91a08fdb",
+   "status": "machine-translated"
+  },
   "input": {
    "text": "Toetsenbord en muis",
    "source": "91f8fd1b",
