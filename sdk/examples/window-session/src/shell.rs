@@ -3179,6 +3179,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn super_was_used(&mut self) {
         self.super_chord = true;
     }
+    /// Not inlined, as `mouse`: both can send a password, and what they leave on the stack is
+    /// erased after each turn.
+    #[inline(never)]
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
         if let Some(installer) = &mut self.installer {
             let request = installer.key(key, self.service_now);
@@ -3463,6 +3466,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.clear();
         }
     }
+    #[inline(never)]
     pub fn mouse(
         &mut self,
         position: (u32, u32),

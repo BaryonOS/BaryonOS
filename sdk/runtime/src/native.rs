@@ -13,6 +13,45 @@ use crate::{
     Rights, SendEndpoint, MESSAGE_SIZE,
 };
 
+/// The lowest address of the stack of a process (`STACK` in `kernel/src/m2/m3.rs`). Of the
+/// larger stack that some TEST profiles have, only the upper part of this size is erased.
+const STACK: u64 = 0x7ffe_f000;
+
+/// Overwrites the unused part of the stack, where earlier calls can have left secrets: a
+/// value that moves leaves its bytes behind, and what is dropped later is only the new copy.
+///
+/// Call it from the outer loop, after a turn that can have handled a secret. The frame of
+/// the caller stays as it is, so the functions that do handle one must not be inlined there.
+#[inline(always)]
+pub fn erase_stack() {
+    // SAFETY: from the lowest address of this process's only stack to the stack pointer, where
+    // nothing is in use: the code has no red zone, and the kernel saves no context there. The
+    // instructions themselves use registers only.
+    unsafe {
+        asm!(
+            "cmp rdi, rsp",
+            "jae 2f",
+            // Words that are still zero were never used. They stay, so that the kernel can
+            // see how deep the stack went; the others become ones.
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "xor eax, eax",
+            "repe scasq",
+            "sub rdi, 8",
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "dec rax",
+            "rep stosq",
+            "2:",
+            inout("rdi") STACK => _,
+            out("rax") _,
+            out("rcx") _,
+        );
+    }
+}
+
 fn raw_call(number: u64, args: [u64; 6]) -> (i64, u64) {
     let mut primary = number;
     let mut secondary = args[2];
