@@ -895,7 +895,8 @@ impl<A: Access> Controller<A> {
     /// Selects the next device to remove or to start.
     fn choose(&mut self, now: u64) -> Result<(), Error> {
         for index in 0..DEVICES {
-            // What is behind a hub goes before the hub.
+            // What is behind a hub goes before the hub, and no other job starts in between. An
+            // abandoned transfer can still write to the data page until its endpoint stops.
             let slot = index as u8 + 1;
             let last = !self.devices.iter().flatten().any(|d| d.place.hub == slot);
             if let Some(device) = self.devices[index].as_ref().filter(|d| d.leaving && last) {
@@ -1475,7 +1476,15 @@ impl<A: Access> Controller<A> {
     fn leave(&mut self, job: &mut Job, now: u64) -> bool {
         if !job.lost && job.place.hub != 0 {
             self.close_port(job, now);
-        } else if job.slot != 0 {
+            return true;
+        }
+        if !job.lost {
+            // What stays enabled without an address answers in place of the next device.
+            let port = Self::port_offset(job.place.port);
+            let value = self.read(port);
+            self.write(port, value & KEEP | ENABLED);
+        }
+        if job.slot != 0 {
             self.stop(job, 0, now);
         } else {
             return false;
@@ -1498,7 +1507,7 @@ impl<A: Access> Controller<A> {
             count = *failures;
         }
         self.attend(job.place);
-        let refused = (count >= ATTEMPTS).then_some(Event::Refused {
+        let refused = (!job.lost && count >= ATTEMPTS).then_some(Event::Refused {
             port: self.way(job.place, Speed::High).root,
             reason: job.reason,
         });

@@ -248,6 +248,16 @@ impl World {
             *state |= 1 | 1 << 16;
         }
     }
+    /// Two devices with the same address would both answer.
+    fn check_alone(&self, except: usize) {
+        let used = |at: usize| self.slots.iter().flatten().any(|slot| slot.port == at);
+        let on = |root: usize| self.registers[port_register(root)] & 2 != 0;
+        let behind = self.hub_ports.iter().filter(|port| port.1 & 2 != 0);
+        let behind = behind.map(|(at, _)| *at).filter(|at| on(at & 0xff));
+        let mut enabled = behind.chain((1..=4).filter(|root| on(*root)));
+        let alone = enabled.all(|at| at == except || used(at));
+        assert!(self.noise != 0 || alone, "an old device still listens");
+    }
     /// The answer of a hub to a request of its own kind.
     fn hub_answer(&mut self, hub: usize, setup: [u8; 8]) -> Vec<u8> {
         let place = behind(hub, setup[4].into());
@@ -266,11 +276,7 @@ impl World {
                 self.hub_ports.entry(place).or_insert(state);
             }
             (0x23, 3, 4) => {
-                // Two devices with the same address would both answer.
-                let used = |at: &usize| self.slots.iter().flatten().any(|slot| slot.port == *at);
-                let mut enabled = self.hub_ports.iter().filter(|port| port.1 & 2 != 0);
-                let alone = enabled.all(|(at, _)| *at == hub || used(at));
-                assert!(self.noise != 0 || alone, "an old device still listens");
+                self.check_alone(hub);
                 let state = self.hub_ports.get_mut(&place);
                 *state.unwrap() |= bit;
                 self.hub_resets.push((place, self.clock));
@@ -599,9 +605,10 @@ impl World {
             }
             0x440..0x480 if offset.is_multiple_of(16) => {
                 let port = (offset - 0x440) / 16 + 1;
-                assert_eq!(value & 2, 0, "this would disable the port");
-                self.registers[index] &= !(value & 0x7f << 17);
+                // A 1 in the enabled bit turns the port off.
+                self.registers[index] &= !(value & (0x7f << 17 | 2));
                 if value & 1 << 4 != 0 {
+                    self.check_alone(port);
                     if self.slow_reset {
                         self.resetting = Some((port, self.clock));
                     } else {
@@ -1061,7 +1068,6 @@ fn events_that_belong_to_nothing_have_no_effect() {
 
 #[test]
 fn a_slow_port_reset_costs_no_attempt() {
-    // The second attempt resets a port that is still enabled.
     let commands = |slow| {
         let model = Model::new();
         let mut device = keyboard();
@@ -1450,6 +1456,90 @@ fn a_refused_device_does_not_listen_beside_the_next_one() {
     });
     let events = Run::new(model).events(5_000);
     assert_eq!((events.len(), ready(&events)), (3, 1), "{events:?}");
+}
+
+#[test]
+fn a_device_behind_a_lost_hub_does_not_listen_beside_the_next_one() {
+    // The model checks this at each reset of a port.
+    let model = Model::new();
+    model.set(|world| world.plug(4, hub(3)));
+    let mut run = Run::new(model);
+    run.events(1_000);
+    run.model.set(|world| {
+        world.silent = 4;
+        world.plug(behind(4, 1), keyboard());
+    });
+    while run.model.set(|world| world.hung.is_none()) {
+        assert_eq!(run.events(1), []);
+    }
+    run.model.set(|world| {
+        world.plug(3, keyboard());
+        assert!(world.report(4, 1, &[0], 4, 0));
+    });
+    assert_eq!(ready(&run.events(4_000)), 1);
+}
+
+#[test]
+fn a_hub_that_cannot_turn_a_port_off_starts_again() {
+    let place = behind(3, 1);
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        let mut stick = keyboard();
+        stick.configuration[15] = 0;
+        world.plug(place, stick);
+    });
+    let mut run = Run::new(model);
+    let used = |world: &mut World| world.slots.iter().flatten().any(|slot| slot.port == place);
+    while !run.model.set(used) {
+        assert_eq!(run.events(1), []);
+    }
+    run.model.set(|world| {
+        world.usb.get_mut(&3).unwrap().faults = vec![(1, 6)];
+        world.plug(behind(3, 2), keyboard());
+    });
+    assert_eq!(ready(&run.events(5_000)), 1);
+    assert!(run.model.set(|world| world.usb[&3].faults.is_empty()));
+}
+
+#[test]
+fn a_port_that_its_hub_turned_off_starts_again() {
+    let place = behind(3, 1);
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        world.plug(place, keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(ready(&run.events(1_000)), 1);
+    run.model.set(|world| {
+        let state = world.hub_ports.get_mut(&place).unwrap();
+        *state = *state & !2 | 1 << 17;
+    });
+    let events = run.events(1_000);
+    let good = matches!(events[..], [Event::Removed(_), Event::Ready(_)]);
+    assert!(good, "{events:?}");
+}
+
+#[test]
+fn a_refusal_is_not_repeated_when_the_hub_goes() {
+    let place = behind(3, 1);
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        let mut stick = keyboard();
+        stick.configuration[15] = 0;
+        world.plug(place, stick);
+    });
+    let mut run = Run::new(model);
+    assert_eq!(run.events(2_000).len(), 1);
+    run.model.set(|world| {
+        *world.hub_ports.get_mut(&place).unwrap() |= 1 << 19;
+        world.usb.get_mut(&3).unwrap().faults = vec![(0, SILENT)];
+    });
+    assert_eq!(run.events(12), []);
+    run.model.set(|world| world.pull(3));
+    assert_eq!(run.events(1_500), []);
 }
 
 #[test]
