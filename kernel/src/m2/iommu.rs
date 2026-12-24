@@ -9,8 +9,9 @@
 //! `deny_all`; this module never turns translation off or releases DMA frames.
 //!
 //! Register/table encodings: Intel VT-d Architecture Specification, revision
-//! 4.0, sections 3.4.2, 6.5, 6.7, 9.1 and 11.4. Native evidence is separate
-//! from the ACPI inventory and from the host device-execution model.
+//! 4.0, sections 3.4.2, 6.5, 6.7, 9.1, 9.3 and 11.4; the sections 10.4 are those of revision
+//! 3.0. Native evidence is separate from the ACPI inventory and from the host
+//! device-execution model.
 
 mod amd;
 
@@ -355,7 +356,7 @@ impl Unit {
         for entry in 0..256 {
             table_write(context, entry * 2, SILENT);
             table_write(others, entry * 2, SILENT);
-            // A missing entry here cannot be silent (table 26), so every bus has one.
+            // A missing entry here cannot be silent, so every bus has one.
             table_write(
                 root,
                 entry * 2,

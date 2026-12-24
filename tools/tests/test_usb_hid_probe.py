@@ -200,7 +200,7 @@ class RunCaseTests(unittest.TestCase):
                 try:
                     probe.run_case("reports")
                 except ValueError:
-                    pass
+                    pass  # The report below must say that the run failed.
             return json.loads((build / "usb-hid-reports-report.json").read_text())["passed"]
 
     def test_only_an_unchanged_bound_run_passes(self):
