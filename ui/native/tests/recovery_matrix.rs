@@ -56,6 +56,7 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
     service::Service,
+    table::Table,
     wire, Disk, Status as VolumeStatus, CHUNK, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
 
@@ -818,5 +819,79 @@ fn a_new_storage_service_brings_the_list_back() {
             assert!(ui.view().list_loaded);
             assert_eq!(ui.view().status, Status::Ready);
         })
+    });
+}
+
+/// #1862: the files stay usable, and the status line says what may be missing.
+#[test]
+fn a_change_lost_to_disk_damage_is_named_and_the_files_stay_usable() {
+    run_scenario(|| {
+        for (damaged, denied, mode) in [
+            (true, false, EditMode::ReadWrite),
+            (false, false, EditMode::ReadWrite),
+            (true, true, EditMode::ReadWrite),
+            (true, false, EditMode::ReadOnly),
+        ] {
+            let host = Host::new();
+            {
+                let mut host = host.borrow_mut();
+                let host = &mut *host;
+                host.seed(0, b"first");
+                host.seed(0, b"second");
+                if damaged {
+                    // Generation 2 lies in the first copy.
+                    host.disk.write(1, &[7; SECTOR]).unwrap();
+                }
+                host.service = Service::new(EPOCH, Table::EMPTY, false);
+                host.service.mount(&mut host.disk).unwrap();
+                host.deny_domain_stat = denied;
+            }
+            let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
+            let mut ui = controller(
+                &host,
+                mode,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            let idle = if damaged && !denied {
+                Status::ChangeLost
+            } else {
+                Status::Ready
+            };
+            let view = ui.view();
+            assert_eq!(view.status, idle);
+            assert!(view.list_loaded);
+            assert_eq!(view.editable, mode == EditMode::ReadWrite);
+            // A second look does not ask again and keeps the answer.
+            let asked = |host: &Rc<RefCell<Host>>| {
+                let host = host.borrow();
+                let stats = host.requests.iter();
+                stats.filter(|h| h.operation == wire::DOMAIN_STAT).count()
+            };
+            let before = asked(&host);
+            assert_eq!(before, 1);
+            ui.refresh().unwrap();
+            assert_eq!((ui.view().status, asked(&host)), (idle, before));
+            host.borrow_mut().deny_domain_stat = false;
+            if mode != EditMode::ReadWrite {
+                // After another message the line explains again why nothing can change.
+                host.borrow_mut().disk.fail_reads = true;
+                let _ = ui.set_search_query("zebra");
+                assert_eq!(ui.view().status, Status::SearchNamesOnly);
+                host.borrow_mut().disk.fail_reads = false;
+                ui.set_search_query("").unwrap();
+                assert_eq!(ui.view().status, Status::ReadOnly);
+                continue;
+            }
+            ui.create().unwrap();
+            ui.insert("new").unwrap();
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+            assert!(matches!(ui.view().status, Status::Saved { .. }));
+        }
     });
 }
