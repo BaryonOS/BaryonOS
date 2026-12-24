@@ -134,7 +134,7 @@
    "status": "ai-verified"
   },
   "clipboard_too_long": {
-   "text": "Seleção demasiado grande para a área de transferência.",
+   "text": "Seleção demasiado grande para copiar.",
    "source": "179ddc16",
    "status": "ai-verified"
   },
@@ -2281,6 +2281,26 @@
   "primary_right": {
    "text": "Botão principal do rato · Direito",
    "source": "8fe90e25",
+   "status": "ai-verified"
+  },
+  "sticky_keys_on": {
+   "text": "Teclas uma de cada vez · Ligado",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Teclas uma de cada vez · Desligado",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Fica premida para a tecla seguinte",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Fica premida até a premir novamente",
+   "source": "64a7e51d",
    "status": "ai-verified"
   },
   "blank_never": {

@@ -54,7 +54,7 @@
    "status": "ai-verified"
   },
   "calc_digits": {
-   "text": "10 ndigit ar a mhéad roimh an bpointe deachúil.",
+   "text": "10 ndigit ar a mhéad roimh an bpointe.",
    "source": "34ab57f5",
    "status": "ai-verified"
   },
@@ -2281,6 +2281,26 @@
   "primary_right": {
    "text": "Príomhchnaipe na luiche · Deas",
    "source": "8fe90e25",
+   "status": "ai-verified"
+  },
+  "sticky_keys_on": {
+   "text": "Eochracha ceann ar cheann · Air",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Eochracha ceann ar cheann · As",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Fanann sí brúite don chéad eochair eile",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Fanann sí brúite go dtí go mbrúnn tú arís í",
+   "source": "64a7e51d",
    "status": "ai-verified"
   },
   "blank_never": {
