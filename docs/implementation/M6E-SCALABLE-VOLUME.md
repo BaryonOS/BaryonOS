@@ -112,6 +112,9 @@ An entirely zero volume is empty generation 0; nothing is formatted.
    state is unchanged and the service remains usable. An error during or
    after the table write is `Unknown`: the instance then rejects every valid
    request (validation first, then `Unknown`) and never repeats the write.
+   A FLUSH that fails before the table write also ends the uploads of the other
+   domains, because the drive may have dropped their content: their next APPEND
+   or COMMIT answers `Io`, and no later FLUSH makes them count as saved.
 4. Recovery selects the newest completely valid copy, but only if the other
    copy is the preceding generation or an interrupted attempt at the next
    (per sector: generation `g−1`, `g+1`, zero only when `g = 1`, or torn).
