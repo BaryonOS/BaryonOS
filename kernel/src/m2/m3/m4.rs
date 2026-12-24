@@ -248,6 +248,18 @@ pub(super) fn write_plan(plan: &CopyPlan, bytes: &[u8]) {
         at += chunk.length;
     }
 }
+/// Whether a message through this handle has the sign-in service on one side, whatever
+/// becomes of it. `true` when nobody can tell: that service ended, or closed the endpoint.
+#[cfg(feature = "native-window-session-auth")]
+fn beside_auth(state: &State, slot: usize, handle: u64) -> bool {
+    let pid = state.processes[slot].pid;
+    state.auth.holder().is_none_or(|auth| {
+        auth.pid == pid
+            || engine()
+                .endpoint_reaches(pid, handle, auth.pid)
+                .unwrap_or(true)
+    })
+}
 fn dispatch(
     state: &mut State,
     slot: usize,
@@ -406,6 +418,15 @@ pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (
         || before
             .as_ref()
             .is_some_and(AuthorityObservation::matches_current);
+    // The copies of a message on this stack can hold a password, also when it was refused.
+    #[cfg(feature = "native-window-session-auth")]
+    if matches!(number, 0x20 | 0x21) && beside_auth(state, slot, args[0]) {
+        super::system::wipe_stack();
+    }
+    #[cfg(feature = "test-window-session-sign-in")]
+    if matches!(number, 0x20 | 0x21) {
+        super::window_session::sign_in::passed(state, slot, args[0]);
+    }
     // Do not retain snapshot contents/lease through evidence observers or the
     // scheduler. Drop observably wipes every Message before releasing storage.
     drop(before);

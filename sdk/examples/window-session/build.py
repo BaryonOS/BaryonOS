@@ -47,6 +47,7 @@ def main() -> int:
     features = ["native"]
     if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--auth-tpm-test" in sys.argv: features.append("auth-tpm-test")
+    if "--sign-in" in sys.argv: features.append("sign-in")
     if "--assist-broker" in sys.argv: features.append("assist-broker")
     if "--installer-test" in sys.argv: features.append("installer-test")
     if "--project-keys" in sys.argv: features.append("project-keys")

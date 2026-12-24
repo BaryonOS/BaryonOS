@@ -23,7 +23,9 @@ use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
 use crate::settings;
-use crate::shell::{desktop_shortcut, Chrome, Shell};
+#[cfg(any(test, not(feature = "sign-in")))]
+use crate::shell::Shell;
+use crate::shell::{desktop_shortcut, Chrome};
 use crate::sticky::{self, Stay, StickyKeys};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
@@ -35,6 +37,14 @@ mod notices;
 mod open;
 pub mod sem1;
 mod size;
+
+#[cfg(all(feature = "sign-in", not(test)))]
+use crate::auth_broker::{native::Link, Broker};
+/// TEST only: the desktop opens after a sign-in with the authentication service.
+#[cfg(all(feature = "sign-in", not(test)))]
+type Shell = crate::shell::Shell<SignIn, SignIn>;
+#[cfg(all(feature = "sign-in", not(test)))]
+pub type SignIn = &'static Broker<&'static Link>;
 
 /// Fixed backing capacity under the native image's mapping budget. Every
 /// active surface and dock Frost must fit; larger manifest/viewport pairs are
@@ -208,11 +218,45 @@ pub struct PreviewedKeys {
     pub sticky: StickyKeys,
 }
 
+/// The typing for a sign-in that goes on while the desktop opens: a password must not end in
+/// an app. Every key is dropped until the desktop is on the screen, and after that until no key
+/// came for half a second. A key has no time of its own, so only an empty queue ends it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LateKeys {
+    #[default]
+    Over,
+    Opening,
+    /// The desktop was painted, or the last of these keys came, at this tick.
+    Since(u64),
+}
+impl LateKeys {
+    const PAUSE: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ / 2;
+    pub fn painted(&mut self, now: u64) {
+        if *self == Self::Opening {
+            *self = Self::Since(now);
+        }
+    }
+    /// No key waits at this tick.
+    pub fn drained(&mut self, now: u64) {
+        if matches!(*self, Self::Since(last) if now.saturating_sub(last) >= Self::PAUSE) {
+            *self = Self::Over;
+        }
+    }
+    /// Whether a key that is pressed now belongs to that typing.
+    pub fn take(&mut self, now: u64) -> bool {
+        if matches!(self, Self::Since(_)) {
+            *self = Self::Since(now);
+        }
+        *self != Self::Over
+    }
+}
+
 pub struct Scene {
     pub shell: Shell,
     last_activity: Option<u64>,
     revoked_keys: u128,
     drain_after_lock: bool,
+    late_keys: LateKeys,
     /// Whether the desktop was covered, and by a sign-in page, at the last check.
     cover: [bool; 3],
     /// The app whose question the page of a refused stop promised after sign-in.
@@ -353,13 +397,20 @@ impl Scene {
     /// `scale` must be 1 or 2, the logical viewport at least 800×500, the
     /// physical viewport no larger than 1920×1080, and both surface epochs
     /// nonzero. The backing store must fit within [`MAX_PIXELS`].
+    #[cfg(any(test, not(feature = "sign-in")))]
     pub fn new(width: u32, height: u32, scale: u32, epochs: [u64; 2]) -> Result<Self, Invalid> {
         Self::with_apps(width, height, scale, &epochs)
     }
 
     /// Construct only the app windows named by this boot manifest. Capacity
     /// does not make an inactive slot visible, focusable or addressable.
-    pub fn with_apps(width: u32, height: u32, scale: u32, epochs: &[u64]) -> Result<Self, Invalid> {
+    pub fn with_apps(
+        width: u32,
+        height: u32,
+        scale: u32,
+        epochs: &[u64],
+        #[cfg(all(feature = "sign-in", not(test)))] broker: SignIn,
+    ) -> Result<Self, Invalid> {
         if !matches!(scale, 1 | 2)
             || width > 1920
             || height > 1080
@@ -373,7 +424,10 @@ impl Scene {
         }
         let (w, h) = (width / scale, height / scale);
         let active_count = epochs.len();
+        #[cfg(any(test, not(feature = "sign-in")))]
         let mut shell = Shell::new(false);
+        #[cfg(all(feature = "sign-in", not(test)))]
+        let mut shell = Shell::with_services(false, broker, broker, &[]);
         if !shell.configure_apps(active_count) {
             return Err(Invalid);
         }
@@ -419,6 +473,7 @@ impl Scene {
             last_activity: None,
             revoked_keys: 0,
             drain_after_lock: false,
+            late_keys: LateKeys::default(),
             cover: [true; 3],
             asker: 0,
             blanked: false,
@@ -1947,6 +2002,16 @@ impl Scene {
             damage.mark(self.shell.panel(self.width, self.height, self.scale));
         }
     }
+    /// The kernel locked the session. `false`: the person sees that already.
+    #[cfg(all(feature = "sign-in", not(test)))]
+    pub fn session_locked(&mut self) -> bool {
+        let covered = self.shell.entry_page();
+        if !covered {
+            self.shell.lock();
+        }
+        !covered
+    }
+
     /// Reveal only complete app views. This is presentation readiness, never
     /// account authentication or a grant of storage/keyring/kernel authority.
     /// A retired leaf shows the compositor's own fallback and never completes
@@ -1967,6 +2032,11 @@ impl Scene {
         }
         if !self.shell.finish_unlock() {
             return false;
+        }
+        if self.shell.local_account().is_some() {
+            self.late_keys = LateKeys::Opening;
+            // A key that is still down repeats, and that is typing too.
+            self.revoked_keys = u128::MAX;
         }
         self.uncovered();
         true
@@ -2299,11 +2369,36 @@ impl Scene {
             self.lock(damage, [capture, hover], queues, clipboard)?;
             return Ok(AckDecision::Locked);
         }
+        if self.shell.signs_in() {
+            self.late_keys = LateKeys::Over;
+        }
+        if let Event::Key(key) = event {
+            use PhysicalKey::*;
+            // The lock key goes on to the shell.
+            let locks = key.key == L && key.modifiers.super_key();
+            // On its own none of these types anything, and the keys that lock need them.
+            let held = matches!(
+                key.key,
+                LeftAlt
+                    | RightAlt
+                    | LeftControl
+                    | RightControl
+                    | LeftSuper
+                    | RightSuper
+                    | LeftShift
+                    | RightShift
+            );
+            if key.action == KeyAction::Press && !held && !locks && self.late_keys.take(now) {
+                self.revoked_keys |= 1u128 << key.key as u8;
+                return Ok(AckDecision::Ignored);
+            }
+        }
         Ok(AckDecision::Forward(event))
     }
 
     /// Every pixel is on the screen, which can be black.
     pub fn question_painted(&mut self, now: u64) {
+        self.late_keys.painted(now);
         let visible = !self.blanked;
         self.shell.warning_painted(now, visible);
         if let Some(questions) = self.shell.questions() {
@@ -2348,8 +2443,9 @@ impl Scene {
 
     /// Old input has no timestamp. Wait for the service to report an empty
     /// queue before admitting fresh input on the lock screen.
-    pub fn input_drained(&mut self) {
+    pub fn input_drained(&mut self, now: u64) {
         self.drain_after_lock = false;
+        self.late_keys.drained(now);
     }
 
     /// Call this in every turn before the input. Whatever covered the desktop, or locked
@@ -3910,6 +4006,159 @@ impl Damage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Accepts every password.
+    struct Accepts;
+    impl crate::session::AuthBroker for Accepts {
+        fn lock(&mut self) {}
+        fn method_available(
+            &self,
+            _: crate::session::AccountId,
+            _: crate::session::AuthMethod,
+        ) -> bool {
+            true
+        }
+        fn begin(
+            &mut self,
+            _: crate::session::AuthRequest,
+            _: &[u8],
+        ) -> Result<(), crate::session::AuthFailure> {
+            Ok(())
+        }
+        fn activate(
+            &mut self,
+            _: crate::session::AuthRequest,
+            _: &crate::session::BrokerTicket,
+        ) -> Result<(), crate::session::AuthFailure> {
+            Ok(())
+        }
+    }
+    /// The desktop just opened, of an account or of the guest.
+    fn opened(account: bool) -> Scene {
+        use crate::session::{Account, AccountId, BrokerReply, BrokerTicket};
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let flow = scene.shell.flow();
+        if account {
+            let id = AccountId::new(1).unwrap();
+            flow.select_account(Account::LocalUser(id)).unwrap();
+            for byte in b"typed" {
+                flow.push_password_byte(*byte).unwrap();
+            }
+            flow.submit_at(&mut Accepts, 0).unwrap();
+            let request = flow.pending_request().unwrap();
+            let ticket = BrokerTicket::from_broker([1; 32]).unwrap();
+            flow.apply_reply_at(BrokerReply::granted(request, ticket), 0)
+                .unwrap();
+            flow.activate_at(&mut Accepts, 0).unwrap();
+        } else {
+            flow.select_account(Account::VmGuest).unwrap();
+            flow.begin_guest().unwrap();
+        }
+        scene.shell.open(crate::shell::Page::Unlocking);
+        assert!(scene.finish_unlock(false, [Some(1); 2]));
+        scene
+    }
+    fn press(
+        scene: &mut Scene,
+        now: u64,
+        key: PhysicalKey,
+        action: KeyAction,
+        modifiers: ui_core::KeyboardModifiers,
+    ) -> AckDecision {
+        let event = scene.prepare_input(Event::Key(KeyboardEvent {
+            key,
+            action,
+            modifiers,
+        }));
+        scene
+            .accept_acknowledged_input(
+                now,
+                event,
+                &mut Damage::new(1280, 720).unwrap(),
+                [&mut None, &mut None],
+                &mut [],
+                &mut crate::clipboard::Broker::new(),
+            )
+            .unwrap()
+    }
+    /// Whether the desktop gets this key at this tick.
+    fn gets(scene: &mut Scene, now: u64, key: PhysicalKey, action: KeyAction) -> bool {
+        matches!(
+            press(scene, now, key, action, Default::default()),
+            AckDecision::Forward(_)
+        )
+    }
+    #[test]
+    fn typing_that_goes_on_after_a_sign_in_reaches_no_app() {
+        use KeyAction::{Press, Release, Repeat};
+        let mut scene = opened(true);
+        // It was down on the page before.
+        assert!(!gets(&mut scene, 100, PhysicalKey::A, Repeat));
+        // However long the desktop takes to be painted.
+        for now in [100, 400] {
+            assert!(!gets(&mut scene, now, PhysicalKey::B, Press));
+        }
+        scene.question_painted(500);
+        scene.question_painted(530);
+        for now in [549, 598, 640] {
+            assert!(!gets(&mut scene, now, PhysicalKey::C, Press));
+            assert!(!gets(&mut scene, now, PhysicalKey::C, Repeat));
+            assert!(!gets(&mut scene, now, PhysicalKey::C, Release));
+        }
+        // A long wait is not a pause: these keys can be older than the paint.
+        for now in [720, 800] {
+            assert!(!gets(&mut scene, now, PhysicalKey::D, Press));
+        }
+        scene.input_drained(849);
+        assert!(!gets(&mut scene, 849, PhysicalKey::D, Press));
+        // Half a second without a key, and then the desktop gets each of them.
+        scene.input_drained(899);
+        for now in [900, 901] {
+            assert!(gets(&mut scene, now, PhysicalKey::D, Press));
+            assert!(gets(&mut scene, now, PhysicalKey::D, Release));
+        }
+    }
+    #[test]
+    fn the_keys_that_lock_work_while_the_desktop_opens() {
+        use PhysicalKey::*;
+        for painted in [false, true] {
+            for keys in [&[LeftControl, LeftAlt, Delete][..], &[LeftSuper, L]] {
+                let mut scene = opened(true);
+                if painted {
+                    scene.question_painted(1);
+                }
+                let mut modifiers = ui_core::KeyboardModifiers::default();
+                let mut last = AckDecision::Ignored;
+                for key in keys {
+                    match key {
+                        LeftControl => modifiers.left_control = true,
+                        LeftAlt => modifiers.left_alt = true,
+                        LeftSuper => modifiers.left_super = true,
+                        _ => {}
+                    }
+                    last = press(&mut scene, 2, *key, KeyAction::Press, modifiers);
+                }
+                // The shell locks at the second one.
+                match keys.len() {
+                    3 => assert!(matches!(last, AckDecision::Locked)),
+                    _ => assert!(matches!(last, AckDecision::Forward(Event::Key(key))
+                        if key.key == L && key.modifiers.super_key())),
+                }
+            }
+        }
+    }
+    #[test]
+    fn the_page_of_a_later_lock_gets_every_key() {
+        let mut scene = opened(true);
+        scene.shell.lock();
+        assert!(gets(&mut scene, 1, PhysicalKey::Enter, KeyAction::Press));
+        // Nobody types a password for the guest.
+        assert!(gets(
+            &mut opened(false),
+            1,
+            PhysicalKey::A,
+            KeyAction::Press
+        ));
+    }
     #[test]
     fn full_hd_at_scale_one_holds_every_app_count() {
         // #1209 slice 1: the product may now select 1920x1080 at scale 1, a
