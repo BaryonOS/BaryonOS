@@ -124,8 +124,8 @@ impl fmt::Debug for Guid {
 
 /// What the kernel compares with the disk itself before the first write, and again after a
 /// reset. Every value there comes from the disk and none from the record. It does not tell two
-/// copies of one disk apart, so the kernel looks at all disks and uses neither of two that
-/// give the same answer.
+/// copies of one disk apart. Not done yet: the loader has to refuse a disk when it sees another
+/// one with the same answer (issue 1755).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Identity {
     /// Bytes of one logical sector: 512 or 4096.

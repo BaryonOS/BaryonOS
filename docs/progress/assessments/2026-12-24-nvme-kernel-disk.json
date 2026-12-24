@@ -5,5 +5,5 @@
   "branch": "claude/nvme-kernel-179809766310172",
   "task": "Let the kernel start, check, use, reset and refuse an NVMe disk (issue 1755)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. A kernel test profile drives an emulated NVMe disk on bus 0 and behind a root port, with sectors of 512 and 4,096 bytes, and refuses every other disk. The loader does not record such a disk and the volume does not use it yet, so no criterion changes."
+  "summary": "49/100 unchanged. A kernel test profile drives an emulated NVMe disk on bus 0 and behind a root port, with sectors of 512 and 4,096 bytes, and refuses a disk with another namespace, size, sector size or GUID. A copy with the same values is not detected, also not a second one beside it. The loader does not record such a disk and the volume does not use it yet, so no criterion changes."
 }

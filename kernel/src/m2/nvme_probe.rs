@@ -182,6 +182,7 @@ pub fn run(
                 });
                 with_disk(Trial { disk, clock })
             }
+            Err(Refused::StillOpen) => stop(b"STILL_OPEN"),
             Err(Refused::Overlap) => serial::write(b"NVME:REFUSED:OVERLAP\n"),
             Err(_) => serial::write(b"NVME:REFUSED:ROUTE\n"),
         }
@@ -197,7 +198,10 @@ fn with_disk(mut trial: Trial) {
             Error::Timeout => b"NVME:REFUSED:TIMEOUT\n",
             _ => b"NVME:REFUSED:FAULT\n",
         });
-        if trial.disk.device().is_some() || trial.disk.poll(0) != Err(Error::Offline) {
+        if !trial.disk.revoked()
+            || trial.disk.device().is_some()
+            || trial.disk.poll(0) != Err(Error::Offline)
+        {
             stop(b"OPEN");
         }
         return;
@@ -243,7 +247,10 @@ fn with_disk(mut trial: Trial) {
     }
     let now = trial.now();
     trial.disk.close(now);
-    if trial.disk.device().is_some() || trial.disk.poll(now) != Err(Error::Offline) {
+    if !trial.disk.revoked()
+        || trial.disk.device().is_some()
+        || trial.disk.poll(now) != Err(Error::Offline)
+    {
         stop(b"OPEN_AFTER_CLOSE");
     }
     serial::write(b"NVME:CLOSED\n");

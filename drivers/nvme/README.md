@@ -92,6 +92,9 @@ The checks have limits:
 
 - A controller can write to all memory that bus mastering reaches. Only an IOMMU
   prevents that.
+- A controller that reports success for a read without filling the page is not detected.
+  For a write to a part of a sector of 4,096 bytes, the wrong data then replaces the
+  rest of that sector.
 - A controller that reports success for data that it did not store is not detected.
 - `Mapped` exists only on x86_64, because its barrier relies on the memory order of that
   processor. Another processor needs a stronger barrier first.

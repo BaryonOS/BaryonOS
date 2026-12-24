@@ -19,8 +19,9 @@ pub trait Host {
     #[must_use]
     fn bus_mastering(&mut self, on: bool) -> bool;
     /// Takes DMA and the registers away from the controller for good. The pages stay
-    /// reserved until the computer restarts.
-    fn close(&mut self);
+    /// reserved until the computer restarts. `false`: it may still reach memory.
+    #[must_use]
+    fn close(&mut self) -> bool;
     /// This is the disk that the kernel looks for. `header` is the second sector of the disk,
     /// where the header of its partition table is.
     #[must_use]
@@ -43,6 +44,7 @@ pub struct Guarded<H: Host> {
     phase: Phase,
     since: u64,
     limit_ms: u64,
+    revoked: bool,
     /// Names from the first start.
     names: Option<Identity>,
 }
@@ -57,6 +59,7 @@ impl<H: Host> Guarded<H> {
             phase: Phase::Stopping,
             since: now_ms,
             limit_ms,
+            revoked: false,
             names: None,
         }
     }
@@ -104,7 +107,12 @@ impl<H: Host> Guarded<H> {
         if let Some(device) = self.device.as_mut().filter(running) {
             device.begin_reset(now_ms);
         }
-        self.host.close();
+        self.revoked = self.host.close();
+    }
+
+    /// The disk is closed, and the kernel saw that the controller can no longer reach memory.
+    pub fn revoked(&self) -> bool {
+        self.revoked
     }
 
     fn step(&mut self, now_ms: u64) -> Result<bool, Error> {

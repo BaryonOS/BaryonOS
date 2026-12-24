@@ -217,7 +217,7 @@ fn opens_and_closes_the_way_to_the_registers() {
         let route = Route::new(&mut machine, 255, &path, DISK).unwrap();
         let command =
             |machine: &mut Machine| machine.read_u32(route.function(), 4).unwrap() as u16 & 0x407;
-        let registers = route.open(&mut machine).unwrap();
+        let registers = route.open(&mut machine, |_| true).unwrap();
         assert!(registers.size >= 8192, "{registers:?}");
         assert_eq!(command(&mut machine), 0x402);
         // The version register of the controller: 1.0 or later.
@@ -231,7 +231,7 @@ fn opens_and_closes_the_way_to_the_registers() {
         assert_eq!(command(&mut machine), 0x400);
         assert_ne!(machine.memory(registers.base + 8), version);
         // It opens again at the same place.
-        assert_eq!(route.open(&mut machine), Ok(registers));
+        assert_eq!(route.open(&mut machine, |_| true), Ok(registers));
         assert_eq!(machine.memory(registers.base + 8), version);
     }
     // A window that the firmware put elsewhere.
@@ -247,5 +247,5 @@ fn opens_and_closes_the_way_to_the_registers() {
     };
     machine.write_u32(port, 0x20, 0x0000_fff0).unwrap();
     machine.write_u32(port, 0x24, 0x0000_fff0).unwrap();
-    assert_eq!(route.open(&mut machine), Err(RouteError::Window));
+    assert_eq!(route.open(&mut machine, |_| true), Err(RouteError::Window));
 }
