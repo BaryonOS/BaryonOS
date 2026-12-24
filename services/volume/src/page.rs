@@ -73,7 +73,8 @@ impl Layout {
 
     /// `None` when the range is too small for one free map page of content.
     pub fn of(sectors: u64) -> Option<Self> {
-        // Block numbers have 32 bits: of a larger partition the first 16 TiB are used.
+        // Block numbers have 32 bits, and the root names `PAGES` pages: about 5.4 TiB of a
+        // larger partition can hold content.
         let total = (sectors.checked_sub(DATA_START)? / CHUNK_SECTORS).min(u64::from(u32::MAX));
         // One document per 64 KiB.
         let documents = sectors.div_ceil(128).clamp(512, 65_535) as u32;
