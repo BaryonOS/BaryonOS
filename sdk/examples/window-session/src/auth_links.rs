@@ -29,7 +29,7 @@ const STORE_PID: u64 = 136;
 /// The number of this link to the settings service.
 const STORE_LINK: u64 = 144;
 /// The lowest address of the stack (`STACK` in `kernel/src/m2/m3.rs`).
-const STACK: u64 = 0x7ffe_f000;
+const STACK: u64 = 0x7ffef << 12;
 /// Ticks of the kernel's clock in a second.
 const HZ: u64 = 100;
 /// Polls of the random device before it counts as absent.
