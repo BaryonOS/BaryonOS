@@ -82,25 +82,35 @@ IOMMU, a USB keyboard and no PS/2 controller; a key must change the screen.
 
 The image `native-hid-input-probe` and `tools/run_hid_input.py` sent invented reports
 through the input service. They are gone. A host test replaces a proof only where the
-kernel has no part in it. "OPEN" means that no run on the kernel covers it yet.
-
+kernel has no part in it.
 | Old proof | On the kernel | Host tests |
 |---|---|---|
 | BOOT | `--xhci-session --av`: `USB:STARTED` and two `USB:READY` | |
 | KEYBOARD | `--xhci-session --av`: a key reaches the application; `reports`: a modifier | `usb_and_ps2_devices_work_side_by_side` |
-| MOUSE | OPEN in the session; `reports` shows the driver and the kernel | `mouse_is_bounded_ignores_oem_and_decodes_signed_displacements_exactly`, `the_pointer_moves_down_and_keys_without_a_place_do_nothing` |
-| FOCUS | OPEN | `a_held_key_does_not_follow_the_focus_or_a_new_start`, `stale_ack_cannot_remove_a_new_cancel_or_event` |
-| RESET | OPEN | `lost_input_releases_usb_keys_and_buttons_but_not_a_held_ps2_key`, `reset_with_held_keys_and_pending_input_cannot_revive_old_input` |
+| MOUSE | `--xhci-session --av`: a click gives a window the focus; `reports` | `mouse_is_bounded_ignores_oem_and_decodes_signed_displacements_exactly`, `the_pointer_moves_down_and_keys_without_a_place_do_nothing` |
+| FOCUS | `--xhci-session --av`: only the window in front gets the keys, also after the lock | `a_held_key_does_not_follow_the_focus_or_a_new_start`, `stale_ack_cannot_remove_a_new_cancel_or_event` |
+| RESET | `--xhci-session --av`: a key and a modifier that are down when the lock starts end there | `lost_input_releases_usb_keys_and_buttons_but_not_a_held_ps2_key`, `reset_with_held_keys_and_pending_input_cannot_revive_old_input` |
 | DETACH | `--xhci-session --av`: release after unplug; `replug` and `hub` | `a_pulled_keyboard_releases_its_keys_and_works_again_many_times` |
 | REATTACH | `--xhci-session --av`: the second keyboard starts; `replug` | `reattaching_at_the_same_device_identity_requires_a_new_generation` |
-| REJECT: wrong sender | OPEN: call 0x85 without the right | `only_the_source_sends_changes_and_only_after_it_started` |
-| CLEANUP | OPEN with USB: both session runs end with QEMU's `quit`. The other window runs demand `WINDOW:CLEANUP:PASS` without USB | |
+| REJECT: wrong sender | `run_display_probe.py`: a program without the right calls 0x85 and gets nothing | `only_the_source_sends_changes_and_only_after_it_started` |
+| CLEANUP | `--xhci-session --av` and `--xhci-session` end with `WINDOW:CLEANUP:PASS` and a power-off | |
 | Bounds | | `only_the_four_kinds_of_change_with_valid_values_are_accepted`, `mouse_actual_length_cannot_exceed_its_endpoint_even_with_valid_boot_bytes` |
 | Malformed reports | | `a_wrong_report_releases_the_keys_and_starts_the_device_again`, `matching_failed_or_malformed_reports_are_consumed_without_mutating_held_keys` |
 | Late reports | | `events_that_belong_to_nothing_have_no_effect`, `detach_during_protocol_is_terminal_even_after_a_late_success` |
-| A full queue | OPEN | `a_full_queue_does_not_leave_a_key_down`, `lost_input_releases_everything_once_and_nothing_old_comes_back` |
-| A restarted service | OPEN | `a_held_key_does_not_follow_the_focus_or_a_new_start` |
+| A full queue | Both queues are library code without a kernel part | `a_full_queue_does_not_leave_a_key_down`, `lost_input_releases_everything_once_and_nothing_old_comes_back` |
+| A restarted service | `--xhci-session --av`: the display group and the input service start again while a key is down | `a_held_key_does_not_follow_the_focus_or_a_new_start` |
 | Held keys | `--xhci-session --av` and `replug`: released on unplug | `a_held_key_does_not_follow_the_focus_or_a_new_start` |
+
+## A computer without any input
+
+| Run of `run_window_session.py --xhci-session` | Expected |
+|---|---|
+| `--no-input absent`: no PS/2 controller and no USB controller | the session fails, as it did before |
+| `--av --no-input stopped`: no PS/2 controller, and USB stops later | `USB:STOPPED`, the input service ends, and the session fails |
+
+The kernel gives the answer "absent" to a PS/2 reset only when the ports never gave
+anything but 0 or 0xff and the contained USB controller runs. A PS/2 controller or
+device that answers wrongly stays a failure.
 
 ## References
 

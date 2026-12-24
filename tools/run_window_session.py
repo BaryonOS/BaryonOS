@@ -201,7 +201,7 @@ def check_lost_input(control, process, path, case, deadline):
     lines = [line for line in serial().split(b"\n") if line.startswith((b"USB:", b"PS2:", b"WINDOW:FAIL"))]
     ready = [line for line in lines if line == b"USB:READY"]
     lines = [line.partition(b"STOPPED")[0] + b"STOPPED" if line.startswith(b"USB:STOPPED:") else line
-             for line in lines if line not in (b"USB:READY", b"USB:REMOVED")]
+             for line in lines if line not in (b"USB:READY", b"USB:REMOVED") and not line.startswith(b"USB:PAGES:")]
     expected = {"absent": [b"USB:UNAVAILABLE:0000000000000001", b"WINDOW:FAIL:INIT_EXIT"],
                 "stopped": [b"USB:STARTED", b"PS2:ABSENT", b"USB:STOPPED", b"WINDOW:FAIL:INIT_EXIT"]}[case]
     if lines != expected or len(ready) != (2 if case == "stopped" else 0) or process.returncode != 35:
@@ -1211,6 +1211,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         def app_keys(expected):
                             observe(f"{expected} keys", lambda raw: app_input_progress(raw)["MATERIAL"]["KEYS"] == expected)
 
+                        def settled():
+                            """The key counts, when the applications have shown the last one."""
+                            before = None
+                            while (now := app_input_progress(observed_serial())) != before:
+                                before = now
+                                time.sleep(0.5)
+                            return now
+
                         def page(expected):
                             observe(f"shell page {expected}", lambda raw: comp(raw).get("SHELL") == expected
                                     and comp(raw).get("SHELL_READY") == 1)
@@ -1236,12 +1244,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                                 ((calculator_body[0] + 128, calculator_body[1] - 22), 1, "CALCULATOR", "MATERIAL"),
                                 ((body[0] + 272, body[1] - 24), 0, "MATERIAL", "CALCULATOR")):
                             select_title(*title, index)
-                            before = app_input_progress(observed_serial())
+                            before = settled()
                             key("a")
                             observe("key in front", lambda raw: app_input_progress(raw)[front]["KEYS"] == before[front]["KEYS"] + 2)
-                            if app_input_progress(observed_serial())[behind]["KEYS"] != before[behind]["KEYS"]:
+                            if settled()[behind]["KEYS"] != before[behind]["KEYS"]:
                                 raise ValueError("A window behind got a USB key")
-                        keys = app_input_progress(observed_serial())["MATERIAL"]["KEYS"]
+                        keys = settled()["MATERIAL"]["KEYS"]
                         # The application gets the release of a key whose keyboard goes away.
                         hold("b", True); app_keys(keys + 1)
                         new_keyboard(); app_keys(keys + 2)
@@ -1261,6 +1269,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         app_keys(keys + 8)
                         if app_input_progress(observed_serial())["CALCULATOR"]["KEYS"] != behind:
                             raise ValueError("A window behind got a key after the lock")
+                        # The input service starts again while a key is down. The new one has no PS/2
+                        # either, and gets nothing of the old key.
+                        hold("b", True); app_keys(keys + 9)
+                        control.command("send-key", {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1})
+                        observe("new input service", lambda raw: comp(raw).get("GENERATION") == 2
+                                and lines(raw).count(b"PS2:ABSENT") == 2)
+                        group_generation[0] = 2
+                        now = settled()["MATERIAL"]["KEYS"]
+                        hold("b", False)
+                        key("a")
+                        app_keys(now + 2)
                         if any(line.startswith((b"USB:STOPPED", b"USB:REFUSED")) for line in lines(observed_serial())):
                             raise ValueError("USB failed during the session")
                     else:
@@ -1270,7 +1289,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     report["xhci_session"] = {"av": av, "scope": (
                         "Keys from a USB keyboard reach an application in a machine without a PS/2 controller"
                         if av else "The session starts without a USB controller")}
-                control.command("quit")
+                if xhci_session:
+                    key("f10")
+                else:
+                    control.command("quit")
             elif switcher:
                 def complete(raw, state):
                     """Require synchronized compositor and app generations."""
@@ -2145,6 +2167,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 else:
                     check_keylock_shutdown(raw, process.returncode)
                 report["keylock_shutdown"] = True
+            elif xhci_session:
+                if (process.returncode != 0 or b"\nWINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\nPOWER:S5:" not in raw
+                        or not raw.endswith(b"POWER:S5:WRITE\n")):
+                    raise ValueError("The xHCI session did not end cleanly")
             elif diagnostic:
                 if process.returncode != 0:
                     raise ValueError("Smoke QEMU quit failed")

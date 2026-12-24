@@ -109,6 +109,8 @@ jobs:
           done <<'RUNS'
           no-usb
           usb-only --av
+          no-input --no-input absent
+          usb-stopped --av --no-input stopped
           RUNS
       - name: Preserve compact source-bound reports only
         if: ${{ always() }}
@@ -120,6 +122,8 @@ jobs:
           path: |
             build/hid-input-native/session-no-usb-report.json
             build/hid-input-native/session-usb-only-report.json
+            build/hid-input-native/session-no-input-report.json
+            build/hid-input-native/session-usb-stopped-report.json
             build/hid-input-native/manifest.json
             build/hid-input-native/users/materiaal/build-report.json
           required-paths: |

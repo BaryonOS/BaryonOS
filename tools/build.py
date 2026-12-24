@@ -522,7 +522,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env, qsim_report = build_materiaal_users(
             probe=kernel_feature not in ("native-system-materiaal", *WINDOW_FEATURES),
             window_session=kernel_feature in WINDOW_FEATURES,
-            fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
+            fault_injection=kernel_feature in ("native-window-session-probe", "session-xhci-hid", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
                                                WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
             session_preview=kernel_feature == "native-session-route",
