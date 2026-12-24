@@ -1578,6 +1578,8 @@ impl Service {
                     .any(|entry| entry.present && entry.name() == name)
             });
             (entry.tags, entry.kind, entry.collection) = (0, 0, 0);
+            // Not the time of a purged document in this place.
+            entry.created = 0;
         }
         if !entry.present {
             // A re-created object never inherits the old incarnation's origin.

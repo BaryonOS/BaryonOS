@@ -41,8 +41,8 @@ When condition 2 fails, the answer is `Invalid`, also when the request names the
 
 - **One document for each change by someone else.** After COMMIT the right is on a document that only this app has, so there is no second conflict until Files or another app with a right on it changes it. Two apps together do not get further: a copy costs its maker the right on the source. An app cannot fill the store with copies.
 - **No other document changes.** The first document keeps its content, name, labels, revision and history. The new one starts without labels, kind, collection and older versions.
-- **What it learns.** The number of a place that was free, which is close to what `Quota` tells today. After a stored copy also whether names with the same beginning exist, through the number in the name; that is new and small, and it is accepted here. BEGIN does not tell the name, so an app cannot follow other names by asking again and again.
-- **No right on two documents instead of one.** The right moves and does not multiply; the limit of two rights for an app stays.
+- **What it learns.** The number of a place that was free, which is close to what `Quota` tells today. After a stored copy also whether names with the same beginning exist, through the number in the name; that is new and small, and it is accepted here. A place where a document was deleted for good counts its revisions on, so the first revision of the copy tells about how often that earlier document changed; its dates are not told. BEGIN does not tell the name, so an app cannot follow other names by asking again and again.
+- **No right on two documents instead of one.** The right moves and does not multiply; the limit of two rights for an app stays. Files can give the first document again afterwards. That is a new right with its own end, and the right on the second document stays, so the person can have both open.
 
 ## When something fails
 

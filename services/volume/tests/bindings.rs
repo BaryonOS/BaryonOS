@@ -2309,6 +2309,8 @@ fn a_second_document_takes_no_place_that_can_come_back() {
     files.purge(4, 2).unwrap();
     // The purged place counts on.
     assert_eq!(copy(&mut s, &mut d, 91, 2), Ok((4, 4)));
+    let made = s.table().entries[4];
+    assert_eq!(made.created, made.modified);
     let mut files = full(&mut s, &mut d, 0);
     files.restore(3, 2, 1).unwrap();
     assert_eq!(&files.stat(3).unwrap().name[..3], b"Weg");
@@ -2368,6 +2370,17 @@ fn files_can_end_a_right_that_moved() {
         assert_eq!(call(&mut s, &mut d, Binding::Full, &end.0, &[]), Status::Ok);
         let stat = plain(wire::STAT, 3, 0, 0);
         let expected = if ends { Status::Access } else { Status::Ok };
+        assert_eq!(call(&mut s, &mut d, APP, &stat.0, &[]), expected);
+    }
+    // Files can give the first document again: that is another right, with its own end.
+    let (mut s, mut d) = changed();
+    assert_eq!(copy(&mut s, &mut d, 93, 2), Ok((3, 1)));
+    s.grant(0, 0, 3, true).unwrap();
+    let mut end = plain(wire::END_GRANT, 0, 3, 0);
+    end.0.count = 1;
+    for (object, expected) in [(0, Status::Access), (3, Status::Ok)] {
+        assert_eq!(call(&mut s, &mut d, Binding::Full, &end.0, &[]), Status::Ok);
+        let stat = plain(wire::STAT, object, 0, 0);
         assert_eq!(call(&mut s, &mut d, APP, &stat.0, &[]), expected);
     }
     // Also after a second move.
