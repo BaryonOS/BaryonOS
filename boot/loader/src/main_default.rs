@@ -644,6 +644,14 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     unsafe {
         ptr::write_bytes(info_address as *mut u8, 0, PAGE_SIZE as usize);
     }
+    // A text on the way here may have changed the mode of the display. The kernel gets the
+    // record of the mode that stays.
+    #[cfg(all(feature = "framebuffer", feature = "product-boot-test"))]
+    let framebuffer = if screen::RESIZED.load(core::sync::atomic::Ordering::Relaxed) {
+        framebuffer
+    } else {
+        graphics::prepare(&fw)?
+    };
     #[cfg(feature = "framebuffer")]
     // SAFETY: Our disjoint, zero-initialized page has 3968 bytes after its
     // 128-byte header. The copied scalar extension uses only the first 64.

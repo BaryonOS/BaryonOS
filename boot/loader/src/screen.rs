@@ -6,7 +6,7 @@ use r_efi::{efi, protocols::simple_text_output::Protocol};
 /// The console of the firmware, as long as firmware services may be used and nothing
 /// has been said.
 static CONSOLE: AtomicPtr<Protocol> = AtomicPtr::new(core::ptr::null_mut());
-/// The loader itself chose a mode of the display.
+/// The loader itself chose a mode of the display, and no text has changed it since.
 pub static RESIZED: AtomicBool = AtomicBool::new(false);
 
 /// # Safety
@@ -33,9 +33,19 @@ fn show(text: &[&[u8]]) {
     // SAFETY: `open` promises a live protocol until `close`; the loader is single-threaded
     // and holds no other reference to it.
     let functions = unsafe { &*console };
+    fit(console, functions);
+    // SAFETY: Live protocol of the firmware, before ExitBootServices.
+    let _ = unsafe { (functions.clear_screen)(console) };
+    write(console, functions, text);
+}
+
+/// Gives the text a display mode in which all of it is in the picture. The mode that the
+/// loader chose for the kernel is then gone: `graphics::prepare` has to choose it again
+/// before the kernel starts.
+fn fit(console: *mut Protocol, functions: &Protocol) {
     // In a smaller display mode the place of the text can lie outside the picture. The
     // firmware sets its own display mode again only when the text mode really changes.
-    if RESIZED.load(Relaxed) && super::aligned(functions.mode) {
+    if RESIZED.swap(false, Relaxed) && super::aligned(functions.mode) {
         // SAFETY: The firmware owns this live record; no reference to it is kept.
         let (count, current) = unsafe { ((*functions.mode).max_mode, (*functions.mode).mode) };
         for mode in (0..count.min(32)).filter(|mode| *mode != current) {
@@ -47,9 +57,6 @@ fn show(text: &[&[u8]]) {
         // SAFETY: As above. Without it the text stands in the other mode.
         let _ = unsafe { (functions.set_mode)(console, current as usize) };
     }
-    // SAFETY: Live protocol of the firmware, before ExitBootServices.
-    let _ = unsafe { (functions.clear_screen)(console) };
-    write(console, functions, text);
 }
 
 /// Text while the loader goes on, below what already stands there.
@@ -57,7 +64,9 @@ pub fn note(text: &[&[u8]]) {
     let console = CONSOLE.load(Relaxed);
     if !console.is_null() {
         // SAFETY: As in `show`, which takes the console away with the text of a stop.
-        write(console, unsafe { &*console }, text);
+        let functions = unsafe { &*console };
+        fit(console, functions);
+        write(console, functions, text);
     }
 }
 
