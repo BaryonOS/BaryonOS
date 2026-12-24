@@ -110,6 +110,7 @@ DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
+CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
 FIELD = (524, 176, 547, 200)  # the search text, without the caret
 LIST = (110, 226, 440, 350)  # the first two names in the list
 FOUND = ("d9d704b7df7f830f", "261bb7d5375f7de8")  # "r p", and only the file with "winter plan" in the list
@@ -474,6 +475,7 @@ def works(start, report: dict) -> None:
     expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 3, 1, 1))
     expect("protected bytes with damaged keys", stored(image), stored(refused))
     language(start, saved)
+    one_key_at_a_time(start, saved)
 
 
 def language(start, image: bytes) -> None:
@@ -502,6 +504,38 @@ def language(start, image: bytes) -> None:
         files.keys("end")  # the caret hides part of a letter elsewhere
         files.until("the same text", lambda: line(files.frame()) == text)
         files.stop()
+
+
+def one_key_at_a_time(start, image: bytes) -> None:
+    """Save with Ctrl and then S; the setting is still on after the next start."""
+    def saves(files, word: str) -> None:
+        files.ready(1)
+        files.protected()
+        files.keys("tab", "ret")
+        files.says("opened")
+        files.keys("end")
+        files.type(word)
+        files.says("unsaved")
+
+    def ctrl_then_s(files) -> None:
+        bare = fingerprint(files.frame(), CHIP)
+        files.keys("ctrl")
+        files.until("Ctrl stays down", lambda: fingerprint(files.frame(), CHIP) != bare)
+        files.keys("s")
+        files.says("saved")
+        files.until("Ctrl is let go", lambda: fingerprint(files.frame(), CHIP) == bare)
+
+    with start("one key at a time", image) as files:
+        saves(files, " first")
+        files.keys(*run_settings.STICKY_KEYS, "esc")
+        files.says("unsaved")
+        ctrl_then_s(files)
+        kept = files.stop()
+    expect("a new revision", revisions(kept)[1], revisions(image)[1] + 1)
+    with start("still one key at a time", kept) as files:
+        saves(files, " second")
+        ctrl_then_s(files)
+        expect("a second revision", revisions(files.stop())[1], revisions(kept)[1] + 1)
 
 
 def faults(start, report: dict) -> None:

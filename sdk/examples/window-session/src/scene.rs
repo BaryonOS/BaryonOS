@@ -24,6 +24,7 @@ use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
 use crate::settings;
 use crate::shell::{desktop_shortcut, Chrome, Shell};
+use crate::sticky::{self, Stay, StickyKeys};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
@@ -204,6 +205,7 @@ pub struct Scene {
     cover: (bool, bool),
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
+    sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
     pub width: u32,
@@ -391,6 +393,7 @@ impl Scene {
             drain_after_lock: false,
             cover: (true, true),
             blanked: false,
+            sticky: StickyKeys::default(),
             dimmed: false,
             discard_button_tail: false,
             width,
@@ -2196,6 +2199,7 @@ impl Scene {
         self.revoke_cover_input(damage, owners, queues, clipboard)?;
         // A held gesture can outlast the queue and even the guest sign-in.
         self.revoked_keys = u128::MAX;
+        self.sticky = StickyKeys::default();
         self.discard_button_tail = true;
         damage.mark(Rect::new(0, 0, self.width, self.height));
         Ok(())
@@ -2996,6 +3000,7 @@ impl Scene {
             self.shell
                 .render(&mut c, self.width, self.height, self.scale, self.focused);
             self.system_foreground(&mut c);
+            self.render_sticky(&mut c);
             self.pointer_foreground(&mut c);
             return Ok(());
         }
@@ -3013,6 +3018,7 @@ impl Scene {
             || rect.intersects(self.dock())
             || self.app_board().is_some_and(|board| rect.intersects(board))
             || rect.intersects(self.pointer_bounds())
+            || rect.intersects(self.sticky_bounds())
             || self.outline().iter().any(|strip| rect.intersects(*strip))
             || (self.palette_is_open() && rect.intersects(self.palette_paint_bounds()))
             || (self.window_menu_is_open() && rect.intersects(self.window_menu_paint_bounds()))
@@ -3241,6 +3247,7 @@ impl Scene {
         );
         self.system_foreground(&mut c);
         self.render_switcher(&mut c, backing)?;
+        self.render_sticky(&mut c);
         self.pointer_foreground(&mut c);
         Ok(())
     }
@@ -3282,6 +3289,73 @@ impl Scene {
             self.render_palette(c);
             self.render_window_menu(c);
             self.render_notifications(c);
+        }
+    }
+    pub fn sticky(&self) -> StickyKeys {
+        self.sticky
+    }
+    pub fn set_sticky(&mut self, sticky: StickyKeys, damage: &mut Damage) {
+        let old = (self.sticky.shown(), self.sticky_bounds());
+        self.sticky = sticky;
+        if old.0 != sticky.shown() {
+            damage.mark(old.1);
+            damage.mark(self.sticky_bounds());
+        }
+    }
+    fn sticky_font(&self) -> Font {
+        Font::new(Size::Small, Weight::Semibold, self.scale == 2)
+    }
+    /// The names of the keys that stay down, with their width.
+    fn sticky_names(&self) -> impl Iterator<Item = (Stay, &'static str, u32)> + '_ {
+        let font = self.sticky_font();
+        self.sticky
+            .shown()
+            .into_iter()
+            .zip(sticky::NAMES)
+            .filter(|(stay, _)| *stay != Stay::No)
+            .map(move |(stay, name)| (stay, name, font.measure(name) + 24 * self.scale))
+    }
+    /// At the top in the middle, over everything; empty while no key stays down.
+    pub fn sticky_bounds(&self) -> Rect {
+        let s = self.scale;
+        let names: u32 = self.sticky_names().map(|(_, _, width)| width).sum();
+        if names == 0 {
+            return Rect::new(0, 0, 0, 0);
+        }
+        let width = names + 8 * s;
+        Rect::new(
+            (self.width.saturating_sub(width) / 2) as i32,
+            8 * s as i32,
+            width,
+            36 * s,
+        )
+    }
+    fn render_sticky(&self, c: &mut Canvas<'_>) {
+        let r = self.sticky_bounds();
+        if !r.intersects(c.bounds()) {
+            return;
+        }
+        let p = self.shell.chrome().palette;
+        let s = self.scale;
+        let font = self.sticky_font();
+        c.rounded_rect(r, 8 * s, p.surface);
+        c.stroke_rounded_rect(r, 8 * s, s, p.border);
+        let mut x = r.x + 4 * s as i32;
+        for (stay, name, width) in self.sticky_names() {
+            let key = Rect::new(x, r.y + 4 * s as i32, width, 28 * s);
+            // Filled for one key, with a line around it until it is pressed again.
+            c.rounded_rect(key, 6 * s, p.accent_soft);
+            if stay == Stay::Locked {
+                c.stroke_rounded_rect(key, 6 * s, 3 * s, p.accent);
+            }
+            c.text(
+                x + 12 * s as i32,
+                key.y + (key.height.saturating_sub(font.height()) / 2) as i32,
+                name,
+                font,
+                p.text,
+            );
+            x += width as i32;
         }
     }
     fn pointer_foreground(&self, c: &mut Canvas<'_>) {

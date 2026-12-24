@@ -418,6 +418,8 @@ catalog! {
     keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
     primary_left: "Primary mouse button · Left", "Primaire muisknop · Links";
     primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
+    sticky_keys_on: "Keys one at a time · On", "Toetsen één voor één · Aan";
+    sticky_keys: "Keys one at a time · Off", "Toetsen één voor één · Uit";
     blank_never: "Blank screen · Never", "Zwart scherm · Nooit";
     blank_1: "Blank screen · After 1 minute", "Zwart scherm · Na 1 minuut";
     blank_5: "Blank screen · After 5 minutes", "Zwart scherm · Na 5 minuten";

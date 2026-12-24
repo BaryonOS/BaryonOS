@@ -1499,6 +1499,14 @@
   "primary_right": {
    "text": "Primary mouse button · Right"
   },
+  "sticky_keys_on": {
+   "text": "Keys one at a time · On",
+   "context": "Setting: a modifier key such as Shift stays down until the next key, so that combinations need one key at a time"
+  },
+  "sticky_keys": {
+   "text": "Keys one at a time · Off",
+   "context": "Setting: a modifier key such as Shift stays down until the next key, so that combinations need one key at a time"
+  },
   "blank_never": {
    "text": "Blank screen · Never"
   },

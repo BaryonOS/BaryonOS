@@ -2278,6 +2278,16 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Toetsen één voor één · Aan",
+   "source": "cba5711b",
+   "status": "machine-translated"
+  },
+  "sticky_keys": {
+   "text": "Toetsen één voor één · Uit",
+   "source": "0824ef77",
+   "status": "machine-translated"
+  },
   "blank_never": {
    "text": "Zwart scherm · Nooit",
    "source": "c32ef2fe",

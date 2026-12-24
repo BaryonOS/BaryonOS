@@ -603,22 +603,31 @@ fn run() -> ! {
                 .unwrap_or_else(|| fail(37));
             input_backlog = true;
             for _ in 0..4 {
+                let settings = scene.shell.settings().input;
+                let mut sticky = scene.sticky();
+                // The end of a combination that was pressed one key at a time.
+                let release = sticky.release(settings.sticky_keys);
                 let offer = match input.outstanding() {
-                    Some(offer) => offer,
+                    _ if release.is_some() => None,
+                    Some(offer) => Some(offer),
                     None => match input.peek() {
                         Ok(Peek::Empty) => {
                             scene.input_drained();
                             input_backlog = false;
                             break;
                         }
-                        Ok(Peek::Offer(o)) => o,
+                        Ok(Peek::Offer(o)) => Some(o),
                         Err(_) => fail(15),
                     },
                 };
                 let mut next_primary = primary;
-                let event = scene.prepare_input(
-                    next_primary.map(offer.event(), scene.shell.settings().right_primary),
-                );
+                let event = match &offer {
+                    Some(offer) => sticky
+                        .map(offer.event(), settings.sticky_keys)
+                        .map(|event| next_primary.map(event, settings.right_primary)),
+                    None => release,
+                }
+                .and_then(|event| scene.prepare_input(event));
                 let mut refuse = false;
                 if !scene.shell.blocks_apps() && event.is_some_and(|e| scene.session_action(e)) {
                     match close_requests.before_session_action(
@@ -634,8 +643,17 @@ fn run() -> ! {
                 input_events = input_events.checked_add(1).unwrap_or_else(|| fail(16));
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
-                let superseded =
-                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded;
+                let superseded = offer.is_some_and(|offer| {
+                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded
+                });
+                scene.set_sticky(
+                    if superseded {
+                        Default::default()
+                    } else {
+                        sticky
+                    },
+                    &mut damage,
+                );
                 let decision = scene
                     .accept_acknowledged_input(
                         tick(),
