@@ -80,7 +80,8 @@ that still contain x86 code; the check fails when a listed library compiles, so 
 becomes shorter.
 
 The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme` against the NVMe
-controller of QEMU when a change can affect the driver. It builds no kernel. A failure stops the
+controller of QEMU, and those of `pci_core::bridge` against its PCI bridges, when a change can
+affect one of them. It builds no kernel. A failure stops the
 merge. A pass is no evidence for the kernel or a physical disk.
 
 `ci.yml` deliberately has no path filters. The existing main and release

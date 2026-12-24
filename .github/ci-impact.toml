@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 52
+revision = 53
 
 [policy]
 mode = "select"
@@ -652,7 +652,8 @@ inputs = ["services/pdf-render/**"]
 evidence = []
 
 [[workflow.job]]
-# The ignored tests of drivers/nvme on emulated disks; no loader or kernel is built.
+# The ignored tests of drivers/nvme and pci-core on emulated disks and bridges; no loader or
+# kernel is built.
 id = "nvme-qemu"
 needs = ["select"]
 condition = "${{ needs.select.outputs.run-nvme-qemu == 'true' }}"
@@ -660,7 +661,7 @@ name = "nvme-qemu"
 class = "rwa"
 activation = "automatic"
 timeout_minutes = 15
-cargo = ["drivers/nvme/Cargo.toml"]
+cargo = ["drivers/nvme/Cargo.toml", "crates/pci-core/Cargo.toml"]
 inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
 evidence = []
 
