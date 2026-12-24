@@ -84,3 +84,29 @@ must sign a recovery image of its own version with every release.
 **Rollback:** revert the change. The version 1 update service refuses a version 2
 header. The version 1 loader rejects that header too, but still starts a verified
 slot A of at most 2 MiB. No user data is stored in this area.
+
+## Amendment of 24 December 2026: store layout version 3
+
+Source: Builder's answer on
+[issue #1755](https://github.com/BaryonOS/BaryonOS/issues/1755#issuecomment-8028175208).
+It replaces the version, the sector counts and the size in item 2. The six
+regions, their order, the image size and the header copy stay as decided.
+
+- The header version is 3 and the magic is `BOSSLOT1` instead of `NOSSLOT1`.
+- Each header has 8 sectors instead of 1; only the first has content.
+- Each manifest has 8 sectors instead of 7; the first 7 have content. An image
+  keeps 32768 sectors.
+- The store has 196672 sectors instead of 196652, still about 96 MiB.
+
+**Reason.** Many disks report sectors of 512 bytes and write 4096 bytes at a
+time. In version 2 the first header shared such a block with the first manifest,
+and each slot shared one with the next. A power cut during a write to one could
+then damage the other. This follows from the layout; it was not observed. In
+version 3 every region starts and ends on 4096 bytes.
+
+**No conversion.** A store with the older magic is no store: the loader does not
+find it, and there is no separate message for it. The layout changes before
+the first image that people install.
+
+**Rollback:** revert the change and make the store again. A version 2 loader does
+not find a version 3 store.
