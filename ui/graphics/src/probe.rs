@@ -40,6 +40,18 @@ pub fn faults(drawn: &[Drawn]) -> Vec<String> {
     bad.map(|t| std::format!("{:?} lost {} contrast {}", t.text, t.lost, t.contrast))
         .collect()
 }
+/// Pairs of texts with their ink over each other.
+pub fn overlaps(drawn: &[Drawn]) -> Vec<String> {
+    let mut bad = Vec::new();
+    for (i, a) in drawn.iter().enumerate() {
+        for b in &drawn[i + 1..] {
+            if a.ink.intersects(b.ink) {
+                bad.push(std::format!("{:?} over {:?}", b.text, a.text));
+            }
+        }
+    }
+    bad
+}
 /// `draw` in every language, those of the language file included. The language holds for
 /// the whole program, so a test file that calls this has no other test.
 pub fn in_every_language(mut draw: impl FnMut(&'static str)) {

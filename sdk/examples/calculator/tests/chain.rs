@@ -931,7 +931,7 @@ fn current_result_can_be_selected_by_pointer_or_shortcut_and_copied_over_existin
                     scale,
                 )
                 .unwrap();
-                let bounds = Layout::new(view).result_bounds(scale);
+                let bounds = Layout::new(view).result_bounds(view.scale());
                 let (x, y) = (
                     g.assigned.x + (bounds.x + 8) * scale,
                     g.assigned.y + (bounds.y + 8) * scale,

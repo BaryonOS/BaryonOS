@@ -17,6 +17,8 @@ const SIZES: [(u32, u32); 6] = [
     (320, 594),
     (640, 484),
 ];
+/// Display and text size. A display at 2 and letters of 200 percent draw the same.
+const SCALES: [(u32, u16); 6] = [(1, 100), (2, 100), (1, 125), (1, 150), (1, 175), (2, 150)];
 const THEMES: [(bool, bool); 3] = [(false, false), (false, true), (true, false)];
 
 fn draw(model: &Model, view: Viewport) {
@@ -173,10 +175,20 @@ fn every_text_is_whole_and_readable() {
     probe::in_every_language(|tag| {
         // The width decides whether a word fits: the narrowest in both layouts.
         for (width, height) in &SIZES[..if tag == "en" { 6 } else { 2 }] {
-            for scale in [1, 2] {
-                let Some(view) = Viewport::new(width * scale, height * scale, scale) else {
+            for (display, percent) in SCALES {
+                // Letters and room grow together, so between the steps only the rounding
+                // differs: every language at one step, English and German at all.
+                let one = percent == 100 || (display, percent) == (1, 150);
+                if !one && !["en", "de"].contains(&tag) {
+                    continue;
+                }
+                let scale = format!("{display}x{percent}");
+                let grown = |length: u32| (length * display * u32::from(percent)).div_ceil(100);
+                let (w, h) = (grown(*width), grown(*height));
+                let Some(view) = Viewport::with_text(w, h, display, percent) else {
                     continue;
                 };
+                assert_eq!(view.scale().percent(), percent);
                 for (name, model) in &states {
                     // The keys and their colours do not depend on the language.
                     let key = name.starts_with("button") || name.starts_with("tab");
@@ -187,7 +199,9 @@ fn every_text_is_whole_and_readable() {
                     for (contrast, light) in &THEMES[..if tag == "en" { 3 } else { 1 }] {
                         model.system_theme(*contrast, *light);
                         let drawn = probe::record(|| draw(&model, view));
-                        for text in probe::faults(&drawn) {
+                        let mut faults = probe::faults(&drawn);
+                        faults.extend(probe::overlaps(&drawn));
+                        for text in faults {
                             wrong.insert(format!("{tag} {width}x{height}@{scale} {name}: {text}"));
                         }
                         if model.history_focus().is_some() {

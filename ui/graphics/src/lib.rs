@@ -21,11 +21,13 @@ pub mod mark;
 mod mark_geometry;
 #[cfg(any(test, feature = "text-probe"))]
 pub mod probe;
+pub mod scale;
 pub mod text;
 pub mod theme;
 pub mod tokens;
 
 pub use icon::Icon;
+pub use scale::Scale;
 pub use text::{Font, Size, Weight};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

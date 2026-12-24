@@ -7,7 +7,9 @@ use nieuw_os_graphics::tokens::{
     component::{button, field, horizon_calculator as calculator, row},
     dark, light,
 };
-use nieuw_os_graphics::{blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Size, Weight};
+use nieuw_os_graphics::{
+    blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Scale, Size, Weight,
+};
 
 // Field first, then the Horizon grid. Index by stable focus ID so pointer,
 // damage and keyboard traversal all use the same positions.
@@ -49,7 +51,7 @@ impl Rect {
 pub struct Viewport {
     width: u32,
     height: u32,
-    scale: u32,
+    scale: Scale,
 }
 impl Viewport {
     pub const fn width(self) -> u32 {
@@ -58,24 +60,20 @@ impl Viewport {
     pub const fn height(self) -> u32 {
         self.height
     }
-    pub const fn scale(self) -> u32 {
+    pub const fn scale(self) -> Scale {
         self.scale
     }
-    pub fn new(width: u32, height: u32, scale: u32) -> Option<Self> {
-        if !matches!(scale, 1 | 2)
-            || width > 1920
-            || height > 1080
-            || width / scale < 320
-            || height / scale < 240
-        {
-            None
-        } else {
-            Some(Self {
-                width,
-                height,
-                scale,
-            })
-        }
+    pub fn new(width: u32, height: u32, display: u32) -> Option<Self> {
+        Self::with_text(width, height, display, 100)
+    }
+    /// With letters of `percent`, or the largest step below it that this size holds.
+    pub fn with_text(width: u32, height: u32, display: u32, percent: u16) -> Option<Self> {
+        let scale = Scale::fitting(display, percent, (width, height), (320, 240))?;
+        (width <= 1920 && height <= 1080).then_some(Self {
+            width,
+            height,
+            scale,
+        })
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -215,7 +213,8 @@ impl Layout {
             }
         }
     }
-    pub fn result_bounds(self, scale: u32) -> Rect {
+    pub fn result_bounds(self, scale: impl Into<Scale>) -> Rect {
+        let scale = scale.into();
         Rect {
             x: self.x,
             y: self
@@ -223,38 +222,37 @@ impl Layout {
                 .saturating_sub(18)
                 .max(self.expression.y + self.expression.height),
             width: self.width,
-            height: Font::new(Size::Title, Weight::Semibold, scale == 2)
-                .height()
-                .div_ceil(scale.max(1))
+            height: scale.cover(scale.font(Size::Title, Weight::Semibold).height())
                 + if self.compact { 4 } else { 18 },
         }
     }
-    pub fn status_bounds(self, scale: u32) -> Rect {
+    pub fn status_bounds(self, scale: impl Into<Scale>) -> Rect {
+        let scale = scale.into();
         Rect {
             x: self.x,
             y: self.status_y,
             // Long words go on to the edge of the window.
             width: self.width + self.x - 4,
-            height: Font::new(Size::Small, Weight::Regular, scale == 2)
-                .height()
-                .div_ceil(scale.max(1)),
+            height: scale.cover(scale.font(Size::Small, Weight::Regular).height()),
         }
     }
 }
 /// Compatibility metric for legacy callers; editable formula hit testing must
 /// use expression_caret_at, whose positions follow the actual glyph advances.
-pub fn character_width(scale: u32) -> u32 {
-    formula_font(scale).measure("0").div_ceil(scale.max(1))
+pub fn character_width(scale: impl Into<Scale>) -> u32 {
+    let scale = scale.into();
+    scale.cover(formula_font(scale).measure("0"))
 }
-fn formula_font(scale: u32) -> Font {
-    Font::new(Size::Body, Weight::Regular, scale == 2)
+fn formula_font(scale: Scale) -> Font {
+    scale.font(Size::Body, Weight::Regular)
 }
-fn available_formula_width(layout: Layout, scale: u32) -> u64 {
+fn available_formula_width(layout: Layout, scale: Scale) -> u64 {
     u64::from(layout.expression.width.saturating_sub(2 * field::INSET + 1) * scale)
 }
 /// The expression is bounded ASCII. Keep the caret inside the same viewport
 /// used for rendering, selection and pointer hit testing, without mono cells.
-pub fn expression_start(model: &Model, layout: Layout, scale: u32) -> usize {
+pub fn expression_start(model: &Model, layout: Layout, scale: impl Into<Scale>) -> usize {
+    let scale = scale.into();
     let font = formula_font(scale);
     let bytes = model.expression().as_bytes();
     let mut start = model.caret();
@@ -271,7 +269,7 @@ pub fn expression_start(model: &Model, layout: Layout, scale: u32) -> usize {
 }
 /// Right-align short expressions. Scrolling keeps the first visible glyph
 /// anchored at the left inset instead of moving the whole viewport per edit.
-fn formula_span(model: &Model, layout: Layout, scale: u32) -> (usize, usize, u32) {
+fn formula_span(model: &Model, layout: Layout, scale: Scale) -> (usize, usize, u32) {
     let start = expression_start(model, layout, scale);
     let font = formula_font(scale);
     let mut advance = 0u64;
@@ -295,9 +293,15 @@ fn formula_span(model: &Model, layout: Layout, scale: u32) -> (usize, usize, u32
 /// `logical_x` is the app-local pointer coordinate after scale conversion.
 /// Choose the nearest insertion boundary using the exact same 26.6 advances
 /// and cropped viewport as the painted formula. No model state is changed.
-pub fn expression_caret_at(model: &Model, layout: Layout, scale: u32, logical_x: u32) -> usize {
+pub fn expression_caret_at(
+    model: &Model,
+    layout: Layout,
+    scale: impl Into<Scale>,
+    logical_x: u32,
+) -> usize {
+    let scale = scale.into();
     let (start, end, origin) = formula_span(model, layout, scale);
-    let pointer = (u64::from(logical_x) * u64::from(scale)).saturating_sub(u64::from(origin));
+    let pointer = (u64::from(logical_x * scale)).saturating_sub(u64::from(origin));
     let font = formula_font(scale);
     let mut advance = 0u64;
     for index in start..end {
@@ -371,7 +375,7 @@ pub fn render_tile(
     if field.intersects(paint.canvas.bounds()) {
         paint.formula(model, layout);
     }
-    let title = Font::new(Size::Title, Weight::Semibold, view.scale == 2);
+    let title = view.scale.font(Size::Title, Weight::Semibold);
     let result_area = paint.physical(layout.result_bounds(view.scale));
     if let Some(answer) = model
         .answer()
@@ -379,8 +383,8 @@ pub fn render_tile(
     {
         let formatted = answer.value.format();
         let result = formatted.as_str();
-        let body = Font::new(Size::Body, Weight::Semibold, view.scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, view.scale == 2);
+        let body = view.scale.font(Size::Body, Weight::Semibold);
+        let small = view.scale.font(Size::Small, Weight::Regular);
         let room = layout.width * view.scale;
         let fraction = answer.fraction.map(|(n, d)| (n.format(), d.format()));
         // `=` marks the exact value and `~`, as in History, the rounded one.
@@ -407,7 +411,7 @@ pub fn render_tile(
             paint.canvas.fill_rect(area, palette.accent_soft);
             paint
                 .canvas
-                .stroke_rounded_rect(area, 0, view.scale, palette.accent);
+                .stroke_rounded_rect(area, 0, 1 * view.scale, palette.accent);
         }
         if exact_width != 0 {
             // An ascent is about one em, so both sizes share a baseline.
@@ -487,7 +491,7 @@ pub fn render_tile(
             paint.canvas.fill_rect(physical, background);
             paint
                 .canvas
-                .stroke_rounded_rect(physical, 0, view.scale, palette.border);
+                .stroke_rounded_rect(physical, 0, 1 * view.scale, palette.border);
         } else {
             paint.keycap(physical, radius, primary, hover, pressed);
         }
@@ -519,7 +523,7 @@ pub fn render_tile(
             8 => "×",
             _ => original_label,
         };
-        let font = Font::new(Size::Body, Weight::Semibold, view.scale == 2);
+        let font = view.scale.font(Size::Body, Weight::Semibold);
         let x =
             rect.x * view.scale + (rect.width * view.scale).saturating_sub(font.measure(label)) / 2;
         let y = rect.y * view.scale + (rect.height * view.scale).saturating_sub(font.height()) / 2;
@@ -536,7 +540,7 @@ pub fn render_tile(
 }
 struct Paint<'a> {
     canvas: Canvas<'a>,
-    scale: u32,
+    scale: Scale,
     palette: Palette,
     light: bool,
     high_contrast: bool,
@@ -546,8 +550,8 @@ impl Paint<'_> {
         GraphicRect::new(
             (rect.x * self.scale) as i32,
             (rect.y * self.scale) as i32,
-            rect.width * self.scale,
-            rect.height * self.scale,
+            self.scale.span(rect.x, rect.width),
+            self.scale.span(rect.y, rect.height),
         )
     }
     fn keycap(&mut self, r: GraphicRect, radius: u32, primary: bool, hover: bool, pressed: bool) {
@@ -588,7 +592,7 @@ impl Paint<'_> {
                     let distance = 7 * (x - r.x) as u32 + 15 * dy;
                     let alpha = (highlight >> 24) * fade.saturating_sub(distance) / fade;
                     let face = blend(highlight, secondary, alpha as u8);
-                    if dy < self.scale {
+                    if dy < 1 * self.scale {
                         blend(rim, face, (rim >> 24) as u8)
                     } else {
                         face
@@ -604,7 +608,7 @@ impl Paint<'_> {
             (x * self.scale) as i32,
             (y * self.scale) as i32,
             text,
-            Font::new(size, weight, self.scale == 2),
+            self.scale.font(size, weight),
             color,
         );
     }
@@ -635,7 +639,7 @@ impl Paint<'_> {
         self.canvas.stroke_rounded_rect(
             r,
             radius,
-            if focus { 2 } else { 1 } * self.scale,
+            if focus { 2u32 } else { 1 } * self.scale,
             if focus || hot {
                 self.palette.accent
             } else {
@@ -646,7 +650,7 @@ impl Paint<'_> {
 
     fn history_summary(&mut self, model: &Model, r: Rect) {
         self.history_row(r, model, HISTORY_BUTTON);
-        let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let font = self.scale.font(Size::Small, Weight::Regular);
         let y = r.y + 3;
         let mut x = r.x + 8;
         let right = r.x + r.width - 8;
@@ -660,12 +664,12 @@ impl Paint<'_> {
         } else {
             ""
         };
-        let left = right.saturating_sub(font.measure(label).div_ceil(self.scale));
+        let left = right.saturating_sub(self.scale.cover(font.measure(label)));
         self.small(x, y, UI.editor_history, self.palette.text);
-        x += font.measure(UI.editor_history).div_ceil(self.scale) + 8;
+        x += self.scale.cover(font.measure(UI.editor_history)) + 8;
         self.small(x, y, "(H)", self.palette.muted);
-        x += font.measure("(H)").div_ceil(self.scale) + 4;
-        let offset = font.measure(prefix).div_ceil(self.scale);
+        x += self.scale.cover(font.measure("(H)")) + 4;
+        let offset = self.scale.cover(font.measure(prefix));
         if x + offset <= left {
             self.small(left - offset, y, prefix, self.palette.muted);
             self.small(left, y, label, self.palette.muted);
@@ -678,10 +682,10 @@ impl Paint<'_> {
         let color = newest.map_or(self.palette.muted, |_| self.palette.text);
         self.small(r.x + 8, r.y + 3, "M", color);
         if let Some(answer) = newest {
-            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+            let font = self.scale.font(Size::Small, Weight::Regular);
             let value = answer.value.format();
             let prefix = if answer.rounded { "~" } else { "" };
-            let width = |text: &str| font.measure(text).div_ceil(self.scale);
+            let width = |text: &str| self.scale.cover(font.measure(text));
             let (sign, number) = (width(prefix), width(value.as_str()));
             // A number that does not fit is left out, never cut.
             if width("M") + sign + number + 20 <= r.width {
@@ -705,7 +709,7 @@ impl Paint<'_> {
         if count == 0 {
             self.heading(layout.x + 8, 44, empty);
             // Longer than one line in some languages.
-            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+            let font = self.scale.font(Size::Small, Weight::Regular);
             let (mut rest, mut y) = (UI.calculator_history_session, 70);
             while !rest.is_empty() {
                 let ends = rest.match_indices(' ').map(|(at, _)| at);
@@ -746,10 +750,10 @@ impl Paint<'_> {
             let value = answer.value.format();
             let stacked = r.height >= 48 && !memory;
             let y = r.y + (r.height - if stacked { 44 } else { 22 }) / 2;
-            let body = Font::new(Size::Body, Weight::Semibold, self.scale == 2);
+            let body = self.scale.font(Size::Body, Weight::Semibold);
             let offset = if answer.rounded {
                 self.heading(x, y, "~");
-                body.measure("~").div_ceil(self.scale)
+                self.scale.cover(body.measure("~"))
             } else {
                 0
             };
@@ -757,10 +761,10 @@ impl Paint<'_> {
             let left = if stacked {
                 x
             } else {
-                x + offset + body.measure(value.as_str()).div_ceil(self.scale) + 10
+                x + offset + self.scale.cover(body.measure(value.as_str())) + 10
             };
             let top = if stacked { y + 24 } else { y + 2 };
-            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+            let font = self.scale.font(Size::Small, Weight::Regular);
             let room = (r.x + r.width - 12).saturating_sub(left) * self.scale;
             let mut end = formula.len();
             if font.measure(formula) > room {
@@ -776,7 +780,7 @@ impl Paint<'_> {
                 }
                 if room >= dots {
                     self.small(
-                        left + font.measure(&formula[..end]).div_ceil(self.scale),
+                        left + self.scale.cover(font.measure(&formula[..end])),
                         top,
                         "...",
                         p.muted,
@@ -808,7 +812,7 @@ impl Paint<'_> {
             token!(self.light, HORIZON_LINE_STRONG)
         };
         self.canvas
-            .stroke_rounded_rect(bounds, radius, self.scale, border);
+            .stroke_rounded_rect(bounds, radius, 1 * self.scale, border);
         let top = layout.expression.y * self.scale;
         let height = layout.expression.height * self.scale;
         let line_height = font.height().min(height - 8 * self.scale);
@@ -840,7 +844,7 @@ impl Paint<'_> {
         }
         let value = &model.expression()[start..end];
         let y = top + height.saturating_sub(font.height()) / 2;
-        let label = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let label = self.scale.font(Size::Small, Weight::Regular);
         let label_x = layout.x + field::INSET;
         if !layout.compact
             || (label_x + 12) * self.scale
@@ -897,7 +901,7 @@ impl Paint<'_> {
                 GraphicRect::new(
                     (origin + caret) as i32,
                     line_y as i32,
-                    self.scale,
+                    1 * self.scale,
                     line_height,
                 ),
                 if self.high_contrast && selection.contains(&model.caret()) {
@@ -909,7 +913,7 @@ impl Paint<'_> {
         }
     }
     fn notice(&mut self, layout: Layout, value: &str, color: u32) {
-        let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let font = self.scale.font(Size::Small, Weight::Regular);
         let area = self.physical(layout.status_bounds(self.scale));
         if value.is_empty() || !area.intersects(self.canvas.bounds()) {
             return;
