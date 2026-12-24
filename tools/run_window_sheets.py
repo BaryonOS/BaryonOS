@@ -178,8 +178,9 @@ def works(start) -> None:
         d.keys("ctrl+a", *"meer", "dot", *"csv", "ret", "ctrl+s")
         d.says("saved")
         d.saved(THIRD, SECOND, FIRST, second=OTHER)
+        typed = d.settled("the second table in Files", lambda _: True)
         d.open_in_sheets("opened in sheets")
-        other = d.settled("the second table alone", lambda now: now != changed)
+        other = d.settled("the second table alone", lambda now: now not in (typed, changed))
         image = d.stop()
     with start("both", image) as d:
         d.up()
