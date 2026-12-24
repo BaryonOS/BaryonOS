@@ -884,13 +884,20 @@ fn cut(app: &mut App, case: u64) {
         fail(36);
     }
     app.phase(1);
-    // The kernel kills the VM in the middle of this second commit, or resets the disk
-    // without a word: then the answer must not be that it is saved.
     let object = app.object(0);
-    let saved = app
-        .client
-        .write(object, 1, b"Tijdens de crash", MAX_LENGTH, fill(object, 2));
-    fail(if saved.is_ok() { 31 } else { 30 });
+    let mut save = || {
+        app.client
+            .write(object, 1, b"Tijdens de crash", MAX_LENGTH, fill(object, 2))
+    };
+    // The kernel kills the VM in the middle of this second commit, or resets the disk
+    // without a word: then it is not saved, and a second attempt is.
+    match save() {
+        Err(Status::Io) => {}
+        Ok(_) => fail(31),
+        Err(_) => fail(32),
+    }
+    check(matches!(save(), Ok((2, _))), 33);
+    fail(30);
 }
 
 /// Report what the cold instance finds; the host oracle decides whether it

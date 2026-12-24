@@ -1387,6 +1387,8 @@ impl Service {
                 self.counters.aborted_sessions += 1;
             }
         }
+        // The uploads that a reset may have hit have just ended.
+        let _ = self.settle(disk);
         if self.flush(disk).is_err() {
             // The barrier's outcome is unknowable; never claim durability.
             self.uncertain = true;
@@ -1831,6 +1833,7 @@ impl Service {
         disk: &mut impl Disk,
     ) -> Result<(), (Status, u64)> {
         self.ensure_format_initialized(disk)?;
+        self.settle(disk)?;
         let generation = self.next_generation()?;
         let collections = patch.collections.unwrap_or(self.table.collections);
         let mut clocks = self.table.clocks;
@@ -1909,6 +1912,14 @@ impl Service {
         flushed
     }
 
+    /// `Disk::settle`: a failure is a certain abort of this commit, and ends the uploads.
+    fn settle(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
+        disk.settle().map_err(|status| {
+            self.failed_flushes += 1;
+            (device(status), 0)
+        })
+    }
+
     /// Zero one free chunk.
     fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
         let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
@@ -1957,6 +1968,7 @@ impl Service {
         if let Some(status) = self.refused {
             return Err((status, 0));
         }
+        self.settle(disk)?;
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;
             return Err((Status::Unknown, 0));

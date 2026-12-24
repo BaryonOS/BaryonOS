@@ -40,6 +40,11 @@ impl Unflushed {
         self.0.get_or_insert(resets);
     }
 
+    /// Nothing was used since the last confirmed flush.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
     /// The result of a flush, which is only a success for everything that was used before it when
     /// the disk was not reset in between. An error ends what was running, so the count begins again.
     pub fn flushed(&mut self, result: Result<u32, Error>) -> Result<(), Error> {

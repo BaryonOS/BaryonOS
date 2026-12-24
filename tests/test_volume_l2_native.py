@@ -762,7 +762,7 @@ class Plan(unittest.TestCase):
 
     def test_every_parent_is_the_last_writer_of_its_directory(self):
         plan = self.plan()
-        self.assertEqual(len(plan), 56)
+        self.assertEqual(len(plan), 55)
         self.assertEqual(plan[-22:], [("o13-latch", None), ("o13-latch-0x44", None),
                                       ("o13-offline", None), ("o13-kill", None), ("k5", None),
                                       ("dest-format", None), ("dest-format-red", None),

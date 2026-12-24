@@ -75,8 +75,12 @@ the service then ends all uploads that were running. Reads count, because a moun
 read before its first flush. A failed read of one program also resets the disk, so it ends the
 running uploads of the others. That is the safe side.
 
+After a table write a failed flush has an unknown outcome and closes the instance. So a commit
+without content of its own, such as a new name, first confirms what is still open (`Disk::settle`).
+A reset from before that commit then only refuses it, and the next attempt succeeds.
+
 `reset-data` in `tools/test_volume.py` resets the disk between a write and its flush without a word
-to the service. The upload has to end with an error.
+to the service. That upload has to end with an error, and a second one is saved.
 
 ## Disk format v1
 

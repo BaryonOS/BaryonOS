@@ -107,7 +107,7 @@ FRESH = ("normal", "cut-data", "reset-data", "cut-table", "cut-txn", "corrupt", 
 # disk-1 absolute sector 0, so the dialog's first reply is not NotFound:
 # DIALOG_FAILURE 32 (Status at step 0), before FORMAT writes anything.
 # reset-data: the kernel resets the disk between a write and its flush and tells nobody. The
-# upload has to end with an error (step 30; 31 is "saved") and the version before it stays.
+# upload has to end with an I/O error (31: it was called saved) and a second attempt to succeed: step 30.
 RED = {"reset-data": ("VOLUME:RESET:DATA", "VOLUME:APP_STEP:00000000000000000030", "VOLUME:FAIL:APP_RESULT"),
        "dest-format-red": ("VOLUME:DEST:DIALOG_FAILURE:00000000000000000032",
                            "VOLUME:APP_STEP:00000000000000000000", "VOLUME:FAIL:APP_RESULT"),
@@ -132,7 +132,7 @@ RED = {"reset-data": ("VOLUME:RESET:DATA", "VOLUME:APP_STEP:00000000000000000030
                                "VOLUME:DEST:PORTAL_CORRUPT_REPLIES:00000000000000000001",
                                "VOLUME:APP_SLOT:00000000000000000003", "VOLUME:FAIL:APP_RESULT")}
 ALLOWED_PARENTS = frozenset({
-    ("recover", "normal"), ("recover-cut", "cut-data"), ("recover-cut", "reset-data"),
+    ("recover", "normal"), ("recover-cut", "cut-data"),
     ("recover-cut", "cut-table"), ("recover-cut", "cut-txn"),
     ("archive-export", "recover"), ("archive-restore", "archive-export"),
     ("archive-corrupt", "archive-export"), ("archive-conflict", "archive-export"),
@@ -622,7 +622,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
             report["red_control"] = True
             if case == "reset-data":
                 oracle["volume"] = volume_disk.analyse(image.read_bytes())
-                check_state("cut-data", oracle["volume"], evidence)
+                check_document(oracle["volume"]["objects"][0], 2, 2, volume_archive.MAX_LENGTH, "Tijdens de crash", 0, [1])
         else:
             expected = expected_markers(case)
             if controlled(out) != list(expected):
@@ -1497,7 +1497,7 @@ def check_state(case: str, oracle, evidence, parent: str | None = None):
         check_collections(oracle, {(0, 1): "Werk"} if txn else {})
         if oracle["generation"] != (3 if txn else 1):
             raise ValueError(f"interrupted commit must leave the previous generation: {oracle['generation']}")
-        oracle["torn_sectors"] = torn_sectors(oracle, not {"cut-data", "reset-data"} & {case, parent})
+        oracle["torn_sectors"] = torn_sectors(oracle, "cut-data" not in (case, parent))
         if case == "recover-cut":
             if (evidence["VOLUME:A:RECOVERED_REVISION:"], evidence["VOLUME:A:RECOVERED_COLLECTION:"],
                     evidence["VOLUME:A:RECOVERED_SECOND:"]) != (1, 0, 1 if txn else 0):

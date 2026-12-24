@@ -3570,7 +3570,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             lane.policy.consume(binding, a[1]).map_err(err)?;
             #[cfg(feature = "native-window-session-installer")]
             super::window_session::installer::looked(dev, drive.capacity);
-            return Ok(a[3]);
+            return request.receipt(install::DRIVE as u32).ok_or(-14);
         }
         let mut message = Message::new();
         message.tag = a[1];

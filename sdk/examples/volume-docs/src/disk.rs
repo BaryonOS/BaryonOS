@@ -96,4 +96,10 @@ impl Disk for NativeDisk {
             .and_then(|ticket| native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL));
         self.unflushed.flushed(result).map_err(status)
     }
+    fn settle(&mut self) -> Result<(), Status> {
+        if self.unflushed.is_empty() {
+            return Ok(());
+        }
+        self.flush()
+    }
 }
