@@ -262,6 +262,7 @@ jobs:
             build/signed-desktop.txt
             build/disk-layouts.txt
             build/install.txt
+            build/run/product-boot/install-*/serial.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt

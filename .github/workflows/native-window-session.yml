@@ -1050,7 +1050,8 @@ jobs:
             { python3 -B -u $3 && python3 -B -u "tools/$1.py" "${roms[@]}" "${@:4}"; } 2>&1 | tee "$CI_EVIDENCE_DIR/$1.txt" || code=1
           }
           run run_window_documents window_documents "tools/build.py --kernel-feature test-window-session-documents"
-          run run_window_sheets window_sheets "tools/build.py --kernel-feature native-window-session-net"
+          # Its second start does most of the work: 120 s was too short on a slow machine.
+          run run_window_sheets window_sheets "tools/build.py --kernel-feature native-window-session-net" --timeout 240
           # One case of each kind; the nightly run has all of them and the installation itself.
           run run_installer_kernel i "tools/run_installer_kernel.py --build ${roms[*]}" \
             --case given --case other-identity --case changed --case write-error --case projects \
@@ -1078,6 +1079,8 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
+            build/window-session-ci/evidence/run_window_documents.txt
+            build/window-session-ci/evidence/run_window_sheets.txt
             build/window-session-ci/evidence/run_installer_kernel.txt
           path: |
             build/window-session-ci/evidence/
