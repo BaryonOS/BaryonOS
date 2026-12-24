@@ -41,15 +41,17 @@ class SignedDesktop(TestCase):
         decisions = [rsd.rpb.CASES["enrolled"]["lines"]] * 4 + [lines]
         ends = [said[0] + said[1], said[2] + said[3], said[4] + said[5], said[6], said[7]]
 
-        def serial(classed=None):
+        def serial(classed=None, refused=b"WATCHDOG:TABLE_REJECTED\n"):
             return b"".join(b"BOOT:TPM:FAULT\n" * (start == classed) + "".join(f"{line}\n" for line in decision).encode()
-                            + rsd.SIGNED + b"BOOT:EBS_OK\n" + end
+                            + rsd.SIGNED + b"BOOT:EBS_OK\n" + refused + end
                             for start, (decision, end) in enumerate(zip(decisions, ends)))
         with mock.patch.object(rsd.net, "evaluate_product", return_value=(True, None)) as desktop:
             self.assertEqual(rsd.failure_verdict("failure-tpm", serial(), "swtpm-crb"), (True, None))
             self.assertEqual(desktop.call_args.kwargs["tpm_option"], "swtpm-crb")
             for start in range(5):
                 self.assertFalse(rsd.failure_verdict("failure-tpm", serial(start), "swtpm-crb")[0], start)
+            for wrong in (b"", b"WATCHDOG:TABLE_FOUND\n", b"WATCHDOG:TABLE_FOUND\nWATCHDOG:TABLE\n"):
+                self.assertFalse(rsd.failure_verdict("failure-tpm", serial(refused=wrong), "swtpm-crb")[0], wrong)
 
     def test_only_a_product_desktop_takes_the_signed_loader(self):
         for kernel in (None, "native-window-session", "framebuffer"):
