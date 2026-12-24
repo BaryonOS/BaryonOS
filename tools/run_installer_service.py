@@ -36,6 +36,12 @@ KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
 # The end of an installation only offers to shut down, because the medium is still there.
 SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
+# The disk to install on: the kernel's virtio disk, or an NVMe disk on bus 0 or behind a root port.
+TARGETS = {
+    "virtio": ([], "virtio-blk-pci,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"),
+    "nvme": ([], "nvme,addr=0x5"),
+    "nvme-port": (["-device", "pcie-root-port,id=port,addr=0x5,chassis=1"], "nvme,bus=port"),
+}
 PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it.
@@ -152,7 +158,8 @@ def steps(serial: bytes) -> list[str]:
 class Bench:
     """One new computer, with blank firmware and a new TPM, for the starts of one disk, `target.img`."""
 
-    def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int):
+    def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int, disk: str):
+        self.disk = disk
         self.directory, self.env, self.qemu, self.timeout = directory, env, qemu, timeout
         directory.mkdir()
         for source, target in zip((*firmware(), *roms),
@@ -187,8 +194,8 @@ class Bench:
             (self.directory / "target.log").touch(exist_ok=False)
             source = ("driver=blklogwrites,file.driver=file,file.filename=target.img,"
                       "log.driver=file,log.filename=target.log")
-        command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
-                    f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
+        command += ["-drive", f"if=none,id=target,cache=writeback,{source}", *TARGETS[self.disk][0], "-device",
+                    f"{TARGETS[self.disk][1]},drive=target,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
         command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
@@ -277,9 +284,9 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
-def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
+def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int, disk: str) -> None:
     def bench(name: str) -> Bench:
-        return Bench(directory / name, env, qemu, roms, timeout)
+        return Bench(directory / name, env, qemu, roms, timeout, disk)
     # The release from the inbox of the medium, in the first slot.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i2")
@@ -354,6 +361,7 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--disk", choices=TARGETS, default="virtio", help="the disk to install on")
     parser.add_argument("--build", action="store_true")
     args = parser.parse_args()
     frozen, env = source_hash(), environment()
@@ -368,9 +376,9 @@ def main() -> int:
         raise RuntimeError("run --build on this source first")
     directory = (medium.OUT / f"service-{uuid.uuid4().hex[:8]}").resolve()
     directory.mkdir()
-    report = dict(schema_version=1, source_sha256=frozen, passed=False)
+    report = dict(schema_version=1, target=args.disk, source_sha256=frozen, passed=False)
     try:
-        run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+        run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout, args.disk)
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = report_error(error)
