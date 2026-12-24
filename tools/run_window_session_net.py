@@ -946,8 +946,9 @@ class HeldRandom:
     An immediate answer comes before the process has ended. So once the kernel has read its fault
     plan, an answer waits until the fault of slot 8 is on the serial line, or RANDOM_HOLD_S at most.
     The kernel writes RECOVERY:T0 only while the process has a request open, and the process ends at
-    its next turn. `ended_first` therefore says that no answer came between those two lines: the
-    request was still open at the end. The firmware reads random data too, before the plan."""
+    its next turn. `ended_first` therefore says that no answer was sent between those two lines, so
+    the request was still open at the end; one sent just before the first line can escape it. The
+    firmware reads random data too, before the plan."""
 
     def __init__(self, directory: Path):
         self.answered: list[dict] = []
@@ -990,7 +991,7 @@ class HeldRandom:
             pass  # QEMU stopped; the verdict reads the guest and the count
 
     def ended_first(self) -> bool:
-        return self._seen(FAULT) and not any(one["chosen"] and not one["ended"] for one in self.answered)
+        return self._seen(CHOSEN) and self._seen(FAULT) and not any(one["chosen"] and not one["ended"] for one in self.answered)
 
     def close(self) -> None:
         self._server.close()

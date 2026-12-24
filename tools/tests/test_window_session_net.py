@@ -556,6 +556,9 @@ class ProductCases(unittest.TestCase):
                 self.assertEqual((last(), source.ended_first()), ((True, True), True))
                 # On a quick computer the fault is there before the source has read the request.
                 source.answered.clear()
+                serial.write_bytes(plan + fault)
+                self.assertFalse(source.ended_first())  # an end that the plan did not choose
+                serial.write_bytes(plan + chosen + fault)
                 self.assertEqual(len(ask()), 8)
                 asked = 1
                 self.assertEqual((last(), source.ended_first()), ((True, True), True))
