@@ -199,7 +199,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         raise ValueError("xHCI DMA cases require the isolated single-CPU fixture")
     if usb_hid_case is not None and (
             usb_hid_case not in ("reports", "amd-reports", "fast-keyboard", "replug", "hub",
-                                 "refuse-tablet", "refuse-storage") or cpus != 1
+                                 "refuse-tablet", "refuse-storage", "neighbour") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256 or m5_case is not None
             or rtc_base is not None or tpm_socket is not None or acpi_tables
             or reboot_on_reset or xhci_case is not None):
