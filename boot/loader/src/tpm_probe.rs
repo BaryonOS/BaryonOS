@@ -483,6 +483,57 @@ impl Tpm {
         })
     }
 
+    /// Defines every index that the registration of this computer still needs, all at
+    /// once at numbers for this only, and removes them. Nothing writes them: a written
+    /// counter that is deleted raises the first value of every later counter.
+    pub(super) fn accepts(
+        &self,
+        indices: &update_core::registration::Indices,
+        cut: fn(),
+    ) -> Result<(), Fail> {
+        use update_core::{registration::Index, trial_tpm::*};
+        let probes = [&NV_TRIAL, &NV_CONFIRM, &NV_FLOOR, &NV_GEN].map(|spec| NvSpec {
+            handle: PROBE_BASE + (spec.handle - NV_TRIAL.handle),
+            ..*spec
+        });
+        let clear = || {
+            // Also after an error, so that as little as possible stays behind.
+            probes.iter().fold(Ok(()), |result, probe| {
+                result.and(match self.index(probe) {
+                    Ok(Index::Absent) => Ok(()),
+                    Ok(Index::Unwritten) => self.remove(probe),
+                    // Not from this function.
+                    Ok(_) => Err((b"NV_PROBE" as &[u8], 0)),
+                    Err(error) => Err(error),
+                })
+            })
+        };
+        // A cut can have left them.
+        clear()?;
+        let present = [
+            indices.trial,
+            indices.confirm,
+            indices.floor,
+            indices.generation,
+        ];
+        let defined = probes
+            .iter()
+            .zip(present)
+            .filter(|(_, present)| *present == Index::Absent)
+            .try_for_each(|(probe, _)| self.define(probe));
+        cut();
+        clear().and(defined)
+    }
+
+    fn remove(&self, spec: &update_core::trial_tpm::NvSpec) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, Password};
+        self.command(Request::NvUndefineSpace {
+            index: NvIndex::new(spec.handle).map_err(codec_fail)?,
+            owner_auth: Password::new(&[]).map_err(codec_fail)?,
+        })
+        .map(drop)
+    }
+
     fn has(&self, index: nieuw_os_tpm_crb::codec::NvIndex) -> Result<bool, Fail> {
         match self.command(Request::NvIndexPresent { index })? {
             Response::NvIndexPresent(present) => Ok(present),

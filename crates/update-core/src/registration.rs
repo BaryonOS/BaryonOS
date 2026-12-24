@@ -170,6 +170,9 @@ pub enum Refusal {
     Release = 6,
     /// That release is below a floor of this computer.
     ReleaseOld = 7,
+    /// The TPM does not accept new records: it has an owner password, its owner
+    /// hierarchy is off, or it has too little space. 8 is no valid loader record.
+    TpmRefuses = 9,
 }
 
 /// Everything that the loader of a medium looked at. `release`: the version of

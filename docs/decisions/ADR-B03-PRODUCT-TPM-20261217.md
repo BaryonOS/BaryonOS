@@ -382,13 +382,21 @@ without a TPM, and installing again over a finished registration.
   checked it once; nothing checks the copy until the first start of the new disk.
 - An installer image has no account functions. The signer must keep to that: the
   loader sees only the signed role.
-- It writes nothing to the TPM but the PCR 13 event, and never the floor.
-- Without a token the installer still starts, for one of seven reasons. The reason
+- In the TPM it extends PCR 13, and never writes the floor. Before a token it
+  defines each index that the registration still needs, with the same attributes,
+  policy and size, all at once, and removes them. So a TPM with an owner password,
+  without its owner hierarchy or with too little space is refused before the disk is
+  erased, and not at the first start. These indices have the numbers `0x0100B328`
+  to `0x0100B32B`, which are reserved for this only: `0x0100B300` to `0x0100B31F`
+  belong to the updates, `0x0100B320` to `0x0100B327` to the accounts. They are
+  never written. The next start of a medium removes one that a power cut left; an
+  index at these numbers that is not exactly ours is a refusal and stays.
+- Without a token the installer still starts, for one of eight reasons. The reason
   is on the serial port now; the screen of the installer shows it with the next
   change of the installer service. The reasons: no
   TPM, no random source, firmware variables that cannot be read or written, a
   registered computer, TPM records of an earlier installation, no valid release,
-  or a release that is too old. A TPM that fails, or a PCR 13 that is not zero at
+  a release that is too old, or a TPM that accepts no new records. A TPM that fails, or a PCR 13 that is not zero at
   the start, stops the loader.
 
 **Unfinished registration.** A new medium may delete `REGISTERED` only while

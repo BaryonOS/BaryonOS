@@ -234,6 +234,11 @@ const fn name(digest: [u8; 32]) -> [u8; 34] {
     out
 }
 
+/// The first of four numbers, `0x0100B328` to `0x0100B32B`, at which an installation
+/// medium defines `TRIAL`, `CONFIRM`, `FLOOR` and `GEN` for a moment, to learn if
+/// the TPM accepts them. After the epoch counters of the accounts; for no other use.
+pub const PROBE_BASE: u32 = 0x0100_B328;
+
 /// Anchor domains 0..=7 (domain 0 = `AnchorDomain::Network`, the only one the
 /// kernel exposes in this step).
 pub const ANCHOR_DOMAINS: u8 = 8;
