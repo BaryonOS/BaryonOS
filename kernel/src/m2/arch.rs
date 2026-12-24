@@ -364,11 +364,12 @@ pub fn smp_gate(vector: usize, address: u64) {
     }
 }
 
-/// Holds back every interrupt that reaches this CPU as a message, whatever its vector.
+/// Holds back every fixed or lowest-priority message interrupt, whatever its vector.
 /// Without a table that checks where such a message comes from, any device that may write
 /// to memory can send one, and a vector without a gate would end the system. The clock of
 /// this profile is an external interrupt of the 8259, which goes past this priority. So do
-/// NMI, SMI and INIT: only the interrupt remapping of issue 1857 can stop those.
+/// messages of the kinds NMI, SMI, INIT and external: only the interrupt remapping of
+/// issue 1857 can stop those.
 #[cfg(all(feature = "milestone-m3", not(feature = "native-smp")))]
 pub fn hold_message_interrupts() {
     // SAFETY: CPL0 with IF=0. CR8 is the task priority of this CPU's own controller, and
@@ -386,6 +387,12 @@ pub fn stray_interrupt() {
     // of this CPU's controller one to one. Bit 8 of 0xf0 turns it on, 0x300 sends to this
     // CPU itself and 0x220 holds the waiting vectors 0x40 to 0x5f.
     let waiting = unsafe {
+        let (low, high): (u32, u32);
+        asm!("rdmsr", in("ecx") 0x1bu32, out("eax") low, out("edx") high, options(nomem, nostack));
+        // The registers are on and at their usual place, not in processor registers.
+        if low & 0xffff_fc00 != 0xfee0_0800 || high != 0 {
+            serial::fail(b"M3_STRAY_CONTROLLER");
+        }
         let register = |offset: u64| (0xfee0_0000 + offset) as *mut u32;
         let on = register(0xf0).read_volatile() | 0x100;
         register(0xf0).write_volatile(on);
@@ -481,7 +488,7 @@ pub fn reset_debug() {
 }
 #[cfg(feature = "milestone-m3")]
 pub fn user_gate(vector: usize, address: u64, user: bool) {
-    assert!(vector == 32 || vector == 128);
+    assert!(matches!(vector, 0x20 | 0x27 | 0x80));
     let gate = Gate {
         lo: address as u16,
         cs: 8,
@@ -699,6 +706,11 @@ m3_timer:
  push 0
  push 32
  jmp m2_exception_common
+// IRQ7 of the 8259 without a request: its answer when a line fell before it was asked.
+// It has no bit in service, so nothing is confirmed. Touches neither memory nor GS.
+.global m3_spurious
+m3_spurious:
+ iretq
 .global m3_syscall
 m3_syscall:
  push 0
