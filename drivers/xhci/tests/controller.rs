@@ -81,6 +81,14 @@ struct World {
     silent: usize,
     /// Entry of the command that waits for that device.
     hung: Option<u64>,
+    /// The ring was aborted, and its last event has not come yet.
+    stopped: bool,
+    /// Until then, the controller does no command.
+    busy: u64,
+    clock: u64,
+    /// A port reset takes time, and its start too.
+    slow_reset: bool,
+    resetting: Option<(usize, u64)>,
     /// The firmware keeps the controller.
     firmware: bool,
     /// The controller does not halt, reset or start.
@@ -183,6 +191,30 @@ impl World {
         self.usb[port] = Some(device);
         self.port(port, 1 | 1 << 17);
     }
+    fn reset_done(&mut self, port: usize) {
+        if let Some(device) = &self.usb[port] {
+            self.registers[port_register(port)] |= 2 | device.speed << 10;
+            self.port(port, 1 << 21);
+        }
+    }
+    fn tick(&mut self, now: u64) {
+        self.clock = now;
+        if self.registers[STATUS / 4] & 1 == 0 && self.command.0 != 0 && now >= self.busy {
+            self.run_commands();
+        }
+        if let Some((port, since)) = self.resetting {
+            let register = &mut self.registers[port_register(port)];
+            match now - since {
+                2 => *register = *register & !2 | 1 << 4,
+                20 => {
+                    *register &= !(1 << 4);
+                    self.resetting = None;
+                    self.reset_done(port);
+                }
+                _ => {}
+            }
+        }
+    }
     fn pull(&mut self, port: usize) {
         self.usb[port] = None;
         self.registers[port_register(port)] &= !(0xf << 10 | 3);
@@ -191,6 +223,12 @@ impl World {
     fn run_commands(&mut self) {
         let mut ring = self.command;
         while let (None, Some((at, entry))) = (self.hung, self.entry(&mut ring)) {
+            // The last event of an aborted ring can come late and name a new command, which
+            // is done a little later.
+            if entry[3] >> 10 & 63 == 9 && std::mem::take(&mut self.stopped) {
+                self.busy = self.clock + 3;
+                return self.event([at as u32, 24 << 24, 33 << 10]);
+            }
             self.command = ring;
             self.commands += 1;
             if self.dead_commands {
@@ -241,6 +279,9 @@ impl World {
                 match &self.usb[state.port] {
                     Some(device) => assert!(!strict || speed == device.speed),
                     None => code = 4,
+                }
+                if self.resetting.is_some() {
+                    code = 4;
                 }
                 let dequeue = self.long(endpoint(1) + 8);
                 state.rings[1] = Some((dequeue & !1, dequeue as u32 & 1));
@@ -363,20 +404,21 @@ impl World {
             CRCR if self.hung.is_some() => {
                 if value & 1 << 2 != 0 {
                     let at = self.hung.take().unwrap() as u32;
-                    self.registers[index] = 0;
+                    self.registers[index] = value & !0x3f;
+                    self.stopped = true;
                     self.event([at, 25 << 24, 33 << 10]);
-                    // The next command gets this address, and must not take this event.
-                    let start = value & !0x3f;
-                    self.event([start, 24 << 24, 33 << 10]);
                 }
             }
             0x440..0x480 if offset.is_multiple_of(16) => {
                 let port = (offset - 0x440) / 16 + 1;
                 assert_eq!(value & 2, 0, "this would disable the port");
                 self.registers[index] &= !(value & 0x7f << 17);
-                if let (true, Some(device)) = (value & 1 << 4 != 0, &self.usb[port]) {
-                    self.registers[index] |= 2 | device.speed << 10;
-                    self.port(port, 1 << 21);
+                if value & 1 << 4 != 0 {
+                    if self.slow_reset {
+                        self.resetting = Some((port, self.clock));
+                    } else {
+                        self.reset_done(port);
+                    }
                 }
             }
             DOORBELLS..0x800 => self.doorbell((offset - DOORBELLS) / 4, value as usize),
@@ -427,6 +469,11 @@ impl Model {
             wrong_slot: None,
             silent: 0,
             hung: None,
+            stopped: false,
+            busy: 0,
+            clock: 0,
+            slow_reset: false,
+            resetting: None,
             firmware: false,
             stuck: false,
             noise: 0,
@@ -490,6 +537,7 @@ impl Run {
     fn poll(&mut self, milliseconds: u64) -> Result<Vec<Event>, Error> {
         let mut events = Vec::new();
         for _ in 0..milliseconds {
+            self.model.set(|world| world.tick(self.now));
             while let Some(event) = self.controller.poll(self.now)? {
                 events.push(event);
             }
@@ -801,6 +849,25 @@ fn events_that_belong_to_nothing_have_no_effect() {
         let report = if turn % 2 == 0 { KEY_A } else { [0; 8] };
         assert_eq!(run.report(1, &report, 1, 0).len(), 1);
     }
+}
+
+#[test]
+fn a_slow_port_reset_costs_no_attempt() {
+    // The second attempt resets a port that is still enabled.
+    let commands = |slow| {
+        let model = Model::new();
+        let mut device = keyboard();
+        device.faults = vec![(9, 6)];
+        model.set(|world| {
+            world.slow_reset = slow;
+            world.plug(3, device);
+        });
+        let mut run = Run::new(model);
+        let events = run.events(1_000);
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        run.model.set(|world| world.commands)
+    };
+    assert_eq!(commands(true), commands(false));
 }
 
 #[test]
