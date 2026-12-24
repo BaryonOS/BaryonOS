@@ -204,6 +204,9 @@ def check_lost_input(control, process, path, case, deadline):
              for line in lines if line not in (b"USB:READY", b"USB:REMOVED") and not line.startswith(b"USB:PAGES:")]
     expected = {"absent": [b"USB:UNAVAILABLE:0000000000000001", b"WINDOW:FAIL:INIT_EXIT"],
                 "stopped": [b"USB:STARTED", b"PS2:ABSENT", b"USB:STOPPED", b"WINDOW:FAIL:INIT_EXIT"]}[case]
+    # The controller goes off after it stopped, often only after the session has ended.
+    if case == "stopped" and lines[3:4] == [b"USB:OFF"]:
+        del lines[3]
     if lines != expected or len(ready) != (2 if case == "stopped" else 0) or process.returncode != 35:
         raise ValueError(f"The session without input ended with {process.returncode} and {lines}")
 
@@ -1262,7 +1265,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         for shown in (1, 2, 4):
                             control.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 1})
                             page(shown)
-                        app_keys(keys + 4)
+                        # The app may have had the Super key just before the lock, and nothing since.
+                        extra = settled()["MATERIAL"]["KEYS"] - (keys + 4)
+                        if extra not in (0, 1):
+                            raise ValueError("The app got a key of the lock page")
+                        keys += extra
                         behind = app_input_progress(observed_serial())["CALCULATOR"]["KEYS"]
                         for code in ("b", "x"):
                             key(code)
