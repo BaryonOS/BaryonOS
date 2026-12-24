@@ -554,6 +554,19 @@ fn copied_text_outlasts_every_cover_but_a_sign_in_page() {
     }
 }
 
+/// The kinds of event that app 1 still gets. `id` is the first free request.
+fn drain(queue: &mut Queue, mut id: u64) -> Vec<u8> {
+    let mut taken = Vec::new();
+    while queue.has_pending() {
+        let seen = input(queue, 1, wire::Operation::Peek, id, 0);
+        taken.push(seen[40]);
+        let sequence = u64::from_le_bytes(seen[48..56].try_into().unwrap());
+        input(queue, 1, wire::Operation::Ack, id + 1, sequence);
+        id += 2;
+    }
+    taken
+}
+
 /// A slow app gets what was typed before Search or the menu opened; a lock drops it.
 #[test]
 fn text_typed_just_before_a_cover_reaches_the_app_unless_the_screen_locks() {
@@ -573,7 +586,6 @@ fn text_typed_just_before_a_cover_reaches_the_app_unless_the_screen_locks() {
         let mut damage = Damage::new(1280, 720).unwrap();
         let mut queues = queues();
         let mut broker = Broker::new();
-        let mut taken = Vec::new();
         queues[1].push(Event::Key(key(PhysicalKey::N))).unwrap();
         // The page comes, and goes again before the app reads anything.
         for page in [page, Page::Desktop] {
@@ -587,14 +599,7 @@ fn text_typed_just_before_a_cover_reaches_the_app_unless_the_screen_locks() {
                 )
                 .unwrap();
         }
-        let mut id = 10;
-        while queues[1].has_pending() {
-            let seen = input(&mut queues[1], 1, wire::Operation::Peek, id, 0);
-            taken.push(seen[40]);
-            let sequence = u64::from_le_bytes(seen[48..56].try_into().unwrap());
-            input(&mut queues[1], 1, wire::Operation::Ack, id + 1, sequence);
-            id += 2;
-        }
+        let taken = drain(&mut queues[1], 10);
         let kept = matches!(
             page,
             Page::Search | Page::Launcher | Page::Settings | Page::Session
@@ -602,6 +607,62 @@ fn text_typed_just_before_a_cover_reaches_the_app_unless_the_screen_locks() {
         // The kinds of event: the key (1) when it is kept, and the end of the input (3).
         let expected: &[u8] = if kept { &[1, 3] } else { &[3] };
         assert_eq!(taken, expected, "{page:?}");
+    }
+}
+
+/// What waits behind Search does not outlast a lock or a question that follows it.
+#[test]
+fn text_kept_behind_search_ends_at_every_stricter_page() {
+    // None: the lock of a computer that nobody uses.
+    for next in [
+        Some(Page::Lock),
+        Some(Page::Question),
+        Some(Page::Capability),
+        Some(Page::Installer),
+        None,
+    ] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut queues = queues();
+        let mut broker = Broker::new();
+        scene.shell.open(Page::Desktop);
+        for page in [Page::Desktop, Page::Search] {
+            scene.shell.open(page);
+            scene
+                .revoke_cover_input(
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut queues,
+                    &mut broker,
+                )
+                .unwrap();
+            if page == Page::Desktop {
+                let _ = drain(&mut queues[1], 10);
+                queues[1].push(Event::Key(key(PhysicalKey::N))).unwrap();
+            }
+        }
+        let owners = [&mut None, &mut None];
+        if let Some(page) = next {
+            scene.shell.open(page);
+            scene
+                .revoke_new_cover(&mut damage, owners, &mut queues, &mut broker)
+                .unwrap();
+        } else {
+            let mut locked = false;
+            for now in [0, u64::MAX / 2] {
+                locked = scene
+                    .lock_if_idle(
+                        now,
+                        &mut damage,
+                        [&mut None, &mut None],
+                        &mut queues,
+                        &mut broker,
+                    )
+                    .unwrap();
+            }
+            assert!(locked);
+        }
+        assert_eq!(drain(&mut queues[1], 100), [3], "{next:?}");
     }
 }
 

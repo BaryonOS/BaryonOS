@@ -965,6 +965,16 @@ fn run() -> ! {
                     // a minimize keeps copied text for the other window.
                     damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
                 }
+                // From one page to a stricter one, such as from Search to the lock: no
+                // app reads one more key in this turn.
+                scene
+                    .revoke_new_cover(
+                        &mut damage,
+                        [&mut app_pointer_capture, &mut app_pointer_hover],
+                        queues,
+                        &mut clipboard,
+                    )
+                    .unwrap_or_else(|_| fail(23));
                 // Keyboard-opened switchers already cancelled app input above.
                 let pointer_opened_switcher = matches!(event, Event::Mouse { .. })
                     && !palette_was_open
