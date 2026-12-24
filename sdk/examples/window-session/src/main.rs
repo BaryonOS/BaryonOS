@@ -604,21 +604,27 @@ fn run() -> ! {
             input_backlog = true;
             for _ in 0..4 {
                 let offer = match input.outstanding() {
-                    Some(offer) => offer,
+                    Some(offer) => Some(offer),
                     None => match input.peek() {
-                        Ok(Peek::Empty) => {
-                            scene.input_drained();
-                            input_backlog = false;
-                            break;
-                        }
-                        Ok(Peek::Offer(o)) => o,
+                        Ok(Peek::Empty) => None,
+                        Ok(Peek::Offer(o)) => Some(o),
                         Err(_) => fail(15),
                     },
                 };
+                let keys = scene.preview_keys(offer.as_ref().map(|offer| offer.event()));
+                if offer.is_none() && keys.event.is_none() {
+                    scene.input_drained();
+                    input_backlog = false;
+                    break;
+                }
+                // Without an answer the offer comes back after the release.
+                let offer = offer.filter(|_| !keys.owed);
                 let mut next_primary = primary;
-                let event = scene.prepare_input(
-                    next_primary.map(offer.event(), scene.shell.settings().right_primary),
-                );
+                let right_primary = scene.shell.settings().input.right_primary;
+                let event = keys
+                    .event
+                    .map(|event| next_primary.map(event, right_primary))
+                    .and_then(|event| scene.prepare_input(event));
                 let mut refuse = false;
                 if !scene.shell.blocks_apps() && event.is_some_and(|e| scene.session_action(e)) {
                     match close_requests.before_session_action(
@@ -634,8 +640,17 @@ fn run() -> ! {
                 input_events = input_events.checked_add(1).unwrap_or_else(|| fail(16));
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
-                let superseded =
-                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded;
+                let superseded = offer.is_some_and(|offer| {
+                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded
+                });
+                scene.set_sticky(
+                    if superseded {
+                        Default::default()
+                    } else {
+                        keys.sticky
+                    },
+                    &mut damage,
+                );
                 let decision = scene
                     .accept_acknowledged_input(
                         tick(),

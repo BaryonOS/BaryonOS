@@ -470,7 +470,7 @@ enum Choice {
         settings::Theme,
         bool,
         (settings::PointerSize, bool),
-        bool,
+        settings::Input,
         settings::Timers,
         settings::Language,
     ),
@@ -957,14 +957,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pointer,
                 defaulted,
             } => {
-                let (right_primary, timers, language) =
-                    self.service.as_ref().map_or_else(Default::default, |c| {
-                        (c.right_primary(), c.timers(), c.language())
-                    });
+                let (input, timers, language) = self
+                    .service
+                    .as_ref()
+                    .map_or_else(Default::default, |c| (c.input(), c.timers(), c.language()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
-                self.settings.right_primary = right_primary;
+                self.settings.input = input;
                 self.settings.timers = timers;
                 self.show_language(language);
                 // Only a stored record equal to the user's choice settles it.
@@ -983,17 +983,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             UI.settings_restored
                         }
                     }
-                    Some(Choice::Edit(t, m, p, right, times, tongue))
+                    Some(Choice::Edit(t, m, p, keys, times, tongue))
                         if !defaulted
-                            && (t, m, p, right, times, tongue)
-                                == (
-                                    theme,
-                                    reduced_motion,
-                                    pointer,
-                                    right_primary,
-                                    timers,
-                                    language,
-                                ) =>
+                            && (t, m, p, keys, times, tongue)
+                                == (theme, reduced_motion, pointer, input, timers, language) =>
                     {
                         self.wanted = None;
                         ""
@@ -1050,7 +1043,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         theme: settings::Theme,
         reduced_motion: bool,
         pointer: (settings::PointerSize, bool),
-        right_primary: bool,
+        input: settings::Input,
         timers: settings::Timers,
         language: settings::Language,
         notice: &str,
@@ -1059,7 +1052,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.settings.set_theme(theme);
             self.reduced_motion = reduced_motion;
             self.pointer = pointer;
-            self.settings.right_primary = right_primary;
+            self.settings.input = input;
             self.settings.timers = timers;
             self.show_language(language);
             self.set_settings_notice(notice);
@@ -1074,7 +1067,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             theme,
             reduced_motion,
             pointer,
-            right_primary,
+            input,
             timers,
             language,
         ));
@@ -1084,7 +1077,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             theme,
             reduced_motion,
             pointer,
-            right_primary,
+            input,
             timers,
             language,
         ) {
@@ -2969,7 +2962,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme(),
                     on,
                     self.pointer,
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     notice,
@@ -3003,7 +2996,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=93 => return self.activate_setting(action),
+            64..=94 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -3079,7 +3072,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme().next(),
                     self.reduced_motion,
                     self.pointer,
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     UI.theme_changed,
@@ -3099,7 +3092,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     theme,
                     motion,
                     (size, keep),
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     UI.pointer_changed,
@@ -3109,10 +3102,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
-                !self.settings.right_primary,
+                settings::Input {
+                    right_primary: !self.settings.input.right_primary,
+                    ..self.settings.input
+                },
                 self.settings.timers,
                 self.settings.language,
                 UI.pointer_changed,
+            ),
+            SettingTarget::StickyKeys => self.change_setting(
+                self.settings.theme(),
+                self.reduced_motion,
+                self.pointer,
+                settings::Input {
+                    sticky_keys: !self.settings.input.sticky_keys,
+                    ..self.settings.input
+                },
+                self.settings.timers,
+                self.settings.language,
+                "",
             ),
             SettingTarget::BlankTimer | SettingTarget::LockTimer => {
                 let timers = self.settings.timers;
@@ -3120,7 +3128,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme(),
                     self.reduced_motion,
                     self.pointer,
-                    self.settings.right_primary,
+                    self.settings.input,
                     if target == SettingTarget::BlankTimer {
                         timers.next_blank()
                     } else {
@@ -3134,7 +3142,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
-                self.settings.right_primary,
+                self.settings.input,
                 self.settings.timers,
                 settings::Language::from_code(labels::next_language()).unwrap_or_default(),
                 "",
@@ -3146,7 +3154,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     theme,
                     motion,
                     (pointer.0, !pointer.1),
-                    self.settings.right_primary,
+                    self.settings.input,
                     self.settings.timers,
                     self.settings.language,
                     UI.pointer_changed,
