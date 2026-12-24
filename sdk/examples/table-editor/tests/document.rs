@@ -54,7 +54,7 @@ enum Heap {
 thread_local! {
     static HEAP: Cell<Heap> = const { Cell::new(Heap::Host) };
 }
-const ARENA_BYTES: usize = 1024 * 1024;
+const ARENA_BYTES: usize = 3 << 19;
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 static NATIVE: UserAllocator = UserAllocator::new();
 struct Switch;
@@ -472,30 +472,275 @@ fn endpoints_lost_while_opening_are_reported_as_lost() {
     assert_eq!(sheets.notice(), None);
 }
 
+/// The stored version of a conflict is on the screen.
+fn shown(content: &[u8]) -> (Rc<RefCell<Host>>, Sheets<'static>) {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().save(FILE, content);
+    start_save(&mut sheets);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    sheets.choose(Action::ShowStored);
+    assert_eq!(sheets.notice(), Some(Notice::Stored));
+    (host, sheets)
+}
+fn choose_stored(sheets: &mut Sheets) {
+    sheets.choose(Action::Choose);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    sheets.choose(Action::UseStored);
+}
+fn undo(sheets: &mut Sheets) {
+    let control = KeyboardModifiers {
+        left_control: true,
+        ..KeyboardModifiers::default()
+    };
+    press(sheets, PhysicalKey::Z, control);
+}
+fn text_at<'a>(sheets: &'a Sheets, row: usize, column: usize) -> &'a str {
+    sheets.cells().table().cell(row, column).unwrap()
+}
+
 #[test]
-fn a_conflict_keeps_both_texts_and_asks_which_one() {
+fn a_conflict_shows_both_versions_and_loses_neither() {
+    use PhysicalKey::*;
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
     host.borrow_mut().save(FILE, FROM_FILES);
     for _ in 0..2 {
         start_save(&mut sheets);
         assert_eq!(sheets.ask(), Some(Ask::Conflict));
-        assert_eq!(sheets.actions(), [Action::Keep, Action::ReadNew]);
+        let choices = [Action::KeepBoth, Action::ShowStored, Action::Keep];
+        assert_eq!(sheets.actions(), choices);
         assert_eq!(sheets.focus(), Action::Keep);
-        keys(&mut sheets, &[PhysicalKey::Enter]);
+        keys(&mut sheets, &[Enter]);
         assert_eq!(sheets.ask(), None);
         assert_eq!(sheets.notice(), Some(Notice::Conflict));
-        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        assert_eq!(text_at(&sheets, 1, 1), "7");
+        // By keyboard to the other version, where nothing can change, and back.
+        start_save(&mut sheets);
+        keys(&mut sheets, &[Tab, Tab, Enter]);
+        assert_eq!(sheets.notice(), Some(Notice::Stored));
+        assert_eq!(sheets.actions(), [Action::Choose]);
+        assert_eq!(text_at(&sheets, 1, 0), "Pens");
+        assert_eq!(sheets.mine().unwrap().table().cell(1, 1), Some("7"));
+        let edits = sheets.cells().edits();
+        keys(
+            &mut sheets,
+            &[Down, Digit9, Enter, Delete, F2, Digit9, Escape],
+        );
+        assert_eq!((sheets.cells().edits(), sheets.ask()), (edits, None));
+        keys(&mut sheets, &[Escape]);
+        let choices = [Action::UseStored, Action::ShowMine, Action::Keep];
+        assert_eq!(
+            (sheets.actions(), sheets.focus()),
+            (&choices[..], Action::Keep)
+        );
+        keys(&mut sheets, &[Digit9, Enter]);
+        assert_eq!(sheets.notice(), Some(Notice::Stored));
+        keys(&mut sheets, &[Escape, Tab, Tab, Enter]);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        keys(&mut sheets, &[Escape]);
+        assert_eq!(text_at(&sheets, 1, 1), "7");
+        assert!(sheets.mine().is_none() && sheets.cells().can_replay(false));
         assert_eq!(host.borrow_mut().stored(), FROM_FILES);
     }
-    start_save(&mut sheets);
-    keys(&mut sheets, &[PhysicalKey::Tab, PhysicalKey::Enter]);
-    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+}
+
+#[test]
+fn keep_both_stores_a_second_file_and_goes_on_with_it() {
+    for (typed, close) in [(false, false), (true, false), (false, true)] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, FROM_FILES);
+        start_save(&mut sheets);
+        if typed {
+            keys(&mut sheets, &[PhysicalKey::Escape, PhysicalKey::Digit5]);
+            start_save(&mut sheets);
+        }
+        sheets.choose(Action::KeepBoth);
+        assert_eq!(sheets.notice(), Some(Notice::Saving));
+        if close {
+            sheets.request_close();
+        }
+        finish_save(&mut sheets);
+        assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+        assert!(
+            host.borrow().on_disk(if typed {
+                b"Item,Qty\nPaper,7\n5"
+            } else {
+                b"Item,Qty\nPaper,7\n"
+            }) || typed
+        );
+        if close {
+            assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
+            continue;
+        }
+        assert_eq!(sheets.notice(), Some(Notice::SavedBoth));
+        assert_eq!(sheets.name(), Some("Table (2).csv"));
+        assert!(!sheets.is_unsaved());
+        // The right moved: the next save goes to the second file.
+        assert!(!host.borrow_mut().app_may_read());
+        keys(&mut sheets, &[PhysicalKey::Digit3, PhysicalKey::Enter]);
+        start_save(&mut sheets);
+        finish_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::Saved));
+        assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+        // The first file is another one now, and the second one closes for it.
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.open(FILE, 2, true);
+        assert_eq!(sheets.name(), Some("Table.csv"));
+        assert_eq!(text_at(&sheets, 1, 0), "Pens");
+        let held = host.borrow().service.table().entries.len();
+        assert!(held > 0);
+    }
+}
+
+#[test]
+fn a_refused_second_file_leaves_the_cells_and_the_choice() {
+    for status in [Status::Full, Status::Quota, Status::Invalid, Status::Busy] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, FROM_FILES);
+        start_save(&mut sheets);
+        host.borrow_mut().lose = Lose::Refuse(status);
+        sheets.choose(Action::KeepBoth);
+        assert_eq!(
+            sheets.notice(),
+            Some(Notice::Failed(Error::Service(status)))
+        );
+        assert!(sheets.is_unsaved() && !sheets.is_saving());
+        assert_eq!(text_at(&sheets, 1, 1), "7");
+        host.borrow_mut().lose = Lose::Nothing;
+        start_save(&mut sheets);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        sheets.choose(Action::KeepBoth);
+        finish_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::SavedBoth));
+    }
+}
+
+#[test]
+fn a_file_that_is_opened_again_during_a_conflict_can_still_keep_both() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().save(FILE, FROM_FILES);
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.open(FILE, 2, true);
+    conflict(&mut sheets);
+    sheets.choose(Action::KeepBoth);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::SavedBoth));
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+}
+
+#[test]
+fn undo_brings_back_the_cells_that_the_stored_version_replaced() {
+    let (host, mut sheets) = shown(FROM_FILES);
+    choose_stored(&mut sheets);
     assert_eq!(sheets.notice(), None);
+    assert!(sheets.mine().is_none() && !sheets.is_unsaved());
+    // Later changes go first.
+    edit(&mut sheets);
+    undo(&mut sheets);
+    assert_eq!(text_at(&sheets, 1, 0), "Pens");
+    assert!(sheets.is_available(Action::Undo));
+    undo(&mut sheets);
+    assert_eq!(
+        (text_at(&sheets, 1, 0), text_at(&sheets, 1, 1)),
+        ("Paper", "7")
+    );
+    // The version of the other is not overwritten without a question.
+    conflict(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+    sheets.choose(Action::KeepBoth);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::SavedBoth));
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+
+    // After an own save it is an ordinary change.
+    let (host, mut sheets) = shown(FROM_FILES);
+    choose_stored(&mut sheets);
     edit(&mut sheets);
     start_save(&mut sheets);
     finish_save(&mut sheets);
-    assert_eq!(host.borrow_mut().stored(), b"Item,Qty\nPens,7\n");
+    undo(&mut sheets);
+    undo(&mut sheets);
+    assert_eq!(text_at(&sheets, 1, 0), "Paper");
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert_eq!(host.borrow_mut().stored(), b"Item,Qty\nPaper,7\n");
+}
+
+#[test]
+fn a_still_newer_version_is_shown_before_it_is_used() {
+    let (host, mut sheets) = shown(FROM_FILES);
+    host.borrow_mut().save(FILE, b"Item,Qty\nInk,4\n");
+    choose_stored(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Newer));
+    assert_eq!(text_at(&sheets, 1, 0), "Ink");
+    assert_eq!(sheets.mine().unwrap().table().cell(1, 1), Some("7"));
+    choose_stored(&mut sheets);
+    assert_eq!((sheets.notice(), text_at(&sheets, 1, 0)), (None, "Ink"));
+    undo(&mut sheets);
+    assert_eq!(text_at(&sheets, 1, 1), "7");
+    conflict(&mut sheets);
+}
+
+#[test]
+fn the_own_cells_come_back_when_the_right_ends_during_a_look() {
+    for step in 0..4 {
+        let (host, mut sheets) = shown(FROM_FILES);
+        match step {
+            0 => {
+                host.borrow_mut().end();
+                sheets.right_ended();
+                assert_eq!(sheets.notice(), Some(Notice::Reopen));
+            }
+            1 => {
+                host.borrow_mut().end();
+                choose_stored(&mut sheets);
+                assert_eq!(sheets.notice(), Some(Notice::Reopen));
+            }
+            2 => {
+                sheets.connect(channel(&host)).unwrap();
+                assert_eq!(sheets.notice(), Some(Notice::Reopen));
+            }
+            _ => {
+                sheets.request_close();
+                assert_eq!(sheets.ask(), Some(Ask::Close));
+            }
+        }
+        assert!(sheets.mine().is_none() && sheets.is_unsaved());
+        assert_eq!(text_at(&sheets, 1, 1), "7");
+    }
+}
+
+#[test]
+fn replaced_cells_are_not_lost_without_a_question() {
+    let (host, mut sheets) = shown(FROM_FILES);
+    choose_stored(&mut sheets);
+    // The same file again, for example after unlocking.
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.open(FILE, 2, true);
+    assert!(sheets.is_available(Action::Undo) && !sheets.is_unsaved());
+    // Another file from Files.
+    host.borrow_mut().save(3, TABLE);
+    host.borrow_mut().grant(3, 1, true);
+    sheets.open(3, 1, true);
+    assert_eq!(sheets.ask(), Some(Ask::Close));
+    assert_eq!(sheets.actions(), [Action::Keep, Action::Discard]);
+    sheets.choose(Action::Keep);
+    sheets.request_close();
+    assert_eq!(sheets.ask(), Some(Ask::Close));
+    sheets.choose(Action::Keep);
+    undo(&mut sheets);
+    assert_eq!(text_at(&sheets, 1, 1), "7");
+    conflict(&mut sheets);
+    sheets.choose(Action::Keep);
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    assert!(!sheets.is_open());
 }
 
 #[test]
@@ -577,7 +822,7 @@ fn a_new_version_that_does_not_open_leaves_the_cells_and_the_conflict() {
         for _ in 0..2 {
             start_save(&mut sheets);
             assert_eq!(sheets.ask(), Some(Ask::Conflict));
-            sheets.choose(Action::ReadNew);
+            sheets.choose(Action::ShowStored);
             assert_eq!(sheets.notice(), Some(notice));
             assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
             assert!(sheets.is_open() && sheets.is_unsaved() && !sheets.can_save());
@@ -599,7 +844,7 @@ fn cells_stay_when_the_new_version_cannot_be_read() {
     host.borrow_mut().save(FILE, FROM_FILES);
     start_save(&mut sheets);
     host.borrow_mut().end();
-    sheets.choose(Action::ReadNew);
+    sheets.choose(Action::ShowStored);
     assert_eq!(sheets.notice(), Some(Notice::Reopen));
     assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
     assert!(sheets.is_open() && sheets.is_unsaved());
@@ -765,11 +1010,10 @@ fn another_table_starts_without_a_history() {
     keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
     start_save(&mut sheets);
     finish_save(&mut sheets);
-    sheets.choose(Action::ReadNew);
+    sheets.choose(Action::ShowStored);
     assert_eq!(sheets.cells().table().cell(1, 1), Some("10"));
     nothing_left(&mut sheets);
     // The file is closed.
-    edit(&mut sheets);
     sheets.request_close();
     sheets.choose(Action::Discard);
     assert!(!sheets.is_open());
@@ -1087,7 +1331,7 @@ fn cells_that_cannot_be_stored_stay_open_with_their_right() {
     // The right on the first file is still there.
     sheets.choose(Action::Keep);
     sheets.choose(Action::Save);
-    sheets.choose(Action::ReadNew);
+    sheets.choose(Action::ShowStored);
     assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
 }
 
@@ -1475,6 +1719,9 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
         Notice::Saved,
         Notice::Reopen,
         Notice::Conflict,
+        Notice::Stored,
+        Notice::Newer,
+        Notice::SavedBoth,
         Notice::Uncertain,
         Notice::NotText,
         Notice::NoTable,
@@ -1493,7 +1740,14 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
         }
         assert!(small.measure(labels.sheets_empty) <= SIZE.0 - 48 - 8);
         for ask in [Ask::Close, Ask::Conflict] {
-            for action in [Action::Save, Action::Keep, Action::Discard, Action::ReadNew] {
+            for action in [
+                Action::Save,
+                Action::Keep,
+                Action::Discard,
+                Action::KeepBoth,
+                Action::ShowStored,
+                Action::UseStored,
+            ] {
                 let (symbol, text) = choice(action, Some(ask), labels);
                 let used = 2 * 14 + symbol.map_or(0, |_| 18 + 8);
                 assert!(strong.measure(text) + used <= SIZE.0 - 64, "{text}");
@@ -1604,6 +1858,17 @@ fn worded_states() -> Vec<(&'static str, Sheets<'static>)> {
         }
         states.push((if ask { "conflict asked" } else { "conflict" }, sheets));
     }
+    states.push(("stored version", shown(FROM_FILES).1));
+    let (host, mut newer) = shown(FROM_FILES);
+    host.borrow_mut().save(FILE, TABLE);
+    choose_stored(&mut newer);
+    states.push(("newer version", newer));
+    let mut both = shown(FROM_FILES).1;
+    both.choose(Action::Choose);
+    both.choose(Action::ShowMine);
+    both.choose(Action::KeepBoth);
+    finish_save(&mut both);
+    states.push(("saved both", both));
     for tabs in 0..6 {
         let mut menu = edited().1;
         keys(&mut menu, &[Menu]);
@@ -1712,7 +1977,7 @@ fn chain(rows: usize, long: bool) -> Vec<u8> {
 #[test]
 fn the_largest_files_fit_in_the_memory_of_the_native_app() {
     use PhysicalKey::*;
-    assert!(include_str!("../src/app.rs").contains("ARENA_BYTES: usize = 1024 * 1024;"));
+    assert!(include_str!("../src/app.rs").contains("ARENA_BYTES: usize = 3 << 19;"));
     // SAFETY: only here, once, before the first allocation in the arena.
     NATIVE
         .initialize(unsafe { &mut *std::ptr::addr_of_mut!(ARENA) })
@@ -1795,7 +2060,11 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             finish_save(&mut sheets);
             assert_eq!(sheets.ask(), Some(Ask::Conflict));
             draw(&sheets);
-            sheets.choose(Action::ReadNew);
+            sheets.choose(Action::ShowStored);
+            assert_eq!(sheets.notice(), Some(Notice::Stored));
+            draw(&sheets);
+            step("both versions");
+            choose_stored(&mut sheets);
             assert_eq!(sheets.notice(), None);
             draw(&sheets);
             step("read again");

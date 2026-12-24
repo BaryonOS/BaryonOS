@@ -33,6 +33,9 @@ pub fn words(notice: Notice, l: &Labels) -> &'static str {
         Notice::Saved => l.fs_saved_device,
         Notice::Reopen => l.sheets_reopen,
         Notice::Conflict => l.fs_conflict_compact,
+        Notice::Stored => l.sheets_stored,
+        Notice::Newer => l.sheets_newer,
+        Notice::SavedBoth => l.sheets_saved_both,
         Notice::Uncertain => l.fs_storage_uncertain,
         Notice::NotText => l.fs_invalid_utf8_compact,
         Notice::NoTable => l.sheets_no_table,
@@ -48,10 +51,10 @@ pub fn words(notice: Notice, l: &Labels) -> &'static str {
 
 fn symbol(notice: Notice) -> Symbol {
     match notice {
-        Notice::ReadOnly => Symbol::Lock,
+        Notice::ReadOnly | Notice::Stored => Symbol::Lock,
         Notice::Unsaved => Symbol::Dot,
         Notice::Saving => Symbol::Recent,
-        Notice::Saved => Symbol::Check,
+        Notice::Saved | Notice::SavedBoth => Symbol::Check,
         _ => Symbol::Warning,
     }
 }
@@ -63,10 +66,14 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         // In the title, the words about the file need the room of the symbol.
         Action::Save if ask.is_none() => (None, l.editor_save),
         Action::Save => (Some(Symbol::Check), l.editor_save),
-        Action::Keep if ask == Some(Ask::Conflict) => (Some(Symbol::Back), l.sheets_keep),
         Action::Keep => (Some(Symbol::Back), l.editor_cancel),
         Action::Discard => (None, l.editor_discard),
-        Action::ReadNew => (None, l.sheets_read_new),
+        // The words of the same choices in Files.
+        Action::KeepBoth => (Some(Symbol::Add), l.conflict_both),
+        Action::ShowStored => (Some(Symbol::Sheet), l.sheets_show_stored),
+        Action::Choose => (None, l.conflict_choose),
+        Action::ShowMine => (Some(Symbol::Back), l.sheets_show_mine),
+        Action::UseStored => (None, l.conflict_stored),
         // As in Files.
         Action::Menu => (None, "···"),
         Action::InsertRow => (None, l.sheets_insert_row),
@@ -110,7 +117,8 @@ impl<'a> View<'a> {
         let shown = shown && matches!(document.ask(), None | Some(Ask::Menu));
         Self {
             cells: shown
-                .then(|| Frame::new(document.cells(), width, height.saturating_sub(bar), scale)),
+                .then(|| Frame::new(document.cells(), width, height.saturating_sub(bar), scale))
+                .map(|frame| frame.compared(document.mine())),
             look: document.look(),
             sample,
             // Only the test profile has the sample, so its name is not translated.
@@ -159,8 +167,8 @@ impl<'a> View<'a> {
         )
     }
 
-    /// The panel of a question, its padding, and whether the window is so low that the
-    /// first two of three choices stand beside each other.
+    /// The panel of a question, its padding, and whether the window is so low that
+    /// two of three choices stand beside each other.
     fn panel(&self) -> (u32, u32, u32, u32, u32, bool) {
         let width = self
             .width
@@ -219,9 +227,11 @@ impl<'a> View<'a> {
         let (index, inner) = (index as u32, width - 2 * pad);
         let half = (inner - tokens::SPACE_3) / 2;
         let pair = low && self.actions.len() == 3;
+        // At a conflict the longest words are those of the first choice.
+        let first = u32::from(self.ask == Some(Ask::Conflict));
         let (row, column, width) = match index {
-            0 | 1 if pair => (0, index, half),
-            _ => (index - u32::from(pair), 0, inner),
+            _ if pair && (first..first + 2).contains(&index) => (first, index - first, half),
+            _ => (index - u32::from(pair && index > first), 0, inner),
         };
         self.physical(
             x + pad + column * (half + tokens::SPACE_3),
@@ -371,6 +381,9 @@ impl<'a> View<'a> {
         let (x, top, width, height, pad, _) = self.panel();
         self.raised(canvas, self.physical(x, top, width, height));
         let (heading, body) = match (ask, self.notice) {
+            (Ask::Conflict, _) if self.actions.contains(&Action::KeepBoth) => {
+                (self.name, UI.sheets_conflict)
+            }
             (Ask::Conflict, _) => (self.name, UI.fs_conflict),
             (Ask::Close, Some(notice)) if !self.actions.contains(&Action::Save) => {
                 (UI.editor_unsaved, words(notice, &UI))
@@ -480,7 +493,10 @@ mod tests {
                     (Action::Save, false),
                     (Action::Keep, false),
                     (Action::Discard, true),
-                    (Action::ReadNew, true),
+                    (Action::KeepBoth, false),
+                    (Action::ShowStored, false),
+                    (Action::ShowMine, false),
+                    (Action::UseStored, true),
                 ] {
                     let (symbol, label) = choice(action, Some(ask), l);
                     assert_eq!(symbol.is_none(), loses, "{label}");
@@ -498,6 +514,7 @@ mod tests {
         for l in [&ENGLISH, &DUTCH] {
             for text in [
                 l.fs_conflict,
+                l.sheets_conflict,
                 l.editor_save_or_discard,
                 words(Notice::Uncertain, l),
                 words(Notice::Conflict, l),
@@ -539,10 +556,12 @@ mod tests {
     #[test]
     fn every_choice_of_every_question_is_whole_in_the_smallest_window() {
         use Action::*;
-        let questions: [(Ask, &[Action]); 4] = [
+        let questions: [(Ask, &[Action]); 6] = [
             (Ask::Close, &[Save, Keep, Discard]),
             (Ask::Close, &[Keep, Discard]),
-            (Ask::Conflict, &[Keep, ReadNew]),
+            (Ask::Conflict, &[KeepBoth, ShowStored, Keep]),
+            (Ask::Conflict, &[ShowStored, Keep]),
+            (Ask::Conflict, &[UseStored, ShowMine, Keep]),
             (
                 Ask::Menu,
                 &[
@@ -591,6 +610,9 @@ mod tests {
                         Ask::Menu => (tokens::SPACE_2, Size::Small),
                         _ => (button::INSET, Size::Body),
                     };
+                    // Beside another choice, the words take the room of the symbol.
+                    let low = ask != Ask::Menu && view.panel().5 && actions.len() == 3;
+                    let symbol = symbol.filter(|_| !low || rect.width > panel.width / 2);
                     let icon = symbol.map_or(0, |_| button::ICON + button::GAP);
                     let text = view.font(size, Weight::Semibold).measure(label);
                     assert!((2 * inset + icon) * scale + text <= rect.width, "{label}");
@@ -649,6 +671,9 @@ mod tests {
             (Notice::Saved, None),
             (Notice::Reopen, Some(["Open it again", "Open het opnieuw"])),
             (Notice::Conflict, None),
+            (Notice::Stored, None),
+            (Notice::Newer, None),
+            (Notice::SavedBoth, None),
             (Notice::Uncertain, None),
             (Notice::NotText, Some(["Not valid", "Geen geldige UTF-8"])),
             (Notice::NoTable, None),
@@ -668,7 +693,8 @@ mod tests {
             for (notice, needed) in notices {
                 let actions: &[&'static [Action]] = match notice {
                     Notice::Unsaved => &[&[Save, Menu]],
-                    Notice::Saving | Notice::Saved => &[&[Menu]],
+                    Notice::Saving | Notice::Saved | Notice::SavedBoth => &[&[Menu]],
+                    Notice::Stored | Notice::Newer => &[&[Choose]],
                     _ => &[&[Save], &[]],
                 };
                 for actions in actions {

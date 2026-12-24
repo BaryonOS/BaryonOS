@@ -36,6 +36,12 @@ pub enum Notice {
     /// The last save may or may not be stored.
     Uncertain,
     NotText,
+    /// The cells on the screen are the stored version, not those of the person.
+    Stored,
+    /// The same, and it changed again since the person looked at it.
+    Newer,
+    /// The cells became a second file.
+    SavedBoth,
     /// Healthy text, but rows or quotes that are no CSV table.
     NoTable,
     TooLarge,
@@ -58,7 +64,15 @@ pub enum Action {
     /// Changes nothing.
     Keep,
     Discard,
-    ReadNew,
+    /// Save the cells as a second file.
+    KeepBoth,
+    /// Put the stored version on the screen, and the own cells back.
+    ShowStored,
+    /// Ask what to do with the stored version on the screen.
+    Choose,
+    ShowMine,
+    /// Replace the own cells with the stored version on the screen.
+    UseStored,
     Menu,
     InsertRow,
     InsertColumn,
@@ -84,8 +98,23 @@ struct Given {
     write: bool,
 }
 
+/// The cells of the person while the screen has another version.
+struct Mine {
+    cells: Editor,
+    sent: u64,
+    /// The stored revision on the screen, or the one that these cells are based on.
+    /// None when the person saved since then.
+    revision: Option<u64>,
+}
+
 pub struct Document<'a, T> {
     cells: Editor,
+    /// Set while the person looks at the stored version.
+    mine: Option<Mine>,
+    /// The cells that `UseStored` replaced. Undo brings them back.
+    replaced: Option<Mine>,
+    /// The running save makes a second file.
+    both: bool,
     session: Option<DocumentSession<'a, T>>,
     /// Until the first `connect`.
     buffers: Option<Buffers<'a>>,
@@ -129,6 +158,9 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn new(app: usize, buffers: Buffers<'a>) -> Self {
         Self {
             cells: read(b"").unwrap_or_else(|_| unreachable!("an empty table is valid")),
+            mine: None,
+            replaced: None,
+            both: false,
             session: None,
             buffers: Some(buffers),
             app,
@@ -190,6 +222,19 @@ impl<'a, T: Transport> Document<'a, T> {
         let draft = self.session.as_ref()?.draft()?;
         core::str::from_utf8(draft.name).ok()
     }
+    /// The own cells while the stored version is on the screen.
+    pub fn mine(&self) -> Option<&Editor> {
+        self.mine.as_ref().map(|mine| &mine.cells)
+    }
+    /// The person may change the cells on the screen.
+    fn can_edit(&self) -> bool {
+        self.write && self.mine.is_none()
+    }
+    /// Undo goes back to the cells that the stored version replaced: every later
+    /// change is undone already, and none was forgotten.
+    fn can_go_back(&self) -> bool {
+        self.replaced.is_some() && !self.cells.can_replay(false) && !self.cells.has_forgotten()
+    }
     pub fn ask(&self) -> Option<Ask> {
         self.ask
     }
@@ -227,7 +272,11 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn notice(&self) -> Option<Notice> {
         match self.notice {
             _ if self.is_saving() => Some(Notice::Saving),
-            None | Some(Notice::Saved) if self.is_unsaved() => Some(Notice::Unsaved),
+            Some(Notice::Newer) => self.notice,
+            _ if self.mine.is_some() => Some(Notice::Stored),
+            None | Some(Notice::Saved | Notice::SavedBoth) if self.is_unsaved() => {
+                Some(Notice::Unsaved)
+            }
             None if self.is_open() && !self.write => Some(Notice::ReadOnly),
             notice => notice,
         }
@@ -239,7 +288,9 @@ impl<'a, T: Transport> Document<'a, T> {
         match self.ask {
             Some(Ask::Close) if self.can_save() => &[Save, Keep, Discard],
             Some(Ask::Close) => &[Keep, Discard],
-            Some(Ask::Conflict) => &[Keep, ReadNew],
+            Some(Ask::Conflict) if self.mine.is_some() => &[UseStored, ShowMine, Keep],
+            Some(Ask::Conflict) if self.write => &[KeepBoth, ShowStored, Keep],
+            Some(Ask::Conflict) => &[ShowStored, Keep],
             Some(Ask::Menu) if !self.write => &[Keep],
             Some(Ask::Menu) => &[
                 InsertRow,
@@ -250,13 +301,16 @@ impl<'a, T: Transport> Document<'a, T> {
                 Redo,
                 Keep,
             ],
+            None if self.mine.is_some() => &[Choose],
             None => {
                 // The words of a problem need the room of the menu button.
                 let menu = self.write
                     && self.is_open()
                     && matches!(
                         self.notice(),
-                        None | Some(Notice::Unsaved | Notice::Saving | Notice::Saved)
+                        None | Some(
+                            Notice::Unsaved | Notice::Saving | Notice::Saved | Notice::SavedBoth
+                        )
                     );
                 // Saving a conflict asks what to do with it.
                 match (self.can_save() || self.is_conflicted(), menu) {
@@ -272,7 +326,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// A choice that is not available stays visible, but cannot be chosen.
     pub fn is_available(&self, action: Action) -> bool {
         match action {
-            Action::Undo => self.cells.can_replay(false),
+            Action::Undo => self.cells.can_replay(false) || self.can_go_back(),
             Action::Redo => self.cells.can_replay(true),
             _ => true,
         }
@@ -283,6 +337,7 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
         // A close waits only for the save that ends here.
         self.closing = false;
+        self.show_mine();
         if let Some(old) = self.session.as_mut() {
             old.reconnect(session);
             // Its right can be gone, and nothing is saved any more.
@@ -310,7 +365,11 @@ impl<'a, T: Transport> Document<'a, T> {
             revision,
             write,
         };
-        if self.given.is_some_and(|open| open.object != object) {
+        self.show_mine();
+        // After `KeepBoth` this is not the file that Files gave.
+        let open = self.session.as_ref().and_then(|session| session.draft());
+        let open = open.map(|draft| draft.object).filter(|_| self.is_open());
+        if open.is_some_and(|open| open != object) {
             // The open file keeps its right until its cells are stored.
             if self.next.is_some_and(|next| next.object != object) {
                 self.decline_next();
@@ -338,7 +397,7 @@ impl<'a, T: Transport> Document<'a, T> {
             return;
         }
         self.changes += 1;
-        if !self.is_unsaved() {
+        if !self.is_unsaved() && self.replaced.is_none() {
             return self.start(given);
         }
         self.given = Some(given);
@@ -349,9 +408,11 @@ impl<'a, T: Transport> Document<'a, T> {
         // The old revision still decides about a conflict.
         self.notice = None;
         self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
+        let sent = session.is_dirty() || session.is_uncertain();
         match session.settle() {
-            Ok(()) if !session.is_dirty() => self.notice = Some(Notice::Saved),
-            Ok(()) => {}
+            Ok(()) if !session.is_dirty() && sent => self.saved(),
+            Ok(()) if !session.is_dirty() => self.stored(),
+            Ok(()) => self.both = false,
             Err(error) => self.failed(error),
         }
     }
@@ -363,7 +424,7 @@ impl<'a, T: Transport> Document<'a, T> {
             return;
         }
         // The person typed during the save.
-        if self.is_unsaved() && self.notice == Some(Notice::Saved) {
+        if self.is_unsaved() && matches!(self.notice, Some(Notice::Saved | Notice::SavedBoth)) {
             self.save();
             if self.is_saving() {
                 return;
@@ -372,6 +433,11 @@ impl<'a, T: Transport> Document<'a, T> {
         // It stays open, or the person closed the window during the save.
         if self.is_unsaved() || !self.is_open() {
             return self.decline_next();
+        }
+        // Undo still has cells that are stored nowhere.
+        if self.replaced.is_some() {
+            self.decline_next();
+            return self.question(Ask::Close);
         }
         if let Some(next) = self.next.take() {
             self.empty(None);
@@ -394,6 +460,7 @@ impl<'a, T: Transport> Document<'a, T> {
     /// Init says that the right ended, for example at a lock.
     pub fn right_ended(&mut self) {
         if self.is_open() && !self.is_saving() {
+            self.show_mine();
             self.notice = Some(Notice::Reopen);
             self.changes += 1;
         }
@@ -402,9 +469,10 @@ impl<'a, T: Transport> Document<'a, T> {
     /// The person closes the file. `is_open` is false when that is done.
     pub fn request_close(&mut self) {
         self.changes += 1;
+        self.show_mine();
         if self.is_saving() {
             self.closing = true;
-        } else if self.is_unsaved() {
+        } else if self.is_unsaved() || self.replaced.is_some() {
             self.question(Ask::Close);
         } else if self.is_open() {
             self.empty(None);
@@ -452,6 +520,14 @@ impl<'a, T: Transport> Document<'a, T> {
             };
             self.focus = actions[next % actions.len()];
             self.changes += 1;
+        } else if self.mine.is_some()
+            && matches!(event.key, Escape | Menu)
+            && self.cells.draft().is_none()
+        {
+            if press {
+                self.question(Ask::Conflict);
+                self.changes += 1;
+            }
         } else if event.key == Menu
             || event.key == F10 && m.shift() && !(m.control() || m.alt() || m.super_key())
         {
@@ -466,12 +542,21 @@ impl<'a, T: Transport> Document<'a, T> {
             if press {
                 self.save();
             }
+        } else if press
+            && event.key == Z
+            && m.control()
+            && !(m.shift() || m.alt() || m.super_key())
+            && self.can_edit()
+            && self.cells.draft().is_none()
+            && self.can_go_back()
+        {
+            self.go_back();
         } else if self.phase != Phase::Empty
             && match event.key {
                 Up | Down | Left | Right | Home | End => true,
                 // Without the right to write, a cell opens only to read all of it.
-                Enter | KeypadEnter | F2 | Escape => self.write || !self.cells.is_typed(),
-                _ => self.write,
+                Enter | KeypadEnter | F2 | Escape => self.can_edit() || !self.cells.is_typed(),
+                _ => self.can_edit(),
             }
         {
             self.cells.key(event);
@@ -485,7 +570,7 @@ impl<'a, T: Transport> Document<'a, T> {
             Some(Target::Action(action)) if !right => return self.choose(action),
             // Text that was typed while the right to write ended stays open.
             Some(Target::Cell(at, view)) if self.ask.is_none() => {
-                if self.write || !self.cells.is_typed() {
+                if self.can_edit() || !self.cells.is_typed() {
                     self.cells.select(at, view);
                 }
                 if self.cells.cursor() != at {
@@ -501,7 +586,7 @@ impl<'a, T: Transport> Document<'a, T> {
 
     /// The menu of the selected cell. An open cell is kept first, as with Enter.
     fn menu(&mut self) {
-        if self.ask.is_some() || self.phase == Phase::Empty || !self.write {
+        if self.ask.is_some() || self.phase == Phase::Empty || !self.can_edit() {
             return;
         }
         if self.cells.draft().is_some() {
@@ -540,6 +625,7 @@ impl<'a, T: Transport> Document<'a, T> {
             Action::InsertColumn => self.press(PhysicalKey::Insert, true, false),
             Action::DeleteRow => self.press(PhysicalKey::Delete, false, true),
             Action::DeleteColumn => self.press(PhysicalKey::Delete, true, false),
+            Action::Undo if self.can_go_back() => self.go_back(),
             Action::Undo => self.press(PhysicalKey::Z, false, true),
             Action::Redo => self.press(PhysicalKey::Y, false, true),
             Action::Discard => self.empty(None),
@@ -548,20 +634,144 @@ impl<'a, T: Transport> Document<'a, T> {
                 self.save();
                 self.closing &= self.is_saving();
             }
-            Action::ReadNew => {
-                let Some(session) = self.session.as_mut() else {
-                    return;
-                };
-                match session.read_new(read) {
-                    Ok(Ok(cells)) => {
-                        self.replace(cells);
-                        self.notice = None;
-                    }
-                    // The cells stay, and saving them stays a conflict.
-                    Ok(Err(notice)) => self.notice = Some(notice),
-                    Err(error) => self.failed(error),
-                }
+            Action::KeepBoth => {
+                self.closing = false;
+                self.keep_both();
             }
+            Action::ShowStored => self.show_stored(),
+            Action::Choose => self.question(Ask::Conflict),
+            Action::ShowMine => {
+                self.show_mine();
+                self.question(Ask::Conflict);
+            }
+            Action::UseStored => self.use_stored(),
+        }
+    }
+
+    /// Put the stored version on the screen. The own cells wait in `mine`; after a
+    /// problem they are on the screen, and saving them stays a conflict.
+    fn show_stored(&mut self) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let revision = match session.view_stored() {
+            Ok(revision) => revision,
+            Err(error) => {
+                self.show_mine();
+                return self.failed(error);
+            }
+        };
+        match read(session.viewed_history().unwrap_or("").as_bytes()) {
+            Ok(cells) => {
+                let sent = self.sent;
+                let shown = self.replace(cells);
+                let mine = self.mine.take().unwrap_or(Mine {
+                    cells: shown,
+                    sent,
+                    revision: None,
+                });
+                let newer = mine.revision.is_some();
+                self.mine = Some(Mine {
+                    revision: Some(revision),
+                    ..mine
+                });
+                self.notice = Some(if newer {
+                    Notice::Newer
+                } else {
+                    Notice::Conflict
+                });
+            }
+            Err(notice) => {
+                self.show_mine();
+                self.notice = Some(notice);
+            }
+        }
+    }
+
+    /// The own cells are on the screen again, exactly as they were.
+    fn show_mine(&mut self) {
+        if let Some(mine) = self.mine.take() {
+            self.replace(mine.cells);
+            self.sent = mine.sent;
+            if let Some(session) = self.session.as_mut() {
+                session.forget_history();
+            }
+            self.notice = Some(Notice::Conflict);
+            self.changes += 1;
+        }
+    }
+
+    /// The version on the screen replaces the own cells, but only when it is still
+    /// the stored one. Otherwise the person sees the newer one first.
+    fn use_stored(&mut self) {
+        let shown = self.mine.as_ref().and_then(|mine| mine.revision);
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let based = session.draft().map(|draft| draft.loaded_revision);
+        match session.view_stored() {
+            Ok(revision) if Some(revision) == shown => match session.use_stored() {
+                Ok(()) => {
+                    self.replaced = self.mine.take().map(|mine| Mine {
+                        revision: based,
+                        ..mine
+                    });
+                    // What was opened to read is not an edit.
+                    self.press(PhysicalKey::Escape, false, false);
+                    self.sent = self.cells.edits();
+                    self.notice = None;
+                }
+                Err(error) => {
+                    self.show_mine();
+                    self.failed(error);
+                }
+            },
+            Ok(_) => self.show_stored(),
+            Err(error) => {
+                self.show_mine();
+                self.failed(error);
+            }
+        }
+    }
+
+    /// Undo of `use_stored`: the own cells, with the version they were based on. So
+    /// the next save asks again, unless the person saved in between.
+    fn go_back(&mut self) {
+        let (Some(mine), Some(session)) = (&self.replaced, self.session.as_mut()) else {
+            return;
+        };
+        let based = match (mine.cells.table().export_kept(), mine.revision) {
+            (Ok(bytes), Some(revision)) => session.base_on(revision, &bytes),
+            (Ok(bytes), None) => session.replace_contents(&bytes),
+            (Err(_), _) => Err(Error::ContentTooLarge),
+        };
+        // Without memory for this step both versions stay.
+        if let Err(error) = based {
+            return self.failed(error);
+        }
+        if let Some(mine) = self.replaced.take() {
+            let conflict = mine.revision.is_some();
+            self.replace(mine.cells);
+            self.sent = self.cells.edits();
+            self.notice = conflict.then_some(Notice::Conflict);
+            self.changes += 1;
+        }
+    }
+
+    /// The cells become a second file; the service chooses its name.
+    fn keep_both(&mut self) {
+        if !self.send_cells() {
+            return;
+        }
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        match session.begin_save_beside() {
+            Ok(()) => {
+                self.both = true;
+                self.notice = None;
+            }
+            Err(error) => self.failed(error),
         }
     }
 
@@ -573,32 +783,18 @@ impl<'a, T: Transport> Document<'a, T> {
     fn save(&mut self) {
         self.cells.drop_accent();
         self.changes += 1;
+        self.show_mine();
         if self.is_conflicted() {
             return self.question(Ask::Conflict);
         }
-        if !self.can_save() {
+        if !self.can_save() || !self.send_cells() {
             return;
-        }
-        if self.cells.draft().is_some() {
-            // The person sees this text as part of the table.
-            self.press(PhysicalKey::Enter, false, false);
-            if self.cells.draft().is_some() {
-                return;
-            }
         }
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        let sent = match self.cells.table().export_kept() {
-            Ok(bytes) => session.replace_contents(&bytes),
-            Err(_) => Err(Error::ContentTooLarge),
-        };
-        if let Err(error) = sent {
-            return self.failed(error);
-        }
-        self.sent = self.cells.edits();
         if !session.is_dirty() {
-            return self.saved();
+            return self.stored();
         }
         match session.begin_save() {
             Ok(()) => self.notice = None,
@@ -611,8 +807,45 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    /// The session gets the cells as they are on the screen.
+    fn send_cells(&mut self) -> bool {
+        if self.cells.draft().is_some() {
+            // The person sees this text as part of the table.
+            self.press(PhysicalKey::Enter, false, false);
+            if self.cells.draft().is_some() {
+                return false;
+            }
+        }
+        let Some(session) = self.session.as_mut() else {
+            return false;
+        };
+        let sent = match self.cells.table().export_kept() {
+            Ok(bytes) => session.replace_contents(&bytes),
+            Err(_) => Err(Error::ContentTooLarge),
+        };
+        if let Err(error) = sent {
+            self.failed(error);
+            return false;
+        }
+        self.sent = self.cells.edits();
+        true
+    }
+
+    /// An own save is stored, so `go_back` leads to an ordinary save.
     fn saved(&mut self) {
-        self.notice = Some(Notice::Saved);
+        if let Some(replaced) = self.replaced.as_mut() {
+            replaced.revision = None;
+        }
+        self.stored();
+    }
+
+    /// The cells that the session has are stored.
+    fn stored(&mut self) {
+        self.notice = Some(if core::mem::take(&mut self.both) {
+            Notice::SavedBoth
+        } else {
+            Notice::Saved
+        });
         // Cells can change during the save. Then the file stays open.
         if core::mem::take(&mut self.closing) && !self.is_unsaved() {
             self.empty(None);
@@ -633,12 +866,15 @@ impl<'a, T: Transport> Document<'a, T> {
             error => error,
         };
         self.closing = false;
+        // Only `settle` finds out whether an uncertain second file is stored.
+        self.both &= session.is_uncertain();
         self.notice = Some(match error {
             Error::Conflict => Notice::Conflict,
             _ if session.is_uncertain() => Notice::Uncertain,
             _ if session.is_closed() => Notice::Failed(Error::Closed),
             Error::Service(Status::Access) => Notice::Reopen,
             Error::ContentTooLarge => Notice::TooLarge,
+            Error::InvalidUtf8 => Notice::NotText,
             error => Notice::Failed(error),
         });
     }
@@ -674,6 +910,8 @@ impl<'a, T: Transport> Document<'a, T> {
         match read(session.draft().map_or(b"", |draft| draft.contents)) {
             Ok(cells) => {
                 self.replace(cells);
+                self.replaced = None;
+                self.both = false;
                 self.phase = Phase::Open;
                 self.notice = None;
                 // A question belongs to the file that was open.
@@ -700,14 +938,17 @@ impl<'a, T: Transport> Document<'a, T> {
             self.replace(cells);
         }
         self.phase = Phase::Empty;
+        self.mine = None;
+        self.replaced = None;
+        self.both = false;
         self.notice = notice;
         self.ask = None;
         self.closing = false;
     }
 
-    fn replace(&mut self, cells: Editor) {
+    fn replace(&mut self, cells: Editor) -> Editor {
         self.changes += self.cells.generation();
-        self.cells = cells;
         self.sent = 0;
+        core::mem::replace(&mut self.cells, cells)
     }
 }

@@ -637,7 +637,6 @@ catalog! {
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
-    sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
     sheets_header_in_use: "delete the data rows first", "verwijder eerst de rijen";
@@ -656,7 +655,6 @@ catalog! {
     sheets_insert_column: "Insert column", "Kolom invoegen";
     sheets_delete_row: "Delete row", "Rij verwijderen";
     sheets_delete_column: "Delete column", "Kolom verwijderen";
-    sheets_read_new: "Discard and read new version", "Verwerpen en nieuwe lezen";
     sheets_add_row: "Empty table. Insert adds a row.", "Lege tabel. Insert voegt een rij toe.";
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
@@ -826,6 +824,12 @@ catalog! {
     calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
     sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
     sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
+    sheets_conflict: "It changed elsewhere. Keep both saves your table as a second file.", "It changed elsewhere. Keep both saves your table as a second file.";
+    sheets_show_stored: "Show stored", "Toon bestand";
+    sheets_show_mine: "Show mine", "Mijn versie";
+    sheets_stored: "Stored version", "Stored version";
+    sheets_newer: "Newer one", "Newer one";
+    sheets_saved_both: "Both files are in Files", "Both files are in Files";
 }
 
 /// The words of the current language. Read them again for every frame.

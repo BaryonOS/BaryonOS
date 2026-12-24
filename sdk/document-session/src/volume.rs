@@ -1177,6 +1177,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(())
     }
 
+    /// Take `use_stored` back: `contents` is the draft again, as a change of the
+    /// older `revision`. The stored version is in conflict with it again.
+    pub fn base_on(&mut self, revision: u64, contents: &[u8]) -> Result<(), Error> {
+        self.replace_contents(contents)?;
+        self.loaded.as_mut().ok_or(Error::NotLoaded)?.revision = revision;
+        self.conflict = true;
+        Ok(())
+    }
+
     /// The decision for both: the draft becomes a new, unsaved document in the
     /// free slot `object`, and the stored version is left alone.
     pub fn keep_both(&mut self, object: u64, name: &[u8]) -> Result<(), Error> {

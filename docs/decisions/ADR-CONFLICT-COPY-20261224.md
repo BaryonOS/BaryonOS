@@ -27,7 +27,7 @@ BEGIN gets a second meaning when `count` is 2 (`BESIDE`). `count` is 0 in every 
 Conditions, all checked by the service at BEGIN. COMMIT checks the right and the free place again. It does not have to check the conflict and the space again: revisions only rise, so a conflict cannot disappear, and the upload has its space.
 
 1. The app has a right to save on the source, and the source is present.
-2. **There is a real conflict:** somebody else changed the source since the right was given or since the last own save under it. The service keeps the revision of that moment in a field of its own in the right; the request cannot supply it, and reading a newer version does not change it. An app that saves by itself never causes a conflict.
+2. **There is a real conflict:** somebody else changed the source since the right was given or since the last own save under it. The service keeps the revision of that moment in a field of its own in the right; the request cannot supply it, and reading a newer version does not change it, and neither does Files giving the right again while the app still has it: opening the document again from Files must not take away the choice to keep both. An app that saves by itself never causes a conflict.
 3. The limits of 4.4 hold: a free place exists (`Full`), and the largest document of Files still fits afterwards (`Quota`).
 4. At COMMIT the target is still free and has the revision of BEGIN. Otherwise the answer is `Stale` and nothing is stored.
 
@@ -57,7 +57,7 @@ When condition 2 fails, the answer is `Invalid`, also when the request names the
 At a conflict the person can look at both versions before choosing, and can come back from every choice.
 
 - **See both.** *Show the other version* puts the stored table in the same window, to read only, with a title that says which version it is. The same button goes back to the own cells, which stay in memory unchanged. This needs no wider right: the app may already read the present version. Cells that differ are marked with a sign and a text, not with colour alone. All pieces of the other version are read under one revision; at `Stale` the reading starts again, so parts of two versions are never mixed.
-- **Keep both** is the first choice, because it loses nothing. It names the result before the choice: *Your table is saved as a second file; the changed file stays as it is.* Afterwards the title of the window shows the new name, and the status line says that both files are in Files.
+- **Keep both** is the first choice, because it loses nothing. *Later* has the focus, so that somebody who types on chooses nothing. The question names the result before the choice: *Your table is saved as a second file; the changed file stays as it is.* Afterwards the title of the window shows the new name, and the status line says that both files are in Files.
 - **Use the other version** puts the stored table in place of the own cells as one step that Undo takes back. It takes the version that was shown; when there is a newer one by then, it says so and shows that one first. Undo brings back the cells together with the revision that they were based on, so the next save gets `Stale` and asks again. Bringing back only the cells would silently replace the change of the other. When the person saved in between, that own save is the newest version and Undo leads to an ordinary save: the version of the other is then among the older versions in Files, for as long as those last.
 - **Later** closes the question. The cells stay on the screen and are not saved.
 - **The right ends while the person looks at the other version**, because the document was deleted or the right was taken back. The own cells are still there.
@@ -82,7 +82,7 @@ Files already shows older versions. It gets one action there for a table: *Open 
 
 ## Tests before a release
 
-- **Host, refused:** without a right; with a right to read only; without a conflict; after an own save, with the revision of before that save; a second copy directly after the first; a deleted document; no free place; too little space for Files; COMMIT after the conflict was solved by a new right; `BESIDE` from `Full`, `ReadOnly` and `CreateOnly`; `BESIDE` with a name; a target whose purged place was purged again between BEGIN and COMMIT, which raises its revision; an app that names the new place itself before COMMIT, and the first document after it.
+- **Host, refused:** without a right; with a right to read only; without a conflict; after an own save, with the revision of before that save; a second copy directly after the first; a deleted document; no free place; too little space for Files; COMMIT after the right was given again; `BESIDE` from `Full`, `ReadOnly` and `CreateOnly`; `BESIDE` with a name; a target whose purged place was purged again between BEGIN and COMMIT, which raises its revision; an app that names the new place itself before COMMIT, and the first document after it.
 - **Host, result:** the first document is byte for byte the same, with its labels and history; the name, also for long names, names with other scripts, names without an extension and `(2)` that exists; the right of another app does not move; a place with a deleted document that can come back is never the target, and that document still comes back; a purged place, with a first revision above 1; another document that got the expected name between BEGIN and COMMIT; END_GRANT of Files after the move ends the right and frees its place.
 - **Host, faults:** a power cut at every write, a failed write and a failed flush at every place, and the random test of all domains.
 - **Native:** Files changes an open table, Sheets keeps both, both files are correct after a cold start; the same with a lost answer; Files ended; the lock during the save.
@@ -94,6 +94,8 @@ Files already shows older versions. It gets one action there for a table: *Open 
 - Files counts a new label or a new name as a change of the document. Sheets then sees a conflict although the text is the same, and the person can make a copy that was not needed.
 - Domain 0 has few places until table version 7 is on `main`. A full store refuses the copy; the cells stay on the screen.
 - When somebody deletes the document while it is open in Sheets, the right ends. Then this operation cannot help and the cells cannot be stored. They stay on the screen.
+- When all rights ended, for example at a lock, a new right starts at the version that is stored then. The service then no longer knows of a conflict from before and refuses the copy; the cells stay on the screen.
+- *Show the other version* compares cell by cell. After an inserted row every later row is marked.
 - When Files gives a right again after unlocking (ADR-OPEN-DOCUMENT, condition 2, not built), it has to know that the right moved. Until that is designed, the person opens the copy again from Files.
 
 **Rollback:** Remove the meaning of `count` in BEGIN and the choice in Sheets. The documents that were made this way are ordinary documents.

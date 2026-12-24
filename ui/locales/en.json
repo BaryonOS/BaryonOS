@@ -1875,11 +1875,6 @@
   "sheets_reopen": {
    "text": "Open it again from Files."
   },
-  "sheets_keep": {
-   "text": "Keep my text open",
-   "context": "Button beside the one that discards the typed cells",
-   "critical": true
-  },
   "sheets_error": {
    "text": "#ERROR",
    "context": "Shown in a table cell whose formula has an error"
@@ -1969,9 +1964,32 @@
   "sheets_delete_column": {
    "text": "Delete column"
   },
-  "sheets_read_new": {
-   "text": "Discard and read new version",
-   "context": "Button that loses the changes of the user",
+  "sheets_conflict": {
+   "text": "It changed elsewhere. Keep both saves your table as a second file.",
+   "context": "Question below the name of the table; 'Keep both' is the button conflict_both",
+   "critical": true
+  },
+  "sheets_show_stored": {
+   "text": "Show stored",
+   "context": "Button that puts the stored version of the table on the screen; the own one stays"
+  },
+  "sheets_show_mine": {
+   "text": "Show mine",
+   "context": "Button that goes back from the stored version of the table to the own one"
+  },
+  "sheets_stored": {
+   "text": "Stored version",
+   "context": "State below the name of the table: the cells on the screen are not the own ones",
+   "critical": true
+  },
+  "sheets_newer": {
+   "text": "Newer one",
+   "context": "State below the name of the table: a still newer stored version is on the screen",
+   "critical": true
+  },
+  "sheets_saved_both": {
+   "text": "Both files are in Files",
+   "context": "State below the name of the table after 'Keep both'",
    "critical": true
   },
   "sheets_add_row": {

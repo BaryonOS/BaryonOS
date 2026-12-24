@@ -847,6 +847,8 @@ impl Service {
             .position(|held| held.is_some_and(|held| held.object == object))
             .or_else(|| held.iter().position(Option::is_none))
             .ok_or(Status::Busy)?;
+        // Reopening a document does not tell the app what changed in it before.
+        let known = held[place].map_or(revision, |held| held.known);
         let id = self.next_binding;
         self.next_binding = id.checked_add(1).ok_or(Status::Busy)?;
         self.end_grants(app, |held| held.object == object);
@@ -855,7 +857,7 @@ impl Service {
             object,
             revision,
             write,
-            known: revision,
+            known,
             given: None,
         });
         Ok(())

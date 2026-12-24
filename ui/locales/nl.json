@@ -2788,11 +2788,6 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Mijn tekst open houden",
-   "source": "12ffdc75",
-   "status": "ai-verified"
-  },
   "sheets_error": {
    "text": "#FOUT",
    "source": "a48afaeb",
@@ -2923,10 +2918,35 @@
    "source": "837dbb2c",
    "status": "ai-verified"
   },
-  "sheets_read_new": {
-   "text": "Verwerpen en nieuwe lezen",
-   "source": "d9210bb3",
-   "status": "ai-verified"
+  "sheets_conflict": {
+   "text": "Elders gewijzigd. Beide behouden bewaart jouw tabel als tweede bestand.",
+   "source": "7c828067",
+   "status": "machine-translated"
+  },
+  "sheets_show_stored": {
+   "text": "Toon bestand",
+   "source": "bc9d0ea0",
+   "status": "machine-translated"
+  },
+  "sheets_show_mine": {
+   "text": "Mijn versie",
+   "source": "cc7b471a",
+   "status": "machine-translated"
+  },
+  "sheets_stored": {
+   "text": "Bewaarde versie",
+   "source": "f693b7b1",
+   "status": "machine-translated"
+  },
+  "sheets_newer": {
+   "text": "Nog nieuwer",
+   "source": "d11b1796",
+   "status": "machine-translated"
+  },
+  "sheets_saved_both": {
+   "text": "Beide staan in Bestanden",
+   "source": "f33d2c5a",
+   "status": "machine-translated"
   },
   "sheets_add_row": {
    "text": "Lege tabel. Insert voegt een rij toe.",

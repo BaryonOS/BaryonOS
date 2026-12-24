@@ -565,6 +565,11 @@ impl Editor {
         self.history.next(redo).is_some()
     }
 
+    /// Whether changes can no longer be undone because the history was full.
+    pub fn has_forgotten(&self) -> bool {
+        self.history.forgotten
+    }
+
     /// The person did something else than type the next character.
     pub fn drop_accent(&mut self) {
         self.accent = None;

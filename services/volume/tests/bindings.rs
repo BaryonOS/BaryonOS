@@ -2222,8 +2222,26 @@ fn without_a_change_by_somebody_else_there_is_no_second_document() {
     h.object = 3;
     refused(&mut s, &mut d, APP, &(h, data), Status::Invalid);
     // A new right on the changed document is no conflict either.
+    s.end_grant(0);
     s.grant(0, 0, 4, true).unwrap();
     refused(&mut s, &mut d, APP, &beside(87, 2, 1)[0], Status::Invalid);
+}
+
+#[test]
+fn opening_a_changed_document_again_keeps_its_conflict() {
+    let (mut s, mut d) = changed();
+    let revision = s.table().entries[0].revision;
+    s.grant(0, 0, revision, true).unwrap();
+    assert_eq!(copy(&mut s, &mut d, 85, revision - 1), Ok((3, 1)));
+    // The new right on the first document starts anew: that one copy was made.
+    s.grant(0, 0, revision, true).unwrap();
+    refused(
+        &mut s,
+        &mut d,
+        APP,
+        &beside(87, revision, 1)[0],
+        Status::Invalid,
+    );
 }
 
 #[test]

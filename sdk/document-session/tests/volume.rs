@@ -2341,6 +2341,22 @@ fn using_the_stored_version_replaces_the_draft_without_a_write() {
 }
 
 #[test]
+fn the_replaced_draft_comes_back_as_a_change_of_its_own_version() {
+    conflicted(|host, e| {
+        e.use_stored().unwrap();
+        e.base_on(1, b"mine").unwrap();
+        assert!(e.is_dirty() && e.is_conflicted());
+        assert_eq!(e.draft().unwrap().loaded_revision, 1);
+        let writes = host.borrow().disk.writes;
+        assert_eq!(e.save(), Err(Error::Conflict));
+        assert_eq!(e.settle(), Err(Error::Conflict));
+        assert_eq!(e.draft().unwrap().contents, b"mine");
+        assert_eq!(host.borrow().disk.writes, writes);
+        e.forget_history();
+    });
+}
+
+#[test]
 fn keeping_both_makes_a_new_document_and_leaves_the_stored_one_alone() {
     conflicted(|host, e| {
         // An occupied slot is refused and the draft stays with its document.

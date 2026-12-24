@@ -58,6 +58,8 @@ const PAD: u32 = tokens::SPACE_1;
 const WIDEST: &str = "0000000000";
 /// The place where a text is cut off.
 const MARK: &str = "…";
+/// Before a cell with another text in the own version.
+const DIFFERS: &str = "≠ ";
 const CARET: u32 = 2;
 
 /// Display-only text; a character that does not fit ends it.
@@ -431,6 +433,8 @@ impl<'a> Status<'a> {
 /// left of the line above the grid.
 pub struct Frame<'a> {
     editor: &'a Editor,
+    /// The own cells, when `editor` is the stored version.
+    mine: Option<&'a Editor>,
     /// None if memory ran out: every cell then shows its own text.
     results: Option<Vec<Shown>>,
     status: Status<'a>,
@@ -478,6 +482,7 @@ impl<'a> Frame<'a> {
         Self {
             status: Status::new(editor, &results),
             editor,
+            mine: None,
             results,
             font,
             scale,
@@ -491,6 +496,26 @@ impl<'a> Frame<'a> {
             first_row,
             first_column,
         }
+    }
+
+    /// Mark every cell that has another text in `mine`, and name that text in the
+    /// line above the grid for the selected cell.
+    // shortcut: by place, so after an inserted row every later row differs; compare
+    // by content when people need it.
+    pub fn compared(mut self, mine: Option<&'a Editor>) -> Self {
+        self.mine = mine;
+        let quiet = self.editor.draft().is_none() && self.status.reason.as_str().is_empty();
+        if let Some(text) = self.other(self.editor.cursor()).filter(|_| quiet) {
+            // A long text is cut at the end of the line.
+            let _ = write!(self.status.reason, "{DIFFERS}{}: {text}", UI.conflict_yours);
+        }
+        self
+    }
+    /// The own text of a cell where it is another one.
+    fn other(&self, (row, column): (usize, usize)) -> Option<&'a str> {
+        let mine = self.mine?.table().cell(row, column);
+        let same = mine == self.editor.table().cell(row, column);
+        (!same).then(|| mine.unwrap_or(""))
     }
 
     /// The cells in view with their places. Drawing and clicks both use these.
@@ -593,7 +618,13 @@ impl<'a> Frame<'a> {
             if selected {
                 canvas.stroke_rounded_rect(place, 0, 2 * self.scale, palette.accent);
             }
-            let room = place.width - 2 * PAD * self.scale;
+            let mut room = place.width - 2 * PAD * self.scale;
+            let mut left = place.x + pad;
+            if self.other(at).is_some() {
+                canvas.text(left, place.y + inset, DIFFERS, self.font, look.danger);
+                let sign = self.font.measure(DIFFERS);
+                (left, room) = (left + sign as i32, room - sign);
+            }
             let result = result(&self.results, at);
             let text = match result {
                 Some(result) => (result.text.as_str(), result.cut),
@@ -602,7 +633,7 @@ impl<'a> Frame<'a> {
             // Numbers below the header row are right-aligned, text is left-aligned.
             let number =
                 result.map_or_else(|| self.editor.is_number(at.0, at.1), |result| result.number);
-            let mut x = place.x + pad;
+            let mut x = left;
             if number {
                 let mark = u32::from(text.1) * self.font.measure(MARK);
                 x += (room - self.font.measure(text.0) - mark) as i32;

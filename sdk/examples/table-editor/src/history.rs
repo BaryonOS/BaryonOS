@@ -75,6 +75,8 @@ pub(crate) struct History {
     done: usize,
     /// The step that is being made does not fit.
     full: bool,
+    /// Older steps are gone, so not every change can be undone.
+    pub forgotten: bool,
     /// A step is done again: it is here already.
     pub replaying: bool,
 }
@@ -123,6 +125,7 @@ impl History {
             return true;
         }
         if self.full {
+            self.forgotten = true;
             self.steps.clear();
             self.bytes.clear();
         } else {
@@ -137,6 +140,7 @@ impl History {
     }
 
     fn forget_oldest(&mut self) {
+        self.forgotten = true;
         let length = self.steps.remove(0).length;
         self.bytes.drain(..length);
     }
