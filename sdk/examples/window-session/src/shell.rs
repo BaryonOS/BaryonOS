@@ -183,6 +183,13 @@ pub enum Page {
 const fn resets(page: Page) -> bool {
     matches!(page, Page::ResetKey | Page::ResetPassword)
 }
+/// Pages with fields outside the sign-in form: first use and a forgotten password.
+const fn asks_text(page: Page) -> bool {
+    matches!(
+        page,
+        Page::ProfileName | Page::Password | Page::RecoveryCopy
+    ) || resets(page)
+}
 const fn onboarding(page: Page) -> bool {
     matches!(
         page,
@@ -333,15 +340,10 @@ const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
 /// Puts control `at` and the next one side by side on their row.
 fn halve(controls: &mut [Option<Control<'_>>], at: usize, scale: u32) {
-    share(controls, at, at + 1, scale);
-}
-fn share(controls: &mut [Option<Control<'_>>], left: usize, right: usize, scale: u32) {
-    for (side, at) in [left, right].into_iter().enumerate() {
-        if let Some(control) = &mut controls[at] {
-            let b = &mut control.bounds;
-            b.width = (b.width - 8 * scale) / 2;
-            b.x += (side as u32 * (b.width + 8 * scale)) as i32;
-        }
+    for (side, control) in controls[at..at + 2].iter_mut().flatten().enumerate() {
+        let b = &mut control.bounds;
+        b.width = (b.width - 8 * scale) / 2;
+        b.x += (side as u32 * (b.width + 8 * scale)) as i32;
     }
 }
 /// The symbol of a recovery key that a typed character stands for.
@@ -1477,7 +1479,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return self.recovery == Recovery::Shown && !self.extending;
             }
             Page::RecoveryCopy if index < GROUPS => return self.recovery == Recovery::Shown,
-            Page::RecoveryCopy if index == GROUPS || index == GROUPS + 3 => {
+            Page::RecoveryCopy if index == GROUPS || index == GROUPS + 1 => {
                 return self.recovery == Recovery::Shown && !self.extending;
             }
             Page::ResetKey if index <= GROUPS => {
@@ -2113,6 +2115,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             self.time_asked = true;
             self.notice.set(UI.recovery_time);
+            // The button for it lies under the board.
+            self.keyboard = None;
             return true;
         }
         // Called every turn, but the text changes once a second.
@@ -2668,6 +2672,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let height = self
             .keyboard(width, height, scale)
             .map_or(height, |board| board.bounds().y as u32);
+        if asks_text(self.page) && self.keyboard.is_some() {
+            // The fields and the notice, between the band at the top and the board.
+            let h = 240 * scale;
+            return Rect::new(
+                ((width / scale - w) / 2 * scale) as i32,
+                ((44 * scale + height - h) / 2) as i32,
+                w * scale,
+                h,
+            );
+        }
         let margin = if self.keyboard.is_some() { 96 } else { 112 };
         let h = (height / scale)
             .saturating_sub(margin)
@@ -2859,16 +2873,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::ProfileName => {
                 add(0, 112, UI.profile_name, Icon::User, 24);
                 add(1, 168, UI.setup_next, Icon::ChevronRight, 16);
-                add(2, 224, UI.editor_back, Icon::ChevronLeft, 17);
-                add(3, 280, UI.editor_cancel, Icon::Close, 18);
+                add(2, 168, UI.on_screen_keyboard, Icon::Key, 34);
+                add(3, 224, UI.editor_back, Icon::ChevronLeft, 17);
+                add(4, 280, UI.editor_cancel, Icon::Close, 18);
+                halve(&mut out, 1, scale);
             }
             Page::Password => {
                 add(0, 112, UI.password, Icon::Key, 25);
                 add(1, 168, UI.confirm_password, Icon::Key, 26);
                 add(2, 224, UI.setup_next, Icon::ChevronRight, 16);
-                add(3, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(4, 280, UI.editor_cancel, Icon::Close, 18);
-                halve(&mut out, 3, scale);
+                add(3, 224, UI.on_screen_keyboard, Icon::Key, 34);
+                add(4, 280, UI.editor_back, Icon::ChevronLeft, 17);
+                add(5, 280, UI.editor_cancel, Icon::Close, 18);
+                halve(&mut out, 2, scale);
+                halve(&mut out, 4, scale);
             }
             Page::Summary => {
                 add(0, 232, UI.create_profile, Icon::Check, 19);
@@ -2879,31 +2897,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(0, 232, UI.setup_next, Icon::ChevronRight, 16);
                 add(1, 288, UI.editor_cancel, Icon::Close, 18);
                 if self.time_asked {
-                    add(2, 232, UI.more_time, Icon::Add, 38);
-                    share(&mut out, 0, 2, scale);
+                    add(2, 288, UI.more_time, Icon::Add, 38);
+                    halve(&mut out, 1, scale);
                 }
             }
             Page::ResetPassword => {
                 add(0, 112, UI.new_password, Icon::Key, 25);
                 add(1, 168, UI.confirm_password, Icon::Key, 26);
                 add(2, 224, UI.sign_in, Icon::ChevronRight, 16);
-                add(3, 280, UI.keep_password, Icon::ChevronRight, 37);
-                add(4, 280, UI.editor_cancel, Icon::Close, 18);
-                halve(&mut out, 3, scale);
+                add(3, 224, UI.on_screen_keyboard, Icon::Key, 34);
+                add(4, 280, UI.keep_password, Icon::ChevronRight, 37);
+                add(5, 280, UI.editor_cancel, Icon::Close, 18);
+                halve(&mut out, 2, scale);
+                halve(&mut out, 4, scale);
             }
             Page::RecoveryCopy | Page::ResetKey => {
                 add(GROUPS, 224, UI.setup_next, Icon::ChevronRight, 16);
-                add(GROUPS + 1, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(GROUPS + 2, 280, UI.editor_cancel, Icon::Close, 18);
-                let asks = self.page == Page::RecoveryCopy && self.time_asked;
-                if asks {
-                    // Last, so that the focus stays where the person types.
-                    add(GROUPS + 3, 224, UI.more_time, Icon::Add, 38);
+                if self.page == Page::RecoveryCopy && self.time_asked {
+                    add(GROUPS + 1, 224, UI.more_time, Icon::Add, 38);
+                } else {
+                    add(GROUPS + 1, 224, UI.on_screen_keyboard, Icon::Key, 34);
                 }
-                halve(&mut out, GROUPS + 1, scale);
-                if asks {
-                    share(&mut out, GROUPS, GROUPS + 3, scale);
-                }
+                add(GROUPS + 2, 280, UI.editor_back, Icon::ChevronLeft, 17);
+                add(GROUPS + 3, 280, UI.editor_cancel, Icon::Close, 18);
+                halve(&mut out, GROUPS, scale);
+                halve(&mut out, GROUPS + 2, scale);
                 let step = (p.width - 48 * scale) / 4;
                 for (at, label) in GROUP_LABELS.into_iter().enumerate() {
                     out[at] = Some(Control {
@@ -3023,6 +3041,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 });
             }
             Page::Desktop | Page::Unlocking => {}
+        }
+        if asks_text(self.page) && self.keyboard.is_some() {
+            // The board lies over the buttons. Its last key goes on.
+            for (index, control) in out.iter_mut().enumerate() {
+                control.take_if(|_| self.field_action(index).is_none());
+            }
         }
         if let Some(first) = out.iter().position(Option::is_none) {
             for (entry, control) in out[first..]
@@ -3215,7 +3239,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             19 => self.create(),
             22 if self.enabled(self.submit_index()) => self.submit(),
             33 if self.enabled(1) => self.revealed ^= true,
-            34 if self.sign_in_form() => {
+            34 if self.sign_in_form() || asks_text(self.page) => {
                 self.keyboard = Some(Layout::Abc);
                 self.upper = false;
                 self.focus = 0;
@@ -3899,6 +3923,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let empty = match self.page {
             Page::Desktop => false,
             Page::Search => self.caret == 0,
+            page if asks_text(page) => match self.field(self.focus) {
+                Some(Field::Text(text)) => text.is_empty(),
+                Some(Field::Secure { filled }) => !filled,
+                None => true,
+            },
             _ => self.flow.password_len() == 0,
         };
         if self.pressed_key != Some(Key::Backspace) || empty {
@@ -3942,8 +3971,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // A form that ended accepts no text, so its board goes with it.
         self.keyboard
-            .filter(|_| self.page == Page::Search || self.sign_in_form() && !self.ended())
+            .filter(|_| {
+                self.page == Page::Search
+                    || asks_text(self.page)
+                    || self.sign_in_form() && !self.ended()
+            })
             .map(|layout| {
+                if asks_text(self.page) {
+                    let on = self.enabled(self.focus);
+                    return board(layout).private(true).step(true).accepts(on, on);
+                }
                 board(layout)
                     .private(self.page != Page::Search)
                     .accepts(self.enabled(0), self.enabled(self.submit_index()))
@@ -3983,7 +4020,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     // The fields of the compositor consume these keys, or the app in front gets one
     // through the queue of its physical keys. No service is ever typed into.
     fn type_key(&mut self, key: Key) -> Command {
-        self.focus = 0;
+        let action = self
+            .field_action(self.focus)
+            .filter(|_| asks_text(self.page));
+        if action.is_none() {
+            self.focus = 0;
+        }
         if self.page == Page::Desktop {
             if let Some((physical, shift)) = key.physical() {
                 self.upper &= !matches!(key, Key::Text(_));
@@ -3992,7 +4034,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         match key {
             // Over a password this place only says "Private typing".
-            Key::Device if self.sign_in_form() => {}
+            Key::Device if self.sign_in_form() || asks_text(self.page) => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
             Key::Abc | Key::Numbers | Key::Symbols => {
@@ -4003,6 +4045,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     _ => Layout::Symbols,
                 });
             }
+            Key::Search if asks_text(self.page) => {
+                if self.field(self.focus + 1).is_some() {
+                    self.focus += 1;
+                } else {
+                    self.next();
+                    if asks_text(self.page) && self.enabled(self.focus) {
+                        self.keyboard = Some(Layout::Abc);
+                        self.upper = false;
+                    }
+                }
+            }
             Key::Search if self.page != Page::Search => return self.activate(22),
             Key::Search => {
                 self.keyboard = None;
@@ -4011,9 +4064,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             _ if self.page == Page::Search => self.edit_query(key),
-            Key::Backspace => self.edit_field(23, true, None),
+            Key::Backspace => self.edit_field(action.unwrap_or(23), true, None),
             Key::Text(ch) => {
-                self.edit_field(23, false, u8::try_from(ch).ok().filter(u8::is_ascii));
+                self.edit_field(
+                    action.unwrap_or(23),
+                    false,
+                    u8::try_from(ch).ok().filter(u8::is_ascii),
+                );
                 self.upper = false;
             }
             Key::Left | Key::Right => {}
@@ -4415,6 +4472,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 (Page::Search, 11, Icon::Settings) => Some(Symbol::Settings),
                 _ => None,
             };
+            let symbol = if control.action == 34 {
+                Symbol::Keyboard
+            } else {
+                control.icon.symbol()
+            };
             if let Some(icon) = app.filter(|_| b.height >= 40 * scale) {
                 c.app_tile(
                     Rect::new(
@@ -4430,7 +4492,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 c.symbol(
                     glyph,
-                    app.unwrap_or_else(|| control.icon.symbol()),
+                    app.unwrap_or(symbol),
                     if primary { pal.accent_soft } else { pal.muted },
                 );
             }
@@ -4889,6 +4951,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !self.notice().is_empty() && !self.sign_in_form() {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
+        }
+        if asks_text(self.page) && self.keyboard.is_some() {
+            // The panel fills the room above the board.
+            return;
         }
         c.icon(
             Rect::new(24 * s, height as i32 - 34 * s, 16 * scale, 16 * scale),
@@ -7325,12 +7391,16 @@ mod profile_input_tests {
             for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
                 scene.shell.settings.set_theme(theme);
                 scene.shell.setup_preview = true;
-                for page in [
-                    Page::Password,
-                    Page::RecoveryKey,
-                    Page::RecoveryCopy,
-                    Page::ResetKey,
-                    Page::ResetPassword,
+                for (page, board) in [
+                    (Page::ProfileName, false),
+                    (Page::ProfileName, true),
+                    (Page::Password, false),
+                    (Page::Password, true),
+                    (Page::RecoveryKey, false),
+                    (Page::RecoveryCopy, false),
+                    (Page::RecoveryCopy, true),
+                    (Page::ResetKey, false),
+                    (Page::ResetPassword, false),
                 ] {
                     scene.shell.recovery = Recovery::Shown;
                     scene.shell.recovery_key.set(TEST_KEY);
@@ -7345,6 +7415,9 @@ mod profile_input_tests {
                         scene.shell.wrong_group(7);
                     }
                     assert_eq!(scene.shell.page(), page);
+                    if board {
+                        scene.shell.activate(34);
+                    }
                     let mut frame = vec![0; (w * h) as usize];
                     let texts = probe::record(|| {
                         let all = Rect::new(0, 0, w, h);
@@ -7369,7 +7442,8 @@ mod profile_input_tests {
                     if let Ok(folder) = std::env::var("RECOVERY_IMAGES") {
                         let mut out = std::format!("P6 {w} {h} 255\n").into_bytes();
                         out.extend(frame.iter().flat_map(|p| p.to_be_bytes()[1..].to_vec()));
-                        let name = std::format!("{folder}/{page:?}-{w}-{scale}-{theme:?}.ppm");
+                        let name =
+                            std::format!("{folder}/{page:?}-{board}-{w}-{scale}-{theme:?}.ppm");
                         std::fs::write(name, out).unwrap();
                     }
                 }
@@ -7707,6 +7781,91 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn first_use_needs_no_physical_keyboard() {
+        for size in [
+            (800, 500, 1),
+            (800, 521, 1),
+            (1280, 720, 1),
+            (1600, 1000, 2),
+        ] {
+            let (w, h, s) = size;
+            let tap = |shell: &mut FirstUse, action: u8| {
+                let control = shell.controls(w, h, s).into_iter().flatten();
+                let bounds = control.into_iter().find(|c| c.action == action);
+                let b = bounds.expect("a control").bounds;
+                let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                shell.mouse(at, true, true, w, h, s);
+                shell.mouse(at, false, false, w, h, s);
+            };
+            let keys = |shell: &mut FirstUse, text: &str| {
+                for ch in text.chars() {
+                    let board = shell.keyboard(w, h, s).expect("the board is open");
+                    let key = if ch == '\n' {
+                        Key::Search
+                    } else {
+                        Key::Text(ch)
+                    };
+                    let (_, b) = board.keys().find(|(k, _)| *k == key).expect("a key");
+                    let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                    shell.mouse(at, true, true, w, h, s);
+                    shell.mouse(at, false, false, w, h, s);
+                }
+            };
+            let clear = |shell: &FirstUse| {
+                let board = shell.keyboard(w, h, s).expect("the board is open").bounds();
+                let panel = shell.panel(w, h, s);
+                assert!(panel.y >= 44 * s as i32, "{size:?}");
+                assert!(panel.y + panel.height as i32 <= board.y, "{size:?}");
+                let notice = shell.notice_bounds(panel, s);
+                for control in shell.controls(w, h, s).into_iter().flatten() {
+                    let b = control.bounds;
+                    assert!(b.y + b.height as i32 <= notice.y, "{size:?}");
+                }
+            };
+            let mut shell =
+                Shell::with_services(false, PendingBroker::default(), Enrolment::default(), &[]);
+            shell.setup_preview = false;
+            shell.open(Page::ProfileName);
+            tap(&mut shell, 34);
+            clear(&shell);
+            keys(&mut shell, "sam\n");
+            assert_eq!(shell.page(), Page::Password);
+            clear(&shell);
+            // The last key goes to the second field first, and a refusal is readable.
+            keys(&mut shell, "aaaaaaaa\nbbbbbbbb\n");
+            assert_eq!(shell.notice(), UI.password_mismatch);
+            keys(&mut shell, "aaaaaaaa\naaaaaaab");
+            shell.repeat_backspace(0);
+            tap(&mut shell, 26);
+            assert_eq!(shell.confirm.len, 8);
+            assert!(shell.keyboard(w, h, s).is_some());
+            let board = shell.keyboard(w, h, s).unwrap();
+            let (_, b) = board.keys().find(|(k, _)| *k == Key::Backspace).unwrap();
+            let at = (b.x as u32 + 8, b.y as u32 + 8);
+            shell.mouse(at, true, true, w, h, s);
+            shell.mouse(at, false, false, w, h, s);
+            keys(&mut shell, "a\n");
+            assert_eq!(shell.page(), Page::Storage);
+            assert!(shell.keyboard(w, h, s).is_none());
+            tap(&mut shell, 16);
+            tap(&mut shell, 19);
+            shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+            tap(&mut shell, 16);
+            assert_eq!(shell.page(), Page::RecoveryCopy);
+            tap(&mut shell, 34);
+            clear(&shell);
+            keys(&mut shell, "abcde");
+            assert_eq!(shell.recovery_copy[1].as_str(), "E");
+            // The button for more time shows itself.
+            shell.enrolment.extensions = 1;
+            assert!(shell.advance_time(COPY_MS - ASK_MS));
+            assert!(shell.keyboard(w, h, s).is_none());
+            tap(&mut shell, 38);
+            assert_eq!(shell.enrolment.extended, 1);
+        }
+    }
+
+    #[test]
     fn a_slow_writer_gets_more_time_ten_times() {
         let mut shell = first_use();
         shell.enrolment.extensions = 10;
@@ -7727,7 +7886,7 @@ mod profile_input_tests {
             if round % 2 == 0 {
                 type_first_use(&mut shell, PhysicalKey::F2);
             } else {
-                shell.focus = GROUPS + 3;
+                shell.focus = GROUPS + 1;
                 type_first_use(&mut shell, PhysicalKey::Enter);
             }
             // One request, and no comparison before its answer.
