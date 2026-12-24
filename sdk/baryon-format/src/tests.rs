@@ -920,7 +920,7 @@ impl Storage for Cache {
     }
 }
 #[test]
-fn a_power_cut_never_asks_a_person_whichever_sectors_reached_the_disk() {
+fn a_power_cut_never_looks_like_damage_whichever_sectors_reached_the_disk() {
     let [_, (Ram(file), head), _] = three_saves();
     let start = vec![(0, file.clone())];
     let mut s = Cache(
