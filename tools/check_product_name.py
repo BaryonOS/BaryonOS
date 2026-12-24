@@ -40,15 +40,17 @@ def names(rev: str, cwd=None) -> dict[str, Counter]:
 
 def findings(base: dict[str, Counter], head: dict[str, Counter]) -> list[str]:
     result = []
+    # Rust writes the package nieuw-os-x as nieuw_os_x.
+    known = {name.replace("-", "_") for name in base}
     # tools/build.py composes NOS_<APP>_ELF for every program until the rename changes it there.
     composed = any(name.startswith("NOS_") and name.endswith("_ELF") for name in base)
     for name, files in sorted(head.items()):
         if composed and name.startswith("NOS_") and name.endswith("_ELF"):
             continue
-        if name not in base:
+        if name.replace("-", "_") not in known:
             result.append(f"{min(files)}: new name with the former product name: {name}")
-        elif " " in name and files.total() > base[name].total():
-            result.append(f"{min(files - base[name])}: the product is called Baryon OS, not {name}")
+        elif " " in name and files.total() > base.get(name, Counter()).total():
+            result.append(f"{min(files - base.get(name, Counter()))}: the product is called Baryon OS, not {name}")
     return result
 
 

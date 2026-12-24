@@ -112,6 +112,14 @@ fn discover_tables(
             covers_types(&nvs_map, start, end, &[10])
         });
     }
+    // After `power::snapshot`, which copies the FADT.
+    #[cfg(feature = "automatic-reset")]
+    if let Ok(map) = MemoryMap::new(map_bytes, info.descriptor_size, info.descriptor_version) {
+        // Only what the map lists as reserved (0) or as device memory (11).
+        super::session::find_watchdog(&mut reader, result.wdat, |page| {
+            covers_types(&map, page, page + PAGE_SIZE, &[0, 11]) && !result.claims(page)
+        });
+    }
 }
 
 /// A rejected handoff validates to an error: RejectedHandoff, no reads.
