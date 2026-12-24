@@ -72,7 +72,7 @@ pub fn decode(value: u64) -> Option<Settings> {
         _ => return None,
     };
     let timers = Timers::from_bits((value >> 50 & 0x3f) as u8)?;
-    let language = Language::from_number((value >> 56) as u8)?;
+    let language = Language::from_number((value >> 56 & 0x7f) as u8)?;
     Settings::new(theme, (value >> 16 & 0xffff) as u16, motion)
         .ok()
         .map(|settings| {
@@ -80,6 +80,7 @@ pub fn decode(value: u64) -> Option<Settings> {
                 .with_contrast(contrast)
                 .with_pointer(pointer_size, value >> 48 & 1 != 0)
                 .with_right_primary(value >> 49 & 1 != 0)
+                .with_sticky_keys(value >> 63 != 0)
                 .with_timers(timers)
                 .with_language(language)
         })

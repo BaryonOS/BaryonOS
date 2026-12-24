@@ -27,6 +27,7 @@ nieuw-os-input-client = { path = "../../input-client", optional = true }
 nieuw-os-heap-allocator = { path = "../../heap-allocator", optional = true }
 
 [dev-dependencies]
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-probe"] }
 # Exercise native adapter ownership with the real capability and INP1 engines.
 capability-core = { path = "../../../crates/capability-core" }
 nieuw-os-sdk-runtime = { path = "../../runtime" }
@@ -39,6 +40,10 @@ path = "src/main.rs"
 required-features = ["native"]
 test = false
 bench = false
+
+# Host tests draw many frames; only the painter needs to be fast.
+[profile.dev.package.nieuw-os-graphics]
+opt-level = 2
 
 [profile.release]
 panic = "abort"

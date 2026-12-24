@@ -1051,7 +1051,10 @@ impl Service {
                     self.ended[place] |= domain == 1;
                     if place == wire::FILES {
                         self.end_client(0);
-                    } else {
+                    } else if request.count == 0
+                        || self.grants[place]
+                            .is_some_and(|g| g.object + 1 == request.count as usize)
+                    {
                         self.end_grant(place);
                     }
                     Ok(reply(&request, self.epoch, 0, 0, 0, &[]))

@@ -112,6 +112,15 @@ impl<'a> Resource<'a> {
         let (_, start, length) = found.ok_or(Fault::Missing)?;
         Ok(&self.bytes[start..start + length])
     }
+    /// The tags of the languages with words, also of a part that is damaged.
+    pub fn languages(&self) -> impl Iterator<Item = &'a str> + use<'a> {
+        let file = *self;
+        (0..self.parts).filter_map(move |index| {
+            let (label, start, length) = file.entry(index);
+            let words = file.bytes[start..start + length].starts_with(b"BNLW");
+            words.then(|| name(label).ok()).flatten()
+        })
+    }
     pub fn letters(&self, name: &str) -> Result<LetterSet<'a>, Fault> {
         let set = LetterSet::parse(self.part(name)?)?;
         (set.name() == name).then_some(set).ok_or(Fault::Header)

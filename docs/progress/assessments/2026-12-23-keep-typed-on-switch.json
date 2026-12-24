@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "fb3bc76a2e83f3f522e5f46cde26757a0242529f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/keep-typed-on-switch",
+  "task": "Issue #1798",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Keys typed before a window switch reach their app; the end of the input comes behind them and waiting clipboard gestures lose their right. No criterion gained formal acceptance."
+}

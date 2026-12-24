@@ -46,6 +46,9 @@ mod key_gates;
 #[cfg(feature = "native-key-gates")]
 #[path = "window_keys.rs"]
 mod keys;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_language.rs"]
+pub(super) mod language;
 #[path = "window_retirement.rs"]
 mod retirement;
 #[path = "window_services.rs"]
@@ -1658,6 +1661,8 @@ pub(super) fn poll(s: &mut State) {
     net::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
+    #[cfg(feature = "native-window-session-net")]
+    language::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(feature = "test-window-session-sign-in")]

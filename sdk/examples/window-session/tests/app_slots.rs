@@ -142,7 +142,7 @@ fn startup_refuses_unbounded_counts_duplicate_authority_and_nonzero_reserved_wor
     }
     for count in 2..=MAX_APPS {
         let valid = startup(count, false);
-        for offset in [152, 160 + count * 64, 1016] {
+        for offset in [152, 160 + count * 64, 984, 1000, 1016] {
             let mut words = valid;
             words[offset / 8] = 1;
             assert!(
@@ -150,6 +150,10 @@ fn startup_refuses_unbounded_counts_duplicate_authority_and_nonzero_reserved_wor
                 "reserved {count}/{offset}"
             );
         }
+        // The length of the language file is no part of the links.
+        let mut words = valid;
+        words[992 / 8] = 1_608_510;
+        assert!(Bootstrap::decode(&words).is_ok());
         for index in 0..count {
             let at = 160 + index * 64;
             for (offset, value) in [

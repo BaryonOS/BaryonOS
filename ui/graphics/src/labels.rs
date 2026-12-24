@@ -1,9 +1,23 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
+use crate::language::{message_list, MessageList, Resource};
+use crate::letters::Fault;
 use core::sync::atomic::{AtomicUsize, Ordering};
+use fill_once::{Fields, FillOnce};
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
+        #[derive(Clone, Copy)]
+        #[repr(C)] // In the order of the file: see `Fields`.
         pub struct Labels { $(pub $key: &'static str,)* }
+        impl Labels {
+            /// The names of the messages, in the order of the language file.
+            pub const LIST: MessageList = message_list(&[$(stringify!($key),)*]);
+        }
+        const COUNT: usize = [$(stringify!($key)),*].len();
+        impl Fields<&'static str, COUNT> for Labels {
+            const EXAMPLE: &'static Self = &ENGLISH;
+            const FIELDS: [&'static &'static str; COUNT] = [$(&Self::EXAMPLE.$key),*];
+        }
         pub const ENGLISH: Labels = Labels { $($key:$en,)* };
         pub const DUTCH: Labels = Labels { $($key:$nl,)* };
     }
@@ -248,7 +262,7 @@ catalog! {
     focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
-    size_window: "Size · Alt+F8", "Grootte · Alt+F8";
+    size_window: "Size · Alt+F8", "Alt+F8 · Grootte";
     resume_work: "OPEN WINDOWS", "OPEN VENSTERS";
     find_window: "Search open windows", "Zoek in open vensters";
     no_matching_window: "No matching windows", "Geen passende vensters";
@@ -404,6 +418,10 @@ catalog! {
     keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
     primary_left: "Primary mouse button · Left", "Primaire muisknop · Links";
     primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
+    sticky_keys_on: "Keys one at a time · On", "Toetsen één voor één · Aan";
+    sticky_keys: "Keys one at a time · Off", "Toetsen één voor één · Uit";
+    sticky_once: "Stays down for the next key", "Blijft ingedrukt voor de volgende toets";
+    sticky_locked: "Stays down until you press it again", "Blijft ingedrukt tot je de toets weer indrukt";
     blank_never: "Blank screen · Never", "Zwart scherm · Nooit";
     blank_1: "Blank screen · After 1 minute", "Zwart scherm · Na 1 minuut";
     blank_5: "Blank screen · After 5 minutes", "Zwart scherm · Na 5 minuten";
@@ -552,9 +570,9 @@ catalog! {
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
     ins_incomplete: "Baryon OS is not complete on this drive.", "Baryon OS staat niet compleet op deze schijf.";
     ins_no_files: "No files of yours were on it.", "Er stonden geen bestanden van jou op.";
-    ins_unclear: "It is not certain what is on this drive now. Restart to look again.", "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.";
+    ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "Het is niet zeker wat er nu op deze schijf staat. Sluit de computer af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start de computer dan opnieuw vanaf de installatieschijf.";
     ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
-    ins_take_out: "Take the installation drive out. Then restart.", "Haal de installatieschijf eruit. Start daarna opnieuw op.";
+    ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit de computer af. Haal daarna de installatieschijf eruit en zet de computer aan.";
     ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
     ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.";
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
@@ -584,12 +602,11 @@ catalog! {
     ins_now: "Now", "Nu bezig";
     ins_to_come: "Still to come", "Komt nog";
     ins_too_many: "There are too many drives to show. Take some out and look again.", "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.";
-    ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.";
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
     recovery_key: "Your recovery key", "Je herstelsleutel";
-    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "It opens your files when you forget your password. Write it on paper.";
-    recovery_key_once: "Nobody can show this key to you again.", "Nobody can show this key to you again.";
+    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "Opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.";
+    recovery_key_once: "Nobody can show this key to you again.", "Niemand kan je deze sleutel nog eens laten zien.";
     recovery_making: "Making your recovery key", "Je herstelsleutel wordt gemaakt";
     recovery_copy: "Type your recovery key", "Typ je herstelsleutel over";
     recovery_copy_why: "Type it from your paper. Then you know that you can read it later.", "Typ hem over van je papier. Dan weet je dat je hem later kunt lezen.";
@@ -625,6 +642,163 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
+    opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
+    sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
+    sheets_closed_compact: "Spreadsheets is closed.", "Spreadsheets is gesloten.";
+    calculator_expression: "Expression", "Berekening";
+    calculator_history_empty: "No calculations yet", "Nog niets berekend";
+    calculator_history_session: "Results stay in this session.", "Resultaten blijven in deze sessie.";
+    calculator_history_clear: "Clear history", "Geschiedenis wissen";
+    photos_denied: "Access to this image was denied.", "Toegang tot deze afbeelding is geweigerd.";
+    photos_revoked: "Access to this image was revoked.", "Toegang tot de afbeelding is ingetrokken.";
+    photos_changed: "The selected version has changed. Reopen the image.", "De gekozen versie is gewijzigd. Open de afbeelding opnieuw.";
+    photos_read_failed: "Could not read the image.", "De afbeelding kon niet worden gelezen.";
+    photos_too_large: "The image exceeds the memory limit.", "De afbeelding overschrijdt de geheugenlimiet.";
+    photos_damaged: "The image is damaged.", "De afbeelding is beschadigd.";
+    photos_unsupported: "This image format is not supported.", "Dit afbeeldingsformaat wordt niet ondersteund.";
+    photos_memory: "Not enough memory to open the image.", "Onvoldoende geheugen om de afbeelding te openen.";
+    photos_cancelled: "Opening cancelled.", "Openen geannuleerd.";
+    photos_failed: "Could not process the image.", "De afbeelding kon niet worden verwerkt.";
+    photos_empty: "No image open.", "Geen afbeelding geopend.";
+    photos_opening: "Opening image.", "Afbeelding openen.";
+    photos_opened: "Image opened.", "Afbeelding geopend.";
+    photos_closed: "Image viewer closed.", "Afbeeldingsviewer gesloten.";
+    downloads_title: "Download portal", "Downloadportaal";
+    downloads_label: "Download portal, not a browser", "Downloadportaal, geen browser";
+    downloads_not_browser: "Not a browser", "Geen browser";
+    downloads_saves_only: "Saves files without opening them.", "Slaat bestanden op zonder ze te openen.";
+    downloads_address: "Address (http:// only)", "Adres (alleen http://)";
+    downloads_enter_address: "Enter an address and select Fetch.", "Voer een adres in en kies Ophalen.";
+    downloads_fetch: "Fetch", "Ophalen";
+    downloads_cancel: "Cancel", "Annuleren";
+    downloads_save: "Save to Files", "Opslaan in Bestanden";
+    downloads_fetching: "Fetching...", "Bezig met ophalen...";
+    downloads_fetched: "File fetched without opening it.", "Opgehaald. De inhoud wordt niet geopend.";
+    downloads_saving: "Saving...", "Bezig met opslaan...";
+    downloads_saved: "Saved to Files.", "Opgeslagen in Bestanden.";
+    downloads_url: "Invalid HTTP address.", "Ongeldig HTTP-adres.";
+    downloads_https: "HTTPS is unavailable. The portal never switches to HTTP.", "HTTPS is niet beschikbaar. Het portaal schakelt nooit over op HTTP.";
+    downloads_not_found: "Address not found.", "Adres niet gevonden.";
+    downloads_denied: "This app has no network permission for this address.", "Deze app heeft geen netwerkrecht voor dit adres.";
+    downloads_timeout: "The request timed out.", "Geen antwoord binnen de tijd.";
+    downloads_malformed: "The server sent an invalid response.", "Het antwoord van de server is ongeldig.";
+    downloads_too_large: "The file exceeds 63 KiB.", "Het bestand is groter dan 63 KiB.";
+    downloads_quota: "Not enough space in Files.", "Te weinig ruimte in Bestanden.";
+    downloads_truncated: "The connection closed before the file arrived in full.", "De verbinding werd verbroken voordat het bestand volledig binnen was.";
+    downloads_redirect: "The portal did not follow the redirect.", "Het portaal heeft de doorverwijzing niet gevolgd.";
+    downloads_refused: "The server refused to send the file.", "De server weigerde het bestand te sturen.";
+    downloads_network: "Network error.", "Netwerkfout.";
+    downloads_cancelled: "Cancelled.", "Geannuleerd.";
+    downloads_save_unavailable: "Saving to Files is unavailable here.", "Opslaan in Bestanden is hier niet beschikbaar.";
+    downloads_save_failed: "Save failed.", "Opslaan mislukt.";
+    downloads_bytes: "Size in bytes: ", "Grootte in bytes: ";
+    downloads_status: "HTTP status: ", "HTTP-status: ";
+    downloads_waiting: "Waiting for confirmation", "Wacht op de bevestiging";
+    downloads_keys: "Enter to select · Esc to go back", "Enter kiezen · Esc terug";
+    help_title: "Help and diagnostics", "Hulp en diagnose";
+    help_tab_help: "Help", "Hulp";
+    help_tab_diagnostics: "Diagnostics", "Diagnose";
+    help_severity_debug: "Debug", "Detail";
+    help_severity_info: "Info", "Info";
+    help_severity_warning: "Warning", "Waarschuwing";
+    help_severity_error: "Error", "Fout";
+    help_severity_critical: "Critical", "Kritiek";
+    help_means_debug: "Technical detail", "Technisch detail";
+    help_means_info: "Normal event", "Normale gebeurtenis";
+    help_means_warning: "Needs attention", "Vraagt aandacht";
+    help_means_error: "Operation failed", "Bewerking mislukt";
+    help_means_critical: "Component stopped", "Onderdeel gestopt";
+    help_area_kernel: "Kernel", "Kernel";
+    help_area_processes: "Processes", "Processen";
+    help_area_permissions: "Permissions", "Rechten";
+    help_area_storage: "Storage", "Opslag";
+    help_area_network: "Network", "Netwerk";
+    help_area_runtime: "Runtime", "Uitvoering";
+    help_area_security: "Security", "Beveiliging";
+    help_area_updates: "Updates", "Updates";
+    help_system_information: "System information", "Systeemgegevens";
+    help_choose_topic: "Choose a topic", "Kies een onderwerp";
+    help_offline: "Offline help", "Hulp, offline";
+    help_no_source: "No diagnostic source granted", "Geen diagnosebron toegekend";
+    help_no_source_log: "This app has no access to the system log.", "Deze app heeft geen toegang tot het systeemlogboek gekregen.";
+    help_no_source_status: "No system status is shown here.", "Hier wordt geen systeemstatus getoond.";
+    help_no_source_help: "Help still works offline.", "Hulp blijft offline werken.";
+    help_denied: "Diagnostics denied", "Diagnose geweigerd";
+    help_denied_request: "The system denied this request.", "Het systeem weigerde deze aanvraag.";
+    help_denied_details: "Only administrators can see private details.", "Alleen beheerders kunnen privacygevoelige details zien.";
+    help_no_messages: "No messages", "Geen meldingen";
+    help_no_messages_text: "There are no messages.", "Er zijn geen meldingen.";
+    help_messages: "Messages", "Meldingen";
+    help_redacted_messages: "Redacted messages", "Afgeschermde meldingen";
+    help_redacted: "Redacted. Details were omitted.", "Afgeschermd: details zijn weggelaten.";
+    help_redacted_short: "Details hidden", "Details afgeschermd";
+    help_overwritten: "Redacted. Older messages were overwritten.", "Afgeschermd; oudere meldingen zijn al overschreven.";
+    help_overwritten_short: "Older messages overwritten", "Oudere meldingen overschreven";
+    help_details_omitted: "details omitted", "details weggelaten";
+    help_no_details: "no details", "geen details";
+    help_work_area: "Work area", "Werkvlak";
+    help_window: "Window", "Venster";
+    help_scale: "Scale", "Schaal";
+    help_kernel_abi: "Kernel ABI", "Kernel-ABI";
+    help_unknown: "Unknown", "Onbekend";
+    help_back: "Back (Esc)", "Terug (Esc)";
+    help_hint_open: "Enter opens", "Enter opent";
+    help_hint_scroll: "Arrows to scroll", "Blader met pijltjes";
+    help_hint_back: "Esc goes back", "Esc terug";
+    help_hint_diagnostics: "Tab System · F1 Help", "Tab Systeem · F1 Hulp";
+    help_hint_system: "Tab Help", "Tab Hulp";
+    help_hint_system_scroll: "Tab Help · Arrows to scroll", "Tab Hulp · Blader met pijltjes";
+    help_welcome: "Welcome to Baryon OS", "Welkom bij Baryon OS";
+    help_welcome_about: "Find help here and check diagnostic messages.", "Vind hier hulp en bekijk diagnosemeldingen.";
+    help_welcome_offline: "Help is stored on this device and works without an internet connection.", "Alle hulpteksten staan op dit apparaat. Je hebt geen internetverbinding nodig om ze te lezen.";
+    help_welcome_choose: "Choose a topic with the arrow keys and press Enter to open it. Press Esc to return to the list. Press Tab to move to the next tab.", "Kies een onderwerp met de pijltoetsen en druk op Enter om het te openen. Met Esc ga je terug naar de lijst. Met Tab ga je naar het volgende tabblad.";
+    help_keys: "Windows and keys", "Vensters en toetsen";
+    help_keys_super: "Super is the key with the logo.", "Super is de toets met het logo.";
+    help_keys_desktop: "Press Super+D to show the desktop. Press again to restore windows.", "Druk op Super+D voor het bureaublad. Druk nogmaals om de vensters te herstellen.";
+    help_keys_files: "Super+E focuses Files.", "Super+E gaat naar Bestanden.";
+    help_keys_settings: "Super+I opens Settings.", "Super+I opent Instellingen.";
+    help_keys_cover: "Super+L covers the screen. This does not secure an account.", "Super+L schermt het scherm af. Dit beveiligt geen account.";
+    help_keys_focus: "Press F6 to move focus to the next window. Only the focused window receives keystrokes.", "Met F6 verplaats je de focus naar het volgende venster. Toetsen gaan alleen naar het venster dat de focus heeft.";
+    help_keys_app: "In this app:", "In deze app:";
+    help_keys_arrows: "  Up and Down arrows: choose topic or line", "  Pijl omhoog en omlaag: onderwerp of regel kiezen";
+    help_keys_page: "  Page Up and Page Down: a screen back or ahead", "  Page Up en Page Down: een scherm terug of verder";
+    help_keys_enter: "  Enter or space: open topic", "  Enter of spatie: onderwerp openen";
+    help_keys_esc: "  Esc: back to the list", "  Esc: terug naar de lijst";
+    help_keys_tab: "  Tab: Help, Diagnostics and System", "  Tab: Hulp, Diagnose en Systeem";
+    help_keys_shift_tab: "  Shift+Tab: previous tab", "  Shift+Tab: vorig tabblad";
+    help_keys_system: "System shows the dimensions of the work area and this window in pixels, plus the scale. The kernel ABI is the version of the interface that the app uses to communicate with the kernel.", "Systeem toont de afmetingen van het werkvlak en dit venster in pixels, plus de schaal. Kernel-ABI is de versie van de interface waarmee de app met de kernel communiceert.";
+    help_privacy: "Permissions and privacy", "Rechten en privacy";
+    help_privacy_granted: "An app only gets the permissions you grant it. Installing an app gives it no access to your files, the network or admin features.", "Een app krijgt alleen de rechten die je toekent. Installeren geeft een app geen toegang tot je bestanden, het netwerk of beheerfuncties.";
+    help_privacy_self: "This app itself has no access to your files, the network or devices. The app sees diagnostic information only if the system assigns it a redacted diagnostic source.", "Deze app heeft zelf geen toegang tot je bestanden, het netwerk of apparaten. Diagnose-informatie ziet de app alleen als het systeem een afgeschermde diagnosebron toekent.";
+    help_reading: "Reading diagnostics", "Diagnose lezen";
+    help_reading_source: "The Diagnostics tab shows messages from the system log, if that source has been assigned.", "Het tabblad Diagnose toont meldingen uit het systeemlogboek, als die bron is toegekend.";
+    help_reading_severity: "Severity of a message:", "Ernst van een melding:";
+    help_reading_info: "  Info: normal event", "  Info: normale gebeurtenis";
+    help_reading_warning: "  Warning: something needs attention", "  Waarschuwing: iets vraagt aandacht";
+    help_reading_error: "  Error: an operation failed", "  Fout: een bewerking is mislukt";
+    help_reading_critical: "  Critical: a component has stopped", "  Kritiek: een onderdeel is gestopt";
+    help_reading_redacted: "Redacted means privacy-sensitive details, such as process and program data, are hidden.", "Afgeschermd betekent dat privacygevoelige details, zoals proces- en programmagegevens, zijn weggelaten.";
+    help_reading_older: "Older messages may have been overwritten; the app says so when that happens.", "Oudere meldingen kunnen al zijn overschreven; de app zegt het als dat zo is.";
+    help_report: "Reporting a problem", "Een probleem melden";
+    help_report_describe: "Describe what you did and what you expected.", "Beschrijf wat je deed en wat je verwachtte.";
+    help_report_export: "A diagnostics export contains only the redacted messages: no process identity, program hash or error context.", "Een export van de diagnose bevat alleen de afgeschermde meldingen: geen procesidentiteit, programma-hash of foutcontext.";
+    help_report_file: "You cannot save an export to a file yet.", "Je kunt een export nog niet in een bestand opslaan.";
+    language_name: "English", "Nederlands";
+    settings_apps: "Apps", "Apps";
+    settings_updates: "Updates", "Updates";
+    ins_shutting_down: "Shutting down. If this screen stays, hold the power button until the computer is off.", "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.";
+    ins_no_shutdown: "The computer did not shut down. Try again.", "De computer is niet afgesloten. Probeer het opnieuw.";
+    sheets_cycle: "circular cell reference", "circulaire celverwijzing";
+    sheets_unknown_name: "unknown name", "onbekende naam";
+    sheets_bad_reference: "cell reference outside A1:P256", "celverwijzing buiten A1:P256";
+    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar een verwijderde cel";
+    sheets_unclear_comma: "ambiguous comma; use ;", "onduidelijke komma; gebruik ;";
+    sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
+    sheets_no_numbers: "no numbers", "geen getallen";
+    sheets_too_much_work: "too much calculation", "te veel rekenwerk";
+    editor_unsaved_compact: "Not saved", "Niet opgeslagen";
+    app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
 }
 
 /// The words of the current language. Read them again for every frame.
@@ -635,24 +809,90 @@ pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
+/// The language file, and the languages of it that have been used. Their numbers follow
+/// those of `LANGUAGES`.
+static FILE: FillOnce<(Resource<'static>, &'static Read)> = FillOnce::new();
+type Read = [FillOnce<Labels>; 22];
 
-/// Choose the language of every later frame. Without a choice, or with a
-/// language this image does not have, that is the language of the image.
+/// Offer the languages of the language file from now on. On a fault, and without a
+/// file, there are the languages of the image only.
+pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
+    // Named only here, so that a program without the file has no room for its languages.
+    static READ: Read = [const { FillOnce::new() }; 22];
+    FILE.set((Resource::parse(file)?, &READ));
+    Ok(())
+}
+
+/// Choose the language of every later frame, and its letters. Without a choice, or
+/// with a language that is missing or damaged, that is the language of the image.
 /// True when the words are now other ones: then draw everything again.
 pub fn set_language(tag: Option<&str>) -> bool {
-    let index = LANGUAGES.iter().position(|l| Some(l.language_tag) == tag);
+    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag == tag);
+    let index = match tag.map(|tag| own(tag).ok_or(tag)) {
+        Some(Err(tag)) => from_file(tag),
+        built_in => {
+            super::draw_built_in();
+            built_in.and_then(Result::ok)
+        }
+    };
     let index = index.unwrap_or(OWN);
     LANGUAGE.swap(index, Ordering::Relaxed) != index
 }
 
+/// The number of a language of the file, after its letters are in use.
+fn from_file(tag: &str) -> Option<usize> {
+    let read = || {
+        let (file, languages) = FILE.get()?;
+        let words = file.words(tag, Labels::LIST).ok()?;
+        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag == tag);
+        let at = languages.iter().position(known).or_else(|| {
+            let text = |index| words.get(index);
+            languages.iter().position(|place| place.set_fields(text))
+        })?;
+        super::draw_letters(file, words.letters()).ok()?;
+        Some(LANGUAGES.len() + at)
+    };
+    let index = read();
+    if index.is_none() {
+        super::draw_built_in();
+    }
+    index
+}
+
+/// The tags that can be chosen: those of the image and then those of the file.
+pub fn languages() -> impl Iterator<Item = &'static str> {
+    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag);
+    let file = FILE
+        .get()
+        .into_iter()
+        .flat_map(|(file, _)| file.languages());
+    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag != *tag)))
+}
+
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    LANGUAGES[(LANGUAGE.load(Ordering::Relaxed) + 1) % LANGUAGES.len()].language_tag
+    let later = languages().skip_while(|tag| *tag != UI.language_tag).nth(1);
+    later.unwrap_or(LANGUAGES[0].language_tag)
+}
+
+/// The words of the next language of the image. English follows a language of the file.
+pub fn following(labels: &Labels) -> &'static Labels {
+    let at = LANGUAGES
+        .iter()
+        .position(|l| l.language_tag == labels.language_tag);
+    LANGUAGES[at.map_or(0, |at| at + 1) % LANGUAGES.len()]
 }
 
 impl core::ops::Deref for Current {
     type Target = Labels;
+    /// Not inlined: that would repeat it at every text.
+    #[inline(never)]
     fn deref(&self) -> &Labels {
-        LANGUAGES[LANGUAGE.load(Ordering::Relaxed)]
+        let index = LANGUAGE.load(Ordering::Relaxed);
+        let read = || FILE.get()?.1.get(index - LANGUAGES.len())?.get();
+        match LANGUAGES.get(index) {
+            Some(labels) => labels,
+            None => read().unwrap_or(LANGUAGES[OWN]),
+        }
     }
 }
