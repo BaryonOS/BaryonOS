@@ -31,6 +31,10 @@ struct Io {
     parity_health: Option<u8>,
     reset_mode_on_test: bool,
     parity_device: bool,
+    no_second_port: bool,
+    /// A device needs time after its reset; `held` has the bytes that it gives then.
+    slow: bool,
+    held: VecDeque<(u8, u8)>,
     replies: usize,
     reply_fault: Option<(usize, ReplyFault)>,
 }
@@ -108,7 +112,7 @@ impl Ports for Io {
         self.writes.push((false, v));
         if self.write_mode {
             self.write_mode = false;
-            self.mode = v;
+            self.mode = if self.no_second_port { v & !0x20 } else { v };
             return;
         }
         let mouse = core::mem::take(&mut self.mouse);
@@ -132,6 +136,9 @@ impl Ports for Io {
             self.byte(mouse, if self.wrong_bat { 0xfc } else { 0xaa });
             if mouse {
                 self.byte(true, self.mouse_id);
+            }
+            if self.slow {
+                self.held = self.queue.split_off(1);
             }
         }
     }
@@ -516,11 +523,59 @@ fn drain_overflow_and_fixed_io_budget_terminate_without_a_success_fallback() {
         ..Io::default()
     };
     let t = c.begin_reset(0).unwrap();
-    for _ in 0..MAX_OPERATIONS {
+    for _ in 0..MAX_OPERATIONS * 2 {
         assert_eq!(c.poll_reset(t, 0, &mut io), Ok(Progress::Pending));
     }
-    assert_eq!(c.poll_reset(t, 0, &mut io), Err(Fault::Budget));
-    assert_eq!(io.operations, MAX_OPERATIONS as usize);
+    assert_eq!(io.operations, 1, "one look in one tick");
+}
+
+#[test]
+fn a_caller_that_asks_all_the_time_leaves_a_slow_device_its_time() {
+    // The input service asks thousands of times in one tick.
+    let ask = |io: &mut Io| {
+        let mut c = Controller::new();
+        let ticket = c.begin_reset(0).unwrap();
+        for now in 0..RESET_TICKS {
+            if now % 50 == 49 {
+                io.queue.append(&mut io.held);
+            }
+            for _ in 0..3000 {
+                match c.poll_reset(ticket, now, io) {
+                    Ok(Progress::Pending) => {}
+                    other => return other,
+                }
+            }
+        }
+        panic!("unbounded reset")
+    };
+    let mut io = Io {
+        slow: true,
+        ..Io::default()
+    };
+    let Ok(Progress::Ready(report)) = ask(&mut io) else {
+        panic!("a slow device lost its reset")
+    };
+    assert!(report.mouse);
+    let mut io = Io {
+        missing_health: Some(0xa9),
+        ..Io::default()
+    };
+    let Ok(Progress::Ready(report)) = ask(&mut io) else {
+        panic!("a silent second port ended the reset")
+    };
+    assert!(!report.mouse && report.operations < 200);
+}
+
+#[test]
+fn a_controller_without_a_second_port_need_not_keep_its_bit() {
+    let mut io = Io {
+        missing_health: Some(0xa9),
+        no_second_port: true,
+        ..Io::default()
+    };
+    let mut c = Controller::new();
+    let ticket = c.begin_reset(0).unwrap();
+    assert!(!finish(&mut c, &mut io, ticket, 0).unwrap().mouse);
 }
 
 #[test]

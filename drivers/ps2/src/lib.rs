@@ -175,6 +175,9 @@ pub struct Controller {
     started: u64,
     advanced: u64,
     last_now: u64,
+    /// The tick in which the controller had nothing yet. The next look is in a later tick, so
+    /// that a fast caller does not use up the operations before a slow device can answer.
+    waited: Option<u64>,
 }
 impl Default for Controller {
     fn default() -> Self {
@@ -202,6 +205,7 @@ impl Controller {
             started: 0,
             advanced: 0,
             last_now: 0,
+            waited: None,
         }
     }
     /// No I/O. Losing the source requires a fresh protected reset; old tickets
@@ -244,6 +248,7 @@ impl Controller {
         self.started = now;
         self.advanced = now;
         self.last_now = now;
+        self.waited = None;
         Ok(self.ticket)
     }
     fn op(&mut self) -> Result<(), Fault> {
@@ -291,6 +296,10 @@ impl Controller {
         self.step += 1;
         self.advanced = now;
     }
+    fn wait(&mut self, now: u64) -> Result<Progress, Fault> {
+        self.waited = Some(now);
+        Ok(Progress::Pending)
+    }
     fn wanted_mode(&self, translation: bool) -> u8 {
         (self.mode & 0x0c) | if translation { 0x40 } else { 0 } | if self.mouse { 0 } else { 0x20 }
     }
@@ -313,6 +322,7 @@ impl Controller {
         self.mouse = false;
         self.last_device = None;
         self.advanced = now;
+        self.waited = None;
         true
     }
     fn run(&mut self, now: u64, io: &mut impl Ports) -> Result<Progress, Fault> {
@@ -323,24 +333,27 @@ impl Controller {
         if now - self.started >= RESET_TICKS || now - self.advanced >= STEP_TICKS {
             return Err(Fault::Timeout);
         }
+        if self.waited == Some(now) {
+            return Ok(Progress::Pending);
+        }
         for _ in 0..PER_CALL_ACTIONS {
             match self.plan[self.step] {
                 Command(value) => {
                     if !self.send(io, value, true)? {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     }
                     self.advance(now);
                 }
                 Mode(translation) => {
                     let value = self.wanted_mode(translation);
                     if !self.send(io, value, false)? {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     }
                     self.advance(now);
                 }
                 Device(value, mouse) => {
                     if !self.send(io, value, false)? {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     }
                     if self.last_device.is_none() {
                         self.resends = 0;
@@ -350,7 +363,7 @@ impl Controller {
                 }
                 ReadMode | VerifyMode => {
                     let Some((mouse, byte)) = self.incoming(io)? else {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     };
                     if mouse {
                         self.discarded += 1;
@@ -361,7 +374,10 @@ impl Controller {
                             return Err(Fault::Controller);
                         }
                         self.mode = byte;
-                    } else if byte != self.wanted_mode(true) {
+                    // A controller without a second port may not keep the bit that turns it off.
+                    } else if (byte ^ self.wanted_mode(true)) & if self.mouse { 0xff } else { 0xdf }
+                        != 0
+                    {
                         return Err(Fault::Controller);
                     }
                     self.advance(now);
@@ -372,7 +388,7 @@ impl Controller {
                         _ => 0,
                     };
                     let Some((mouse, byte)) = self.incoming(io)? else {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     };
                     if mouse {
                         self.discarded += 1;
@@ -385,7 +401,7 @@ impl Controller {
                 }
                 Expect(expected, mouse) => {
                     let Some((actual_mouse, byte)) = self.incoming(io)? else {
-                        return Ok(Progress::Pending);
+                        return self.wait(now);
                     };
                     // Opposite-channel input during reset is deliberately lost,
                     // counted, and covered by the mandatory new epoch/SYNC.
