@@ -29,7 +29,8 @@ jobs:
           NUMBER: ${{ github.event.number }}
         run: |
           sleep 15
-          read -r LABELS MILESTONE < <(gh pr view "$NUMBER" -R "$GITHUB_REPOSITORY" --json labels,milestone --jq '"\(.labels != []) \(.milestone != null)"')
+          fields=$(gh pr view "$NUMBER" -R "$GITHUB_REPOSITORY" --json labels,milestone --jq '"\(.labels != []) \(.milestone != null)"')
+          read -r LABELS MILESTONE <<< "$fields"
           missing=()
           [ "$LABELS" = true ] || missing+=("a label")
           [ "$MILESTONE" = true ] || missing+=("a milestone")
