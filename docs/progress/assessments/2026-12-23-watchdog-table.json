@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "45e42564dee50e4bb7860ba7f74bc76e91129824",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/watchdog-table",
+  "task": "Watchdog of the ACPI table (#1573)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel can use the watchdog that the firmware describes, so a complete hang can also restart a machine without the ICH9 timer. Shown in a virtual machine only; the score does not change. No criterion gained formal acceptance."
+}
