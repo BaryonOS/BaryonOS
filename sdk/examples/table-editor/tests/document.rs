@@ -640,7 +640,8 @@ fn the_first_file_can_be_opened_again_after_keep_both() {
 
 #[test]
 fn a_second_file_whose_answer_was_lost_is_found_again() {
-    for opened_next in [false, true] {
+    // Files can also rename the copy before Sheets knows of it.
+    for (opened_next, renamed) in [(false, false), (true, false), (false, true), (true, true)] {
         let (host, mut sheets) = opened(TABLE);
         edit(&mut sheets);
         host.borrow_mut().save(FILE, FROM_FILES);
@@ -653,7 +654,16 @@ fn a_second_file_whose_answer_was_lost_is_found_again() {
         host.borrow_mut().lose = Lose::Nothing;
         sheets.connect(channel(&host)).unwrap();
         let copy = second(&host);
-        let (file, revision) = if opened_next { (copy, 1) } else { (FILE, 2) };
+        if renamed {
+            let mut host = host.borrow_mut();
+            let mut files = Client::new(&mut *host, EPOCH, 500_000);
+            files.rename(copy, 1, b"Mine.csv").unwrap();
+        }
+        let (file, revision) = if opened_next {
+            (copy, 1 + u64::from(renamed))
+        } else {
+            (FILE, 2)
+        };
         host.borrow_mut().grant(file, revision, true);
         sheets.open(file, revision, true);
         assert!(!sheets.is_unsaved());

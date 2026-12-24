@@ -2379,8 +2379,10 @@ fn a_change_between_begin_and_commit_is_seen() {
 
 #[test]
 fn files_can_end_a_right_that_moved() {
-    // As Files gave it, as the document that it names now, and a late one.
-    for (count, revision, ends) in [(1, 2, true), (4, 1, true), (4, 2, false), (1, 3, false)] {
+    // As Files gave it, as the document that it names now, as an app names it that read a
+    // later version first, and one that names no right.
+    let names = [(1, 2, true), (4, 1, true), (4, 2, true), (1, 3, false)];
+    for (count, revision, ends) in names {
         let (mut s, mut d) = changed();
         assert_eq!(copy(&mut s, &mut d, 93, 2), Ok((3, 1)));
         let mut end = plain(wire::END_GRANT, 0, revision, 0);

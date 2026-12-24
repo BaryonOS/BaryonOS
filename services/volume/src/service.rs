@@ -1207,7 +1207,13 @@ impl Service {
                     } else {
                         // A later grant on the same document is another right.
                         let named = (request.count as usize - 1, request.revision);
-                        let is_now = |held: &Grant| (held.object, held.revision) == named;
+                        // An app that lost the answer reads the copy later, perhaps after a
+                        // change by Files. No right on the copy is older than the moved one.
+                        let is_now = |held: &Grant| {
+                            held.object == named.0
+                                && (held.revision == named.1
+                                    || held.given.is_some() && held.revision < named.1)
+                        };
                         let mut held = self.grants.get(place).into_iter().flatten().flatten();
                         // Files can give a document again after its right moved to a copy.
                         // Both then have this name, and only the new one is on the document.

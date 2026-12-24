@@ -242,7 +242,7 @@ def both_versions(start, image: bytes) -> None:
         d.saved(theirs, SECOND, FIRST, second=((1, name, THIRD),))
         # From now on Sheets saves in the second file.
         d.keys("5", "ret", "ctrl+s")
-        d.saved(theirs, SECOND, FIRST, second=((2, name, THIRD + b"\n5"), (1, name, THIRD)))
+        d.saved(theirs, SECOND, FIRST, second=((2, name, b"a,b\n5,2"), (1, name, THIRD)))
         d.stop()
 
 
