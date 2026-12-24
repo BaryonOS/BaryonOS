@@ -229,13 +229,11 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
 #[inline(never)]
 fn replacement(config: &Bootstrap) -> Bootstrap {
     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
-    if next.document_send != config.document_send
-        || next.document_receive != config.document_receive
-        || next.registry_send != config.registry_send
+    // The storage service can have been replaced too (`Storage`).
+    if next.registry_send != config.registry_send
         || next.control_receive != config.control_receive
         || next.self_pid != config.self_pid
         || next.init_pid != config.init_pid
-        || next.volume_pid != config.volume_pid
         || next.compositor_pid == config.compositor_pid
     {
         fail(18);

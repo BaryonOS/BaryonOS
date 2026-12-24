@@ -80,6 +80,10 @@ pub(super) fn manifest(s: &State) {
         put(s, SLOT, at, value);
     }
     least_privilege(e, settings, &[receive, request]);
+}
+
+/// What ended the previous session.
+pub(super) fn report_previous(s: &State) {
     if let Some(incident) = crate::m2::session::previous() {
         report(s, &incident);
     }

@@ -15,6 +15,8 @@ use nieuw_os_sdk_runtime::{
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
 #[cfg(feature = "document-apps")]
+use nieuw_os_sdk_runtime::peer::Storage;
+#[cfg(feature = "document-apps")]
 use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
     app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, SHOW_APP},
@@ -199,19 +201,22 @@ fn lock_before_exit() {
     locked.unwrap_or_else(|_| fail(20));
 }
 
+#[cfg(feature = "document-apps")]
+fn store(link: link::Link, epoch: u64) -> volume_core::client::Client<link::Volume> {
+    // Protected projects number their requests on this link from 1. A late answer
+    // to one of those can never pass for an answer to one of these.
+    volume_core::client::Client::new(link::Volume(link), epoch, 1 << 32)
+}
 /// Startup words 608 to 624 and 664: the link to the volume service. 704 and
 /// 712: the place of each document app in the list of apps, plus one.
 #[cfg(feature = "document-apps")]
 fn documents() -> Documents<link::Volume> {
-    let volume = link::Volume(link::Link::read(
-        608,
-        volume_core::wire::TAG,
-        EXCHANGE_TICKS,
-    ));
+    let tag = volume_core::wire::TAG;
     Documents::new(
-        // Protected projects number their requests on this link from 1. A late answer
-        // to one of those can never pass for an answer to one of these.
-        volume_core::client::Client::new(volume, support::word(664), 1 << 32),
+        store(
+            link::Link::read(608, tag, EXCHANGE_TICKS),
+            support::word(664),
+        ),
         core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
             0 => 0,
             place @ 1..=8 => 1 << (place - 1),
@@ -255,6 +260,8 @@ fn run() -> ! {
     #[cfg(feature = "document-apps")]
     // An installer start (word 752) has no volume service to link to.
     let mut documents = (support::word(752) == 0).then(documents);
+    #[cfg(feature = "document-apps")]
+    let mut storage = Storage::read(support::word);
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -288,10 +295,15 @@ fn run() -> ! {
         .ok()
         .map(ChildProcess::from_handle);
     let mut consent = Consent::default();
-    // The network service, or none in a build without one (window_services.rs).
-    let mut network = Handle::from_raw(support::word(672))
-        .ok()
-        .map(ChildProcess::from_handle);
+    // The network and the storage service, or none in a build without one
+    // (window_services.rs). With protected projects word 680 names the key service,
+    // which only an unlock starts.
+    let mut services = [672, 680].map(|at| {
+        Handle::from_raw(support::word(at))
+            .ok()
+            .filter(|_| at == 672 || !cfg!(feature = "project-keys"))
+            .map(ChildProcess::from_handle)
+    });
     let mut rejected = 0u64;
     let caller = support::word(568);
     let mut jobs = Jobs::default();
@@ -529,6 +541,20 @@ fn run() -> ! {
         // no other service (recovery contract), so the right ends after it.
         #[cfg(feature = "document-apps")]
         if let Some(documents) = documents.as_mut().filter(|_| !recovering) {
+            let now = Storage::read(support::word);
+            if now != storage {
+                storage = now;
+                if let Some((peer, send, receive)) = now.there {
+                    let link = link::Link {
+                        send,
+                        receive,
+                        peer,
+                        tag: volume_core::wire::TAG,
+                        ticks: EXCHANGE_TICKS,
+                    };
+                    documents.rebind(store(link, now.epoch()));
+                }
+            }
             documents.end_rights(gone, tick());
             if running && !stopping {
                 // One that does not fit goes again after the next tick.
@@ -719,14 +745,18 @@ fn run() -> ! {
                 fail(15);
             }
         }
-        // Past the limit the session stays offline, with everything else working.
-        if let Some(old) = network
-            .filter(|old| !stopping && !matches!(native::status(*old), Ok(ProcessStatus::Running)))
-        {
+        // Past the limit the session stays offline or saves nothing, with everything
+        // else working.
+        for service in &mut services {
+            let Some(old) = service.filter(|old| {
+                !stopping && !matches!(native::status(*old), Ok(ProcessStatus::Running))
+            }) else {
+                continue;
+            };
             match native::restart_service(boot.launch, old) {
-                Ok(process) => network = Some(process),
+                Ok(process) => *service = Some(process),
                 Err(error) if error.is_again() => {}
-                Err(_) => network = None,
+                Err(_) => *service = None,
             }
         }
         if let Some(slot) = starts.due().filter(|_| running && !recovering && !stopping) {

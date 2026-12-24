@@ -13,6 +13,8 @@
 //! - 184: compositor PID, the only accepted sender
 //! - 192: compositor link generation; when it changes (the kernel replaced
 //!   the compositor), words 72, 80 and 184 are read again
+//! - 200 to 224: the volume service after a replacement, as
+//!   `nieuw_os_sdk_runtime::peer::Storage` reads them from word 960
 //!
 //! - 256: incidents that the kernel reported in this session; the last eight
 //!   lie in words 512 + 64 * (number % 8), as `system_journal::Incident` bytes
@@ -27,7 +29,7 @@ compile_error!("settings-service is only for the Baryon OS x86_64-unknown-none t
 mod support;
 
 use nieuw_os_sdk_runtime::{
-    native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
+    native, peer::Storage, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
 };
 use nieuw_os_settings_volume_example::{
     answers,
@@ -182,17 +184,32 @@ fn run() -> ! {
     if !(1..=3).contains(&slot) || compositor == 0 {
         fail(2);
     }
-    let transport = Native {
-        send: SendEndpoint::from_handle(endpoint(64, 3)),
-        receive: ReceiveEndpoint::from_handle(endpoint(56, 4)),
-        service: support::word(176),
+    let media = |epoch, service, send, receive| {
+        let transport = Native {
+            send,
+            receive,
+            service,
+        };
+        let client = Client::new(transport, epoch, 1 + slot * 1_000_000);
+        VolumeMedia::new(client, (slot - 1) as usize)
     };
-    let domain = (slot - 1) as usize;
-    let client = Client::new(transport, support::word(32), 1 + slot * 1_000_000);
-    let mut service = Service::new(VolumeMedia::new(client, domain), compositor);
+    let read_storage = || Storage::read(|at| support::word(at - 760));
+    // Before the first handles: a replacement during the first mount counts too.
+    let mut storage = read_storage();
+    let mut service = Service::new(
+        media(
+            support::word(32),
+            support::word(176),
+            SendEndpoint::from_handle(endpoint(64, 3)),
+            ReceiveEndpoint::from_handle(endpoint(56, 4)),
+        ),
+        compositor,
+    );
     let mut from = ReceiveEndpoint::from_handle(endpoint(72, 5));
     let mut to = SendEndpoint::from_handle(endpoint(80, 6));
     let mut reported = 0;
+    // The last incidents that the volume service did not store: the next one gets them.
+    let mut unstored = 0;
     support::put(40, 1);
     loop {
         tick();
@@ -205,6 +222,18 @@ fn run() -> ! {
                 fail(2);
             }
             service.set_compositor(compositor);
+        }
+        // The kernel writes the new volume service first and then the incident about it.
+        let incidents = support::word(256);
+        let now = read_storage();
+        if now != storage {
+            storage = now;
+            if let Some((pid, send, receive)) = now.there {
+                service.set_media(media(now.epoch(), pid, send, receive));
+                reported -= unstored;
+                support::put(272, support::word(272) - unstored);
+                unstored = 0;
+            }
         }
         match native::receive(from) {
             Ok(message) => {
@@ -225,9 +254,9 @@ fn run() -> ! {
                 }
             }
             // The settings go first: the log only uses time without a request.
-            Err(error) if error.is_again() && support::word(256) > reported => {
+            Err(error) if error.is_again() && incidents > reported => {
                 // The kernel keeps the last eight reports.
-                let number = reported.max(support::word(256).saturating_sub(8));
+                let number = reported.max(incidents.saturating_sub(8));
                 support::put(272, support::word(272) + number - reported);
                 let now = native::wall_clock_utc()
                     .map_or(0, |clock| u64::try_from(clock.unix_seconds).unwrap_or(0));
@@ -235,6 +264,7 @@ fn run() -> ! {
                     .is_some_and(|incident| service.media_mut().append(incident, now).is_ok());
                 let word = if stored { 264 } else { 272 };
                 support::put(word, support::word(word) + 1);
+                unstored = if stored { 0 } else { unstored + 1 };
                 reported = number + 1;
             }
             // A rebind closes this endpoint, which ends the wait with an error.

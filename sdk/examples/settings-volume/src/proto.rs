@@ -196,6 +196,14 @@ impl<M: SettingsMedia> Service<M> {
         self.compositor = compositor;
     }
 
+    /// The kernel replaced the volume service. The record on the disk counts, because a
+    /// write that ran when the old service ended can have been stored or not.
+    pub fn set_media(&mut self, media: M) {
+        self.media = media;
+        self.store = SettingsStore::new();
+        self.refresh();
+    }
+
     pub fn generation(&self) -> Result<u64, Error> {
         self.store.generation()
     }

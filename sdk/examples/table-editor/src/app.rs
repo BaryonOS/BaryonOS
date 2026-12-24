@@ -25,7 +25,7 @@ use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
 use nieuw_os_sdk_runtime::{
-    native, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+    native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
 use nieuw_os_table_editor::{document::Document, document_view::View};
 use volume_core::notice::Notice;
@@ -110,16 +110,21 @@ fn volume() -> Option<VolumeSession<NativeTransport>> {
         return None;
     }
     let handle = |at| Handle::from_raw(support::word(at)).unwrap_or_else(|_| fail(70));
-    let session = VolumeSession::new(
-        NativeTransport,
+    Some(link(
         support::word(744),
         support::word(736),
-        0,
         SendEndpoint::from_handle(handle(720)),
         ReceiveEndpoint::from_handle(handle(728)),
-        POLLS,
-    );
-    Some(session.unwrap_or_else(|_| fail(71)))
+    ))
+}
+fn link(
+    epoch: u64,
+    service: u64,
+    send: SendEndpoint,
+    receive: ReceiveEndpoint,
+) -> VolumeSession<NativeTransport> {
+    VolumeSession::new(NativeTransport, epoch, service, 0, send, receive, POLLS)
+        .unwrap_or_else(|_| fail(71))
 }
 fn done(config: &Bootstrap, notify: bool) -> ! {
     if notify {
@@ -186,6 +191,7 @@ pub extern "C" fn table_main() -> ! {
     } else {
         Document::new(support::word(752) as usize, buffers)
     };
+    let mut storage = Storage::read(support::word);
     if let Some(session) = volume() {
         editor.connect(session).unwrap_or_else(|_| fail(72));
     }
@@ -264,6 +270,14 @@ pub extern "C" fn table_main() -> ! {
         if paused || lost {
             native::yield_now().unwrap_or_else(|_| fail(97));
             continue;
+        }
+        let now = Storage::read(support::word);
+        if now != storage {
+            storage = now;
+            if let Some((pid, send, receive)) = now.there {
+                // The cells stay. A failure is on the screen.
+                let _ = editor.connect(link(now.epoch(), pid, send, receive));
+            }
         }
         let (width, height) = (
             u32::from(geometry.assigned.width),

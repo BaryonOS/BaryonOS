@@ -38,6 +38,22 @@ const SERVICES: &[Service] = &[
         ready: keys::ready,
         start: keys::start,
     },
+    // Last: init's word for it then depends on no other service. With protected
+    // projects the project service and the key service hold links that nothing renews yet.
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(any(
+            feature = "test-window-session-net-resolve",
+            feature = "test-window-session-projects",
+            feature = "native-window-session-keystate"
+        ))
+    ))]
+    Service {
+        slot: VOLUME,
+        identity: ServiceIdentity::ObjectStore,
+        ready: volume::ready,
+        start: volume::start,
+    },
 ];
 // Nothing in these profiles takes frames after the start except a replacement,
 // so the frames of the ended process are still there for the next one.
@@ -171,6 +187,18 @@ pub(super) fn report(
     settings::report(_s, &_incident);
 }
 
+/// Nothing starts it again before the next boot.
+fn turn_off(_s: &State, index: usize) {
+    record().lives[index].off = true;
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if SERVICES[index].slot == VOLUME {
+        volume::stay_off(_s, record().lives[index].epoch);
+    }
+}
+
 /// Caller checked: a live init that has not finished the session.
 pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     // Both gates too: an installer start has none of these services.
@@ -228,7 +256,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
                 RestartOutcome::SuppressedByPolicy,
             );
             print_number(b"SERVICE:LIMIT:", slot as u64);
-            record().lives[index].off = true;
+            turn_off(s, index);
         }
         return Err(code);
     }
@@ -248,7 +276,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
             // Init asks again after -8. After any other code the service stays off.
             if code != -8 && counted {
                 report(s, service.identity, fault, RestartOutcome::Failed);
-                record().lives[index].off = true;
+                turn_off(s, index);
             }
             return Err(code);
         }
@@ -278,7 +306,9 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         s.cleanup(slot);
         report(s, service.identity, fault, RestartOutcome::Failed);
         print_number(b"SERVICE:START_FAILED:", slot as u64);
-        record().lives[index].off = code != -8;
+        if code != -8 {
+            turn_off(s, index);
+        }
         return Err(code);
     }
     close_recorded(e, init, life.process);

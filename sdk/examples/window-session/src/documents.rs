@@ -39,6 +39,10 @@ impl<T: Transport> Documents<T> {
             notices: [[None; 2]; DOCUMENT_APPS],
         }
     }
+    /// The kernel replaced the volume service. The new one knows no right and no end.
+    pub fn rebind(&mut self, store: Client<T>) {
+        (self.store, self.ended, self.retry) = (store, 0, 0);
+    }
     /// Take a notice that Files sent. False for one that names no living app.
     pub fn opened(&mut self, bytes: &[u8], gone: u8) -> bool {
         let Some(notice) = Notice::decode(bytes) else {
@@ -131,6 +135,22 @@ mod tests {
         assert!(!documents.is_free(2));
         documents.end_rights(2, 1);
         assert_eq!(service.borrow().seen.len(), 2);
+    }
+
+    #[test]
+    fn a_new_volume_service_hears_every_end_again() {
+        let old = Rc::new(RefCell::new(Service::default()));
+        let link = |service: &Rc<RefCell<Service>>| Client::new(Link(service.clone()), 7, 1);
+        let mut d = Documents::new(link(&old), [2, 0]);
+        d.end_rights(2, 0);
+        old.borrow_mut().silent = true;
+        d.end_rights(3, 1);
+        let new = Rc::new(RefCell::new(Service::default()));
+        d.rebind(link(&new));
+        assert!(!d.is_free(2));
+        // At once, although the old service was silent.
+        d.end_rights(3, 2);
+        assert_eq!((d.ended(), new.borrow().seen.len()), (3, 2));
     }
 
     #[derive(Default)]

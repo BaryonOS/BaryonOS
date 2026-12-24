@@ -58,6 +58,8 @@ pub(super) fn keys_ended(s: &State) {
     keys::ended(s);
 }
 #[cfg(feature = "native-window-session-net")]
+#[path = "window_volume.rs"]
+mod volume;
 #[path = "window_silence.rs"]
 pub(super) mod silence;
 
@@ -474,36 +476,11 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
 
 /// The volume service with its disk ranges, the key service, and Files as their client.
 fn storage(s: &State) {
-    let [init, key, volume, app] = [INIT, KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
-    let e = m4::engine();
-    let (doc_reply, volume_reply) = channel(e, app, volume);
-    let (doc_ingress, app_document) = channel(e, volume, app);
-    let root = e.create_endpoint(volume).unwrap();
-    let other_doc = e.derive(volume, root, RECV).unwrap();
-    e.close(volume, root).unwrap();
-    // U03-T3: the read-only profile downgrades only the service and block grant;
-    // Material stays EditMode::ReadWrite so a real save reaches the service.
-    // The separate client read-only mode leaf keeps this same grant and also
-    // starts Material in EditMode::ReadOnly (word 112 below).
-    let readonly = cfg!(any(
-        feature = "test-system-recover",
-        feature = "test-window-session-readonly",
-        feature = "test-window-session-readonly-mode"
-    ));
-    // Volume table v4 adds the system-domain extension (#1198), v5 the project
-    // domain.
-    let sectors = if cfg!(feature = "test-window-session-projects") {
-        3908
-    } else if SETTINGS_LINK == 1 {
-        676
-    } else {
-        580
-    };
     // Issue 1623: on a disk that also holds the update store, both grants lie in
     // the data partition. Without a range that can be trusted there is no grant,
     // so the service reports no storage and no process can reach the disk.
     let disk = crate::m2::disk();
-    let start = disk.volume_start(m5::device(), 4 + sectors);
+    let start = disk.volume_start(m5::device(), 4 + volume::SECTORS);
     if disk != Disk::Unavailable {
         serial::write(match (disk, start) {
             (_, Some(_)) => b"DISK:CAPTURED\n",
@@ -513,47 +490,9 @@ fn storage(s: &State) {
             _ => b"DISK:REJECTED:MISMATCH\n",
         });
     }
-    let mut grant = |first, sector_count, rights| {
-        start.map_or(0, |start| {
-            let scope = BlockScope {
-                device: 0,
-                first_sector: start + first,
-                sector_count,
-            };
-            e.create_block_device_with_rights(volume, scope, rights)
-                .unwrap()
-        })
-    };
-    let block = grant(
-        4,
-        sectors,
-        if readonly {
-            BLOCK_READ
-        } else {
-            BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
-        },
-    );
-    // #1209: sectors 0 to 3 of the device or partition lie outside the volume
-    // scope. A separate read-only grant lets the service see a partition table
-    // or file system there and refuse to format; it can never write them.
-    let probe = grant(0, 4, BLOCK_READ);
-    #[cfg(any(
-        feature = "test-window-session-readonly",
-        feature = "test-window-session-readonly-mode"
-    ))]
-    require(
-        e.check_block(volume, block, BLOCK_READ).is_ok()
-            && e.check_block(volume, block, BLOCK_WRITE).is_err()
-            && e.check_block(volume, block, BLOCK_FLUSH).is_err(),
-        b"READONLY_GRANT",
-    );
-    require(
-        start.is_none()
-            || e.check_block(volume, probe, BLOCK_READ).is_ok()
-                && e.check_block(volume, probe, BLOCK_WRITE).is_err()
-                && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
-        b"FOREIGN_PROBE_GRANT",
-    );
+    volume::link(s, start, 1);
+    let [key, volume, app] = [KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
+    let e = m4::engine();
     let entropy = e.create_entropy(key).unwrap();
     // Unconnected legacy key endpoints stay wholly within the key principal.
     let unused_key_ingress = |e: &mut Engine| {
@@ -602,35 +541,15 @@ fn storage(s: &State) {
         put(s, VOLUME, 96, send);
         put(s, VOLUME, 136, receive);
     }
-    for (at, value) in [
-        (32, 1),
-        (48, block),
-        (56, doc_ingress),
-        (80, other_doc),
-        (88, volume_reply),
-        (72, volume_reply),
-        (120, u64::from(readonly)),
-        (160, app),
-        (168, init),
-        (176, volume),
-        (216, probe),
-    ] {
-        put(s, VOLUME, at, value);
-    }
-    for (at, value) in [
-        (72, doc_reply),
-        (80, app_document),
-        (
-            112,
-            u64::from(cfg!(any(
-                feature = "test-system-recover",
-                feature = "test-window-session-readonly-mode"
-            ))),
-        ),
-        (168, volume),
-    ] {
-        put(s, MATERIAL, at, value);
-    }
+    put(
+        s,
+        MATERIAL,
+        112,
+        u64::from(cfg!(any(
+            feature = "test-system-recover",
+            feature = "test-window-session-readonly-mode"
+        ))),
+    );
     // Read both mode words back from the live process images, not from the
     // manifest constants. Material refuses a word 112 above 1 at bootstrap.
     #[cfg(feature = "test-window-session-readonly-mode")]
@@ -858,11 +777,15 @@ pub(super) fn manifest(s: &mut State) {
     #[cfg(feature = "native-window-session-settings")]
     if !installer::installing() {
         settings::manifest(s);
+        settings::report_previous(s);
         #[cfg(all(
             feature = "native-window-session-net",
             not(feature = "test-window-session-net-resolve")
         ))]
-        documents::manifest(s);
+        {
+            documents::manifest(s);
+            volume::hold(s);
+        }
     }
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s);
@@ -1716,11 +1639,14 @@ pub(super) fn poll(s: &mut State) {
         // #1209: once the volume serves, report the probe outcome once and
         // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.
-        if !installer::installing() && word(s, VOLUME, 192) == 1 {
+        if !installer::installing() && volume::alive(s) && word(s, VOLUME, 192) == 1 {
             let report = word(s, VOLUME, 224);
             let foreign = report & 0xff;
             require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-            foreign_evidence(foreign, report, m5::broker_summary().0);
+            if foreign == 2 {
+                volume::serves(report);
+            }
+            foreign_evidence(foreign, report, volume::submitted());
         }
         #[cfg(feature = "native-window-session-qsim")]
         qsim::observe(s);
@@ -1849,9 +1775,11 @@ pub(super) fn poll(s: &mut State) {
     // failure.
     // Bits 8..24 carry the head and bits 24..40 the unclaimed-scope
     // classification, reported as given.
-    if !installer::installing() {
+    // A service that ended and was not replaced reports nothing any more.
+    if !installer::installing() && volume::alive(s) {
         let report = word(s, VOLUME, 224);
         let foreign = report & 0xff;
+        let submitted = volume::submitted();
         if word(s, VOLUME, 192) != 9 || foreign != 0 {
             require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
             foreign_evidence(foreign, report, submitted);

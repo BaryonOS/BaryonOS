@@ -332,6 +332,10 @@ pub extern "C" fn _start() -> ! {
     // With a head check, data in a scope that was never ours is refused
     // like a foreign head instead of stopping the service as Corrupt.
     let mut failed = no_disk.then_some(Status::NoDevice);
+    // This service replaces one that had a volume here.
+    if support::word(240) == 1 {
+        service.expect_volume();
+    }
     let unclaimed = !no_disk
         && recover(&mut service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
             #[cfg(feature = "r5-portal")]
@@ -352,11 +356,12 @@ pub extern "C" fn _start() -> ! {
     // unmarked scope is not), 2 serving normally. Bits 8..24: the head
     // classification (`foreign::Content::code`) when a probe grant exists.
     // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
+    // Bit 40: the scope holds a volume.
     let outcome = match (probe, service.refused()) {
         _ if failed.is_some() => 0,
         (0, _) => 0,
         (_, true) => 1 | head.code() << 8 | scope << 24,
-        (_, false) => 2 | head.code() << 8,
+        (_, false) => 2 | head.code() << 8 | u64::from(service.holds_volume()) << 40,
     };
     // One operation per boot, with no lane reuse or second holder of SEND.
     // The service and its binding die together when this fixture terminates.
