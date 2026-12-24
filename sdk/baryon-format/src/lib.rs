@@ -1157,6 +1157,11 @@ impl Tx {
             root: hash(&f),
         };
         s.write(self.pos, &d)?;
+        // A footer never reaches the disk before the save it describes. Without this an
+        // ordinary power cut could look like `Error::Damaged`, which asks a person.
+        if old.is_some() {
+            s.flush()?;
+        }
         s.write(foot, &f)?;
         s.flush()?;
         k.publish(old, new)?;
