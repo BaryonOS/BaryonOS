@@ -246,6 +246,11 @@ impl<'a, T: Transport> Document<'a, T> {
         self.changes + self.cells.generation()
     }
 
+    /// Closing now would lose cells: unsaved ones, or those that only undo still has.
+    pub fn must_ask(&self) -> bool {
+        self.is_unsaved() || self.replaced.is_some()
+    }
+
     pub fn is_unsaved(&self) -> bool {
         self.is_open()
             && (self.cells.is_typed()
@@ -366,6 +371,9 @@ impl<'a, T: Transport> Document<'a, T> {
             write,
         };
         self.show_mine();
+        if self.both {
+            self.finish_both();
+        }
         // After `KeepBoth` this is not the file that Files gave.
         let open = self.session.as_ref().and_then(|session| session.draft());
         let open = open.map(|draft| draft.object).filter(|_| self.is_open());
@@ -413,6 +421,22 @@ impl<'a, T: Transport> Document<'a, T> {
             Ok(()) if !session.is_dirty() && sent => self.saved(),
             Ok(()) if !session.is_dirty() => self.stored(),
             Ok(()) => self.both = false,
+            Err(error) => self.failed(error),
+        }
+    }
+
+    /// Which file is open must be known before another right is compared with it.
+    fn finish_both(&mut self) {
+        let next = self.next.take();
+        while self.is_saving() {
+            self.step();
+        }
+        self.next = next;
+        let Some(session) = self.session.as_mut().filter(|s| s.is_uncertain()) else {
+            return;
+        };
+        match session.settle() {
+            Ok(()) => self.saved(),
             Err(error) => self.failed(error),
         }
     }
@@ -472,7 +496,7 @@ impl<'a, T: Transport> Document<'a, T> {
         self.show_mine();
         if self.is_saving() {
             self.closing = true;
-        } else if self.is_unsaved() || self.replaced.is_some() {
+        } else if self.must_ask() {
             self.question(Ask::Close);
         } else if self.is_open() {
             self.empty(None);
@@ -835,6 +859,13 @@ impl<'a, T: Transport> Document<'a, T> {
     fn saved(&mut self) {
         if let Some(replaced) = self.replaced.as_mut() {
             replaced.revision = None;
+        }
+        // The right moved to the second file, and from now on that is its name.
+        let draft = self.session.as_ref().and_then(|session| session.draft());
+        if let (Some(given), Some(draft)) = (self.given.as_mut(), draft) {
+            if given.object != draft.object {
+                (given.object, given.revision) = (draft.object, draft.loaded_revision);
+            }
         }
         self.stored();
     }

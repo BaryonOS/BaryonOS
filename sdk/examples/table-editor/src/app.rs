@@ -209,7 +209,7 @@ pub extern "C" fn table_main() -> ! {
         if let Some(message) = control(&config) {
             match message.payload() {
                 // The session wants to stop: no, not before the person answers.
-                [5] if editor.is_unsaved() || editor.is_saving() => {
+                [5] if editor.must_ask() || editor.is_saving() => {
                     editor.request_close();
                     send(config.registry, 6);
                 }

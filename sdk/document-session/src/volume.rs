@@ -897,7 +897,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             );
         self.upload = None;
         // The conflict is known already when a second document is saved.
-        let beside = self.beside.take_if(|_| !self.uncertain).is_some();
+        let beside = self.beside.is_some();
+        self.beside.take_if(|_| !self.uncertain);
         if error == Error::Service(Status::Stale) || self.conflict && !beside {
             Error::Conflict
         } else {

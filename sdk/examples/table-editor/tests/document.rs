@@ -203,7 +203,10 @@ impl Host {
         out
     }
     fn app_may_read(&mut self) -> bool {
-        let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, FILE), &[]);
+        self.app_has_right(FILE)
+    }
+    fn app_has_right(&mut self, object: u64) -> bool {
+        let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, object), &[]);
         let app = Binding::Object(APP);
         let reply = self.service.handle_bound(0, app, &stat, &mut self.disk);
         wire::header(&reply).status == 0
@@ -563,13 +566,9 @@ fn keep_both_stores_a_second_file_and_goes_on_with_it() {
         }
         finish_save(&mut sheets);
         assert_eq!(host.borrow_mut().stored(), FROM_FILES);
-        assert!(
-            host.borrow().on_disk(if typed {
-                b"Item,Qty\nPaper,7\n5"
-            } else {
-                b"Item,Qty\nPaper,7\n"
-            }) || typed
-        );
+        if !typed {
+            assert!(host.borrow().on_disk(EDITED));
+        }
         if close {
             assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
             continue;
@@ -589,8 +588,83 @@ fn keep_both_stores_a_second_file_and_goes_on_with_it() {
         sheets.open(FILE, 2, true);
         assert_eq!(sheets.name(), Some("Table.csv"));
         assert_eq!(text_at(&sheets, 1, 0), "Pens");
-        let held = host.borrow().service.table().entries.len();
-        assert!(held > 0);
+        let copy = second(&host);
+        assert!(!host.borrow_mut().app_has_right(copy));
+    }
+}
+
+/// The file that `KeepBoth` made.
+fn second(host: &Rc<RefCell<Host>>) -> u64 {
+    let host = host.borrow();
+    let entries = &host.service.table().entries;
+    let mut copies = (0..)
+        .zip(entries)
+        .filter(|(_, entry)| entry.name() == b"Table (2).csv");
+    copies.next().unwrap().0
+}
+
+/// Files gave the first file at the revision that it still has, so its next right has
+/// the same name as the one that moved.
+#[test]
+fn the_first_file_can_be_opened_again_after_keep_both() {
+    for edited in [false, true] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, FROM_FILES);
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.open(FILE, 2, true);
+        conflict(&mut sheets);
+        sheets.choose(Action::KeepBoth);
+        finish_save(&mut sheets);
+        let copy = second(&host);
+        if edited {
+            // These cells cannot be stored: the second file changed as well.
+            keys(&mut sheets, &[PhysicalKey::Digit3, PhysicalKey::Enter]);
+            host.borrow_mut().save(copy, FROM_FILES);
+        }
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.open(FILE, 2, true);
+        finish_save(&mut sheets);
+        let rights = [FILE, copy].map(|file| host.borrow_mut().app_has_right(file));
+        assert_eq!(rights, [!edited, edited]);
+        if edited {
+            assert_eq!(sheets.notice(), Some(Notice::Conflict));
+            sheets.choose(Action::KeepBoth);
+            finish_save(&mut sheets);
+            assert_eq!(sheets.notice(), Some(Notice::SavedBoth));
+        } else {
+            assert_eq!(sheets.name(), Some("Table.csv"));
+        }
+    }
+}
+
+#[test]
+fn a_second_file_whose_answer_was_lost_is_found_again() {
+    for opened_next in [false, true] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, FROM_FILES);
+        start_save(&mut sheets);
+        host.borrow_mut().lose = Lose::CommitReply;
+        sheets.choose(Action::KeepBoth);
+        finish_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+        assert!(sheets.is_unsaved());
+        host.borrow_mut().lose = Lose::Nothing;
+        sheets.connect(channel(&host)).unwrap();
+        let copy = second(&host);
+        let (file, revision) = if opened_next { (copy, 1) } else { (FILE, 2) };
+        host.borrow_mut().grant(file, revision, true);
+        sheets.open(file, revision, true);
+        assert!(!sheets.is_unsaved());
+        assert_eq!(
+            text_at(&sheets, 1, 0),
+            if file == copy { "Paper" } else { "Pens" }
+        );
+        let rights = [FILE, copy].map(|file| host.borrow_mut().app_has_right(file));
+        assert_eq!(rights, [file == FILE, file == copy]);
+        sheets.request_close();
+        assert!(!host.borrow_mut().app_has_right(file));
     }
 }
 
@@ -637,7 +711,7 @@ fn undo_brings_back_the_cells_that_the_stored_version_replaced() {
     let (host, mut sheets) = shown(FROM_FILES);
     choose_stored(&mut sheets);
     assert_eq!(sheets.notice(), None);
-    assert!(sheets.mine().is_none() && !sheets.is_unsaved());
+    assert!(sheets.mine().is_none() && !sheets.is_unsaved() && sheets.must_ask());
     // Later changes go first.
     edit(&mut sheets);
     undo(&mut sheets);

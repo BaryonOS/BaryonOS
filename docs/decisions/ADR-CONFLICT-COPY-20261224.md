@@ -95,6 +95,8 @@ Files already shows older versions. It gets one action there for a table: *Open 
 - Domain 0 has few places until table version 7 is on `main`. A full store refuses the copy; the cells stay on the screen.
 - When somebody deletes the document while it is open in Sheets, the right ends. Then this operation cannot help and the cells cannot be stored. They stay on the screen.
 - When all rights ended, for example at a lock, a new right starts at the version that is stored then. The service then no longer knows of a conflict from before and refuses the copy; the cells stay on the screen.
+- A lost answer and a lock together: a new right on the first document then says nothing about the copy. Sheets shows the conflict, although the copy can exist; Files shows it.
+- Undo goes back to the cells of one replaced version, the last one, and not past changes that the history forgot. Closing asks while such cells are left.
 - *Show the other version* compares cell by cell. After an inserted row every later row is marked.
 - When Files gives a right again after unlocking (ADR-OPEN-DOCUMENT, condition 2, not built), it has to know that the right moved. Until that is designed, the person opens the copy again from Files.
 

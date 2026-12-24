@@ -1206,12 +1206,16 @@ impl Service {
                         self.end_grant(place);
                     } else {
                         // A later grant on the same document is another right.
-                        self.end_grants(place, |held| {
-                            let named = |(object, revision): (usize, u64)| {
-                                object + 1 == request.count as usize && revision == request.revision
-                            };
-                            named((held.object, held.revision)) || held.given.is_some_and(named)
-                        });
+                        let named = (request.count as usize - 1, request.revision);
+                        let is_now = |held: &Grant| (held.object, held.revision) == named;
+                        let mut held = self.grants.get(place).into_iter().flatten().flatten();
+                        // Files can give a document again after its right moved to a copy.
+                        // Both then have this name, and only the new one is on the document.
+                        if held.any(is_now) {
+                            self.end_grants(place, is_now);
+                        } else {
+                            self.end_grants(place, |held| held.given == Some(named));
+                        }
                     }
                     Ok(reply(&request, self.epoch, request.revision, 0, 0, &[]))
                 }

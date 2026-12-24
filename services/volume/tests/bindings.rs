@@ -2391,15 +2391,23 @@ fn files_can_end_a_right_that_moved() {
         assert_eq!(call(&mut s, &mut d, APP, &stat.0, &[]), expected);
     }
     // Files can give the first document again: that is another right, with its own end.
-    let (mut s, mut d) = changed();
-    assert_eq!(copy(&mut s, &mut d, 93, 2), Ok((3, 1)));
-    s.grant(0, 0, 3, true).unwrap();
-    let mut end = plain(wire::END_GRANT, 0, 3, 0);
-    end.0.count = 1;
-    for (object, expected) in [(0, Status::Access), (3, Status::Ok)] {
-        assert_eq!(call(&mut s, &mut d, Binding::Full, &end.0, &[]), Status::Ok);
-        let stat = plain(wire::STAT, object, 0, 0);
-        assert_eq!(call(&mut s, &mut d, APP, &stat.0, &[]), expected);
+    for again in [false, true] {
+        let (mut s, mut d) = changed();
+        if again {
+            // The right that moves then has the same name as the later one.
+            s.grant(0, 0, 3, true).unwrap();
+        }
+        assert_eq!(copy(&mut s, &mut d, 93, 2), Ok((3, 1)));
+        s.grant(0, 0, 3, true).unwrap();
+        let mut end = plain(wire::END_GRANT, 0, 3, 0);
+        end.0.count = 1;
+        for copy in [Status::Ok, if again { Status::Access } else { Status::Ok }] {
+            assert_eq!(call(&mut s, &mut d, Binding::Full, &end.0, &[]), Status::Ok);
+            for (object, expected) in [(0, Status::Access), (3, copy)] {
+                let stat = plain(wire::STAT, object, 0, 0);
+                assert_eq!(call(&mut s, &mut d, APP, &stat.0, &[]), expected);
+            }
+        }
     }
     // Also after a second move.
     let (mut s, mut d) = changed();
