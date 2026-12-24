@@ -20,7 +20,9 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document;
 * the language is changed in Settings while a changed text is open. Files says in Dutch that it is
-  not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text.
+  not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text;
+* "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
+  between, and after the next start it works again.
 
 With kernel feature test-window-session-projects-files-end the service faults after it has the text
 of a first save and before it stores it. The text must stay on screen, no protected file may exist,

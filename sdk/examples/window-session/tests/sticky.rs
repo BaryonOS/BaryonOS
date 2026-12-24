@@ -148,7 +148,7 @@ fn the_desktop_never_sees_a_key_go_down_twice() {
         seed ^= seed << 13;
         seed ^= seed >> 7;
         seed ^= seed << 17;
-        if seed % 64 == 0 {
+        if seed.is_multiple_of(64) {
             desk.on = !desk.on;
         }
         let index = (seed >> 8) as usize % keys.len();
