@@ -46,10 +46,12 @@ pub fn go(bytes: &[u8], send: impl FnOnce(usize) -> bool) {
     }
 }
 impl Starts {
-    /// `may`: the app has ended and the session goes on.
-    pub fn ask(&mut self, slot: usize, may: bool, now: u64) {
+    /// `goes_on`: the session runs and does not stop. `gone`: the apps that ended, one bit
+    /// each. An app that still runs does not start twice.
+    pub fn ask(&mut self, slot: usize, goes_on: bool, gone: u8, now: u64) {
+        let may = goes_on && gone & 1 << slot != 0;
         let state = &mut self.slots[slot];
-        if state.asked.is_some() {
+        if state.asked.is_some() || state.owed.is_some() {
             return;
         }
         let often = state.at[STARTS - 1].is_some_and(|at| now.saturating_sub(at) < WINDOW_TICKS);
@@ -57,7 +59,6 @@ impl Starts {
             (false, _) => state.owed = Some(FAILED),
             (true, true) => state.owed = Some(TOO_OFTEN),
             (true, false) => {
-                state.owed = None;
                 state.asked = Some(now);
             }
         }
@@ -67,6 +68,24 @@ impl Starts {
         (0..MAX_APPS)
             .map(|n| (self.turn + n) % MAX_APPS)
             .find(|&slot| self.slots[slot].asked.is_some())
+    }
+    /// Whether this app can start now. `free`: its old process holds no document.
+    /// `reported`: the ends that the compositor knows. It hears of the end first.
+    pub fn may_start(slot: usize, free: bool, reported: u8) -> bool {
+        free && reported & 1 << slot != 0
+    }
+    /// Whether the compositor must hear that this app ended. News about the new process
+    /// waits for the answer: in another order a dead process would look alive.
+    pub fn tells_end(&self, slot: usize, gone: u8, reported: u8) -> bool {
+        gone & !reported & 1 << slot != 0 && self.slots[slot].owed.is_none()
+    }
+    /// The session stops: a start that waits does not happen any more.
+    pub fn stop(&mut self) {
+        for slot in 0..MAX_APPS {
+            if self.slots[slot].asked.is_some() {
+                self.finish(slot, None);
+            }
+        }
     }
     /// The kernel cannot start it yet. After `START_TICKS` the start has failed.
     pub fn wait(&mut self, slot: usize, now: u64) {
@@ -87,11 +106,6 @@ impl Starts {
             state.at.rotate_right(1);
             state.at[0] = at;
         }
-    }
-    /// The compositor has not heard yet how the last request ended. News about the new
-    /// process waits for it: in another order a dead process would look alive.
-    pub fn owes(&self, slot: usize) -> bool {
-        self.slots[slot].owed.is_some()
     }
     /// The display was replaced: its requests and their answers are void. The limit stays.
     pub fn clear(&mut self) {
@@ -139,25 +153,27 @@ mod tests {
     fn an_app_starts_once_for_each_request_and_the_answer_is_not_lost() {
         let mut starts = Starts::default();
         assert_eq!(starts.due(), None);
-        starts.ask(1, true, 10);
-        starts.ask(1, true, 11);
-        starts.ask(1, false, 11);
+        starts.ask(1, true, 0b11, 10);
+        starts.ask(1, true, 0b11, 11);
+        starts.ask(1, true, 0, 11);
         assert_eq!(starts.due(), Some(1));
         assert!(answers(&mut starts).is_empty());
         starts.finish(1, Some(12));
         assert_eq!(starts.due(), None);
         starts.send(|_| false);
-        assert!(starts.owes(1) && !starts.owes(0));
+        // It has ended again meanwhile, and so did the other one.
+        assert!(!starts.tells_end(1, 0b11, 0) && starts.tells_end(0, 0b11, 0));
         assert_eq!(answers(&mut starts), [[23, 1, 0]]);
-        assert!(!starts.owes(1));
+        assert!(starts.tells_end(1, 0b11, 0));
+        assert!(!starts.tells_end(1, 0b11, 0b10) && !starts.tells_end(1, 0b01, 0));
         assert!(answers(&mut starts).is_empty());
     }
 
     #[test]
     fn only_a_started_process_gets_its_go_and_only_with_the_answer() {
         let mut starts = Starts::default();
-        starts.ask(0, false, 1);
-        starts.ask(1, true, 1);
+        starts.ask(0, true, 0, 1);
+        starts.ask(1, true, 0b11, 1);
         starts.finish(1, Some(2));
         let mut gone = Vec::new();
         let mut pass = |full: bool| {
@@ -180,10 +196,10 @@ mod tests {
     #[test]
     fn a_request_that_cannot_be_met_is_refused() {
         let mut starts = Starts::default();
-        starts.ask(0, false, 10);
+        starts.ask(0, true, 0, 10);
         assert_eq!(starts.due(), None);
         assert_eq!(answers(&mut starts), [[23, 0, 1]]);
-        starts.ask(0, true, 20);
+        starts.ask(0, true, 0b11, 20);
         starts.wait(0, 20 + START_TICKS - 1);
         assert_eq!(starts.due(), Some(0));
         starts.wait(0, 20 + START_TICKS);
@@ -194,8 +210,8 @@ mod tests {
     #[test]
     fn an_app_that_has_to_wait_holds_up_no_other() {
         let mut starts = Starts::default();
-        starts.ask(0, true, 1);
-        starts.ask(1, true, 1);
+        starts.ask(0, true, 0b11, 1);
+        starts.ask(1, true, 0b11, 1);
         starts.wait(0, 2);
         assert_eq!(starts.due(), Some(1));
         starts.finish(1, Some(3));
@@ -209,31 +225,66 @@ mod tests {
     fn a_fourth_start_within_a_minute_waits_for_the_person_and_the_time() {
         let mut starts = Starts::default();
         for at in [0, 100, 200] {
-            starts.ask(0, true, at);
+            starts.ask(0, true, 0b11, at);
             starts.finish(0, Some(at));
         }
         answers(&mut starts);
         // A replaced display does not lift the limit, and each app has its own.
         starts.clear();
-        starts.ask(1, true, 300);
+        starts.ask(1, true, 0b11, 300);
         assert_eq!(starts.due(), Some(1));
         starts.finish(1, Some(300));
-        starts.ask(0, true, WINDOW_TICKS - 1);
+        starts.ask(0, true, 0b11, WINDOW_TICKS - 1);
         assert_eq!(starts.due(), None);
         assert_eq!(answers(&mut starts), [[23, 0, 2], [23, 1, 0]]);
         // Nothing starts when the time passes, only when somebody asks again.
         assert_eq!(starts.due(), None);
-        starts.ask(0, true, WINDOW_TICKS);
+        starts.ask(0, true, 0b11, WINDOW_TICKS);
         assert_eq!(starts.due(), Some(0));
     }
 
     #[test]
     fn a_replaced_display_gets_no_answer_to_a_question_of_the_old_one() {
         let mut starts = Starts::default();
-        starts.ask(0, true, 1);
-        starts.ask(1, false, 1);
+        starts.ask(0, true, 0b11, 1);
+        starts.ask(1, true, 0, 1);
         starts.clear();
         assert_eq!(starts.due(), None);
         assert!(answers(&mut starts).is_empty());
+    }
+
+    #[test]
+    fn a_running_app_or_a_stopping_session_starts_nothing() {
+        for (goes_on, gone) in [(true, 0b01), (false, 0b11)] {
+            let mut starts = Starts::default();
+            starts.ask(1, goes_on, gone, 1);
+            assert_eq!(starts.due(), None);
+            assert_eq!(answers(&mut starts), [[23, 1, 1]]);
+        }
+    }
+
+    #[test]
+    fn the_end_is_told_and_the_document_is_free_before_a_start() {
+        assert!(Starts::may_start(1, true, 0b10));
+        assert!(!Starts::may_start(1, true, 0b01));
+        assert!(!Starts::may_start(1, false, 0b10));
+    }
+
+    #[test]
+    fn a_start_that_waits_ends_when_the_session_stops() {
+        let mut starts = Starts::default();
+        starts.ask(1, true, 0b11, 1);
+        starts.stop();
+        assert_eq!(starts.due(), None);
+        assert_eq!(answers(&mut starts), [[23, 1, 1]]);
+    }
+
+    #[test]
+    fn a_second_request_never_takes_the_go_of_a_started_app() {
+        let mut starts = Starts::default();
+        starts.ask(1, true, 0b10, 1);
+        starts.finish(1, Some(2));
+        starts.ask(1, true, 0, 3);
+        assert_eq!(answers(&mut starts), [[23, 1, 0]]);
     }
 }

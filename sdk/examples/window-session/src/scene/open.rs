@@ -8,23 +8,45 @@ use crate::apps::opens_again;
 use crate::shell::{Page, Run};
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
+/// Without a key for this long, somebody is no longer typing.
+const PAUSE: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+
 impl Scene {
     /// The process of this app ended without a clean exit. Its window can stay.
     pub fn app_stopped(&mut self, index: usize) {
         if self.is_retired(index) && index < self.active_count {
             self.shell.set_run(index, Run::Ended);
+            self.struck = (self.focused == index).then_some(index);
         }
     }
     pub fn ask_open(&mut self, index: usize) {
         self.open_request = Some(index);
+        self.awaited = Some(index);
     }
-    /// Enter or Space on the window of a stopped app.
+    /// Every key and click of the person, before anything else sees it.
+    pub(super) fn person_acts(&mut self, event: Event, now: u64) {
+        let acts = match event {
+            Event::Key(key) if key.action != KeyAction::Release => {
+                let before = self.last_key.replace(now);
+                self.typing = before.is_some_and(|at| now.saturating_sub(at) < PAUSE);
+                key.action == KeyAction::Press
+            }
+            Event::Mouse { input, .. } => input.buttons.bits() & input.changed.bits() != 0,
+            _ => false,
+        };
+        if acts {
+            self.awaited = None;
+        }
+    }
+    /// Enter or Space on the window of a stopped app. Somebody who was typing in it when
+    /// it stopped did not ask for a start: that needs a pause first.
     pub fn stopped_key(&mut self, key: KeyboardEvent) {
         if key.action == KeyAction::Press
             && matches!(
                 key.key,
                 PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space
             )
+            && !(self.typing && self.struck == Some(self.focused))
             && self.open_button(self.focused).is_some()
         {
             self.ask_open(self.focused);
@@ -96,11 +118,16 @@ impl Scene {
         self.shell.set_run(index, Run::Running);
         self.restore_size(index);
         self.shell.reveal(index);
-        // It comes to the front, except over a page that the person went to meanwhile.
-        if matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Launcher | Page::Search
-        ) && !self.keyboard_move_is_active()
+        self.reopened[index] = true;
+        // It comes to the front, unless the person did something else meanwhile.
+        if self.awaited.take_if(|app| *app == index).is_some()
+            && matches!(
+                self.shell.page(),
+                Page::Desktop | Page::Launcher | Page::Search
+            )
+            && !self.keyboard_move_is_active()
+            && !self.overlay_is_open()
+            && !self.switcher_is_open()
         {
             if self.shell.page() != Page::Desktop {
                 self.shell.open(Page::Desktop);

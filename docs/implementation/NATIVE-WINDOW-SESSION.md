@@ -136,7 +136,9 @@ the display is replaced.
 
 A person can open an app again after it closed or stopped: in the menu, in Search, or
 with the button in the window of a stopped app. An app that stops by itself never
-starts by itself. It comes back at the place and size of its window, without the old
+starts by itself, and keys that somebody was typing in it start nothing either: that
+needs a pause of one second. The app comes to the front only when the person did nothing
+else since the request. It comes back at the place and size of its window, without the old
 picture. Issue #1758 tracks the parts that are not built yet.
 
 | Message on CONTROL | From, to | Meaning |
@@ -148,7 +150,8 @@ Init keeps at most one request for an app, for at most 5 seconds, and starts one
 most three times in 60 seconds. It starts one app at a time, and none without a request:
 after a crash nothing starts by itself. The desktop does not offer Files and Sheets again
 until the volume service accepts their new process. Init ends the right of the old process on its document
-first. The kernel starts no app while the session is locked or locks. A replaced
+first. A request that waits ends when the session stops. An app that was opened again but
+draws nothing does not hold up a sign-in. The kernel starts no app while the session is locked or locks. A replaced
 display gets no answer to a question of the old one.
 
 **The new process for a running compositor.** The kernel fills one record of 64 bytes

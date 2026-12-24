@@ -9,9 +9,10 @@ With kernel feature native-window-session-net, for Calculator, Photos and Diagno
 * Files closes as well, but does not start again: the volume service knows only its first process.
 
 With kernel feature test-window-session-net-recovery the input source faults after Calculator was opened
-again and closed. The new display opens it, and it can close and open once more.
+again and closed. The new display opens it, and it can close and open once more. Then Calculator faults;
+its stopped window comes to the front and opens it again with Enter, and the new Calculator takes keys.
 
-A crashed app, a locked session, pointer input and other languages and sizes are outside this gate."""
+A locked session, pointer input and other languages and sizes are outside this gate."""
 from __future__ import annotations
 
 import argparse
@@ -29,7 +30,7 @@ import run_idle_rounds as rounds
 import run_materiaal_preview as preview
 import run_materiaal_cold as cold
 import run_window_session_net as net
-from run_window_sheets import FAULT, FAULTS
+from run_window_sheets import FAULT
 import volume_disk as v
 
 FEATURE = "native-window-session-net"
@@ -37,6 +38,9 @@ START = re.compile(rb"^WINDOW:APP_START_PID:(\d+)\r?\n", re.M)
 REPLACED = b"WINDOW:RECOVERIES:00000000000000000001"
 APPS = ("calculator", "photos", "diagnostics")
 CLOCK = 300  # pixels that the clock may change
+# Process 5, the input source, faults at 50 s; process 7, Calculator, at 150 s, after the rest of the case.
+FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1;7 1 15000 1")
+STRUCK = b"RECOVERY:T0:"
 
 
 def changed(one: bytes, other: bytes) -> int:
@@ -124,6 +128,25 @@ def faults(d: Desktop, report: dict) -> None:
     d.keys("tab")  # ends its line about the lost input
     d.choose("calculator")
     d.again("calculator")
+    d.settle()
+    if d.serial().count(STRUCK) != 1:
+        raise ValueError("Calculator failed before the rest of the case was done")
+    running = d.last
+    d.until("calculator stops", lambda: d.serial().count(STRUCK) == 2)
+    d.settle()
+    if changed(running, d.last) < CLOCK:
+        raise ValueError("nothing on the screen says that Calculator stopped")
+    before = d.starts()
+    d.does("calculator in front", ("alt+tab",))  # the focus went to another app
+    (d.directory / "stopped.ppm").write_bytes(d.last)
+    if d.starts() != before:
+        raise ValueError("a stopped app started before the person asked for it")
+    d.keys("ret")
+    d.until("calculator starts", lambda: d.starts() == before + 1)
+    d.settle()
+    fresh = d.last
+    if changed(fresh, d.work("calculator")) < CLOCK:
+        raise ValueError("the new Calculator takes no keys")
 
 
 CASES = {FEATURE: works, FAULT: faults}

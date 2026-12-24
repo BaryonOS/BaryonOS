@@ -242,6 +242,15 @@ pub struct Scene {
     sizes: size::Sizes,
     /// The app that a person asked to open again, until the end of the turn.
     open_request: Option<usize>,
+    /// The app that comes to the front when it runs, until the person does something else.
+    awaited: Option<usize>,
+    /// The app that stopped while it had the keys.
+    struck: Option<usize>,
+    last_key: Option<u64>,
+    /// The last key came within `PAUSE` of the one before: somebody is typing.
+    typing: bool,
+    /// Apps that were opened again; the next sign-in waits for no first picture of them.
+    reopened: [bool; WINDOWS],
     /// The on-screen keyboard for an app, as it is on screen.
     board: Option<Rect>,
     pub moves: u64,
@@ -450,6 +459,11 @@ impl Scene {
             title_press: None,
             sizes: size::Sizes::default(),
             open_request: None,
+            awaited: None,
+            struck: None,
+            last_key: None,
+            typing: false,
+            reopened: [false; WINDOWS],
             board: None,
             notifications_open: false,
             notice_dismissed: false,
@@ -2293,6 +2307,7 @@ impl Scene {
                 (input.dx, input.dy) = (0, 0);
             }
         }
+        self.person_acts(event, now);
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
                 self.revoked_keys &= !(1u128 << key.key as u8);

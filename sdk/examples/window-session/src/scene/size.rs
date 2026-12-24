@@ -448,9 +448,10 @@ impl Scene {
         self.sizes.wanted[index].is_some_and(|w| w.bound)
     }
     /// The frame that counts as drawn for a sign-in. While an app draws another size,
-    /// its last whole picture still shows.
+    /// its last whole picture still shows. An app that was opened again and draws nothing
+    /// must not keep the person out: its window is empty until then.
     pub fn shown_frame(&self, index: usize, completed: Option<u64>) -> Option<u64> {
-        if self.size_is_bound(index) {
+        if self.size_is_bound(index) || self.reopened.get(index) == Some(&true) {
             Some(1)
         } else {
             completed

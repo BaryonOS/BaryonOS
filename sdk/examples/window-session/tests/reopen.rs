@@ -1,8 +1,10 @@
 //! Opening a closed or stopped app again, on the side of the compositor.
 use nieuw_os_graphics::{text::labels::UI, Rect};
+use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 use nieuw_os_window_session::{
-    scene::{Damage, Scene, MAX_PIXELS},
+    clipboard::Broker,
+    scene::{AckDecision, Damage, Scene, MAX_PIXELS},
     shell::{Command, Page},
 };
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
@@ -63,6 +65,29 @@ impl Desk {
     fn stop(&mut self, index: usize) {
         self.scene.retire_leaf(index, &mut self.damage).unwrap();
         self.scene.app_stopped(index);
+    }
+    /// A key as main offers it, `now` in hundredths of a second.
+    fn types(&mut self, key: PhysicalKey, now: u64) {
+        let key = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        };
+        self.acts(Event::Key(key), now);
+        if !self.scene.focused_visible() {
+            self.scene.stopped_key(key);
+        }
+    }
+    fn acts(&mut self, event: Event, now: u64) {
+        let decision = self.scene.accept_acknowledged_input(
+            now,
+            Some(event),
+            &mut self.damage,
+            [&mut None, &mut None],
+            &mut [],
+            &mut Broker::new(),
+        );
+        assert!(matches!(decision, Ok(AckDecision::Forward(_))));
     }
     fn request(&mut self) -> Option<[u8; 2]> {
         self.scene.compact(&mut self.backing);
@@ -254,7 +279,9 @@ fn a_lock_wins_and_the_window_waits_behind_it() {
     held.scene.open_refused(1, 1, &mut held.damage);
     assert!(!held.scene.is_starting(1));
     assert_eq!(held.scene.shell.notice(), "");
-    // Its first picture counts for the next sign-in, as after a start.
+    // An app that never draws keeps nobody out at the sign-in.
+    assert_eq!(desk.scene.shown_frame(1, None), Some(1));
+    assert_eq!(desk.scene.shown_frame(0, None), None);
     for _ in 0..3 {
         desk.press(PhysicalKey::Enter);
     }
@@ -479,4 +506,45 @@ fn a_stopped_window_that_was_moved_comes_back_there() {
     let body = desk.scene.windows[1].body;
     assert_eq!((body.x, body.y), (moved.x, moved.y));
     assert_eq!(desk.scene.coming_body(1), moved);
+}
+
+#[test]
+fn an_app_that_opens_late_takes_no_keys_from_what_the_person_does_now() {
+    for page in [Page::Desktop, Page::Search] {
+        for acts in [false, true] {
+            let mut desk = Desk::new(1);
+            desk.close(1);
+            desk.scene.shell.open(page);
+            desk.scene.ask_open(1);
+            desk.request().unwrap();
+            if acts {
+                desk.types(PhysicalKey::A, 100);
+            }
+            assert!(desk.reopen(1, EPOCH));
+            assert_eq!(desk.scene.focused, usize::from(!acts));
+            let stays = if acts { page } else { Page::Desktop };
+            assert_eq!(desk.scene.shell.page(), stays);
+            assert!(desk.scene.visible(1) || acts && page == Page::Search);
+        }
+    }
+}
+
+#[test]
+fn a_stopped_app_does_not_start_from_keys_that_were_meant_for_it() {
+    let mut desk = Desk::new(1);
+    desk.close(0);
+    desk.scene.select(1).unwrap();
+    desk.types(PhysicalKey::A, 1000);
+    desk.stop(1);
+    assert_eq!(desk.scene.focused, 1);
+    for (key, now) in [
+        (PhysicalKey::Space, 1020),
+        (PhysicalKey::Enter, 1110),
+        (PhysicalKey::Enter, 1209),
+    ] {
+        desk.types(key, now);
+        assert_eq!(desk.request(), None);
+    }
+    desk.types(PhysicalKey::Enter, 1309);
+    assert_eq!(desk.request(), Some([25, 1]));
 }
