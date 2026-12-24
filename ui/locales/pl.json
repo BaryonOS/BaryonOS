@@ -1754,9 +1754,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Otwiera Twoje pliki, gdy zapomnisz hasła. Zapisz klucz na papierze.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Zapisz klucz na papierze.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Nikt nie będzie mógł ponownie pokazać Ci tego klucza.",

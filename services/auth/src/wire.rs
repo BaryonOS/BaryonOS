@@ -72,7 +72,7 @@ pub enum Method {
 
 /// Why something cannot be done now: the byte after the snapshot of an `UNAVAILABLE` or
 /// `LOCKED` reply, or no byte. It never depends on whether the secret was right, so
-/// `DENIED` has none, nor has a failure that only the right secret can reach.
+/// `DENIED` has none, and a failure that only the right secret can reach is `TpmSilent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {
     /// The trial of an update. An account can be made after a start that follows its

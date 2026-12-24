@@ -1754,9 +1754,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Se avaa tiedostosi, jos unohdat salasanasi. Kirjoita avain paperille.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Kirjoita avain paperille.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Kukaan ei voi näyttää tätä avainta sinulle uudelleen.",

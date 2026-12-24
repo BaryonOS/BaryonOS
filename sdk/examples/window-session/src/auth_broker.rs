@@ -80,6 +80,7 @@ enum Answer {
     Broker(BrokerReply),
     Key(Bytes, usize),
     MoreTime,
+    NoMoreTime,
     Created(AccountId),
     Failed(EnrolFailure),
     Accounts(Option<RetryPolicy>),
@@ -124,6 +125,7 @@ impl<C: Channel> Broker<C> {
                     core::str::from_utf8(&text[..length]).unwrap_or(""),
                 )),
                 Some(Answer::MoreTime) => shell.enrolment_reply(EnrolReply::MoreTime),
+                Some(Answer::NoMoreTime) => shell.enrolment_reply(EnrolReply::NoMoreTime),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
                 Some(Answer::Unread) => shell.accounts_reply(None),
@@ -298,7 +300,7 @@ impl<C: Channel> Desk<C> {
             }
             (Ask::Extend, wire::GRANTED) => Some(Answer::MoreTime),
             // The key still waits for its copy until its time.
-            (Ask::Extend, wire::INVALID) => None,
+            (Ask::Extend, wire::INVALID) => Some(Answer::NoMoreTime),
             (Ask::Extend, _) => {
                 self.enrolling = false;
                 Some(Answer::Failed(not_made))
@@ -650,7 +652,7 @@ mod tests {
         let answer = told(Ask::Extend, wire::GRANTED, &[]);
         assert!(matches!(answer, Some(Answer::MoreTime)));
         let kept = told_and_waits(Ask::Extend, wire::INVALID, &[]);
-        assert!(matches!(kept, (None, true)));
+        assert!(matches!(kept, (Some(Answer::NoMoreTime), true)));
         let gone = told_and_waits(Ask::Extend, wire::LOCKED, &[]);
         assert!(matches!(gone, (Some(Answer::Failed(Rejected)), false)));
     }

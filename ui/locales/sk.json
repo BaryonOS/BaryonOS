@@ -1754,9 +1754,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Otvorí vaše súbory, keď zabudnete heslo. Kľúč si zapíšte na papier.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Kľúč si zapíšte na papier.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Tento kľúč vám už nikto nemôže znova ukázať.",

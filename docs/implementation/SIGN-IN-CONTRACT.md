@@ -179,7 +179,7 @@ For first use and the list (section 4):
 | `LOCKED` or `UNAVAILABLE` to `CONFIRM` | the reason of the byte below, or else `Rejected`: read the list again. The key is of no use any more |
 | `LOCKED` to `ENROL` | `Rejected`: a lock came before the key |
 | `UNAVAILABLE` to `ENROL` | the reason of the byte below, or else `Unavailable` |
-| `GRANTED`, `INVALID`, `LOCKED` to `EXTEND` | `MoreTime`; nothing, the key stays until its time; `Rejected` |
+| `GRANTED`, `INVALID`, `LOCKED` to `EXTEND` | `MoreTime`; `NoMoreTime`, the key stays until its time; `Rejected` |
 | `UNAVAILABLE` to `LIST` | not read; the service reads the disk again after this answer, so another request can succeed |
 | `BUSY` to `LIST` | nothing yet: the disk is being read, and the adapter asks again |
 
@@ -225,7 +225,8 @@ one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
 | 7 | the disk does not answer | `DriveUnavailable` | `DriveUnavailable` |
 
 `DENIED` never has the byte. No byte may tell whether the password was right:
-after the TPM has accepted a password, a later failure is a `LOCKED` without it.
+after the TPM has accepted a password, any later failure is a `LOCKED` with byte 3, as
+from a TPM that gives no verdict.
 
 **More time for the recovery key.** `EXTEND` (9) starts the ten minutes again from
 that request, at most ten times for one key. After that it is `INVALID` and the key
@@ -296,7 +297,8 @@ read would look free, and an enrolment would replace it.
    second enrolment would replace the counter that the first record needs.
 4. Until the records are stored the account does not exist. Leaving the page, a
    lock, a restart of the screen or of the service, or 10 minutes without a
-   match erases the name, the password and the recovery key.
+   match erases the name, the password and the recovery key. The person can ask for ten
+   more minutes, at most ten times: 110 minutes at most.
    After the match a lock, a cancel or another screen ends the work before the next
    operation of the TPM. The lock is answered then, and the typed copy gets no answer.
    Once the write was sent, it completes, and the account exists.
@@ -313,7 +315,7 @@ screen keeps drawing while the service works. The answer goes to
 The adapter gives each `begin` and `confirm` a number and drops an answer with an
 older number; `abandon` ends everything before it. The screen waits 60 seconds
 for an answer and 10 minutes for a matching copy; a wrong copy does not lengthen
-those 10 minutes, and a copy sent just before their end still gets its 60
+the time of the service, and a copy sent just before its end still gets its 60
 seconds. A clock that steps back ends first use. The two AUTH1 messages are
 `ENROL` (6), with the name and the password, and `CONFIRM` (8), with the length
 and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`,

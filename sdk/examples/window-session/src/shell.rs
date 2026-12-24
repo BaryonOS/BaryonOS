@@ -271,6 +271,8 @@ pub enum EnrolReply<'a> {
     Key(&'a str),
     /// The person has ten more minutes from now to copy the key.
     MoreTime,
+    /// No more time for this key. It stays until its time.
+    NoMoreTime,
     /// The profile is stored.
     Created(AccountId),
     Failed(EnrolFailure),
@@ -2462,6 +2464,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 true
             }
+            (Recovery::Shown, EnrolReply::NoMoreTime) if self.extending => {
+                (self.time_asked, self.extending) = (false, false);
+                self.extended = self.enrolment.extensions();
+                self.notice.clear();
+                if self.field_action(self.focus).is_none() {
+                    self.focus = 0;
+                }
+                true
+            }
             (Recovery::Checking, EnrolReply::Created(id)) => {
                 self.recovery = Recovery::None;
                 // The list of the service names it from now on.
@@ -2487,7 +2498,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 true
             }
             (Recovery::None, _)
-            | (_, EnrolReply::Key(_) | EnrolReply::Created(_) | EnrolReply::MoreTime)
+            | (
+                _,
+                EnrolReply::Key(_)
+                | EnrolReply::Created(_)
+                | EnrolReply::MoreTime
+                | EnrolReply::NoMoreTime,
+            )
             | (Recovery::Shown, EnrolReply::Failed(EnrolFailure::Group(_))) => false,
             (_, EnrolReply::Failed(failure)) => self.enrolment_failed(failure),
         }
@@ -8013,6 +8030,26 @@ mod profile_input_tests {
         type_first_use(&mut shell, PhysicalKey::F2);
         assert_eq!(shell.enrolment.extended, 10);
         assert!(shell.advance_time(start + COPY_MS));
+        assert!(erased(&shell));
+    }
+
+    #[test]
+    fn a_refusal_of_more_time_leaves_the_copy_as_it_was() {
+        let mut shell = first_use();
+        shell.enrolment.extensions = 10;
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        type_copy(&mut shell, "a1b01");
+        assert!(shell.advance_time(COPY_MS - ASK_MS));
+        type_first_use(&mut shell, PhysicalKey::F2);
+        assert!(!shell.enabled(GROUPS));
+        assert!(shell.enrolment_reply(EnrolReply::NoMoreTime));
+        assert!(shell.focus < GROUPS && shell.enabled(GROUPS));
+        assert_eq!(shell.recovery_copy[1].as_str(), "1");
+        assert!(!shell.enrolment_reply(EnrolReply::NoMoreTime));
+        // No second question, and the time did not change.
+        assert!(!shell.advance_time(COPY_MS - 1));
+        assert!(shell.advance_time(COPY_MS));
         assert!(erased(&shell));
     }
 

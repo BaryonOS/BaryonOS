@@ -1754,9 +1754,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Vă deschide fișierele dacă uitați parola. Scrieți cheia pe hârtie.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Scrieți cheia pe hârtie.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Nimeni nu vă va mai putea arăta din nou această cheie.",

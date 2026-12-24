@@ -921,9 +921,10 @@ fn another_start_refuses_the_password_without_counting_it() {
     assert_eq!(answer.status, wire::GRANTED);
 }
 
-/// Only the right password gets that far, so the screen must not show what failed.
+/// Only the right password gets that far, so the screen must not see that it did: the reply
+/// is that of a TPM which is silent before its verdict.
 #[test]
-fn a_failure_after_the_tpm_accepted_the_password_has_no_cause() {
+fn a_failure_after_the_tpm_accepted_the_password_looks_like_one_before_it() {
     let mut computer = new(Model::default());
     let (account, _) = computer.first_use();
     // PCR 13, epoch, unseal; then the TPM is silent.
@@ -931,7 +932,11 @@ fn a_failure_after_the_tpm_accepted_the_password_has_no_cause() {
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert!(computer.tpm.confirms.is_none());
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
-    assert_eq!(answer.extra, []);
+    assert_eq!(answer.extra, [Cause::TpmSilent as u8]);
+    computer.world.borrow_mut().now += 2 * HZ;
+    computer.tpm.lost = Some(Fault::Unavailable);
+    let before = computer.verify(account, Method::Password, b"wrong");
+    assert_eq!((before.status, before.extra), (answer.status, answer.extra));
     // The check after it can tell its own failure again.
     computer.tpm.phase = Some([0x5A; 32]);
     computer.world.borrow_mut().now += 2 * HZ;

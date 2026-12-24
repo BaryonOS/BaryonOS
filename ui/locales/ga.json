@@ -1754,9 +1754,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Pasfhocal dearmadta? Osclaíonn sí do chomhaid. Scríobh ar pháipéar í.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Scríobh ar pháipéar í.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Ní féidir le duine ar bith an eochair seo a thaispeáint duit arís.",

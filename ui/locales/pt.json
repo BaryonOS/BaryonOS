@@ -1754,9 +1754,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Perdeu a palavra-passe? A chave abre os ficheiros. Anote-a em papel.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Anote-a em papel.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Ninguém poderá voltar a mostrar-lhe esta chave.",

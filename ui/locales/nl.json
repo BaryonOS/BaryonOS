@@ -1789,9 +1789,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Schrijf hem op papier.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Niemand kan je deze sleutel nog eens laten zien.",

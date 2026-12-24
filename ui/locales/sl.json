@@ -1754,9 +1754,9 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Odpre vaše datoteke, če pozabite geslo. Ključ zapišite na papir.",
-   "source": "cb375501",
-   "status": "ai-verified"
+   "text": "Ključ zapišite na papir.",
+   "source": "11c53ba7",
+   "status": "machine-translated"
   },
   "recovery_key_once": {
    "text": "Tega ključa vam nihče več ne more znova pokazati.",

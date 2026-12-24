@@ -434,7 +434,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     Err(Error::WrongSecret) => service.verified(verification, now, None, ticket),
                     // The TPM locks out by itself, another start has no approval, or the
                     // TPM or a record failed: the secret was not found wrong.
-                    Err(error) => service.unchecked(now, cause(error).filter(|_| shown)),
+                    // Once the TPM took the password, any failure looks like a silent TPM.
+                    Err(error) if shown => service.unchecked(now, cause(error)),
+                    Err(_) => service.unchecked(now, Some(Cause::TpmSilent)),
                 }
             }
             Some(Step::Draw) => {
@@ -661,7 +663,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     }
 }
 
-/// What the screen can tell about a failure. The caller leaves it out once the TPM has
+/// What the screen can tell about a failure. The caller tells another one once the TPM has
 /// accepted the secret.
 fn cause(error: &Error) -> Option<Cause> {
     match error {
