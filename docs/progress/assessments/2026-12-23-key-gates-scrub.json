@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "01086c7d2f24362eea6a6ab0b3e8455f62aa43ba",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/key-gates",
+  "task": "Erase the kernel stack at a lock without the idle tick, and no key services from an installation medium",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The clock interrupt of the idle loop no longer returns through the code that erases the service stack, so a lock cannot erase the frame of that interrupt. A lock counts as done only after the erase, and the machine stops when that takes more than one second. A start from an installation medium starts no sign-in, key or project service. Files looks every 10 ticks whether the project service is still there. The native runs of the gates, Files, the projects and the installer medium pass on this source in QEMU. Not proven: a real TPM or password in this profile, power cuts and hardware. No criterion changes."
+}

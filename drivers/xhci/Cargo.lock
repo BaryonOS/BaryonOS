@@ -7,10 +7,15 @@ name = "driver-core"
 version = "0.1.0"
 
 [[package]]
+name = "nieuw-os-usb-core"
+version = "0.1.0"
+
+[[package]]
 name = "nieuw-os-xhci-probe"
 version = "0.1.0"
 dependencies = [
  "driver-core",
+ "nieuw-os-usb-core",
  "pci-core",
 ]
 
