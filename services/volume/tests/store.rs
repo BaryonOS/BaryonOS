@@ -7,7 +7,7 @@ use volume_core::client::Client;
 use volume_core::page::{mark, record_at, seal, Kind, State, Version, BLOCKS_PER_PAGE};
 use volume_core::service::Service;
 use volume_core::store::{Edit, Health, Store, ONE_COMMIT};
-use volume_core::table::{self, Table};
+use volume_core::table::{self, Next, Table};
 use volume_core::{Status, CHUNK, SECTOR, VOLUME_SECTORS_V5};
 
 const SMALL: u64 = 16 * 2048 - 4;
@@ -1646,4 +1646,51 @@ fn the_mark_of_the_installer_is_enough_for_a_new_volume() {
     let mut store = create_with(&mut disk, SMALL, VOLUME).unwrap();
     assert_eq!(save(&mut store, &mut disk, 0, 0, b"first"), Ok(1));
     assert_eq!(open(&mut disk).health(), Health::Good);
+}
+
+/// The free blocks at the start lie under more map pages than one commit can write.
+#[test]
+fn scattered_free_blocks_at_the_start_do_not_make_an_empty_volume_full() {
+    const PAGES: u32 = 60;
+    let sectors = u64::from(PAGES + 3) * u64::from(BLOCKS_PER_PAGE) * 8;
+    let mut disk = Sparse::default();
+    let store = create_with(&mut disk, sectors, VOLUME).unwrap();
+    // As after many saves and removals: four free blocks under each of the first pages.
+    let mut old = *store.table();
+    old.root.free = PAGES;
+    let (generation, mut clocks) = (old.generation + 1, old.clocks);
+    clocks[0] += 1;
+    for free in 0..PAGES {
+        let mut map = [0; CHUNK];
+        let first = free * BLOCKS_PER_PAGE;
+        (first + 4..first + BLOCKS_PER_PAGE).for_each(|block| mark(&mut map, block, true));
+        let number = store.layout().record_pages() + free;
+        seal(&mut map, Kind::Free, number, generation, &VOLUME);
+        for second in [false, true] {
+            for (at, bytes) in (store.layout().sector(number, second)..).zip(map.chunks(SECTOR)) {
+                disk.durable.insert(at, bytes.try_into().unwrap());
+            }
+        }
+    }
+    let next = Next {
+        format: old.format,
+        generation,
+        request_id: old.request_id,
+        clocks,
+        objects: &[],
+        collections: &old.collections,
+        change: None,
+    };
+    old.write_next(&mut disk, &next).unwrap();
+    let mut store = open_with(&mut disk, sectors, false).unwrap();
+    // Three versions stay and a fourth pushes one out, each as large as a save can be.
+    for revision in 0..4 {
+        let text = content(revision, ONE_COMMIT);
+        save(&mut store, &mut disk, 0, revision, &text).unwrap();
+    }
+    // A small one still uses the scattered blocks.
+    save(&mut store, &mut disk, 1, 0, b"small").unwrap();
+    assert_eq!(versions(&mut store, &mut disk, 1), [b"small"]);
+    let kept = versions(&mut store, &mut disk, 0);
+    assert!(kept[0] == content(3, ONE_COMMIT));
 }

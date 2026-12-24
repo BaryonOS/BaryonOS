@@ -33,6 +33,9 @@ pub const ONE_COMMIT: u64 = 1 << 20;
 const CONTENT: usize = ONE_COMMIT as usize / CHUNK;
 /// Its blocks: content, the lowest map blocks and one above them.
 pub const SAVE_BLOCKS: usize = CONTENT + CONTENT.div_ceil(ENTRIES) + 1;
+/// The most free map pages that the blocks of one version lie under. One commit writes
+/// those of the new version, those of the one that leaves the history, and one record page.
+const VERSION_PAGES: usize = (COMMIT_PAGES - 1) / 2;
 /// Numbers `PER_DOMAIN..FIRST_NEW` belong to the other domains.
 pub const FIRST_NEW: u32 = crate::OBJECTS as u32;
 
@@ -608,6 +611,8 @@ impl Store {
         upload.maps.iter_mut().for_each(page::empty_map);
         let wanted = needed(length);
         let mut room = if room == 0 { 0 } else { needed(room) };
+        // A map page with fewer free blocks would spread the version over too many of them.
+        let least = wanted.max(room).div_ceil(VERSION_PAGES);
         let mut free = 0;
         while upload.blocks.count < wanted || room != 0 {
             if free == self.layout.free_pages {
@@ -616,12 +621,15 @@ impl Store {
             self.free_page(disk, free)?;
             let first = free * BLOCKS_PER_PAGE;
             let end = self.layout.blocks.min(first + BLOCKS_PER_PAGE);
-            for block in first..end {
-                let taken = in_use(&self.page, block)
-                    || others.iter().any(|o| o.blocks.as_slice().contains(&block));
-                if taken {
-                    continue;
-                }
+            let page = &self.page;
+            let is_free = |block: &u32| {
+                !in_use(page, *block) && !others.iter().any(|o| o.blocks.as_slice().contains(block))
+            };
+            if (first..end).filter(is_free).take(least).count() < least {
+                free += 1;
+                continue;
+            }
+            for block in (first..end).filter(is_free) {
                 if upload.blocks.count < wanted {
                     upload.blocks.push(block)?;
                 } else if room != 0 {

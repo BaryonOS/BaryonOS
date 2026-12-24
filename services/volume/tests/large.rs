@@ -612,10 +612,14 @@ fn a_damaged_newest_root_is_reported_and_an_older_one_is_not() {
         .unwrap();
     }
     let newest = service.table().generation;
-    let lost = |sectors: &[u64]| {
+    let lost = |sectors: &[u64], unreadable: bool| {
         let mut disk = Sparse::of(disk.durable.clone());
         for sector in sectors {
-            disk.durable.get_mut(sector).unwrap()[100] ^= 0x40;
+            if unreadable {
+                disk.broken.insert(*sector);
+            } else {
+                disk.durable.get_mut(sector).unwrap()[100] ^= 0x40;
+            }
         }
         let mut service = mount(&mut disk);
         assert!(!service.uncertain(), "{sectors:?}");
@@ -633,11 +637,13 @@ fn a_damaged_newest_root_is_reported_and_an_older_one_is_not() {
         let count = table::copy_sectors(service.table().format);
         (0..count).map(move |index| table::address_v7(Table::slot(generation), index))
     };
-    assert!(!lost(&[]));
-    for sector in copy(newest) {
-        assert!(lost(&[sector]), "{sector}");
-    }
-    for sector in copy(newest - 1) {
-        assert!(!lost(&[sector]), "{sector}");
+    assert!(!lost(&[], false));
+    for unreadable in [false, true] {
+        for sector in copy(newest) {
+            assert!(lost(&[sector], unreadable), "{sector} {unreadable}");
+        }
+        for sector in copy(newest - 1) {
+            assert!(!lost(&[sector], unreadable), "{sector} {unreadable}");
+        }
     }
 }
