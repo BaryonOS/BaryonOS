@@ -397,8 +397,19 @@ fn device(status: Status) -> Status {
 }
 
 impl Service {
+    /// For a program that keeps its service in static memory; `start` comes first.
+    pub const EMPTY: Self = Self::with(0, Table::EMPTY, true, false);
+
+    pub fn start(&mut self, epoch: u64, read_only: bool) {
+        (self.epoch, self.read_only) = (epoch, read_only);
+    }
+
     pub fn new(epoch: u64, table: Table, read_only: bool) -> Self {
         let format_initialized = table.generation != 0;
+        Self::with(epoch, table, read_only, format_initialized)
+    }
+
+    const fn with(epoch: u64, table: Table, read_only: bool, format_initialized: bool) -> Self {
         Self {
             epoch,
             table,
@@ -420,7 +431,19 @@ impl Service {
             grants: [None; DOCUMENT_APPS],
             ended: [false; DOCUMENT_APPS + 1],
             next_binding: 1,
-            counters: Counters::default(),
+            counters: Counters {
+                commits: 0,
+                data_sectors: 0,
+                table_writes: 0,
+                flushes: 0,
+                read_sectors: 0,
+                chunk_allocations: 0,
+                rejected: 0,
+                aborted_sessions: 0,
+                unknown: 0,
+                transactions: 0,
+                restores: 0,
+            },
         }
     }
 

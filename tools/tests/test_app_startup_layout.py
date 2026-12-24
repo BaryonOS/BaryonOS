@@ -22,7 +22,10 @@ CONSTANT_GLOBS = ("sdk/examples/*/src/**/*.rs", "userspace/*.rs", "experiments/*
 STARTUP_SYMBOLS = ("app_startup", "probe_data", "ipc_control", "m5_startup", "m6_startup",
                    "artifact_report", "ai_startup", "qsim_startup")
 # Startup data bounds that are deliberately larger than one page (offset from DATA).
-DATA_BOUND_EXCEPTIONS = {"sdk/examples/input-service/linker.ld": 0x8000}
+DATA_BOUND_EXCEPTIONS = {
+    "sdk/examples/input-service/linker.ld": 0x8000,
+    "sdk/examples/volume-docs/linker.ld": 0x20000,
+}
 
 HEX = r"(0x[0-9a-fA-F_]+)"
 

@@ -88,6 +88,7 @@ mod fault {
     }
 }
 
+use core::cell::UnsafeCell;
 use disk::{status, tick, NativeDisk, POLL_LIMIT};
 use nieuw_os_sdk_runtime::{
     native, supports_ipc_wait, BlockDevice, Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
@@ -96,7 +97,6 @@ use nieuw_os_sdk_runtime::{
 use volume_core::{
     foreign,
     service::{identify, Binding, Service},
-    table::Table,
     upload, wire, Disk, Status, DOCUMENT_APPS, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4,
     VOLUME_SECTORS_V5,
 };
@@ -139,12 +139,10 @@ fn recover(
     }
 }
 
-// Out of line for the same reason: the empty table argument stays in this
-// short-lived frame instead of the serving frame.
-#[inline(never)]
-fn fresh(epoch: u64, read_only: bool) -> Service {
-    Service::new(epoch, Table::EMPTY, read_only)
-}
+struct State(UnsafeCell<Service>);
+// SAFETY: a single thread takes it once, in the entry that never returns.
+unsafe impl Sync for State {}
+static STATE: State = State(UnsafeCell::new(Service::EMPTY));
 
 /// #1209: what device sectors 0 to 3 hold, read through the separate
 /// read-only probe grant in word 216. Only `Blank` may be formatted; a failed
@@ -300,9 +298,9 @@ pub extern "C" fn _start() -> ! {
     }
     let fault = fault::Arm::read();
     let mut disk = NativeDisk { device };
-    // Recover in place: a returned `Service` would cost a second copy of it
-    // on the 64 KiB stack, under every request the process serves.
-    let mut service = fresh(epoch, read_only);
+    // SAFETY: the only access to this static; the entry runs once and never returns.
+    let service = unsafe { &mut *STATE.0.get() };
+    service.start(epoch, read_only);
     let probe = support::word(216);
     // No outcome yet: a mount that fails below must not leave stale memory.
     support::put(224, 0);
@@ -330,7 +328,7 @@ pub extern "C" fn _start() -> ! {
     // like a foreign head instead of stopping the service as Corrupt.
     let mut failed = no_disk.then_some(Status::NoDevice);
     let unclaimed = !no_disk
-        && recover(&mut service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
+        && recover(service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
             #[cfg(feature = "r5-portal")]
             startup_error(error);
             #[cfg(not(feature = "r5-portal"))]
@@ -370,7 +368,6 @@ pub extern "C" fn _start() -> ! {
     #[cfg(not(feature = "r5-portal"))]
     let first = Binding::Full;
     support::put(224, outcome);
-    let service = &mut service;
     serve(
         service,
         &mut disk,
