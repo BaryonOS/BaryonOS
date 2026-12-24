@@ -135,20 +135,20 @@ impl Scene {
             });
         }
     }
-    /// The focus stays at its message or at Close, whatever comes and goes.
+    /// The focus stays at its source or at Close, whatever comes and goes. Close gets
+    /// the focus when that message moves out of view.
     fn change_notices(&mut self, change: impl FnOnce(&mut Notices)) {
         let locked = self.shell.blocks_apps();
-        let id = |notices: &Notices, row| Some(notices.core.newest(row, locked)?.id);
+        let source = |notices: &Notices, row| Some(notices.core.newest(row, locked)?.message);
         let close = self.notification_close_has_focus();
-        let at = id(&self.notices, self.notices.focus);
+        let at = source(&self.notices, self.notices.focus);
         change(&mut self.notices);
         let rows = self.notification_rows();
-        self.notices.focus = if close {
-            rows
-        } else {
-            (0..rows)
-                .find(|&row| id(&self.notices, row) == at)
-                .unwrap_or(self.notices.focus.min(rows.saturating_sub(1)))
+        let row = (0..=WINDOWS).find(|&row| at.is_some() && source(&self.notices, row) == at);
+        self.notices.focus = match row {
+            _ if close => rows,
+            Some(row) => row.min(rows),
+            None => self.notices.focus.min(rows.saturating_sub(1)),
         };
     }
     /// Set the clipboard notice and report whether its visible state changed.

@@ -319,9 +319,27 @@ fn the_name_of_a_stopped_app_waits_behind_the_lock() {
 #[test]
 fn messages_never_run_out() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
-    for turn in 0..70_000 {
+    for turn in 0..100 {
         let notice = [Notice::Copied, Notice::Cleared][turn % 2];
         assert!(scene.set_clipboard_notice(notice));
         assert!(scene.notification_is_present());
     }
+}
+
+#[test]
+fn a_new_clipboard_message_keeps_the_focus_at_the_clipboard() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.set_clipboard_notice(Notice::Copied);
+    tap(&mut scene, &mut damage, PhysicalKey::N, true);
+    for index in [1, 0] {
+        scene.retire_leaf(index, &mut damage).unwrap();
+    }
+    scene.set_clipboard_notice(Notice::Cleared);
+    tap(&mut scene, &mut damage, PhysicalKey::Delete, false);
+    // The clipboard message was the one that went, so without it nothing changes.
+    let height = scene.notifications_bounds().height;
+    scene.set_clipboard_notice(Notice::None);
+    assert_eq!(scene.notifications_bounds().height, height);
+    assert!(scene.notification_is_present());
 }

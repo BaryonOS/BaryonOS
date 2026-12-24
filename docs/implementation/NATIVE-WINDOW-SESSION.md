@@ -114,8 +114,8 @@ the clipboard, and an app that stopped by itself. Tab and the arrows go over the
 messages and Close, Delete dismisses the message with the focus. The message of an
 app goes when its window closes, and it is private: while the session is locked
 the panel and the header know nothing of it. The messages are kept in memory by
-`crates/notification-core`, are gone after a restart of the display, and an app
-cannot post one.
+`crates/notification-core`, and an app cannot post one. After a restart of the
+display an app that stopped is listed again, also when its message was dismissed.
 
 ## Acceptance
 
