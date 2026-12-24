@@ -18,11 +18,11 @@ use virtio_blk_driver::{Device, Discovery, DmaPool};
 compile_error!(
     "test-volume-archive-device is a volume-fixture feature, never part of native-system"
 );
-use virtio_core::{whole_sectors, Binding, Completion, Operation, Phase, Policy};
+use virtio_core::{whole_sectors, Binding, Completion, Operation, Phase, Policy, FLUSH_TICKS};
 
-/// Completion budget in 100 Hz timer ticks; see the M6c broker for the
-/// measured host fdatasync latency behind this value. This profile has no
-/// native fault fixtures, so the budget costs no test time.
+/// Completion budget in 100 Hz timer ticks for every request but a flush, which has
+/// `FLUSH_TICKS`; see the M6c broker for the measured host fdatasync latency behind
+/// this value.
 const TIMEOUT: u64 = 500;
 const RESET_TIMEOUT: u64 = 10;
 /// Granted scope: four reserved canary sectors precede the volume, which is
@@ -3690,7 +3690,11 @@ fn submit(
         lane.policy.latch_operation(op);
         return Err(-14);
     };
-    let request = match lane.policy.prepare(binding, op, capacity, s.ticks, TIMEOUT) {
+    let timeout = match op {
+        Operation::Flush => FLUSH_TICKS,
+        Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => TIMEOUT,
+    };
+    let request = match lane.policy.prepare(binding, op, capacity, s.ticks, timeout) {
         Ok(request) => request,
         // Range is a caller-shape error; every other arm fails closed.
         Err(e @ virtio_core::Error::Range) => return Err(err(e)),
