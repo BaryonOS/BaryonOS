@@ -1230,6 +1230,10 @@ Status after phase 3; phase 4 adds no new limit beyond "Selection". Limits marke
   seven private-ip findings that the merge group did not report). The same
   applies to any other new gate; the merge group stays the authoritative check.
 
+- **A new use of the former product name fails `host-quality`.** Test it before a push:
+  `python3 -B tools/check_product_name.py --base "$(git merge-base origin/main HEAD)"`.
+  Existing names stay usable until the mechanical rename; a new crate, variable or symbol is
+  called `baryon-os` or `baryon_os` (ADR-PRODUCT-NAME-20261209, amendment, points 1 and 5).
 ## Phases
 
 - **2a (PR #499, merged):** catalogue, selector, tests and this contract. No
