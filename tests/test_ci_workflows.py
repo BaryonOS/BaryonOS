@@ -1864,6 +1864,12 @@ python3() {
                     with self.subTest(workflow=path, job=name):
                         packages = step.get("with", {}).get("emulators") == ""
                         self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
+        # The packages are only the way back; the libraries come from the same bundle.
+        packages, prepare, *newest = [step for step in action["runs"]["steps"] if "inputs.emulators" in step.get("if", "")]
+        self.assertEqual(packages["if"], "${{ inputs.emulators == '' }}")
+        self.assertEqual({step["if"] for step in (prepare, *newest)}, {"${{ inputs.emulators != '' }}"})
+        bundle_sum, = re.findall(r"echo '([0-9a-f]{64})  bundle\.tar' \| sha256sum --check", prepare["run"])
+        self.assertIn(f"bundle_sum='{bundle_sum}'", packages["run"])
         restore, firmware = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
         for step in restore, firmware:
             self.assertTrue(step["uses"].startswith("actions/cache/restore@"))
@@ -3745,7 +3751,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                          "tools/test_image_viewer.py",
                          "tools/preflight.py --strict", "sdk/examples/window-session/Cargo.toml",
                          "ui/surface-protocol/Cargo.toml", "ui/graphics/Cargo.toml",
-                         "for crate in materiaal calculator", "dpkg-query -W qemu-system-x86 ovmf seabios"):
+                         "for crate in materiaal calculator", "qemu-system-x86_64 --version; dpkg-query -W ovmf seabios;"):
             with self.subTest(required=required):
                 self.assertIn(required, commands)
         for operation in ("test", "clippy", "fmt"):
