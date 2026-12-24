@@ -1,0 +1,62 @@
+"""Issue 1623: the start of an installation medium writes only its two firmware variables and PCR 13.
+
+Host check of the source: the loader cannot run here, and a trial shows only the writes that it looks for.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import unittest
+
+LOADER = Path(__file__).resolve().parents[1] / "boot/loader/src"
+
+
+class InstallerStartGateTests(unittest.TestCase):
+    def test_it_has_no_way_to_write_the_store_the_floor_or_an_index(self):
+        source = (LOADER / "installer.rs").read_text()
+        for name in ("raise_floor", "write_index", "product_step", "retire(", "install(", "store.write"):
+            self.assertNotIn(name, source)
+        self.assertEqual(re.findall(r"(?<!fn )\bwrite\(fw, (\w+)", source), ["REGISTERED_NAME", "PENDING_NAME"])
+
+    def test_a_medium_leaves_the_product_path_before_it_reads_a_slot(self):
+        source = (LOADER / "signed.rs").read_text()
+        product = source[source.index("\nfn product("):]
+        self.assertLess(product.index("return installer::start("), product.index("verified(&store"))
+        self.assertLess(product.index("return installer::start("), product.index("super::tpm_probe::classify("))
+
+    def test_every_epoch_counter_of_an_account_makes_a_computer_known(self):
+        o2 = (LOADER.parents[2] / "drivers/tpm-crb/src/o2.rs").read_text()
+        first, count = (int(re.search(rf"const {name}: u\d+ = (\w+);", o2)[1].replace("_", ""), 0)
+                        for name in ("EPOCH_FIRST", "EPOCHS"))
+        last = int(re.search(r"NV_GEN\.handle \+ 1\.\.=(\w+)", (LOADER / "tpm_probe.rs").read_text())[1].replace("_", ""), 0)
+        self.assertEqual(last, first + count - 1)
+
+    def test_the_installer_value_comes_before_the_first_write(self):
+        start = (LOADER / "installer.rs").read_text().split("\nfn prepare(")[0]
+        self.assertLess(start.index("tpm.enter(EVENT_INSTALL, P_INSTALL)"), start.index("prepare(fw, &found)"))
+
+    def test_the_copy_uses_the_sectors_of_the_store(self):
+        def constants(path, kind):
+            source = (LOADER.parents[2] / path).read_text()
+            found = {}
+            for name, value in re.findall(rf"(?<!cfg\(test\)\]\n)const (\w+): {kind} = ([^;]+);", source.replace("pub ", "")):
+                if re.fullmatch(r"[\w+*/() -]+", value):
+                    try:
+                        found[name] = eval(value.replace("/", "//"), {}, dict(found))
+                    except (NameError, SyntaxError):
+                        pass
+            return found
+        copy = constants("crates/install-plan/src/layout.rs", "u64")
+        store = constants("crates/update-core/src/lib.rs", "u32")
+        self.assertEqual((copy["STORE_SECTORS"], copy["SLOT_A"], copy["INBOX"], copy["SLOT"]),
+                         (store["STORE_SECTORS"], store["SLOT_A_MANIFEST"], store["INBOX_MANIFEST"],
+                          store["SLOT_B_MANIFEST"] - store["SLOT_A_MANIFEST"]))
+
+    def test_the_token_is_never_printed(self):
+        source = (LOADER / "installer.rs").read_text()
+        for call in re.findall(r"serial::\w+\((.*)\)", source):
+            self.assertRegex(call, r'^(b".*"|reason as u64)$')
+
+
+if __name__ == "__main__":
+    unittest.main()

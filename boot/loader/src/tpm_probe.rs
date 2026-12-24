@@ -292,7 +292,7 @@ struct Event {
     data: [u8; 22],
 }
 
-/// `HashLogExtendEvent(13, event)`, `EVENT_OPEN` or `EVENT_CLOSED`: firmware
+/// `HashLogExtendEvent(13, event)`, one of the `EVENT_*`: firmware
 /// hashes the event string in every active bank and logs it (U2; the HAUTH
 /// loader reads every active bank back).
 #[cfg(any(
@@ -388,19 +388,9 @@ pub(super) fn classify(
 ) -> (update_core::trial::Tpm, Option<*mut Tcg2>) {
     use tpm_session::Error;
     use update_core::trial::{Identity, Tpm};
-    let protocol = match locate::<Tcg2>(fw, TCG2_GUID) {
+    let protocol = match protocol(fw) {
         Ok(Some(protocol)) => protocol,
-        Ok(None) => {
-            let mut root = [0u8; boot_protocol::acpi::MAX_TABLE_SIZE];
-            let table =
-                boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut Physical, &mut root, b"TPM2");
-            let tpm = if table == Ok(false) {
-                Tpm::Absent
-            } else {
-                Tpm::Fault
-            };
-            return (tpm, None);
-        }
+        Ok(None) => return (Tpm::Absent, None),
         Err(_) => return (Tpm::Fault, None),
     };
     if cfg!(feature = "product-tpm-fault-test") {
@@ -425,6 +415,115 @@ pub(super) fn classify(
         _ => Tpm::Fault,
     };
     (tpm, Some(protocol))
+}
+
+/// `Ok(None)` only when the firmware tables name no TPM either: one that the
+/// firmware cannot offer is a fault.
+#[cfg(feature = "product-boot-test")]
+fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
+    if let Some(protocol) = locate::<Tcg2>(fw, TCG2_GUID)? {
+        return Ok(Some(protocol));
+    }
+    let mut root = [0u8; boot_protocol::acpi::MAX_TABLE_SIZE];
+    match boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut Physical, &mut root, b"TPM2") {
+        Ok(false) => Ok(None),
+        _ => Err((b"TPM2_TABLE", 0)),
+    }
+}
+
+/// What the start of an installation medium does with a TPM. Its identity is
+/// not proven here: that is part of the registration.
+#[cfg(feature = "product-boot-test")]
+impl Tpm {
+    pub(super) fn present(fw: &Firmware) -> Result<Option<Self>, Fail> {
+        protocol(fw)?.map_or(Ok(None), |_| Self::locate(fw))
+    }
+
+    fn phase(&self) -> Result<[u8; 32], Fail> {
+        match self.command(Request::PcrRead { pcr: 13 })? {
+            Response::Pcr { digest, .. } => Ok(digest),
+            _ => Err((b"PCR_READ", 0)),
+        }
+    }
+
+    /// Nothing has extended PCR 13 since the computer started.
+    pub(super) fn pristine(&self) -> Result<(), Fail> {
+        if self.phase()? == update_core::trial_tpm::PCR_ZERO {
+            Ok(())
+        } else {
+            Err((b"PCR_DIRTY", 0))
+        }
+    }
+
+    /// Extends PCR 13, which must then read exactly `value`.
+    pub(super) fn enter(&self, event: &'static [u8], value: [u8; 32]) -> Result<(), Fail> {
+        extend(self.protocol, event)?;
+        if self.phase()? == value {
+            Ok(())
+        } else {
+            Err((b"PCR_VALUE", 0))
+        }
+    }
+
+    pub(super) fn indices(&self) -> Result<update_core::registration::Indices, Fail> {
+        use nieuw_os_tpm_crb::codec::NvIndex;
+        use update_core::trial_tpm::{NV_CONFIRM, NV_FLOOR, NV_GEN, NV_TRIAL};
+        let mut other = false;
+        // Every index of this system but the four: HAUTH, LREC, anchors, accounts.
+        for handle in NV_GEN.handle + 1..=0x0100_B327 {
+            let index = NvIndex::new(handle).map_err(codec_fail)?;
+            other |= self.has(index)?;
+        }
+        Ok(update_core::registration::Indices {
+            trial: self.index(&NV_TRIAL)?,
+            confirm: self.index(&NV_CONFIRM)?,
+            floor: self.index(&NV_FLOOR)?,
+            generation: self.index(&NV_GEN)?,
+            other,
+        })
+    }
+
+    fn has(&self, index: nieuw_os_tpm_crb::codec::NvIndex) -> Result<bool, Fail> {
+        match self.command(Request::NvIndexPresent { index })? {
+            Response::NvIndexPresent(present) => Ok(present),
+            _ => Err((b"NV_PRESENT", 0)),
+        }
+    }
+
+    fn index(
+        &self,
+        spec: &update_core::trial_tpm::NvSpec,
+    ) -> Result<update_core::registration::Index, Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, Password, ALG_SHA256};
+        use update_core::{registration::Index, trial::RECORD_LEN, trial_tpm::TPMA_NV_WRITTEN};
+        let index = NvIndex::new(spec.handle).map_err(codec_fail)?;
+        if !self.has(index)? {
+            return Ok(Index::Absent);
+        }
+        let Response::NvPublicArea(area) = self.command(Request::NvReadPublicArea { index })? else {
+            return Err((b"NV_PUBLIC", 0));
+        };
+        if !spec.matches(ALG_SHA256, area.attributes, area.auth_policy(), area.size) {
+            return Ok(Index::Foreign);
+        }
+        if area.attributes & TPMA_NV_WRITTEN == 0 {
+            return Ok(Index::Unwritten);
+        }
+        let mut record = [0; RECORD_LEN];
+        let size = usize::from(area.size);
+        match self.command(Request::NvRead {
+            index,
+            auth: Password::new(&[]).map_err(codec_fail)?,
+            size: area.size,
+            offset: 0,
+        })? {
+            Response::Data { len, bytes } if usize::from(len) == size && size <= RECORD_LEN => {
+                record[..size].copy_from_slice(&bytes[..size]);
+                Ok(Index::Written(record))
+            }
+            _ => Err((b"NV_READ", 0)),
+        }
+    }
 }
 
 /// A TPM whose identity is not proven: no anchor is read.

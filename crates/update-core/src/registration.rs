@@ -1,0 +1,450 @@
+//! The first registration of a computer and its TPM
+//! (ADR-B03-PRODUCT-TPM-20261217, amendment of 23 December 2026): the two
+//! firmware variables, and what the loader of an installation medium may do.
+//! Both variables are NV and boot services only, like the version floor.
+use crate::trial::{FloorRecord, TrialRecord, RECORD_LEN};
+
+/// `SHA-256(token)`; the token itself is never in a variable.
+pub type TokenHash = [u8; 32];
+
+/// `PENDING`: a medium was started here and may have installed a system.
+/// Together with a [`Registered`] of the same token it means that the
+/// registration is unfinished and that no system has run yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pending {
+    pub token: TokenHash,
+    /// The version that the medium installs, and the only one that is registered.
+    pub minimum: u64,
+    /// The TPM may hold the indices of an unfinished registration.
+    pub unfinished: bool,
+}
+
+/// `REGISTERED`: the computer has its one registration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Registered {
+    pub token: TokenHash,
+    pub minimum: u64,
+    /// Name of the endorsement key (`nameAlg ‖ digest`).
+    pub ek_name: [u8; 34],
+}
+
+impl Pending {
+    pub const LEN: usize = 56;
+    const MAGIC: [u8; 8] = *b"BOSPND01";
+
+    pub fn encode(&self) -> [u8; Self::LEN] {
+        let mut b = [0; Self::LEN];
+        b[..8].copy_from_slice(&Self::MAGIC);
+        b[8..40].copy_from_slice(&self.token);
+        b[40..48].copy_from_slice(&self.minimum.to_le_bytes());
+        b[48] = self.unfinished.into();
+        b
+    }
+
+    /// `None` unless these are exactly the bytes of a record.
+    pub fn decode(b: &[u8; Self::LEN]) -> Option<Self> {
+        let record = Self {
+            token: b[8..40].try_into().unwrap(),
+            minimum: u64::from_le_bytes(b[40..48].try_into().unwrap()),
+            unfinished: b[48] == 1,
+        };
+        (record.minimum != 0 && record.encode() == *b).then_some(record)
+    }
+}
+
+impl Registered {
+    pub const LEN: usize = 88;
+    const MAGIC: [u8; 8] = *b"BOSREG01";
+
+    pub fn encode(&self) -> [u8; Self::LEN] {
+        let mut b = [0; Self::LEN];
+        b[..8].copy_from_slice(&Self::MAGIC);
+        b[8..40].copy_from_slice(&self.token);
+        b[40..48].copy_from_slice(&self.minimum.to_le_bytes());
+        b[48..82].copy_from_slice(&self.ek_name);
+        b
+    }
+
+    /// `None` unless these are exactly the bytes of a record.
+    pub fn decode(b: &[u8; Self::LEN]) -> Option<Self> {
+        let record = Self {
+            token: b[8..40].try_into().unwrap(),
+            minimum: u64::from_le_bytes(b[40..48].try_into().unwrap()),
+            ek_name: b[48..82].try_into().unwrap(),
+        };
+        (record.minimum != 0 && record.encode() == *b).then_some(record)
+    }
+}
+
+/// A firmware variable. `Bad`: it cannot be read, or has other attributes,
+/// another size or other content than a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variable<T> {
+    Absent,
+    Is(T),
+    Bad,
+}
+
+/// One update index of the TPM. `Foreign`: it has another public area than ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Index {
+    Absent,
+    Unwritten,
+    Written([u8; RECORD_LEN]),
+    Foreign,
+}
+
+/// Our indices in the TPM. `other`: any further index of ours, so one of an
+/// account or of the TEST owner secret.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Indices {
+    pub trial: Index,
+    pub confirm: Index,
+    pub floor: Index,
+    /// Its value says nothing: a TPM chooses where a counter starts.
+    pub generation: Index,
+    pub other: bool,
+}
+
+/// What the update indices say, if a valid [`Pending`] exists. Without one a
+/// finished registration that never had an update looks the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Content {
+    None,
+    /// Only what an unfinished registration can have left; the floor, if written.
+    Unfinished(Option<u64>),
+    Records,
+}
+
+impl Indices {
+    pub fn content(&self) -> Content {
+        let all = [self.trial, self.confirm, self.floor, self.generation];
+        if self.other || all.contains(&Index::Foreign) {
+            return Content::Records;
+        }
+        if all == [Index::Absent; 4] {
+            return Content::None;
+        }
+        let trial = match self.trial {
+            Index::Written(b) => b == TrialRecord::provisioned().encode(),
+            _ => true,
+        };
+        let floor = match self.floor {
+            Index::Written(b) => match FloorRecord::decode(&b) {
+                Some(record) if record == first_floor(record.floor) => Some(record.floor),
+                _ => return Content::Records,
+            },
+            _ => None,
+        };
+        if trial && !matches!(self.confirm, Index::Written(_)) {
+            Content::Unfinished(floor)
+        } else {
+            Content::Records
+        }
+    }
+}
+
+/// `FLOOR` as a registration writes it.
+pub const fn first_floor(version: u64) -> FloorRecord {
+    FloorRecord {
+        revision: 0,
+        floor: version,
+        last_generation: 0,
+        last_digest: [0; 32],
+    }
+}
+
+/// Why the installer cannot install. The numbers go to the installer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Refusal {
+    NoTpm = 1,
+    NoRandom = 2,
+    /// The variables cannot be read or written.
+    Store = 3,
+    /// The computer has a finished registration.
+    Registered = 4,
+    /// The TPM holds records of an earlier installation.
+    TpmRecords = 5,
+    /// No release that can be verified on the medium.
+    Release = 6,
+    /// That release is below a floor of this computer.
+    ReleaseOld = 7,
+}
+
+/// Everything that the loader of a medium looked at. `release`: the version of
+/// the verified release on it, `installer` that of the installer that starts.
+/// `uefi_floor`: 0 when there is none.
+#[derive(Clone, Copy, Debug)]
+pub struct Found {
+    pub pending: Variable<Pending>,
+    pub registered: Variable<Registered>,
+    pub indices: Indices,
+    pub uefi_floor: u64,
+    pub release: Option<u64>,
+    pub installer: u64,
+}
+
+/// The only writes of an installer start: first delete `REGISTERED` when
+/// `clear` says so, then replace `PENDING` in one write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Start {
+    pub clear: bool,
+    pub minimum: u64,
+    pub unfinished: bool,
+}
+
+/// May this medium install here? A finished registration is never cleared: only
+/// a `PENDING` of the same token shows that one is unfinished.
+pub fn medium(found: &Found) -> Result<Start, Refusal> {
+    let pending = match found.pending {
+        Variable::Absent => None,
+        Variable::Is(pending) => Some(pending),
+        Variable::Bad => return Err(Refusal::Store),
+    };
+    let clear = match found.registered {
+        Variable::Absent => false,
+        Variable::Is(r) if pending.is_some_and(|p| p.token == r.token) => true,
+        Variable::Is(_) => return Err(Refusal::Registered),
+        Variable::Bad => return Err(Refusal::Store),
+    };
+    let (unfinished, floor) = match found.indices.content() {
+        Content::None => (false, 0),
+        Content::Unfinished(floor) => {
+            let floor = floor.unwrap_or(0);
+            // The registration that `pending` allowed writes no higher floor.
+            if pending.is_none_or(|p| floor > p.minimum) {
+                return Err(Refusal::TpmRecords);
+            }
+            (true, floor)
+        }
+        Content::Records => return Err(Refusal::TpmRecords),
+    };
+    let minimum = found.release.ok_or(Refusal::Release)?;
+    // A new computer has no floor, so an old release beside a newer installer shows
+    // that somebody changed the medium.
+    if minimum < found.uefi_floor.max(floor).max(found.installer) {
+        return Err(Refusal::ReleaseOld);
+    }
+    Ok(Start {
+        clear,
+        minimum,
+        unfinished,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PENDING: Pending = Pending {
+        token: [7; 32],
+        minimum: 4,
+        unfinished: true,
+    };
+    const REGISTERED: Registered = Registered {
+        token: [7; 32],
+        minimum: 4,
+        ek_name: [9; 34],
+    };
+    const NONE: Indices = Indices {
+        trial: Index::Absent,
+        confirm: Index::Absent,
+        floor: Index::Absent,
+        generation: Index::Absent,
+        other: false,
+    };
+    /// A registration after its last write to the TPM.
+    fn written() -> Indices {
+        Indices {
+            trial: Index::Written(TrialRecord::provisioned().encode()),
+            confirm: Index::Unwritten,
+            floor: Index::Written(first_floor(4).encode()),
+            generation: Index::Written([1; RECORD_LEN]),
+            other: false,
+        }
+    }
+    fn blank() -> Found {
+        Found {
+            pending: Variable::Absent,
+            registered: Variable::Absent,
+            indices: NONE,
+            uefi_floor: 0,
+            release: Some(4),
+            installer: 4,
+        }
+    }
+    fn start(clear: bool, unfinished: bool) -> Result<Start, Refusal> {
+        Ok(Start {
+            clear,
+            minimum: 4,
+            unfinished,
+        })
+    }
+
+    #[test]
+    fn every_changed_byte_of_a_record_is_refused_or_another_record() {
+        assert_eq!(Pending::decode(&PENDING.encode()), Some(PENDING));
+        assert_eq!(Registered::decode(&REGISTERED.encode()), Some(REGISTERED));
+        for at in 0..Pending::LEN {
+            let mut b = PENDING.encode();
+            b[at] ^= 2;
+            assert_ne!(Pending::decode(&b), Some(PENDING), "{at}");
+            assert_eq!(Pending::decode(&b).is_some(), (8..48).contains(&at), "{at}");
+        }
+        for at in 0..Registered::LEN {
+            let mut b = REGISTERED.encode();
+            b[at] ^= 2;
+            assert_ne!(Registered::decode(&b), Some(REGISTERED), "{at}");
+            let known = (8..82).contains(&at);
+            assert_eq!(Registered::decode(&b).is_some(), known, "{at}");
+        }
+        assert_eq!(Pending::decode(&[0; Pending::LEN]), None);
+        assert_eq!(Registered::decode(&[0; Registered::LEN]), None);
+    }
+
+    #[test]
+    fn a_blank_computer_and_a_second_start_of_the_medium() {
+        assert_eq!(medium(&blank()), start(false, false));
+        let again = Found {
+            pending: Variable::Is(PENDING),
+            ..blank()
+        };
+        assert_eq!(medium(&again), start(false, false));
+    }
+
+    #[test]
+    fn only_a_pending_of_the_same_token_makes_a_registration_unfinished() {
+        for indices in [NONE, written()] {
+            let found = |pending| Found {
+                pending,
+                registered: Variable::Is(REGISTERED),
+                indices,
+                ..blank()
+            };
+            let unfinished = indices != NONE;
+            assert_eq!(
+                medium(&found(Variable::Is(PENDING))),
+                start(true, unfinished)
+            );
+            let other = Pending {
+                token: [8; 32],
+                ..PENDING
+            };
+            for pending in [Variable::Absent, Variable::Is(other)] {
+                assert_eq!(medium(&found(pending)), Err(Refusal::Registered));
+            }
+            assert_eq!(medium(&found(Variable::Bad)), Err(Refusal::Store));
+        }
+    }
+
+    #[test]
+    fn our_indices_without_a_pending_stop() {
+        let mut found = Found {
+            indices: written(),
+            ..blank()
+        };
+        assert_eq!(medium(&found), Err(Refusal::TpmRecords));
+        // After a cut between the two writes of a medium.
+        found.pending = Variable::Is(PENDING);
+        assert_eq!(medium(&found), start(false, true));
+        // A floor that the registration of this PENDING cannot have written.
+        found.pending = Variable::Is(Pending {
+            minimum: 3,
+            ..PENDING
+        });
+        assert_eq!(medium(&found), Err(Refusal::TpmRecords));
+    }
+
+    #[test]
+    fn every_cut_of_a_registration_is_unfinished_and_anything_else_is_not() {
+        let full = written();
+        for cut in 0..=7 {
+            let mut now = NONE;
+            let mut steps = 0;
+            let mut step = |to: &mut Index, value| {
+                steps += 1;
+                if steps <= cut {
+                    *to = value;
+                }
+            };
+            step(&mut now.trial, Index::Unwritten);
+            step(&mut now.confirm, Index::Unwritten);
+            step(&mut now.floor, Index::Unwritten);
+            step(&mut now.generation, Index::Unwritten);
+            step(&mut now.trial, full.trial);
+            step(&mut now.floor, full.floor);
+            step(&mut now.generation, full.generation);
+            let floor = (cut >= 6).then_some(4);
+            let expected = if cut == 0 {
+                Content::None
+            } else {
+                Content::Unfinished(floor)
+            };
+            assert_eq!(now.content(), expected, "{cut}");
+        }
+        let trial = TrialRecord {
+            generation: 1,
+            ..TrialRecord::provisioned()
+        };
+        let floor = FloorRecord {
+            revision: 1,
+            ..first_floor(4)
+        };
+        let spoilt: [fn(&mut Indices); 5] = [
+            |i| i.other = true,
+            |i| i.trial = Index::Foreign,
+            |i| i.confirm = Index::Written([0; RECORD_LEN]),
+            |i| i.generation = Index::Foreign,
+            |i| i.floor = Index::Written([0; RECORD_LEN]),
+        ];
+        for spoil in spoilt {
+            let mut indices = written();
+            spoil(&mut indices);
+            assert_eq!(indices.content(), Content::Records);
+        }
+        for (trial, floor) in [
+            (Index::Written(trial.encode()), full.floor),
+            (full.trial, Index::Written(floor.encode())),
+        ] {
+            let indices = Indices {
+                trial,
+                floor,
+                ..full
+            };
+            assert_eq!(indices.content(), Content::Records);
+        }
+        // An account alone, without any update index.
+        let account = Indices {
+            other: true,
+            ..NONE
+        };
+        assert_eq!(account.content(), Content::Records);
+    }
+
+    #[test]
+    fn a_release_below_a_floor_or_without_a_signature_is_refused() {
+        let mut found = blank();
+        found.uefi_floor = 4;
+        assert_eq!(medium(&found), start(false, false));
+        found.uefi_floor = 5;
+        assert_eq!(medium(&found), Err(Refusal::ReleaseOld));
+        found = Found {
+            pending: Variable::Is(PENDING),
+            indices: written(),
+            release: Some(3),
+            ..blank()
+        };
+        assert_eq!(medium(&found), Err(Refusal::ReleaseOld));
+        found = blank();
+        found.installer = 5;
+        assert_eq!(medium(&found), Err(Refusal::ReleaseOld));
+        found.installer = 3;
+        assert_eq!(medium(&found), start(false, false));
+        found.release = None;
+        assert_eq!(medium(&found), Err(Refusal::Release));
+        found = blank();
+        found.registered = Variable::Bad;
+        assert_eq!(medium(&found), Err(Refusal::Store));
+    }
+}

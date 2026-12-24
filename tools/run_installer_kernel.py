@@ -3,14 +3,17 @@
 
 The machine starts from a signed installation medium. A probe has the place of the installer and
 init asks for one known disk without a person, so this shows only what the kernel gives and refuses.
-`--build` makes the medium; each `--case` starts it once with a new target disk. The medium must
-never change, and the target only where the probe wrote its one sector."""
+`--build` makes the medium; each `--case` starts it once with a new target disk on a computer that
+never saw this system: blank firmware variables and a new TPM. The medium must never change, the
+target only where the probe wrote its one sector, and the firmware only as the case says."""
 from __future__ import annotations
 import argparse
 import hashlib
 import os
 import re
 import shutil
+import struct
+import subprocess
 import sys
 import uuid
 from contextlib import nullcontext
@@ -30,7 +33,9 @@ OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
 MEDIUM = 512 * 1024 * 1024
 SECTOR = 2048
-MARK = b"INSTALLER-PROBE1".ljust(512, b"\0")
+MARK = b"INSTALLER-PROBE1"  # Then the 32 bytes of the token, and zeroes.
+PENDING, REGISTERED = (name.encode("utf-16-le") for name in ("BaryonOsPending\0", "BaryonOsRegistered\0"))
+HASH = hashlib.sha256(b"an earlier medium").digest()
 KNOWN, OTHER = "BARYON-TEST-TARGET", "BARYON-TEST-OTHER"
 LINE = re.compile(rb"^((?:INSTALLER:|TEST:INSTALLER_(?!GRANT)|DISK:).*?)\r?$", re.M)
 # The kernel stops here, or a check of init failed.
@@ -57,6 +62,14 @@ def sized(expected: list[str], size: int) -> list[str]:
     return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
 
 
+REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
+           "damaged-release": 6, "no-release": 6, "old-release": 7,
+           "older-release": 7}
+HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
+         "installer-on-disk": b"BOOT:RECOVERY:REQUIRED"}
+SEEDED = ("tpm-records", "unfinished-tpm")
+
+
 # Name: identity and options of the target (None: no such disk), serial of the medium, lines.
 CASES = {
     "given": (KNOWN, "", "MEDIUM", GIVEN),
@@ -75,13 +88,19 @@ CASES = {
     # The disk in the slot of the medium has another size than the loader saw.
     "other-medium": (KNOWN, "", "MEDIUM", ["DISK:REJECTED:MISMATCH", "INSTALLER:START", "INSTALLER:REFUSED",
                                            f"TEST:INSTALLER_EXIT:{100:020d}"]),
-    # The loader finds a recovery image below the floor on the medium, and leaves it there.
-    "raised-floor": (KNOWN, "", "MEDIUM", GIVEN),
     "write-error": (KNOWN, "", "MEDIUM", [*START, SEEN, "INSTALLER:WRITE_RIGHT", *GIVEN[5:7],
                                           f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),
-    # The loader wants the recovery image in the inbox for a trial, and may not install it on the medium.
-    "inbox": (KNOWN, "", "MEDIUM", GIVEN),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
+    # The loader gives the reason and no token, and the kernel then never a right to write.
+    **{name: (KNOWN, "", "MEDIUM", [*START[:2], f"INSTALLER:NO_TOKEN:{reason:020d}", START[2], SEEN,
+                                    f"TEST:INSTALLER_EXIT:{100:020d}"]) for name, reason in REASONS.items()},
+    # A registration that was cut, by the definition of the design: a new medium goes on.
+    "unfinished": (KNOWN, "", "MEDIUM", GIVEN),
+    "unfinished-tpm": (KNOWN, "", "MEDIUM", GIVEN),
+    "cut-1": (KNOWN, "", "MEDIUM", GIVEN),
+    "cut-2": (KNOWN, "", "MEDIUM", GIVEN),
+    # The loader starts nothing.
+    **dict.fromkeys(HALTS, (KNOWN, "", "MEDIUM", [])),
 }
 
 
@@ -146,62 +165,106 @@ def digest(path: Path, skip: int | None = None) -> str:
     return result.hexdigest()
 
 
-def inbox_medium(directory: Path, env: dict) -> Path:
-    """Version 3 waits in slot B and its recovery image in the inbox, for an enrolled TPM. Returns its state."""
-    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
-    tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i3.elf")
-    rpb.sign(env, "i3", 3)
+def record(name: bytes, data: bytes, attributes: int = 3) -> bytes:
+    """An edk2 AUTHENTICATED_VARIABLE_HEADER (NV and boot services), the name and the data."""
+    header = struct.pack("<HBBIQ16sIII", 0x55AA, rpb.VAR_ADDED, 0, attributes, 0, bytes(16), 0, len(name), len(data))
+    return (header + rpb.FLOOR_GUID + name + data).ljust(rpb.VAR_HEADER + len(name) + len(data) + 3 & ~3, b"\xff")
+
+
+def posed(variables: bytes, records: bytes) -> bytes:
+    """The same variable store with more records after its last one."""
+    at = 0x48 + 28  # The headers of the firmware volume and of the variable store.
+    while variables[at:at + 2] == b"\xaa\x55":
+        name, data = struct.unpack_from("<II", variables, at + 36)
+        at = at + rpb.VAR_HEADER + name + data + 3 & ~3
+    if variables[at:at + len(records)] != b"\xff" * len(records):
+        raise ValueError("no free space after the last variable")
+    return variables[:at] + records + variables[at + len(records):]
+
+
+def pending(token: bytes = HASH, unfinished: int = 0) -> bytes:
+    return struct.pack("<8s32sQQ", b"BOSPND01", token, 2, unfinished)
+
+
+def registered(token: bytes = HASH) -> bytes:
+    return struct.pack("<8s32sQ34s6x", b"BOSREG01", token, 2, b"\0\x0b" + bytes(range(32)))
+
+
+def firmware_records(name: str) -> bytes:
+    """What the firmware already holds in this case."""
+    unfinished = record(PENDING, pending()) + record(REGISTERED, registered())
+    return {
+        "bad-pending": record(PENDING, pending(), 7),
+        "bad-registered": record(PENDING, pending()) + record(REGISTERED, registered()[:-1]),
+        "registered": record(REGISTERED, registered()),
+        "other-pending": record(PENDING, pending(bytes(32))) + record(REGISTERED, registered()),
+        "unfinished": unfinished, "unfinished-tpm": unfinished, "cut-1": unfinished, "cut-2": unfinished,
+        "old-release": record(rpb.FLOOR_NAME, (3).to_bytes(8, "little")),
+        "old-installer": record(rpb.FLOOR_NAME, (3).to_bytes(8, "little")),
+    }.get(name, b"")
+
+
+def records(directory: Path) -> list:
+    """Every record of the three variables of this system, deleted ones included."""
+    variables = (directory / "OVMF_VARS.fd").read_bytes()
+    return [rpb.floor_records(variables, name) for name in (rpb.FLOOR_NAME, PENDING, REGISTERED)]
+
+
+def live(found: list) -> list:
+    return [[data for state, attributes, data in one if (state, attributes) == (rpb.VAR_ADDED, 3)] for one in found]
+
+
+def write_medium(path: Path, name: str, esp: str = "installer") -> None:
+    """The installer in a recovery slot and the release that it copies in the inbox; or what the case spoils."""
     store = bytearray((rpb.OUT / "store.img").read_bytes())
-    for region, name in (("A", "i1"), ("B", "i3"), ("recovery-0", "r2"), ("recovery-inbox", "r3")):
-        rpb.place(store, region, name)
-    shutil.copytree(rpb.OUT / "esp-installer", directory / "esp")
-    (directory / "esp/ENROLL").write_bytes(rpb.enroll(env, directory, "own", tpm))
-    (directory / "medium.img").unlink()
-    install_disk.write(directory / "medium.img", bytes(store), esp_image.build_image(directory / "esp"), MEDIUM,
-                       medium=True)
-    return tpm
-
-
-def raised(variables: bytes) -> bytes:
-    """The same variables with floor 2 in place of the live floor 1."""
-    (state, attributes, data), = [r for r in rpb.floor_records(variables) if r[0] == rpb.VAR_ADDED]
-    old = rpb.FLOOR_NAME + data
-    at = [i for i in range(len(variables)) if variables.startswith(old, i)
-          and variables[i - rpb.VAR_HEADER + 2] == rpb.VAR_ADDED]
-    result = bytearray(variables)
-    result[at[0]:at[0] + len(old)] = rpb.FLOOR_NAME + (2).to_bytes(len(data), "little")
-    if len(at) != 1 or rpb.live_floor(bytes(result)) != 2:
-        raise ValueError("the floor was not raised")
-    return bytes(result)
+    if name != "no-release":
+        rpb.place(store, "inbox", "i2")
+    if name == "damaged-release":
+        store[(rpb.disk.REGIONS["inbox"][1] + 9) * 512] ^= 1
+    if name == "release-only":
+        # A release and a recovery image where a normal disk would start them.
+        rpb.place(store, "A", "i2")
+        rpb.place(store, "recovery-0", "r2")
+        rpb.place(store, "recovery-1", "i2")
+    else:
+        rpb.place(store, "recovery-0", "s3" if name in ("old-release", "older-release") else "s2")
+    path.unlink(missing_ok=True)
+    normal = name == "installer-on-disk"
+    install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
+                       medium=not normal)
 
 
 def prepare(env: dict, qemu: str) -> None:
     from build import SIGNED_DESKTOP_LOADER, build
     rpb.prepare(env)
-    variables = rpb.seed(env, qemu, firmware()[1])
     build(SIGNED_DESKTOP_LOADER, FEATURE, "signed-installer")
     shutil.copytree(BUILD / "esp", rpb.OUT / "esp-installer")
-    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "i1.elf")
-    rpb.sign(env, "i1", 1)
-    rpb.pack(env, rpb.OUT / "store.img", ("a",), "A")
-    store = bytearray((rpb.OUT / "store.img").read_bytes())
-    rpb.place(store, "A", "i1")
+    for image, version, role in (("i1", 1, "release"), ("i2", 2, "release"), ("s2", 2, "installer"),
+                                 ("s3", 3, "installer")):
+        shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / f"{image}.elf")
+        rpb.sign(env, image, version, role)
+    rpb.pack(env, rpb.OUT / "store.img", (), "A")
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
-    image = esp_image.build_image(rpb.OUT / "esp-installer")
-    install_disk.write(OUT / "medium.img", bytes(store), image, MEDIUM, medium=True)
-    # The same release as version 2, with recovery images of versions 1 and 2.
-    shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i2.elf")
-    rpb.sign(env, "i2", 2)
-    for region, name in (("A", "i2"), ("recovery-0", "r1"), ("recovery-1", "r2")):
-        rpb.place(store, region, name)
-    install_disk.write(OUT / "raised-medium.img", bytes(store), image, MEDIUM, medium=True)
+    write_medium(OUT / "medium.img", "")
+    for writes in (1, 2):
+        esp = rpb.OUT / f"esp-cut-{writes}"
+        shutil.copytree(rpb.OUT / "esp-cut", esp)
+        (esp / "CUT").write_bytes(b"%dP" % writes)
     # A system that starts by itself, but not from a disk that is only the target.
-    install_disk.write(OUT / "installed.img", (rpb.OUT / "store.img").read_bytes(), image, SIZE)
-    (OUT / "OVMF_VARS.fd").write_bytes(variables)
-    (OUT / "raised-OVMF_VARS.fd").write_bytes(raised(variables))
+    store = bytearray((rpb.OUT / "store.img").read_bytes())
+    rpb.place(store, "A", "i1")
+    install_disk.write(OUT / "installed.img", bytes(store), esp_image.build_image(rpb.OUT / "esp-installer"), SIZE)
     save_json(OUT / "build.json", dict(source_sha256=source_hash()))
+
+
+def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
+    """A start that ends in the loader with this exit code; what it wrote to the serial port."""
+    with run_tpm.backend(report, tpm) if tpm else nullcontext():
+        code = subprocess.run(command, cwd=directory, env=env, timeout=120, stdout=subprocess.DEVNULL).returncode
+    if code != expected:
+        raise ValueError(f"the loader ended with {code}")
+    return (directory / "serial.txt").read_bytes()
 
 
 def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
@@ -210,9 +273,18 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     directory.mkdir()
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
-    for image in ("medium.img", "OVMF_VARS.fd"):
-        shutil.copyfile(OUT / (f"raised-{image}" if name == "raised-floor" else image), directory / image)
-    tpm = inbox_medium(directory, env) if name == "inbox" else None
+    medium = directory / "medium.img"
+    if name in ("damaged-release", "no-release", "old-release", "older-release", *HALTS):
+        write_medium(medium, name)
+    elif name.startswith("cut-"):
+        write_medium(medium, name, name)
+    else:
+        shutil.copyfile(OUT / "medium.img", medium)
+    (directory / "OVMF_VARS.fd").write_bytes(posed(firmware()[1].read_bytes(), firmware_records(name)))
+    known = records(directory)
+    tpm = None if name == "no-tpm" else run_tpm.fresh_state()
+    if name in SEEDED:
+        tpm_seed.seed(*run_tpm.swtpm(), tpm, "update-provisioned")
     target = directory / "target.img"
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
@@ -249,14 +321,30 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
     report.update(expected=expected, command=qemu_report_command(command), run_directory=build_reference(directory, BUILD))
 
+    if name in HALTS:
+        serial = loader_ends(command, directory, env, report, tpm, 35)
+        if HALTS[name] not in serial or b"BOOT:EBS_OK" in serial or records(directory) != known:
+            raise ValueError("the loader did not stop, or it wrote the firmware")
+        if (digest(medium), digest(target)) != before[:2]:
+            raise ValueError("a disk was written")
+        return
+    if name.startswith("cut-"):
+        # The power goes after the first write, or after the second: a new start goes on from there.
+        serial = loader_ends(command, directory, env, report, tpm, 37)
+        floor, pendings, registrations = live(records(directory))
+        kept = pendings == [pending()]
+        if b"BOOT:CUT" not in serial or registrations or len(pendings) != 1 or kept != (name == "cut-1"):
+            raise ValueError("the cut left something else")
+        shutil.copyfile(OUT / "medium.img", medium)
+        before = digest(medium), *before[1:]
+
     def check(_case, serial, _evidence):
         found = lines(serial)
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
-        if name == "raised-floor":
-            good = good and b"BOOT:RECOVERY:0:RETIRE_FAILED" in serial and b":RETIRED" not in serial
-        if name == "inbox":
-            good = good and b"BOOT:RECOVERY:INBOX:REJECTED:WRITE" in serial and b":INSTALLED" not in serial
+        reason = REASONS.get(name)
+        good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
+            r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
         return good, f"lines {found}, {answers} answers"
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
@@ -274,11 +362,22 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             file.truncate(MEDIUM)
     if digest(directory / "medium.img") != before[0]:
         raise ValueError("the medium was written")
+    after = records(directory)
+    if name in REASONS:
+        if after != known:
+            raise ValueError("a refused start wrote the firmware")
+    else:
+        floor, pendings, registrations = live(after)
+        hashes = [data[8:40] for data in pendings]
+        if floor or registrations or len(hashes) != 1 or HASH in hashes or pendings != [
+                pending(hashes[0], name in SEEDED)]:
+            raise ValueError("the firmware holds something else than one new PENDING")
     if "INSTALLER:DONE" in expected:
         with target.open("rb") as file:
             file.seek(SECTOR * 512)
-            if file.read(512) != MARK:
-                raise ValueError("the marked sector is not on the target")
+            sector = file.read(512)
+        if sector[:16] != MARK or any(sector[48:]) or hashlib.sha256(sector[16:48]).digest() != hashes[0]:
+            raise ValueError("the marked sector with the token is not on the target")
         if digest(target, SECTOR) != before[2]:
             raise ValueError("more than the marked sector was written")
     else:

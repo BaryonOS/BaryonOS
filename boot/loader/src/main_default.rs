@@ -586,7 +586,13 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
-    let (file_length, trial, image_id, disk) = signed::load(&fw, device, file_address, &session)?;
+    let signed::Loaded {
+        length: file_length,
+        trial,
+        image: image_id,
+        disk,
+        install,
+    } = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
         let (root, kernel) = fw.open_kernel(device)?;
@@ -665,6 +671,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 480, clear of every other one (checked there).
         unsafe {
             ((info_address + DISK_OFFSET) as *mut [u8; DISK_SIZE]).write(disk.to_bytes());
+        }
+    }
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(install) = install {
+        use boot_protocol::install::{INSTALL_OFFSET, INSTALL_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 48-byte
+        // extension at offset 536, clear of every other one (checked there).
+        unsafe {
+            ((info_address + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE]).write(install.to_bytes());
         }
     }
 

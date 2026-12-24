@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """The installer process on virtual disks (issue #1623), with the keys of a person.
 
-The machine starts from a signed installation medium beside one other disk. The keys choose
-that disk, agree and shut down. An empty disk must afterwards hold exactly the installed layout,
-and the machine must start from it alone. A disk that is in use, has content somewhere, or is too small
-must keep every byte. QEMU logs each write and flush of the installation. For a power cut, the
+A new computer starts from a signed installation medium beside one other disk. The keys choose
+that disk, agree and shut down. An empty disk must afterwards hold exactly the installed layout and the
+token. The first start of that disk is a separate change, so nothing starts it here. A disk that
+is in use, has content somewhere, or is too small must keep every byte, and so must every disk of
+a computer without a token. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
 same keys must then complete the installation, or the disk must already be complete.
 `--build` makes the medium. Every disk is a new regular file. QEMU evidence only."""
 from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import os
 import re
 import shutil
 import struct
@@ -23,6 +25,7 @@ from evidence_paths import report_error
 import install_disk
 import run_installer_kernel as medium
 import run_product_boot as rpb
+import run_tpm
 import run_window_session_net as net
 
 FEATURE = "native-window-session-net"
@@ -37,8 +40,6 @@ PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it. In a restart all end with code 0.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
-# The installer ends with code 4 without random numbers.
-NO_RANDOM = re.compile(FAILURE.pattern.replace(b"0*[1-9]", rb"0*(?:[1-35-9]|[1-9]\d)"), re.M)
 SEEN = "INSTALLER:TARGET:"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
@@ -127,10 +128,10 @@ def stopped(_case, serial, evidence):
     return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
-def ended(_case, serial, evidence):
-    """The installer ended before it had a list. The page still offered a restart by keyboard."""
-    found = medium.lines(serial)
-    passed = found[:4] == START * 2 and set(found) == set(START)
+def no_token(_case, serial, evidence):
+    """The firmware has no random numbers, so the page shows the disk and all keys choose nothing."""
+    found = steps(serial)
+    passed = found == [START[0], f"INSTALLER:NO_TOKEN:{2:020d}", START[1]]
     return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
@@ -139,6 +140,7 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
+# The first start of an installed disk will use this.
 def started(_case, serial, evidence):
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
 
@@ -148,15 +150,16 @@ def steps(serial: bytes) -> list[str]:
 
 
 class Bench:
-    """One directory for the starts of one disk, `target.img`."""
+    """One new computer, with blank firmware and a new TPM, for the starts of one disk, `target.img`."""
 
     def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int):
         self.directory, self.env, self.qemu, self.timeout = directory, env, qemu, timeout
         directory.mkdir()
-        for source, target in zip((firmware()[0], medium.OUT / "OVMF_VARS.fd", *roms),
+        for source, target in zip((*firmware(), *roms),
                                   ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")):
             shutil.copyfile(source, directory / target)
         self.target = directory / "target.img"
+        self.tpm = run_tpm.fresh_state()
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
               random: bool = True, person: type = Person) -> dict:
@@ -187,9 +190,11 @@ class Bench:
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
                     f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
-        result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
-                                  (FAILURE if random else NO_RANDOM).search,
-                                  hook=person if with_medium else Picture)
+        command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
+                    "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        with run_tpm.backend({}, self.tpm):
+            result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
+                                      FAILURE.search, hook=person if with_medium else Picture)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -275,16 +280,17 @@ def moments(requests: list) -> list[tuple[int, int]]:
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
     def bench(name: str) -> Bench:
         return Bench(directory / name, env, qemu, roms, timeout)
-    # The same store as `prepare` puts on the medium.
+    # The release from the inbox of the medium, in the first slot.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
-    rpb.place(store, "A", "i1")
+    rpb.place(store, "A", "i2")
     store = bytes(store)
 
     first = bench("empty")
     first.empty()
     report["install"] = first.start("install", installed, log=True)
     report["disk"] = install_disk.check(first.target, store)
-    report["start"] = first.start("disk", started, with_medium=False)
+    if not report["disk"]["token"]:
+        raise ValueError("the installed disk has no token")
     log = first.directory / "target.log"
     requests = entries(log)
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
@@ -308,9 +314,14 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         return unchanged("undecided", refused(), one, person=Undecided)
 
     def early() -> dict:
-        one = bench("ended")
+        one = bench("no-token")
         one.empty()
-        return unchanged("ended", ended, one, random=False)
+        return unchanged("no-token", no_token, one, random=False)
+
+    def occupied() -> dict:
+        one = bench("occupied")
+        shutil.copyfile(first.target, one.target)
+        return unchanged("occupied", refused(), one)
 
     def content() -> dict:
         one = bench("content")
@@ -325,15 +336,14 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         cut(log, requests, upto, one.target, odd)
         result = one.start("again", either)
         install_disk.check(one.target, store)
-        one.start("disk", started, with_medium=False)
         result["again"] = result.pop("lines") != START
         one.target.unlink()
         return dict(result, after=upto, odd=odd)
 
     with ThreadPoolExecutor(3) as pool:
-        jobs = {"occupied": pool.submit(unchanged, "occupied", refused(), first), "small": pool.submit(small),
+        jobs = {"occupied": pool.submit(occupied), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
-                "content": pool.submit(content), "ended": pool.submit(early)}
+                "content": pool.submit(content), "no-token": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]

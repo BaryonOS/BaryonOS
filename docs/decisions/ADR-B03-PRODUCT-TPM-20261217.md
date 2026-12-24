@@ -133,7 +133,8 @@ record is a design. It is not evidence that any behaviour exists.
        (item C). A boot that needs no recovery is not affected.
    - **PCR 13 at handover.** Wherever TCG2 is present, the loader extends
      PCR 13 before handover: with `OPEN` or `CLOSED` per REL-05 when the class
-     is Verified, and with `CLOSED` in every other class.
+     is Verified, and with `CLOSED` in every other class. Since the amendment of
+     23 December 2026 a recovery start extends `RECOVERY` instead, in every class.
      - If that extend fails, the loader halts with `BOOT:FAIL:TPM_EXTEND` and
        writes nothing (REL-05 §7.1 step 9).
      - Reason: `TRIAL`, `FLOOR` and `GEN` are writable under
@@ -337,3 +338,81 @@ questions and bind every slice.
   TPM path.
 - After P1, revert the product loader feature. The UEFI floor and every slot
   stay valid, because P1 writes nothing.
+
+## Amendment, 23 December 2026: one registration by an installation (owner decision)
+
+**Decision.** An installation medium starts on any new computer. The system
+records the computer and its TPM once, after the installation. From then on the
+rule above, authenticated enrolment only, applies fully again. This is the one
+exception to "never automatic".
+
+**Not covered:** erasing the accounts of a registered computer, an installation
+without a TPM, and installing again over a finished registration.
+
+**Rules for the medium** (`boot/loader/src/installer.rs`,
+`crates/update-core/src/registration.rs`):
+- The installer image has its own signed role (`target` 3). The loader starts it
+  only from a disk with the partition type of a medium, and starts nothing else
+  from one. That type is not signed; it can only take away what may start.
+- The release to install is in the update inbox, from which the loader never
+  chooses. Its version becomes the exact version of the registration, and must
+  not be below a floor of the firmware or the TPM, nor below the version of the
+  installer that starts: a new computer has no floor yet.
+- PCR 13: a recovery start now extends the distinct constant `P_RECOVERY`, which
+  is never approved. This carries out the rule of
+  [ADR-O2-RECOVERY-20261210](ADR-O2-RECOVERY-20261210.md); that record names the
+  constant and gives no event, which is `BARYON-RECOVERY-V1`. The loader reads
+  PCR 13 back when it was zero before. New beside it: an
+  installer start extends the distinct constant `P_INSTALL`, event
+  `BARYON-INSTALL-V1`, which is never approved either. The loader reads PCR 13
+  back and starts the installer only when it is exactly `P_INSTALL`. It does so
+  before it writes to the firmware. An older signed loader still
+  extends `CLOSED` in both cases, so no real key may be made before both changes
+  are in every loader that starts. `Op::Approve` receives only a hash, so the
+  kernel cannot yet refuse an approval for another value; that is a separate
+  change, also before the first real key.
+- The loader writes one record, `PENDING`: the hash of a random token, that
+  version, and whether the TPM may hold an unfinished registration. The kernel
+  gets the token itself, and without a token gives no right to write any disk.
+  It erases the record of the loader and its own static copy, but not the copies
+  on its stack and in registers.
+- The installer reads the release from the medium again for the copy. The loader
+  checked it once; nothing checks the copy until the first start of the new disk.
+- An installer image has no account functions. The signer must keep to that: the
+  loader sees only the signed role.
+- It writes nothing to the TPM but the PCR 13 event, and never the floor.
+- Without a token the installer still starts, and says one of seven reasons: no
+  TPM, no random source, firmware variables that cannot be read or written, a
+  registered computer, TPM records of an earlier installation, no valid release,
+  or a release that is too old. A TPM that fails, or a PCR 13 that is not zero at
+  the start, stops the loader.
+
+**Unfinished registration.** A new medium may delete `REGISTERED` only while
+`PENDING` has the same token hash and the TPM holds nothing but what the
+registration itself writes: `TRIAL` and `CONFIRM` empty, `FLOOR` at most the
+version in `PENDING`, `GEN` with or without a value, and no other index of this
+system. This is part of completing the one registration that the owner decision
+allows. A finished registration has no `PENDING` and is never cleared. TPM
+records without a `PENDING` stop the medium, and it writes nothing.
+
+**Remaining risk.**
+- The registration trusts the computer as it is at that moment. Firmware or a
+  TPM that was changed before the installation is registered as it is.
+- It needs Secure Boot with a loader that the computer authenticates, and a
+  signing key that is secret. The TEST keys are public, so an image signed with
+  them is for tests only. With Secure Boot off a foreign loader can block the
+  computer; it can also register a computer that was never registered.
+- Whoever clears the firmware variables and also resets the TPM makes a new
+  computer, which can get an older release. A password then opens nothing of the
+  old system.
+- Starting the medium again after a good installation, before its first start,
+  replaces the token; an automatic restart with the medium still in the computer
+  does that too. The new disk then never registers. Installing on it again is not
+  possible yet: it holds a complete system, and the installer refuses a disk that
+  is not blank. The change with the first start must solve that.
+- After a finished registration a broken disk blocks the computer. Installing
+  again over a registration and a real recovery image are conditions for a
+  public release.
+
+**State.** The rules for the medium are built. The registration at the first
+start is not, so a computer cannot yet complete an installation.
