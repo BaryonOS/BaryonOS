@@ -430,16 +430,16 @@ An endpoint belongs to exactly one owner. Closing or revoking that owner's last 
 | Resource | Limit M3/M4 |
 |---|---|
 | Processes / threads | 16 / one per process |
-| User frames per process | 3072 = 12 MiB, including image/heap/stack |
+| User frames per process | 2816 = 11 MiB, including image/heap/stack |
 | Atomic heap growth | At most 64 pages per syscall; larger SDK requests yield between chunks |
-| User virtual mappings | At most 3072; no automatic extension |
+| User virtual mappings | At most 2816; no automatic extension |
 | Cap slots | 256 per process, of which slot 0 is unusable |
 | Cap nodes / tree depth | 1024 global / 8 |
 | Endpoints | 64 global, at most 4 owned per process |
 | Queue | 16 messages per endpoint; fixed 320-byte message struct plus bounded kernel metadata |
 | IPC transfer | At most 2 caps per message |
 
-The frame quota was 2048 pages until 24 December 2026. The window compositor with sign-in then used 2011 of the 2016 pages that a program image may have (the quota minus 32). Of its 8183 KiB, 6835 KiB were the pixels of the open windows (1,750,000 pixels of 4 bytes) and 323 KiB were code. An image may now have 3040 pages. The limit stays hard for the image, for allocation and for heap growth.
+The frame quota was 2048 pages until 24 December 2026. The window compositor with sign-in then used 2011 of the 2016 pages that a program image may have (the quota minus 32). Of its 8183 KiB, 6835 KiB were the pixels of the open windows (1,750,000 pixels of 4 bytes) and 323 KiB were code. An image may now have 2784 pages (`ADR-USER-QUOTA-20261224`). The limit stays hard for the image, for allocation and for heap growth.
 
 Reserve tables/queue places in advance; no allocator based on a user length. A manifest that exceeds limits is refused before process start. Arithmetic quota overrun and real allocator exhaustion share the same controlled error path; never panic as normal resource handling. Close/exit returns capacity, except retired generation slots.
 

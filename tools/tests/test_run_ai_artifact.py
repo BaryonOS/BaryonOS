@@ -32,7 +32,7 @@ class Pattern(unittest.TestCase):
         self.assertEqual(gate.pattern(1), 0x9E37_79B9_7F4A_7C15 ^ 0xA5A5_5A5A_C3C3_3C3C)
         self.assertEqual(gate.LENGTH, 3071 * 4096 + 8)
         self.assertEqual(-(-gate.LENGTH // 4096), gate.PAGES)
-        self.assertGreaterEqual(gate.PAGES, gate.USER_QUOTA)
+        self.assertGreater(gate.PAGES, gate.USER_QUOTA)
         self.assertEqual(gate.TABLES, 7)
         self.assertEqual(gate.READ_CALLS, 193)
 

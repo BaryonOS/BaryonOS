@@ -56,11 +56,11 @@ the same layout: ELF segments in `0x40000000..0x60000000`
 
 | # | Limit | Value and enforcement |
 |---|---|---|
-| L1 | Per-process frame quota | `USER_QUOTA = 2048` pages, 8 MiB (`crates/kernel-core/src/lib.rs:5`); counted per PID in `allocate` (`crates/kernel-core/src/lib.rs:180-193`) and `allocate_many` (`crates/kernel-core/src/lib.rs:228-238`); ELF images at most `USER_QUOTA - 32` pages (`crates/kernel-core/src/user.rs:123`); heap ends at `HEAP + USER_QUOTA` pages (`kernel/src/m2/m3/heap.rs:13`, `kernel/src/m2/m3/heap.rs:87-92`); ADR-047 keeps 2048 frames including program and stack (`docs/DECISIONS.md`, ADR-047, line 5601 at the baseline) |
+| L1 | Per-process frame quota | `USER_QUOTA = 2816` pages, 11 MiB (`crates/kernel-core/src/lib.rs:5`); counted per PID in `allocate` (`crates/kernel-core/src/lib.rs:180-193`) and `allocate_many` (`crates/kernel-core/src/lib.rs:228-238`); ELF images at most `USER_QUOTA - 32` pages (`crates/kernel-core/src/user.rs:123`); heap ends at `HEAP + USER_QUOTA` pages (`kernel/src/m2/m3/heap.rs:13`, `kernel/src/m2/m3/heap.rs:87-92`); ADR-047 keeps 2048 frames including program and stack (`docs/DECISIONS.md`, ADR-047, line 5601 at the baseline) |
 | L2 | Physical frame pool | `FRAME_COUNT = 65536`, 256 MiB (`kernel/src/m2.rs:34`); frames above it are never admitted (`crates/kernel-core/src/lib.rs:124-125`); QEMU runs accept only 128 or 256 MiB (`tools/run.py:106-107`); kernel scratch access asserts `pa` inside the pool (`kernel/src/m2/paging.rs:1102-1104`) |
 | L3 | User virtual window | user leaves only in `0x40000000..0x80000000`, 1 GiB, shared with ELF, heap and stack (`kernel/src/m2/paging.rs:632`, `kernel/src/m2/paging.rs:644`) |
 | L4 | Page tables | 4-KiB leaves only (`kernel/src/m2/paging.rs:1`); large-page bit rejected on walks (`kernel/src/m2/paging.rs:213`, `kernel/src/m2/paging.rs:658`); at most `MAX_TABLES = 256` tables per address space (`kernel/src/m2/paging.rs:14`). 241,235 leaves need 472 page tables plus one directory (*derived*) |
-| L5 | Per-process mapping record | `MAPS = 2048` entries per slot in a static arena (`kernel/src/m2/m3.rs:417`, `kernel/src/m2/m3.rs:448`) |
+| L5 | Per-process mapping record | `MAPS = USER_QUOTA = 2816` entries per slot in a static arena (`kernel/src/m2/m3.rs:417`, `kernel/src/m2/m3.rs:448`) |
 | L6 | Alias and owner policy | a user alias requires an `Owner::User` frame (`crates/kernel-core/src/lib.rs:336-339`); every user frame gets a kernel identity alias (`kernel/src/m2/m3.rs:1304`), writable except for text frames (`kernel/src/m2/m3.rs:1174-1176`); the audit forbids two live processes sharing a frame (`kernel/src/m2/m3.rs:1358-1363`); no shared-memory API exists (`kernel/src/m2/m3/m4.rs:229`) |
 | L7 | Private RW memory | `KvCache` stores f32 (`experiments/ai/reference-forward/src/lib.rs:340-342`): at the proposal's 1,024 tokens, 24 × 2 × 2 × 64 × 1,024 × 4 B = 24 MiB (*derived*), above L1 before any scratch; the proposal's ceilings are 128 MiB KV and 512 MiB scratch (`docs/implementation/LOCAL-AI-L01-PROPOSAL.md:54-55`) |
 | L8 | Byte delivery | `BootInfo` has no module/ramdisk field (`crates/boot-protocol/src/stable.rs:15-35`); virtio-blk reads one 512-byte sector per request into DMA below `RAM_END = 256 MiB` (`drivers/virtio-blk/src/lib.rs:15`, `drivers/virtio-blk/src/lib.rs:510-518`); store reads are at most 4,096 bytes (`crates/artifact-store-core/src/lib.rs:8`) and IPC payloads 256 bytes (`experiments/ai/model-store-contract/README.md:44-49`) |
@@ -150,7 +150,7 @@ ADR-047 fixed for every process (`docs/DECISIONS.md`, ADR-047).
 
 ### Option C: stream through a bounded window with re-verification
 
-The process keeps a window within its 8 MiB quota and the weights are streamed
+The process keeps a window within its 11 MiB quota and the weights are streamed
 through it per token. A window cannot hold even one MLP matrix (8.31 MiB,
 *derived*), so streaming must split tensors by rows. Re-verification is not
 possible against the pin: it is one whole-file SHA-256, so a per-chunk check needs
@@ -674,7 +674,7 @@ The questions as put to the owner:
   `native-ai-job` drop its `milestone-m4` exclusion (`kernel/src/m2/m3.rs:76-99`)?
 - **Q5.** Which bounded private-memory allowance does the AI profile get for KV
   and scratch (24 MiB f32 KV at 1,024 tokens, *derived*; proposal ceilings 128 MiB
-  and 512 MiB), given that USER_QUOTA is 8 MiB and `process-memory` is excluded?
+  and 512 MiB), given that USER_QUOTA is 11 MiB and `process-memory` is excluded?
 - **Q6.** Is VA `0x80000000..0xC0000000` (PDPT entry 2) acceptable as the fixed
   artifact window, limiting one artifact to 1 GiB?
 
@@ -710,7 +710,7 @@ dimension 64, intermediate 4,864, vocabulary 151,936):
 | Logits and staging | 1,215,488 B | 2 × 151,936 × 4 B (`decoder.rs`, `logits`) *derived* |
 | Tokenizer table, if held privately | 1,817,676 B | 1,032 + 12 × 151,387 merges (`tokenizer.rs`, layout check in `new`) *derived* |
 | Hidden state and token buffers | < 16 KiB | 896 × 4 B plus 2 × 1,024 × 4 B |
-| ELF image | at most 8 MiB − 128 KiB | today's bound `USER_QUOTA − 32` pages; the real figure is measured in R4c |
+| ELF image | at most 11 MiB − 128 KiB | today's bound `USER_QUOTA − 32` pages; the real figure is measured in R4c |
 | Stack | 64 KiB | current default mapping (`kernel/src/m2/m3.rs`, `STACK`) |
 
 Sum: about 27 MiB of data plus the image and stack, at most about 35 MiB.

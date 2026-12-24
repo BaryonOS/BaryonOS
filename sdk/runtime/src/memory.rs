@@ -7,7 +7,7 @@ pub const PAGE_BYTES: u64 = 4096;
 pub const HEAP_BASE: u64 = 0x6000_0000;
 pub const INITIAL_HEAP_BYTES: u64 = 65536;
 /// Existing process quota includes text, data, stack and heap together.
-pub const MAX_PROCESS_PAGES: u64 = 3072;
+pub const MAX_PROCESS_PAGES: u64 = 2816;
 /// Maximum atomic heap growth per syscall; larger SDK requests use chunks.
 pub const MAX_HEAP_GROW_PAGES: u64 = 64;
 pub const HEAP_LIMIT: u64 = HEAP_BASE + MAX_PROCESS_PAGES * PAGE_BYTES;

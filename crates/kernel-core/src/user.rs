@@ -551,9 +551,9 @@ mod tests {
         let mut b = elf();
         b[104..112].copy_from_slice(&(33u64 * PAGE).to_le_bytes());
         assert_eq!(parse(&b).unwrap().pages, 33);
-        b[104..112].copy_from_slice(&(3040u64 * PAGE).to_le_bytes());
+        b[104..112].copy_from_slice(&(2784u64 * PAGE).to_le_bytes());
         assert_eq!(parse(&b).unwrap().pages + 32, crate::USER_QUOTA);
-        b[104..112].copy_from_slice(&(3041u64 * PAGE).to_le_bytes());
+        b[104..112].copy_from_slice(&(2785u64 * PAGE).to_le_bytes());
         assert_eq!(parse(&b).unwrap_err(), Error::Quota);
     }
     #[test]

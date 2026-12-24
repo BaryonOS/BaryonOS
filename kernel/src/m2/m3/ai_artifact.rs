@@ -35,8 +35,7 @@ const PAGES: usize = ARTIFACT_QUOTA;
 pub(super) const LENGTH: u64 = (PAGES as u64 - 1) * PAGE + 8;
 const TABLES: usize = 1 + PAGES.div_ceil(512);
 const _: () = assert!(LENGTH.div_ceil(PAGE) == PAGES as u64 && LENGTH % 8 == 0);
-// Equal is enough: every holder also has private frames, so a charged artifact would exceed the quota.
-const _: () = assert!(PAGES >= USER_QUOTA, "the artifact must fill USER_QUOTA");
+const _: () = assert!(PAGES > USER_QUOTA, "the artifact must exceed USER_QUOTA");
 const BASE: u64 = paging::ARTIFACT_BASE;
 const TIMEOUT_TICKS: u64 = if cfg!(feature = "native-ai-artifact-load") {
     // The TEST disk path performs one bounded 128-byte READ per artifact slice.
@@ -1677,7 +1676,7 @@ fn step(s: &mut State) -> bool {
             }
             take_exit(VERIFIER, b"VERIFIER_EXIT_2");
         }
-        // Test 14: a 12 MiB artifact (all of USER_QUOTA) maps read-only.
+        // Test 14: a 12 MiB artifact (above USER_QUOTA) maps read-only.
         27 => {
             let Some(r) = run(s, HOLDER, 0xA0, [h, OUT, 16, 0, 0, 0]) else {
                 return false;

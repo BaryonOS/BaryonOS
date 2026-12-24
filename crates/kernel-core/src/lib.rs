@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 //! Fixed-capacity ownership and physical-alias policy. No physical dereferences.
 pub const PAGE: u64 = 4096;
-pub const USER_QUOTA: usize = 3072;
+pub const USER_QUOTA: usize = 2816;
 /// Pages all artifact frames together may own (ADR-L01-ARTIFACT-MAP-20261127;
 /// phase 1 has one artifact), counted separately from [`USER_QUOTA`].
 /// shortcut: a fixed 12 MiB phase-1 bound for the synthetic S1 artifact; S3

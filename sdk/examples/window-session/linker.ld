@@ -19,12 +19,12 @@ SECTIONS {
   . = 0x41000000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
   ASSERT(SIZEOF(.text) <= 0x80000, "window compositor code exceeds512KiB")
-  /* Match kernel-core::user::parse: 3072 pages minus 32 reserved pages.
+  /* Match kernel-core::user::parse: 2816 pages minus 32 reserved pages.
      Count every rounded PT_LOAD, including the combined data/BSS segment. */
   ASSERT(ALIGN(SIZEOF(.text.entry), 4096) + ALIGN(SIZEOF(.app.startup), 4096)
        + ALIGN(SIZEOF(.rodata), 4096)
        + ALIGN(ADDR(.bss) + SIZEOF(.bss) - ADDR(.data), 4096)
-       + ALIGN(SIZEOF(.text), 4096) <= 0xbe0000,
+       + ALIGN(SIZEOF(.text), 4096) <= 0xae0000,
        "window image exceeds kernel page admission quota")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }
 }

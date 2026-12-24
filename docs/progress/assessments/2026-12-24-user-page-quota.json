@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "ae176344179987be03cd2b5808f7f75c61de5c78",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/page-quota",
+  "task": "Raise the page quota of a process from 2048 to 2816 pages and the read-only limit of the window compositor to 768 KiB",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A resource limit rises and stays hard for the image, for allocation and for heap growth. Host tests and local QEMU only. No criterion is accepted by this change."
+}
