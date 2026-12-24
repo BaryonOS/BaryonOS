@@ -36,8 +36,6 @@ FEATURE = "native-window-session-net"
 FAULT = "test-window-session-net-recovery"
 # Process 5, the input source, faults once at tick 5000 (50 s).
 FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1")
-TOP_ROW = (54, 215, 500, 245)  # Files, the first line below its heading.
-LOADING = "52ea6d567aea382e"  # Loading your files...
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
@@ -50,15 +48,10 @@ FIRST, SECOND, THIRD = b"a,b\n1,2", b"a,b\n7,2", b"a,b\n8,2"
 
 class Desktop(files.Desktop):
     def up(self) -> None:
+        started = time.monotonic()
         self.until("desktop", lambda: b"WINDOW:SETTINGS:SHOWN:" in self.serial())
         self.until("files", lambda: files.fingerprint(self.frame(), files.HEADING) == files.DOCUMENTS)
-
-        def listed():
-            # The first screen comes before the list, and Tab goes to a row only when there is one.
-            frame = self.frame()
-            top = files.fingerprint(frame, TOP_ROW)
-            return top != LOADING and any(files.lit(frame, TOP_ROW)) and any(files.lit(frame, files.STATUS))
-        self.until("the list of files", listed)
+        self.pace = max(1.0, (time.monotonic() - started) / 10)
 
     def edge(self, key: str, down: bool) -> None:
         self.control.command("input-send-event", {"events": [
@@ -77,12 +70,17 @@ class Desktop(files.Desktop):
         return files.lit(self.frame(), CELLS)
 
     def settled(self, what: str, test) -> bytes:
-        """The cells once two screens in a row are the same and `test` accepts them."""
+        """The cells once they stay the same for a tenth of the time of a start and `test`
+        accepts them: a slow machine stops for seconds between two parts of one screen."""
+        since, before = time.monotonic(), None
+
         def look():
-            before = self.cells()
+            nonlocal since, before
             time.sleep(0.5)
             now = self.cells()
-            return now if now == before and any(now) and test(now) else None
+            if now != before:
+                since, before = time.monotonic(), now
+            return now if time.monotonic() - since >= self.pace and any(now) and test(now) else None
         return self.until(what, look)
 
     def open_in_sheets(self, says: str) -> None:
@@ -178,19 +176,18 @@ def works(start) -> None:
         image = d.stop()
     with start("both", image) as d:
         d.up()
+        d.until("the files in the list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
         d.keys("tab", "tab", "tab", "tab", "ret")
         d.says("opened")
         d.open_in_sheets("opened in sheets")
-        d.window(3)
         opened = d.settled("the first table", lambda _: True)
         d.keys("down", "7", "ret")
         changed = d.settled("an unsaved cell", lambda now: now != opened)
-        d.window(1)
-        d.keys("down", "ret")
+        d.window(2)
+        d.keys("tab", "tab", "tab", "tab", "tab", "ret")
         d.says("opened")
         d.open_in_sheets("opened in sheets")
         d.saved(SECOND, THIRD, SECOND, count=2, newest=4)
-        d.window(1)
         d.settled("the second table", lambda now: now not in (opened, changed))
         d.stop()
 
