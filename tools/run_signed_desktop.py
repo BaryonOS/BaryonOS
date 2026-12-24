@@ -158,16 +158,16 @@ class UsbKey(net.RelinkFault):
         if self.actions or b"\nUSB:READY" not in serial or DISPLAY_SHOWN.search(serial) is None:
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
-        before, end = None, time.monotonic() + 30
-        while (shown := self.screen()) != before:  # The desktop still draws.
-            if time.monotonic() > end:
+        before = None
+        while (shown := self.screen()) != before:  # The desktop still draws: 10 s here, over 30 s on a hosted runner.
+            if time.monotonic() > self.deadline:
                 raise ValueError("the lock page keeps changing")
             before = shown
             time.sleep(1)
         self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 50})
         # A clock or a cursor changes far less than one twentieth of the screen.
         while sum(a != b for a, b in zip(before, self.screen())) < len(before) // 20:
-            if time.monotonic() > end:
+            if time.monotonic() > self.deadline:
                 raise ValueError("the USB key did not change the screen")
             time.sleep(0.25)
         self.actions.append(dict(key="ret", completed_s=round(time.monotonic() - self.started, 3)))
