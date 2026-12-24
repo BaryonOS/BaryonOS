@@ -1044,7 +1044,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                     if self.status == self.idle_status {
                         self.status = Status::ChangeLost;
                     }
-                    self.idle_status = Status::ChangeLost;
+                    if !self.read_only {
+                        self.idle_status = Status::ChangeLost;
+                    }
                 }
                 self.unfiltered = objects;
                 self.unfiltered_count = count;

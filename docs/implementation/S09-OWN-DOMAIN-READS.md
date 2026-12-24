@@ -60,11 +60,15 @@ no data. It never returns the global `table.generation`.
 
 `count` is 1 when the mount found the other table copy damaged in a way that a
 complete later save would leave behind, and 0 otherwise (#1862). The volume may
-then show an older state than the last saved one. A save that a power cut stopped
-in its last sectors looks the same. The value belongs to the mount: the
+then show an older state than the last saved one. Two harmless cases look the same:
+a save that a power cut stopped when only new or torn sectors were left, and an older copy
+damaged in every sector. One loss is not seen: when a sector of the later copy
+still holds its content from before that save, the copy looks like an interrupted
+save, and the value is 0. The value belongs to the mount: the
 next save overwrites the damaged copy, so a later mount reports 0. The damaged copy
-does not show whose change it held, so every domain receives the same value. It
-says nothing about when or how often another domain saves.
+does not show whose change it held, so every domain receives the same value. A
+domain that did not save last can conclude from it that another one did, and nothing
+about when or how often.
 
 The clock is **not** the LIST generation: the generation is the wrapping sum
 of all object and collection revisions of the domain, the clock counts the

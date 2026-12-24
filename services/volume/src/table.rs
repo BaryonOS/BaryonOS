@@ -1103,8 +1103,10 @@ impl SlotScan {
     /// Beside the recovered generation `g` (0: none) this copy may be a
     /// complete later one that was damaged. A save rewrites every sector of a
     /// copy, so one sector left of the state before `g` shows that the later
-    /// save never finished, or that only the old copy is damaged. A save cut
-    /// off in its last sectors leaves no such sector and counts as lost too.
+    /// save never finished, or that only the old copy is damaged. The reverse
+    /// is not certain: a save cut off with only new or torn sectors, and an old
+    /// copy damaged in every sector, count as lost too. A finished save with a
+    /// sector that the drive never wrote looks interrupted and does not count.
     fn may_be_later(&self, g: u64) -> bool {
         self.valid.is_none()
             && self.states.iter().all(|state| match *state {

@@ -108,6 +108,12 @@ fn damage_in_the_older_copy_is_not_a_lost_change() {
                 "generation {generation}, sector {sector}"
             );
         }
+        // With no sector of it left, nothing tells it from a later copy.
+        let all: Vec<usize> = (first..first + TABLE_SECTORS as usize).collect();
+        assert_eq!(
+            mounted(damaged(&images[generation as usize], &all)),
+            Ok((generation, true))
+        );
     }
 }
 

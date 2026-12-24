@@ -774,7 +774,12 @@ fn sr11_compact_200_percent_failure_status_is_not_clipped() {
 #[test]
 fn a_change_lost_to_disk_damage_is_named_and_the_files_stay_usable() {
     run_scenario(|| {
-        for (damaged, denied) in [(true, false), (false, false), (true, true)] {
+        for (damaged, denied, mode) in [
+            (true, false, EditMode::ReadWrite),
+            (false, false, EditMode::ReadWrite),
+            (true, true, EditMode::ReadWrite),
+            (true, false, EditMode::ReadOnly),
+        ] {
             let host = Host::new();
             {
                 let mut host = host.borrow_mut();
@@ -792,7 +797,7 @@ fn a_change_lost_to_disk_damage_is_named_and_the_files_stay_usable() {
             let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
             let mut ui = controller(
                 &host,
-                EditMode::ReadWrite,
+                mode,
                 Buffers {
                     draft: &mut d,
                     original: &mut o,
@@ -807,7 +812,8 @@ fn a_change_lost_to_disk_damage_is_named_and_the_files_stay_usable() {
             };
             let view = ui.view();
             assert_eq!(view.status, idle);
-            assert!(view.list_loaded && view.editable);
+            assert!(view.list_loaded);
+            assert_eq!(view.editable, mode == EditMode::ReadWrite);
             // A second look does not ask again and keeps the answer.
             let asked = |host: &Rc<RefCell<Host>>| {
                 let host = host.borrow();
@@ -815,9 +821,13 @@ fn a_change_lost_to_disk_damage_is_named_and_the_files_stay_usable() {
                 stats.filter(|h| h.operation == wire::DOMAIN_STAT).count()
             };
             let before = asked(&host);
+            assert_eq!(before, 1);
             ui.refresh().unwrap();
             assert_eq!((ui.view().status, asked(&host)), (idle, before));
             host.borrow_mut().deny_domain_stat = false;
+            if mode != EditMode::ReadWrite {
+                continue;
+            }
             ui.create().unwrap();
             ui.insert("new").unwrap();
             ui.save().unwrap();
