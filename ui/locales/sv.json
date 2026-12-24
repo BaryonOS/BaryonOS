@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Appen är upptagen. Försök igen.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "En app stängdes inte. Logga in för att se varför.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Det är inte säkert vad som finns på den här disken nu. Starta om för att titta igen.",
-   "source": "8d91b857",
+   "text": "Det är inte säkert vad som finns på den här disken nu. Stäng av datorn, ta ut installationsdisken och starta datorn. Om Baryon OS inte startar, starta datorn igen från installationsdisken.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Datorn stängs av. Om den här skärmen ligger kvar håller du ned strömknappen tills datorn är av.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Datorn stängdes inte av. Försök igen.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS är installerat",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Ta ut installationsdisken. Starta sedan om.",
-   "source": "1b3fde9b",
+   "text": "Stäng av datorn. Ta sedan ut installationsdisken och starta datorn.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Återstår",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Öppna i Kalkylark",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Öppnad i Kalkylark.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Kalkylark är stängt. Starta om för att använda det.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Kalkylark är stängt.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Aplikacija je zauzeta. Pokušajte ponovno.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Aplikacija se nije zatvorila. Prijavite se da biste vidjeli zašto.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Nije sigurno što je sada na ovom disku. Ponovno pokrenite uređaj da biste pogledali ponovno.",
-   "source": "8d91b857",
+   "text": "Nije sigurno što je sada na ovom disku. Isključite računalo, izvadite instalacijski disk i uključite računalo. Ako se Baryon OS ne pokrene, ponovno pokrenite računalo s instalacijskog diska.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Računalo se isključuje. Ako ovaj zaslon ostane, držite tipku za napajanje dok se računalo ne isključi.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Računalo se nije isključilo. Pokušajte ponovno.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS je instaliran",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Izvadite instalacijski disk. Zatim ponovno pokrenite uređaj.",
-   "source": "1b3fde9b",
+   "text": "Isključite računalo. Zatim izvadite instalacijski disk i uključite računalo.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Još slijedi",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Otvori u Proračunskim tablicama",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Otvoreno u Proračunskim tablicama.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Proračunske tablice su zatvorene. Ponovno pokrenite uređaj da biste ih koristili.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Proračunske tablice su zatvorene.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

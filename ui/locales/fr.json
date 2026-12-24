@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "L'application est occupée. Réessayez.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Une app ne s'est pas fermée. Connectez-vous pour savoir pourquoi.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Le contenu actuel de ce disque est incertain. Redémarrez pour regarder à nouveau.",
-   "source": "8d91b857",
+   "text": "Le contenu actuel de ce disque est incertain. Éteignez l'ordinateur, retirez le disque d'installation et allumez l'ordinateur. Si Baryon OS ne démarre pas, démarrez à nouveau l'ordinateur depuis le disque d'installation.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "L'ordinateur s'éteint. Si cet écran reste affiché, maintenez le bouton d'alimentation enfoncé jusqu'à ce que l'ordinateur soit éteint.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "L'ordinateur ne s'est pas éteint. Réessayez.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS est installé",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Retirez le disque d'installation. Redémarrez ensuite.",
-   "source": "1b3fde9b",
+   "text": "Éteignez l'ordinateur. Retirez ensuite le disque d'installation et allumez l'ordinateur.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "À venir",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Ouvrir dans Tableur",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Ouvert dans Tableur.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Tableur est fermé. Redémarrez pour l'utiliser.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Tableur est fermé.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

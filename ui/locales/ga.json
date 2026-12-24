@@ -2383,6 +2383,11 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_is_busy": {
+   "text": "Tá an aip gnóthach. Bain triail eile as.",
+   "source": "dec5fb1d",
+   "status": "ai-verified"
+  },
   "app_stop_locked": {
    "text": "Níor dhún aip. Sínigh isteach chun a fháil amach cén fáth.",
    "source": "2d3f5e64",
@@ -2934,8 +2939,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Níltear cinnte cad atá ar an diosca seo anois. Atosaigh chun féachaint arís.",
-   "source": "8d91b857",
+   "text": "Níltear cinnte cad atá ar an diosca seo anois. Múch an ríomhaire, bain an diosca suiteála amach agus cuir an ríomhaire ar siúl. Mura dtosaíonn Baryon OS, tosaigh an ríomhaire arís ón diosca suiteála.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2948,14 +2953,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Tá an ríomhaire á mhúchadh. Má fhanann an scáileán seo, coinnigh an cnaipe cumhachta síos go dtí go mbeidh an ríomhaire múchta.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Níor múchadh an ríomhaire. Bain triail eile as.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Tá Baryon OS suiteáilte",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Bain an diosca suiteála amach. Atosaigh ansin.",
-   "source": "1b3fde9b",
+   "text": "Múch an ríomhaire. Ansin bain an diosca suiteála amach agus cuir an ríomhaire ar siúl.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3111,6 +3126,26 @@
   "ins_to_come": {
    "text": "Fós le teacht",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Oscail i Scarbhileoga",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Oscailte i Scarbhileoga.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Tá Scarbhileoga dúnta. Atosaigh chun é a úsáid.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Tá Scarbhileoga dúnta.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {
