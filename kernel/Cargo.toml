@@ -24,6 +24,12 @@ virtio-snd-transport = ["if0-device-window", "dep:pci-core", "dep:nieuw-os-virti
 native-virtio-snd-probe = ["milestone-m2", "virtio-snd-transport"]
 test-snd-fence-reinit = ["native-virtio-snd-probe"]
 test-snd-quarantine = ["native-virtio-snd-probe"]
+# Internal: an NVMe disk of the boot record (path, checks, pinned DMA pages). Not a
+# profile and no capability. Select a profile below.
+nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
+# Issue 1755: kernel-only start, transfer, reset and refusal of an emulated NVMe disk
+# (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
+native-nvme-probe = ["milestone-m2", "nvme-disk"]
 native-usb-hid-probe = ["native-xhci-probe", "dep:nieuw-os-usb-core"]
 # Internal: the shared same-port USB reattach path; selected only through the
 # keyboard and mouse reattach profiles below.
@@ -790,6 +796,7 @@ capability-core = { path = "../crates/capability-core" }
 update-core = { path = "../crates/update-core", default-features = false, optional = true }
 virtio-core = { path = "../crates/virtio-core" }
 virtio-blk-driver = { path = "../drivers/virtio-blk" }
+nvme-driver = { path = "../drivers/nvme", optional = true }
 virtio-rng-driver = { path = "../drivers/virtio-rng", optional = true }
 virtio-net-driver = { path = "../drivers/virtio-net", optional = true }
 block-protocol = { path = "../services/block" }
