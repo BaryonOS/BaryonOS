@@ -43,6 +43,9 @@ const TOPIC_BODY: u32 = CONTENT + 84;
 const TAB_DIAGNOSTICS_X: u32 = PAD + 76;
 const TAB_SYSTEM_X: u32 = PAD + 184;
 const TAB_END_X: u32 = PAD + 272;
+const COLUMN_GAP: u32 = 8;
+/// The square before an error and the space behind it.
+const MARKER: u32 = 14;
 const SYSTEM_ROW: u32 = 28;
 const SYSTEM_ROWS: usize = 4;
 
@@ -876,12 +879,42 @@ impl App {
         });
     }
 
-    fn content_heading(&self, p: &mut Paint<'_>, y: u32, text: &str) {
-        if self.layout().compact {
-            p.text(PAD, y, text, Size::Body, Weight::Semibold, p.palette.text);
-        } else {
-            heading(p, PAD, y, text, self.logical_width(), p.palette.text);
+    /// A long title takes two lines of the body size: every place has room for those.
+    fn content_heading(&self, p: &mut Paint<'_>, y: u32, text: &'static str) {
+        let width = self.logical_width();
+        let room = width - 2 * PAD;
+        let fits = |size| p.measure(text, size, Weight::Semibold) <= room;
+        if !self.layout().compact && fits(Size::Title) {
+            heading(p, PAD, y, text, width, p.palette.text);
+            return;
         }
+        let font = Font::new(Size::Body, Weight::Semibold, self.scale == 2);
+        let mut y = y;
+        wrap(text, font, room * self.scale, &mut |line| {
+            p.text(PAD, y, line, Size::Body, Weight::Semibold, p.palette.text);
+            y += LINE;
+        });
+    }
+
+    /// Where the columns of the messages begin. In a narrow window they move closer
+    /// together, so that the longest word of the language fits.
+    fn columns(&self, p: &Paint<'_>, width: u32) -> [u32; 4] {
+        use Severity::*;
+        use Subsystem::*;
+        let widest = |words: &[&str]| {
+            let widths = words
+                .iter()
+                .map(|word| p.measure(word, Size::Body, Weight::Regular));
+            widths.max().unwrap_or(0)
+        };
+        let severities = [Debug, Info, Warning, Error, Critical].map(severity_label);
+        let areas = [
+            Kernel, Process, Capability, Storage, Network, Runtime, Security, Update,
+        ];
+        let areas = areas.map(subsystem_label);
+        let area = (PAD + 216).min(width.saturating_sub(COLUMN_GAP + widest(&areas)));
+        let severity = (PAD + 72).min(area.saturating_sub(COLUMN_GAP + widest(&severities)));
+        [PAD, severity, area, PAD + 352]
     }
 
     fn diagnostic_message(&self) -> (&'static str, &'static [Text]) {
@@ -976,7 +1009,15 @@ impl App {
                 };
                 let fits = p.measure(note, Size::Small, Weight::Regular) <= width - 2 * PAD;
                 let note = if fits { note } else { short };
-                self.content_heading(p, layout.content, UI.help_messages);
+                // The body size: the note has its place right below.
+                p.text(
+                    PAD,
+                    layout.content,
+                    UI.help_messages,
+                    Size::Body,
+                    Weight::Semibold,
+                    palette.text,
+                );
                 p.text(
                     PAD,
                     layout.content + if layout.compact { 24 } else { 30 },
@@ -986,7 +1027,7 @@ impl App {
                     palette.muted,
                 );
                 let top = layout.diagnostic_body;
-                let columns = [PAD, PAD + 72, PAD + 216, PAD + 352];
+                let columns = self.columns(p, width);
                 for (row, entry) in self
                     .entries()
                     .skip(self.scroll)
@@ -997,24 +1038,29 @@ impl App {
                     let mut digits = [0u8; 20];
                     let number =
                         core::str::from_utf8(decimal(entry.sequence, &mut digits)).unwrap_or("?");
-                    p.text(
-                        columns[0],
-                        y,
-                        number,
-                        Size::Body,
-                        Weight::Regular,
-                        palette.muted,
-                    );
+                    // A number that would run into the next column is left out.
+                    let end = columns[0] + p.measure(number, Size::Body, Weight::Regular);
+                    let marker = u32::from(entry.severity >= Severity::Error) * MARKER;
+                    if end + marker < columns[1] {
+                        p.text(
+                            columns[0],
+                            y,
+                            number,
+                            Size::Body,
+                            Weight::Regular,
+                            palette.muted,
+                        );
+                    }
                     // Errors carry the neutral square marker, never a colour alone.
                     if entry.severity >= Severity::Error {
-                        p.fill(columns[1] - 14, y + 7, 8, 8, palette.text);
+                        p.fill(columns[1].saturating_sub(MARKER), y + 7, 8, 8, palette.text);
                     }
                     for (x, text) in [
                         (columns[1], severity_label(entry.severity)),
                         (columns[2], subsystem_label(entry.subsystem)),
                         (columns[3], severity_explanation(entry.severity)),
                     ] {
-                        if x + 40 < width {
+                        if x + p.measure(text, Size::Body, Weight::Regular) <= width {
                             p.text(x, y, text, Size::Body, Weight::Regular, palette.text);
                         }
                     }
