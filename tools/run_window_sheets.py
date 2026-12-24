@@ -36,6 +36,8 @@ FEATURE = "native-window-session-net"
 FAULT = "test-window-session-net-recovery"
 # Process 5, the input source, faults once at tick 5000 (50 s).
 FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1")
+TOP_ROW = (54, 215, 500, 245)  # Files, the first line below its heading.
+LOADING = "52ea6d567aea382e"  # Loading your files...
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 SAYS = {
     "opened in sheets": "4b1ce860bfcecd6f",  # Opened in Spreadsheets.
@@ -49,6 +51,13 @@ class Desktop(files.Desktop):
     def up(self) -> None:
         self.until("desktop", lambda: b"WINDOW:SETTINGS:SHOWN:" in self.serial())
         self.until("files", lambda: files.fingerprint(self.frame(), files.HEADING) == files.DOCUMENTS)
+
+        def listed():
+            # The first screen comes before the list, and Tab goes to a row only when there is one.
+            frame = self.frame()
+            top = files.fingerprint(frame, TOP_ROW)
+            return top != LOADING and any(files.lit(frame, TOP_ROW)) and any(files.lit(frame, files.STATUS))
+        self.until("the list of files", listed)
 
     def edge(self, key: str, down: bool) -> None:
         self.control.command("input-send-event", {"events": [
