@@ -350,10 +350,18 @@ impl Service {
         self.lock_epoch
     }
 
-    /// The manifest re-delivered the AUTH1 leaf to a new surface PID.
-    pub fn rebind(&mut self, surface: u32) {
+    /// The manifest re-delivered the AUTH1 leaf to a new surface PID. That one begins at
+    /// its lock page, so an open session gets the lock it could not ask for:
+    /// [`Step::Lock`], whose outcome answers nobody.
+    pub fn rebind(&mut self, surface: u32) -> Step {
         self.surface_exited();
         self.surface = surface;
+        if self.state != State::Unlocked {
+            return Step::Drop;
+        }
+        self.account = None;
+        self.state = State::Locking;
+        Step::Lock
     }
 
     /// Verifier outcome; `None` when the request was abandoned meanwhile. Due for every

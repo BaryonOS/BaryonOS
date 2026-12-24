@@ -1472,6 +1472,32 @@ fn a_new_screen_never_takes_over_an_unlock() {
 }
 
 #[test]
+fn a_new_screen_after_an_open_session_signs_in_at_once() {
+    // The new screen is there at once, or after a time without any.
+    for gone in [0, 20] {
+        let mut computer = new(Model::default());
+        let (account, _) = computer.first_use();
+        computer.sign_in(account, Method::Password, PASSWORD);
+        let (old, epoch) = {
+            let world = computer.world.borrow();
+            (world.screen, world.epoch)
+        };
+        if gone != 0 {
+            computer.world.borrow_mut().screen = 0;
+            computer.turns(gone);
+        }
+        computer.world.borrow_mut().screen = old + 1;
+        computer.turns(100);
+        assert!(computer.answers().is_empty());
+        // One lock, and the session is closed.
+        assert_eq!(computer.world.borrow().epoch, epoch + 1);
+        let answer = computer.verify(account, Method::Password, PASSWORD);
+        assert_eq!((answer.status, answer.seen.failures), (wire::GRANTED, 0));
+        assert_eq!(computer.activate(&answer.extra).status, wire::GRANTED);
+    }
+}
+
+#[test]
 fn a_waiting_reply_dies_with_its_screen() {
     let mut computer = new(Model::default());
     computer.first_use();

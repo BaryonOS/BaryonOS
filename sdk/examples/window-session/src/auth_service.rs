@@ -177,7 +177,8 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
                 let step = self.service.unlocked(opening.attempt, turn.now, false);
                 self.follow(step);
             }
-            self.service.rebind(turn.screen);
+            let step = self.service.rebind(turn.screen);
+            self.follow(step);
             self.replies.iter_mut().for_each(|reply| reply.zeroize());
             self.waiting = 0;
         }

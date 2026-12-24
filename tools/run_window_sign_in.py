@@ -348,7 +348,8 @@ class EndedOpen(Look):
 
 
 class ScreenEnded(Look):
-    """The screen ends while AUTH checks the password: the new one is not signed in by the answer."""
+    """The screen ends while AUTH checks the password: the new one is not signed in by the answer. Then it ends with
+    an open session: the new one opens with the first right password."""
     def steps(self):
         yield from self.form()
         self.order(SCREEN_END, VERIFY)
@@ -362,6 +363,20 @@ class ScreenEnded(Look):
         self.gone(SECRET)
         yield from self.form()
         yield from self.enter()
+        self.order(SCREEN_END)
+        yield lambda: self.serial.count(b"WINDOW:SIGN_IN:SCREEN_ENDED") == 2
+        ended = self.serial.rindex(b"WINDOW:SIGN_IN:SCREEN_ENDED")
+        yield from self.look("the screen ended with an open session", 30)
+        if (SHELL.findall(self.serial[ended:]) or [b"%d" % DESKTOP])[-1] == b"%d" % DESKTOP:
+            raise RuntimeError("the new screen shows the session of the old one")
+        self.gone(SECRET)
+        yield from self.form()
+        self.type(SECRET)
+        self.press("ret")
+        yield lambda: self.page == DESKTOP or self.waited(15)
+        if self.page != DESKTOP:
+            raise RuntimeError("the right password was refused after the screen was replaced")
+        self.note("desktop")
 
 
 class Raised(Look):
