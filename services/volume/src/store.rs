@@ -4,6 +4,15 @@
 //! again. Nothing that the current root names is written before the new root is durable.
 //! Documents above 1 MiB and removal in steps are not here yet. A volume that needs a
 //! repair is only read until `Store::repair`.
+//!
+//! shortcut: two lost writes of one free map page leave an old page that looks right. A save
+//! that meets the disagreement stops, but only this store knows it: the caller repairs at
+//! once. After a power cut in between, a later save can take a block that is in use. Its
+//! checksum then refuses it, so wrong content is never shown. Upgrade: the generation of
+//! every page in the root.
+//!
+//! A version that uses a reserved field must raise the table version, because a repair marks
+//! a record that it cannot read as lost.
 use crate::page::{
     self, block_sum, depth, in_use, map_end, map_entry, mark, put_map_entry, record_at, seal,
     Block, Change, Found, Kind, Layout, Record, State, Version, Volume, BLOCKS_PER_PAGE,
