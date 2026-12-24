@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Complete M6e/S06 gate: host tests, then fifty-five real QEMU invocations, each after its parent.
+"""Complete M6e/S06 gate: host tests, then fifty-six real QEMU invocations, each after its parent.
 
 normal -> cold read-only recover (same image) -> S09 archive export into a
 disjoint range of that image (volume mounted read-only) -> restore of only that
