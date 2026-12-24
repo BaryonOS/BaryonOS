@@ -523,6 +523,11 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let clean = !self.controller.document().is_dirty();
         // A bounded batch between tiles, never an unbounded event-drain loop.
         for turn in 0..4 {
+            // An app has the right to the open document. The next key or click belongs to
+            // what is on the screen after the notice went out, not to that document.
+            if self.controller.is_handing_over() {
+                break;
+            }
             // The caller learns about new unsaved work before the next event can start
             // a read, see `read_wait_end`.
             if turn != 0 && clean && self.controller.document().is_dirty() {

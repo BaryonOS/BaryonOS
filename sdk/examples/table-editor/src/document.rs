@@ -296,8 +296,10 @@ impl<'a, T: Transport> Document<'a, T> {
         if self.session.is_none() {
             return;
         }
-        // The service ended the upload that ran under the older right on this file.
-        while self.is_saving() && self.has_open(object) {
+        // The service ended the upload that ran under the older right on this file, or
+        // under that on a file that made room for a third one. No right ends during a save.
+        let third = self.next.is_some_and(|(waits, ..)| waits != object);
+        while self.is_saving() && (self.has_open(object) || third) {
             self.step();
         }
         self.changes += 1;
@@ -384,6 +386,10 @@ impl<'a, T: Transport> Document<'a, T> {
     /// At most one part of a save. Input is served between two parts.
     pub fn step(&mut self) {
         let Some(session) = self.session.as_mut().filter(|s| s.is_saving()) else {
+            // The person can have undone or closed what kept the next file waiting.
+            if self.ask.is_none() && !self.is_unsaved() {
+                self.advance();
+            }
             return;
         };
         match session.save_next() {
@@ -535,6 +541,10 @@ impl<'a, T: Transport> Document<'a, T> {
                     Err(error) => self.failed(error),
                 }
             }
+        }
+        // The next file waited for this menu.
+        if ask == Some(Ask::Menu) {
+            self.advance();
         }
     }
 

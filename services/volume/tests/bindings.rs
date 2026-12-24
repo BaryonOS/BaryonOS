@@ -1831,6 +1831,19 @@ fn a_named_document_ends_only_the_right_on_that_document() {
     }
 }
 
+#[test]
+fn a_named_document_stays_open_in_the_other_app() {
+    let (mut s, mut d) = opened();
+    s.grant(1, 0, 2, true).unwrap();
+    let mut end = plain(wire::END_GRANT, 0, 2, 0);
+    end.0.count = 1;
+    let stat = plain(wire::STAT, 0, 0, 0);
+    assert_eq!(call(&mut s, &mut d, APP, &end.0, &end.1), Status::Ok);
+    refused(&mut s, &mut d, APP, &stat, Status::Access);
+    let other = call_in(&mut s, &mut d, 0, Binding::Object(1), &stat);
+    assert_eq!(other, Status::Ok);
+}
+
 /// What init sends when document app or Files `place` has ended.
 fn ended(place: usize) -> (Header, Vec<u8>) {
     plain(wire::END_GRANT, PER_DOMAIN as u64, 0, place as u64)

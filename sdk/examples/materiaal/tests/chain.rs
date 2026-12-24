@@ -2363,6 +2363,58 @@ fn interactive_input_batch_remains_four_offers() {
     assert_eq!(a.evidence().input_acks - before.input_acks, 2);
 }
 
+fn no_key_reaches_a_document_that_an_app_just_got() {
+    use nieuw_os_materiaal::render::SemanticId;
+    let h = Host::new();
+    {
+        struct Direct<'a>(&'a mut Service, &'a mut Ram);
+        impl CoreTransport for Direct<'_> {
+            fn call(
+                &mut self,
+                b: &[u8; volume::wire::SIZE],
+            ) -> Result<[u8; volume::wire::SIZE], VolumeStatus> {
+                Ok(self.0.handle(0, b, self.1))
+            }
+        }
+        let h = &mut *h.borrow_mut();
+        let mut files = Client::new(Direct(&mut h.volume, &mut h.disk), DOC_EPOCH, 900_000);
+        let fill = |at: usize, out: &mut [u8]| out.copy_from_slice(&b"a;b"[at..at + out.len()]);
+        files.write(0, 0, b"table.csv", 3, fill).unwrap();
+    }
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    a.controller_mut().offer_sheets();
+    a.controller_mut().open(0).unwrap();
+    a.step().unwrap();
+    for id in [SemanticId::DocumentMenu, SemanticId::OpenInSheets] {
+        let generation = a.controller().view().generation;
+        a.controller_mut()
+            .activate_semantic(id, generation)
+            .unwrap();
+    }
+    for scan in [0x1e, 0x9e] {
+        h.borrow_mut().key(scan);
+    }
+    // The keys wait until the notice went out, and are then no text of this document.
+    let keys = a.evidence().keys;
+    a.step_interactive().unwrap();
+    assert_eq!(a.evidence().keys, keys);
+    assert_eq!(a.controller().view().contents, Some("a;b"));
+    let notice = a.controller_mut().take_handover().unwrap();
+    a.controller_mut().handed_over(notice, true).unwrap();
+    a.step_interactive().unwrap();
+    assert_eq!(a.evidence().keys, keys + 2);
+    assert_eq!(a.controller().view().status, Status::OpenedInSheets);
+    assert_eq!(a.controller().view().contents, None);
+}
+
 fn interactive_input_failure_preserves_draft_and_renders_bounded_feedback() {
     let h = Host::new();
     let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -2397,6 +2449,10 @@ scenario!(
 scenario!(
     interactive_lost_tile_ack_ends_batch_and_preserves_draft,
     interactive_missing_ack_stops_the_batch
+);
+scenario!(
+    an_opened_table_gets_no_key_in_files,
+    no_key_reaches_a_document_that_an_app_just_got
 );
 scenario!(
     interactive_input_still_processes_at_most_four_offers,

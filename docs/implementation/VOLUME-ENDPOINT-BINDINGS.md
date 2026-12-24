@@ -203,9 +203,16 @@ A request that names a document ends only the right that Files gave on that docu
 at that revision, and is answered with `Ok` also when there is none. A document
 without a revision, or a revision without a document, is `Invalid`. Sheets and Files
 always name both: Files can have opened the next document, or a newer version of the
-same one, before Sheets has read the notice about the first. One case is left: Files
-opens a document again at the same revision while the person closes it in Sheets. That
-request then ends the new right as well, and the person opens the document once more.
+same one, before Sheets has read the notice about the first.
+
+The document and the revision do not tell apart two rights that Files gave on the same
+document at the same revision. A request about the first one that arrives after the second
+was given ends the second as well. This can happen when Files opens a document again while
+the person closes it in Sheets, when Files opens a table, another one and the first one
+again before Sheets has read the notices, when the first right could not be used, and when
+the notice about the second one did not go out. The app is then left without a right, never
+with one too many: unsaved cells stay on the screen, and the person opens the document once
+more in Files.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named

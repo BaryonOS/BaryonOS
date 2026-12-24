@@ -1162,6 +1162,96 @@ fn a_later_file_replaces_the_one_that_waits() {
     assert_eq!(sheets.cells().table().cell(1, 0), Some("3"));
 }
 
+/// The same while the first file is being saved: its save ends before the right on the
+/// second one does.
+#[test]
+fn a_later_file_replaces_the_one_that_waits_during_a_save() {
+    let (host, mut sheets) = opened(&large());
+    host.borrow_mut().save(NEXT, FROM_FILES);
+    host.borrow_mut().save(3, b"c,d\n3,4\n");
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    host.borrow_mut().grant(NEXT, 1, true);
+    host.borrow_mut().remove(FILE);
+    host.borrow_mut().grant(3, 1, true);
+    sheets.open(NEXT, 1, true);
+    assert!(sheets.is_saving());
+    sheets.open(3, 1, true);
+    assert!(!host.borrow_mut().may_read(NEXT) && host.borrow_mut().may_read(3));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("3"));
+    assert!(!host.borrow_mut().may_read(NEXT));
+}
+
+#[test]
+fn the_next_file_opens_after_a_menu_and_after_refused_text_is_dropped() {
+    let waiting = || {
+        let (host, sheets) = opened(TABLE);
+        host.borrow_mut().save(NEXT, FROM_FILES);
+        host.borrow_mut().grant(NEXT, 1, true);
+        (host, sheets)
+    };
+    let (host, mut sheets) = waiting();
+    edit(&mut sheets);
+    sheets.click(None, true);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    sheets.open(NEXT, 1, true);
+    assert!(!sheets.is_saving());
+    sheets.choose(Action::InsertRow);
+    finish_save(&mut sheets);
+    assert_ne!(host.borrow_mut().stored(), TABLE);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+
+    // Text that the table refuses stays open, until the person drops it.
+    let (host, mut sheets) = waiting();
+    keys(&mut sheets, &[PhysicalKey::Digit9]);
+    // No memory to keep it.
+    with(Heap::Limited(0), || sheets.open(NEXT, 1, true));
+    assert!(!sheets.is_saving() && sheets.is_unsaved());
+    keys(&mut sheets, &[PhysicalKey::Escape]);
+    sheets.step();
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+}
+
+/// Files gives the open file again while its cells cannot be saved and another one waits.
+#[test]
+fn a_right_given_again_is_the_one_that_ends_and_lets_the_next_file_open() {
+    let (host, mut sheets) = opened(TABLE);
+    host.borrow_mut().save(NEXT, FROM_FILES);
+    edit(&mut sheets);
+    host.borrow_mut().save(FILE, FROM_FILES);
+    host.borrow_mut().grant(NEXT, 1, true);
+    sheets.open(NEXT, 1, true);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Conflict));
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.open(FILE, 2, true);
+    finish_save(&mut sheets);
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+    assert!(!host.borrow_mut().app_may_read());
+
+    // With a right again, the cells that waited for one are saved.
+    let (host, mut sheets) = opened(TABLE);
+    host.borrow_mut().save(NEXT, FROM_FILES);
+    edit(&mut sheets);
+    host.borrow_mut().end();
+    sheets.right_ended();
+    host.borrow_mut().grant(NEXT, 1, true);
+    sheets.open(NEXT, 1, true);
+    assert!(!sheets.is_saving() && sheets.is_unsaved());
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.open(FILE, 1, true);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+}
+
 #[test]
 fn a_file_opened_during_a_save_waits_for_it() {
     let old = large();

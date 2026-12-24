@@ -539,6 +539,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn offer_sheets(&mut self) {
         self.sheets = true;
     }
+    /// `take_handover` has a document to give. No input may reach it before that.
+    pub fn is_handing_over(&self) -> bool {
+        self.handover.is_some()
+    }
     /// The document that an app got the right to, once. `handed_over` must follow.
     pub fn take_handover(&mut self) -> Option<Notice> {
         self.handover.take()
