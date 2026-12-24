@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Salvestamata",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Sule rakendus",
    "source": "2e99a1bc",
@@ -2711,6 +2716,46 @@
   "sheets_too_wide": {
    "text": "arv on lahtri jaoks liiga lai",
    "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_cycle": {
+   "text": "ringviide",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "tundmatu nimi",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "viide väljaspool vahemikku A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "viide kustutatud lahtrile",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "mitmeti mõistetav koma; kasutage ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "tekst, kus on vaja arvu",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "arve pole",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "liiga palju arvutamist",
+   "source": "7348aaed",
    "status": "ai-verified"
   },
   "sheets_out_of_memory": {

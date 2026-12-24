@@ -963,8 +963,8 @@ fn run() -> ! {
                 }
                 if was_blocked != scene.shell.blocks_apps() {
                     // Entering or leaving a trusted cover: close every Veld
-                    // overlay, release a swallowed overlay press and revoke
-                    // all app input (main's strict path); a lock clears copied text.
+                    // overlay, release a swallowed overlay press and end
+                    // all app input; a lock also drops what waits and clears copied text.
                     scene
                         .revoke_cover_input(
                             &mut damage,
@@ -983,6 +983,16 @@ fn run() -> ! {
                     // a minimize keeps copied text for the other window.
                     damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
                 }
+                // From one page to a stricter one, such as from Search to the lock: no
+                // app reads one more key in this turn.
+                scene
+                    .revoke_new_cover(
+                        &mut damage,
+                        [&mut app_pointer_capture, &mut app_pointer_hover],
+                        queues,
+                        &mut clipboard,
+                    )
+                    .unwrap_or_else(|_| fail(23));
                 // Keyboard-opened switchers already cancelled app input above.
                 let pointer_opened_switcher = matches!(event, Event::Mouse { .. })
                     && !palette_was_open
@@ -1012,6 +1022,9 @@ fn run() -> ! {
                     && !scene.visible(previous)
                     && scene.focused == previous
                 {
+                    if app_pointer_capture == Some(previous) {
+                        app_pointer_capture = None;
+                    }
                     if app_pointer_hover == Some(previous) {
                         app_pointer_hover = None;
                     }

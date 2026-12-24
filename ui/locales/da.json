@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Ikke gemt",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Luk app",
    "source": "2e99a1bc",
@@ -2711,6 +2716,46 @@
   "sheets_too_wide": {
    "text": "tallet er for bredt til cellen",
    "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_cycle": {
+   "text": "cirkulær cellereference",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "ukendt navn",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "cellereference uden for A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "reference til en slettet celle",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "tvetydigt komma; brug ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "tekst, hvor der skal være et tal",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "ingen tal",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "for meget beregning",
+   "source": "7348aaed",
    "status": "ai-verified"
   },
   "sheets_out_of_memory": {
