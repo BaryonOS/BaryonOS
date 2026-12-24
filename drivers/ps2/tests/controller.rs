@@ -150,9 +150,76 @@ fn finish(c: &mut Controller, io: &mut Io, ticket: u64, start: u64) -> Result<Re
     panic!("unbounded reset")
 }
 
+/// The keyboard works, the second port is off and got no command after it failed.
+fn keyboard_alone(c: &mut Controller, io: &mut Io, report: ResetReport) {
+    assert!(!report.mouse);
+    assert_eq!(
+        io.mode & 0x73,
+        0x60,
+        "translation on, second clock off, no interrupts"
+    );
+    assert_eq!(io.writes.last(), Some(&(false, 0xf4)));
+    assert_ne!(io.writes[io.writes.len() - 2], (true, 0xd4));
+    assert_eq!(c.read_sample(io), Ok(None));
+    // A late byte of the mouse is no key and takes no number.
+    io.byte(true, 0x1e);
+    assert_eq!(c.read_sample(io), Ok(None));
+    assert!(io.queue.is_empty());
+    io.byte(false, 0x1e);
+    let key = c.read_sample(io).unwrap().unwrap();
+    assert_eq!((key.sequence, key.status, key.byte), (1, 1, 0x1e));
+}
+
 #[test]
-fn controller_and_both_port_tests_gate_all_device_commands() {
-    for command in [0xaa, 0xab, 0xa9] {
+fn a_second_port_that_fails_its_test_leaves_the_keyboard() {
+    let ios = (1..=u8::MAX)
+        .map(|reply| Io {
+            bad_health: Some((0xa9, reply)),
+            ..Io::default()
+        })
+        .chain([
+            Io {
+                missing_health: Some(0xa9),
+                ..Io::default()
+            },
+            Io {
+                parity_health: Some(0xa9),
+                ..Io::default()
+            },
+        ]);
+    for mut io in ios {
+        let mut c = Controller::new();
+        let ticket = c.begin_reset(0).unwrap();
+        let report = finish(&mut c, &mut io, ticket, 0).unwrap();
+        assert!(io
+            .writes
+            .iter()
+            .all(|w| *w != (true, 0xd4) && *w != (true, 0xa8)));
+        keyboard_alone(&mut c, &mut io, report);
+    }
+}
+
+#[test]
+fn a_keyboard_that_fails_after_the_mouse_ends_the_reset() {
+    for reply in 5..=13 {
+        for fault in [ReplyFault::Corrupt, ReplyFault::Parity, ReplyFault::Missing] {
+            let mut c = Controller::new();
+            // Replies 5 to 9 are of the keyboard, 10 is the mode, 11 the last keyboard reply.
+            let mut io = Io {
+                bad_health: Some((0xa9, 1)),
+                reply_fault: Some((reply, fault)),
+                ..Io::default()
+            };
+            let ticket = c.begin_reset(0).unwrap();
+            let result = finish(&mut c, &mut io, ticket, 0);
+            assert_eq!(result.is_err(), reply <= 11, "reply {reply}, {fault:?}");
+        }
+    }
+}
+
+#[test]
+fn controller_and_keyboard_port_tests_gate_all_device_commands() {
+    for command in [0xaa, 0xab] {
         let expected = if command == 0xaa { 0x55 } else { 0 };
         for reply in 0..=u8::MAX {
             if reply == expected {
@@ -177,7 +244,7 @@ fn controller_and_both_port_tests_gate_all_device_commands() {
 
 #[test]
 fn missing_or_parity_faulted_health_replies_fail_then_require_fresh_reset() {
-    for command in [0xaa, 0xab, 0xa9] {
+    for command in [0xaa, 0xab] {
         for parity in [false, true] {
             let mut c = Controller::new();
             let mut io = Io {
@@ -355,19 +422,23 @@ fn resend_is_bounded_and_mouse_retry_reissues_d4_prefix() {
             ..Io::default()
         };
         let t = c.begin_reset(0).unwrap();
-        assert_eq!(finish(&mut c, &mut io, t, 0), Err(Fault::Response));
-        assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+        let result = finish(&mut c, &mut io, t, 0);
+        if mouse {
+            keyboard_alone(&mut c, &mut io, result.unwrap());
+        } else {
+            assert_eq!(result, Err(Fault::Response));
+            assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+        }
     }
 }
 
 #[test]
-fn missing_ack_wrong_bat_mouse_id_and_changed_controller_mode_fail_closed() {
-    for fault in [0, 1, 2, 3, 4] {
+fn missing_ack_wrong_bat_and_changed_controller_mode_fail_closed() {
+    for fault in [0, 1, 2, 4] {
         let mut io = Io {
             silence: fault == 0,
             wrong_reply: fault == 1,
             wrong_bat: fault == 2,
-            mouse_id: if fault == 3 { 3 } else { 0 },
             bad_mode: fault == 4,
             ..Io::default()
         };
@@ -379,7 +450,6 @@ fn missing_ack_wrong_bat_mouse_id_and_changed_controller_mode_fail_closed() {
             match fault {
                 0 => Fault::Timeout,
                 1 | 2 => Fault::Response,
-                3 => Fault::UnsupportedDevice,
                 _ => Fault::Controller,
             }
         );
@@ -387,6 +457,18 @@ fn missing_ack_wrong_bat_mouse_id_and_changed_controller_mode_fail_closed() {
         assert_eq!(c.poll_reset(t, 2000, &mut io), Err(error));
         assert_eq!(io.operations, before);
     }
+}
+
+#[test]
+fn another_device_than_a_plain_mouse_leaves_the_keyboard() {
+    let mut c = Controller::new();
+    let mut io = Io {
+        mouse_id: 3,
+        ..Io::default()
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    let report = finish(&mut c, &mut io, ticket, 0).unwrap();
+    keyboard_alone(&mut c, &mut io, report);
 }
 
 #[test]
@@ -484,18 +566,22 @@ fn each_partial_reset_reply_failure_requires_a_fresh_reset_before_input() {
             io.replies = 0;
             io.reply_fault = Some((reply, fault));
             let failed = c.begin_reset(2000).unwrap();
-            let error = finish(&mut c, &mut io, failed, 2000)
-                .expect_err(&format!("reply {reply}, {fault:?} published Ready"));
+            let result = finish(&mut c, &mut io, failed, 2000);
             assert!(io.replies >= reply, "injection point was not reached");
-            assert!(matches!(
-                error,
-                Fault::Controller | Fault::Response | Fault::UnsupportedDevice | Fault::Timeout
-            ));
-
-            let before = io.operations;
-            assert_eq!(c.poll_reset(failed, 4000, &mut io), Err(error));
-            assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
-            assert_eq!(io.operations, before);
+            // The replies of the second port and of the mouse on it.
+            if matches!(reply, 4 | 10..=13 | 15) {
+                keyboard_alone(&mut c, &mut io, result.unwrap());
+            } else {
+                let error = result.expect_err(&format!("reply {reply}, {fault:?} published Ready"));
+                assert!(matches!(
+                    error,
+                    Fault::Controller | Fault::Response | Fault::Timeout
+                ));
+                let before = io.operations;
+                assert_eq!(c.poll_reset(failed, 4000, &mut io), Err(error));
+                assert_eq!(c.read_sample(&mut io), Err(Fault::NeedsReset));
+                assert_eq!(io.operations, before);
+            }
 
             io.reply_fault = None;
             let recovered = c.begin_reset(4000).unwrap();
@@ -506,7 +592,9 @@ fn each_partial_reset_reply_failure_requires_a_fresh_reset_before_input() {
             assert_eq!(io.operations, before);
             let stale_replies = io.queue.len() as u32;
             let report = finish(&mut c, &mut io, recovered, 4000).unwrap();
-            assert_eq!((report.ticket, report.epoch), (recovered, 2));
+            let earlier = 1 + u64::from(matches!(reply, 4 | 10..=13 | 15));
+            assert_eq!((report.ticket, report.epoch), (recovered, earlier + 1));
+            assert!(report.mouse);
             assert_eq!(report.discarded, stale_replies);
             assert_eq!(io.mode & 0x73, 0x40);
             assert_eq!(c.read_sample(&mut io), Ok(None));
@@ -516,7 +604,7 @@ fn each_partial_reset_reply_failure_requires_a_fresh_reset_before_input() {
                 assert_eq!(
                     c.read_sample(&mut io),
                     Ok(Some(Sample {
-                        epoch: 2,
+                        epoch: report.epoch,
                         sequence,
                         status: if mouse { 0x21 } else { 1 },
                         byte,

@@ -176,6 +176,9 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
                     r.last_ready = report.ticket;
                     r.ready = r.ready.saturating_add(1);
                     r.discarded = r.discarded.saturating_add(u64::from(report.discarded));
+                    if !report.mouse {
+                        serial::write(b"PS2:NO_MOUSE\n");
+                    }
                 }
                 wire::Reset {
                     ticket: report.ticket,
