@@ -323,10 +323,7 @@ compile_error!("choose exactly one KS case");
 compile_error!("the local NAS probe requires its own diagnostic process manifest");
 #[cfg(all(
     feature = "native-window-session",
-    any(
-        feature = "native-system-materiaal-probe",
-        feature = "native-system-session-preview"
-    )
+    feature = "native-system-materiaal-probe"
 ))]
 compile_error!("window session and legacy desktop manifests are separate profiles");
 #[cfg(feature = "tpm-crb-core")]
@@ -771,6 +768,35 @@ impl Process {
         self.count += 1;
     }
 }
+/// Zeroed frames for the pages of one process. Every allocation looks through all
+/// frames of the pool, so one for each page took most of the time of a process start.
+struct FrameBatch {
+    frames: [u64; 32],
+    at: usize,
+    count: usize,
+}
+impl FrameBatch {
+    const fn new() -> Self {
+        Self {
+            frames: [0; 32],
+            at: 0,
+            count: 0,
+        }
+    }
+    /// The next frame for a range of one owner that still needs `left` bytes, this
+    /// page included. A batch never holds more, so no frame is left for another owner.
+    fn take(&mut self, frames: &mut Frames<FRAME_COUNT>, owner: Owner, left: u64) -> u64 {
+        if self.at == self.count {
+            self.count = self.frames.len().min((left / PAGE) as usize);
+            self.at = 0;
+            frames
+                .allocate_many(owner, &mut self.frames[..self.count], paging::zero_dynamic)
+                .unwrap();
+        }
+        self.at += 1;
+        self.frames[self.at - 1]
+    }
+}
 struct State {
     frames: &'static mut Frames<FRAME_COUNT>,
     kernel: Paging,
@@ -799,9 +825,8 @@ struct State {
     #[cfg(feature = "ipc-wait")]
     wait_metrics: wait::Metrics,
     /// H05-T5f: lock epoch, AUTH/KEY launch records and the E1/E2 latches.
-    /// The post-wake read-only block grant (VOLUME-POST-WAKE-REMOUNT.md, Grant
-    /// (R1)) must call `auth.t5f1(ticks)` first and UNLOCK `auth.t5f2(ticks)`;
-    /// on -28 they grant nothing and perform no I/O. Neither site exists yet.
+    /// Gate 1 is the start of a Key Service for an unlock (window_services.rs),
+    /// Gate 2 connects its users (window_keys.rs); on -28 they do nothing.
     #[cfg(feature = "native-auth-signal")]
     auth: kernel_core::auth_signal::AuthSignal,
     /// Step 5d-2: M3 ticks taken from CPL3 and process switches, per CPU.
@@ -1477,6 +1502,7 @@ impl State {
             u16::try_from(slot + 1).unwrap(),
         ));
         let image = user::parse(elf).unwrap();
+        let mut batch = FrameBatch::new();
         for segment in &image.segments[..image.count] {
             let start = segment.va & !(PAGE - 1);
             let end = (segment.va + segment.memory_size + PAGE - 1) & !(PAGE - 1);
@@ -1486,9 +1512,11 @@ impl State {
                 } else {
                     Kind::Data
                 };
-                let pa = self.add_user(
+                let pa = batch.take(self.frames, Owner::User(p.pid, kind), end - va);
+                self.add_user(
                     &mut p,
                     va,
+                    pa,
                     kind,
                     segment.writable,
                     segment.executable,
@@ -1535,15 +1563,21 @@ impl State {
             }
         }
         for va in (HEAP..HEAP + 65536).step_by(PAGE as usize) {
-            self.add_user(&mut p, va, Kind::Data, true, false, true);
+            let left = HEAP + 65536 - va;
+            let pa = batch.take(self.frames, Owner::User(p.pid, Kind::Data), left);
+            self.add_user(&mut p, va, pa, Kind::Data, true, false, true);
         }
         #[cfg(feature = "process-memory")]
         {
             p.heap_pages = 16;
         }
         for va in (STACK..STACK_END).step_by(PAGE as usize) {
-            self.add_user(&mut p, va, Kind::Stack, true, false, true);
+            let left = STACK_END - va;
+            let pa = batch.take(self.frames, Owner::User(p.pid, Kind::Stack), left);
+            self.add_user(&mut p, va, pa, Kind::Stack, true, false, true);
         }
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::link(self.frames, slot, &mut p);
         let lower = 0x30000000 + slot as u64 * 0x6000;
         assert_eq!(self.kernel.leaf(lower), 0);
         assert_eq!(self.kernel.leaf(lower + 0x5000), 0);
@@ -1654,16 +1688,13 @@ impl State {
         &mut self,
         p: &mut Process,
         va: u64,
+        pa: u64,
         kind: Kind,
         writable: bool,
         executable: bool,
         map_now: bool,
-    ) -> u64 {
+    ) {
         assert!(p.count < MAPS);
-        let pa = self
-            .frames
-            .allocate(Owner::User(p.pid, kind), paging::zero_dynamic)
-            .unwrap();
         self.kernel.map(self.frames, pa, pa, true, false);
         p.append_mapping(Mapping {
             va,
@@ -1680,7 +1711,6 @@ impl State {
                 .unwrap()
                 .map_user(self.frames, va, pa, writable, executable);
         }
-        pa
     }
     fn audit_process(&self, i: usize) {
         #[cfg(feature = "native-smp-m3")]
@@ -1733,8 +1763,12 @@ impl State {
         // L01: PDPT entry 2 is empty or exactly the verified artifact link.
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::audit_window(p.pid, tables);
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::audit_process(i, tables);
     }
     fn audit(&self) {
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::audit(self.frames);
         for i in 0..self.amount {
             if self.processes[i].status != Status::Dead {
                 self.audit_process(i);
@@ -2141,13 +2175,28 @@ impl State {
             }
         }
     }
+    /// Syscall 0x92, also for the TEST fixtures that call it as init.
+    #[cfg(feature = "keyring-lock-core")]
+    fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
+        let code = system::lock(self, slot, args);
+        // K6: the lock epoch advances only here, under the same KERNEL hold.
+        #[cfg(feature = "native-auth-signal")]
+        if code == 0 {
+            self.auth.lock();
+        }
+        code
+    }
     fn cleanup(&mut self, slot: usize) {
         debug_assert!(lock::kernel_held(), "K-1: mutation without KERNEL");
         // KL6: an exited, killed or restarted principal never leaves a latch.
         #[cfg(feature = "native-auth-signal")]
-        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK; the post-wake
-        // grant it reports is revoked here once that grant site exists.
+        // An AUTH retire between T5f-1 and T5f-2 acts as LOCK: the instance that
+        // Gate 1 started must end too.
         let _revoke_t5f1_grant = self.auth.retired(slot);
+        #[cfg(feature = "native-key-gates")]
+        if _revoke_t5f1_grant {
+            system::revoke();
+        }
         #[cfg(feature = "native-smp-m3")]
         if self.processes[slot].quarantined {
             return;
@@ -2815,12 +2864,7 @@ fn event(source: *const u64) -> *const u64 {
         // B01-LOCK (ADR-KEYRING-LOCK-20261126): init-only LOCK behind POWER.
         #[cfg(feature = "keyring-lock-core")]
         if number == 0x92 {
-            let code = system::lock(state, current, args);
-            // K6: the lock epoch advances only here, under the same KERNEL hold.
-            #[cfg(feature = "native-auth-signal")]
-            if code == 0 {
-                state.auth.lock();
-            }
+            let code = state.lock_keys(current, args);
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
         }

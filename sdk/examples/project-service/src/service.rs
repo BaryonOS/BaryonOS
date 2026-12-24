@@ -24,24 +24,50 @@ use nieuw_os_project_service::{
     command, peer_gone, refuse, report, shell, Command, Config, CONTROL, KEYS_READY, SHELL_LINK,
 };
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
-use nieuw_os_sdk_runtime::{native, NativeTransport, Outgoing, WaitCondition};
+use nieuw_os_sdk_runtime::{
+    native, Error, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint, Transport,
+    WaitCondition, STORAGE_REPLY_TICKS,
+};
 use process::{fail, receive, send, support, wait};
 
 /// Measured on the host for the largest project: 0.85 MiB, and 192 KiB for the
 /// three volume buffers. The rest is room for fragmentation.
 const ARENA_BYTES: usize = 3 << 19;
-const POLLS: usize = 1_000_000;
+/// One turn of a wait for the volume, the keys or random data, in ticks.
+const TURN: u64 = 10;
+/// The sessions count their turns, so this is the time of one wait: 20 s. It is shorter
+/// than `STORAGE_REPLY_TICKS`, so that Files still hears why its request failed.
+const TURNS: usize = (STORAGE_REPLY_TICKS / TURN * 2 / 3) as usize;
 const KEYS: u16 = 3;
 /// After this time the shell hears a question again. When it has not confirmed
 /// the last message by then, the question ends and nothing is allowed.
 const SHELL_SECONDS: u64 = 10;
+
+/// A connection that sleeps between two looks for the answer, instead of looking
+/// again at once. An answer ends a turn early.
+struct Patient(ReceiveEndpoint);
+impl Transport for Patient {
+    fn send(&mut self, to: SendEndpoint, message: &Outgoing) -> Result<(), Error> {
+        native::send(to, message)
+    }
+    fn receive(&mut self, from: ReceiveEndpoint) -> Result<Received, Error> {
+        native::receive(from)
+    }
+    fn yield_now(&mut self) -> Result<(), Error> {
+        let end = native::monotonic_ticks()?.saturating_add(TURN);
+        native::ipc_wait(&[WaitCondition::receive(self.0)], end).map(drop)
+    }
+    fn close(&mut self, handle: Handle) -> Result<(), Error> {
+        native::close(handle)
+    }
+}
 
 fn count(word: u64) {
     support::put(word, support::word(word).wrapping_add(1));
 }
 
 /// Wait for init. `false` when the projects are unavailable.
-fn unlock(config: &Config, keys: &mut Session<NativeTransport>) -> bool {
+fn unlock(config: &Config, keys: &mut Session<Patient>) -> bool {
     let mut generated = false;
     loop {
         wait(&[WaitCondition::receive(config.init.receive)], 1000);
@@ -84,20 +110,20 @@ fn main() -> ! {
     let mut link = support::word(SHELL_LINK);
     let mut config = Config::read(support::word).unwrap_or_else(|| fail(10));
     let mut keys = Session::new(
-        NativeTransport,
+        Patient(config.keys.receive),
         config.keys.peer,
         config.key_domain.into(),
         config.keys.send,
         config.keys.receive,
-        POLLS,
+        TURNS,
     )
     .unwrap_or_else(|_| fail(11));
     let mut entropy = random::Session::new(
-        NativeTransport,
+        Patient(config.random.receive),
         config.random.send,
         config.random.receive,
         config.random.peer,
-        POLLS,
+        TURNS,
     )
     .unwrap_or_else(|_| fail(12))
     .in_epoch(config.epoch);
@@ -106,13 +132,13 @@ fn main() -> ! {
 
     let mut service = unlock(&config, &mut keys).then(|| {
         let volume = VolumeSession::new(
-            NativeTransport,
+            Patient(config.volume.receive),
             config.volume_epoch,
             config.volume.peer,
             volume_core::PROJECT_DOMAIN,
             config.volume.send,
             config.volume.receive,
-            POLLS,
+            TURNS,
         )
         .unwrap_or_else(|_| fail(13));
         let buffers = Buffers {
@@ -167,7 +193,11 @@ fn main() -> ! {
                 None => refuse(&message, config.files.peer),
             };
             match reply {
-                Some(reply) if send(config.files.send, &reply) => count(report::ANSWERED),
+                Some(reply) if send(config.files.send, &reply) => {
+                    let operation = message.payload().first().copied();
+                    support::put(report::LAST, operation.unwrap_or(0).into());
+                    count(report::ANSWERED);
+                }
                 Some(_) => {
                     count(report::DROPPED);
                     if let Some(service) = &mut service {

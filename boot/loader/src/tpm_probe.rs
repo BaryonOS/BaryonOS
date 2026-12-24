@@ -46,6 +46,13 @@ pub(super) struct Tcg2 {
 
 pub(super) type Fail = (&'static [u8], u64);
 
+/// The last trial index stands for the epoch counter of an account.
+const _: () = {
+    use nieuw_os_tpm_crb::codec::EPOCH_ATTRIBUTES;
+    let probe = update_core::trial_tpm::PROBES[4];
+    assert!(probe.attributes == EPOCH_ATTRIBUTES && probe.auth_policy.is_some() && probe.size == 8);
+};
+
 pub fn probe(fw: &Firmware) {
     serial::init();
     serial::write(b"\n");
@@ -173,6 +180,19 @@ pub(super) fn codec_fail(error: nieuw_os_tpm_crb::codec::Error) -> Fail {
     match error {
         nieuw_os_tpm_crb::codec::Error::Tpm(rc) => (b"TPM_RC", u64::from(rc)),
         _ => (b"DECODE", 0),
+    }
+}
+
+#[cfg(feature = "product-boot-test")]
+pub(super) fn session_fail(error: tpm_session::Error<Fail>) -> Fail {
+    use tpm_session::Error;
+    match error {
+        Error::Transport(fail) => fail,
+        Error::Tpm(error) => codec_fail(error),
+        Error::Entropy => (b"ENTROPY", 0),
+        Error::Curve => (b"CURVE", 0),
+        Error::OtherKey => (b"OTHER_KEY", 0),
+        Error::Proof => (b"HMAC", 0),
     }
 }
 
@@ -439,7 +459,7 @@ impl Tpm {
         protocol(fw)?.map_or(Ok(None), |_| Self::locate(fw))
     }
 
-    fn phase(&self) -> Result<[u8; 32], Fail> {
+    pub(super) fn phase(&self) -> Result<[u8; 32], Fail> {
         match self.command(Request::PcrRead { pcr: 13 })? {
             Response::Pcr { digest, .. } => Ok(digest),
             _ => Err((b"PCR_READ", 0)),
@@ -489,7 +509,7 @@ impl Tpm {
             exchange(self.protocol, self.submit, command, response)
         };
         let (handle, public) =
-            tpm_session::create_ek(&mut submit).map_err(|_| (b"EK" as &[u8], 0))?;
+            tpm_session::create_ek(&mut submit).map_err(session_fail)?;
         self.command(Request::FlushObject { handle })?;
         Ok(tpm_session::ek_name(&public))
     }
@@ -505,6 +525,64 @@ impl Tpm {
                 auth_policy: spec.auth_policy.as_ref(),
                 size: spec.size,
             },
+        })
+        .map(drop)
+    }
+
+    /// Defines every index that the registration of this computer still needs and the
+    /// counter of a first account, all at once at numbers for this only, and removes
+    /// them. Nothing writes them: a written counter that is deleted raises the first
+    /// value of every later counter.
+    pub(super) fn accepts(
+        &self,
+        indices: &update_core::registration::Indices,
+        cut: fn(),
+    ) -> Result<(), Fail> {
+        use update_core::registration::Index;
+        let clear = || match self.clear_probes() {
+            Ok(false) => Err((b"NV_PROBE" as &[u8], 0)),
+            result => result.map(drop),
+        };
+        // A cut can have left them.
+        clear()?;
+        let present = [
+            indices.trial,
+            indices.confirm,
+            indices.floor,
+            indices.generation,
+            // No account exists before the first start of the new disk.
+            Index::Absent,
+        ];
+        let defined = update_core::trial_tpm::PROBES
+            .iter()
+            .zip(present)
+            .filter(|(_, present)| *present == Index::Absent)
+            .try_for_each(|(probe, _)| self.define(probe));
+        cut();
+        clear().and(defined)
+    }
+
+    /// Removes what [`Self::accepts`] left at a power cut. False: something at these
+    /// numbers is not from there, and it stays.
+    pub(super) fn clear_probes(&self) -> Result<bool, Fail> {
+        use update_core::registration::Index;
+        // Also after an error, so that as little as possible stays behind.
+        update_core::trial_tpm::PROBES.iter().fold(Ok(true), |result, probe| {
+            let gone = match self.index(probe) {
+                Ok(Index::Absent) => Ok(true),
+                Ok(Index::Unwritten) => self.remove(probe).map(|()| true),
+                Ok(_) => Ok(false),
+                Err(error) => Err(error),
+            };
+            Ok(result? & gone?)
+        })
+    }
+
+    fn remove(&self, spec: &update_core::trial_tpm::NvSpec) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, Password};
+        self.command(Request::NvUndefineSpace {
+            index: NvIndex::new(spec.handle).map_err(codec_fail)?,
+            owner_auth: Password::new(&[]).map_err(codec_fail)?,
         })
         .map(drop)
     }

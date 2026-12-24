@@ -29,6 +29,26 @@ pub fn put(offset: u64, value: u64) {
     }
 }
 
+/// The length of the language file, or 0 without one.
+const LANGUAGE_FILE_LENGTH: u64 = 992;
+const LANGUAGE_FILE: *const u8 = (0x5_0000usize << 12) as *const u8;
+
+/// Hands the language file to `open`. When `open` refuses it, the length becomes 0,
+/// so that the kernel can see that this app does without the file.
+#[allow(dead_code)] // Not every program with a startup page draws text.
+pub fn open_language_file(open: impl FnOnce(&'static [u8]) -> bool) {
+    let length = word(LANGUAGE_FILE_LENGTH) as usize;
+    if length == 0 {
+        return;
+    }
+    // SAFETY: A length other than 0 is the promise of the kernel that so many bytes
+    // are mapped at this fixed address, read-only and until this process ends.
+    let file = unsafe { core::slice::from_raw_parts(LANGUAGE_FILE, length) };
+    if !open(file) {
+        put(LANGUAGE_FILE_LENGTH, 0);
+    }
+}
+
 // Compiler-required memory intrinsics. Volatile scalar accesses prevent these
 // definitions from being replaced by recursive calls to themselves.
 #[no_mangle]

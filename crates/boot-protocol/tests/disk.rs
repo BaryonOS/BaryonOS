@@ -260,7 +260,13 @@ fn an_installer_record_names_the_medium_and_never_a_volume() {
         Disk::installer(store, range(34, 0), sectors, GUID),
         Disk::installer(store, range(34, 4063), sectors, GUID),
         Disk::installer(range(4096, MIN_STORE_SECTORS - 1), firmware, sectors, GUID),
-        Disk::decode(&Disk::Installer { guid: [0; 16], sectors }.to_bytes()),
+        Disk::decode(
+            &Disk::Installer {
+                guid: [0; 16],
+                sectors,
+            }
+            .to_bytes(),
+        ),
     ] {
         assert_eq!(bad, Rejected);
     }

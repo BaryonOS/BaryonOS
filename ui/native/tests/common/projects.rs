@@ -43,10 +43,19 @@ pub struct Fake {
 }
 
 pub fn client<T: Transport>(transport: T) -> Client<T> {
+    client_of(transport, SERVICE)
+}
+
+/// As Files makes it while there is no service.
+pub fn nobody<T: Transport>(transport: T) -> Client<T> {
+    client_of(transport, 0)
+}
+
+fn client_of<T: Transport>(transport: T, service: u64) -> Client<T> {
     let handle = |raw| Handle::from_raw(raw).unwrap();
     Client::new(
         transport,
-        SERVICE,
+        service,
         SendEndpoint::from_handle(handle(SEND_HANDLE)),
         ReceiveEndpoint::from_handle(handle(RECEIVE_HANDLE)),
         20,
@@ -63,6 +72,13 @@ impl Fake {
             older: Vec::new(),
         };
         self.stored.insert(object, stored);
+    }
+    /// A new process. Only what was stored is left.
+    pub fn restart(&mut self) {
+        *self = Self {
+            stored: std::mem::take(&mut self.stored),
+            ..Self::default()
+        };
     }
     pub fn send(&mut self, out: &Outgoing) -> Result<(), RuntimeError> {
         if self.ended {
@@ -161,6 +177,9 @@ impl Fake {
                 if all == b"damaged" {
                     return Err(Status::Damaged);
                 }
+                if all == b"other layout" {
+                    return Err(Status::Unsupported);
+                }
                 let from = h.offset as usize;
                 reply.total = all.len() as u32;
                 (reply.handle, reply.revision) = (h.handle, h.revision);
@@ -226,6 +245,9 @@ impl Fake {
                 let old = s.older.iter().find(|v| v.0 == h.version).unwrap().1.clone();
                 if old == b"damaged" {
                     return Err(Status::Damaged);
+                }
+                if old == b"other layout" {
+                    return Err(Status::Unsupported);
                 }
                 let now = std::mem::replace(&mut s.text, old);
                 s.older.insert(0, (s.revision, now));

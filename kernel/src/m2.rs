@@ -51,7 +51,7 @@ static mut DISK: Disk = Disk::Rejected;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
-/// The copy of the installation medium in memory above every frame of the kernel.
+/// The copy of the installation medium in memory, which no frame of the kernel overlaps.
 #[cfg(feature = "native-window-session-installer")]
 static mut MEDIUM: Option<Medium> = None;
 static mut QUOTA_FRAMES: [u64; USER_QUOTA] = [0; USER_QUOTA];
@@ -118,6 +118,13 @@ fn take_install() -> Install {
         install
     }
 }
+
+/// Whether the loader came from an installation medium, also in a kernel without
+/// the installer.
+#[cfg(feature = "native-window-session")]
+fn from_medium() -> bool {
+    matches!(disk(), Disk::Installer { .. })
+}
 extern "C" fn run() -> ! {
     arch::install();
     // SAFETY: INFO and MAP were initialized once before stack transfer and are
@@ -151,22 +158,39 @@ extern "C" fn run() -> ! {
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
+    // An installer start has no sign-in, key or project service: a TEST image with
+    // projects stops before it makes any process.
+    #[cfg(feature = "test-window-session-projects")]
+    if from_medium() {
+        serial::fail_in(b"WINDOW", b"PROJECTS_ON_MEDIUM");
+    }
     #[cfg(feature = "framebuffer")]
     boot_protocol::graphics::validate_graphics_memory_map(info, map_bytes)
         .expect("copied graphics map");
     #[cfg(not(feature = "framebuffer"))]
     boot_protocol::validate_memory_map(info, map_bytes).expect("copied map");
     let map = MemoryMap::new(map_bytes, info.descriptor_size, info.descriptor_version).unwrap();
-    #[cfg(feature = "native-window-session-installer")]
-    // SAFETY: As for DISK; this is the only write of MEDIUM.
-    unsafe {
-        let bytes = ((info.bootinfo_start + MEDIUM_OFFSET) as *const [u8; MEDIUM_SIZE]).read();
-        MEDIUM = Medium::decode(&bytes, &map);
-    }
     let retained = info.retained_ranges().unwrap().map(|r| Range {
         start: r.start,
         end: r.end,
     });
+    #[cfg(feature = "native-window-session-installer")]
+    let retained = {
+        // SAFETY: As for DISK; this is the only write of MEDIUM.
+        let medium = unsafe {
+            let bytes = ((info.bootinfo_start + MEDIUM_OFFSET) as *const [u8; MEDIUM_SIZE]).read();
+            MEDIUM = Medium::decode(&bytes, &map, &info.retained_ranges().unwrap());
+            MEDIUM
+        };
+        // The record reserves the copy, wherever it lies, until the restart.
+        let copy = medium.map_or(Range { start: 0, end: 0 }, |medium| Range {
+            start: medium.pages().start,
+            end: medium.pages().end,
+        });
+        let mut all = [copy; 6];
+        all[..5].copy_from_slice(&retained);
+        all
+    };
     for i in 0..map.len() {
         let d = map.descriptor(i).unwrap();
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");

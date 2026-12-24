@@ -5,6 +5,7 @@
 //! layout is selected only by the explicit opt-in loader/kernel feature.
 
 pub mod acpi;
+pub mod boot_disk;
 pub mod disk;
 pub mod display_modes;
 pub mod firmware;
@@ -27,5 +28,7 @@ mod stable;
 pub use legacy::*;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub use stable::*;
+pub mod ivrs;
 pub mod session;
 pub mod trial;
+pub mod wdat;

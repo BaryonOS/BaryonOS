@@ -153,7 +153,7 @@ fn keyboard_and_pointer_close_menu_only_request_the_target_at_both_scales() {
                     scene
                         .mouse_with_damage(
                             (menu.x + (20 * scale) as i32) as u32,
-                            (menu.y + (160 * scale) as i32) as u32,
+                            (menu.y + (204 * scale) as i32) as u32,
                             true,
                             true,
                             &mut damage
@@ -287,21 +287,31 @@ fn closed_app_cannot_be_activated_from_the_dock_or_switcher() {
 #[test]
 fn after_a_refused_stop_under_lock_the_sign_in_shows_the_question() {
     // The refusal comes before or during the sign-in, or a new request follows it.
-    for (unlocking, again) in [(false, false), (true, false), (false, true)] {
+    // Files asks, or another app that says so.
+    for (unlocking, again, asker) in [
+        (false, false, None),
+        (true, false, None),
+        (false, true, None),
+        (false, false, Some(1)),
+        (true, false, Some(1)),
+    ] {
         let (mut scene, mut damage) = fresh();
-        scene.minimize(0, &mut damage).unwrap();
-        scene.select(1).unwrap();
+        scene.minimize(asker.map_or(0, |_| 1), &mut damage).unwrap();
+        scene.select(asker.map_or(1, |_| 0)).unwrap();
         scene.shell.lock();
         let mut refuse = |scene: &mut Scene| {
-            scene
-                .stop_refused(
-                    true,
-                    &mut damage,
-                    [&mut None, &mut None],
-                    &mut [],
-                    &mut nieuw_os_window_session::clipboard::Broker::new(),
-                )
-                .unwrap()
+            let mut clipboard = nieuw_os_window_session::clipboard::Broker::new();
+            let owners = [&mut None, &mut None];
+            let shown = scene
+                .stop_refused(true, &mut damage, owners, &mut [], &mut clipboard)
+                .unwrap();
+            if let Some(asker) = asker {
+                let owners = [&mut None, &mut None];
+                scene
+                    .show_app(asker, &mut damage, owners, &mut [], &mut clipboard)
+                    .unwrap();
+            }
+            shown
         };
         if !unlocking {
             assert!(refuse(&mut scene));
@@ -325,10 +335,10 @@ fn after_a_refused_stop_under_lock_the_sign_in_shows_the_question() {
         if unlocking {
             assert!(!refuse(&mut scene));
         }
-        assert_eq!(scene.focused, 1);
+        assert_eq!(scene.focused, asker.map_or(1, |_| 0));
         assert!(scene.finish_unlock(false, [Some(1); 2]));
         assert_eq!(scene.shell.page(), Page::Desktop);
-        assert_eq!(scene.focused, usize::from(again));
+        assert_eq!(scene.focused, usize::from(again || asker.is_some()));
         assert!(scene.focused_visible());
     }
 }
@@ -723,4 +733,60 @@ fn stop_while_moving_is_deferred_until_the_trusted_key_closes_the_overlay() {
     ));
     assert!(!scene.keyboard_move_is_active());
     assert!(scene.prepare_session_stop(1).unwrap());
+}
+
+#[test]
+fn an_app_that_asks_comes_to_the_front_only_in_place_of_files() {
+    use nieuw_os_window_session::{clipboard::Broker, input::Queue};
+    let desk = || {
+        let scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
+        (scene, Damage::new(1280, 720).unwrap())
+    };
+    // The window in front and the app that holds the pointer afterwards.
+    let show = |scene: &mut Scene, damage: &mut Damage, index| {
+        let mut queues = [1, 2, 3].map(|i| Queue::new(i + 9, i, 1).unwrap());
+        let (mut capture, mut hover) = (Some(0), Some(0));
+        let owners = [&mut capture, &mut hover];
+        let (before, input) = (scene.focused, queues[0].generation());
+        *damage = Damage::new(1280, 720).unwrap();
+        scene
+            .show_app(index, damage, owners, &mut queues, &mut Broker::new())
+            .unwrap();
+        let moved = scene.focused != before;
+        assert_eq!(capture, hover);
+        assert_eq!(damage.has_pending(), moved);
+        assert_eq!(queues[0].generation() != input, moved && before == 0);
+        (scene.focused, capture)
+    };
+    let (mut scene, mut damage) = desk();
+    scene.minimize(1, &mut damage).unwrap();
+    assert_eq!(show(&mut scene, &mut damage, 1), (1, None));
+    assert!(scene.focused_visible());
+
+    // The person went on with another app, or opened something in front of the apps.
+    let (mut scene, mut damage) = desk();
+    scene.select(2).unwrap();
+    assert_eq!(show(&mut scene, &mut damage, 1), (2, Some(0)));
+    let (mut scene, mut damage) = desk();
+    for page in [Page::Search, Page::Lock] {
+        scene.shell.open(page);
+        assert_eq!(show(&mut scene, &mut damage, 1), (0, Some(0)));
+    }
+
+    // Files is hidden, for example because the person looks at the desktop.
+    let (mut scene, mut damage) = desk();
+    for index in [1, 2, 0] {
+        scene.minimize(index, &mut damage).unwrap();
+    }
+    assert_eq!(show(&mut scene, &mut damage, 1), (0, Some(0)));
+
+    // An app that is not there, one that ended, and one that asks after Files ended.
+    let (mut scene, mut damage) = desk();
+    assert_eq!(show(&mut scene, &mut damage, 3), (0, Some(0)));
+    scene.close_leaf(1, &mut damage).unwrap();
+    assert_eq!(show(&mut scene, &mut damage, 1), (0, Some(0)));
+    let (mut scene, mut damage) = desk();
+    scene.close_leaf(0, &mut damage).unwrap();
+    let other = 3 - scene.focused;
+    assert_eq!(show(&mut scene, &mut damage, other).0, other);
 }

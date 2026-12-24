@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "c88bed289d7b67896798109cd67b92a6c16ae91f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/amd-iommu",
+  "task": "Conditions of the integrator on the AMD IOMMU (#886)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The register address of an AMD IOMMU is compared with the memory map and with the configuration spaces of PCI, and hosted CI runs the two AMD cases. No criterion gained formal acceptance."
+}

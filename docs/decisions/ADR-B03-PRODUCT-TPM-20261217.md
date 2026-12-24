@@ -362,15 +362,17 @@ without a TPM, and installing again over a finished registration.
   is never approved. This carries out the rule of
   [ADR-O2-RECOVERY-20261210](ADR-O2-RECOVERY-20261210.md); that record names the
   constant and gives no event, which is `BARYON-RECOVERY-V1`. The loader reads
-  PCR 13 back when it was zero before. New beside it: an
+  PCR 13 back when it was zero before, and stops when it cannot read whether it
+  was. New beside it: an
   installer start extends the distinct constant `P_INSTALL`, event
   `BARYON-INSTALL-V1`, which is never approved either. The loader reads PCR 13
   back and starts the installer only when it is exactly `P_INSTALL`. It does so
   before it writes to the firmware. An older signed loader still
   extends `CLOSED` in both cases, so no real key may be made before both changes
-  are in every loader that starts. `Op::Approve` receives only a hash, so the
-  kernel cannot yet refuse an approval for another value; that is a separate
-  change, also before the first real key.
+  are in every loader that starts. The kernel computes the approvals itself,
+  always for `P_CLOSED`, `P_OPEN` and `P_SEALED` together and for no other value.
+  It signs only while PCR 13 is `P_CLOSED` (`Op::Approve` in
+  `drivers/tpm-crb/src/o2.rs`).
 - The loader writes one record, `PENDING`: the hash of a random token, that
   version, and whether the TPM may hold an unfinished registration. The kernel
   gets the token itself, and without a token gives no right to write any disk.
@@ -380,12 +382,35 @@ without a TPM, and installing again over a finished registration.
   checked it once; nothing checks the copy until the first start of the new disk.
 - An installer image has no account functions. The signer must keep to that: the
   loader sees only the signed role.
-- It writes nothing to the TPM but the PCR 13 event, and never the floor.
-- Without a token the installer still starts, and says one of seven reasons: no
+- In the TPM it extends PCR 13, and never writes the floor. Before a token it
+  defines each index that the registration still needs, with the same attributes,
+  policy and size, and one counter like the epoch counter of a first account, all at
+  once, and removes them. So a TPM with an owner password, without its owner
+  hierarchy or with too little space is refused before the disk is erased, and not at
+  the first start or the first account. These indices have the numbers `0x0100B328`
+  to `0x0100B32C`, which are reserved for this only: `0x0100B300` to `0x0100B31F`
+  belong to the updates, `0x0100B320` to `0x0100B327` to the accounts. They are
+  never written, so a removed counter does not raise the first value of a later one;
+  that was measured with the software TPM only. The next start of a medium removes
+  one that a power cut left, and so does the registration before it defines its own
+  indices. An index at these numbers that is not exactly ours stays; for a medium it
+  is a refusal. Every error of the TPM in this trial is the refusal "accepts no new
+  records", also when the TPM is only busy. The serial port then names the step and
+  the answer.
+- Before that trial the loader makes the endorsement key and lets the TPM prove it,
+  as the first start does. A TPM that cannot do so, as with an endorsement password,
+  is refused before anything is written.
+- Without a token the installer still starts, for one of nine reasons. The reason
+  is on the serial port now; the screen of the installer shows it with the next
+  change of the installer service. The reasons: no
   TPM, no random source, firmware variables that cannot be read or written, a
   registered computer, TPM records of an earlier installation, no valid release,
-  or a release that is too old. A TPM that fails, or a PCR 13 that is not zero at
-  the start, stops the loader.
+  a release that is too old, a TPM that accepts no new records, or a TPM that does
+  not prove its endorsement key.
+- A TPM that fails, or a PCR 13 that is not zero at the start, stops the loader
+  before any write. This includes a firmware that has the ACPI table of a TPM but
+  gives no way to use it: that is not a computer without a TPM. The screen then
+  asks to switch the computer off and on again.
 
 **Unfinished registration.** A new medium may delete `REGISTERED` only while
 `PENDING` has the same token hash and the TPM holds nothing but what the
@@ -421,10 +446,13 @@ screen says so, and the next start tries again.
 installation counts as unfinished while it has the token in its place, its own
 partition table, and nothing outside the copy, so also no personal data. The
 version of its release does not matter, because the consent is for a full new
-copy. The installer first erases both partition tables and the token, with a
-flush, before the first byte of the new copy. A power cut then leaves an
-unfinished installation. As before, only a medium of the same version recognises
-the rest of a copy that was cut. A disk without the token is never offered.
+copy. The installer first erases the old copy, while the table and the token still
+name the disk; then the two headers, the entries and the token; and only then it
+writes the new copy, with a flush after each step. So the medium that installs
+recognises the disk after a power cut at any moment. A medium of another version
+does so until the new copy begins, and again when the installation is complete; in
+between it treats the disk as unknown and does not offer it. A disk without the
+token is never offered.
 
 From then on `REGISTERED` names the TPM that must prove itself. A product loader
 no longer reads a signed `ENROLL` file: a file on the start disk never decides
@@ -440,6 +468,21 @@ while `REGISTERED` exists. Both together with different tokens can only come
 from a changed firmware store, and stop the start.
 
 **Remaining risk.**
+- `PENDING` or `REGISTERED` that is there but is no valid record stops both the disk
+  and the medium, because nobody can tell whether the computer has a finished
+  registration. There is no repair in the system. The person can only have the
+  firmware erase its variables, where it offers that, and start the medium again.
+  When the medium then refuses because of records in the TPM, the TPM must be
+  cleared in the firmware too. That ends the access to all data that is sealed to it,
+  so it is only right without data on the disk that is still needed.
+- A copy of all sectors that is made before the first start has the same token. On
+  the same computer it can register instead of the disk that was installed, while
+  `PENDING` is there.
+- In the trials with QEMU 11.2.0 a helper sends a command to QEMU every second for the
+  whole start, because that version can lose the wake-up after a TPM command. So
+  they do not show how a start behaves without that help.
+- The three runners of these trials (`run_installer_kernel.py`, `run_first_start.py`
+  and `run_installer_service.py`) are not in CI yet. Their results are local evidence.
 - The registration trusts the computer as it is at that moment. Firmware or a
   TPM that was changed before the installation is registered as it is.
 - It needs Secure Boot with a loader that the computer authenticates, and a

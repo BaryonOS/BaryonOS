@@ -225,10 +225,11 @@ fn write_number<const N: usize>(
 
 /// The formula cells in view, kept between frames because one calculation can
 /// take long. `Editor::edits` counts every change of the table and a new table
-/// comes with a new editor, so results with the same key are never stale.
+/// comes with a new editor, so results with the same key are never stale. The key has
+/// the language too: an error is kept as a word, and a text is cut by its letters.
 #[derive(Default)]
 pub(crate) struct Results {
-    key: Option<(u64, [usize; 4], u32)>,
+    key: Option<(u64, [usize; 4], u32, &'static str)>,
     /// In reading order; none if memory ran out.
     cells: Option<Vec<Shown>>,
 }
@@ -281,6 +282,7 @@ fn results(
         editor.edits(),
         [first.0, first.1, visible.0, visible.1],
         room,
+        UI.language_tag,
     ));
     if results.key != key {
         // The old results free their memory first.

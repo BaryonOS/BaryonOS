@@ -147,6 +147,45 @@ pub fn free_artifact_tables(frames: &mut Frames<FRAME_COUNT>, tables: &[u64], pa
             .unwrap();
     }
 }
+/// The owner of a page table that several processes share; no process has this ASID.
+#[cfg(feature = "native-window-session-net")]
+const SHARED_ASID: u16 = u16::MAX;
+
+/// One page table over `count` pages of the kernel image from `first` on, for the user,
+/// read-only and never executable. Like the artifact windows these leaves are not in the
+/// alias record of `Frames`; `audit_shared_table` checks them instead.
+#[cfg(feature = "native-window-session-net")]
+pub fn build_shared_table(frames: &mut Frames<FRAME_COUNT>, first: u64, count: usize) -> u64 {
+    assert!(first.is_multiple_of(PAGE) && count <= 512);
+    let table = frames
+        .allocate(Owner::PageTable(SHARED_ASID), zero_dynamic)
+        .unwrap();
+    for index in 0..count {
+        let pa = first + index as u64 * PAGE;
+        write(table, index, pa | PRESENT | USER | NX);
+    }
+    audit_shared_table(frames, table, first, count);
+    table
+}
+/// Exactly these pages, all of the kernel, without a writable or executable alias.
+#[cfg(feature = "native-window-session-net")]
+pub fn audit_shared_table(frames: &Frames<FRAME_COUNT>, table: u64, first: u64, count: usize) {
+    assert_eq!(frames.owner(table), Ok(Owner::PageTable(SHARED_ASID)));
+    for index in 0..512 {
+        let entry = read(table, index);
+        if index >= count {
+            assert_eq!(entry, 0);
+            continue;
+        }
+        let pa = first + index as u64 * PAGE;
+        // Hardware may set Accessed; Dirty would mean that a user wrote.
+        assert_eq!(entry & !(1 << 5), pa | PRESENT | USER | NX);
+        assert_eq!(frames.owner(pa), Ok(Owner::Kernel));
+        let alias = frames.alias(pa).unwrap();
+        assert!(alias.writable == 0 && alias.executable == 0);
+    }
+}
+
 const MAX_TABLES: usize = 256;
 /// CPUs (BSP plus APs) with a scratch slot; smp.rs starts at most this many.
 pub const MAX_CPUS: usize = 8;
@@ -252,6 +291,8 @@ pub const LAPIC_WINDOW: u64 = 0x3f1c0000;
 pub const SHOOTDOWN_WINDOW: u64 = 0x3f1d0000;
 #[cfg(feature = "automatic-reset")]
 pub const SESSION_WINDOW: u64 = 0x3f1e0000;
+#[cfg(feature = "automatic-reset")]
+pub const WATCHDOG_WINDOW: u64 = SESSION_WINDOW + PAGE;
 /// IF0 fixture MMIO window: one page table, disjoint per-device sub-windows.
 #[cfg(feature = "if0-device-window")]
 pub(super) const DEVICE_WINDOW: u64 = 0x3f200000;
@@ -430,6 +471,15 @@ impl Paging {
         pa: u64,
     ) -> Result<(), kernel_core::Error> {
         self.map_device_page(frames, SESSION_WINDOW, pa)
+    }
+    /// The checked register page of the firmware's watchdog.
+    #[cfg(feature = "automatic-reset")]
+    pub fn map_watchdog(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        pa: u64,
+    ) -> Result<(), kernel_core::Error> {
+        self.map_device_page(frames, WATCHDOG_WINDOW, pa)
     }
     #[cfg(feature = "tpm-crb-core")]
     pub fn map_tpm_crb(
@@ -1052,6 +1102,38 @@ impl Paging {
         write(read(self.root, 0) & ADDRESS, ARTIFACT_PDPT_INDEX, 0);
         true
     }
+    /// The page directory entry that covers `va` in the user half.
+    #[cfg(feature = "native-window-session-net")]
+    fn directory_entry(&self, va: u64) -> (u64, usize) {
+        assert!((0x40000000..0x80000000).contains(&va) && va.is_multiple_of(512 * PAGE));
+        let mut table = self.root;
+        for shift in [39, 30] {
+            let entry = read(table, ((va >> shift) & 511) as usize);
+            assert_ne!(entry & PRESENT, 0);
+            table = entry & ADDRESS;
+        }
+        (table, ((va >> 21) & 511) as usize)
+    }
+    /// Puts a shared table at `va`, read-only for everything below it. This space does not
+    /// own it, so `destroy` does not free it.
+    #[cfg(feature = "native-window-session-net")]
+    pub fn link_shared_table(&mut self, va: u64, shared: u64) {
+        assert!(shared != 0 && shared & !ADDRESS == 0);
+        let (table, index) = self.directory_entry(va);
+        assert_eq!(read(table, index), 0, "shared window in use");
+        write(table, index, shared | PRESENT | USER | NX);
+    }
+    /// Whether `va` has exactly this shared table, or nothing at all for 0.
+    #[cfg(feature = "native-window-session-net")]
+    pub fn has_shared_table(&self, va: u64, shared: u64) -> bool {
+        let (table, index) = self.directory_entry(va);
+        let expected = if shared == 0 {
+            0
+        } else {
+            shared | PRESENT | USER | NX
+        };
+        read(table, index) & !(1 << 5) == expected
+    }
     pub fn map_tables(&mut self, frames: &mut Frames<FRAME_COUNT>) {
         // Newly needed PTs can themselves require identity mappings. The fixed
         // table bound makes this a bounded bootstrap fixed point.
@@ -1367,14 +1449,15 @@ pub fn physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
         result
     }
 }
-/// `physical_read` for one page of the installation medium that the loader left above every
-/// frame of the pool. `boot_protocol::medium` proved that the loader owns the page.
+/// `physical_read` for one page of the copy of the installation medium, which can lie above
+/// every frame of the pool.
 #[cfg(feature = "native-window-session-installer")]
 pub fn medium_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
     assert_eq!(pa % PAGE, 0);
-    assert!(pa >= PAGE * FRAME_COUNT as u64 && pa & !ADDRESS == 0);
-    // SAFETY: Same serialized scratch lifetime as physical(). The RO/NX alias is outside the
-    // pool, so it is no second view of a frame that anything owns or writes.
+    let pages = super::medium().unwrap().pages();
+    assert!((pages.start..pages.end).contains(&pa) && pa & !ADDRESS == 0);
+    // SAFETY: Same serialized scratch lifetime as physical(). The RO/NX alias is of a page
+    // that stays reserved until the restart, so nothing else in the kernel owns or writes it.
     unsafe {
         let (va, entry) = scratch_slot();
         if entry.read_volatile() != 0 {

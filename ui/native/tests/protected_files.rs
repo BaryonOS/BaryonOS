@@ -306,6 +306,177 @@ fn a_refusal_names_its_reason_and_keeps_the_text() {
     }
 }
 
+/// The service ends and a new one takes its place, as after a lock.
+fn restart(ui: &mut Ui, host: &Rc<RefCell<Host>>) {
+    host.borrow_mut().projects.restart();
+    ui.replace_projects(client(Port(host.clone()))).unwrap();
+}
+
+#[test]
+fn a_text_without_a_service_says_so_until_a_new_one_starts() {
+    for (saving, asking) in [(false, false), (true, false), (false, true)] {
+        shown(move |ui, host| {
+            host.borrow_mut().projects.delay = 5;
+            act(ui, SemanticId::Object(24));
+            if asking {
+                ui.begin_organize().unwrap();
+            } else {
+                ui.insert("more ").unwrap();
+            }
+            if saving {
+                ui.save().unwrap();
+            }
+            host.borrow_mut().projects.ended = true;
+            ui.replace_projects(common::projects::nobody(Port(host.clone())))
+                .unwrap();
+            let gone = Error::Storage(StorageError::ProjectsUnavailable);
+            assert_eq!(ui.view().status, Status::Failed(gone));
+            assert!(!ui.view().saving);
+            restart(ui, host);
+            let status = if asking {
+                Status::Opened
+            } else {
+                Status::Dirty
+            };
+            assert_eq!(ui.view().status, status);
+        });
+    }
+}
+
+#[test]
+fn a_new_service_that_refuses_first_is_asked_again() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.delay = 5;
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        assert!(!ui.advance_save().unwrap());
+        assert_eq!(host.borrow().projects.stored[&24].revision, 2);
+        host.borrow_mut().projects.restart();
+        host.borrow_mut().projects.refuse = Some(Refusal::Busy);
+        let uncertain = Status::Failed(Error::Storage(StorageError::Uncertain));
+        assert!(ui.replace_projects(client(Port(host.clone()))).is_err());
+        assert!(ui.settle_projects().is_err());
+        assert_eq!(ui.view().status, uncertain);
+        assert_eq!(ui.view().contents, Some("more secret"));
+        host.borrow_mut().projects.refuse = None;
+        ui.settle_projects().unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
+        ui.insert("and ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        assert_eq!(host.borrow().projects.stored[&24].text, b"more and secret");
+    });
+}
+
+#[test]
+fn an_unsaved_text_is_saved_through_a_new_service() {
+    // The old service ends before, during and after the text was sent to it.
+    for steps in 0..3 {
+        shown(move |ui, host| {
+            host.borrow_mut().projects.delay = 5;
+            act(ui, SemanticId::Object(24));
+            ui.insert("more ").unwrap();
+            if steps > 0 {
+                ui.request_app_close().unwrap();
+                act(ui, SemanticId::SaveAndBack);
+            }
+            for _ in 1..steps {
+                assert!(!ui.advance_save().unwrap());
+            }
+            let stored = host.borrow().projects.stored[&24].revision == 2;
+            assert_eq!(stored, steps == 2);
+            restart(ui, host);
+            assert_eq!(ui.view().contents, Some("more secret"));
+            assert!(!ui.view().saving && !ui.app_close_ready());
+            let status = if stored {
+                Status::Opened
+            } else {
+                Status::Dirty
+            };
+            assert_eq!(ui.view().status, status);
+            ui.insert("and ").unwrap();
+            ui.save().unwrap();
+            finish(ui);
+            assert!(text(host, 24).contains("and "));
+            let older = &host.borrow().projects.stored[&24].older;
+            assert_eq!(older.len(), 1 + usize::from(stored));
+        });
+    }
+}
+
+#[test]
+fn a_new_service_never_overwrites_a_version_that_the_text_does_not_know() {
+    for asked_to_store in [false, true] {
+        shown(move |ui, host| {
+            act(ui, SemanticId::Object(24));
+            ui.insert("more ").unwrap();
+            if asked_to_store {
+                host.borrow_mut().projects.delay = 5;
+                ui.save().unwrap();
+                assert!(!ui.advance_save().unwrap());
+            }
+            {
+                let stored = &mut host.borrow_mut().projects.stored;
+                let file = stored.get_mut(&24).unwrap();
+                (file.revision, file.text) = (7, b"other".to_vec());
+            }
+            restart(ui, host);
+            if !asked_to_store {
+                ui.save().unwrap_err();
+            }
+            let conflict = Error::Storage(StorageError::Conflict);
+            assert_eq!(ui.view().status, Status::Failed(conflict));
+            assert_eq!(ui.save(), Err(conflict));
+            assert_eq!(ui.view().contents, Some("more secret"));
+            assert_eq!(text(host, 24), "other");
+        });
+    }
+}
+
+#[test]
+fn a_new_file_survives_a_new_service_before_and_after_its_first_save() {
+    for stored in [false, true] {
+        shown(move |ui, host| {
+            act(ui, SemanticId::NewDocument);
+            ui.insert("private").unwrap();
+            host.borrow_mut().projects.delay = 5;
+            ui.save().unwrap();
+            assert!(!ui.advance_save().unwrap());
+            if !stored {
+                host.borrow_mut().projects.stored.remove(&25);
+            }
+            restart(ui, host);
+            assert_eq!(ui.view().contents, Some("private"));
+            ui.insert("very ").unwrap();
+            ui.save().unwrap();
+            finish(ui);
+            let revision = host.borrow().projects.stored[&25].revision;
+            assert_eq!(revision, 1 + u64::from(stored));
+            assert!(text(host, 25).contains("very "));
+        });
+    }
+}
+
+#[test]
+fn a_new_service_ends_a_question_and_fills_the_list_again() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.ended = true;
+        ui.refresh().unwrap_err();
+        assert!(names(ui).is_empty());
+        restart(ui, host);
+        assert_eq!(names(ui), ["Orchard.byuf"]);
+        act(ui, SemanticId::Object(24));
+        ui.begin_organize().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
+        restart(ui, host);
+        let gone = Error::Storage(StorageError::ProjectsUnavailable);
+        assert_eq!(ui.view().status, Status::Failed(gone));
+        assert_eq!(ui.view().contents, Some("secret"));
+        assert_eq!(names(ui).len(), 1);
+    });
+}
+
 #[test]
 fn waiting_for_the_service_paints_nothing_and_cannot_be_cancelled() {
     shown(|ui, host| {
@@ -595,6 +766,39 @@ fn opening_a_damaged_file_offers_its_older_versions_one_by_one() {
         finish(ui);
         assert_eq!(text(host, 24), "so good");
         no_document_writes(host, from);
+    });
+}
+
+#[test]
+fn a_file_of_a_newer_version_is_named_so_and_no_older_one_is_offered() {
+    shown(|ui, host| {
+        let set = |text: &[u8], older: Vec<(u64, Vec<u8>)>| {
+            let mut host = host.borrow_mut();
+            let stored = host.projects.stored.get_mut(&24).unwrap();
+            (stored.text, stored.older) = (text.to_vec(), older);
+        };
+        set(b"other layout", vec![(1, b"good".to_vec())]);
+        let generation = ui.view().generation;
+        assert!(ui
+            .activate_semantic(SemanticId::Object(24), generation)
+            .is_err());
+        let newer = Status::Failed(Error::Storage(StorageError::ProjectNewer));
+        assert_eq!(ui.view().status, newer);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert!(host.borrow().projects.question.is_none());
+        // A damaged file skips an older version that this one cannot read.
+        set(
+            b"damaged",
+            vec![(3, b"other layout".to_vec()), (2, b"good".to_vec())],
+        );
+        act(ui, SemanticId::Object(24));
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
+        assert_eq!(host.borrow().projects.question.unwrap().0, 2);
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().contents, Some("good"));
     });
 }
 

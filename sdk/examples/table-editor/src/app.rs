@@ -3,9 +3,11 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! A-FMT-1 table editor: the native format-app shell around the host-tested
 //! `Document`. It runs in the existing window-session app slot with the same
-//! six endpoint grants as the calculator: no volume, key, network, raw-input
-//! or display authority. It starts empty; init does not hand it the endpoints
-//! of a document yet. Only the `sample` test profile has a built-in table.
+//! six endpoint grants as the calculator: no key, network, raw-input or display
+//! authority. In an image with document apps it also has a link to the volume
+//! service, which gives it only the document that a person opened from Files
+//! (ADR-OPEN-DOCUMENT-20261222); init says which one. Only the `sample` test
+//! profile has a built-in table.
 extern crate alloc;
 
 #[path = "../../system/src/support.rs"]
@@ -19,11 +21,14 @@ use bootstrap::{
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
-use nieuw_os_document_session::volume::Buffers;
+use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
-use nieuw_os_sdk_runtime::{native, NativeTransport, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    native, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+};
 use nieuw_os_table_editor::{document::Document, document_view::View};
+use volume_core::notice::Notice;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
@@ -88,7 +93,7 @@ fn control(config: &Bootstrap) -> Option<Received> {
             }
             if message.sender() != config.init_pid
                 || message.tag() != TAG
-                || message.payload().len() != 1
+                || !matches!(message.payload().len(), 1 | Notice::SIZE)
             {
                 fail(94)
             }
@@ -97,6 +102,24 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(error) if error.is_again() => None,
         Err(_) => fail(95),
     }
+}
+/// The link to the volume service, or none in an image without document apps. It gives
+/// no right to a document.
+fn volume() -> Option<VolumeSession<NativeTransport>> {
+    if support::word(720) == 0 {
+        return None;
+    }
+    let handle = |at| Handle::from_raw(support::word(at)).unwrap_or_else(|_| fail(70));
+    let session = VolumeSession::new(
+        NativeTransport,
+        support::word(744),
+        support::word(736),
+        0,
+        SendEndpoint::from_handle(handle(720)),
+        ReceiveEndpoint::from_handle(handle(728)),
+        POLLS,
+    );
+    Some(session.unwrap_or_else(|_| fail(71)))
 }
 fn done(config: &Bootstrap, notify: bool) -> ! {
     if notify {
@@ -118,6 +141,9 @@ pub extern "C" fn table_main() -> ! {
     let arena = unsafe { &mut *addr_of_mut!(ARENA) };
     ALLOCATOR.initialize(arena).unwrap_or_else(|_| fail(1));
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    support::open_language_file(|file| {
+        nieuw_os_graphics::text::labels::open_languages(file).is_ok()
+    });
     send(config.registry, 1);
     let mut go = false;
     for _ in 0..POLLS {
@@ -158,22 +184,37 @@ pub extern "C" fn table_main() -> ! {
     let mut editor: Document<'_, NativeTransport> = if cfg!(feature = "sample") {
         Document::sample(buffers).unwrap_or_else(|| fail(8))
     } else {
-        // shortcut: app 0 without endpoints; the start-up words of init give both.
-        Document::new(0, buffers)
+        Document::new(support::word(752) as usize, buffers)
     };
+    if let Some(session) = volume() {
+        editor.connect(session).unwrap_or_else(|_| fail(72));
+    }
+    // The person closes the window; it ends when nothing is unsaved any more.
+    let mut closing = false;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
     let mut lost = false;
+    // While init replaces the display there is no time limit here: it would lose unsaved
+    // cells, and init has its own. If init sees nothing wrong, nobody can answer a
+    // question of this app, so it ends instead of refusing every shutdown.
     let mut wait = bootstrap::RecoveryWait::default();
     loop {
-        if (paused || lost) && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96)))
-        {
+        if lost && !paused && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96))) {
             fail(67);
         }
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
             match message.payload() {
+                // The session wants to stop: no, not before the person answers.
+                [5] if editor.is_unsaved() || editor.is_saving() => {
+                    editor.request_close();
+                    send(config.registry, 6);
+                }
+                [12] if window_session && editor.is_open() => {
+                    editor.request_close();
+                    closing = true;
+                }
                 [5] | [12] if window_session || message.payload() == [5] => {
                     if !(input.close().is_ok() & surface.close().is_ok()) {
                         fail(10)
@@ -210,7 +251,10 @@ pub extern "C" fn table_main() -> ! {
                     lost = false;
                     send(config.registry, 8);
                 }
-                _ => fail(9),
+                bytes => {
+                    let notice = Notice::decode(bytes).unwrap_or_else(|| fail(9));
+                    editor.open(notice.object, notice.revision, true);
+                }
             }
             continue;
         }
@@ -265,6 +309,7 @@ pub extern "C" fn table_main() -> ! {
                         Event::Cancel(_) => editor.cancel_input(),
                         Event::Appearance { high_contrast } => {
                             editor.system_theme(high_contrast, offer.light());
+                            editor.system_language(offer.language());
                         }
                         Event::PointerLeave => {}
                     }
@@ -283,6 +328,14 @@ pub extern "C" fn table_main() -> ! {
             }
         }
         editor.step();
+        if closing && !editor.is_open() {
+            if !(input.close().is_ok() & surface.close().is_ok()) {
+                fail(10)
+            }
+            done(&config, false);
+        }
+        // Without a question or a save that is left, the person chose to go on.
+        closing &= editor.ask().is_some() || editor.is_saving();
         // At most eight tile transactions; a frame counts only after every
         // tile of the same generation got its real COMMIT reply.
         if frame != editor.generation() {

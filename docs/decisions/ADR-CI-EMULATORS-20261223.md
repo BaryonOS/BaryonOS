@@ -3,7 +3,7 @@
 **Status:** decided by the project owner on 23 December 2026: every tool, QEMU by name, is used in
 its newest stable version by default ([#494](https://github.com/BaryonOS/BaryonOS/issues/494)). This
 record adds the build; the gates on Ubuntu 24.04 changed over together in #1745.
-It extends ADR-CI-QEMU-BUNDLE-20261111, whose packages keep supplying the firmware.
+It extends ADR-CI-QEMU-BUNDLE-20261111. The packages of that bundle remain as the way back.
 
 ## Context
 
@@ -53,10 +53,31 @@ All passed except `native-xhci`, whose sound fixture accepted only QEMU 8.2 by n
 recorded samples byte for byte, passes with 11.2 in all five cases. The native jobs together took 211
 minutes; those of #1742, with the packages, took 219. The difference is within the usual spread.
 
+**Firmware.** The gates on Ubuntu 24.04 also use the newest firmware: edk2-stable202611 and SeaBIOS
+1.17.0, as the Debian packages `2026.11+ds-1` and `1.17.0-1`. `tools/ci/emulators/firmware.sha256` pins
+their hashes and `tools/ci/fetch_firmware.sh` fetches them from the permanent Debian snapshot; `main`
+keeps them in the Actions cache. As installed packages they carry their own version and licence text,
+which the downloadable test version copies.
+
+The UEFI firmware inside the QEMU release was tried first and rejected
+([51409802650](https://github.com/BaryonOS/BaryonOS/actions/runs/51409802650) and the other runs of
+that head: 102 checks passed, five failed). It is a debug build:
+
+- waking from sleep stops in the firmware on `ASSERT MemoryServices.c(203)`, before the kernel runs;
+- it needs more memory, so the smallest guest of the memory gate cannot start;
+- it contains a path of the computer that built it, which the privacy scan of the packages refuses.
+
+The Debian build has none of the three. For the first one that is because it is a release build: the
+firmware leaves out a block of data on every wake, whatever system slept, and only a debug build stops there.
+
+**Setup.** The packages of Ubuntu are installed only for the way back. The runner lacks two libraries of
+this QEMU, `libfdt1` and `liburing2`; they come from the same bundle by its hash, without APT.
+
 ## Limits
 
 - The build packages of the machine are not pinned; the version and hash of each binary are in the
   environment record of the job. Two builds are not compared byte for byte.
+- The Debian packages are pinned by hash. The signature of the Debian archive is not checked in the job.
 - The build is for Ubuntu 24.04 and the action refuses another system. `b04-secure-boot-test` runs on
   26.04 with QEMU 10.2.1 and needs its own build before it can change over. The manual SMP jobs and
   one reproducibility build on 26.04 stay behind for the same reason.

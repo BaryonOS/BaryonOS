@@ -71,11 +71,15 @@ mod start {
     enum Step {
         /// The request for its identity.
         Identity(u64),
-        /// It is the disk that the person agreed to, with this many sectors. The header
-        /// of its partition table comes next, once no other request is in the way.
-        Agreed(u64),
+        /// It is the disk that the person agreed to, with `capacity` sectors. The header of
+        /// a partition table in `sector` comes next, once no other request is in the way.
+        Agreed { capacity: u64, sector: u64 },
         /// The request for that header.
-        Table(u64, u64),
+        Table {
+            capacity: u64,
+            sector: u64,
+            ticket: u64,
+        },
     }
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Right {
@@ -119,7 +123,7 @@ mod start {
     }
 
     pub fn installing() -> bool {
-        matches!(crate::m2::disk(), Disk::Installer { .. })
+        crate::m2::from_medium()
     }
     fn alive(s: &State) -> bool {
         !matches!(s.processes[VOLUME].status, Status::Dead | Status::Dying)
@@ -363,18 +367,36 @@ mod start {
                     let agreed = drive.sector_size == 512
                         && !drive.identity().is_empty()
                         && drive.identity() == &identity[..length];
-                    agreed.then_some(Step::Agreed(drive.capacity)).ok_or(-5)
+                    let capacity = drive.capacity;
+                    agreed
+                        .then_some(Step::Agreed {
+                            capacity,
+                            sector: 1,
+                        })
+                        .ok_or(-5)
                 }),
             },
-            Step::Agreed(_) if !stands => Err(-5),
-            Step::Agreed(capacity) => match install::read_table(s, init) {
+            Step::Agreed { .. } if !stands => Err(-5),
+            Step::Agreed { capacity, sector } => match install::read_sector(s, init, sector) {
                 Err(-8) => return,
-                asked => asked.map(|ticket| Step::Table(capacity, ticket)),
+                asked => asked.map(|ticket| Step::Table {
+                    capacity,
+                    sector,
+                    ticket,
+                }),
             },
-            Step::Table(capacity, ticket) => match install::table(init, ticket) {
+            Step::Table {
+                capacity,
+                sector,
+                ticket,
+            } => match install::table(init, ticket) {
                 None => return,
-                // The medium itself, or a copy of it.
+                // The medium itself, or a drive with the same image.
                 Some(Ok(guid)) if of_medium(guid) => Err(-5),
+                Some(Ok(_)) if sector == 1 && capacity > 2 => Ok(Step::Agreed {
+                    capacity,
+                    sector: capacity - 1,
+                }),
                 Some(Ok(_)) if stands && install::sectors() == Some(capacity) => {
                     return give(s, installer, capacity, length, identity)
                 }
@@ -394,8 +416,8 @@ mod start {
             }
         }
     }
-    fn of_medium(table: [u8; 16]) -> bool {
-        matches!(crate::m2::disk(), Disk::Installer { guid, .. } if guid == table)
+    fn of_medium(table: Option<[u8; 16]>) -> bool {
+        matches!(crate::m2::disk(), Disk::Installer { guid, .. } if table == Some(guid))
     }
     fn give(
         s: &State,

@@ -249,4 +249,7 @@ not to the process, so the device may finish such a request:
 The same rule applies when a live process closes its entropy capability during a
 request. The normal case proves this with a device that answers: the peer waits,
 cannot redeem the old ticket and then gets its own data. The requester-crash case
-proves the deadline with a silent device. A physical device was not tested.
+proves the deadline with a silent device. The case `service-random` of
+`tools/run_window_session_net.py` ends the network service during its request. The source
+answers only after that end, and one replacement comes back online with a lease.
+A physical device was not tested.

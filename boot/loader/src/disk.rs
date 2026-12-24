@@ -208,12 +208,7 @@ fn guid(fw: &Firmware, disk: efi::Handle) -> Result<[u8; 16]> {
         )
     };
     check(status, b"PARTITION_TABLE")?;
-    if buffer.0[..8] != *b"EFI PART" {
-        return Err(b"PARTITION_TABLE");
-    }
-    let mut guid = [0; 16];
-    guid.copy_from_slice(&buffer.0[56..72]);
-    Ok(guid)
+    install_plan::table_guid(&buffer.0).ok_or(b"PARTITION_TABLE")
 }
 
 /// Type and range of every partition directly on the disk with this path.

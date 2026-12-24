@@ -49,9 +49,23 @@ fn show(text: &[&[u8]]) {
     }
     // SAFETY: Live protocol of the firmware, before ExitBootServices.
     let _ = unsafe { (functions.clear_screen)(console) };
+    write(console, functions, text);
+}
+
+/// Text while the loader goes on, below what already stands there.
+pub fn note(text: &[&[u8]]) {
+    let console = CONSOLE.load(Relaxed);
+    if !console.is_null() {
+        // SAFETY: As in `show`, which takes the console away with the text of a stop.
+        write(console, unsafe { &*console }, text);
+    }
+}
+
+fn write(console: *mut Protocol, functions: &Protocol, text: &[&[u8]]) {
     for &byte in text.iter().copied().flatten() {
         let mut character = [u16::from(byte), 0];
-        // SAFETY: As above; the text ends with a zero and outlives the call.
+        // SAFETY: Live protocol of the firmware, as both callers know; the text ends with a
+        // zero and outlives the call.
         let _ = unsafe { (functions.output_string)(console, character.as_mut_ptr()) };
     }
 }
@@ -122,34 +136,28 @@ pub fn stopped(reason: &[u8]) {
 
 /// How far the installation medium is read. The line is written again in its own place.
 pub fn reading(percent: u64) {
-    let console = CONSOLE.load(Relaxed);
-    if console.is_null() {
-        return;
-    }
     let digits = [percent / 100, percent / 10 % 10, percent % 10].map(|digit| b'0' + digit as u8);
     let skip = usize::from(percent < 100) + usize::from(percent < 10);
     let end: &[u8] = if percent < 100 { b" %" } else { b" %\r\n" };
-    // SAFETY: `open` promises a live protocol until `close`, and only the first text of a
-    // stop takes it away.
-    let functions = unsafe { &*console };
-    for &byte in [b"\rReading the installation drive: ", &digits[skip..], end]
-        .into_iter()
-        .flatten()
-    {
-        let mut character = [u16::from(byte), 0];
-        // SAFETY: As above; the text ends with a zero and outlives the call.
-        let _ = unsafe { (functions.output_string)(console, character.as_mut_ptr()) };
-    }
+    note(&[b"\rReading the installation drive: ", &digits[skip..], end]);
 }
 
 /// The registration of an installation did not finish; `number` is that of the serial line.
-pub fn unregistered(number: u8) {
+/// `again`: the next start can go better.
+pub fn unregistered(number: u8, again: bool) {
     show(&[
         TITLE,
         b"The installation on this disk could not be completed on this\r\n\
-          computer.\r\n\r\n\
-          Start the computer from the installation drive. It shows\r\n\
-          what you can do.\r\n\r\n\
+          computer.\r\n\r\n",
+        if again {
+            b"Turn the computer off completely, wait a moment and start it\r\n\
+              again. If this text returns, start from the installation\r\n\
+              drive. It shows what you can do."
+        } else {
+            b"Start the computer from the installation drive. It shows\r\n\
+              what you can do."
+        },
+        b"\r\n\r\n\
           Reason: L8 (REGISTRATION_",
         &[b'0' + number],
         b")\r\n",

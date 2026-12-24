@@ -17,8 +17,9 @@ SECTIONS {
   . = 0x40100000;
   .data : ALIGN(4096) { *(.data .data.*) *(.got .got.*) } :data
   .bss (NOLOAD) : ALIGN(4096) { *(.bss .bss.*) *(COMMON) } :data
-  ASSERT(. <= 0x40140000, "data/BSS exceeds 256 KiB")
-  . = 0x40140000;
+  /* Most of it is the words of the languages: 16 bytes per text, for 22 languages. */
+  ASSERT(. <= 0x40200000, "data/BSS exceeds 1 MiB")
+  . = 0x40200000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
   ASSERT(SIZEOF(.text) <= 0x20000, "code exceeds 128 KiB")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }

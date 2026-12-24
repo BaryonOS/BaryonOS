@@ -14,12 +14,16 @@ mod keylock;
     not(feature = "test-system-s3-lock-busy")
 ))]
 pub(super) use keylock::lock;
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) use keylock::longest_scrub_wait;
 #[cfg(feature = "keyring-lock-core")]
 pub(super) use keylock::{
     asked as lock_asked, reserved as lock_reserved, started as process_started,
 };
 #[cfg(feature = "native-window-session-keylock")]
 pub(super) use keylock::{erased, latch};
+#[cfg(feature = "native-key-gates")]
+pub(super) use keylock::{lock_at_boot, revoke, settle, wipe_stack};
 
 // KL2 (ADR-KEYRING-LOCK-20261126): SUSPEND requires LOCKED; kernel/Cargo.toml
 // makes every S3 profile carry LOCK, this pins it.
@@ -1262,7 +1266,7 @@ fn finish(s: &mut State) -> ! {
     );
     require(app[9..13] == [1, 1, 10, 2], b"RECORD_EVIDENCE");
     // B02 persistence: the recovery agent exported once and committed the
-    // 128-byte snapshot before the app committed ciphertext (normal), or read
+    // 136-byte snapshot before the app committed ciphertext (normal), or read
     // it back and restored the exact state before any key work (recover). The
     // wrong secret, the generation floor and a key opcode on the administrative
     // ingress were refused in both runs; generation 3 = generate, revoke, generate.
@@ -1271,11 +1275,11 @@ fn finish(s: &mut State) -> ! {
         .unwrap_or_else(|| fail(b"PERSIST_SNAPSHOT"));
     // Relay: no export/restore at all; the admin GENERATE is still refused.
     let expected_init: [u64; 7] = if RECOVER {
-        [0, 1, 1, 1, 1, 128, 3]
+        [0, 1, 1, 1, 1, 136, 3]
     } else if RELAY != 0 {
-        [0, 0, 0, 0, 1, 128, 3]
+        [0, 0, 0, 0, 1, 136, 3]
     } else {
-        [1, 1, 1, 1, 1, 128, 3]
+        [1, 1, 1, 1, 1, 136, 3]
     };
     require(init[6..13] == expected_init, b"KEYSTATE_EVIDENCE");
     let expected_persist: [u64; 6] = if RECOVER {

@@ -3,7 +3,8 @@
 #[path = "../../../kernel/src/m2/m3/window_retirement.rs"]
 mod retirement;
 use capability_core::{
-    BlockScope, Engine, Error, Message, BLOCK_READ, PROCESS_FAULTED, RECV, SEND,
+    BlockScope, Engine, Error, Message, BLOCK_READ, OBSERVE, PROCESS_EXITED, PROCESS_FAULTED, RECV,
+    SEND,
 };
 use retirement::{Attempts, Authority, Phase};
 const IMAGE: u32 = 0x5749_4e31;
@@ -149,6 +150,7 @@ fn run(test: impl FnOnce(&mut Engine, Authority, [u64; 4]) + Send + 'static) {
                 process: e.create_process(1, 4).unwrap(),
                 compositor: 4,
                 apps,
+                gated: false,
             };
             // The actual four-endpoint Material owner quota: two private
             // presentation replies, document reply and supervisor control.
@@ -206,6 +208,11 @@ fn retirement_requires_exact_init_launch_dead_process_and_canonical_phase_withou
         wrong = authority;
         wrong.compositor = 5;
         assert!(retirement::authorize(e, 1, &wrong, args).is_err());
+        // Phase 3 opens a service and phase 4 starts one app, never the whole group.
+        for phase in [2, 3, 4] {
+            let args = [authority.launch, authority.process, phase, 0, 0, 0];
+            assert_eq!(retirement::authorize(e, 1, &authority, args), Err(-1));
+        }
         assert_eq!(
             retirement::authorize(e, 1, &authority, args),
             Ok(Phase::Retire)
@@ -310,6 +317,7 @@ fn a_service_is_named_only_by_its_own_ended_process() {
         process: service,
         compositor: 2,
         apps: [],
+        gated: false,
     };
     let ask = |e: &Engine, caller, args| retirement::authorize(e, caller, &authority, args);
     assert_eq!(ask(&e, 1, [launch, service, 2, 0, 0, 0]), Err(-9));
@@ -325,9 +333,125 @@ fn a_service_is_named_only_by_its_own_ended_process() {
         (1, [service, service, 2, 0, 0, 0]),
         (1, [launch, service, 0, 0, 0, 0]),
         (1, [launch, service, 1, 0, 0, 0]),
-        (1, [launch, service, 3, 0, 0, 0]),
+        (1, [launch, service, 5, 0, 0, 0]),
         (1, [launch, service, 2, 8, 0, 0]),
     ] {
         assert!(ask(&e, caller, args).is_err());
+    }
+    // It has no gates, so nothing opens it.
+    assert_eq!(ask(&e, 1, [launch, service, 3, 0, 0, 0]), Err(-1));
+}
+
+#[test]
+fn a_gated_service_starts_dead_and_opens_alive_and_names_its_epoch() {
+    let mut e = Box::new(Engine::new());
+    for pid in 1..=3 {
+        e.register(pid).unwrap();
+    }
+    let launch = e.create_launch(1, IMAGE).unwrap();
+    let service = e.create_process(1, 2).unwrap();
+    let authority = Authority::<0> {
+        init: 1,
+        launch,
+        image: IMAGE,
+        process: service,
+        compositor: 2,
+        apps: [],
+        gated: true,
+    };
+    let ask = |e: &Engine, caller, args| retirement::authorize(e, caller, &authority, args);
+    let (start, open) = ([launch, service, 2, 7, 0, 0], [launch, service, 3, 7, 0, 0]);
+    let refused = |e: &Engine| {
+        for phase in [2, 3] {
+            for (caller, args) in [
+                (1, [launch, service, phase, 0, 0, 0]),
+                (1, [launch, service, phase, 7, 1, 0]),
+                (1, [launch, service, phase, 7, 0, 1]),
+            ] {
+                assert_eq!(ask(e, caller, args), Err(-1));
+            }
+            assert_eq!(ask(e, 3, [launch, service, phase, 7, 0, 0]), Err(-5));
+        }
+        for phase in [0, 1, 4, u64::MAX] {
+            assert_eq!(ask(e, 1, [launch, service, phase, 7, 0, 0]), Err(-1));
+        }
+    };
+    refused(&e);
+    assert_eq!(ask(&e, 1, start), Err(-9));
+    assert_eq!(ask(&e, 1, open), Ok(Phase::Open));
+    e.process_died(2, PROCESS_FAULTED, 6);
+    refused(&e);
+    assert_eq!(ask(&e, 1, start), Ok(Phase::Service));
+    assert_eq!(ask(&e, 1, open), Err(-9));
+}
+
+#[test]
+fn an_app_starts_again_only_by_its_own_ended_process() {
+    let mut e = Box::new(Engine::new());
+    for pid in 1..=3 {
+        e.register(pid).unwrap();
+    }
+    let launch = e.create_launch(1, IMAGE).unwrap();
+    let app = e.create_process_with(1, 2, OBSERVE).unwrap();
+    let other = e.create_process_with(1, 3, OBSERVE).unwrap();
+    let foreign = e.create_launch(3, IMAGE).unwrap();
+    let authority = Authority::<0> {
+        init: 1,
+        launch,
+        image: IMAGE,
+        process: app,
+        compositor: 2,
+        apps: [],
+        gated: false,
+    };
+    let ask = |e: &Engine, caller, args| retirement::authorize(e, caller, &authority, args);
+    // Its living process is never replaced.
+    assert_eq!(ask(&e, 1, [launch, app, 4, 0, 0, 0]), Err(-9));
+    e.process_died(2, PROCESS_EXITED, 0);
+    e.process_died(3, PROCESS_EXITED, 0);
+    assert_eq!(ask(&e, 1, [launch, app, 4, 0, 0, 0]), Ok(Phase::App));
+    for (caller, args) in [
+        (3, [launch, app, 4, 0, 0, 0]),
+        // A right of its own does not make another process init.
+        (3, [foreign, app, 4, 0, 0, 0]),
+        (1, [launch, other, 4, 0, 0, 0]),
+        (1, [app, app, 4, 0, 0, 0]),
+        (1, [launch, app, 3, 0, 0, 0]),
+        (1, [launch, app, 4, 8, 0, 0]),
+        (1, [launch, app, 4, 0, 0, 1]),
+        (1, [launch, app, 1 << 32 | 4, 0, 0, 0]),
+    ] {
+        assert!(ask(&e, caller, args).is_err());
+    }
+    // Init gave the used process back, so the same call does not start it twice.
+    e.close(1, app).unwrap();
+    assert!(ask(&e, 1, [launch, app, 4, 0, 0, 0]).is_err());
+}
+
+#[test]
+fn only_init_starts_anything_again_even_with_the_recorded_handles() {
+    let mut e = Box::new(Engine::new());
+    for pid in 1..=3 {
+        e.register(pid).unwrap();
+    }
+    let launch = e.create_launch(3, IMAGE).unwrap();
+    let process = e.create_process_with(3, 2, OBSERVE).unwrap();
+    e.process_died(2, PROCESS_EXITED, 0);
+    let mut authority = Authority::<0> {
+        init: 1,
+        launch,
+        image: IMAGE,
+        process,
+        compositor: 2,
+        apps: [],
+        gated: false,
+    };
+    for (phase, wanted) in [(2, Phase::Service), (4, Phase::App)] {
+        let args = [launch, process, phase, 0, 0, 0];
+        authority.init = 1;
+        assert_eq!(retirement::authorize(&e, 3, &authority, args), Err(-5));
+        // The same request passes for the caller that the manifest names.
+        authority.init = 3;
+        assert_eq!(retirement::authorize(&e, 3, &authority, args), Ok(wanted));
     }
 }

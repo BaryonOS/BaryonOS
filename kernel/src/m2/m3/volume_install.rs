@@ -126,10 +126,14 @@ mod check {
     pub(in super::super::super) fn ask(s: &State, init: u64) -> Result<u64, i64> {
         submit(s, 0, binding(init), Operation::Identity, None)
     }
-    /// Read the header of the partition table of the target. -8: busy, ask again.
-    pub(in super::super::super) fn read_table(s: &State, init: u64) -> Result<u64, i64> {
+    /// Read one sector of the target. -8: busy, ask again.
+    pub(in super::super::super) fn read_sector(
+        s: &State,
+        init: u64,
+        sector: u64,
+    ) -> Result<u64, i64> {
         let header = Operation::Read {
-            sector: 1,
+            sector,
             offset: 0,
             length: 512,
         };
@@ -139,9 +143,14 @@ mod check {
     pub(in super::super::super) fn answer(init: u64, ticket: u64) -> Option<Result<Drive, i64>> {
         finished(init, ticket, Drive::of)
     }
-    /// The answer to `read_table`: where a partition table has its GUID.
-    pub(in super::super::super) fn table(init: u64, ticket: u64) -> Option<Result<[u8; 16], i64>> {
-        finished(init, ticket, |lane| lane.data[56..72].try_into().ok())
+    /// The answer to `read_sector`: the GUID when a partition table has its header there.
+    pub(in super::super::super) fn table(
+        init: u64,
+        ticket: u64,
+    ) -> Option<Result<Option<[u8; 16]>, i64>> {
+        finished(init, ticket, |lane| {
+            Some(install_plan::table_guid(lane.data.first_chunk()?))
+        })
     }
     fn finished<T>(
         init: u64,

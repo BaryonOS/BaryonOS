@@ -588,6 +588,7 @@ name = "nieuw-os-xhci-probe"
 version = "0.1.0"
 dependencies = [
  "driver-core",
+ "nieuw-os-usb-core",
  "pci-core",
 ]
 
@@ -620,6 +621,7 @@ dependencies = [
  "capability-core",
  "catalog-core",
  "driver-core",
+ "install-plan",
  "kernel-core",
  "nieuw-os-acpi-power",
  "nieuw-os-display-client",

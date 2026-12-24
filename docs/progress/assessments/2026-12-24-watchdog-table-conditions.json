@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "a7f5ff338ccc7e0081cb04b7af0dd3d1923548ea",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/watchdog-table",
+  "task": "Conditions of the integrator on the watchdog table of the firmware (#1573)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The table is read and checked more strictly and only reported; TEST images use it on a machine without the built-in timer, where a hang ends the session and a long installation step does not. No criterion gained formal acceptance."
+}

@@ -1,6 +1,7 @@
 //! The start of an installation medium (ADR-B03-PRODUCT-TPM-20261217, amendment
 //! of 23 December 2026). It starts only an installer image, writes nothing to
-//! the medium and nothing to the TPM but the PCR 13 event. Its only other
+//! the medium. In the TPM it extends PCR 13, and it defines and removes the indices
+//! that a registration needs, to learn if the TPM accepts them. Its only other
 //! writes are `PENDING`, and before that the removal of the `REGISTERED` of a
 //! registration that this `PENDING` shows to be unfinished.
 use super::{
@@ -13,7 +14,7 @@ use boot_protocol::{
     install::Install,
     medium::{Medium, MEDIUM_SECTORS},
     session::image_name,
-    PAGE_SIZE,
+    ALLOCATION_LIMIT, PAGE_SIZE,
 };
 use core::slice;
 use install_plan::{packed, Part, FIRMWARE_SECTORS, PIECES, PIECES_SECTORS};
@@ -67,7 +68,7 @@ pub fn start(
     let release = release(&medium);
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(tpm) => tpm,
-        Err(_) => fail(b"INSTALLER_TPM"),
+        Err(reason) => tpm_failed(reason),
     };
     let found = match &tpm {
         None => Err(Refusal::NoTpm),
@@ -80,16 +81,16 @@ pub fn start(
                 release,
                 installer: installer.version,
             }),
-            Err(_) => fail(b"INSTALLER_TPM"),
+            Err(reason) => tpm_failed(reason),
         },
     };
     // Also without a token, so that no seal of an account opens for an installer.
     // Before the first write: a TPM that fails here leaves the token of an earlier
     // copy as it was.
-    if tpm.is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
+    if tpm.as_ref().is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
         fail(b"INSTALLER_PCR");
     }
-    let token = found.and_then(|found| prepare(fw, &found));
+    let token = found.and_then(|found| prepare(fw, tpm.as_ref(), &found));
     serial::write(b"BOOT:INSTALLER:");
     match token {
         Ok(_) => serial::write(b"TOKEN\n"),
@@ -111,8 +112,8 @@ pub fn start(
     })
 }
 
-/// Everything that an installation reads of the medium, in memory that the kernel never
-/// hands out. The medium itself is not read again after this.
+/// Everything that an installation reads of the medium, in memory that the record
+/// for the kernel reserves. The medium itself is not read again after this.
 fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
     let description = media(fw, boot)?;
     if description
@@ -139,7 +140,9 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
             &mut start,
         )
     };
-    let Some(medium) = Medium::new(start).filter(|_| status == efi::Status::SUCCESS) else {
+    // Above everything that the kernel uses today, so that the copy takes nothing from it.
+    let usable = status == efi::Status::SUCCESS && start >= ALLOCATION_LIMIT;
+    let Some(medium) = Medium::new(start).filter(|_| usable) else {
         fail(b"MEDIUM_MEMORY");
     };
     let (mut done, mut shown) = (0, None);
@@ -199,12 +202,45 @@ fn release(medium: &Medium) -> Option<u64> {
     check().ok()
 }
 
+/// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing
+/// was written. The serial port names the step and its number, no secret.
+fn tpm_failed(reason: tpm_probe::Fail) -> ! {
+    tpm_step(reason);
+    fail(b"INSTALLER_TPM")
+}
+
+fn tpm_step((step, number): tpm_probe::Fail) {
+    serial::write(b"BOOT:INSTALLER_TPM:");
+    serial::write(step);
+    serial::write(b":");
+    serial::hex(number);
+    serial::write(b"\n");
+}
+
 /// The token, once `PENDING` holds its hash. No refusal before the first write
 /// changes anything.
-fn prepare(fw: &Firmware, found: &Found) -> core::result::Result<[u8; 32], Refusal> {
+fn prepare(
+    fw: &Firmware,
+    tpm: Option<&tpm_probe::Tpm>,
+    found: &Found,
+) -> core::result::Result<[u8; 32], Refusal> {
     let start = medium(found)?;
+    let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
     tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
+    // The first start of the new disk needs both, and by then the disk is erased.
+    tpm.endorsement()
+        .and_then(|name| {
+            tpm_probe::prove(fw, tpm.protocol, &name).map_err(tpm_probe::session_fail)
+        })
+        .map_err(|reason| {
+            tpm_step(reason);
+            Refusal::TpmKey
+        })?;
+    tpm.accepts(&found.indices, cut).map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })?;
     if start.clear {
         write(fw, REGISTERED_NAME, &mut []);
         if read(fw, REGISTERED_NAME, Registered::decode) != Variable::Absent {

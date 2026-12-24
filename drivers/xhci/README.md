@@ -1,6 +1,85 @@
-# xHCI PCI capability probe
+# xHCI USB controller
 
-This standalone `no_std` crate matches PCI class `0c:03:30`, validates the
+This crate has two parts: `controller`, the driver for one controller, and the older
+capability probe that the QEMU fixture of the kernel uses. The kernel does not use the
+driver yet, so Baryon OS cannot use a USB keyboard on a normal PC with this crate alone.
+
+## Driver
+
+`controller` runs one xHCI 1.x controller and gives the input of boot keyboards and boot
+mice on its USB 2 ports, also behind hubs. It has no `unsafe` and no allocation. It works by polling,
+and no function waits: each step gets the time in milliseconds and has a limit.
+
+| Step | Functions |
+|---|---|
+| Memory | `pages_needed`, which depends on the controller |
+| Start | `Controller::start`, which also takes the controller over from the firmware |
+| Work | `poll`: again directly after an event, otherwise every few milliseconds |
+| Stop, and after any error | `begin_stop`, then `poll_stop` until `true` |
+
+- `Ready`, `Input`, `Removed` and `Refused` are the events. A device that leaves or fails
+  releases everything that it held down before `Removed`.
+- One device can be a keyboard and a mouse, as a wireless receiver often is.
+- A device that fails gets three attempts, then it is refused until it is plugged in again.
+- A device that does not answer delays only the start and the removal of other devices, not
+  the input of devices that already work.
+- Up to five hubs in one line work, with the first 15 ports of each. A hub gives no events
+  of its own. When it leaves, everything behind it is released and removed.
+- A hub that fails starts again with all that is behind it. After three failures, each
+  within 10 seconds of its start, it is refused.
+- All ports take turns, so a hub that always reports a change does not stop the others.
+- At most 16 devices work at the same time, and each hub is one of them.
+
+### Not supported
+
+A sixth hub in one line (refused with `Reason::Hub`), devices on USB 3 ports, keyboards without the boot
+protocol, extra mouse buttons and the wheel, keyboard lights, interrupts, sleep, and
+controllers that share their ports with an older EHCI controller. An overcurrent at a hub port
+is cleared but not reported, and the driver does not give that port power again. After a failed transfer to a slow device behind a high-speed
+hub, the driver does not clear the buffer of the translator in that hub.
+
+### Duties of the kernel
+
+1. Turn on memory decoding, turn off INTx, MSI and MSI-X, and map BAR0 uncached. One
+   processor at a time uses the driver.
+2. Give at least `pages_needed` pages for the driver only. Turn on bus mastering before
+   the first `poll`: the firmware may still use the controller until then.
+3. Contain the DMA before the first `poll`. The controller writes the pages 2 and 3, of
+   the pages 5 to 36 the odd ones, and all pages from 37 on. It only reads the others.
+4. Pass a monotonic clock in milliseconds, and a `name` that no other controller and no
+   other start gets. Otherwise two devices can have the same identity.
+5. After an error from `poll`, and before `begin_stop`, release all keys and buttons,
+   because no more events come.
+6. `poll_stop` returns `true` when the controller reports that it stopped. Before the pages
+   get another use, also turn off bus mastering and take them out of the DMA containment,
+   with the invalidation finished. Without `true`, turn off bus mastering and keep them
+   reserved until the computer restarts.
+
+### Untrusted controller and devices
+
+The driver bounds every reported offset, length, count and time. A result counts only for
+the exact entry that is in progress, so late, double and invented events have no effect. A
+slot that is not free, a lost event and a fault in the controller end in an error.
+Without an IOMMU, a controller can still write to all memory. A device can always type:
+a keyboard is not proof of a person.
+
+### Tests
+
+```sh
+cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml
+cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu -- --ignored
+```
+
+The first command runs the driver against a model, with faults, lies, devices and
+hubs that are pulled at every moment, and random values. The second needs `qemu-system-x86_64` (or the
+program in `XHCI_TEST_QEMU`) and uses its two emulated controllers and its hub, which is a
+full-speed one. Neither shows behaviour
+in the kernel or with physical devices.
+
+## Capability probe
+
+
+The probe matches PCI class `0c:03:30`, validates the
 matched controller's non-prefetchable memory BAR0, and reads only the xHCI
 capability registers. It checks the capability, operational, doorbell,
 runtime-register, and extended-capability offsets against the granted BAR.
@@ -9,10 +88,7 @@ grants complete 4-KiB pages.
 
 The probe does not take ownership from firmware, write controller registers,
 enable bus mastering, allocate or expose DMA, set up interrupts, create rings,
-enumerate USB devices, or start class drivers. It is not a working USB
-host-controller driver. Ring setup must wait for the kernel-owned,
-device-specific DMA and interrupt lifecycle; this crate defines no competing
-resource model.
+enumerate USB devices, or start class drivers. It is not a USB host-controller driver.
 
 PCI BAR sizing is not a passive configuration read: the probe temporarily
 writes the matched function's BAR registers, restores their original values,
@@ -28,7 +104,7 @@ The crate is deliberately outside the root workspace and adds no third-party
 dependency. Hardware support is not demonstrated by the host models or
 freestanding compile check.
 
-## Primary source
+## Primary sources
 
 - PCI-SIG, *PCI Code and ID Assignment Specification*, revision 1.10,
   28 November 2017, §1.2 (USB host-controller class codes):
@@ -36,6 +112,8 @@ freestanding compile check.
 - Intel, *eXtensible Host Controller Interface for Universal Serial Bus (xHCI)
   Requirements Specification*, revision 1.2c, October 2025, §§5.2 and 5.3:
   <https://cdrdv2-public.intel.com/868295/xHCI__Rev1.2c.pdf>.
+- USB Implementers Forum, *USB 2.0 Specification* and *HID 1.11*:
+  <https://www.usb.org/documents>.
 
 The PCI class tuple and register layout follow the specification. No
 specification text or implementation code is copied.

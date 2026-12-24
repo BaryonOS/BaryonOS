@@ -295,6 +295,21 @@ fn crc32(bytes: impl Iterator<Item = u8>) -> u32 {
     })
 }
 
+/// The GUID in this header of a partition table, only when its checksum is right.
+pub fn table_guid(header: &[u8; SECTOR]) -> Option<[u8; 16]> {
+    let number = |at| u32::from_le_bytes(*header[at..].first_chunk().unwrap());
+    let own = header.get(..number(12) as usize)?;
+    if own.len() < 92 || own[..8] != *b"EFI PART" {
+        return None;
+    }
+    // The checksum counts as zero in its own sum.
+    let blank = (0..).zip(own).map(|(at, byte)| match at {
+        16..20 => 0,
+        _ => *byte,
+    });
+    (crc32(blank) == number(16)).then(|| *header[56..].first_chunk().unwrap())
+}
+
 /// The first and the last MiB: every partition table and most file systems show there.
 pub(crate) fn ends(capacity: u64) -> [Range<u64>; 2] {
     let front = capacity.min(ALIGN);
@@ -409,6 +424,13 @@ mod tests {
                 assert_eq!(header[80..88], [128, 0, 0, 0, 128, 0, 0, 0]);
                 assert_eq!(header[88..92], sum.to_le_bytes());
                 assert!(header[92..].iter().all(|byte| *byte == 0));
+                let guid = header[56..72].try_into().unwrap();
+                assert_eq!(super::table_guid(&header), Some(guid));
+                for at in 0..92 {
+                    let mut other = header;
+                    other[at] ^= 1;
+                    assert_eq!(super::table_guid(&other), None, "byte {at}");
+                }
                 let own = core::mem::take(&mut header[16..20].try_into().unwrap());
                 header[16..20].fill(0);
                 assert_eq!(crc32(header[..92].iter().copied()), u32::from_le_bytes(own));

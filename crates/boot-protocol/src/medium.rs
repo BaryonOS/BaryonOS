@@ -1,11 +1,11 @@
 //! BootInfo record of the copy of an installation medium in memory (issue 1824). The
 //! loader reads the medium through the firmware, so the kernel needs no driver for it.
 //!
-//! The copy lies above [`ALLOCATION_LIMIT`]. The kernel hands out frames only below that,
-//! so it can never use the copy as free memory.
+//! The record itself reserves the memory: the kernel puts [`Medium::pages`] on its list of
+//! reserved ranges before it hands out the first frame, and keeps them until the restart.
 use crate::{
     install::{INSTALL_OFFSET, INSTALL_SIZE},
-    MemoryMap, Range, ALLOCATION_LIMIT, LOADER_LIMIT, PAGE_SIZE,
+    MemoryMap, Range, LOADER_LIMIT, PAGE_SIZE,
 };
 
 /// Byte offset within the BootInfo page, after the record of the installation.
@@ -29,11 +29,18 @@ pub struct Medium {
 impl Medium {
     pub const PAGES: u64 = (MEDIUM_SECTORS * 512).div_ceil(PAGE_SIZE);
 
-    /// `None` unless all pages lie where the kernel never takes memory from.
+    /// `None` unless `start` is the first of so many whole pages.
     pub fn new(start: u64) -> Option<Self> {
         let end = start.checked_add(Self::PAGES * PAGE_SIZE)?;
-        (start.is_multiple_of(PAGE_SIZE) && start >= ALLOCATION_LIMIT && end <= LOADER_LIMIT)
+        (start != 0 && start.is_multiple_of(PAGE_SIZE) && end <= LOADER_LIMIT)
             .then_some(Self { start })
+    }
+
+    pub fn pages(&self) -> Range {
+        Range {
+            start: self.start,
+            end: self.start + Self::PAGES * PAGE_SIZE,
+        }
     }
 
     /// The exact bytes the loader writes at `MEDIUM_OFFSET`.
@@ -45,15 +52,17 @@ impl Medium {
         b
     }
 
-    /// Only from exactly the bytes of a record, and only when the memory map says that
-    /// the loader owns every page.
-    pub fn decode(b: &[u8; MEDIUM_SIZE], map: &MemoryMap<'_>) -> Option<Self> {
+    /// Only from exactly the bytes of a record, only when the memory map says that the
+    /// loader owns every page, and only beside everything else that is reserved.
+    pub fn decode(b: &[u8; MEDIUM_SIZE], map: &MemoryMap<'_>, reserved: &[Range]) -> Option<Self> {
         let medium = Self::new(u64::from_le_bytes(b[8..16].try_into().unwrap()))?;
-        let pages = Range {
-            start: medium.start,
-            end: medium.start + Self::PAGES * PAGE_SIZE,
-        };
-        (medium.to_bytes() == *b && map.covers_retained(pages)).then_some(medium)
+        let pages = medium.pages();
+        (medium.to_bytes() == *b
+            && map.covers_retained(pages)
+            && !reserved
+                .iter()
+                .any(|r| r.start < pages.end && pages.start < r.end))
+        .then_some(medium)
     }
 
     /// The page and the byte in it where this sector begins. `None` outside the copy.
@@ -84,7 +93,7 @@ mod tests {
         bytes
     }
     fn read(b: &[u8; MEDIUM_SIZE], entries: &[(u32, u64, u64)]) -> Option<Medium> {
-        Medium::decode(b, &MemoryMap::new(&map(entries), 48, 1).unwrap())
+        Medium::decode(b, &MemoryMap::new(&map(entries), 48, 1).unwrap(), &[])
     }
 
     #[test]
@@ -113,7 +122,7 @@ mod tests {
     fn every_other_byte_is_no_copy() {
         let bytes = Medium::new(START).unwrap().to_bytes();
         // So wide that only the record itself can refuse.
-        let all = [(2, ALLOCATION_LIMIT, LOADER_LIMIT)];
+        let all = [(2, PAGE_SIZE, LOADER_LIMIT)];
         assert!(read(&bytes, &all).is_some());
         assert_eq!(read(&[0; MEDIUM_SIZE], &all), None);
         for at in (0..MEDIUM_SIZE).filter(|at| !(8..16).contains(at)) {
@@ -129,9 +138,24 @@ mod tests {
     }
 
     #[test]
-    fn the_copy_never_reaches_memory_that_the_kernel_hands_out() {
-        assert!(Medium::new(ALLOCATION_LIMIT).is_some());
-        assert_eq!(Medium::new(ALLOCATION_LIMIT - PAGE_SIZE), None);
+    fn a_copy_lies_beside_everything_that_is_reserved() {
+        let medium = Medium::new(START).unwrap();
+        let entries = map(&[(2, PAGE_SIZE, LOADER_LIMIT)]);
+        let map = MemoryMap::new(&entries, 48, 1).unwrap();
+        let read = |start, end| {
+            let other = Range { start: 1, end: 2 };
+            Medium::decode(&medium.to_bytes(), &map, &[other, Range { start, end }])
+        };
+        assert_eq!(read(START - PAGE_SIZE, START), Some(medium));
+        assert_eq!(read(END, END + PAGE_SIZE), Some(medium));
+        for (start, end) in [
+            (START - PAGE_SIZE, START + 1),
+            (END - 1, END + PAGE_SIZE),
+            (START + PAGE_SIZE, START + 2 * PAGE_SIZE),
+            (0, LOADER_LIMIT),
+        ] {
+            assert_eq!(read(start, end), None, "{start:x}..{end:x}");
+        }
         let last = LOADER_LIMIT - Medium::PAGES * PAGE_SIZE;
         assert!(Medium::new(last).is_some());
         assert_eq!(Medium::new(last + PAGE_SIZE), None);
