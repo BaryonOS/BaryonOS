@@ -155,6 +155,7 @@ jobs:
             build/xhci-native/usb/usb-hid-hub-report.json
             build/xhci-native/usb/usb-hid-refuse-tablet-report.json
             build/xhci-native/usb/usb-hid-refuse-storage-report.json
+            build/xhci-native/usb/usb-hid-neighbour-report.json
             build/xhci-native/snd/virtio-snd-normal-report.json
             build/xhci-native/snd/virtio-snd-no-device-report.json
             build/xhci-native/snd/virtio-snd-access-platform-report.json
