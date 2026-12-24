@@ -171,6 +171,8 @@ pub struct Controller {
     operations: u32,
     /// A port without a controller always gives 0 or 0xff. Kept for as long as the driver lives.
     answered: bool,
+    /// This ticket had its second attempt.
+    again: bool,
     drained: u32,
     resends: u8,
     last_device: Option<(usize, bool)>,
@@ -201,6 +203,7 @@ impl Controller {
             discarded: 0,
             operations: 0,
             answered: false,
+            again: false,
             drained: 0,
             resends: 0,
             last_device: None,
@@ -237,6 +240,12 @@ impl Controller {
         }
         self.ticket = self.next_ticket;
         self.next_ticket = next;
+        self.again = false;
+        self.start(now);
+        Ok(self.ticket)
+    }
+    fn start(&mut self, now: u64) {
+        self.answered = false;
         self.state = State::Running;
         self.plan = PLAN;
         self.step = 0;
@@ -251,7 +260,6 @@ impl Controller {
         self.advanced = now;
         self.last_now = now;
         self.waited = None;
-        Ok(self.ticket)
     }
     fn op(&mut self) -> Result<(), Fault> {
         self.operations = self.operations.checked_add(1).ok_or(Fault::Budget)?;
@@ -502,11 +510,29 @@ impl Controller {
         }
         result
     }
-    /// For a computer where the reset failed because nothing ever answered, and where other
-    /// input works. A controller or a device that answers wrongly stays a failure.
+    /// A second attempt for the same ticket after the first reset failed, if the controller
+    /// answered at all: without it one disturbance would switch off the keyboard of a laptop
+    /// that also has USB. True when the reset runs again.
+    pub fn try_again(&mut self, ticket: u64, now: u64) -> bool {
+        let due = matches!(self.state, State::Failed(id, fault)
+            if id == ticket && fault != Fault::ClockRollback)
+            && self.answered
+            && !self.again
+            && now >= self.last_now
+            && now.checked_add(RESET_TICKS).is_some();
+        if due {
+            self.again = true;
+            self.start(now);
+        }
+        due
+    }
+    /// For a computer where the reset failed and other input works: the controller, or the
+    /// keyboard on it, is missing or broken. Only a clock that ran back stays a failure.
     pub fn go_without(&mut self, ticket: u64) -> Result<ResetReport, Fault> {
         match self.state {
-            State::Failed(id, fault) if id == ticket && self.answered => return Err(fault),
+            State::Failed(id, Fault::ClockRollback) if id == ticket => {
+                return Err(Fault::ClockRollback)
+            }
             State::Failed(id, _) if id == ticket => {}
             _ => return Err(Fault::WrongTicket),
         }

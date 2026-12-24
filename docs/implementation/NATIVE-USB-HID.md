@@ -111,9 +111,11 @@ kernel has no part in it.
 | `--no-input absent`: no PS/2 controller and no USB controller | the session fails, as it did before |
 | `--av --no-input stopped`: no PS/2 controller, and USB stops later | `USB:STOPPED`, the input service ends, and the session fails |
 
-The kernel gives the answer "absent" to a PS/2 reset only when the ports never gave
-anything but 0 or 0xff and the contained USB controller runs. A PS/2 controller or
-device that answers wrongly stays a failure.
+The kernel gives the answer "absent" to a PS/2 reset when that reset failed and the
+contained USB controller runs. Ports that never gave anything but 0 or 0xff have no
+controller. A controller that answered gets one more attempt first: many computers have
+the controller but no keyboard on it, while the built-in keyboard of a laptop must not
+stay off after one disturbance. Without USB every failure stays visible.
 
 ## References
 

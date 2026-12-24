@@ -765,6 +765,7 @@ fn a_computer_without_the_controller_goes_on_after_the_failed_reset() {
                 "too slow for the start of the input service"
             );
         }
+        assert!(!c.try_again(ticket, now), "nothing answered");
         assert!(c.go_without(ticket + 1).is_err());
         let report = c.go_without(ticket).unwrap();
         assert!(report.epoch > last);
@@ -780,30 +781,77 @@ fn a_computer_without_the_controller_goes_on_after_the_failed_reset() {
     assert_eq!(c.read_sample(&mut Nothing), Err(Fault::NeedsReset));
 }
 
-#[test]
-fn a_controller_that_answered_is_never_absent() {
-    /// It takes commands and gives no reply.
-    struct Silent;
-    impl Ports for Silent {
-        fn status(&mut self) -> u8 {
-            0x18
-        }
-        fn read_data(&mut self) -> u8 {
-            0
-        }
-        fn command(&mut self, _: u8) {}
-        fn data(&mut self, _: u8) {}
-    }
-    let mut c = Controller::new();
-    let ticket = c.begin_reset(0).unwrap();
-    let mut now = 0;
-    let fault = loop {
-        match c.poll_reset(ticket, now, &mut Silent) {
+/// Polls until the reset is ready or failed; the tick of the answer comes with it.
+fn settle(c: &mut Controller, io: &mut impl Ports, ticket: u64, mut now: u64) -> (u64, bool) {
+    let start = now;
+    loop {
+        match c.poll_reset(ticket, now, io) {
             Ok(Progress::Pending) => now += 1,
-            other => break other.unwrap_err(),
+            result => return (now, result.is_ok()),
         }
-        assert!(now < 1000);
+        assert!(now - start <= 1000);
+    }
+}
+
+#[test]
+fn a_controller_without_a_keyboard_goes_on_after_two_attempts() {
+    let without = |silence, wrong_reply, parity_device| Io {
+        silence,
+        wrong_reply,
+        parity_device,
+        ..Io::default()
     };
-    assert_eq!(c.go_without(ticket), Err(fault));
-    assert_eq!(c.poll_reset(ticket, now, &mut Silent), Err(fault));
+    for mut io in [
+        without(true, false, false),
+        without(false, true, false),
+        without(false, false, true),
+    ] {
+        let mut c = Controller::new();
+        let ticket = c.begin_reset(0).unwrap();
+        let (now, ready) = settle(&mut c, &mut io, ticket, 0);
+        assert!(!ready);
+        assert!(!c.try_again(ticket + 1, now));
+        assert!(c.try_again(ticket, now));
+        assert_eq!(c.go_without(ticket), Err(Fault::WrongTicket)); // the second one runs
+        let (now, ready) = settle(&mut c, &mut io, ticket, now);
+        assert!(!ready);
+        assert!(!c.try_again(ticket, now), "no third attempt");
+        assert!(now < 500, "too slow for the start of the input service");
+        let report = c.go_without(ticket).unwrap();
+        assert!(!report.mouse);
+        // A late byte of the device belongs to nobody.
+        io.byte(false, 0x1e);
+        assert_eq!(c.read_sample(&mut io), Ok(None));
+    }
+}
+
+#[test]
+fn one_disturbance_does_not_switch_off_the_keyboard() {
+    let mut c = Controller::new();
+    let mut io = Io {
+        silence: true,
+        ..Io::default()
+    };
+    let ticket = c.begin_reset(0).unwrap();
+    let (now, ready) = settle(&mut c, &mut io, ticket, 0);
+    assert!(!ready);
+    io.silence = false;
+    assert!(c.try_again(ticket, now));
+    let report = finish(&mut c, &mut io, ticket, now).unwrap();
+    assert!(report.mouse && report.ticket == ticket);
+    // The next reset has its own second attempt.
+    io.silence = true;
+    let ticket = c.begin_reset(now + 1000).unwrap();
+    let (now, _) = settle(&mut c, &mut io, ticket, now + 1000);
+    assert!(c.try_again(ticket, now));
+}
+
+#[test]
+fn a_clock_that_ran_back_stays_a_failure() {
+    let mut c = Controller::new();
+    let mut io = Io::default();
+    let ticket = c.begin_reset(100).unwrap();
+    assert_eq!(c.poll_reset(ticket, 99, &mut io), Err(Fault::ClockRollback));
+    assert!(!c.try_again(ticket, 101));
+    assert_eq!(c.go_without(ticket), Err(Fault::ClockRollback));
 }
