@@ -1,0 +1,154 @@
+//! Every text of the window is whole and readable, in every language, size and theme.
+use nieuw_os_calculator::{
+    decimal,
+    model::{Command, Model, Notice, LABELS},
+    render::{render_tile, Rect, Viewport},
+};
+use nieuw_os_graphics::probe;
+use std::collections::BTreeSet;
+
+/// The smallest size, those of a new window on a small and on a large screen, and a
+/// wider one. The keys do not grow beyond that.
+const SIZES: [(u32, u32); 5] = [(320, 240), (320, 594), (320, 268), (320, 360), (640, 484)];
+const THEMES: [(bool, bool); 3] = [(false, false), (false, true), (true, false)];
+
+fn draw(model: &Model, view: Viewport) {
+    let mut out = [0; 32 * 8];
+    for y in (0..view.height()).step_by(8) {
+        for x in (0..view.width()).step_by(32) {
+            let (width, height) = (32.min(view.width() - x), 8.min(view.height() - y));
+            let tile = Rect {
+                x,
+                y,
+                width,
+                height,
+            };
+            render_tile(model, view, tile, &mut out).unwrap();
+        }
+    }
+}
+fn typed(formula: &str) -> Model {
+    let mut model = Model::new();
+    for byte in formula.bytes() {
+        model.command(Command::Insert(byte));
+    }
+    model
+}
+fn states() -> Vec<(String, Model)> {
+    let mut states = vec![("start".into(), Model::new())];
+    let long = "123456789012*98765432109876";
+    for formula in [
+        "2+3",
+        "1/3",
+        long,
+        "8/0",
+        "2+",
+        "(2",
+        ")",
+        "9999999999999999999999*99999999999999",
+    ] {
+        states.push((formula.into(), typed(formula)));
+        let mut done = typed(formula);
+        done.command(Command::Evaluate);
+        states.push((format!("{formula} ="), done.clone()));
+        done.command(Command::SelectResult);
+        states.push((format!("{formula} = selected"), done));
+    }
+    let failed = {
+        use decimal::Kind::*;
+        [
+            Empty,
+            Syntax,
+            DivideByZero,
+            Range,
+            TooLong,
+            Nesting,
+            Unsupported,
+        ]
+    };
+    let failed = failed.map(|kind| Notice::Arithmetic(decimal::Error { kind, position: 0 }));
+    use Notice::*;
+    let others = [
+        TooLong,
+        InputLost,
+        ClipboardCopied,
+        ClipboardEmpty,
+        ClipboardSelection,
+        ClipboardTooLong,
+        ClipboardUnavailable,
+        ClipboardUnsupported,
+    ];
+    for notice in failed.into_iter().chain(others) {
+        let mut model = typed("12+34");
+        model.clipboard_notice(notice);
+        states.push((format!("{notice:?}"), model));
+    }
+    let mut undone = typed("12+34");
+    undone.command(Command::Undo);
+    states.push(("undo and redo".into(), undone.clone()));
+    for _ in 0..5 {
+        undone.command(Command::Undo);
+    }
+    states.push(("redo".into(), undone));
+    // Every key and the history, each with the keyboard on it.
+    let mut model = Model::new();
+    for formula in ["2+3", "1/3", long, "4", "5", "6", "7*8", "9-10"] {
+        for byte in formula.bytes() {
+            model.command(Command::Insert(byte));
+        }
+        model.command(Command::Evaluate);
+        model.command(Command::Reset);
+    }
+    states.push(("history".into(), model.clone()));
+    let mut older = model.clone();
+    older.command(Command::RecallOlder);
+    states.push(("recall".into(), older));
+    // The button of the history comes after the keys.
+    let button = LABELS.len();
+    for key in 0..=button {
+        let mut held = model.clone();
+        held.pointer(Some(key), true, false);
+        states.push((format!("button {key}"), held));
+        model.command(Command::Tab(false));
+        states.push((format!("tab {key}"), model.clone()));
+    }
+    model.pointer(Some(button), true, false);
+    model.pointer(Some(button), false, true);
+    for row in 0..10 {
+        assert!(model.history_focus().is_some());
+        states.push((format!("history row {row}"), model.clone()));
+        model.command(Command::Tab(false));
+    }
+    states
+}
+
+#[test]
+fn every_text_is_whole_and_readable() {
+    let states = states();
+    let mut wrong = BTreeSet::new();
+    probe::in_every_language(|tag| {
+        // The width decides whether a word fits: the narrowest in both layouts.
+        for (width, height) in &SIZES[..if tag == "en" { 5 } else { 2 }] {
+            for scale in [1, 2] {
+                let Some(view) = Viewport::new(width * scale, height * scale, scale) else {
+                    continue;
+                };
+                for (name, model) in &states {
+                    // The keys and their colours do not depend on the language.
+                    let key = name.starts_with("button") || name.starts_with("tab");
+                    if key && tag != "en" {
+                        continue;
+                    }
+                    let mut model = model.clone();
+                    for (contrast, light) in &THEMES[..if tag == "en" { 3 } else { 1 }] {
+                        model.system_theme(*contrast, *light);
+                        for text in probe::unreadable(|| draw(&model, view)) {
+                            wrong.insert(format!("{tag} {width}x{height}@{scale} {name}: {text}"));
+                        }
+                    }
+                }
+            }
+        }
+    });
+    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
+}

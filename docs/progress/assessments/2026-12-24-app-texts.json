@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d37eca58dc3f8d61c0f548dcf934eb897dfdb8ea",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/app-texts",
+  "task": "Issue #1629: every text of four apps is whole and readable",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests draw every state of Calculator, Photos, Sheets and Help and diagnostics in all 24 languages and fail on a text that is cut off or has less than 4.5:1 contrast. They found four faults, which are repaired: in Sheets the words of a problem beside Save were cut off in every language; in Help and diagnostics the note about redacted messages lay over the title, area names ran out of the window (also in English) and long titles were cut off in four languages. Not yet looked at by a person. No criterion gained formal acceptance."
+}

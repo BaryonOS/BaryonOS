@@ -23,6 +23,7 @@ nieuw-os-sdk-runtime = { path = "../../runtime", optional = true }
 nieuw-os-input-client = { path = "../../input-client", optional = true }
 
 [dev-dependencies]
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["text-probe"] }
 # Exercise the same native adapter through the real capability and INP1 engines.
 capability-core = { path = "../../../crates/capability-core" }
 nieuw-os-sdk-runtime = { path = "../../runtime" }
@@ -34,6 +35,12 @@ path = "src/main.rs"
 required-features = ["native"]
 test = false
 bench = false
+
+[profile.dev]
+opt-level = 1 # Host tests draw whole windows; the image is built with --release.
+
+[profile.dev.package.nieuw-os-graphics]
+opt-level = 2
 
 [profile.release]
 panic = "abort"
