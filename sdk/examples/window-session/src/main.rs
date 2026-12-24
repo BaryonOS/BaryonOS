@@ -16,7 +16,7 @@ use nieuw_os_input_core::{
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
-use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 #[cfg(not(feature = "sign-in"))]
@@ -392,6 +392,29 @@ fn record_retirement(index: usize, app_count: usize) {
             .unwrap_or_else(|| fail(40));
     support::put(retirement::MASK_OFFSET, mask);
 }
+/// 1 between two turns. The kernel of a TEST image then looks at the stack
+/// (`window_erased_stacks.rs`).
+#[cfg(feature = "sign-in")]
+const BETWEEN: u64 = 976;
+/// The next message of a service, without its handles. An answer of the sign-in service goes
+/// to its link; it can hold a recovery key, so it never reaches the frame of `run`.
+#[inline(never)]
+#[cfg_attr(not(feature = "sign-in"), allow(clippy::never_loop))]
+fn service_reply(from: ReceiveEndpoint) -> Option<Received> {
+    for _ in 0..4 {
+        let reply = native::receive(from).ok()?;
+        if reply.cap_count() != 0 {
+            let _ = native::close_received_caps(&reply);
+        }
+        #[cfg(feature = "sign-in")]
+        if AUTH.0.take(&reply) {
+            continue;
+        }
+        return Some(reply);
+    }
+    None
+}
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -1134,22 +1157,15 @@ fn run() -> ! {
             }
         }
         for _ in 0..4 {
-            let Some(Ok(reply)) = services.map(native::receive) else {
+            let Some(reply) = services.and_then(service_reply) else {
                 break;
             };
-            if reply.cap_count() != 0 {
-                let _ = native::close_received_caps(&reply);
-            }
             let message = (
                 reply.sender(),
                 reply.cap_count(),
                 reply.tag(),
                 reply.payload(),
             );
-            #[cfg(feature = "sign-in")]
-            if AUTH.0.take(&reply) {
-                continue;
-            }
             project_service!();
             if let Some(installer) = (scene.shell.installer())
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
@@ -1673,8 +1689,15 @@ fn run() -> ! {
             damage_pending: damage.has_pending(),
         }
         .quiescent();
+        #[cfg(feature = "sign-in")]
+        {
+            native::erase_stack();
+            support::put(BETWEEN, 1);
+        }
         idle.pause(quiescent, boot.ingress, &mut NativeIdle)
             .unwrap_or_else(|_| fail(33));
+        #[cfg(feature = "sign-in")]
+        support::put(BETWEEN, 0);
     }
 }
 #[panic_handler]

@@ -37,7 +37,7 @@ const TAG: u64 = 0x4b45_5931;
 const CONTROL: u64 = 0x5359_5354_454d_0001;
 const VOLUME_ID: [u8; 16] = *b"NOS-SYSTEM-VOL01";
 /// Public, so nothing that this image seals is secret.
-const SECRET: [u8; 32] = [0x5a; 32];
+pub(super) const SECRET: [u8; 32] = [0x5a; 32];
 /// The account that signs in.
 const ACCOUNT: u64 = 1;
 const HEADER: usize = 16;

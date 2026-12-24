@@ -103,6 +103,8 @@ impl<C: Channel> Broker<C> {
     }
 
     /// Once per turn of the compositor. Returns whether the shell changed.
+    /// Not inlined, as `ask` and `turn`: what they leave on the stack is erased after each turn.
+    #[inline(never)]
     pub fn pump<B: AuthBroker, E: ProfileEnrolment>(
         &self,
         now_ms: u64,
@@ -143,6 +145,7 @@ impl<C: Channel> Broker<C> {
 }
 
 impl<C: Channel> Desk<C> {
+    #[inline(never)]
     fn ask(&mut self, ask: Ask, message: impl FnOnce(u64) -> Option<[u8; SIZE]>) -> bool {
         self.last += 1;
         let Some(message) = message(self.last).map(Zeroizing::new) else {
@@ -174,6 +177,7 @@ impl<C: Channel> Desk<C> {
         });
     }
 
+    #[inline(never)]
     fn turn(&mut self, now: u64) -> Option<Answer> {
         let answer = self.step(now);
         if self.pending.is_none() {
@@ -440,11 +444,12 @@ pub mod native {
         pub fn set(&self, service: Peer) {
             self.service.set(Some(service));
         }
-        /// `false`: this message is not from the service.
+        /// `false`: this message is not from the service. One with its tag from anybody else,
+        /// such as a service that has ended, is dropped here: it can hold a recovery key too.
         pub fn take(&self, message: &Received) -> bool {
             let pid = self.service.get().map_or(0, |service| service.pid());
             if pid == 0 || message.sender() != pid {
-                return false;
+                return message.tag() == AUTH_TAG;
             }
             if message.tag() == AUTH_TAG && message.cap_count() == 0 {
                 if message.payload().len() == SIZE {
