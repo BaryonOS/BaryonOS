@@ -560,7 +560,10 @@ fn run() -> ! {
                 // One that does not fit goes again after the next tick.
                 documents.pass_on(gone, |place, bytes| {
                     let sent = send_once(boot.apps[place], bytes);
-                    if sent {
+                    if sent
+                        && volume_core::notice::Notice::decode(bytes)
+                            .is_some_and(|notice| !notice.again)
+                    {
                         show = Some(place as u8);
                     }
                     sent

@@ -1316,6 +1316,21 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(())
     }
 
+    /// After the volume service was replaced: give `app` its right again, on the document
+    /// as it is now. Returns that revision.
+    pub fn open_in_app_again(
+        &mut self,
+        app: usize,
+        object: u64,
+        write: bool,
+    ) -> Result<u64, Error> {
+        self.available()?;
+        self.idle()?;
+        let revision = self.session.stat(object)?.revision;
+        self.open_in_app(app, object, revision, write)?;
+        Ok(revision)
+    }
+
     pub fn metadata(&mut self) -> Result<Stat, Error> {
         #[cfg(feature = "projects")]
         if self.is_project() {

@@ -11,14 +11,19 @@ pub struct Notice {
     pub app: u8,
     pub object: u64,
     pub revision: u64,
+    /// The right is given again after the volume service was replaced: the app takes it
+    /// only for the document that it has open, and stays where it is on the screen.
+    pub again: bool,
 }
+/// In the byte of the app.
+const AGAIN: u8 = 0x80;
 impl Notice {
     pub const SIZE: usize = 18;
 
     pub fn encode(self) -> [u8; Self::SIZE] {
         let mut bytes = [0; Self::SIZE];
         bytes[0] = OPEN;
-        bytes[1] = self.app;
+        bytes[1] = self.app | if self.again { AGAIN } else { 0 };
         bytes[2..10].copy_from_slice(&self.object.to_le_bytes());
         bytes[10..].copy_from_slice(&self.revision.to_le_bytes());
         bytes
@@ -30,9 +35,10 @@ impl Notice {
         let (object, revision) = (number(2)?, number(10)?);
         // Only the documents of the person can be opened in an app.
         (bytes[0] == OPEN && object < PER_DOMAIN as u64 && revision != 0).then_some(Self {
-            app: bytes[1],
+            app: bytes[1] & !AGAIN,
             object,
             revision,
+            again: bytes[1] & AGAIN != 0,
         })
     }
 }
@@ -47,7 +53,13 @@ mod tests {
             app: 1,
             object: 7,
             revision: u64::MAX,
+            again: false,
         };
+        let again = Notice {
+            again: true,
+            ..notice
+        };
+        assert_eq!(Notice::decode(&again.encode()), Some(again));
         let bytes = notice.encode();
         assert_eq!(Notice::decode(&bytes), Some(notice));
         assert_eq!(Notice::decode(&bytes[..17]), None);

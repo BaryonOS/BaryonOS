@@ -250,8 +250,10 @@ hangs, and the profiles with protected projects, where its end still ends the se
 - Whether a damaged table copy held a later state (issue 1862) is read again by the
   replacement. A save that was cut off inside its last sector then counts as lost, and a
   loss that the ended service had found is no longer reported once a save wrote over it.
-- A right on an open document ends with the old service. Files gives it again when the
-  person opens the document there again; until then the app keeps its unsaved work.
+- A right on an open document ends with the old service. Files, which got that choice
+  from the person, gives the app the right on the same document again. The app takes it
+  only for the document that it still has open. When Files has ended or the document
+  is changed there, the app keeps its unsaved work and says how to go on.
 - After the last attempt the kernel closes the links at once, so no app waits for an
   answer that cannot come.
 

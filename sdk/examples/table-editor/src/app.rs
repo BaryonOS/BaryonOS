@@ -216,6 +216,15 @@ pub extern "C" fn table_main() -> ! {
         if lost && !paused && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96))) {
             fail(67);
         }
+        // Before the messages: a right that comes again belongs to the new service.
+        let now = Storage::read(support::word);
+        if now != storage {
+            storage = now;
+            if let Some((pid, send, receive)) = now.there {
+                // The cells stay. A failure is on the screen.
+                let _ = editor.connect(link(now.epoch(), pid, send, receive));
+            }
+        }
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
             match message.payload() {
@@ -266,6 +275,10 @@ pub extern "C" fn table_main() -> ! {
                 }
                 bytes => {
                     let notice = Notice::decode(bytes).unwrap_or_else(|| fail(9));
+                    if notice.again {
+                        editor.open_again(notice.object, notice.revision);
+                        continue;
+                    }
                     editor.open(notice.object, notice.revision, true);
                     // The person went on with a file: a close that waited for a save ends
                     // here, so the window stays to say why that file does not open.
@@ -277,14 +290,6 @@ pub extern "C" fn table_main() -> ! {
         if paused || lost {
             native::yield_now().unwrap_or_else(|_| fail(97));
             continue;
-        }
-        let now = Storage::read(support::word);
-        if now != storage {
-            storage = now;
-            if let Some((pid, send, receive)) = now.there {
-                // The cells stay. A failure is on the screen.
-                let _ = editor.connect(link(now.epoch(), pid, send, receive));
-            }
         }
         let (width, height) = (
             u32::from(geometry.assigned.width),

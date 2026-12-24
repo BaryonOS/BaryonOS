@@ -1187,6 +1187,22 @@ fn the_next_file_can_be_changed_and_saved_after_the_automatic_save() {
 }
 
 #[test]
+fn a_right_that_comes_again_counts_only_for_the_open_file() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let revision = host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, revision, true);
+    sheets.open_again(2, revision);
+    // The other file does not open and its right is over; the cells stay.
+    assert!(sheets.is_unsaved() && host.borrow_mut().app_may_read());
+    sheets.open_again(FILE, 1);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+}
+
+#[test]
 fn a_new_right_on_the_open_file_is_the_one_that_closing_ends() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);

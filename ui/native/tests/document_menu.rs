@@ -898,6 +898,7 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
             app: 0,
             object: 1,
             revision: 1,
+            again: false,
         };
         assert_eq!(ui.take_handover(), Some(notice));
         assert_eq!(ui.take_handover(), None);
@@ -906,6 +907,31 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
         assert_eq!(ui.view().status, Status::OpenedInSheets);
         // Files keeps no copy of a document that Sheets may change now.
         assert!(ui.view().contents.is_none());
+    });
+}
+
+#[test]
+fn a_new_storage_service_gives_sheets_its_document_again() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        let first = ui.take_handover().unwrap();
+        ui.handed_over(first, true).unwrap();
+        let next = common::replacement(host);
+        ui.replace_volume(common::volume(&next)).unwrap();
+        assert_eq!(grants(&next), [(1, 1, 0, 1)]);
+        let again = ui.take_handover().unwrap();
+        assert_eq!(
+            again,
+            Notice {
+                again: true,
+                ..first
+            }
+        );
+        let status = ui.view().status;
+        ui.handed_over(again, true).unwrap();
+        assert_eq!(ui.view().status, status);
     });
 }
 

@@ -356,6 +356,17 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    /// Files gave the right again after the volume service was replaced. Only for the
+    /// file that is open here; no other file opens without the person.
+    pub fn open_again(&mut self, object: u64, revision: u64) {
+        if self.given.is_some_and(|open| open.object == object) {
+            return self.open(object, revision, true);
+        }
+        if let Some(session) = self.session.as_mut() {
+            let _ = session.end_in_app(self.app, object, revision);
+        }
+    }
+
     /// The open file goes only when all its cells are stored. When they cannot be,
     /// it stays with its right, and the next one has to be opened from Files again.
     fn open_next(&mut self) {

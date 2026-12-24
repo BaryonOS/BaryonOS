@@ -11,9 +11,10 @@ Everything is done with the keyboard. One disk goes through two starts:
   that Sheets is closed, gives no right to it and keeps its list.
 
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
-not saved. The new display shows the same cells, and they are saved from there. In two more starts the
-storage service faults: with unsaved text in Files, and with an unsaved cell in Sheets. The text is saved
-as if nothing happened; the cell after Files opened the table in Sheets again.
+not saved. The new display shows the same cells, and they are saved from there. In three more starts the
+storage service faults: with unsaved text in Files, with an unsaved cell in Sheets, and during the first
+disk write of a save. The text and the cell are saved as if nothing happened. After the broken save the
+disk holds the old version or the whole new one, and Files says which.
 
 The status line of Files is compared with stored fingerprints (1280x720, English). Sheets is compared
 with its own screen from before. A protected file, pointer input and other languages and sizes are outside this gate."""
@@ -36,7 +37,8 @@ FEATURE = "native-window-session-net"
 FAULT = "test-window-session-net-recovery"
 # Process 5, the input source, faults once at tick 7000 (70 s).
 # Process 2 is the storage service.
-FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1"}
+FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1",
+          "storage-save": "2 5 5000 1"}
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
@@ -201,13 +203,34 @@ def faults(start) -> None:
         changed = d.settled("an unsaved cell", lambda now: now != opened)
         next_service(d)
         d.settled("the same cells after it", lambda now: now == changed)
-        d.window(2)
-        d.keys("tab", "tab", "tab", "tab", "ret")
-        d.says("opened")
-        d.open_in_sheets("opened in sheets")
-        d.settled("the same cells after opening again", lambda now: now == changed)
+        # Files gives the right again by itself, and Sheets is still in front.
+        time.sleep(2)
         d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
+        d.stop()
+    with start("storage-save", None) as d:
+        write(d)
+        d.keys("3")
+        d.says("unsaved")
+        d.until("the time of the failure", lambda: b"RES:5000:" in d.serial())
+        if new in d.serial():
+            raise ValueError("the storage service failed before the save")
+        d.keys("ctrl+s")  # its first write to the disk ends the service
+        d.until("a new storage service", lambda: new in d.serial())
+        draft = FIRST + b"3"
+        old, whole = [(1, b"cijfers.csv", FIRST)], [(2, b"cijfers.csv", draft), (1, b"cijfers.csv", FIRST)]
+
+        def look():
+            shown = files.fingerprint(d.frame(), files.STATUS)
+            return next((says for says in ("unsaved", "opened", "saved") if shown == files.SAYS[says]), None)
+        time.sleep(2)
+        says = d.until("an answer about the save", look)
+        found = d.disk()  # refuses a table or a text that is not whole
+        files.expect("the disk, when Files says " + says, found, old if says == "unsaved" else whole)
+        d.steps.append("Files says " + says)
+        if says == "unsaved":
+            d.keys("ctrl+s")
+        d.saved(draft, FIRST)
         d.stop()
 
 

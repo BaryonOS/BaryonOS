@@ -441,6 +441,8 @@ pub struct Controller<'a, T> {
     sheets: bool,
     /// What init must pass on to an app.
     handover: Option<Notice>,
+    /// The document that Sheets got last, and whether it may save it.
+    in_sheets: Option<(u64, bool)>,
     menu_pressed: Option<usize>,
     /// A menu or accent command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
@@ -521,6 +523,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             document_menu: None,
             sheets: false,
             handover: None,
+            in_sheets: None,
             menu_pressed: None,
             consumed_keys: [false; 256],
             pending_accent: None,
@@ -579,7 +582,18 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
+        if notice.again {
+            // Nothing changes on the screen here; without the notice Sheets says it.
+            return if sent {
+                Ok(())
+            } else {
+                self.document
+                    .end_in_app(notice.app.into(), notice.object, notice.revision)
+                    .map_err(|e| self.failed(Error::Storage(e)))
+            };
+        }
         if sent {
+            self.in_sheets = Some((notice.object, self.editable));
             // Not two editors of one file, and no old copy that stays here.
             self.document
                 .release()
@@ -616,6 +630,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     app: 0,
                     object,
                     revision,
+                    again: false,
                 });
             }
             // It has two files already: the one that it saves and the next one.
@@ -631,6 +646,28 @@ impl<'a, T: Transport> Controller<'a, T> {
             Err(error) => return Err(self.failed(Error::Storage(error))),
         }
         self.invalidate()
+    }
+
+    /// The new service knows no right. The person opened this document in Sheets, so
+    /// Sheets gets it again; when that fails, Sheets asks the person to open it.
+    fn give_again(&mut self) {
+        let Some((object, write)) = self.in_sheets else {
+            return;
+        };
+        match self.document.open_in_app_again(0, object, write) {
+            Ok(revision) => {
+                self.handover = Some(Notice {
+                    app: 0,
+                    object,
+                    revision,
+                    again: true,
+                });
+            }
+            Err(StorageError::Service(
+                volume_core::Status::Access | volume_core::Status::NotFound,
+            )) => self.in_sheets = None,
+            Err(_) => {}
+        }
     }
 
     /// A service was replaced. True when the list was read again.
@@ -654,6 +691,9 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
         let saving = self.document.is_saving();
         let settled = self.document.replace_volume(session);
+        if settled.is_ok() {
+            self.give_again();
+        }
         if self.replaced(saving, settled)? {
             return Ok(());
         }
