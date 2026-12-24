@@ -250,6 +250,8 @@ pub struct Discovery {
     /// or duplicated. Only the header signature is checked here; consumers
     /// must read and validate the table themselves.
     pub fadt: u64,
+    /// As `fadt`, for the watchdog action table (`WDAT`).
+    pub wdat: u64,
 }
 
 impl Discovery {
@@ -267,7 +269,27 @@ impl Discovery {
             ivrs_placed: false,
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
+            wdat: 0,
         }
+    }
+
+    /// Whether this page belongs to an IOMMU or to PCI configuration space, or may do
+    /// so: without a table of that space, with more than one segment, whose devices
+    /// nobody searches, or with an AMD IOMMU, whose places are not compared here.
+    pub fn claims(&self, page: u64) -> bool {
+        let known = &self.mcfg[..usize::from(self.mcfg_count)];
+        if self.has_ivrs || known.is_empty() || known.iter().any(|region| region.segment != 0) {
+            return true;
+        }
+        let overlaps = |base: u64, bytes: u64| {
+            page < base.saturating_add(bytes) && base < page.saturating_add(4096)
+        };
+        known
+            .iter()
+            .any(|region| overlaps(region.base, (u64::from(region.end_bus) + 1) << 20))
+            || self.dmar[..usize::from(self.dmar_count)]
+                .iter()
+                .any(|unit| overlaps(unit.register_base, unit.register_bytes))
     }
 
     /// ACPI discovery is only inventory; no IOMMU is enabled by this interface.
@@ -336,6 +358,7 @@ impl Discovery {
         self.madt.local_apic_base = 0;
         self.madt.pcat_compat = false;
         self.fadt = 0;
+        self.wdat = 0;
     }
 }
 
@@ -431,6 +454,7 @@ fn discover_tables(
     let mut saw_dmar = false;
     let mut saw_madt = false;
     let mut saw_fadt = false;
+    let mut saw_wdat = false;
     let mut offset = ACPI_HEADER_SIZE;
     while offset < root_length {
         let address = if entry_size == 8 {
@@ -486,6 +510,10 @@ fn discover_tables(
             // A second FADT is ambiguous: no S5 source, other inventory stays.
             result.fadt = if saw_fadt { 0 } else { address };
             saw_fadt = true;
+        } else if signature == b"WDAT" {
+            // A second one is ambiguous: no watchdog, other inventory stays.
+            result.wdat = if saw_wdat { 0 } else { address };
+            saw_wdat = true;
         } else if signature == b"APIC" {
             // A second MADT is ambiguous: fail SMP closed, keep other inventory.
             // Parsed in place: no Madt temporaries on the 16-KiB kernel stack.
@@ -995,6 +1023,20 @@ mod tests {
         assert_eq!(discovered.dmar_count, 1);
         assert_eq!(discovered.dmar[0].register_base, 0x1000);
         assert!(!discovered.dma_execution_allowed());
+        let claimed = |page| discovered.claims(page);
+        let end = 0x8000_0000 + ((u64::from(discovered.mcfg[0].end_bus) + 1) << 20);
+        assert!(claimed(0x1000) && claimed(0x8000_0000) && claimed(end - 0x1000));
+        assert!(!claimed(end) && !claimed(0x7fff_f000) && !claimed(0));
+        // What is not known may be anywhere.
+        for change in [
+            |found: &mut Discovery| found.has_ivrs = true,
+            |found: &mut Discovery| found.mcfg_count = 0,
+            |found: &mut Discovery| found.mcfg[0].segment = 1,
+        ] {
+            let mut found = discovered;
+            change(&mut found);
+            assert!(found.claims(0));
+        }
     }
 
     #[test]
@@ -1119,6 +1161,24 @@ mod tests {
         ] {
             assert_eq!(named(&next, &[far, pci]), good, "{pci:?}");
         }
+    }
+
+    #[test]
+    fn single_watchdog_table_is_recorded_and_duplicates_fail_closed() {
+        let (handoff, mut fixture) = valid_fixture(false);
+        assert_eq!(discover(&handoff, &mut fixture).wdat, 0);
+        let mut xsdt_body = 0x2000u64.to_le_bytes().to_vec();
+        xsdt_body.extend_from_slice(&0x4000u64.to_le_bytes());
+        fixture.tables[0].1 = table(b"XSDT", &xsdt_body);
+        fixture.tables.push((0x4000, table(b"WDAT", &[0; 80])));
+        assert_eq!(discover(&handoff, &mut fixture).wdat, 0x4000);
+        xsdt_body.extend_from_slice(&0x4000u64.to_le_bytes());
+        fixture.tables[0].1 = table(b"XSDT", &xsdt_body);
+        let discovered = discover(&handoff, &mut fixture);
+        assert_eq!((discovered.wdat, discovered.mcfg_count), (0, 1));
+        assert!(!discovered.has_ivrs);
+        fixture.tables[2].1 = table(b"IVRS", &[0; 80]);
+        assert!(discover(&handoff, &mut fixture).has_ivrs);
     }
 
     #[test]

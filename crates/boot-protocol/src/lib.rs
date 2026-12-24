@@ -29,3 +29,4 @@ pub use stable::*;
 pub mod ivrs;
 pub mod session;
 pub mod trial;
+pub mod wdat;
