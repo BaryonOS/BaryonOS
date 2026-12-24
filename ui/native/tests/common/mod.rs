@@ -70,6 +70,8 @@ pub struct Host {
     pub deny_list: bool,
     /// There is no usable volume: every request gets this answer.
     pub refuse_all: Option<Status>,
+    /// These operations get this answer, after so many that are carried out.
+    pub refuse: Vec<(u16, usize, Status)>,
     pub write_between_list_pages: Option<u64>,
     pub wrong_reply: bool,
     /// A stand-in for the project service, on its own two handles.
@@ -112,6 +114,7 @@ impl Host {
             deny_domain_stat: false,
             deny_list: false,
             refuse_all: None,
+            refuse: Vec::new(),
             write_between_list_pages: None,
             wrong_reply: false,
             projects: Default::default(),
@@ -138,8 +141,24 @@ impl Host {
                 self.seed(object, b"Another writer");
             }
         }
+        let refused = self
+            .refuse
+            .iter_mut()
+            .find_map(|(operation, left, status)| {
+                if *operation != header.operation {
+                    return None;
+                }
+                let now = *left == 0;
+                *left = left.saturating_sub(1);
+                now.then_some(*status)
+            });
         let reply = if let Some(status) = self.refuse_all {
             upload::wrap(wire::error_reply(&header, EPOCH, status, 0), 0)
+        } else if let Some(status) = refused {
+            upload::wrap(
+                wire::error_reply(&header, EPOCH, status, 0),
+                upload::token(&body),
+            )
         } else if (self.deny_domain_stat && header.operation == wire::DOMAIN_STAT)
             || (self.deny_list && header.operation == wire::LIST)
         {
@@ -167,7 +186,9 @@ impl Host {
     }
     pub fn seed_named(&mut self, object: u64, name: &[u8], bytes: &[u8]) {
         let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 100_000);
-        let revision = client.stat(object).map_or(0, |s| s.revision);
+        let revision = client
+            .stat(object)
+            .map_or_else(|(_, revision)| revision, |s| s.revision);
         client
             .write(object, revision, name, bytes.len(), |offset, out| {
                 out.copy_from_slice(&bytes[offset..offset + out.len()])

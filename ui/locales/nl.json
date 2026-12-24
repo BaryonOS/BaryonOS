@@ -698,6 +698,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "byte",
+   "source": "1c31626f",
+   "status": "machine-translated"
+  },
+  "fs_bytes": {
+   "text": "bytes",
+   "source": "277089d9",
+   "status": "machine-translated"
+  },
   "editor_discard": {
    "text": "Wijzigingen verwerpen",
    "source": "f9bfa3dc",
@@ -798,6 +808,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Alles wissen",
+   "source": "97811183",
+   "status": "machine-translated"
+  },
+  "fs_purge_count": {
+   "text": "Te verwijderen bestanden:",
+   "source": "849f4b13",
+   "status": "machine-translated"
+  },
+  "fs_purge_all_warning": {
+   "text": "Dit is onomkeerbaar. Sporen kunnen op de schijf blijven.",
+   "source": "fbc6f2b2",
+   "status": "machine-translated"
+  },
   "fs_erase": {
    "text": "Wissen",
    "source": "511a2da0",
@@ -807,6 +832,11 @@
    "text": "Verwijderen",
    "source": "e2d0a549",
    "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Dupliceren",
+   "source": "02cdaabf",
+   "status": "machine-translated"
   },
   "fs_moved_to_deleted": {
    "text": "Verplaatst naar Recent verwijderd.",

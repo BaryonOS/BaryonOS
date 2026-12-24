@@ -51,6 +51,8 @@ pub struct Workspace {
     pub(crate) deleted_count: usize,
     pub(crate) selected_deleted: usize,
     pub(crate) deleted_scroll: usize,
+    /// ConfirmPurge is about every listed row, and says how many there are.
+    pub(crate) purge_all: Option<Label>,
 }
 impl Default for Workspace {
     fn default() -> Self {
@@ -94,6 +96,7 @@ impl Workspace {
             deleted_count: 0,
             selected_deleted: 0,
             deleted_scroll: 0,
+            purge_all: None,
         }
     }
     pub fn query(&self) -> &str {
@@ -166,6 +169,26 @@ impl Workspace {
         self.deleted_labels.fill(Label::new());
         for i in 0..count {
             self.deleted_labels[i] = crate::render::deleted_title(&self.deleted[i]);
+        }
+    }
+    pub(crate) fn mark_purge_all(&mut self) {
+        let mut label = Label::new();
+        label
+            .text(UI.fs_purge_count)
+            .text(" ")
+            .number(self.deleted_count as u64);
+        self.purge_all = Some(label);
+    }
+    /// What the confirmed deletion takes, and its warning.
+    pub(crate) fn purge_target(&self) -> (Option<&str>, &'static str) {
+        match &self.purge_all {
+            Some(count) => (Some(count.as_str()), UI.fs_purge_all_warning),
+            None => (
+                self.deleted_labels[..self.deleted_count]
+                    .get(self.selected_deleted)
+                    .map(Label::as_str),
+                UI.fs_purge_warning,
+            ),
         }
     }
     pub fn deleted(&self) -> &[Deleted] {

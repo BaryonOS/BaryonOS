@@ -1347,3 +1347,48 @@ fn files_navigation_and_details_share_the_scaled_list_bounds() {
         }
     }
 }
+
+#[test]
+fn the_details_show_the_size_whole_in_every_window_that_has_them() {
+    use nieuw_os_graphics::probe;
+    for (length, size) in [
+        (0, format!("0 {}", UI.fs_bytes)),
+        (1, format!("1 {}", UI.fs_byte)),
+        (999, format!("999 {}", UI.fs_bytes)),
+        (1000, "1 KB".into()),
+        (1499, "1 KB".into()),
+        (1500, "2 KB".into()),
+        (65_536, "66 KB".into()),
+    ] {
+        let mut entry = ListEntry::EMPTY;
+        entry.object = 3;
+        entry.revision = 9999;
+        entry.length = length;
+        entry.name[..4].copy_from_slice(b"Reis");
+        entry.name_length = 4;
+        let objects = [entry];
+        let expected = format!("{} 9999  ·  {size}", UI.editor_revision);
+        for (width, height, scale) in [
+            (721, 360, Scale::Percent100),
+            (880, 510, Scale::Percent100),
+            (1442, 720, Scale::Percent200),
+        ] {
+            let viewport = Viewport::new(width, height, scale, 1).unwrap();
+            let mut state = view(viewport, &objects);
+            state.list_loaded = true;
+            let frame = Frame::new(state);
+            let mut tile = [0; TILE_PIXELS];
+            let texts = probe::record(|| {
+                for rect in frame.tiles() {
+                    frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                }
+            });
+            assert!(
+                texts
+                    .iter()
+                    .any(|t| t.text.ends_with(&expected) && t.lost == 0),
+                "{expected} at {width}x{height}"
+            );
+        }
+    }
+}

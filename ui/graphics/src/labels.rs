@@ -799,6 +799,12 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    fs_byte: "byte", "byte";
+    fs_bytes: "bytes", "bytes";
+    fs_purge_all: "Delete all", "Delete all";
+    fs_purge_count: "Files to delete:", "Files to delete:";
+    fs_purge_all_warning: "This cannot be undone. Traces can stay on disk.", "This cannot be undone. Traces can stay on disk.";
+    fs_duplicate: "Duplicate", "Dupliceren";
 }
 
 /// The words of the current language. Read them again for every frame.
