@@ -120,6 +120,8 @@ struct World {
     hub_count: u8,
     /// Bytes of a port status that arrive.
     status_bytes: usize,
+    /// When a hub turned its last port on.
+    hub_power: BTreeMap<usize, u64>,
     /// The reset of this hub port never ends.
     endless: usize,
     slots: Vec<Option<Slot>>,
@@ -266,13 +268,16 @@ impl World {
         let state = self.hub_ports.get_mut(&place);
         let bit = 1 << (setup[2] % 32);
         match (setup[0], setup[1], setup[2]) {
-            (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 50, 0, 0, 0xff],
+            (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 75, 0, 0, 0xff],
             (0xa0, 0, _) => return vec![0; 4],
             (0xa3, 0, _) => {
+                let ready = self.hub_power[&hub] + 150;
+                assert!(self.clock >= ready, "the power is not good yet");
                 let state = state.map_or(0, |state| *state).to_le_bytes();
                 return state[..self.status_bytes].to_vec();
             }
             (0x23, 3, 8) => {
+                self.hub_power.insert(hub, self.clock);
                 let connected = self.usb.contains_key(&place);
                 let state = if connected { 0x1_0101 } else { 0x100 };
                 self.hub_ports.entry(place).or_insert(state);
@@ -666,6 +671,7 @@ impl Model {
             race: 0,
             hub_count: HUB_PORTS as u8,
             status_bytes: 4,
+            hub_power: BTreeMap::new(),
             endless: 0,
             slots: vec![None; 33],
             command: (0, 0),
@@ -1331,10 +1337,29 @@ fn a_noisy_hub_does_not_stop_other_ports() {
             for port in 2..=4 {
                 *world.hub_ports.get_mut(&behind(3, port)).unwrap() |= 0x1f << 16;
             }
+            world.report(3, 1, &[0b1_1100], 1, 0);
         });
         events.extend(run.events(1));
     }
     assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+}
+
+#[test]
+fn a_hub_that_reports_a_wrong_length_starts_again() {
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        world.plug(behind(3, 1), keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(ready(&run.events(1_500)), 1);
+    // More bytes are left than were asked for.
+    assert!(run.model.set(|world| world.report(3, 1, &[2], 1, 2)));
+    let events = run.events(3_000);
+    assert!(
+        matches!(events[..], [Event::Removed(_), Event::Ready(_)]),
+        "{events:?}"
+    );
 }
 
 #[test]
