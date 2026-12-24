@@ -2240,6 +2240,12 @@
   "opened_in_sheets": {
    "text": "Opened in Spreadsheets."
   },
+  "sheets_saving": {
+   "text": "Spreadsheets cannot open another file now. Look there first."
+  },
+  "sheets_saving_compact": {
+   "text": "Spreadsheets is busy with a file."
+  },
   "sheets_closed": {
    "text": "Spreadsheets is closed. Restart to use it."
   },

@@ -262,8 +262,13 @@ fn check(c: &Case, plan: &Plan) {
     let floor_slot_class = !identity_class;
     match plan.outcome {
         Outcome::Handover(h) => {
-            // PCR 13: CLOSED wherever TCG2 may be present; never OPEN.
-            let extend = (c.dev != Dev::Absent).then_some(Phase::Closed);
+            // PCR 13: extended wherever TCG2 may be present; never OPEN.
+            let phase = if h.mode == Mode::Recovery {
+                Phase::Recovery
+            } else {
+                Phase::Closed
+            };
+            let extend = (c.dev != Dev::Absent).then_some(phase);
             assert_eq!(h.extend, extend, "PCR 13 rule: {}", ctx());
             // BootInfo carries the class of every non-Verified handover.
             let expect_class = match c.dev {
@@ -404,7 +409,7 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
                         view.version,
                         view.digest,
                         Mode::Recovery,
-                        Some(Phase::Closed)
+                        Some(Phase::Recovery)
                     ),
                     "{ctx}"
                 );
@@ -496,7 +501,12 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
         Outcome::Halt(_) => {}
     }
     if let Outcome::Handover(h) = plan.outcome {
-        assert_eq!(h.extend, Some(Phase::Closed), "{ctx}");
+        let phase = if h.mode == Mode::Recovery {
+            Phase::Recovery
+        } else {
+            Phase::Closed
+        };
+        assert_eq!(h.extend, Some(phase), "{ctx}");
     }
 }
 
@@ -1056,7 +1066,7 @@ fn a_verified_machine_without_a_release_starts_recovery() {
     };
     assert_eq!(
         (h.slot, h.version, h.mode, h.extend, h.class),
-        (0, 3, Mode::Recovery, Some(Phase::Closed), None)
+        (0, 3, Mode::Recovery, Some(Phase::Recovery), None)
     );
     // A recovery image below the floor does not qualify, and neither does none.
     for rec in [[view(Some((2, 0))), None], [None, None]] {
