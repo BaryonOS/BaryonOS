@@ -145,7 +145,9 @@ flow is back in `CredentialEntry` with an empty field.
 | `TimedOut` | no reply within 30 seconds of `submit` | say that it took too long; the person may try again |
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
-| `HardwareUnavailable`, `HardwareRemoved` | the TPM cannot be used | as the line above, with the reason in plain words |
+| `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
+| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable` | the TPM or the disk did not answer, or the TPM is locked out | say which, put the focus in the empty field and take the next attempt without a restart. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
+| `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
 | `Cancelled` | the adapter withdrew the request | show entry without a message |
 

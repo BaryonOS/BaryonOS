@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Sisäänkirjautuminen ei ole käytettävissä. Turvasiru ei vastaa.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Turvasiru ei vastaa. Yritä uudelleen tai käynnistä uudelleen.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Sisäänkirjautuminen ei ole käytettävissä. Turvasiru puuttuu.",

@@ -501,7 +501,7 @@ catalog! {
     not_signed_in: "Not signed in yet", "Nog niet aangemeld";
     keyboard_layout: "Keyboard: English (US)", "Toetsenbord: Engels (VS)";
     sign_in_failed: "Sign-in failed. Try again.", "Aanmelden is mislukt. Probeer het opnieuw.";
-    sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Aanmelden kan niet. De beveiligingschip reageert niet.";
+    sign_in_no_chip: "The security chip does not respond. Try again or restart.", "The security chip does not respond. Try again or restart.";
     sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Aanmelden kan niet. De beveiligingschip ontbreekt.";
     password_length: "Use 8 to 128 characters.", "Gebruik 8 tot 128 tekens.";
     fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
@@ -806,9 +806,9 @@ catalog! {
     new_password: "New password", "Nieuw wachtwoord";
     keep_password: "Keep the old password", "Oude wachtwoord houden";
     password_after_restart: "An update is being tried. Change your password after a restart.", "An update is being tried. Change your password after a restart.";
-    sign_in_chip_locked: "The security chip accepts no password now. Wait, then restart.", "The security chip accepts no password now. Wait, then restart.";
+    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "The security chip is locked. Try again in 10 minutes. Do not restart.";
     sign_in_start_changed: "This computer started in a way that is not approved.", "This computer started in a way that is not approved.";
-    sign_in_damaged: "The sign-in data is damaged. Your files are untouched.", "The sign-in data is damaged. Your files are untouched.";
+    sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "The sign-in data is damaged or does not fit this computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "An update is being tried. Restart, then create your profile.";
     setup_no_chip: "A profile needs a security chip that responds.", "A profile needs a security chip that responds.";
     setup_start_changed: "No profile can be made after this start. Restart from the drive.", "No profile can be made after this start. Restart from the drive.";
@@ -820,7 +820,6 @@ catalog! {
     reset_password_why: "Choose a new password. Your recovery key stays valid.", "Choose a new password. Your recovery key stays valid.";
     files_untouched: "Your files are untouched.", "Your files are untouched.";
     drive_silent: "The drive does not respond.", "The drive does not respond.";
-    setup_chip_locked: "The security chip is locked. Wait, then restart and try again.", "The security chip is locked. Wait, then restart and try again.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Die Anmeldung ist nicht verfügbar. Der Sicherheitschip reagiert nicht.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Der Sicherheitschip reagiert nicht. Erneut versuchen oder neu starten.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Die Anmeldung ist nicht verfügbar. Der Sicherheitschip fehlt.",

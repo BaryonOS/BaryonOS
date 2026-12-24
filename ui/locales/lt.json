@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Prisijungti negalima. Saugos lustas neatsako.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Saugos lustas neatsako. Bandykite dar kartą arba paleiskite iš naujo.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Prisijungti negalima. Trūksta saugos lusto.",

@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας δεν αποκρίνεται.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Το τσιπ ασφαλείας δεν αποκρίνεται. Δοκιμάστε ξανά ή κάντε επανεκκίνηση.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας λείπει.",

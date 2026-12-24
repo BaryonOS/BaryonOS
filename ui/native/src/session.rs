@@ -822,20 +822,16 @@ impl SessionFlow {
         Ok(())
     }
 
-    /// A refusal by the service. One that stopped, or that lost its chip,
-    /// ends sign-in until a restart.
+    /// A refusal by the service. One that stopped, or that has no chip, ends
+    /// sign-in until a restart. A chip or drive that is silent or locked may
+    /// answer the next attempt.
     fn refuse(&mut self, account: AccountId, failure: AuthFailure) -> Error {
         if let Err(error) = self.record_failure(account, failure) {
             return error;
         }
         if matches!(
             failure,
-            AuthFailure::Unavailable
-                | AuthFailure::HardwareUnavailable
-                | AuthFailure::HardwareRemoved
-                | AuthFailure::ChipLocked
-                | AuthFailure::StartChanged
-                | AuthFailure::DriveUnavailable
+            AuthFailure::Unavailable | AuthFailure::HardwareRemoved | AuthFailure::StartChanged
         ) {
             self.account = None;
             self.phase = Phase::Unavailable;

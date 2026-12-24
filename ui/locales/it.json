@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Accesso non disponibile. Il chip di sicurezza non risponde.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Il chip di sicurezza non risponde. Riprova o riavvia.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Accesso non disponibile. Manca il chip di sicurezza.",

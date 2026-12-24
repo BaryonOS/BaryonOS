@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Pierakstīšanās nav pieejama. Drošības mikroshēma nereaģē.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Drošības mikroshēma nereaģē. Mēģiniet vēlreiz vai restartējiet.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Pierakstīšanās nav pieejama. Trūkst drošības mikroshēmas.",

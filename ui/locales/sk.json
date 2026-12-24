@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Prihlásenie nie je dostupné. Bezpečnostný čip neodpovedá.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Bezpečnostný čip neodpovedá. Skúste to znova alebo reštartujte.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Prihlásenie nie je dostupné. Bezpečnostný čip chýba.",

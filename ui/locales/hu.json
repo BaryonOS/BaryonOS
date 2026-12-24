@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "A bejelentkezés nem érhető el. A biztonsági chip nem válaszol.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "A biztonsági chip nem válaszol. Próbálja újra, vagy indítsa újra.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "A bejelentkezés nem érhető el. A biztonsági chip hiányzik.",

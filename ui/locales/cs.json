@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Přihlášení není k dispozici. Bezpečnostní čip neodpovídá.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Bezpečnostní čip neodpovídá. Zkuste to znovu nebo restartujte.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Přihlášení není k dispozici. Bezpečnostní čip chybí.",

@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Sisselogimine pole saadaval. Turvakiip ei reageeri.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Turvakiip ei reageeri. Proovige uuesti või taaskäivitage.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Sisselogimine pole saadaval. Turvakiip puudub.",

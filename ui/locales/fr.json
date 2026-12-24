@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Connexion indisponible. La puce de sécurité ne répond pas.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "La puce de sécurité ne répond pas. Réessayez ou redémarrez.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Connexion indisponible. La puce de sécurité est absente.",

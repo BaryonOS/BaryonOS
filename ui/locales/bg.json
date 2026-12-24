@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Входът не е наличен. Чипът за сигурност не отговаря.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "Чипът за сигурност не отговаря. Опитайте отново или рестартирайте.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Входът не е наличен. Чипът за сигурност липсва.",

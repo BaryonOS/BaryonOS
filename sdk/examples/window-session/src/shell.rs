@@ -1628,12 +1628,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 UI.guest_no_keys
             }
             Page::Auth if self.ended() => match self.flow.last_failure() {
-                Some(
-                    AuthFailure::HardwareUnavailable
-                    | AuthFailure::HardwareRemoved
-                    | AuthFailure::ChipLocked
-                    | AuthFailure::StartChanged,
-                ) => UI.files_untouched,
+                Some(AuthFailure::HardwareRemoved | AuthFailure::StartChanged) => {
+                    UI.files_untouched
+                }
                 _ => "",
             },
             Page::Auth if self.sign_in_form() => self.reason(),
@@ -2223,6 +2220,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             self.broker.lock();
         }
+        // The person can type the next attempt at once.
+        if matches!(
+            error,
+            FlowError::Auth(
+                AuthFailure::Denied
+                    | AuthFailure::TimedOut
+                    | AuthFailure::HardwareUnavailable
+                    | AuthFailure::ChipLocked
+                    | AuthFailure::DriveUnavailable
+            )
+        ) && matches!(self.page, Page::Auth | Page::ResetKey)
+        {
+            self.focus = 0;
+        }
         let text = match error {
             FlowError::Auth(AuthFailure::TemporarilyLocked(_)) => {
                 if self.page == Page::Auth {
@@ -2232,9 +2243,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return self.refresh_countdown();
             }
             FlowError::Auth(failure @ (AuthFailure::Denied | AuthFailure::TimedOut)) => {
-                if matches!(self.page, Page::Auth | Page::ResetKey) {
-                    self.focus = 0;
-                }
                 if failure == AuthFailure::Denied && self.page == Page::ResetKey {
                     UI.reset_key_wrong
                 } else if failure == AuthFailure::Denied {
@@ -2495,7 +2503,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             EnrolFailure::TrialStart => UI.setup_after_restart,
             EnrolFailure::NoChip => UI.setup_no_chip,
             EnrolFailure::StartChanged => UI.setup_start_changed,
-            EnrolFailure::ChipLocked => UI.setup_chip_locked,
+            EnrolFailure::ChipLocked => UI.sign_in_chip_locked,
             EnrolFailure::DriveUnavailable => UI.drive_silent,
             EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed,
         });
@@ -5635,7 +5643,7 @@ mod profile_input_tests {
             (AuthFailure::TimedOut, UI.sign_in_timeout, 0),
             (AuthFailure::Cancelled, "", SUBMIT),
             (AuthFailure::Unavailable, UI.sign_in_unavailable, SUBMIT),
-            (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip, SUBMIT),
+            (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip, 0),
             (
                 AuthFailure::HardwareRemoved,
                 UI.sign_in_chip_removed,
@@ -5661,7 +5669,7 @@ mod profile_input_tests {
                 assert_eq!(shell.notice(), text, "{failure:?}");
                 let ends = match failure {
                     AuthFailure::Unavailable => !at_once,
-                    AuthFailure::HardwareUnavailable | AuthFailure::HardwareRemoved => true,
+                    AuthFailure::HardwareRemoved => true,
                     _ => false,
                 };
                 assert_eq!(shell.flow.phase() == Phase::Unavailable, ends);
@@ -5956,17 +5964,22 @@ mod profile_input_tests {
             (
                 AuthFailure::HardwareUnavailable,
                 UI.sign_in_no_chip,
-                true,
-                true,
+                false,
+                false,
             ),
-            (AuthFailure::ChipLocked, UI.sign_in_chip_locked, true, true),
+            (
+                AuthFailure::ChipLocked,
+                UI.sign_in_chip_locked,
+                false,
+                false,
+            ),
             (
                 AuthFailure::StartChanged,
                 UI.sign_in_start_changed,
                 true,
                 true,
             ),
-            (AuthFailure::DriveUnavailable, UI.drive_silent, true, false),
+            (AuthFailure::DriveUnavailable, UI.drive_silent, false, false),
             // Another account may still be whole.
             (
                 AuthFailure::RecordsDamaged,
@@ -5984,6 +5997,13 @@ mod profile_input_tests {
             let controls = shell.controls(1280, 720, 1);
             let has = |action| controls.iter().flatten().any(|c| c.action == action);
             assert!(has(12) && has(13), "{failure:?}");
+            if !ends && failure != AuthFailure::RecordsDamaged {
+                // The next attempt needs no restart.
+                assert_eq!(shell.focus(), 0, "{failure:?}");
+                let request = submit_with_button(&mut shell);
+                assert!(shell.broker_reply(BrokerReply::denied(request, AuthFailure::Denied)));
+                assert_eq!(shell.notice(), UI.wrong_password, "{failure:?}");
+            }
         }
     }
 
@@ -6072,7 +6092,6 @@ mod profile_input_tests {
             UI.setup_after_restart,
             UI.setup_no_chip,
             UI.setup_start_changed,
-            UI.setup_chip_locked,
             UI.recovery_time,
             UI.password_after_restart,
         ] {
@@ -7923,7 +7942,9 @@ mod profile_input_tests {
                 }
             };
             let clear = |shell: &FirstUse| {
-                let board = shell.keyboard(w, h, s).expect("the board is open").bounds();
+                let board = shell.keyboard(w, h, s).expect("the board is open");
+                assert!(board.is_private(), "{:?}", shell.page());
+                let board = board.bounds();
                 let panel = shell.panel(w, h, s);
                 assert!(panel.y >= 44 * s as i32, "{size:?}");
                 assert!(panel.y + panel.height as i32 <= board.y, "{size:?}");

@@ -1100,7 +1100,7 @@
    "critical": true
   },
   "sign_in_no_chip": {
-   "text": "Sign-in is unavailable. The security chip does not respond.",
+   "text": "The security chip does not respond. Try again or restart.",
    "critical": true
   },
   "sign_in_chip_removed": {
@@ -2820,7 +2820,7 @@
    "critical": true
   },
   "sign_in_chip_locked": {
-   "text": "The security chip accepts no password now. Wait, then restart.",
+   "text": "The security chip is locked. Try again in 10 minutes. Do not restart.",
    "context": "After too many wrong passwords",
    "critical": true
   },
@@ -2830,7 +2830,7 @@
    "critical": true
   },
   "sign_in_damaged": {
-   "text": "The sign-in data is damaged. Your files are untouched.",
+   "text": "The sign-in data is damaged or does not fit this computer.",
    "context": "For this account; another account may still work",
    "critical": true
   },
@@ -2885,11 +2885,6 @@
   "drive_silent": {
    "text": "The drive does not respond.",
    "context": "Sign-in and first use are not possible",
-   "critical": true
-  },
-  "setup_chip_locked": {
-   "text": "The security chip is locked. Wait, then restart and try again.",
-   "context": "First use is refused",
    "critical": true
   }
  }

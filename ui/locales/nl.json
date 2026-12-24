@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Aanmelden kan niet. De beveiligingschip reageert niet.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Aanmelden kan niet. De beveiligingschip ontbreekt.",
@@ -3909,8 +3909,8 @@
    "status": "machine-translated"
   },
   "sign_in_chip_locked": {
-   "text": "De beveiligingschip neemt nu geen wachtwoord aan. Wacht en start dan opnieuw op.",
-   "source": "75cc790f",
+   "text": "De beveiligingschip is geblokkeerd. Wacht 10 minuten zonder opnieuw op te starten.",
+   "source": "fbcd8fc1",
    "status": "machine-translated"
   },
   "sign_in_start_changed": {
@@ -3919,8 +3919,8 @@
    "status": "machine-translated"
   },
   "sign_in_damaged": {
-   "text": "De aanmeldgegevens zijn beschadigd. Je bestanden niet.",
-   "source": "2d6227c2",
+   "text": "Aanmeldgegevens beschadigd of niet van deze computer.",
+   "source": "99127ce0",
    "status": "machine-translated"
   },
   "setup_after_restart": {
@@ -3976,11 +3976,6 @@
   "drive_silent": {
    "text": "De schijf reageert niet.",
    "source": "e2c6cf96",
-   "status": "machine-translated"
-  },
-  "setup_chip_locked": {
-   "text": "De beveiligingschip zit op slot. Wacht, start opnieuw op en probeer het weer.",
-   "source": "7b8ec54f",
    "status": "machine-translated"
   }
  }

@@ -1639,9 +1639,9 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Inicio de sesión no disponible. El chip de seguridad no responde.",
-   "source": "9f7ae3dd",
-   "status": "ai-verified"
+   "text": "El chip de seguridad no responde. Inténtelo de nuevo o reinicie.",
+   "source": "05e889ad",
+   "status": "machine-translated"
   },
   "sign_in_chip_removed": {
    "text": "Inicio de sesión no disponible. Falta el chip de seguridad.",

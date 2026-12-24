@@ -621,10 +621,7 @@ fn service_failure_or_removed_hardware_during_begin_or_activation_is_closed() {
                 broker.begin_failure = Some(failure);
                 assert_eq!(flow.submit_at(&mut broker, 0), Err(Error::Auth(failure)));
             }
-            let ends = matches!(
-                failure,
-                AuthFailure::HardwareRemoved | AuthFailure::HardwareUnavailable
-            );
+            let ends = failure == AuthFailure::HardwareRemoved;
             assert_eq!(
                 flow.phase(),
                 if ends {
@@ -799,8 +796,8 @@ fn leaving_or_a_clock_that_runs_back_ends_a_waiting_activation() {
 fn a_stopped_service_ends_sign_in_and_keeps_its_reason() {
     for failure in [
         AuthFailure::Unavailable,
-        AuthFailure::HardwareUnavailable,
         AuthFailure::HardwareRemoved,
+        AuthFailure::StartChanged,
     ] {
         for at in 0..3 {
             let (mut flow, mut broker, req) = opening();
