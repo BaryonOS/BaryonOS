@@ -20,8 +20,10 @@ to hash it again, decrypt it and unpack it. Now it has two steps:
    part is still checked when it is read. Saving is not possible yet.
 2. **Check, then save.** `settle` compares every confirmed byte with the head, without a key,
    and then removes the unfinished save. After that, saving works again. On damage, a read
-   error or a complete later save, nothing is removed. `check_some` does the check in
-   pieces, so that a service can answer other requests in between.
+   error or a later save, complete or damaged, nothing is removed. An interrupted save whose
+   footer reached the disk before its parts looks like a damaged one, so a person has to
+   choose then. `check_some` does the check in pieces, so that a service can answer other
+   requests in between.
 
 | 48 MB, milliseconds | Before | Now | Now, large reads |
 |---|---:|---:|---:|
