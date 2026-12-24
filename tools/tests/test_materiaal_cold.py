@@ -1413,6 +1413,22 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Settings panel"):
             runner.product_settings_frame(bytes(frame), theme="contrast")
 
+    def test_light_settings_need_the_pane_and_not_only_white_or_a_part(self):
+        left, top, right, bottom = runner.SETTINGS_PANEL
+        whole = settings_panel_frame(False, light=True)
+        offset = len(whole) - 1280 * 720 * 3
+        # Beside the one column that is checked in full: a panel without its pane colour,
+        # and one whose lowest fifth was not painted.
+        for start, colour in ((top, b"\xff\xff\xff"), (bottom - (bottom - top) // 5, b"\x40\x5a\x32")):
+            frame = bytearray(whole)
+            for y in range(start, bottom):
+                for x in range(left, right):
+                    at = offset + (y * 1280 + x) * 3
+                    if x != runner.SETTINGS_PANE_COLUMN and frame[at:at + 3] == b"\xff\xfd\xf9":
+                        frame[at:at + 3] = colour
+            with self.assertRaisesRegex(ValueError, "not painted in the light theme"):
+                runner.product_settings_frame(bytes(frame), theme="light")
+
     def test_light_settings_must_show_motion_off_and_its_label(self):
         frame = settings_panel_frame(False, light=True)
         light = runner.product_settings_frame(frame, theme="light")

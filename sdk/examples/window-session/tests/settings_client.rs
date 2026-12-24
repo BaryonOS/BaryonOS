@@ -1364,10 +1364,11 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
     assert!(deliver(&mut shell, &frame, FAILED, 0));
     let (get, frame) = request(&mut shell);
     assert_eq!(get.op, proto::OP_GET);
-    deliver(&mut shell, &frame, COMMITTED, after);
+    assert!(deliver(&mut shell, &frame, COMMITTED, after));
+    // The person still sees that the undo was not stored.
     assert_eq!(
-        shell.settings_report() & !settings::NOT_SAVED,
-        after | settings::SHOWN
+        shell.settings_report(),
+        after | settings::SHOWN | settings::NOT_SAVED
     );
     assert!(has_row(&shell));
 
