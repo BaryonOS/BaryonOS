@@ -35,6 +35,7 @@ FAULT = "test-window-session-net-recovery"
 # Process 5, the input source, faults once at tick 5000 (50 s).
 FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1")
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
+FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
     "opened in sheets": "4b1ce860bfcecd6f",  # Opened in Spreadsheets.
     "sheets closed": "6aaf95acd20c4249",  # Spreadsheets is closed. Restart to use it.
@@ -128,6 +129,7 @@ def works(start) -> None:
         image = d.stop()
     with start("again", image) as d:
         d.up()
+        d.until("the file in the list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
         d.keys("tab", "tab", "tab", "tab", "ret")
         d.says("opened")
         d.open_in_sheets("opened in sheets")
