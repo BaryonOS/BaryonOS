@@ -52,7 +52,7 @@ pub trait Transport {
 }
 
 /// 30 s for one answer of a storage service. The kernel ends one command to a disk after
-/// 5 s, and a request may need several.
+/// 5 s and a flush after 7 s, and a request may need several.
 pub const STORAGE_REPLY_TICKS: u64 = 3000;
 
 /// One turn of a wait for a storage service. `false`: the time is over. Without a clock

@@ -20,8 +20,8 @@ use update_core::{
     INBOX_IMAGE, INBOX_MANIFEST,
 };
 
-const PENDING_NAME: [u16; 16] = super::utf16(b"BaryonOsPending\0");
-const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\0");
+pub(super) const PENDING_NAME: [u16; 16] = super::utf16(b"BaryonOsPending\0");
+pub(super) const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\0");
 
 pub fn start(
     fw: &Firmware,
@@ -78,6 +78,7 @@ pub fn start(
     // Before the first write: a TPM that fails here leaves the token of an earlier
     // copy as it was.
     if tpm.as_ref().is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
+        unusable(fw);
         fail(b"INSTALLER_PCR");
     }
     let token = found.and_then(|found| prepare(fw, tpm.as_ref(), &found));
@@ -103,18 +104,26 @@ pub fn start(
 
 /// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing
 /// was written. The serial port names the step and its number, no secret.
-fn tpm_failed(fw: &Firmware, (step, number): tpm_probe::Fail) -> ! {
+fn tpm_failed(fw: &Firmware, reason: tpm_probe::Fail) -> ! {
+    unusable(fw);
+    tpm_step(reason);
+    fail(b"INSTALLER_TPM")
+}
+
+fn unusable(fw: &Firmware) {
     fw.show(&[
         b"Baryon OS did not start.\r\n\r\n\
-          The TPM of this computer did not answer. Nothing was written.\r\n\
+          The TPM of this computer could not be used. Nothing was written.\r\n\
           Switch the computer off and on again.\r\n",
     ]);
+}
+
+fn tpm_step((step, number): tpm_probe::Fail) {
     serial::write(b"BOOT:INSTALLER_TPM:");
     serial::write(step);
     serial::write(b":");
     serial::hex(number);
     serial::write(b"\n");
-    fail(b"INSTALLER_TPM")
 }
 
 /// The token, once `PENDING` holds its hash. No refusal before the first write
@@ -125,12 +134,22 @@ fn prepare(
     found: &Found,
 ) -> core::result::Result<[u8; 32], Refusal> {
     let start = medium(found)?;
-    // The first start of the new disk needs this, and by then the disk is erased.
-    tpm.ok_or(Refusal::NoTpm)?
-        .accepts(&found.indices, cut)
-        .map_err(|_| Refusal::TpmRefuses)?;
+    let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
     tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
+    // The first start of the new disk needs both, and by then the disk is erased.
+    tpm.endorsement()
+        .and_then(|name| {
+            tpm_probe::prove(fw, tpm.protocol, &name).map_err(tpm_probe::session_fail)
+        })
+        .map_err(|reason| {
+            tpm_step(reason);
+            Refusal::TpmKey
+        })?;
+    tpm.accepts(&found.indices, cut).map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })?;
     if start.clear {
         write(fw, REGISTERED_NAME, &mut []);
         if read(fw, REGISTERED_NAME, Registered::decode) != Variable::Absent {
@@ -151,7 +170,7 @@ fn prepare(
     Ok(token)
 }
 
-fn read<const N: usize, const LEN: usize, T>(
+pub(super) fn read<const N: usize, const LEN: usize, T>(
     fw: &Firmware,
     mut name: [u16; N],
     decode: fn(&[u8; LEN]) -> Option<T>,
@@ -182,7 +201,7 @@ fn read<const N: usize, const LEN: usize, T>(
 
 /// Replaces the variable in one write; no bytes delete it. The caller reads it
 /// back, so the status is not needed.
-fn write<const N: usize>(fw: &Firmware, mut name: [u16; N], value: &mut [u8]) {
+pub(super) fn write<const N: usize>(fw: &Firmware, mut name: [u16; N], value: &mut [u8]) {
     let mut guid = FLOOR_GUID;
     // SAFETY: Live runtime services before EBS; NV + BS attributes, and the
     // firmware reads exactly the bytes of the live slice.

@@ -4,12 +4,12 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_xhci import BOOT, FEATURES, evaluate, markers
+from run_xhci import BOOT, FEATURES, LEVELS, evaluate, markers
 
 
 def transcript(case):
     return "\n".join((*BOOT, "ACPI:UNAVAILABLE:NO_DMAR" if case not in ("fault", "readonly")
-                      else "ACPI:DISCOVERY:MCFG_DMAR", *markers(case))) + "\n"
+                      else "ACPI:DISCOVERY:MCFG_DMAR", *LEVELS.get(case, ()), *markers(case))) + "\n"
 
 
 class XhciOracleTests(unittest.TestCase):
@@ -32,6 +32,12 @@ class XhciOracleTests(unittest.TestCase):
         for missing in ("XHCI:DMA_FAULT:WRITE_DENIED", "XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED"):
             with self.subTest(missing=missing), self.assertRaises(ValueError):
                 evaluate("fault", transcript("fault").replace(missing + "\n", ""), 33, False)
+
+    def test_each_case_shows_its_own_depth_of_the_tables(self):
+        for change in ({"0003": "0004"}, {LEVELS["fault"][0] + "\n": ""}):
+            (old, new), = change.items()
+            with self.assertRaises(ValueError):
+                evaluate("fault", transcript("fault").replace(old, new), 33, False)
 
     def test_duplicate_unknown_and_reordered_markers(self):
         valid = transcript("fault")

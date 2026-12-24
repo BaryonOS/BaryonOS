@@ -3,7 +3,8 @@
 
 A new computer starts from a signed installation medium beside one other disk. The keys choose
 that disk, agree and shut down. An empty disk must afterwards hold exactly the installed layout and the
-token. The first start of that disk is a separate change, so nothing starts it here. A disk that
+token. The computer must then start from that disk alone, and only the token and the
+data partition may change. A disk that never started is offered again. A disk that
 is in use, has content somewhere, or is too small must keep every byte, and so must every disk of
 a computer without a token. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
@@ -12,15 +13,20 @@ same keys must then complete the installation, or the disk must already be compl
 from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import os
+import hashlib
 import re
+import select
 import shutil
+import socket
 import struct
 import sys
+import threading
 import time
 import uuid
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
-from common import environment, firmware, save_json, source_hash
+from common import environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import report_error
 import install_disk
 import run_installer_kernel as medium
@@ -41,6 +47,12 @@ START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SEEN = "INSTALLER:TARGET:"
+# What the loader says during the registration, and when the TPM did not answer.
+SETTING_UP = b"Setting up this computer."
+GAVE_UP = b"BOOT:REGISTRATION:STOPPED:6"
+OFF_AND_ON = b"Switch the computer off and on again first."
+NO_ANSWER_S = 900  # The firmware waits minutes for each command.
+STOPPED = b"SESSION:STOPPED:RESTART_LIMIT"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
 LATER = {"step": DONE[3].encode(), "done": DONE[-1].encode()}
@@ -103,6 +115,85 @@ class Picture(net.RelinkFault):
             self.actions.append(dict(picture="desktop"))
 
 
+class Text(net.RelinkFault):
+    """A picture of the text that stays when the computer may not restart any more."""
+
+    def __call__(self, serial, process):
+        if not self.actions and STOPPED in serial:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("screendump", {"filename": "text.ppm"})
+            self.actions.append(dict(picture="text"))
+
+
+class Held(threading.Thread):
+    """Between QEMU and the software TPM. It can keep the commands back, and the control channel still answers:
+    a software TPM that is paused as a whole stops QEMU itself, when the firmware wants to cancel its command."""
+
+    def __init__(self, directory: Path):
+        super().__init__(daemon=True)
+        self.answers, self.control = threading.Event(), directory / "ctrl.sock"
+        self.answers.set()
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(str(directory / "held.sock"))
+        self.server.listen(1)
+
+    def run(self):
+        qemu, tpm, commands = self.server.accept()[0], socket.socket(socket.AF_UNIX), None
+        tpm.connect(str(self.control))
+        links = {qemu: tpm, tpm: qemu}
+        try:
+            while True:
+                waiting = [one for one in links if one is not commands or self.answers.is_set()]
+                for source in select.select(waiting, [], [], 0.05)[0]:
+                    data, passed, *_ = socket.recv_fds(source, 4096, 1)
+                    if not data:
+                        return
+                    if passed:
+                        # QEMU hands over the socket for the commands.
+                        commands = socket.socket(fileno=passed[0])
+                        ours, theirs = socket.socketpair()
+                        links.update({commands: ours, ours: commands})
+                        with theirs:
+                            socket.send_fds(tpm, [data], [theirs.fileno()])
+                    else:
+                        links[source].sendall(data)
+        except OSError:
+            pass  # QEMU or the software TPM ended.
+        finally:
+            for one in (self.server, *links):
+                one.close()
+
+
+class NoAnswer(Text):
+    """The TPM gets no command from the begin of the registration until the loader gave up."""
+
+    def __init__(self, held: Held, *rest):
+        super().__init__(*rest)
+        self.held = held
+
+    def __call__(self, serial, process):
+        path = self.run_dir / "serial.txt"
+        while self.held.answers.is_set() and not self.actions and process.poll() is None and time.monotonic() < self.deadline:
+            if SETTING_UP in path.read_bytes():
+                self.held.answers.clear()
+            time.sleep(0.001)
+        if not self.actions and GAVE_UP in serial:
+            self.held.answers.set()
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("screendump", {"filename": "text.ppm"})
+            self.actions.append(dict(picture="text"))
+
+    def close(self):
+        self.held.answers.set()
+        super().close()
+
+
+def gave_up(_case, serial, evidence):
+    """The loader named the reason, and nothing was started."""
+    passed = GAVE_UP in serial and b"Reason: 6" in serial and OFF_AND_ON in serial and b"BOOT:EBS_OK" not in serial
+    return passed and bool(evidence["actions"]), "the loader did not stop for the TPM"
+
+
 def desktop(serial: bytes) -> bool:
     return DESKTOP.issubset(serial.replace(b"\r", b"").split(b"\n")) and b"INSTALLER:" not in serial
 
@@ -142,9 +233,19 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
-# The first start of an installed disk will use this.
 def started(_case, serial, evidence):
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
+
+
+def kept(kind: str):
+    """The kernel stopped at the token, every time, and before any process."""
+    def check(_case, serial, evidence):
+        passed = b"INSTALL_TOKEN:FAIL:" + kind.upper().encode() in serial and b"WINDOW:" not in serial
+        passed = passed and b"INSTALL_TOKEN:ERASED" not in serial
+        if kind == "flush":  # The firmware cannot flush either, so it does not start the system again.
+            return passed and b"SESSION:RESTART\n" in serial.replace(b"\r", b""), "the start did not stop at the token"
+        return passed and STOPPED in serial and bool(evidence["actions"]), "the start did not stop at the token"
+    return check
 
 
 def steps(serial: bytes) -> list[str]:
@@ -161,11 +262,12 @@ class Bench:
                                   ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")):
             shutil.copyfile(source, directory / target)
         self.target = directory / "target.img"
-        self.tpm = run_tpm.fresh_state()
+        self.tpm, self.control = run_tpm.fresh_state(), "ctrl.sock"
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, person: type = Person) -> dict:
-        """One start that must pass `check` and stay alive; its files keep the name."""
+              random: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0) -> dict:
+        """One start that must pass `check` and stay alive; its files keep the name.
+        With `ends` it is a start of an own medium that ends in the loader with that exit code."""
         own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                    "-serial", "file:serial.txt", "-nic", "none", "-no-shutdown", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -181,7 +283,7 @@ class Bench:
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:
                 shutil.copyfile(medium.OUT / own.name, own)
-            source = f"file={own}" if log else f"snapshot=on,file={medium.OUT / own.name}"
+            source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
             command += ["-drive", f"if=none,id=medium,format=raw,{source}",
                         "-device", "virtio-blk-pci,drive=medium,disable-legacy=on,addr=0x9,serial=NOS-MEDIUM,bootindex=0"]
         source = "format=raw,file=target.img"
@@ -189,14 +291,26 @@ class Bench:
             (self.directory / "target.log").touch(exist_ok=False)
             source = ("driver=blklogwrites,file.driver=file,file.filename=target.img,"
                       "log.driver=file,log.filename=target.log")
+        if fault:
+            source = ("driver=blkdebug,werror=report,image.driver=raw,image.file.driver=file,image.file.filename=target.img,"
+                      f"inject-error.0.event=none,inject-error.0.errno=5,inject-error.0.{fault}")
+            # As on a real computer: a failure restarts it, up to the limit.
+            place = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
+            del command[place - 1:place + 1]
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
                     f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
-        command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
-                    "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        command += tpm_args(self.tpm / self.control, self.directory)
+        if ends:
+            # With -no-shutdown the exit device only pauses QEMU.
+            command.remove("-no-shutdown")
+            medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends)
+            own.unlink()
+            (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
+            return {}
         with run_tpm.backend({}, self.tpm):
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
-                                      FAILURE.search, hook=person if with_medium else Picture)
+                                      FAILURE.search, hook=person or (Person if with_medium else Picture))
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -279,6 +393,33 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
+def outside(path: Path, layout: dict) -> str:
+    """SHA-256 of everything but the data partition."""
+    result, (first, count) = hashlib.sha256(), layout["data"]
+    with path.open("rb") as file:
+        result.update(file.read(first * 512))
+        file.seek((first + count) * 512)
+        result.update(file.read())
+    return result.hexdigest()
+
+
+def first_starts(one: Bench, layout: dict) -> None:
+    """Two starts of the installed disk alone. The first erases the sector of the token and nothing else."""
+    if not layout["token"]:
+        raise ValueError("the installed disk has no token")
+    without = one.directory / "without-token.img"
+    shutil.copyfile(one.target, without)
+    with without.open("r+b") as file:
+        file.seek((layout["store"][0] + install_disk.INBOX_MANIFEST) * 512)
+        file.write(bytes(512))
+    wanted = outside(without, layout)
+    without.unlink()
+    for name in ("disk", "disk-again"):
+        one.start(name, started, with_medium=False)
+        if outside(one.target, layout) != wanted:
+            raise ValueError(f"{name}: something else than the token and the data partition changed")
+
+
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
     def bench(name: str) -> Bench:
         return Bench(directory / name, env, qemu, roms, timeout)
@@ -291,8 +432,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     first.empty()
     report["install"] = first.start("install", installed, log=True)
     report["disk"] = install_disk.check(first.target, store)
-    if not report["disk"]["token"]:
-        raise ValueError("the installed disk has no token")
+    first_starts(first, report["disk"])
     log = first.directory / "target.log"
     requests = entries(log)
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
@@ -325,6 +465,58 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         shutil.copyfile(first.target, one.target)
         return unchanged("occupied", refused(), one)
 
+    def unused() -> dict:
+        one = bench("unused")
+        one.empty()
+        one.start("install", installed)
+        # The medium starts again, so the token on this disk no longer counts.
+        result = one.start("never-started", installed)
+        first_starts(one, install_disk.check(one.target, store))
+        return result
+
+    def left_over() -> dict:
+        """The medium starts again and the power goes while its trial indices are in the TPM. The disk is complete."""
+        one = bench("left-over")
+        one.empty()
+        one.start("install", installed)
+        layout, held = install_disk.check(one.target, store), medium.digest(one.target)
+        medium.write_medium(one.directory / "medium.img", "", "cut-probe")
+        one.start("cut", None, ends=37)
+        if medium.digest(one.target) != held or medium.probes(one.tpm) != [0, 1, 2, 3, 4]:
+            raise ValueError("left-over: the cut left something else")
+        first_starts(one, layout)
+        if medium.probes(one.tpm):
+            raise ValueError("left-over: a trial index is still in the TPM")
+        return dict(cleared=True)
+
+    def no_answer() -> dict:
+        """The TPM does not answer during the registration. The next start finishes it."""
+        one = bench("no-answer")
+        one.empty()
+        one.start("install", installed)
+        layout = install_disk.check(one.target, store)
+        held = Held(one.tpm)
+        held.start()
+        one.timeout, one.control = NO_ANSWER_S, "held.sock"
+        result = unchanged("no-answer", gave_up, one, with_medium=False, person=partial(NoAnswer, held))
+        one.timeout, one.control = timeout, "ctrl.sock"
+        first_starts(one, layout)
+        return result
+
+    def broken(kind: str) -> dict:
+        """The disk refuses to erase the token: no process starts, and a later start erases it."""
+        one = bench(f"token-{kind}")
+        one.empty()
+        one.start("install", installed)
+        layout = install_disk.check(one.target, store)
+        held, sector = medium.digest(one.target), layout["store"][0] + install_disk.INBOX_MANIFEST
+        fault = f"iotype={kind}" + (f",inject-error.0.sector={sector}" if kind == "write" else "")
+        result = one.start("broken", kept(kind), with_medium=False, person=Text, fault=fault)
+        if kind == "write" and medium.digest(one.target) != held:
+            raise ValueError("the disk was written")
+        first_starts(one, layout)
+        return result
+
     def content() -> dict:
         one = bench("content")
         one.empty()
@@ -337,13 +529,15 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one = bench(f"cut-{upto}-{odd}")
         cut(log, requests, upto, one.target, odd)
         result = one.start("again", either)
-        install_disk.check(one.target, store)
+        first_starts(one, install_disk.check(one.target, store))
         result["again"] = result.pop("lines") != START
         one.target.unlink()
         return dict(result, after=upto, odd=odd)
 
     with ThreadPoolExecutor(3) as pool:
-        jobs = {"occupied": pool.submit(occupied), "small": pool.submit(small),
+        jobs = {"occupied": pool.submit(occupied), "unused": pool.submit(unused), "left-over": pool.submit(left_over),
+                "no-answer": pool.submit(no_answer),
+                "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
                 "content": pool.submit(content), "no-token": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]

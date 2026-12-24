@@ -9,17 +9,17 @@ target only where the probe wrote its one sector, and the firmware only as the c
 from __future__ import annotations
 import argparse
 import hashlib
-import os
 import re
 import shutil
 import struct
 import subprocess
 import sys
+import time
 import uuid
 from contextlib import nullcontext
 from pathlib import Path
 
-from common import BUILD, TARGET, environment, firmware, save_json, source_hash
+from common import BUILD, TARGET, environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
@@ -69,12 +69,14 @@ def sized(expected: list[str], size: int) -> list[str]:
 
 REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
            "damaged-release": 6, "no-release": 6, "old-release": 7,
-           "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "taken-probe": 9}
+           "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
+           "endorsement-password": 10}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "nvme-medium": b"BOOT:FAIL:MEDIUM_LAYOUT"}
 SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
-          "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "taken-probe": "probe-taken"}
-# The power goes after this write of the loader: the four trial indices, then the two of the firmware.
+          "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "no-account": "nv-four", "taken-probe": "probe-taken",
+          "endorsement-password": "foreign-endorsement"}
+# The power goes after this write of the loader: the five trial indices, then the two of the firmware.
 CUTS = {"cut-probe": 1, "cut-1": 2, "cut-2": 3}
 
 
@@ -141,16 +143,26 @@ class TooLate(RuntimeError):
 
 
 class Medium(net.RelinkFault):
-    """The medium gets another size after the loader read it and before the kernel starts its driver."""
+    """The medium gets another size after the loader read it and before the kernel starts its driver.
+    The machine waits for this connection, and stands still from the first line of the loader to the new size."""
     late = False
 
     def __call__(self, serial, process):
-        if self.actions or b"BOOT:" not in serial:
+        if self.actions:
             return
-        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        if self.qmp is None:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("cont")
+        path = self.run_dir / "serial.txt"
+        while b"BOOT:" not in (serial := path.read_bytes()):
+            if process.poll() is not None or time.monotonic() > self.deadline:
+                return
+            time.sleep(0.001)
+        self.qmp.command("stop")
+        Medium.late = b"BOOT:EBS_OK" in path.read_bytes()
         self.qmp.command("block_resize", {"device": "medium", "size": MEDIUM + (1 << 20)})
+        self.qmp.command("cont")
         self.actions.append(dict(resized=MEDIUM + (1 << 20)))
-        Medium.late = b"BOOT:EBS_OK" in (self.run_dir / "serial.txt").read_bytes()
         if Medium.late:
             raise TooLate("the size of the medium changed after the loader had ended")
 
@@ -196,8 +208,8 @@ def pending(token: bytes = HASH, unfinished: int = 0) -> bytes:
     return struct.pack("<8s32sQQ", b"BOSPND01", token, 2, unfinished)
 
 
-def registered(token: bytes = HASH) -> bytes:
-    return struct.pack("<8s32sQ34s6x", b"BOSREG01", token, 2, b"\0\x0b" + bytes(range(32)))
+def registered(token: bytes = HASH, minimum: int = 2, name: bytes = b"\0\x0b" + bytes(range(32))) -> bytes:
+    return struct.pack("<8s32sQ34s6x", b"BOSREG01", token, minimum, name)
 
 
 def firmware_records(name: str) -> bytes:
@@ -221,9 +233,9 @@ def records(directory: Path) -> list:
 
 
 def probes(tpm: Path) -> list[int]:
-    """Which of the four trial indices of the loader the TPM holds."""
+    """Which of the five trial indices of the loader the TPM holds."""
     with tpm_seed.server(*run_tpm.swtpm(), tpm) as server:
-        return [n for n in range(4) if not isinstance(server.public(tpm_seed.PROBE + n), int)]
+        return [n for n in range(5) if not isinstance(server.public(tpm_seed.PROBE + n), int)]
 
 
 def live(found: list) -> list:
@@ -338,9 +350,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     if name == "long-step":
         command += table_machine(directory)
     if tpm:
-        socket = os.path.relpath(tpm / "ctrl.sock", directory)
-        command += ["-chardev", f"socket,id=tpmsock,path={socket}", "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
-                    "-device", "tpm-crb,tpmdev=tpm0"]
+        command += tpm_args(tpm / "ctrl.sock", directory)
+    if name == "other-medium":
+        command.append("-S")
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
@@ -361,7 +373,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         floor, pendings, registrations = live(records(directory))
         kept = pendings == [pending()]
         good = records(directory) == known if name == "cut-probe" else not registrations and kept == (name == "cut-1")
-        if b"BOOT:CUT" not in serial or len(pendings) != 1 or not good or probes(tpm) != ([0, 1, 2, 3] if name == "cut-probe" else []):
+        if b"BOOT:CUT" not in serial or len(pendings) != 1 or not good or probes(tpm) != ([0, 1, 2, 3, 4] if name == "cut-probe" else []):
             raise ValueError("the cut left something else")
         shutil.copyfile(OUT / "medium.img", medium)
         before = digest(medium), *before[1:]
@@ -371,6 +383,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
+        # Only a refused trial index or endorsement key names its step and the answer of the TPM.
+        if (reason in (9, 10)) != (b"BOOT:INSTALLER_TPM:" in serial):
+            return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
         if name == "projects":
@@ -380,8 +395,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
-        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
-                                  hook=HOOKS.get(name))
+        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
     if name == "other-medium" and Medium.late:
         raise TooLate(result["control_error"])
     passed, error = check(name, result["serial"], None)
@@ -446,6 +460,7 @@ def main() -> int:
         try:
             for attempt in range(1, ATTEMPTS + 1):
                 report["attempt"] = attempt
+                Medium.late = False
                 try:
                     run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
                     break

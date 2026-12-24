@@ -16,7 +16,7 @@ const _: () = {
 /// The loader gave no valid record.
 pub const NO_RECORD: u64 = 8;
 
-/// The token, or the reason: 1 to 7 or 9 from `update_core::registration::Refusal`,
+/// The token, or the reason: 1 to 7, 9 or 10 from `update_core::registration::Refusal`,
 /// or [`NO_RECORD`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Install(pub Result<[u8; 32], u64>);
@@ -41,7 +41,7 @@ impl Install {
         let token: [u8; 32] = b[16..].try_into().unwrap();
         let read = match reason {
             0 if token != [0; 32] => Self(Ok(token)),
-            1..=9 => Self(Err(reason)),
+            1..=10 => Self(Err(reason)),
             _ => return Self(Err(NO_RECORD)),
         };
         if read.to_bytes() == *b {
@@ -58,13 +58,13 @@ mod tests {
 
     #[test]
     fn only_an_exact_record_carries_a_token() {
-        for record in [Ok([3; 32]), Err(1), Err(7), Err(9)] {
+        for record in [Ok([3; 32]), Err(1), Err(7), Err(9), Err(10)] {
             assert!(Install::decode(&Install(record).to_bytes()).0 == record);
         }
         let none = Err(NO_RECORD);
         assert!(Install::decode(&[0; INSTALL_SIZE]).0 == none);
         assert!(Install::decode(&Install(Ok([0; 32])).to_bytes()).0 == none);
-        assert!(Install::decode(&Install(Err(10)).to_bytes()).0 == none);
+        assert!(Install::decode(&Install(Err(11)).to_bytes()).0 == none);
         for at in 0..16 {
             let mut b = Install(Ok([3; 32])).to_bytes();
             b[at] ^= 1;
