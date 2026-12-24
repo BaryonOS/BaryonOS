@@ -121,6 +121,8 @@ pub struct App<'a, V: Transport, I: Transport, S: Transport> {
     surface_failed: bool,
     frame: u64,
     next_tile: u64,
+    /// Turns that the last step of a save waited for the picture.
+    held: u64,
     clipboard_enabled: bool,
     retained_enabled: bool,
     /// SUR1 version 2: changed tiles go out in batches with one reply.
@@ -169,6 +171,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             surface_failed: false,
             frame: 0,
             next_tile: 0,
+            held: 0,
             clipboard_enabled: false,
             retained_enabled: false,
             batched_enabled: false,
@@ -587,8 +590,21 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         }
         Ok(())
     }
-    fn save_step(&mut self) -> Result<(), Error> {
+    /// `shown`: the last step waits until the picture says that the save runs.
+    fn save_step(&mut self, shown: bool) -> Result<(), Error> {
         if self.controller.document().is_saving() {
+            // During the last step this process waits for the disk, so the picture first
+            // says that the save runs. Input that keeps changing it does not hold it up.
+            if shown
+                && self.controller.document().commits_next()
+                && self.controller.view().dirty
+                && !self.surface_failed
+                && self.held < 2 * self.geometry.tiles()
+            {
+                self.held += 1;
+                return Ok(());
+            }
+            self.held = 0;
             match self.controller.advance_save() {
                 Ok(true) => {
                     // Only save_next's validated COMMIT response reaches here.
@@ -829,7 +845,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn step(&mut self) -> Result<(), Error> {
         self.step_succeeded = false;
         let input = self.input_step();
-        self.save_step()?;
+        self.save_step(false)?;
         let paint = self.paint_step(1).map(drop);
         let result = input.and(paint);
         self.step_succeeded = result.is_ok();
@@ -844,7 +860,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn step_interactive(&mut self) -> Result<(), Error> {
         self.step_succeeded = false;
         let input = self.input_step();
-        self.save_step()?;
+        self.save_step(true)?;
         let mut paint = Ok(());
         let mut budget = 4;
         while budget != 0 {

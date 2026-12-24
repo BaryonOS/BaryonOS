@@ -337,6 +337,10 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    pub fn commits_next(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.commits_next())
+    }
+
     /// At most one part of a save. Input is served between two parts.
     pub fn step(&mut self) {
         let Some(session) = self.session.as_mut().filter(|s| s.is_saving()) else {

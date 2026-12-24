@@ -2423,11 +2423,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Opslag niet gereed. Esc om terug te gaan.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Wijzigingen kunnen verloren gaan. Herhaal je keuze om door te gaan.",
    "source": "4412165f",

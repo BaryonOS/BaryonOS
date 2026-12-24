@@ -2388,11 +2388,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Lagringen är inte redo. Esc går tillbaka.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Ändringar kan förloras. Välj på nytt Stäng av eller Starta om för att fortsätta.",
    "source": "4412165f",

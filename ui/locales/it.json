@@ -2388,11 +2388,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Archiviazione non pronta. Esc per tornare.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Possibile perdita di modifiche. Spegni o riavvia di nuovo per continuare.",
    "source": "4412165f",

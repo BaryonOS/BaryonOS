@@ -192,6 +192,8 @@ pub extern "C" fn table_main() -> ! {
     // The person closes the window; it ends when nothing is unsaved any more.
     let mut closing = false;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
+    // Turns that the last step of a save waited for the picture.
+    let mut held = 0;
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
     let mut lost = false;
@@ -327,7 +329,18 @@ pub extern "C" fn table_main() -> ! {
                 Err(_) => fail(31),
             }
         }
-        editor.step();
+        // During the last step of a save this process waits for the disk, so the picture
+        // first says that the save runs. Input that keeps changing it does not hold it up.
+        if editor.commits_next()
+            && !lost
+            && presented != editor.generation()
+            && held < 2 * tiles_per_frame
+        {
+            held += 1;
+        } else {
+            held = 0;
+            editor.step();
+        }
         if closing && !editor.is_open() {
             if !(input.close().is_ok() & surface.close().is_ok()) {
                 fail(10)

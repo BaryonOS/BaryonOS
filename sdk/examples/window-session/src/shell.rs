@@ -1501,7 +1501,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn stop_notice(&self) -> bool {
         [
             UI.storage_busy,
-            UI.storage_not_ready,
             UI.storage_unconfirmed,
             UI.app_stop_timeout,
             UI.app_stop_locked,
@@ -1899,8 +1898,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             1 => None,
             2 if known => None,
             2 => Some(UI.storage_unconfirmed),
-            _ if self.entry_page() => Some(UI.storage_busy),
-            _ => Some(UI.storage_not_ready),
+            _ => Some(UI.storage_busy),
         };
         if let Some(text) = refusal {
             // On these pages the focus stays on the action that the user chose.

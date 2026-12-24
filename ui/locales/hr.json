@@ -2388,11 +2388,6 @@
    "source": "6b983a81",
    "status": "ai-verified"
   },
-  "storage_not_ready": {
-   "text": "Pohrana nije spremna. Esc za povratak.",
-   "source": "5db85f31",
-   "status": "ai-verified"
-  },
   "storage_unconfirmed": {
    "text": "Moguć je gubitak promjena. Za nastavak ponovite isključivanje ili restart.",
    "source": "4412165f",
