@@ -22,25 +22,17 @@ pub enum Function {
     Primary,
     /// QEMU 00:06.0, the test-only second (archive) disk of the volume fixture.
     Archive,
-    /// The disk that the system started from, by the slot in the loader's record.
-    Boot(u8),
 }
 impl Function {
     const fn bdf(self) -> u32 {
         match self {
             Function::Primary => 5 << 11,
             Function::Archive => 6 << 11,
-            Function::Boot(slot) => (slot as u32) << 8,
         }
     }
     /// PCI device << 3 | function on bus 0, as the loader records a disk.
     pub const fn slot(self) -> u8 {
         (self.bdf() >> 8) as u8
-    }
-    /// Whether this function may ever get `operation`, whatever the device offers:
-    /// the medium of an installer is only read.
-    pub const fn admits(self, operation: virtio_core::Operation) -> bool {
-        !matches!(self, Function::Boot(_)) || !operation.is_mutating()
     }
 }
 #[derive(Clone, Copy)]
@@ -436,9 +428,7 @@ impl Device {
             if no_flush {
                 offered &= !(1 << 9);
             }
-            let features = if let Function::Boot(_) = info.function {
-                virtio_core::negotiate_medium_features(offered)?
-            } else if writable {
+            let features = if writable {
                 virtio_core::negotiate_writable_features(offered)?
             } else {
                 virtio_core::negotiate_features(offered)?
@@ -999,33 +989,13 @@ mod tests {
     #[test]
     fn only_two_fixed_functions_are_reachable() {
         // Exhaustive match: adding a variant fails to compile here.
-        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
+        for f in [Function::Primary, Function::Archive] {
             match f {
                 Function::Primary => assert_eq!(f.bdf(), 5 << 11),
                 Function::Archive => assert_eq!(f.bdf(), 6 << 11),
-                Function::Boot(slot) => assert_eq!(f.bdf(), u32::from(slot) << 8),
             }
             assert_eq!(f.bdf() & !(0x1f << 11), 0, "bus 0, function 0 only");
             assert_eq!(u32::from(f.slot()) << 8, f.bdf());
-        }
-    }
-    #[test]
-    fn the_medium_is_only_read() {
-        use virtio_core::Operation;
-        let read = Operation::Read {
-            sector: 0,
-            offset: 0,
-            length: 512,
-        };
-        let write = Operation::Write {
-            sector: 0,
-            count: 1,
-        };
-        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
-            let medium = matches!(f, Function::Boot(_));
-            assert!(f.admits(read) && f.admits(Operation::Identity));
-            assert_eq!(f.admits(write), !medium);
-            assert_eq!(f.admits(Operation::Flush), !medium);
         }
     }
 }

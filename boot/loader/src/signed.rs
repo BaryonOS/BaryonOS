@@ -21,7 +21,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{disk::Disk, install::Install, session::image_name, trial::TrialHandoff};
+use boot_protocol::{disk::Disk, install::Install, medium::Medium, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{
@@ -407,12 +407,17 @@ fn image(
     // SAFETY: The file buffer is a dedicated MAX_FILE_SIZE allocation (at least
     // MAX_IMAGE_LEN, asserted below); the firmware wrote sectors * 512 >= length bytes; no other view exists.
     let bytes = unsafe { core::slice::from_raw_parts(file_address as *const u8, length) };
+    loadable(manifest, bytes)?;
+    Ok(length)
+}
+
+fn loadable(manifest: &Manifest, bytes: &[u8]) -> core::result::Result<(), Reject> {
     verify_image(manifest, bytes)?;
     // A correctly signed image the loader cannot load is still not a valid
     // slot: reject it here so the other slot is tried and the floor is only
     // raised for an image that will actually run.
     elf_loader_core::parse(bytes).map_err(|_| Reject::Format)?;
-    Ok(length)
+    Ok(())
 }
 
 const _: () = assert!(update_core::MAX_IMAGE_LEN as usize <= elf_loader_core::MAX_FILE_SIZE);
@@ -489,6 +494,7 @@ pub struct Loaded {
     pub disk: Option<Disk>,
     /// Only from an installation medium.
     pub install: Option<Install>,
+    pub medium: Option<Medium>,
 }
 
 extern "efiapi" fn trampoline(context: *mut Context) {
@@ -505,6 +511,7 @@ extern "efiapi" fn trampoline(context: *mut Context) {
             image,
             disk: None,
             install: None,
+            medium: None,
         });
     #[cfg(feature = "product-boot-test")]
     // SAFETY: Like the firmware handle, it outlives `load` and is not written.
@@ -721,7 +728,7 @@ fn product(
     }
     // By its type alone, so a medium with a wrong layout starts nothing.
     if super::disk::is_medium(fw, store.handle) {
-        return installer::start(fw, &store, disk, scratch, file_address);
+        return installer::start(fw, &store, device, disk, scratch, file_address);
     }
     let header = header(&store, scratch);
     // `SlotView` means manifest and image verified, so verify both images.
@@ -944,6 +951,7 @@ fn product(
             image: id,
             disk: Some(disk),
             install: None,
+            medium: None,
         });
     }
 }

@@ -136,16 +136,23 @@ fn scan(
             Ok(Disk::Unavailable)
         };
     };
+    let whole = *handles
+        .iter()
+        .find(|&&handle| path(fw, handle).is_some_and(|path| path.0 == disk))
+        .ok_or(b"DISK" as Failure)?;
     let (kind, store) = partition(fw, store, &node)?;
-    if kind != STORE_TYPE && kind != MEDIUM_STORE_TYPE {
-        return Err(b"STORE_TYPE");
+    match kind {
+        MEDIUM_STORE_TYPE => {}
+        // Only an installation medium may be a disk that a person takes out.
+        STORE_TYPE if !media(fw, whole)?.removable_media => {}
+        STORE_TYPE => return Err(b"MEDIA"),
+        _ => return Err(b"STORE_TYPE"),
     }
-    // The kernel drives one disk: the one that the system starts from.
+    // Both partitions are on the disk that the system starts from.
     let (_, boot_node) = path(fw, boot)
         .and_then(hard_drive)
         .filter(|(parent, _)| *parent == disk)
         .ok_or(b"BOOT_DISK" as Failure)?;
-    let slot = pci_slot(disk).ok_or(b"SLOT" as Failure)?;
     let mut data = None;
     for entry in partitions(fw, handles, disk) {
         let (kind, range) = entry?;
@@ -153,11 +160,11 @@ fn scan(
             return Err(b"DATA_COUNT");
         }
     }
-    let (other, record): (_, fn(Range, Range, u64, u8) -> Disk) = match (kind == STORE_TYPE, data) {
-        (true, Some(data)) => (data, Disk::new),
+    let other = match (kind == STORE_TYPE, data) {
+        (true, Some(data)) => data,
         // An installation medium has no data partition; it is told apart by its own type.
         (false, None) => match partition(fw, boot, &boot_node)? {
-            (FIRMWARE_TYPE, range) => (range, Disk::installer),
+            (FIRMWARE_TYPE, range) => range,
             _ => return Err(b"FIRMWARE_TYPE"),
         },
         _ => return Err(b"DATA_COUNT"),
@@ -169,14 +176,44 @@ fn scan(
             return Err(b"OVERLAP");
         }
     }
-    let whole = handles
-        .iter()
-        .find(|&&handle| path(fw, handle).is_some_and(|path| path.0 == disk))
-        .ok_or(b"DISK" as Failure)?;
-    match record(store, other, sectors(fw, *whole, false)?, slot) {
+    let count = sectors(fw, whole, false)?;
+    let record = if kind == STORE_TYPE {
+        // The kernel drives this disk itself, so it has to find it.
+        Disk::new(store, other, count, pci_slot(disk).ok_or(b"SLOT" as Failure)?)
+    } else {
+        Disk::installer(store, other, count, guid(fw, whole)?)
+    };
+    match record {
         Disk::Rejected => Err(b"RANGES"),
         disk => Ok(disk),
     }
+}
+
+/// The GUID in the header of the partition table of this disk.
+fn guid(fw: &Firmware, disk: efi::Handle) -> Result<[u8; 16]> {
+    #[repr(align(4096))]
+    struct Buffer([u8; SECTOR]);
+    let mut buffer = Buffer([0; SECTOR]);
+    let media = media(fw, disk)?;
+    let protocol = fw.protocol::<block_io::Protocol>(disk, block_io::PROTOCOL_GUID)?;
+    // SAFETY: Live Block I/O protocol of this handle; the buffer has one sector of the size
+    // that `sectors` checked, and more than the alignment that a driver may ask.
+    let status = unsafe {
+        ((*protocol).read_blocks)(
+            protocol,
+            media.media_id,
+            1,
+            SECTOR,
+            buffer.0.as_mut_ptr().cast(),
+        )
+    };
+    check(status, b"PARTITION_TABLE")?;
+    if buffer.0[..8] != *b"EFI PART" {
+        return Err(b"PARTITION_TABLE");
+    }
+    let mut guid = [0; 16];
+    guid.copy_from_slice(&buffer.0[56..72]);
+    Ok(guid)
 }
 
 /// Type and range of every partition directly on the disk with this path.
@@ -301,12 +338,10 @@ fn partition(
     Ok((entry.partition_type_guid, range))
 }
 
-/// The size of a partition or of a whole disk that is fixed and has the block
-/// size of the store.
+/// The size of a partition or of a whole disk that has the block size of the store.
 fn sectors(fw: &Firmware, handle: efi::Handle, partition: bool) -> Result<u64> {
     let media = media(fw, handle)?;
     if !media.media_present
-        || media.removable_media
         || media.block_size != SECTOR as u32
         || media.logical_partition != partition
     {

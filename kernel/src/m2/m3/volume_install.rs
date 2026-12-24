@@ -1,5 +1,6 @@
-//! Installer start (issue 1623): what a disk says about itself, and the check of
-//! the target right before the kernel lets the installer write it.
+//! Installer start (issues 1623 and 1824): what a disk says about itself, the check of
+//! the target right before the kernel lets the installer write it, and the copy of the
+//! medium that the loader left in memory.
 use super::*;
 
 /// Bytes of the answer to 0x45.
@@ -54,6 +55,7 @@ impl Drive {
 #[cfg(feature = "native-window-session-installer")]
 mod check {
     use super::*;
+    use boot_protocol::medium::MEDIUM_SECTORS;
 
     /// No capability has this object, so no process can poll the request.
     fn binding(init: u64) -> Binding {
@@ -62,34 +64,90 @@ mod check {
             object_key: u64::MAX,
         }
     }
-    /// Sectors of a disk that works: 0 the target, 1 the medium.
-    pub(in super::super::super) fn sectors(dev: usize) -> Option<u64> {
-        let lane = &runtime().lanes[dev];
+    /// Sectors of the target, when that disk works.
+    pub(in super::super::super) fn sectors() -> Option<u64> {
+        let lane = &runtime().lanes[0];
         (lane.offline == 0).then_some(lane.device.as_ref()?.capacity)
     }
-    /// TEST: past every grant, the driver itself refuses to write the medium.
-    #[cfg(feature = "test-window-session-installer")]
-    pub(in super::super::super) fn medium_refuses_writes() -> bool {
-        let Some(device) = runtime().lanes[1].device.as_mut() else {
-            return false;
+    /// Lane 1 answers from memory. Without a copy it stays off.
+    pub(in super::super) fn prepare(lane: &mut Lane) {
+        lane.offline = -14;
+        if crate::m2::medium().is_some() {
+            lane.policy.reset_completed(true).unwrap();
+            lane.offline = 0;
+        }
+    }
+    /// A read of the copy of the medium, complete at once. Every other request is refused,
+    /// so nothing in the kernel can write the copy.
+    pub(in super::super) fn read_medium(
+        lane: &mut Lane,
+        binding: Binding,
+        op: Operation,
+        now: u64,
+    ) -> Result<u64, i64> {
+        let (Some(medium), Operation::Read { sector, .. }) = (crate::m2::medium(), op) else {
+            return Err(-5);
         };
+        let request = lane
+            .policy
+            .prepare(binding, op, MEDIUM_SECTORS, now, TIMEOUT)
+            .map_err(err)?;
+        // `prepare` took the range, so every sector of it has a place.
+        for (at, out) in (sector..sector + op.sectors()).zip(lane.data.as_chunks_mut::<512>().0) {
+            let (page, offset) = medium.sector(at).unwrap();
+            crate::m2::paging::medium_read(page, |bytes| {
+                // SAFETY: One whole sector inside the page that is mapped for this call; the
+                // target is our own buffer.
+                unsafe { ptr::copy_nonoverlapping(bytes.add(offset), out.as_mut_ptr(), 512) }
+            });
+        }
+        lane.policy.publish(request.epoch, request.ticket).unwrap();
+        lane.policy
+            .complete(request.epoch, request.ticket, Completion::Success)
+            .unwrap();
+        Ok(request.ticket)
+    }
+    /// TEST: past every grant, the broker itself refuses to write the medium.
+    #[cfg(feature = "test-window-session-installer")]
+    pub(in super::super::super) fn medium_refuses_writes(s: &State, init: u64) -> bool {
         let write = Operation::Write {
             sector: 0,
             count: 1,
         };
-        [(write, Some(&[0u8; 512][..])), (Operation::Flush, None)]
-            .into_iter()
-            .all(|(operation, input)| {
-                device.prepare_operation(operation, input, false)
-                    == Err(virtio_core::Error::Unsupported)
-            })
+        [
+            (write, Some(&[0u8; 512][..])),
+            (Operation::Flush, None),
+            (Operation::Identity, None),
+        ]
+        .into_iter()
+        .all(|(operation, input)| submit(s, 1, binding(init), operation, input) == Err(-5))
     }
     /// Ask the target who it is. -8: busy, ask again.
     pub(in super::super::super) fn ask(s: &State, init: u64) -> Result<u64, i64> {
         submit(s, 0, binding(init), Operation::Identity, None)
     }
-    /// The answer, once. `None`: not there yet.
+    /// Read the header of the partition table of the target. -8: busy, ask again.
+    pub(in super::super::super) fn read_table(s: &State, init: u64) -> Result<u64, i64> {
+        let header = Operation::Read {
+            sector: 1,
+            offset: 0,
+            length: 512,
+        };
+        submit(s, 0, binding(init), header, None)
+    }
+    /// The answer to `ask`, once. `None`: not there yet.
     pub(in super::super::super) fn answer(init: u64, ticket: u64) -> Option<Result<Drive, i64>> {
+        finished(init, ticket, Drive::of)
+    }
+    /// The answer to `read_table`: where a partition table has its GUID.
+    pub(in super::super::super) fn table(init: u64, ticket: u64) -> Option<Result<[u8; 16], i64>> {
+        finished(init, ticket, |lane| lane.data[56..72].try_into().ok())
+    }
+    fn finished<T>(
+        init: u64,
+        ticket: u64,
+        read: impl FnOnce(&Lane) -> Option<T>,
+    ) -> Option<Result<T, i64>> {
         let lane = &mut runtime().lanes[0];
         if let Some((_, code)) = lane.error.take_if(|(q, _)| q.ticket == ticket) {
             return Some(Err(code));
@@ -98,10 +156,10 @@ mod check {
             Err(virtio_core::Error::Pending) => None,
             Err(e) => Some(Err(err(e))),
             Ok(request) => {
-                let drive = Drive::of(lane);
+                let value = read(lane);
                 lane.policy.consume(binding(init), ticket).unwrap();
-                Some(match (request.completion, drive) {
-                    (Some(Completion::Success), Some(drive)) => Ok(drive),
+                Some(match (request.completion, value) {
+                    (Some(Completion::Success), Some(value)) => Ok(value),
                     _ => Err(-14),
                 })
             }

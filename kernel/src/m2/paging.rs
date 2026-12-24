@@ -1367,6 +1367,27 @@ pub fn physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
         result
     }
 }
+/// `physical_read` for one page of the installation medium that the loader left above every
+/// frame of the pool. `boot_protocol::medium` proved that the loader owns the page.
+#[cfg(feature = "native-window-session-installer")]
+pub fn medium_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
+    assert_eq!(pa % PAGE, 0);
+    assert!(pa >= PAGE * FRAME_COUNT as u64 && pa & !ADDRESS == 0);
+    // SAFETY: Same serialized scratch lifetime as physical(). The RO/NX alias is outside the
+    // pool, so it is no second view of a frame that anything owns or writes.
+    unsafe {
+        let (va, entry) = scratch_slot();
+        if entry.read_volatile() != 0 {
+            scratch_busy();
+        }
+        entry.write_volatile(pa | PRESENT | NX);
+        invalidate(va);
+        let result = operation(va as *const u8);
+        entry.write_volatile(0);
+        invalidate(va);
+        result
+    }
+}
 // ---- L01 R4c weight pool (`native-ai-artifact-weights`), appended so that
 // every other image stays byte-identical (K-R4-5; K answers on #534). ----
 #[cfg(feature = "native-ai-artifact-weights")]

@@ -647,6 +647,7 @@ version = "0.1.0"
 dependencies = [
  "boot-protocol",
  "elf-loader-core",
+ "install-plan",
  "nieuw-os-tpm-crb",
  "r-efi",
  "tpm-session",

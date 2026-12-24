@@ -233,40 +233,34 @@ fn only_a_function_on_the_first_root_bus_has_a_slot() {
 }
 
 #[test]
-fn an_installer_record_names_its_own_medium_and_never_a_volume() {
-    const MEDIUM: u8 = 9 << 3;
+fn an_installer_record_names_the_medium_and_never_a_volume() {
+    const GUID: [u8; 16] = *b"0123456789abcdef";
     let firmware = range(34, 2048);
     let store = range(4096, MIN_STORE_SECTORS);
     let sectors = 4096 + MIN_STORE_SECTORS + BACKUP_SECTORS;
-    let disk = Disk::installer(store, firmware, sectors, MEDIUM);
+    let disk = Disk::installer(store, firmware, sectors, GUID);
     assert_eq!(
         disk,
         Disk::Installer {
-            store,
-            firmware,
-            sectors,
-            slot: MEDIUM
+            guid: GUID,
+            sectors
         }
     );
     let good = disk.to_bytes();
     assert_eq!((Disk::decode(&good), good[12]), (disk, 3));
     // No device gives this start a volume, also not the medium itself.
-    for device in [None, Some((MEDIUM, sectors)), Some((KERNEL_SLOT, sectors))] {
+    for device in [None, Some((9 << 3, sectors)), Some((SLOT, sectors))] {
         assert_eq!(disk.volume_start(device, 1), None);
     }
-    // The place of the target, each range past its limit, and a shared sector.
+    // No name, each range past its limit, and a shared sector.
     for bad in [
-        Disk::installer(store, firmware, sectors, KERNEL_SLOT),
-        Disk::installer(store, firmware, sectors - 1, MEDIUM),
-        Disk::installer(store, range(33, 2048), sectors, MEDIUM),
-        Disk::installer(store, range(34, 0), sectors, MEDIUM),
-        Disk::installer(store, range(34, 4063), sectors, MEDIUM),
-        Disk::installer(
-            range(4096, MIN_STORE_SECTORS - 1),
-            firmware,
-            sectors,
-            MEDIUM,
-        ),
+        Disk::installer(store, firmware, sectors, [0; 16]),
+        Disk::installer(store, firmware, sectors - 1, GUID),
+        Disk::installer(store, range(33, 2048), sectors, GUID),
+        Disk::installer(store, range(34, 0), sectors, GUID),
+        Disk::installer(store, range(34, 4063), sectors, GUID),
+        Disk::installer(range(4096, MIN_STORE_SECTORS - 1), firmware, sectors, GUID),
+        Disk::decode(&Disk::Installer { guid: [0; 16], sectors }.to_bytes()),
     ] {
         assert_eq!(bad, Rejected);
     }
@@ -275,6 +269,21 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
         let mut bytes = good;
         bytes[12] = state;
         let other = Disk::decode(&bytes);
-        assert_eq!(other.volume_start(Some((KERNEL_SLOT, sectors)), 1), None);
+        assert_eq!(other.volume_start(Some((SLOT, sectors)), 1), None);
+    }
+}
+
+#[test]
+fn a_byte_beside_the_medium_rejects() {
+    let sectors = 1 << 20;
+    let good = Disk::Installer {
+        guid: [7; 16],
+        sectors,
+    }
+    .to_bytes();
+    for at in (0..DISK_SIZE).filter(|at| !(16..40).contains(at)) {
+        let mut bytes = good;
+        bytes[at] ^= 0x80;
+        assert_eq!(Disk::decode(&bytes), Rejected, "byte {at}");
     }
 }

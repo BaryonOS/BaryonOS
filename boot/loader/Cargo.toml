@@ -37,7 +37,7 @@ tpm-hauth-provision-test = ["tpm-hauth-verify-test"]
 # (`update_core::trial::product_step`) with TEST anchors. Only an enrolled TPM
 # that proves its identity lets it write: recovery slots, the UEFI floor and the
 # update indices. Every other class writes nothing except an unfinished Retire.
-product-boot-test = ["signed-boot-test", "dep:nieuw-os-tpm-crb", "dep:tpm-session"]
+product-boot-test = ["signed-boot-test", "dep:install-plan", "dep:nieuw-os-tpm-crb", "dep:tpm-session"]
 # TEST only: the identity of the computer may also come from a signed `\ENROLL`
 # on the ESP. A product loader knows only the registration of an installation: a
 # file on the start disk never decides which TPM belongs to a computer.
@@ -62,6 +62,7 @@ r-efi = { version = "=7.2.0", default-features = false }
 boot-protocol = { path = "../../crates/boot-protocol" }
 elf-loader-core = { path = "../../crates/elf-loader-core" }
 update-core = { path = "../../crates/update-core", optional = true }
+install-plan = { path = "../../crates/install-plan", optional = true }
 nieuw-os-tpm-crb = { path = "../../drivers/tpm-crb", optional = true }
 tpm-session = { path = "../../crates/tpm-session", optional = true }
 

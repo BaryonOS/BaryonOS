@@ -28,6 +28,7 @@ mod start {
 #[cfg(feature = "native-window-session-installer")]
 mod start {
     use super::*;
+    use boot_protocol::medium::MEDIUM_SECTORS;
     use m5::install;
 
     pub const ELF: &[u8] = include_bytes!(env!("NOS_INSTALLER_SERVICE_ELF"));
@@ -52,6 +53,9 @@ mod start {
     const WHY: u64 = 224;
     /// Counts the links with the screen, after the words of the link.
     const LINK: u64 = 240;
+    /// The size of the medium, and the GUID of its partition table, which no target has.
+    const SIZE: u64 = 96;
+    const GUID: u64 = 288;
     /// Page of init: names the installer in 0x54.
     const INIT_INSTALLER: u64 = 752;
     #[cfg(feature = "test-window-session-installer")]
@@ -62,13 +66,24 @@ mod start {
     /// Lines about a disk that was looked at, for one start.
     const LOOKS: u64 = 16;
 
+    /// What the target still has to say before it may be written.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Step {
+        /// The request for its identity.
+        Identity(u64),
+        /// It is the disk that the person agreed to, with this many sectors. The header
+        /// of its partition table comes next, once no other request is in the way.
+        Agreed(u64),
+        /// The request for that header.
+        Table(u64, u64),
+    }
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Right {
         /// Nobody has asked.
         Open,
-        /// The target was asked for its identity.
+        /// The target is being asked.
         Asked {
-            ticket: u64,
+            step: Step,
             length: usize,
             identity: [u8; MAX_IDENTITY],
         },
@@ -110,20 +125,8 @@ mod start {
         !matches!(s.processes[VOLUME].status, Status::Dead | Status::Dying)
     }
 
-    /// Sectors of the medium, when the disk in the slot of the record also has the
-    /// size of the record.
-    fn medium() -> Option<u64> {
-        let Disk::Installer { sectors, .. } = crate::m2::disk() else {
-            return None;
-        };
-        install::sectors(1).filter(|n| *n == sectors)
-    }
-
     pub fn manifest(s: &State) {
-        let Disk::Installer {
-            store, firmware, ..
-        } = crate::m2::disk()
-        else {
+        let Disk::Installer { guid, sectors } = crate::m2::disk() else {
             return;
         };
         let [init, installer] = [INIT, VOLUME].map(|slot| s.processes[slot].pid);
@@ -139,15 +142,15 @@ mod start {
                     .unwrap()
             })
         };
-        let medium = read(1, medium());
-        let target = read(0, install::sectors(0));
+        let medium = read(1, crate::m2::medium().map(|_| MEDIUM_SECTORS));
+        let target = read(0, install::sectors());
         serial::write(if medium != 0 {
             b"DISK:CAPTURED\n"
         } else {
-            b"DISK:REJECTED:MISMATCH\n"
+            b"DISK:REJECTED:NO_COPY\n"
         });
         #[cfg(feature = "test-window-session-installer")]
-        if medium != 0 && install::medium_refuses_writes() {
+        if medium != 0 && install::medium_refuses_writes(s, init) {
             serial::write(b"TEST:INSTALLER_MEDIUM_READ_ONLY\n");
         }
         let entropy = e.create_entropy(installer).unwrap();
@@ -157,17 +160,19 @@ mod start {
             (TARGET, target),
             (64, entropy),
             (88, init),
-            (96, firmware.first),
-            (104, store.first),
+            (SIZE, sectors),
         ] {
             put(s, VOLUME, at, value);
+        }
+        for (at, word) in (GUID..).step_by(8).zip(guid.as_chunks::<8>().0) {
+            put(s, VOLUME, at, u64::from_le_bytes(*word));
         }
         // Only to name it: init can see it end, and cannot end it.
         let name = e.create_process_with(init, installer, OBSERVE).unwrap();
         put(s, INIT, INIT_INSTALLER, name);
         // TEST: init chooses its questions by the size of the target.
         #[cfg(feature = "test-window-session-installer")]
-        put(s, INIT, TEST_SECTORS, install::sectors(0).unwrap_or(0));
+        put(s, INIT, TEST_SECTORS, install::sectors().unwrap_or(0));
         // Without a token no question of init reaches a disk, so nothing ever gets
         // a right to write one. The token itself is never printed.
         match crate::m2::take_install().0 {
@@ -273,23 +278,23 @@ mod start {
                 #[cfg(feature = "test-window-session-installer")]
                 put(s, INIT, TEST_HOLD.1, s.ticks + 5);
                 install().right = Right::Asked {
-                    ticket,
+                    step: Step::Identity(ticket),
                     length,
                     identity,
                 };
                 Err(-8)
             }
             Right::Asked {
-                ticket,
+                step,
                 length: l,
                 identity: i,
             } => {
                 if question == Ok((l, i)) && alive(s) {
                     return Err(-8);
                 }
-                // `decide` takes the answer, which now fits no disk.
+                // `decide` takes the answer, and then refuses.
                 install().right = Right::Asked {
-                    ticket,
+                    step,
                     length: 0,
                     identity: i,
                 };
@@ -333,10 +338,10 @@ mod start {
         Err(code)
     }
 
-    /// Give the right in the same kernel entry that sees the answer of the disk.
+    /// Give the right in the same kernel entry that sees the last answer of the disk.
     fn decide(s: &State) {
         let Right::Asked {
-            ticket,
+            step,
             length,
             identity,
         } = install().right
@@ -345,32 +350,64 @@ mod start {
         };
         let [init, installer] = [INIT, VOLUME].map(|slot| s.processes[slot].pid);
         #[cfg(feature = "test-window-session-installer")]
-        if install::sectors(0) == Some(TEST_HOLD.0) && s.ticks < word(s, INIT, TEST_HOLD.1) {
+        if install::sectors() == Some(TEST_HOLD.0) && s.ticks < word(s, INIT, TEST_HOLD.1) {
             return;
         }
-        let Some(answer) = install::answer(init, ticket) else {
-            return;
+        // Also while the disk is asked, the question can turn out to be wrong and the
+        // installer can end.
+        let stands = length != 0 && alive(s) && crate::m2::medium().is_some();
+        let answered = match step {
+            Step::Identity(ticket) => match install::answer(init, ticket) {
+                None => return,
+                Some(answer) => answer.and_then(|drive| {
+                    let agreed = drive.sector_size == 512
+                        && !drive.identity().is_empty()
+                        && drive.identity() == &identity[..length];
+                    agreed.then_some(Step::Agreed(drive.capacity)).ok_or(-5)
+                }),
+            },
+            Step::Agreed(_) if !stands => Err(-5),
+            Step::Agreed(capacity) => match install::read_table(s, init) {
+                Err(-8) => return,
+                asked => asked.map(|ticket| Step::Table(capacity, ticket)),
+            },
+            Step::Table(capacity, ticket) => match install::table(init, ticket) {
+                None => return,
+                // The medium itself, or a copy of it.
+                Some(Ok(guid)) if of_medium(guid) => Err(-5),
+                Some(Ok(_)) if stands && install::sectors() == Some(capacity) => {
+                    return give(s, installer, capacity, length, identity)
+                }
+                Some(answer) => Err(answer.err().unwrap_or(-5)),
+            },
         };
-        let drive = match answer {
-            Ok(drive) => drive,
+        match answered {
+            Ok(step) => {
+                install().right = Right::Asked {
+                    step,
+                    length,
+                    identity,
+                }
+            }
             Err(code) => {
                 let _ = refuse(code);
-                return;
             }
-        };
-        if drive.sector_size != 512
-            || drive.identity().is_empty()
-            || drive.identity() != &identity[..length]
-            || medium().is_none()
-            || !alive(s)
-        {
-            let _ = refuse(-5);
-            return;
         }
+    }
+    fn of_medium(table: [u8; 16]) -> bool {
+        matches!(crate::m2::disk(), Disk::Installer { guid, .. } if guid == table)
+    }
+    fn give(
+        s: &State,
+        installer: u64,
+        sector_count: u64,
+        length: usize,
+        identity: [u8; MAX_IDENTITY],
+    ) {
         let scope = BlockScope {
             device: 0,
             first_sector: 0,
-            sector_count: drive.capacity,
+            sector_count,
         };
         let e = m4::engine();
         let Ok(write) =

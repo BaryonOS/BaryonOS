@@ -68,6 +68,28 @@ pub enum Part {
     Store,
 }
 
+/// What an installation reads of the medium: the part, its first sector and the number
+/// of sectors. The loader puts these pieces in memory one after the other.
+pub const PIECES: [(Part, u64, u64); 4] = [
+    (Part::Firmware, 0, FIRMWARE_SECTORS),
+    (Part::Store, 0, 1),
+    (Part::Store, INBOX, SLOT),
+    (Part::Store, STORE_SECTORS - 1, 1),
+];
+pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + SLOT + 2;
+
+/// Where these sectors are among the pieces. `None` when one piece does not have them all.
+pub fn packed(part: Part, first: u64, count: u64) -> Option<u64> {
+    let mut before = 0;
+    for (piece, at, sectors) in PIECES {
+        if part == piece && first >= at && first.checked_add(count)? <= at + sectors {
+            return Some(before + first - at);
+        }
+        before += sectors;
+    }
+    None
+}
+
 /// The medium that this system was started from. Both parts must stay the same, also
 /// between two attempts: an interrupted installation is recognised by them.
 pub trait Medium {
@@ -147,18 +169,13 @@ pub(crate) fn content<M: Medium>(
 ) -> Option<()> {
     out.fill(0);
     let end = first + (out.len() / SECTOR) as u64;
-    // From where on the medium, to where on this disk.
-    for (part, source, at, count) in [
-        (Part::Firmware, 0, FIRMWARE_AT, FIRMWARE_SECTORS),
-        (Part::Store, 0, STORE_AT, 1),
-        (Part::Store, INBOX, STORE_AT + SLOT_A, SLOT),
-        (
-            Part::Store,
-            STORE_SECTORS - 1,
-            STORE_AT + STORE_SECTORS - 1,
-            1,
-        ),
-    ] {
+    let places = [
+        FIRMWARE_AT,
+        STORE_AT,
+        STORE_AT + SLOT_A,
+        STORE_AT + STORE_SECTORS - 1,
+    ];
+    for ((part, source, count), at) in PIECES.into_iter().zip(places) {
         let (from, to) = (first.max(at), end.min(at + count));
         if from < to {
             let bytes = &mut out[(from - first) as usize * SECTOR..(to - first) as usize * SECTOR];

@@ -86,13 +86,14 @@ pub enum Disk {
         slot: u8,
     },
     /// The system starts from an installation medium: a store of the type for
-    /// media, and no data partition. `firmware` is the partition that the loader
-    /// was read from. There is no volume in this start.
+    /// media, and no data partition. There is no volume in this start, and the
+    /// kernel never uses the medium itself: `crate::medium` has a copy.
     Installer {
-        store: Range,
-        firmware: Range,
+        /// Of the partition table. The disk that has it too is the medium, or a
+        /// copy of it, and is never written.
+        guid: [u8; 16],
+        /// The size of the medium, to show it.
         sectors: u64,
-        slot: u8,
     },
     /// The ranges, or the absence of partitions, cannot be trusted.
     Rejected,
@@ -123,18 +124,13 @@ impl Disk {
         }
     }
 
-    /// The record of a start from an installation medium. The place of the kernel's
-    /// disk belongs to the disk that is installed to, so a medium there is refused.
-    pub fn installer(store: Range, firmware: Range, sectors: u64, slot: u8) -> Self {
-        if slot == KERNEL_SLOT || !fit(store, firmware, 1, sectors) {
+    /// The record of a start from the installation medium with these partitions and
+    /// this partition table.
+    pub fn installer(store: Range, firmware: Range, sectors: u64, guid: [u8; 16]) -> Self {
+        if guid == [0; 16] || !fit(store, firmware, 1, sectors) {
             return Self::Rejected;
         }
-        Self::Installer {
-            store,
-            firmware,
-            sectors,
-            slot,
-        }
+        Self::Installer { guid, sectors }
     }
 
     /// The sector of the kernel's block device from which the volume service
@@ -169,22 +165,10 @@ impl Disk {
                 [store.first, store.count, data.first, data.count, sectors],
             ),
             Self::Rejected => (2, 0, [0; 5]),
-            Self::Installer {
-                store,
-                firmware,
-                sectors,
-                slot,
-            } => (
-                3,
-                slot,
-                [
-                    store.first,
-                    store.count,
-                    firmware.first,
-                    firmware.count,
-                    sectors,
-                ],
-            ),
+            Self::Installer { guid, sectors } => {
+                let half = |at: usize| u64::from_le_bytes(guid[at..at + 8].try_into().unwrap());
+                (3, 0, [half(0), half(8), sectors, 0, 0])
+            }
         };
         let mut b = [0; DISK_SIZE];
         b[..8].copy_from_slice(&MAGIC);
@@ -208,12 +192,14 @@ impl Disk {
             first: word(at),
             count: word(at + 8),
         };
-        let read = if b[12] == 3 {
-            Self::installer
-        } else {
-            Self::new
+        let disk = match (b[12], b[16..32].try_into().unwrap()) {
+            (3, guid) if guid != [0; 16] => Self::Installer {
+                guid,
+                sectors: word(32),
+            },
+            (3, _) => Self::Rejected,
+            _ => Self::new(range(16), range(32), word(48), b[13]),
         };
-        let disk = read(range(16), range(32), word(48), b[13]);
         if disk.to_bytes() == *b {
             disk
         } else {
