@@ -11,11 +11,13 @@ pub mod display_modes;
 pub mod dmar;
 pub mod firmware;
 pub mod floor;
+pub mod gpt;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub mod graphics;
 #[cfg(feature = "smp-legacy-wire")]
 #[path = "graphics_legacy.rs"]
 pub mod graphics;
+pub mod install;
 #[cfg(feature = "smp-legacy-wire")]
 mod legacy;
 #[cfg(feature = "smp-legacy-wire")]

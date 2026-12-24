@@ -90,6 +90,8 @@ struct Firmware {
         allow(dead_code)
     )]
     runtime: *mut efi::RuntimeServices,
+    #[cfg(feature = "product-boot-test")]
+    console: *mut efi::protocols::simple_text_output::Protocol,
 }
 
 const FILE_ABSENT: &[u8] = b"KERNEL_OPEN";
@@ -131,6 +133,8 @@ impl Firmware {
             services: table.boot_services,
             acpi_handoff: capture_acpi_handoff(table),
             runtime: table.runtime_services,
+            #[cfg(feature = "product-boot-test")]
+            console: table.con_out,
         };
         // SAFETY: Live service, disable watchdog; zero data size permits null data.
         check(
@@ -151,6 +155,25 @@ impl Firmware {
     fn runtime(&self) -> &efi::RuntimeServices {
         // SAFETY: Validated at construction; the live phase ends at freeze.
         unsafe { &*self.runtime }
+    }
+
+    /// Writes ASCII text on a cleared screen, for a person. A computer without a
+    /// screen has only the serial markers.
+    #[cfg(feature = "product-boot-test")]
+    fn show(&self, text: &[&[u8]]) {
+        if !aligned(self.console) {
+            return;
+        }
+        // SAFETY: The live system table named this protocol; checked null/alignment,
+        // and no other reference to it exists.
+        let console = unsafe { &*self.console };
+        // SAFETY: Live protocol of the firmware, before ExitBootServices.
+        let _ = unsafe { (console.clear_screen)(self.console) };
+        for &byte in text.iter().copied().flatten() {
+            let mut character = [u16::from(byte), 0];
+            // SAFETY: As above; the text ends with a zero and outlives the call.
+            let _ = unsafe { (console.output_string)(self.console, character.as_mut_ptr()) };
+        }
     }
 
     fn pages(&self, pages: usize, kind: efi::MemoryType, address: Option<u64>) -> Result<u64> {
@@ -586,7 +609,13 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
-    let (file_length, trial, image_id, disk) = signed::load(&fw, device, file_address, &session)?;
+    let signed::Loaded {
+        length: file_length,
+        trial,
+        image: image_id,
+        disk,
+        install,
+    } = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
         let (root, kernel) = fw.open_kernel(device)?;
@@ -665,6 +694,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 480, clear of every other one (checked there).
         unsafe {
             ((info_address + DISK_OFFSET) as *mut [u8; DISK_SIZE]).write(disk.to_bytes());
+        }
+    }
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(install) = install {
+        use boot_protocol::install::{INSTALL_OFFSET, INSTALL_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 48-byte
+        // extension at offset 536, clear of every other one (checked there).
+        unsafe {
+            ((info_address + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE]).write(install.to_bytes());
         }
     }
 

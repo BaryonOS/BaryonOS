@@ -282,10 +282,11 @@ fn session_action_waits_for_the_last_letter_before_focus_cancellation() {
 fn an_old_answer_to_a_stop_never_reaches_a_later_one() {
     let sent = |refusal: &mut Refusal, room: bool| {
         let mut message = Vec::new();
-        refusal.send(|bytes| {
+        let nothing_waits = refusal.send(|bytes| {
             message.extend_from_slice(bytes);
             room
         });
+        assert_eq!(nothing_waits, room || message.is_empty());
         message
     };
     let mut refusal = Refusal::default();

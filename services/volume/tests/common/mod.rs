@@ -27,6 +27,9 @@ pub struct SimDisk {
     pub crashed: bool,
     /// Fail exactly the n-th mutating operation, then keep working.
     pub fail_once_at: Option<usize>,
+    /// A failed flush drops every write before it, the worst that a drive may do.
+    /// With this the drive still has them.
+    pub keeps_unflushed: bool,
     pub fail_reads_from: Option<u64>,
     /// This one sector cannot be read.
     pub bad_sector: Option<u64>,
@@ -59,6 +62,7 @@ impl SimDisk {
             crash_at: None,
             crashed: false,
             fail_once_at: None,
+            keeps_unflushed: false,
             fail_reads_from: None,
             bad_sector: None,
             scope: None,
@@ -149,7 +153,13 @@ impl Disk for SimDisk {
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
-        self.mutating()?;
+        if let Err(status) = self.mutating() {
+            // After a crash `crash_image` tries every part of them.
+            if !self.crashed && !self.keeps_unflushed {
+                self.pending.clear();
+            }
+            return Err(status);
+        }
         self.ops += 1;
         self.log.push((Op::Flush, 0));
         for (sector, data) in self.pending.drain(..) {

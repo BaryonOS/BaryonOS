@@ -28,6 +28,12 @@ test-snd-quarantine = ["native-virtio-snd-probe"]
 usb-input = ["native-xhci-probe"]
 # The first page that the controller writes lies outside its pages, or in those it only reads.
 test-xhci-readonly-fault = ["native-xhci-probe"]
+# Internal: an NVMe disk of the boot record (path, checks, pinned DMA pages). Not a
+# profile and no capability. Select a profile below.
+nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
+# Issue 1755: kernel-only start, transfer, reset and refusal of an emulated NVMe disk
+# (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
+native-nvme-probe = ["milestone-m2", "nvme-disk"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
@@ -780,6 +786,7 @@ capability-core = { path = "../crates/capability-core" }
 update-core = { path = "../crates/update-core", default-features = false, optional = true }
 virtio-core = { path = "../crates/virtio-core" }
 virtio-blk-driver = { path = "../drivers/virtio-blk" }
+nvme-driver = { path = "../drivers/nvme", optional = true }
 virtio-rng-driver = { path = "../drivers/virtio-rng", optional = true }
 virtio-net-driver = { path = "../drivers/virtio-net", optional = true }
 block-protocol = { path = "../services/block" }
