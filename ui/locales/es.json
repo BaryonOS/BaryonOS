@@ -2283,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Teclas de una en una · Sí",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Teclas de una en una · No",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Queda pulsada para la tecla siguiente",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Queda pulsada hasta que la pulses otra vez",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Pantalla en negro · Nunca",
    "source": "c32ef2fe",
