@@ -1,7 +1,7 @@
 //! The driver against a model of a controller with devices, which can break every rule.
 use nieuw_os_usb_core::boot_session::Changes;
 use nieuw_os_xhci_probe::controller::{
-    pages_needed, Access, Controller, Error, Event, Reason, PAGE_BYTES,
+    pages_needed, written, Access, Controller, Error, Event, Reason, PAGE_BYTES,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -120,6 +120,8 @@ struct World {
     hub_count: u8,
     /// Bytes of a port status that arrive.
     status_bytes: usize,
+    /// When a hub turned its last port on.
+    hub_power: BTreeMap<usize, u64>,
     /// The reset of this hub port never ends.
     endless: usize,
     slots: Vec<Option<Slot>>,
@@ -197,6 +199,7 @@ impl World {
         for (i, byte) in bytes.iter().enumerate() {
             let (page, word) = self.at((address + i as u64) & !3);
             let shift = (address as usize + i) % 4 * 8;
+            assert!(written(page), "the controller writes page {page}");
             let old = &mut self.memory[page][word];
             *old = *old & !(0xff << shift) | u32::from(*byte) << shift;
         }
@@ -209,6 +212,7 @@ impl World {
             let table = self.register64(RUNTIME + 0x30);
             let entry = self.long(table) + self.event.0 as u64 * 16;
             let (page, word) = self.at(entry);
+            assert!(written(page), "the controller writes page {page}");
             self.memory[page][word..word + 3].copy_from_slice(&[event[0], 0, event[1]]);
             self.memory[page][word + 3] = event[2] | self.event.1;
             self.event.0 += 1;
@@ -264,13 +268,16 @@ impl World {
         let state = self.hub_ports.get_mut(&place);
         let bit = 1 << (setup[2] % 32);
         match (setup[0], setup[1], setup[2]) {
-            (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 50, 0, 0, 0xff],
+            (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 75, 0, 0, 0xff],
             (0xa0, 0, _) => return vec![0; 4],
             (0xa3, 0, _) => {
+                let ready = self.hub_power[&hub] + 150;
+                assert!(self.clock >= ready, "the power is not good yet");
                 let state = state.map_or(0, |state| *state).to_le_bytes();
                 return state[..self.status_bytes].to_vec();
             }
             (0x23, 3, 8) => {
+                self.hub_power.insert(hub, self.clock);
                 let connected = self.usb.contains_key(&place);
                 let state = if connected { 0x1_0101 } else { 0x100 };
                 self.hub_ports.entry(place).or_insert(state);
@@ -447,7 +454,9 @@ impl World {
                     assert!(!strict || known, "the hub comes first");
                 }
                 let translator = self.word(input + 64 + 8) & 0xffff;
-                assert!(!strict || translator == self.translator(state.port, speed));
+                // Nothing is known here about a device that was just pulled.
+                let gone = !self.usb.contains_key(&state.port);
+                assert!(!strict || gone || translator == self.translator(state.port, speed));
                 if self.resetting.is_some() {
                     code = 4;
                 }
@@ -456,7 +465,8 @@ impl World {
             }
             12 => {
                 let added = self.word(input + 4);
-                let is_hub = self.usb.get(&state.port).is_some_and(|d| d.device[4] == 9);
+                // A device that was just pulled can have been a hub.
+                let is_hub = self.usb.get(&state.port).is_none_or(|d| d.device[4] == 9);
                 if self.word(input + 64) >> 26 & 1 == 1 {
                     assert!(!strict || is_hub && added == 1);
                     state.ports = self.word(input + 64 + 4) >> 24;
@@ -661,6 +671,7 @@ impl Model {
             race: 0,
             hub_count: HUB_PORTS as u8,
             status_bytes: 4,
+            hub_power: BTreeMap::new(),
             endless: 0,
             slots: vec![None; 33],
             command: (0, 0),
@@ -1326,10 +1337,29 @@ fn a_noisy_hub_does_not_stop_other_ports() {
             for port in 2..=4 {
                 *world.hub_ports.get_mut(&behind(3, port)).unwrap() |= 0x1f << 16;
             }
+            world.report(3, 1, &[0b1_1100], 1, 0);
         });
         events.extend(run.events(1));
     }
     assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+}
+
+#[test]
+fn a_hub_that_reports_a_wrong_length_starts_again() {
+    let model = Model::new();
+    model.set(|world| {
+        world.plug(3, hub(3));
+        world.plug(behind(3, 1), keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(ready(&run.events(1_500)), 1);
+    // More bytes are left than were asked for.
+    assert!(run.model.set(|world| world.report(3, 1, &[2], 1, 2)));
+    let events = run.events(3_000);
+    assert!(
+        matches!(events[..], [Event::Removed(_), Event::Ready(_)]),
+        "{events:?}"
+    );
 }
 
 #[test]
@@ -1558,4 +1588,35 @@ fn a_hub_with_a_strange_number_of_ports_is_harmless() {
             _ => assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}"),
         }
     }
+}
+
+#[test]
+fn the_controller_runs_only_after_the_kernel_can_turn_on_bus_mastering() {
+    let mut run = Run::with(3, keyboard());
+    let halted = |world: &mut World| world.registers[STATUS / 4] & 1 != 0;
+    let mut polls = 0;
+    while !run.controller.prepared() {
+        run.now += 1;
+        run.model.set(|world| world.tick(run.now));
+        assert_eq!(run.controller.poll(run.now), Ok(None));
+        polls += 1;
+        assert!(polls < 100);
+    }
+    assert!(
+        run.model.set(halted),
+        "it runs before its memory is allowed"
+    );
+    // It may read the event table as soon as it knows the address.
+    let addresses = run.model.set(|world| {
+        [
+            OPERATIONAL + 0x18,
+            OPERATIONAL + 0x30,
+            RUNTIME + 0x30,
+            RUNTIME + 0x38,
+        ]
+        .map(|register| world.register64(register))
+    });
+    assert_eq!(addresses, [0; 4], "it knows its memory already");
+    run.controller.poll(run.now + 1).unwrap();
+    assert!(!run.model.set(halted));
 }

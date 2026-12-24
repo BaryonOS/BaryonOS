@@ -8,6 +8,10 @@ recovery slot. The verdict on the running desktop is that of
 `run_window_session_net.py --case no-nic`. The TEST recovery image is the same
 desktop under the recovery role, not a restricted recovery environment.
 
+The `usb` case is the release slot on a machine with an IOMMU and a USB keyboard, and
+without a PS/2 controller: a key on that keyboard must reach the desktop. The other
+cases have no IOMMU, so USB stays off there.
+
 The `trial` chain starts the desktop as an update on an enrolled swtpm
 (ADR-B03-KERNEL-TRIAL-CONFIRM-20261222): the kernel closes an attempt that is not
 healthy and resets, confirms the healthy one, and the loader finalizes it.
@@ -34,6 +38,8 @@ from pathlib import Path
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import incident_log
+from run_graphics import ppm
+from run_hw_inventory import IOMMU
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -141,6 +147,32 @@ class DisplayFaults(net.RelinkFault):
         self.actions.append(dict(key="f12", completed_s=round(time.monotonic() - self.started, 3)))
 
 
+class UsbKey(net.RelinkFault):
+    """Press Enter on the USB keyboard of the settled desktop: the lock page must give way to another page."""
+
+    def screen(self) -> bytes:
+        self.qmp.command("screendump", {"filename": "screen.ppm"})
+        return ppm((self.run_dir / "screen.ppm").read_bytes())[2]
+
+    def __call__(self, serial, process):
+        if self.actions or b"\nUSB:READY" not in serial or DISPLAY_SHOWN.search(serial) is None:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        before = None
+        while (shown := self.screen()) != before:  # The desktop still draws: 10 s here, over 30 s on a hosted runner.
+            if time.monotonic() > self.deadline:
+                raise ValueError("the lock page keeps changing")
+            before = shown
+            time.sleep(1)
+        self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 50})
+        # A clock or a cursor changes far less than one twentieth of the screen.
+        while sum(a != b for a, b in zip(before, self.screen())) < len(before) // 20:
+            if time.monotonic() > self.deadline:
+                raise ValueError("the USB key did not change the screen")
+            time.sleep(0.25)
+        self.actions.append(dict(key="ret", completed_s=round(time.monotonic() - self.started, 3)))
+
+
 def split(serial: bytes) -> tuple[list[str], bytes]:
     """The loader's decision lines and the output of the system it started."""
     decision, found, rest = serial.partition(SIGNED)
@@ -198,7 +230,7 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
 
 def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
          report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True, enrollment: bytes | None = None,
-         control: Path | None = None, failure: str | None = None, disks=None) -> tuple[bytes, bytes]:
+         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
     """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
     `disks` adds the test disks of run_install.py."""
     directory.mkdir()
@@ -233,12 +265,16 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         debug_exit = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
         del command[debug_exit - 1:debug_exit + 1]
         command.remove("-no-reboot")
+    if usb:
+        # No PS/2 controller: a key can only come through USB, which needs an IOMMU.
+        command[command.index("-machine") + 1] += ",i8042=off"
+        command += ["-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
     if directory.name in ("desktop-release", f"desktop-{TABLE_CASE}"):
         command += table_machine(directory)
     if failure in REFUSED_PORTS:
         (directory / "wdat.bin").write_bytes(watchdog_table(REFUSED_PORTS[failure]))
         command += TABLE_OPTION
-    if failure == "display":
+    if failure == "display" or usb:
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:
         command += disks.create(directory)
@@ -251,12 +287,15 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                               # The loader names the lost release slots with BOOT:FAIL before it starts recovery;
                               # a loader that halts ends QEMU itself.
                               lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]),
-                              hook=disks.watch if disks else DisplayFaults if failure == "display" else None)
+                              hook=disks.watch if disks else DisplayFaults if failure == "display"
+                              else UsbKey if usb else None)
     report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
                   duration_s=result["duration_s"])
     passed, error = check(result["serial"])
     if not passed or result["control_error"]:
         raise ValueError(error or result["control_error"])
+    if usb and not result["evidence"]["actions"]:
+        raise ValueError("no USB key reached the desktop")
     if directory.name == "desktop-release" and (
             table_lines(result["serial"]) != TABLE_LINES["release"]
             or b"NO_WATCHDOG" not in SESSION_LINE.findall(result["serial"].replace(b"\r", b""))):
@@ -269,7 +308,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
 
 
 def run_case(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> None:
-    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, CASES[name][1])
+    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report,
+                 CASES["release" if name == "usb" else name][1], usb=name == "usb")
     if after[0] != state[0]:
         raise ValueError("the update store changed")
     if rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
@@ -346,7 +386,7 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
-    parser.add_argument("--case", action="append", choices=("release", "recovery", "trial", *FAILURE_CASES, "display"))
+    parser.add_argument("--case", action="append", choices=("release", "usb", "recovery", "trial", *FAILURE_CASES, "display"))
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -388,6 +428,7 @@ def main() -> int:
         rpb.place(display, "A", "d6")
         machine = (env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
         cases = {"release": lambda report: run_case(report, "release", (bytes(store), variables), *machine),
+                 "usb": lambda report: run_case(report, "usb", (bytes(store), variables), *machine),
                  "recovery": lambda report: run_case(report, "recovery", (bytes(damaged), variables), *machine),
                  "trial": lambda report: run_trial(report, (bytes(update), variables), *machine),
                  "failure": lambda report: run_failure(report, "failure", (bytes(failing), variables), *machine),
