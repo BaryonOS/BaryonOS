@@ -193,8 +193,8 @@
       "status": "ai-verified"
     },
     "topic.mission.summary": {
-      "text": "De Europese onderzoeksvraag, de missie die daaruit is voortgekomen en de toekomstige ervaring die wordt nagestreefd.",
-      "source": "c629c71f",
+      "text": "Waar Baryon OS voor bedoeld is, hoe computergebruik tot 2051 kan veranderen en wat het project nu kiest.",
+      "source": "a5b660a8",
       "status": "ai-verified"
     },
     "topic.independence.title": {
@@ -263,13 +263,13 @@
       "status": "ai-verified"
     },
     "topic.design.title": {
-      "text": "Bureaublad en Materiaal",
-      "source": "8735b30c",
+      "text": "Bureaublad en bestanden",
+      "source": "e84b9210",
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Hoe Orbit, vertrouwde bureaubladinteracties en het documentmodel samenhangen.",
-      "source": "6620e1c9",
+      "text": "Hoe het bureaublad werkt, hoe eerdere versies helpen en waarom een bestand niet bij één app hoort.",
+      "source": "1c172033",
       "status": "ai-verified"
     },
     "topic.profiles.title": {

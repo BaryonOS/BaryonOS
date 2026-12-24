@@ -1,19 +1,18 @@
 <h2>How does the Orbital v2 desktop work?</h2>
 <p>The design keeps a familiar taskbar, Menu, Search and resizable windows. In the design, a file opened in Notes can sit beside a photo, and the same pair can be reopened later. Orbit gives frequently used apps and open windows a stable place on the desktop.</p>
 
-<h2>Which version is on each device?</h2>
-<p>In the <a href="/#preview">interactive design preview</a>, the note on this device is at version 3. The copy on a home storage server (Home NAS) is still at version 2. Choose a version to read its text. The markers show where the copies are stored. Selecting a version leaves both copies unchanged.</p>
-<p>The preview uses fictional text. It runs in the page without reading files or connecting to a storage server. It illustrates the design, not the current capabilities of the native desktop.</p>
+<h2>What if you regret a change?</h2>
+<p>The <a href="/#preview">example on the home page</a> shows an invitation. On Tuesday it contained the address. Today the text was shortened, and the address was removed. Because the earlier version still exists, the address can be read again. The home server (NAS) also still holds Tuesday’s version, because it has not yet received today’s change.</p>
+<p>Choosing a version only shows it; both copies stay as they are. In the design, putting an earlier version back creates a new version, so that today’s text is not lost either. The example uses made-up text and reads no files. In a virtual machine, test builds have kept up to two earlier versions of a document and restored one. Encrypted storage for a home server exists only as a prototype on a development computer. Copying a document to it from Baryon OS and comparing the two copies do not work yet.</p>
 
-<h2>What is Material?</h2>
-<p>Material, called Materiaal in earlier documents and technical names, is the model for documents, collections, history and access rights. An app is a tool for a permitted task, rather than the owner of every file it can reach. The intended everyday path is to find a document, grant one app limited access, save a revision, and later reopen it with another tool. This model belongs in a familiar Files app and permission dialogs, not in a mandatory unfamiliar home screen.</p>
+<h2>Who does a file belong to?</h2>
+<p>A file belongs to the user, not to the app that opened it. An app is a tool for one permitted task. The intended everyday path is to find a document, give one app limited access, save a change and later open the document with another app. The earlier versions are meant to stay with the document, and each app needs its own permission. This is meant to take place in a familiar Files app and in clear permission dialogs, without a new kind of home screen.</p>
 
 <h2>What makes the design usable and accessible?</h2>
 <p>Keyboard operation, readable scaling, clear focus, understandable permission language and reduced motion are design requirements. The native desktop, full permission enforcement and independent usability results still require further integration and testing. See <a href="/docs/progress/">roadmap and evidence</a> before interpreting a design or prototype as a working feature.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/DESKTOP-SHELL.md">Desktop shell design <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-SPEC.md">Material product specification <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FUTURE-VISION-2026-2051.md">Future vision 2026–2051 <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Design and task criteria <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Material.md">Material reading guide <span aria-hidden="true">↗</span></a>
 </div>
