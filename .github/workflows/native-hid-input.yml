@@ -87,7 +87,7 @@ jobs:
           for manifest in sdk/Cargo.toml sdk/examples/{materiaal,input-service,window-session,calculator}/Cargo.toml ui/{graphics,native,surface-protocol}/Cargo.toml; do
             python3 -B tools/tokenguard.py run -- cargo +1.100.0 fetch --locked --manifest-path "$manifest"
           done
-      - name: HID session, policy, publication and oracle regressions
+      - name: HID decoder, input policy and input service tests
         run: |
           set -euo pipefail
           for manifest in drivers/usb/Cargo.toml services/input-core/Cargo.toml sdk/examples/input-service/Cargo.toml; do
@@ -96,13 +96,22 @@ jobs:
             python3 -B tools/tokenguard.py run -- cargo +1.100.0 clippy --locked --offline --manifest-path "$manifest" --all-targets -- -D warnings
           done
           python3 -B tools/tokenguard.py run -- cargo +1.100.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
-          python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_hid_input_probe.py -v
-      - name: Actual own-kernel IPC with synthetic HID completions
+      - name: USB input in the window session of one image
         run: |
           set -euo pipefail
-          python3 -B tools/tokenguard.py run -- test -f /usr/share/seabios/vgabios-stdvga.bin
-          python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-hid-input-probe
-          python3 -B tools/tokenguard.py run -- python3 -B tools/run_hid_input.py --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+          python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature session-xhci-hid
+          # Each line is the report name and the options of one run of the same image.
+          while read -r name options; do
+            python3 -B tools/tokenguard.py run -- python3 -B tools/run_window_session.py --smoke-only --xhci-session $options --timeout 180 \
+              --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin < /dev/null
+            # Every run writes the same file name.
+            mv "$NOS_BUILD_DIR/window-session-report.json" "$NOS_BUILD_DIR/session-$name-report.json"
+          done <<'RUNS'
+          no-usb
+          usb-only --av
+          no-input --no-input absent
+          usb-stopped --av --no-input stopped
+          RUNS
       - name: Preserve compact source-bound reports only
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -111,8 +120,14 @@ jobs:
           full-evidence: 'false'
           name: native-hid-input-evidence
           path: |
-            build/hid-input-native/hid-input-report.json
+            build/hid-input-native/session-no-usb-report.json
+            build/hid-input-native/session-usb-only-report.json
+            build/hid-input-native/session-no-input-report.json
+            build/hid-input-native/session-usb-stopped-report.json
             build/hid-input-native/manifest.json
             build/hid-input-native/users/materiaal/build-report.json
-          required-paths: build/hid-input-native/hid-input-report.json
+          required-paths: |
+            build/hid-input-native/session-no-usb-report.json
+            build/hid-input-native/session-usb-only-report.json
+          max-file-bytes: '4194304'
           if-no-files-found: error

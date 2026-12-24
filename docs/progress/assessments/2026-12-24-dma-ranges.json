@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d3e824efd9fbd0cdc89cf3511b95dd2e86ba17d9",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/dma-ranges",
+  "task": "Larger device memory grants",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A grant of device memory is one range of up to 256 pages, on Intel and AMD, so the general USB driver and NVMe fit. The existing USB and DMA cases pass; no driver uses a large grant yet."
+}

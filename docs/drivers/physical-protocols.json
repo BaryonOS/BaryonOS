@@ -231,7 +231,7 @@
     },
     {
       "id": "H02-USB",
-      "version": 2,
+      "version": 3,
       "criterion": "H02",
       "fr_rows": ["FR-H01"],
       "title": "USB keyboard and mouse through the native xHCI and USB-HID boot path",
@@ -239,23 +239,23 @@
       "devices": ["xhci"],
       "rig": null,
       "image": {
-        "kernel_feature": "native-usb-hid-probe",
+        "kernel_feature": "native-xhci-probe",
         "kernel_feature_present": true,
         "physical_image": "missing"
       },
       "status": "blocked",
       "blocking_reasons": [
-        "kernel/src/m2/xhci.rs accepts only QEMU's qemu-xhci controller (PCI 1b36:000d) at 0000:00:xx.0, maps its discovered BAR0 (at most 64 KiB, at or above 0x80000000) at the fixed kernel virtual address 0x3f210000, and rejects any physical xHCI controller before enumeration.",
-        "Bus mastering is enabled only inside an established native VT-d domain; the DMAR/VT-d availability of the physical target is unknown until HW-INV has run.",
-        "No interrupt, hub or general hotplug support exists. Same-port keyboard reattach is fixture-only: the QEMU native-usb-hid-reattach profile re-enumerates a keyboard on the same port and rejects stale work (docs/verification/h02-native-reattach-20261119), but no physical USB reattach is implemented or demonstrated. The expected input sequence is currently driven by QEMU QMP injection in tools/run_usb_hid.py.",
+        "USB input has QEMU evidence only (qemu-xhci, PCI 1b36:000d). kernel/src/m2/xhci.rs uses the first controller on PCI bus 0 that an IOMMU contains, with at most 64 KiB of registers; no physical controller has been tried.",
+        "USB stays off without an IOMMU whose firmware tables are simple: exactly one Intel VT-d unit and no reserved memory regions, or exactly one AMD unit and no memory definitions. The tables of the physical target are unknown until HW-INV has run.",
+        "There are no interrupts: the 100 Hz timer polls the controller. Only keyboards and mice with the HID boot protocol work. Hubs and unplugging have QEMU evidence only (tools/run_usb_hid.py).",
         "The terminal path writes QEMU's isa-debug-exit port 0xF4, which is undefined on physical PCs.",
         "No physical boot image exists, and the HW-FR target, signer and capture route are undecided (OD-HW-TARGETS, OD-HW-SIGNERS, OD-HW-CAPTURE)."
       ],
       "markers_implemented": true,
       "preconditions": [
         "Owner decisions OD-HW-TARGETS, OD-HW-BOOT, OD-HW-DISKS, OD-HW-CAPTURE, OD-HW-SIGNERS, OD-HW-PUBLISH and OD-HW-FAMILIES are recorded as decided, including the named USB keyboard and mouse models.",
-        "An accepted HW-INV record with the same target, source_sha256, source_commit, raw inventory SHA-256 and sanitised inventory SHA-256 as this record exists; the bound inventory lists an xHCI function (PCI class 0c/03/30) and acpi.dmar='present' with drhd_units >= 1. DMAR presence is a table observation only and never evidence of VT-d containment, which only the USB:DOMAIN:PASS and USB:BUS_MASTER:CONTAINED markers of this run provide.",
-        "The image is built with the native-usb-hid-probe kernel feature from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
+        "An accepted HW-INV record with the same target, source_sha256, source_commit, raw inventory SHA-256 and sanitised inventory SHA-256 as this record exists; the bound inventory lists an xHCI function (PCI class 0c/03/30) and acpi.dmar='present' with drhd_units >= 1. DMAR presence is a table observation only and never evidence of VT-d containment, which only the XHCI:DOMAIN:PASS and XHCI:BUS_MASTER:CONTAINED markers of this run provide.",
+        "The image is built with the native-xhci-probe kernel feature from a clean checkout of the recorded source commit; image SHA-256 and source fingerprint v3 are recorded.",
         "A USB boot-protocol keyboard and mouse are attached directly to root ports of the xHCI controller (no hub); internal disks are disconnected or untouched according to OD-HW-DISKS."
       ],
       "prerequisites": ["HW-INV"],
@@ -263,15 +263,15 @@
         {"id": "S1", "actor": "operator", "action": "Open firmware setup read-only, record the Secure Boot state, leave through 'discard changes and exit'; re-read and compare the image SHA-256 from the medium.", "expect": "Secure Boot state recorded; hashes equal."},
         {"id": "S2", "actor": "operator", "action": "Start capture on the second computer and record the capture command.", "expect": "Capture running."},
         {"id": "S3", "actor": "operator", "action": "Insert the removable medium, power on and select it once in the firmware one-time boot menu.", "expect": "Firmware starts the removable medium."},
-        {"id": "S4", "actor": "serial", "action": "Wait at most 60 s for USB:READY.", "expect": "Keyboard and mouse enumerated."},
-        {"id": "S5", "actor": "operator", "action": "Press and release the A key once; after USB:KEY_UP press and release the left mouse button once.", "expect": "USB:KEY_DOWN, USB:KEY_UP, USB:MOUSE_DOWN and USB:MOUSE_UP appear in order."},
-        {"id": "S6", "actor": "operator", "action": "Press and hold the B key until USB:HELD_KEY appears, then unplug the keyboard while holding the key.", "expect": "USB:UNPLUG_CLEAR:PASS and USB:STALE_TOKEN:DENIED appear."},
+        {"id": "S4", "actor": "serial", "action": "Wait at most 60 s for the second USB:READY.", "expect": "Keyboard and mouse enumerated."},
+        {"id": "S5", "actor": "operator", "action": "Press and release the A key once, then the left mouse button once. Press no other key in this session: the serial log shows every key.", "expect": "Four USB:INPUT lines appear in order: A down, A up, button down, button up."},
+        {"id": "S6", "actor": "operator", "action": "Press and hold the B key, unplug the keyboard while holding the key, then plug the keyboard into the same port. After USB:READY press and release Escape once.", "expect": "B down, B up and USB:REMOVED appear before USB:READY; the image stops after Escape."},
         {"id": "S7", "actor": "serial", "action": "Wait at most 30 s for XHCI:PASS or a failure marker.", "expect": "All required markers in order and no failure marker."},
         {"id": "S8", "actor": "operator", "action": "Hold the power button at least 10 s until the machine is off; remove the medium; reconnect internal disks if they were disconnected; power on normally.", "expect": "The previously installed system starts unchanged."},
         {"id": "S9", "actor": "host", "action": "Write the record with the SHA-256 of image, serial log and the reused inventory, and sign it.", "expect": "tools/hw_evidence.py --check accepts the record."}
       ],
-      "required_markers": ["BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "XHCI:BEGIN", "USB:BEGIN", "USB:PAGING:PASS", "USB:DOMAIN:PASS", "USB:BUS_MASTER:CONTAINED", "USB:ENUM:KEYBOARD", "USB:ENUM:MOUSE", "USB:PROTOCOL:PASS", "USB:READY", "USB:KEY_DOWN", "USB:KEY_UP", "USB:MOUSE_DOWN", "USB:MOUSE_UP", "USB:HELD_KEY", "USB:UNPLUG_CLEAR:PASS", "USB:STALE_TOKEN:DENIED", "USB:REPORTS:PASS", "USB:GUARD:UNCHANGED", "USB:QUIESCE:PASS", "USB:PAGES:RETAINED", "USB:PASS", "XHCI:PASS"],
-      "failure_markers": ["XHCI:FAIL*", "USB:FAIL*", "KERNEL_PANIC*", "M2:PANIC_LINE:*", "M1:FAIL*"],
+      "required_markers": ["BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "XHCI:BEGIN", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED", "USB:READY", "USB:READY", "USB:INPUT:0000000001040100", "USB:INPUT:0000000001040000", "USB:INPUT:0000000002000100", "USB:INPUT:0000000002000000", "USB:INPUT:0000000001050100", "USB:INPUT:0000000001050000", "USB:REMOVED", "USB:READY", "USB:INPUT:0000000001290100", "USB:INPUT:0000000001290000", "USB:OFF", "XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS"],
+      "failure_markers": ["XHCI:FAIL*", "USB:STOPPED*", "KERNEL_PANIC*", "M2:PANIC_LINE:*", "M1:FAIL*"],
       "device_markers": {"xhci": ["XHCI:BEGIN", "XHCI:PASS"]},
       "forbidden_actions": ["no-firmware-flash", "no-firmware-settings-save", "no-bootorder-change", "removable-media-only", "no-internal-disk-access", "no-secure-boot-key-change", "no-personal-data"],
       "recovery_route": [
