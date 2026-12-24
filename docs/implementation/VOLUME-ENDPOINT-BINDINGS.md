@@ -455,18 +455,19 @@ windows; a person who went on with something else keeps that window. When the
 shutdown was refused under the lock, the window comes to the front after the
 sign-in.
 
-### 5.3 A client that starts again *[design, not built]*
+### 5.3 A client that starts again *[built for the project service]*
 
-No client of the service can start again without a restart of the machine today,
-so only the end of a process is built (3.4), not its return. The first one that can (a document
-app, or the project service, which ends at every lock and starts again at the
-unlock) follows this form. It holds for every client, because each one is known
-only by its ingress and its process number.
+The first client that can start again without a restart of the machine is the
+project service, which ends at every lock and starts again at the unlock. Of a
+document app only the end is built (3.4), not its return; it can follow the same
+form. It holds for every client, because each one is known only by its ingress and
+its process number. The kernel writes the words below (`place` in
+`window_session.rs`); the volume service, Files and the shell read them.
 
-1. **Who says so.** Only the kernel or init. The message carries init's number,
-   which the kernel stamps on it, or stands in a start-up word that only the
-   kernel can write. Apps send on the same ingress, so the ingress alone does
-   not show that a message comes from init. No client can announce its own
+1. **Who says so.** Only the kernel, in three words of the startup page of each
+   receiver. No other process can write that page. The end of a document app comes
+   from init, with the number that the kernel stamps on the message; apps send on
+   the same ingress, so the ingress alone does not show that. No client can announce its own
    successor, and no request names a process number that authority depends on.
 2. **First the old process ends.** The kernel has ended it, so its number is
    never used again, and has revoked its send right to the service and the
@@ -476,12 +477,28 @@ only by its ingress and its process number.
    (`end_grant`) or restore right (`end_binding`), the requests that still wait
    in its queue, and the handles that the service holds for it. A saved document
    stays saved; an unfinished save did not happen.
-4. **Then the new number is accepted**, together with a new pair of endpoints.
-   For a document app this also clears the mark of 3.4.
-   Between 3 and 4 the service knows no client in that place and answers nobody
-   there.
+4. **Then the new number is accepted**, together with a new endpoint for the
+   replies. For a document app this also clears the mark of 3.4. Between 3 and 4
+   the service knows no client in that place and answers
+   nobody there. The ingress stays: a process that receives keeps its own
+   endpoint, and the new process gets a new right to send to it. So the receiver
+   sleeps on the same endpoints as before, and the first message wakes it.
 5. **The new process starts with nothing.** A document app has no right until
    Files gives one. The project service gets the same domain, and no upload.
+
+| Word | Meaning |
+|---|---|
+| 1000 | the number of the change: odd while the kernel writes, even when it is done, 0 when it never wrote |
+| 1008 | the process number of the project service; 0: nobody |
+| 1016 | the handle to send to it; 0: nobody |
+
+A receiver reads 1000, 1008, 1016 and 1000 again
+([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
+counts; otherwise the place is empty until the next look. It looks after it
+received a message and before it checks the sender. The kernel writes the words
+before the new process runs, so its first message is never refused. The place
+exists when the ingress is there: word 264 of the volume service, 56 of Files
+and 728 of the shell. The sign-in service finds the Key Service in the same way.
 
 A failure at any step leaves the place empty. A second notice for a number that
 is already gone changes nothing. The service itself may start again only with a

@@ -15,7 +15,7 @@ struct Service {
     slot: usize,
     identity: ServiceIdentity,
     /// Its devices can serve a new process. -8: not yet; other errors: never.
-    ready: fn() -> Result<(), i64>,
+    ready: fn(&State) -> Result<(), i64>,
     /// Grants, devices and startup page for the process in `slot`. After an
     /// error the process is removed with everything that it already got.
     start: fn(&mut State, u64) -> Result<(), i64>,
@@ -28,8 +28,15 @@ const SERVICES: &[Service] = &[
     Service {
         slot: net::NET,
         identity: ServiceIdentity::Network,
-        ready: network::reusable,
+        ready: |_| network::reusable(),
         start: net::start,
+    },
+    #[cfg(feature = "native-key-gates")]
+    Service {
+        slot: KEY,
+        identity: ServiceIdentity::Keyring,
+        ready: keys::ready,
+        start: keys::start,
     },
 ];
 // Nothing in these profiles takes frames after the start except a replacement,
@@ -72,6 +79,28 @@ fn record() -> &'static mut Record {
     unsafe { &mut *ptr::addr_of_mut!(RECORD) }
 }
 
+/// TEST only: as if every counted start was long ago.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) fn forget() {
+    (record().all, record().group) = (Attempts::NEW, Attempts::NEW);
+    for life in &mut record().lives {
+        life.attempts = Attempts::NEW;
+    }
+}
+
+/// A service that only an unlock starts and opens (window_keys.rs).
+fn gated(slot: usize) -> bool {
+    cfg!(feature = "native-key-gates") && slot == KEY
+}
+/// Init may learn that a gated service ended, not end it: that is what LOCK does.
+fn rights(slot: usize) -> u64 {
+    if gated(slot) {
+        OBSERVE
+    } else {
+        capability_core::PROCESS_RIGHTS
+    }
+}
+
 pub(super) fn survives(slot: usize) -> bool {
     APP_ENDS_SURVIVABLE && SERVICES.iter().any(|service| service.slot == slot)
 }
@@ -86,7 +115,7 @@ pub(super) fn manifest(s: &mut State) {
     for (index, service) in SERVICES.iter().enumerate() {
         let pid = s.processes[service.slot].pid;
         let process = m4::engine()
-            .create_process(s.processes[INIT].pid, pid)
+            .create_process_with(s.processes[INIT].pid, pid, rights(service.slot))
             .unwrap();
         let life = &mut record().lives[index];
         (life.process, life.pid) = (process, pid);
@@ -144,6 +173,10 @@ pub(super) fn report(
 
 /// Caller checked: a live init that has not finished the session.
 pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
+    // Both gates too: an installer start has none of these services.
+    if crate::m2::from_medium() {
+        return Err(-5);
+    }
     let init = s.processes[INIT].pid;
     let index = record()
         .lives
@@ -154,7 +187,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     let service = &SERVICES[index];
     let slot = service.slot;
     let e = m4::engine();
-    authorize(
+    let _phase = authorize(
         e,
         init,
         &Authority::<0> {
@@ -164,14 +197,29 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
             process: life.process,
             compositor: life.pid,
             apps: [],
+            gated: gated(slot),
         },
         a,
     )?;
+    #[cfg(feature = "native-key-gates")]
+    if _phase == retirement::Phase::Open {
+        return keys::open(s, a[3]);
+    }
     if s.processes[slot].status != Status::Dead {
         return Err(-9);
     }
+    // After an end on its own, a LOCK must come first.
+    #[cfg(feature = "native-key-gates")]
+    if gated(slot) && !system::erased() {
+        return Err(-9);
+    }
     let fault = fault(s, life.process);
-    if let Err(code) = life.attempts.permit(record().all, s.ticks) {
+    // An unlock replaces what a LOCK ended, and that was no failure.
+    let counted = !gated(slot)
+        || e.check_process(init, life.process, 0)
+            .map_or(true, |end| end.state != PROCESS_KILLED);
+    let permit = life.attempts.permit(record().all, s.ticks);
+    if let Some(code) = permit.err().filter(|_| counted) {
         if code == -7 {
             report(
                 s,
@@ -193,21 +241,31 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         && e.available_process_objects() >= 1
         && e.available_slots(init) >= 1;
     let next =
-        (service.ready)().and_then(|()| life.epoch.checked_add(1).filter(|_| room).ok_or(-7));
+        (service.ready)(s).and_then(|()| life.epoch.checked_add(1).filter(|_| room).ok_or(-7));
     let epoch = match next {
         Ok(epoch) => epoch,
         Err(code) => {
             // Init asks again after -8. After any other code the service stays off.
-            if code != -8 {
+            if code != -8 && counted {
                 report(s, service.identity, fault, RestartOutcome::Failed);
                 record().lives[index].off = true;
             }
             return Err(code);
         }
     };
+    // Gate 1. The last refusal, because it uses up the signal of the sign-in.
+    #[cfg(feature = "native-key-gates")]
+    if gated(slot) {
+        match s.auth.t5f1(a[3], s.ticks) {
+            0 => {}
+            code => return Err(code),
+        }
+    }
     // From here the attempt counts, also if the replacement does not start.
-    record().all.record(s.ticks);
-    record().lives[index].attempts.record(s.ticks);
+    if counted {
+        record().all.record(s.ticks);
+        record().lives[index].attempts.record(s.ticks);
+    }
     s.spawn_process_from(slot, process_elf(slot));
     let pid = s.processes[slot].pid;
     e.register(pid).unwrap();
@@ -224,11 +282,13 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         return Err(code);
     }
     close_recorded(e, init, life.process);
-    let process = e.create_process(init, pid).unwrap();
+    let process = e.create_process_with(init, pid, rights(slot)).unwrap();
     let life = &mut record().lives[index];
     (life.process, life.pid, life.epoch) = (process, pid, epoch);
     let outcome = RestartOutcome::Restarted(life.attempts.count().into());
-    report(s, service.identity, fault, outcome);
+    if counted {
+        report(s, service.identity, fault, outcome);
+    }
     require(m4::engine().check_invariants(), b"SERVICE_ENGINE");
     s.audit();
     print_number(b"SERVICE:RESTART_SLOT:", slot as u64);
