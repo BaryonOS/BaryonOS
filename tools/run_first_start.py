@@ -137,9 +137,9 @@ class Computer:
             raise ValueError(f"exit {found['raw_qemu_exit']}, expected {code} with {said}: {markers}")
         # A person sees what to do; the console of the firmware is also on the serial port.
         reasons = [marker.split(":")[3] for marker in markers if marker.startswith("BOOT:REGISTRATION:STOPPED:")]
-        if ("Start the computer from the installation medium." in text) != bool(reasons):
+        if ("Start the computer from the installation drive." in text) != bool(reasons):
             raise ValueError("the message about the registration is wrong")
-        rpb.screen([f"BOOT:FAIL:{reasons[0]}"] if reasons else markers, code == 33, text)
+        rpb.screen([f"BOOT:FAIL:REGISTRATION_{reasons[0]}"] if reasons else markers, code == 33, text)
         # No kernel but the healthy one, and never as recovery.
         if ("M1:PASS" in text) != (code == 33) or "BOOT:MODE:RECOVERY" in text:
             raise ValueError(f"something else started: {markers}")

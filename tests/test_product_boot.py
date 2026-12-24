@@ -51,13 +51,17 @@ class Verdict(unittest.TestCase):
         for name, case in rpb.CASES.items():
             with self.subTest(name):
                 reasons = [line[10:] for line in case["lines"] if line.startswith("BOOT:FAIL:")]
-                text = "" if case["boots"] else f"Baryon OS did not start.\r\n\r\nReason: {reasons[-1]}\r\n"
+                text = "" if case["boots"] else f"Baryon OS did not start.\r\n\r\nReason: {rpb.CODES[reasons[-1]]} ({reasons[-1]})\r\n"
                 rpb.screen(case["lines"], case["boots"], text)
                 for bad in ("Baryon OS did not start.\n" + text, text + "Reason: OTHER\n"):
                     with self.assertRaises(ValueError):
                         rpb.screen(case["lines"], case["boots"], bad)
         rpb.screen(["BOOT:FAIL:TPM_UNENROLLED", "BOOT:FAIL:UEFI_FLOOR_MISSING"], False,
-                   "Baryon OS did not start.\r\nReason: TPM_UNENROLLED\r\n")
+                   "Baryon OS did not start.\r\nReason: L5 (TPM_UNENROLLED)\r\n")
+        for length in (60, 61):
+            text = f"Baryon OS did not start.\r\n{'x' * length}\r\nReason: L7 (NO_STORE)\r\n"
+            with self.assertRaises(ValueError) if length > 60 else self.subTest(length):
+                rpb.screen(["BOOT:FAIL:NO_STORE"], False, text)
 
     def test_halts_never_reach_the_kernel_and_only_v1_or_recovery_boots(self):
         for name, case in rpb.CASES.items():

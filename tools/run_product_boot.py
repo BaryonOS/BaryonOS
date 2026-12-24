@@ -245,14 +245,23 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
     return kept
 
 
+# The codes of issue 1854 that a person can read out.
+CODES = dict(TPM_UNENROLLED="L5", TPM_IDENTITY="L5", TPM_ANCHOR="L5", UEFI_FLOOR_MISSING="L5", TPM_EXTEND="L6",
+             NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8")
+
+
 def screen(lines, boots: bool, stdout: str) -> None:
     """What a person sees: a message with the reason of the stop, and nothing at a start. The console of the firmware
     is also on the serial port. A missing floor beside another reason is only an addition."""
-    said = stdout.count("Baryon OS did not start."), re.findall(r"^Reason: (\S+)", stdout, re.M)
+    said = stdout.count("Baryon OS did not start."), re.findall(r"^Reason: (.+?)\r?$", stdout, re.M)
     reasons = [line.split(":")[2] for line in lines if line.startswith("BOOT:FAIL:")]
     reasons = ([reason for reason in reasons if reason != "UEFI_FLOOR_MISSING"] or reasons)[-1:]
+    reasons = [f"{CODES.get(re.sub('_[0-9]$', '', reason), 'L0')} ({reason})" for reason in reasons]
     if said != ((0, []) if boots or "BOOT:CUT" in lines else (1, reasons)):
         raise ValueError(f"the message on the screen is wrong: {said}")
+    text = stdout.partition("Baryon OS did not start.")[2].partition("Reason: ")[0]
+    if any(len(line) > 60 for line in text.splitlines()):
+        raise ValueError("a line of the message is too long")
 
 
 def floor_records(variables: bytes, name: bytes = FLOOR_NAME) -> list[tuple[int, int, bytes]]:

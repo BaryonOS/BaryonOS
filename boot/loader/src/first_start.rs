@@ -58,14 +58,7 @@ pub fn registered(
 
 /// No system and no recovery image starts; `PENDING` stays.
 fn stop(reason: Stop) -> ! {
-    screen::show(&[
-        b"Baryon OS did not start.\r\n\r\n\
-          The installation on this disk could not be completed on this computer.\r\n\
-          Start the computer from the installation medium. It shows what you can do.\r\n\r\n\
-          Reason: ",
-        &[b'0' + reason as u8],
-        b"\r\n",
-    ]);
+    screen::unregistered(reason as u8);
     serial::write(b"BOOT:REGISTRATION:STOPPED:");
     serial::decimal(reason as u64);
     serial::write(b"\n");

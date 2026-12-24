@@ -25,7 +25,7 @@ pub fn close() {
 /// Writes ASCII text on a cleared screen. Only the first call does, so that a general
 /// reason does not replace an exact one. A computer without a screen has only the serial
 /// markers.
-pub fn show(text: &[&[u8]]) {
+fn show(text: &[&[u8]]) {
     let console = CONSOLE.swap(core::ptr::null_mut(), Relaxed);
     if console.is_null() {
         return;
@@ -56,45 +56,71 @@ pub fn show(text: &[&[u8]]) {
     }
 }
 
-/// The text for a reason, as the serial line names it: what happened, and what to do.
-fn text(reason: &[u8]) -> [&'static [u8]; 2] {
+/// The code to read out, what happened and what to do, for a reason of the serial line.
+/// Issue 1854 holds the list of codes; a code never gets another meaning. A line has at
+/// most 60 characters, and no text names a cause that is not known.
+fn text(reason: &[u8]) -> [&'static [u8]; 3] {
     match reason {
-        b"NO_STORE" | b"NO_VALID_SLOT" => [
-            b"This disk has no copy of Baryon OS that can start.",
-            b"Start the computer again. If this text returns, keep the disk as it is and\r\n\
-              look for help: your files may still be on it.",
-        ],
-        b"TPM_UNENROLLED" | b"TPM_IDENTITY" | b"TPM_ANCHOR" | b"UEFI_FLOOR_MISSING" => [
-            b"The security chip or the firmware of this computer does not have what Baryon OS\r\n\
-              stored there. It may have been cleared, replaced or switched off.",
-            b"If you changed a setting of the security chip (TPM), change it back and start\r\n\
-              again. Do not clear the chip: it may hold keys that you need.",
-        ],
-        b"TPM_EXTEND" | b"INSTALLER_TPM" | b"INSTALLER_PCR" => [
-            b"The security chip (TPM) of this computer did not answer as expected.",
-            b"Switch the computer off, wait ten seconds and start it again.",
+        b"GOP_REQUESTED_MODE" => [
+            b"L3",
+            b"The screen offers no picture size that Baryon OS can use.",
+            b"Connect another screen if you can, and start the computer\r\n\
+              again.",
         ],
         b"MEDIUM_LAYOUT" | b"NO_INSTALLER" => [
-            b"This computer cannot start from this installation medium.",
-            b"Make the medium again with the newest version of Baryon OS. If this text returns,\r\n\
-              this computer cannot use this kind of medium yet.",
+            b"L4",
+            b"This computer cannot start from this installation drive.",
+            b"Make the installation drive again with the newest version of\r\n\
+              Baryon OS. If this text returns, Baryon OS does not support\r\n\
+              this kind of drive in this computer yet.",
         ],
-        _ => [
-            b"The computer could not prepare the start.",
-            b"Switch the computer off, wait ten seconds and start it again.",
+        b"TPM_UNENROLLED" | b"TPM_IDENTITY" | b"TPM_ANCHOR" | b"UEFI_FLOOR_MISSING" => [
+            b"L5",
+            b"The security chip or the firmware of this computer does not\r\n\
+              have what Baryon OS stored there. It may have been cleared,\r\n\
+              replaced or turned off.",
+            b"If you changed a setting of the security chip (TPM), change\r\n\
+              it back and start again. Do not clear the chip: it may hold\r\n\
+              keys that you need.",
         ],
+        b"TPM_EXTEND" | b"INSTALLER_TPM" | b"INSTALLER_PCR" => [
+            b"L6",
+            b"The security chip (TPM) did not answer as expected.",
+            AGAIN,
+        ],
+        b"NO_STORE" | b"NO_VALID_SLOT" => [
+            b"L7",
+            b"This disk has no copy of Baryon OS that can start.",
+            b"Start the computer again. If this text returns, keep the\r\n\
+              disk as it is and look for help: your files may still be on\r\n\
+              it.",
+        ],
+        _ => [b"L0", b"The reason is not known.", AGAIN],
     }
 }
 
+const AGAIN: &[u8] = b"Turn the computer off completely, wait a moment and start it\r\n\
+                       again.";
+
 pub fn stopped(reason: &[u8]) {
-    let [happened, action] = text(reason);
+    let [code, happened, action] = text(reason);
     show(&[
-        b"Baryon OS did not start.\r\n\r\n",
-        happened,
-        b"\r\n\r\n",
-        action,
-        b"\r\n\r\nReason: ",
-        reason,
-        b"\r\n",
+        TITLE, happened, b"\r\n\r\n", action, b"\r\n\r\nReason: ", code, b" (", reason, b")\r\n",
     ]);
 }
+
+/// The registration of an installation did not finish; `number` is that of the serial line.
+pub fn unregistered(number: u8) {
+    show(&[
+        TITLE,
+        b"The installation on this disk could not be completed on this\r\n\
+          computer.\r\n\r\n\
+          Start the computer from the installation drive. It shows\r\n\
+          what you can do.\r\n\r\n\
+          Reason: L8 (REGISTRATION_",
+        &[b'0' + number],
+        b")\r\n",
+    ]);
+}
+
+const TITLE: &[u8] = b"Baryon OS did not start.\r\n\r\n";
