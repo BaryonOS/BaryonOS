@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 52
+revision = 53
 
 [policy]
 mode = "select"
@@ -677,6 +677,30 @@ id = "copilot-setup-steps"
 class = "advisory"
 activation = "automatic"
 timeout_minutes = 30
+evidence = []
+
+[[workflow]]
+# Nightly checks of the desktop with KVM; never a gate, never selected.
+path = ".github/workflows/desktop-nightly.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "schedule"]
+obligation = [{ cite = "docs/CI.md", anchor = "`desktop-nightly.yml`" }]
+
+[[workflow.job]]
+id = "desktop"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 75
+evidence = ["desktop-nightly-evidence"]
+
+[[workflow.job]]
+id = "report"
+class = "operational"
+activation = "schedule"
+needs = ["desktop"]
+condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
+timeout_minutes = 5
 evidence = []
 
 [[workflow]]
