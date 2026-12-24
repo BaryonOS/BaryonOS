@@ -334,6 +334,13 @@ fn a_power_cut_while_the_volume_is_made_leaves_none_or_an_empty_one() {
     };
     let (mut none, mut empty) = (0, 0);
     cuts(&Sparse::default(), action, |image| {
+        // The second mark is durable before the first root is written.
+        if image.contains_key(&table::address_v7(1, 0))
+            && image[&table::address_v7(1, 0)] != [0; SECTOR]
+            && image[&0].starts_with(b"BRYNMAKE")
+        {
+            assert_eq!(image[&0][8], 2);
+        }
         let mut disk = Sparse::of(image);
         match open_with(&mut disk, SMALL, false) {
             Ok(mut store) => {
@@ -1613,6 +1620,17 @@ fn a_mark_never_hides_a_volume() {
     disk.durable.insert(table::address_v7(1, 5), [9; SECTOR]);
     let opened = open_with(&mut disk, SMALL, false);
     assert_eq!(opened.err(), Some(Status::Corrupt));
+    // The first write of all, torn on an empty disk.
+    for length in 1..=8 {
+        let mut torn = [0; SECTOR];
+        torn[..length].copy_from_slice(&b"BRYNMAKE"[..length]);
+        let mut disk = Sparse::of(Image::from([(0, torn)]));
+        let opened = open_with(&mut disk, SMALL, false);
+        assert_eq!(opened.err(), Some(Status::NotFound));
+        disk.durable.insert(900, [1; SECTOR]);
+        let opened = open_with(&mut disk, SMALL, false);
+        assert_eq!(opened.err(), Some(Status::Foreign));
+    }
     // Something else on the range is not a volume that broke off.
     for (sector, data) in [(0, *b"BRYNMAKX"), (0, *b"XRYNMAKE"), (40, *b"BRYNMAKE")] {
         let mut other = [0; SECTOR];
