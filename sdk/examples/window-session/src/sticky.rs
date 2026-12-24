@@ -83,8 +83,8 @@ impl StickyKeys {
                 }
             }
             None => self.other(
-                key.action == KeyAction::Press,
-                key.action == KeyAction::Release,
+                matches!(key.action, KeyAction::Press | KeyAction::Pulse),
+                matches!(key.action, KeyAction::Release | KeyAction::Pulse),
             ),
         }
         key.modifiers = self.modifiers();
@@ -109,7 +109,8 @@ impl StickyKeys {
         }
         let held = held(self.physical);
         if let Some(Event::Key(key)) = next {
-            if key.action == KeyAction::Press && !KEYS.contains(&key.key) {
+            if matches!(key.action, KeyAction::Press | KeyAction::Pulse) && !KEYS.contains(&key.key)
+            {
                 for (modifier, _) in self.keys.iter_mut().zip(held).filter(|(_, held)| !held) {
                     modifier.spend();
                 }

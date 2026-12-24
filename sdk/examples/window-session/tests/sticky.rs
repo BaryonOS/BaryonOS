@@ -91,6 +91,16 @@ fn a_tapped_modifier_stays_down_for_one_key() {
 }
 
 #[test]
+fn pause_has_no_release_and_completes_a_combination() {
+    let mut desk = Desk::new();
+    desk.tap(LeftControl);
+    let pause = desk.send(PhysicalKey::Pause, KeyAction::Pulse);
+    assert!(pause[0].modifiers.left_control);
+    assert_eq!((pause[1].key, pause[1].action), (LeftControl, Release));
+    assert_eq!(desk.sticky, StickyKeys::default());
+}
+
+#[test]
 fn several_modifiers_add_up() {
     let mut desk = Desk::new();
     desk.tap(LeftControl);
@@ -452,6 +462,27 @@ fn a_locked_key_does_not_go_along_to_another_page() {
         // Its next tap is a first tap again.
         desk.tap(LeftShift);
         assert_eq!(desk.stays()[0], Stay::Once);
+    }
+}
+
+#[test]
+fn a_locked_key_does_not_go_from_the_lock_to_the_password() {
+    let mut desk = Machine::new();
+    for (from, to) in [
+        (Page::Lock, Page::Users),
+        (Page::Users, Page::Auth),
+        (Page::Search, Page::Settings),
+    ] {
+        // These pages cover the apps in the same way, so the main loop does not revoke.
+        desk.scene.shell.open(from);
+        desk.offer(None);
+        desk.tap(LeftShift);
+        desk.tap(LeftShift);
+        assert_eq!(desk.stays()[0], Stay::Locked, "{from:?}");
+        desk.scene.shell.open(to);
+        desk.offer(None);
+        assert_eq!(desk.stays(), NONE, "{to:?}");
+        assert_eq!(desk.seen.last(), Some(&(LeftShift, Release)));
     }
 }
 

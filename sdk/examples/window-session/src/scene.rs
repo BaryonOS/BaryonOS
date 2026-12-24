@@ -211,6 +211,8 @@ pub struct Scene {
     drain_after_lock: bool,
     /// Whether the desktop was covered, and by a sign-in page, at the last check.
     cover: [bool; 3],
+    /// The page of the last check, on which the keys that stay down were pressed.
+    sticky_page: crate::shell::Page,
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
     sticky: StickyKeys,
@@ -395,6 +397,7 @@ impl Scene {
             window.geometry.validate().map_err(|_| Invalid)?;
         }
         Ok(Self {
+            sticky_page: shell.page(),
             shell,
             last_activity: None,
             revoked_keys: 0,
@@ -2384,6 +2387,12 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
+        // From the lock to the password no cover changes, but a key that stays down must
+        // not go along.
+        let page = self.shell.page();
+        if core::mem::replace(&mut self.sticky_page, page) != page {
+            self.let_go(damage);
+        }
         let now = self.cover_now();
         let before = core::mem::replace(&mut self.cover, now);
         if now.iter().zip(before).any(|(now, before)| *now && !before) {
