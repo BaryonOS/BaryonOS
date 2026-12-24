@@ -391,7 +391,7 @@ fn an_old_head_never_removes_a_later_save() {
     assert_eq!(after, damaged);
 }
 #[test]
-fn an_interrupted_save_is_still_removed_whichever_sectors_were_written() {
+fn an_interrupted_save_is_removed_only_when_its_footer_is_missing() {
     let [_, second, third] = three_saves();
     let (start, end) = (second.0 .0.len(), third.0 .0.len());
     for cut in start..end {
@@ -407,7 +407,21 @@ fn an_interrupted_save_is_still_removed_whichever_sectors_were_written() {
             file[start + i * PAGE..][..PAGE].fill(0);
         }
         let (after, error) = recover_with(&file, second.1);
-        assert_eq!((after, error), (second.0 .0.clone(), None), "{mask:b}");
+        if mask >> (sectors - 1) & 1 == 0 {
+            assert_eq!((after, error), (second.0 .0.clone(), None), "{mask:b}");
+        } else {
+            assert_eq!((after, error), (file, Some(Error::Damaged)), "{mask:b}");
+        }
+    }
+}
+#[test]
+fn a_finished_later_save_with_one_changed_bit_is_not_removed() {
+    let [_, second, third] = three_saves();
+    for at in second.0 .0.len()..third.0 .0.len() {
+        let mut file = third.0 .0.clone();
+        file[at] ^= 1;
+        let (after, error) = recover_with(&file, second.1);
+        assert_eq!((after, error), (file, Some(Error::Damaged)), "byte {at}");
     }
 }
 struct Bad(Ram, u64);
@@ -607,7 +621,7 @@ fn a_second_interruption_at_any_step_loses_nothing() {
                     (p.conflict, p.damaged, p.unread, p.rest),
                     (None, false, false, 0)
                 );
-                let p = p.accept(&mut s, &mut k, None).unwrap();
+                let p = p.accept(&mut s, &mut k, None, false).unwrap();
                 assert_eq!(&**p.read(&mut s, &mut k, TABLE, 0).unwrap(), b"next");
             }
             Err(e) => panic!("step {steps}: {e:?}"),
@@ -648,7 +662,7 @@ fn a_missing_old_or_changed_head_changes_nothing_until_a_version_is_accepted() {
         assert_eq!(&**found.read(&mut s, &mut k, TABLE, 0).unwrap(), b"third!");
         found.check(&mut s, &mut k).unwrap();
         assert_eq!((&s.0, k.head), (&file.0, head));
-        found.accept(&mut s, &mut k, conflict).unwrap();
+        found.accept(&mut s, &mut k, conflict, false).unwrap();
         assert_eq!((&s.0, k.head), (&file.0, Some(newest)));
     }
 }
@@ -707,7 +721,7 @@ fn a_part_changed_together_with_the_footer_digest_is_refused_without_a_head() {
     );
     assert_eq!(found.check(&mut s, &mut k).err(), Some(Error::Integrity));
     assert_eq!(
-        found.accept(&mut s, &mut k, None).err(),
+        found.accept(&mut s, &mut k, None, false).err(),
         Some(Error::Integrity)
     );
     assert_eq!((s.0, k.head), (file, None));
@@ -737,13 +751,16 @@ fn a_later_save_that_cannot_be_read_is_reported_and_never_removed() {
         let found = Project::last_complete(&mut s, &mut k).unwrap();
         assert_eq!((found.head(), found.unread), (second.1.unwrap(), true));
         found.check(&mut s, &mut k).unwrap();
-        assert_eq!(found.accept(&mut s, &mut k, None).err(), Some(Error::Io));
+        assert_eq!(
+            found.accept(&mut s, &mut k, None, false).err(),
+            Some(Error::Io)
+        );
         assert_eq!((&s.0 .0, k.head), (&third.0 .0, None));
         // The sector can be read again before the person accepts.
         let found = Project::last_complete(&mut s, &mut k).unwrap();
         s.1 = u64::MAX;
         let later = Error::Later(third.1.unwrap());
-        assert_eq!(found.accept(&mut s, &mut k, None).err(), Some(later));
+        assert_eq!(found.accept(&mut s, &mut k, None, false).err(), Some(later));
         assert_eq!((&s.0 .0, k.head), (&third.0 .0, None));
     }
 }
@@ -756,12 +773,52 @@ fn a_damaged_later_save_is_reported_before_it_is_removed() {
         s.0[at] ^= 1;
         let mut k = ring(third.1);
         let found = Project::last_complete(&mut s, &mut k).unwrap();
-        // Without its footer it looks like an unfinished save. The rest still shows.
-        assert_eq!(found.damaged, at != end - PAGE);
         assert_eq!(found.rest, (end - start) as u64);
-        assert_eq!((found.unread, found.conflict), (false, third.1));
-        found.accept(&mut s, &mut k, third.1).unwrap();
+        assert_eq!(
+            (found.damaged, found.unread, found.conflict),
+            (true, false, third.1)
+        );
+        let before = s.0.clone();
+        let refused = found.accept(&mut s, &mut k, third.1, false).err();
+        assert_eq!(refused, Some(Error::Damaged));
+        assert_eq!((&s.0, k.head), (&before, third.1));
+        let found = Project::last_complete(&mut s, &mut k).unwrap();
+        found.accept(&mut s, &mut k, third.1, true).unwrap();
         assert_eq!((s.0, k.head), (second.0 .0.clone(), second.1));
+    }
+}
+#[test]
+fn a_viewer_sees_that_bytes_follow_and_a_person_can_give_them_up() {
+    let [_, second, third] = three_saves();
+    let start = second.0 .0.len();
+    let open = Project::resume(&mut Ram(second.0 .0.clone()), &mut ring(second.1)).unwrap();
+    assert_eq!(open.rest, 0);
+    let mut s = Ram(third.0 .0.clone());
+    s.0[start] ^= 1;
+    let mut k = ring(second.1);
+    let open = Project::resume(&mut s, &mut k).unwrap();
+    assert_eq!(open.rest, (s.0.len() - start) as u64);
+    assert_eq!(open.settle(&mut s, &mut k).err(), Some(Error::Damaged));
+    assert_eq!(s.0.len(), third.0 .0.len());
+    // The trusted head stays the same, so a vault without `adopt` can do this too.
+    let found = Project::last_complete(&mut s, &mut k).unwrap();
+    assert_eq!((found.head(), found.conflict), (second.1.unwrap(), None));
+    found.accept(&mut s, &mut k, None, true).unwrap();
+    assert_eq!((&s.0, k.head), (&second.0 .0, second.1));
+    Project::recover(&mut s, &mut k).unwrap();
+}
+#[test]
+fn damage_after_the_person_looked_is_not_removed_unasked() {
+    let [_, second, third] = three_saves();
+    for at in second.0 .0.len()..third.0 .0.len() {
+        let mut s = Ram(second.0 .0.clone());
+        let mut k = ring(second.1);
+        let found = Project::last_complete(&mut s, &mut k).unwrap();
+        assert!(!found.damaged);
+        s = Ram(third.0 .0.clone());
+        s.0[at] ^= 1;
+        let error = found.accept(&mut s, &mut k, None, false).err();
+        assert_eq!((error, s.0.len()), (Some(Error::Damaged), third.0 .0.len()));
     }
 }
 #[test]
@@ -785,17 +842,17 @@ fn a_version_that_gives_up_a_confirmed_one_must_be_named() {
         let find = |s: &mut Ram, k: &mut Ring| Project::last_complete(s, k).unwrap();
         let found = find(&mut s, &mut k);
         assert_eq!(found.conflict, head);
-        let wrong = found.accept(&mut s, &mut k, None).err();
+        let wrong = found.accept(&mut s, &mut k, None, false).err();
         assert_eq!((wrong, k.head), (Some(Error::Rollback), head));
         // The record changed after the person looked.
         let found = find(&mut s, &mut k);
         k.head = None;
-        let stale = found.accept(&mut s, &mut k, head).err();
+        let stale = found.accept(&mut s, &mut k, head, false).err();
         assert_eq!((stale, k.head), (Some(Error::Stale), None));
         k.head = head;
         let found = find(&mut s, &mut k);
         let newest = found.head();
-        found.accept(&mut s, &mut k, head).unwrap();
+        found.accept(&mut s, &mut k, head, false).unwrap();
         assert_eq!((s.0, k.head), (file.0.clone(), Some(newest)));
     }
 }
@@ -809,7 +866,7 @@ fn an_interrupted_accept_never_trusts_what_was_not_flushed() {
         let newest = found.head();
         s.1 = steps;
         s.2 = false;
-        let done = found.accept(&mut s, &mut k, None).is_ok();
+        let done = found.accept(&mut s, &mut k, None, false).is_ok();
         assert!(k.head.is_none() || s.2, "step {steps}");
         assert_eq!(s.0 .0[..end], file[..end]);
         adopted |= !done && k.head == Some(newest);
@@ -819,7 +876,7 @@ fn an_interrupted_accept_never_trusts_what_was_not_flushed() {
             Project::recover(&mut s, &mut k).unwrap();
         } else {
             let found = Project::last_complete(&mut s, &mut k).unwrap();
-            found.accept(&mut s, &mut k, None).unwrap();
+            found.accept(&mut s, &mut k, None, false).unwrap();
         }
         assert_eq!((&s.0 .0[..], k.head), (&file[..end], Some(newest)));
         if done {

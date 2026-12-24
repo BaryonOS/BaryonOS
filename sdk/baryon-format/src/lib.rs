@@ -54,6 +54,9 @@ pub enum Error {
     TooLarge,
     /// The file holds a complete later save than the trusted head names.
     Later(Head),
+    /// A footer of this file follows the trusted head, but no complete save. Either a
+    /// save was interrupted, or a finished later save has been damaged since.
+    Damaged,
 }
 pub type Result<T> = core::result::Result<T, Error>;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -515,14 +518,14 @@ impl Project {
     }
     /// Open the last confirmed version at once, before the check that `verify` or
     /// `settle` does. This authenticates the header, the last footer and the
-    /// directory, and writes nothing. An unfinished save may follow.
+    /// directory, and writes nothing. `Unchecked::rest` tells whether bytes follow:
+    /// they may be a newer version, so a program that shows the file must say so.
     pub fn resume(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Unchecked> {
         let head = k.current()?.ok_or(Error::Locked)?;
-        if s.extent()? < head.end {
-            return Err(Error::Rollback);
-        }
+        let rest = s.extent()?.checked_sub(head.end).ok_or(Error::Rollback)?;
         let project = Self::open(&mut Prefix(s, head.end), k)?;
         Ok(Unchecked {
+            rest,
             check: Check::new(&project),
             project,
         })
@@ -532,6 +535,8 @@ impl Project {
     /// old head, or a save that was never confirmed, leaves a complete later save in
     /// the file: that is `Error::Later`, and nothing is removed. The caller chooses:
     /// accept what `last_complete` returns, or trim the file to its own head.
+    /// `Error::Damaged` removes nothing either: a finished save may have been damaged
+    /// later. Only bytes without any footer of this file are removed unasked.
     pub fn recover(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
         let open = Self::resume(s, k)?;
         if s.extent()? == open.head().end {
@@ -750,6 +755,9 @@ impl Project {
 /// The last confirmed version before its bytes are compared with the trusted head.
 /// Every part is authenticated when it is read. Saving needs `settle` first.
 pub struct Unchecked {
+    /// The bytes after this version. They may hold a newer one, or the remains of an
+    /// interrupted save: `settle` finds out. A viewer must show that they are there.
+    pub rest: u64,
     project: Project,
     check: Check,
 }
@@ -783,7 +791,8 @@ impl Unchecked {
     /// Compare what `check_some` has not compared yet, then remove an unfinished save.
     /// That last part reads the unfinished save in one call. On damage, a read
     /// error or a complete later save nothing is removed; `resume` still works then,
-    /// and every whole part can still be read.
+    /// and every whole part can still be read. After `Error::Damaged` the person can
+    /// give those bytes up with `last_complete` and `accept`.
     pub fn settle(mut self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<Project> {
         let project = self.project;
         project.live(k)?;
@@ -797,6 +806,11 @@ impl Unchecked {
             }
             if let Some(later) = last.project {
                 return Err(Error::Later(later.head));
+            }
+            // An interrupted save whose footer reached the disk first looks the same
+            // as a finished one that was damaged later.
+            if last.damaged {
+                return Err(Error::Damaged);
             }
             s.trim(end)?;
             s.flush()?;
@@ -890,7 +904,8 @@ pub struct Proposal {
     /// was confirmed once and this file does not hold it whole, or the file was put
     /// back and changed since. Accepting gives that version up.
     pub conflict: Option<Head>,
-    /// A later save was seen that is damaged. It is lost on `accept`.
+    /// A footer after this version does not belong to a complete save: a damaged later
+    /// save, or an interrupted one. `accept` removes it only when told to.
     pub damaged: bool,
     /// Part of the file after this version could not be read. It may hold a complete
     /// later save, so `accept` refuses. Try again, or save the parts as a new file.
@@ -923,13 +938,15 @@ impl Proposal {
             .verify(&mut Prefix(s, head.end), &mut Named(k, head))
     }
     /// Call only after a person has accepted this version. `give_up` must repeat
-    /// `conflict`, so that nobody replaces a newer version by accident. This checks the
-    /// version in full, makes it the trusted one and only then removes what follows it.
+    /// `conflict`, so that nobody replaces a newer version by accident. In the same way
+    /// `drop_damaged` confirms that a later save seen as `damaged` is lost. This checks
+    /// the version in full, makes it the trusted one and only then removes what follows.
     pub fn accept(
         self,
         s: &mut impl Storage,
         k: &mut impl Keyring,
         give_up: Option<Head>,
+        drop_damaged: bool,
     ) -> Result<Project> {
         if give_up != self.conflict {
             return Err(Error::Rollback);
@@ -945,6 +962,9 @@ impl Proposal {
             Some(p) if p.head == head => {}
             Some(p) => return Err(Error::Later(p.head)),
             None => return Err(Error::Stale),
+        }
+        if last.damaged && !drop_damaged {
+            return Err(Error::Damaged);
         }
         if k.current()? != self.recorded {
             return Err(Error::Stale);
@@ -1014,7 +1034,8 @@ fn last_save(s: &mut impl Storage, k: &mut impl Keyring, header: Hash, above: u6
             }
         }
         for (i, f) in part.chunks(PAGE).enumerate().rev() {
-            if &f[..8] != b"BYUFCMT1" || f[8..40] != header {
+            // One of the two is enough: the other may be damaged.
+            if &f[..8] != b"BYUFCMT1" && f[8..40] != header {
                 continue;
             }
             left = left.checked_sub(1).ok_or(Error::TooLarge)?;
