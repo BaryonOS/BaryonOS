@@ -45,7 +45,7 @@ Rules:
 | Window arranging | Dragging to an edge or corner, or OS key+arrow, puts the window in a half or quarter | — |
 | Switching | Alt+Tab with thumbnails; click on a taskbar button | — |
 | System tray | Network, sound, battery, privacy indicator (§4); click opens quick settings (Wi-Fi, volume, brightness, do not disturb) | — |
-| Notifications | Notification center from clock/date; do not disturb | — |
+| Notifications | Notification center from clock/date; do not disturb | A new message in the header fades in for at most 140 ms; only with Reduce motion off does it also come a short way down, in 220 ms. When frames come too late it is there at once |
 | Files | Files app with sidebar (Recent, Desktop, Documents, Pictures, Downloads, NAS/devices) and address bar; Materiaal provides history, rights and storage status | Known folders as fixed entry points |
 | Settings | Categories: System, Devices, Network and internet, Personalization, Apps, Accounts, Time and language, Accessibility, Privacy and security, Update | Search field in Settings |
 | Recycle bin | Deleting goes to the recycle bin first; emptying it is permanent | — |

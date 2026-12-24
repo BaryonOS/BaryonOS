@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "f8b2186588ae0d29916734665b03836fab4f74b8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/notice-motion",
+  "task": "The first transition of the desktop: a message in the header appears (issue 1612)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One transition, with no acceptance of a criterion and no evidence on hardware."
+}
