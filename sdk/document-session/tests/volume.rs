@@ -2879,6 +2879,15 @@ fn a_right_with_an_unknown_result_is_ended() {
                 assert_eq!(e.open_in_app(app, 0, revision, true), refused);
             }
             assert!(app(1));
+            // A third right waits for the app; this session goes on.
+            for object in [2, 3] {
+                host.borrow_mut().seed(object, b"other");
+            }
+            assert_eq!(e.open_in_app(0, 2, 1, true), Ok(()));
+            let busy = Err(Error::Service(Status::Busy));
+            assert_eq!(e.open_in_app(0, 3, 1, true), busy);
+            assert_eq!(e.end_in_app(0, 2, 1), Ok(()));
+            assert!(app(1) && !app(2) && !app(3));
             host.borrow_mut().fault = Fault::DropGrant;
             assert!(matches!(
                 e.open_in_app(0, 0, 1, true),

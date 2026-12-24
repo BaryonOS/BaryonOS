@@ -536,8 +536,10 @@ fn run() -> ! {
                 ProcessStatus::Running => {
                     // A full queue must not lose the notice. Retry only the
                     // notification, once per pass, for this compositor.
-                    refusal.send(|bytes| send_once(boot.comp, bytes));
-                    show.take_if(|app| send_once(boot.comp, &[SHOW_APP, *app]));
+                    // The display must know of a refusal before the app that asks.
+                    if refusal.send(|bytes| send_once(boot.comp, bytes)) {
+                        show.take_if(|app| send_once(boot.comp, &[SHOW_APP, *app]));
+                    }
                     sizes.send(|bytes| send_once(boot.comp, bytes));
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
