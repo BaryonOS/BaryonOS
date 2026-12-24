@@ -146,7 +146,8 @@ Firmware paths:
 
 The milestone, storage, volume and joint-service gates keep the disposable images of the job's `$NOS_BUILD_DIR/run`
 in memory (`run-in-memory`), so a guest flush does not wait for the disk of the runner (#1271).
-Steps of `native-system` with their own `NOS_BUILD_DIR` still use the disk.
+In `native-system` this includes the network and TCP steps, which have their own `NOS_BUILD_DIR`;
+its other steps attach no volume.
 
 ```text
 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd

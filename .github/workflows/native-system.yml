@@ -81,6 +81,13 @@ jobs:
         with:
           swtpm: 'true'
           run-in-memory: 'true'
+      - name: Keep the images of the network and TCP steps in memory as well
+        # These steps have their own build folder, and their guests flush a volume too (#1271).
+        run: |
+          for name in system-net-ci net-link-ci net-link-storm-ci tcp-ci tcp-loss-ci; do
+            mkdir -p "build/$name/run"
+            sudo mount -t tmpfs -o "size=2g,mode=755,uid=$(id -u),gid=$(id -g)" tmpfs "build/$name/run"
+          done
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict
       - name: Fetch locked build dependencies before offline native builders
@@ -186,6 +193,9 @@ jobs:
           NOS_TARGET_DIR: ${{ github.workspace }}/target/tcp-loss-ci
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/tcp-loss-ci
         run: python3 -B -u tools/test_tcp_system.py --scenario loss-backpressure
+      - name: Memory used by the test images
+        if: ${{ !cancelled() }}
+        run: df -h -t tmpfs | grep /build/ && free -m
       - name: Own heap zeroing NX guard peer isolation physical OOM and cleanup
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/memory-ci
