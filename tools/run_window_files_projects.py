@@ -516,15 +516,17 @@ def time_zone(start, image: bytes) -> None:
     def hours(files) -> str:
         return fingerprint(files.frame(), HOURS)
 
-    with start("time zone", image) as files:
+    # Far from a new hour, and in summer: Athens is three hours ahead.
+    clock = ("-rtc", "base=2026-07-01T09:30:00")
+    with start("time zone", image, *clock) as files:
         files.ready(1)
         universal = hours(files)
-        # Azores, then Lisbon, Berlin and Athens: two or three hours ahead.
+        # Azores, then Lisbon, Berlin and Athens.
         files.keys(*run_settings.ZONE_KEYS, "ret", "ret", "ret", "esc")
         files.until("the hour of Athens", lambda: hours(files) != universal)
         athens = hours(files)
         changed = files.stop()
-    with start("next start in the zone", changed) as files:
+    with start("next start in the zone", changed, *clock) as files:
         files.ready(1)
         files.until("the hour of Athens again", lambda: hours(files) == athens)
         files.keys(*run_settings.ZONE_KEYS, "esc")  # goes round to universal time
@@ -693,9 +695,9 @@ def main() -> int:
     started = time.monotonic()
     running = None
 
-    def start(name: str, image: bytes | None) -> Desktop:
+    def start(name: str, image: bytes | None, *extra: str) -> Desktop:
         nonlocal running
-        running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env)
+        running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra)
         report["starts"][name] = running.steps
         report["began_s"][name] = round(time.monotonic() - started, 1)
         return running
