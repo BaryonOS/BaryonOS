@@ -150,8 +150,8 @@ fn tick() {
     let next = support::word(8).checked_add(1).unwrap_or_else(|| fail(98));
     support::put(8, next);
 }
-fn send(to: SendEndpoint, operation: u8) {
-    let outgoing = Outgoing::new(TAG, &[operation]).unwrap_or_else(|_| fail(90));
+fn send(to: SendEndpoint, bytes: &[u8]) {
+    let outgoing = Outgoing::new(TAG, bytes).unwrap_or_else(|_| fail(90));
     for _ in 0..POLL {
         tick();
         match native::send(to, &outgoing) {
@@ -445,7 +445,7 @@ pub extern "C" fn materiaal_main() -> ! {
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
     support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
-    send(config.registry_send, 1);
+    send(config.registry_send, &[1]);
     let mut go = false;
     for _ in 0..POLL {
         tick();
@@ -464,6 +464,9 @@ pub extern "C" fn materiaal_main() -> ! {
     let app = start(&config, abi);
     let mut listed = false;
     let window_session = support::word(656) == 1;
+    if window_session && support::word(720) & 1 != 0 {
+        app.controller_mut().offer_sheets();
+    }
     let session_preview = support::word(648) == 1;
     let mut paused = false;
     #[cfg(feature = "test-save-conflict")]
@@ -481,6 +484,10 @@ pub extern "C" fn materiaal_main() -> ! {
             } else {
                 app.step()
             };
+        }
+        // The service gave the right; init passes the notice on.
+        if let Some(notice) = app.controller_mut().take_handover() {
+            send(config.registry_send, &notice.encode());
         }
         if !listed && app.evidence().ready {
             // The window is on the screen before storage is asked for anything. A list
@@ -505,7 +512,7 @@ pub extern "C" fn materiaal_main() -> ! {
             if window_session && message == 7 && !paused {
                 app.detach_presentation().unwrap_or_else(|_| fail(16));
                 paused = true;
-                send(config.registry_send, 7);
+                send(config.registry_send, &[7]);
                 continue;
             }
             // RESIZE_CONTROL is another window size: the same display and endpoints, a later
@@ -559,7 +566,7 @@ pub extern "C" fn materiaal_main() -> ! {
                 paused = false;
                 send(
                     config.registry_send,
-                    if resized { RESIZE_CONTROL } else { 8 },
+                    &[if resized { RESIZE_CONTROL } else { 8 }],
                 );
                 continue;
             }
@@ -575,12 +582,12 @@ pub extern "C" fn materiaal_main() -> ! {
                 INIT_ASKED.store(0, Relaxed);
                 match stopped {
                     Ok(()) => {
-                        send(config.registry_send, 3);
+                        send(config.registry_send, &[3]);
                         native::exit(0);
                     }
                     Err(nieuw_os_materiaal_app::Error::Unsaved) => {
                         support::put(496, 1);
-                        send(config.registry_send, 6);
+                        send(config.registry_send, &[6]);
                         // Files embeds its own preview desktop only outside window sessions.
                         #[cfg(not(feature = "session-preview"))]
                         if window_session && !paused {

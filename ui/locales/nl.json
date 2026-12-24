@@ -3083,6 +3083,26 @@
    "source": "45a3a0a1",
    "status": "ai-verified"
   },
+  "open_in_sheets": {
+   "text": "Openen in Spreadsheets",
+   "source": "baa97c35",
+   "status": "machine-translated"
+  },
+  "opened_in_sheets": {
+   "text": "Geopend in Spreadsheets.",
+   "source": "93a8e45d",
+   "status": "machine-translated"
+  },
+  "sheets_closed": {
+   "text": "Spreadsheets is gesloten. Start opnieuw op.",
+   "source": "5c17b5d6",
+   "status": "machine-translated"
+  },
+  "sheets_closed_compact": {
+   "text": "Spreadsheets is gesloten.",
+   "source": "6efec93d",
+   "status": "machine-translated"
+  },
   "calculator_expression": {
    "text": "Berekening",
    "source": "c67415bc",

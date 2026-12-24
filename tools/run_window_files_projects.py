@@ -132,13 +132,14 @@ def fingerprint(frame: bytes, box) -> str:
 class Desktop:
     """One start of a disk; every step waits for the screen, never for a guessed time."""
 
-    def __init__(self, directory: Path, image: bytes, args, qemu: Path, env: dict):
+    def __init__(self, directory: Path, image: bytes, args, qemu: Path, env: dict, extra: tuple = ()):
         directory.mkdir(parents=True)
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
         self.directory, self.deadline, self.steps = directory, time.monotonic() + args.timeout, []
         self.stderr = (directory / "stderr.txt").open("xb")
-        self.process = subprocess.Popen([*net.guest_command(qemu), "-nic", "none", "-qmp", "stdio"], cwd=directory,
+        self.process = subprocess.Popen([*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"],
+                                        cwd=directory,
                                         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr,
                                         bufsize=0)
         self.control = preview.QmpPipe(self.process, self.deadline)

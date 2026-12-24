@@ -2129,6 +2129,18 @@
    "text": "Still to come",
    "context": "A part of the installation, for a screen reader"
   },
+  "open_in_sheets": {
+   "text": "Open in Spreadsheets"
+  },
+  "opened_in_sheets": {
+   "text": "Opened in Spreadsheets."
+  },
+  "sheets_closed": {
+   "text": "Spreadsheets is closed. Restart to use it."
+  },
+  "sheets_closed_compact": {
+   "text": "Spreadsheets is closed."
+  },
   "calculator_expression": {
    "text": "Expression",
    "context": "Heading above the field where the user types a calculation such as 2+3"
