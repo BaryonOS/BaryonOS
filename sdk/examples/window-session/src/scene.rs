@@ -28,6 +28,7 @@ use crate::sticky::{self, Stay, StickyKeys};
 use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
+mod appear;
 mod beside;
 mod board;
 mod notices;
@@ -259,6 +260,7 @@ pub struct Scene {
     pub switches: u64,
     mode: WorkspaceMode,
     clipboard_notice: ClipboardNotice,
+    appearing: appear::Appearing,
     app_is_busy: bool,
     palette: ProgramPalette,
     palette_keys: [bool; PhysicalKey::Menu as usize + 1],
@@ -446,6 +448,7 @@ impl Scene {
             switches: 0,
             mode: WorkspaceMode::Work,
             clipboard_notice: ClipboardNotice::None,
+            appearing: appear::Appearing::new(),
             app_is_busy: false,
             palette: ProgramPalette::new(),
             palette_keys: [false; PhysicalKey::Menu as usize + 1],
@@ -3368,6 +3371,7 @@ impl Scene {
         if !self.shell.blocks_apps() {
             let font = Font::new(Size::Small, Weight::Regular, s == 2);
             let bounds = self.clipboard_notice_bounds();
+            let mut look = (self.shell.chrome().palette.muted, 0);
             let label = if self.keyboard_move_is_active() {
                 if font.measure(UI.move_hint).saturating_add(8 * s) <= bounds.width {
                     UI.move_hint
@@ -3381,17 +3385,12 @@ impl Scene {
                     UI.size_hint_short
                 }
             } else {
+                look = self.appearing_look();
                 self.header_status()
             };
             // A status label cannot overwrite Offline, time or system identity.
             if font.measure(label).saturating_add(8 * s) <= bounds.width {
-                c.text(
-                    300 * s as i32,
-                    12 * s as i32,
-                    label,
-                    font,
-                    self.shell.chrome().palette.muted,
-                );
+                c.text(300 * s as i32, 12 * s as i32 - look.1, label, font, look.0);
             }
             for strip in self.outline() {
                 c.fill_rect(strip, self.shell.chrome().palette.accent);
