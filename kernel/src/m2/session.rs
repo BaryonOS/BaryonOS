@@ -11,7 +11,7 @@ use boot_protocol::session::{
 };
 use boot_protocol::{
     acpi::PhysicalRead,
-    wdat::{Action, Program, Register, Registers},
+    wdat::{self, Action, Program, Register, Registers},
     BootInfo,
 };
 use core::{
@@ -49,7 +49,6 @@ const SLOW_START: u32 = 120;
 /// Marks the watchdog that the firmware describes in `PROGRAM`; no timer has
 /// this port.
 const TABLE: u16 = 1;
-const TABLE_REJECTED: &[u8] = b"WATCHDOG:TABLE_REJECTED\n";
 /// Written once by `find_watchdog`, before any other CPU or user code runs.
 static mut PROGRAM: Option<Program> = None;
 /// The time that runs in the watchdog of `PROGRAM`, or 0 while it stands still.
@@ -106,19 +105,31 @@ pub fn adopt(info: &BootInfo) {
     serial::write(line.push(b"\n").as_bytes());
 }
 
-/// Keep the watchdog that the firmware describes, when its table is usable.
-/// `is_device` tells whether a page holds no memory.
+/// Keep the watchdog that the firmware describes, when its table is usable and no
+/// other device has the registers. `is_device` tells whether the map lists a page
+/// as registers. Only reports, see `prepare`.
 pub fn find_watchdog(reader: &mut impl PhysicalRead, table: u64, is_device: impl Fn(u64) -> bool) {
     if table == 0 {
         return;
     }
+    // SAFETY: CPL0 on the only CPU with IF=0, and no other user of the
+    // configuration ports exists yet.
+    let mut pci = unsafe { pci_core::Mechanism1::new() };
+    let mut free = |program: &Program| {
+        let registers = program.registers();
+        !registers
+            .iter()
+            .any(|&(memory, start, end)| wdat::firmware_uses(power::fadt(), memory, start, end))
+            && pci_core::windows::in_use(&mut pci, registers) == Ok(false)
+    };
     match Program::read(table, reader) {
-        // SAFETY: The single BSP writes this once, with IF=0, before `prepare`
-        // makes the first reference to it.
-        Ok(program) if program.memory.is_none_or(is_device) => unsafe {
-            ptr::addr_of_mut!(PROGRAM).write(Some(program));
-        },
-        _ => serial::write(TABLE_REJECTED),
+        Ok(program) if program.memory.is_none_or(is_device) && free(&program) => {
+            // SAFETY: The single BSP writes this once, with IF=0, before `prepare`
+            // makes the first reference to it.
+            unsafe { ptr::addr_of_mut!(PROGRAM).write(Some(program)) };
+            serial::write(b"WATCHDOG:TABLE_FOUND\n");
+        }
+        _ => serial::write(b"WATCHDOG:TABLE_REJECTED\n"),
     }
 }
 
@@ -133,32 +144,30 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut paging::Paging) {
     }
     kernel.map_session(frames, PAGE).expect("session page");
     MAPPED.store(true, Relaxed);
-    let mapped = |program: &&Program| {
-        let mapped = program
-            .memory
-            .is_none_or(|page| kernel.map_watchdog(frames, page).is_ok());
-        if !mapped {
-            serial::write(TABLE_REJECTED);
-        }
-        mapped
+    if WATCHDOG.load(Relaxed) | WITHHELD.load(Relaxed) != 0 {
+        return; // The timer of the chipset; the table may describe the same one.
+    }
+    // The table is used only where it was tested. That is in the TEST images; there
+    // is no list of computers, because the loader does not pass on the model.
+    let usable = |program: &&Program| {
+        cfg!(feature = "test-watchdog-table")
+            && program
+                .memory
+                .is_none_or(|page| kernel.map_watchdog(frames, page).is_ok())
     };
-    if let Some(program) = program().filter(mapped) {
-        // The firmware knows its machine better than the loader, and both may
-        // mean the same timer: stop that first.
-        unwatch();
-        for action in [Action::Stop, Action::ClearStatus, Action::AllowReset] {
-            program.run(action, 0, &mut Hardware);
-        }
-        serial::write(b"WATCHDOG:TABLE\n");
-        if current(State::Running, Code::NONE).exhausted() {
-            WITHHELD.store(TABLE, Relaxed);
-        } else {
-            WATCHDOG.store(TABLE, Relaxed);
-            watch(SLOW_START);
-        }
-    } else if WATCHDOG.load(Relaxed) | WITHHELD.load(Relaxed) == 0 {
+    let Some(program) = program().filter(usable) else {
         // A failure still restarts the machine; a complete hang does not.
-        serial::write(b"SESSION:NO_WATCHDOG\n");
+        return serial::write(b"SESSION:NO_WATCHDOG\n");
+    };
+    for action in [Action::Stop, Action::ClearStatus, Action::AllowReset] {
+        program.run(action, 0, &mut Hardware);
+    }
+    serial::write(b"WATCHDOG:TABLE\n");
+    if current(State::Running, Code::NONE).exhausted() {
+        WITHHELD.store(TABLE, Relaxed);
+    } else {
+        WATCHDOG.store(TABLE, Relaxed);
+        watch(SLOW_START);
     }
 }
 

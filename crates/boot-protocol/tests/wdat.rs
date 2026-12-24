@@ -271,3 +271,106 @@ fn the_stated_length_is_checked_before_the_table_is_read() {
         );
     }
 }
+
+#[test]
+fn every_register_is_listed_once_or_more() {
+    let program = Program::parse(&table(&entries())).unwrap();
+    let mut found = program.registers().to_vec();
+    found.sort();
+    found.dedup();
+    let port = |at| (false, at, at + 2);
+    let memory = (true, 0xfed1_f410, 0xfed1_f414);
+    assert_eq!(
+        found,
+        [port(0x660), port(0x666), port(0x668), port(0x672), memory]
+    );
+}
+
+fn fadt(length: usize, set: impl Fn(&mut [u8])) -> Vec<u8> {
+    let mut b = vec![0; length];
+    b[..4].copy_from_slice(b"FACP");
+    b[4..8].copy_from_slice(&(length as u32).to_le_bytes());
+    set(&mut b);
+    seal(&mut b);
+    b
+}
+/// A generic address: ports (1) or memory (0), its width in bits, and the place.
+fn generic(b: &mut [u8], at: usize, space: u8, bits: u8, address: u64) {
+    b[at..at + 2].copy_from_slice(&[space, bits]);
+    b[at + 4..at + 12].copy_from_slice(&address.to_le_bytes());
+}
+
+#[test]
+fn registers_that_the_fadt_names_are_in_use() {
+    let ports = |table: &[u8], start| firmware_uses(table, false, start, start + 2);
+    // As on an ICH9, whose watchdog lies in the same range at 0x660.
+    let old = |b: &mut [u8]| {
+        b[48] = 0xb2;
+        for (at, port) in [
+            (56, 0x600u32),
+            (64, 0x604),
+            (72, 0x650),
+            (76, 0x608),
+            (80, 0x620),
+        ] {
+            b[at..at + 4].copy_from_slice(&port.to_le_bytes());
+        }
+        b[88..94].copy_from_slice(&[4, 2, 1, 4, 16, 0]);
+    };
+    for length in [116, 129, 244, 276] {
+        let table = fadt(length, old);
+        for used in [
+            0xb1, 0xb2, 0x600, 0x603, 0x604, 0x608, 0x60b, 0x61f, 0x62f, 0x650,
+        ] {
+            assert!(ports(&table, used), "{used:#x} of {length}");
+        }
+        for free in [0xb3, 0x5fe, 0x606, 0x60c, 0x61e, 0x630, 0x64e, 0x651, 0x660] {
+            assert!(!ports(&table, free), "{free:#x} of {length}");
+        }
+        assert!(!firmware_uses(&table, true, 0x600, 0x604));
+    }
+    // Every newer field, in memory and as a port, over its whole length.
+    for at in [116, 148, 160, 172, 184, 196, 208, 220, 232, 244, 256] {
+        for (space, memory) in [(0, true), (1, false)] {
+            let table = fadt(276, |b| generic(b, at, space, 32, 0x8000));
+            for (start, used) in [
+                (0x7ffc, false),
+                (0x7ffe, true),
+                (0x8003, true),
+                (0x8004, false),
+            ] {
+                assert_eq!(
+                    firmware_uses(&table, memory, start, start + 4),
+                    used,
+                    "{at} {start:#x}"
+                );
+                assert!(!firmware_uses(&table, !memory, start, start + 4));
+            }
+        }
+    }
+    // The length in bytes counts when the width of the generic address is smaller.
+    let wide = fadt(276, |b| {
+        b[92] = 32;
+        generic(b, 220, 1, 8, 0x8000);
+    });
+    assert!(ports(&wide, 0x801f) && !ports(&wide, 0x8020));
+    let top = fadt(276, |b| generic(b, 116, 0, 255, u64::MAX));
+    assert!(!firmware_uses(&top, true, 0x8000, 0x8004));
+}
+
+#[test]
+fn a_fadt_that_cannot_be_read_uses_everything() {
+    let good = fadt(276, |_| {});
+    assert!(!firmware_uses(&good, false, 0x660, 0x662));
+    let mut damaged = good.clone();
+    damaged[100] ^= 1;
+    for bad in [
+        &damaged[..],
+        &good[..275],
+        &[],
+        &fadt(115, |_| {}),
+        &table(&entries()),
+    ] {
+        assert!(firmware_uses(bad, false, 0x660, 0x662));
+    }
+}

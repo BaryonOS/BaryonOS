@@ -16,8 +16,8 @@ The `failure` and `failure-alone` cases run a release whose session fails in
 four ways (ADR-AUTOMATIC-RESET-20261222), with and without a recovery slot, on a
 machine that really resets and has no debug-exit device; `failure-tpm` is
 `failure` on an enrolled swtpm, whose update records must not change. In
-`failure-alone` the kernel uses the watchdog of an ACPI table instead of the
-built-in ICH9 timer. The
+`failure-alone` the machine has no usable ICH9 timer and the kernel uses the
+watchdog of an ACPI table. The
 `display` case ends the display service four times: three restarts of the service,
 then one of the machine. TEST keys and disposable images only; no network device."""
 from __future__ import annotations
@@ -81,26 +81,29 @@ FAILURE_CASES = {
                     [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15"], True),
 }
 
-# What the firmware of a machine without an ICH9 chipset has: a table that describes its watchdog. This one describes
-# the timer of the virtual machine, so a hang ends only when the kernel operates it as the table says. The timer counts
-# 2.5 times as fast as the table says and ends a session after about 8 s without service, so the 15 s of every session
-# show that the service repeats. The last action reaches a register in memory, at the address where OVMF places the
-# chipset registers; the loader set the same bit already, so this shows a harmless access, not its effect.
+# A machine without a usable ICH9 timer: its ports answer nothing, and an ACPI table describes another watchdog, so
+# a hang ends only when the kernel operates that one as the table says.
 TABLE_CASE = "failure-alone"
-TABLE_USED = b"WATCHDOG:TABLE"
+TABLE_USED = [b"WATCHDOG:TABLE_FOUND", b"WATCHDOG:TABLE"]
 
 
 def watchdog_table() -> bytes:
-    """The body of a WDAT; QEMU adds the header and the checksum."""
-    port, memory = 1, 0
-    timer, keep = 0x660, 0x80
-    actions = [(1, 2, port, 2, timer, 1, 0x1ff), (6, 3, port, 2, timer + 0x12, 0, 0x3ff),
-               (9, 2 | keep, port, 2, timer + 8, 0, 0x800), (11, 2 | keep, port, 2, timer + 8, 0x800, 0x800),
-               (17, 2 | keep, memory, 3, 0xfed1f410, 0, 0x20)]
-    return (struct.pack("<IHBBBxxxIIIBxxxI", 32, 0xff, 0xff, 0xff, 0xff, 3000, 0x3ff, 4, 1, len(actions))
-            + b"".join(struct.pack("<BBxxBBBBQII", action, instruction, space, 8 * 2 ** (width - 1), 0, width,
-                                   address, value, mask)
-                       for action, instruction, space, width, address, value, mask in actions))
+    """The body of a WDAT for the ISA watchdog of QEMU (ib700); QEMU adds the header and the checksum.
+
+    A write to port 0x443 starts it with 30 s less twice the value; a write to 0x441 stops it. It has no separate
+    count, so the time that the kernel asks for is written first, and "serve" then always sets 14 s. The session of
+    15 s therefore ends by itself only when the service repeats. No register in memory: OVMF
+    lists no page that the kernel accepts, so that path has host tests only."""
+    port, byte, stop, start = 1, 1, 0x441, 0x443
+    actions = [(1, 2, start, 8), (6, 3, start, 0), (9, 2, start, 8), (11, 2, stop, 0)]
+    return (struct.pack("<IHBBBxxxIIIBxxxI", 32, 0xff, 0xff, 0xff, 0xff, 15000, 15, 1, 1, len(actions))
+            + b"".join(struct.pack("<BBxxBBBBQII", action, instruction, port, 8, 0, byte, address, value, 0xf)
+                       for action, instruction, address, value in actions))
+
+
+def table_machine(directory: Path) -> list[str]:
+    (directory / "wdat.bin").write_bytes(watchdog_table())
+    return ["-global", "ICH9-LPC.enable_tco=off", "-device", "ib700", "-acpitable", "sig=WDAT,rev=1,data=wdat.bin"]
 
 
 # Three restarts of the display service, then one of the machine, which starts the same release.
@@ -169,7 +172,7 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     if len(starts) != 6:
         return False, f"{len(starts) - 1} starts"
     tables = [line for line in serial.replace(b"\r", b"").splitlines() if line.startswith(b"WATCHDOG:")]
-    if tables != [TABLE_USED] * (5 if name == TABLE_CASE else 0):
+    if tables != TABLE_USED * (5 if name == TABLE_CASE else 0):
         return False, f"watchdog lines {tables}"
     decisions = [[line for line in start.decode("ascii", "replace").splitlines() if line.startswith("BOOT:")]
                  for start in starts[:5]]
@@ -219,8 +222,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         del command[debug_exit - 1:debug_exit + 1]
         command.remove("-no-reboot")
     if failure == TABLE_CASE:
-        (directory / "wdat.bin").write_bytes(watchdog_table())
-        command += ["-acpitable", "sig=WDAT,rev=1,data=wdat.bin"]
+        command += table_machine(directory)
     if failure == "display":
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:

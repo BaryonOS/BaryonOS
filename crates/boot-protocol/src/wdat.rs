@@ -4,8 +4,9 @@
 //!
 //! The table names registers that the kernel then writes, so `Program` keeps
 //! only complete, simple tables whose registers cannot be those of a device
-//! that every PC has at a fixed place. It is no proof that a register belongs
-//! to a watchdog: for that the firmware is trusted, as for power-off.
+//! that every PC has at a fixed place. `firmware_uses` and the kernel refuse the
+//! places that differ per machine. That is no proof that a register belongs to a
+//! watchdog: for that the firmware is trusted, as for power-off.
 use crate::acpi::{read_u16, read_u32, read_u64, validate_table, Error, PhysicalRead};
 
 const HEADER: usize = 68;
@@ -198,6 +199,24 @@ impl Program {
         })
     }
 
+    /// Every register that `run` can touch: in memory (`true`) or a port, first
+    /// address, and the address after it. The last one repeats to fill the list.
+    pub fn registers(&self) -> [(bool, u64, u64); MAX_STEPS] {
+        let mut last = (false, 0, 0);
+        self.steps.map(|step| {
+            if let Some(step) = step {
+                let (memory, start) = match step.register {
+                    Register::Port(port) => (false, port.into()),
+                    Register::Memory(offset) => {
+                        (true, self.memory.unwrap_or(0) + u64::from(offset))
+                    }
+                };
+                last = (memory, start, start + u64::from(step.width));
+            }
+            last
+        })
+    }
+
     fn of(&self, action: Action) -> impl Iterator<Item = &Step> {
         self.steps
             .iter()
@@ -222,6 +241,49 @@ impl Program {
             registers.write(step.register, step.width, value);
         }
     }
+}
+
+/// Whether the FADT, one whole table, names a register block that overlaps this
+/// range. Also true when the table cannot be read: unknown is in use.
+pub fn firmware_uses(fadt: &[u8], memory: bool, start: u64, end: u64) -> bool {
+    /// The command port of the system management mode.
+    const SMI_COMMAND: usize = 48;
+    /// Both PM1 event, both PM1 control, PM2 control, PM timer and both GPE blocks:
+    /// the port, the same as a generic address, and the length in bytes.
+    const BLOCKS: [(usize, usize, usize); 8] = [
+        (56, 148, 88),
+        (60, 160, 88),
+        (64, 172, 89),
+        (68, 184, 89),
+        (72, 196, 90),
+        (76, 208, 91),
+        (80, 220, 92),
+        (84, 232, 93),
+    ];
+    /// Reset, sleep control and sleep status.
+    const REGISTERS: [usize; 3] = [116, 244, 256];
+
+    if validate_table(fadt, b"FACP").is_err() || fadt.len() < REGISTERS[0] {
+        return true;
+    }
+    let overlaps =
+        |base: u64, bytes: u64| base != 0 && start < base.saturating_add(bytes) && base < end;
+    // An older, shorter table ends before the later fields.
+    let port = |at, bytes: u8| {
+        !memory && read_u32(fadt, at).is_ok_and(|base| overlaps(base.into(), bytes.max(1).into()))
+    };
+    let generic = |at: usize, bytes: u8| {
+        fadt.get(at..at + 12).is_some_and(|field| {
+            let base = read_u64(field, 4).unwrap_or(0);
+            field[0] == u8::from(!memory)
+                && overlaps(base, bytes.max(field[1].div_ceil(8)).max(1).into())
+        })
+    };
+    port(SMI_COMMAND, 1)
+        || BLOCKS
+            .iter()
+            .any(|&(old, new, length)| port(old, fadt[length]) || generic(new, fadt[length]))
+        || REGISTERS.iter().any(|&at| generic(at, 1))
 }
 
 /// Device memory below 4 GiB, without the interrupt controllers, the HPET, the
