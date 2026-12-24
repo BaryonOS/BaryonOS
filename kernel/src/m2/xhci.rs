@@ -405,8 +405,9 @@ fn execute(
             paging::zero_dynamic,
         )
         .map_err(|_| Error::Dma)?;
-    // All grants together fill the window: the event ring is the last page of a large
-    // grant, and the last two grants lie at the end of the leaf table.
+    // All grants together fill the window. The event ring is the last page of a large
+    // grant and the segment table comes behind it, so both show that the entries are
+    // in place there. No command here makes the controller read the other new pages.
     const EVENT_PAGES: usize = device::MAX_DMA_PAGES - 3;
     let event = lease
         .allocate_dma(

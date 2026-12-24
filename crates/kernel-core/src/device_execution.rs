@@ -1880,10 +1880,11 @@ mod tests {
 
     #[test]
     fn a_large_grant_is_one_range_and_fails_without_a_trace() {
-        const N: usize = 2 * MAX_DMA_PAGES + 4;
+        const N: usize = 2 * MAX_DMA_PAGES + 5;
         let whole = PAGE as usize * MAX_DMA_PAGES;
         let mut frames = Frames::<N>::new();
-        frames.admit(Range::pages(0, N as u64).unwrap(), 7, 8, &[]);
+        // The last page stays reserved, as firmware memory does.
+        frames.admit(Range::pages(0, N as u64 - 1).unwrap(), 7, 8, &[]);
         let at = |index: usize| (index as u64 * PAGE, Owner::Kernel);
         // A taken page in the first part makes the range start behind it.
         let mut taken = [0; 4];
@@ -1905,7 +1906,8 @@ mod tests {
             .unwrap();
         assert_eq!(lease.dma_range(&grant), Ok(5 * PAGE..(5 + 256) * PAGE));
         assert_eq!(zeroed, pages(&lease, &grant));
-        // Enough pages are free, but not next to each other.
+        // Enough pages are free, but not next to each other: only the reserved page
+        // would complete the second range.
         assert!(free_count(&frames) >= MAX_DMA_PAGES);
         let left = free_count(&frames);
         let refused = lease.allocate_dma(&mut frames, whole, DmaDirection::DeviceReads, |_| {

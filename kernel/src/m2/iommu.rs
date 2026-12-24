@@ -78,7 +78,6 @@ enum Hardware {
     Amd(amd::Iommu),
 }
 
-/// A hardware-established domain, bound to the live lease by its Rust borrow.
 /// The pages of one grant, which lie next to each other.
 #[derive(Clone, Copy)]
 struct Granted {
@@ -104,6 +103,7 @@ impl Granted {
     }
 }
 
+/// A hardware-established domain, bound to the live lease by its Rust borrow.
 /// The private constructor requires actual table installation, invalidation
 /// completion and translation-enable readback. Dropping it releases nothing.
 pub(super) struct Domain<'a> {
