@@ -824,6 +824,10 @@ catalog! {
     calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
     sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
     sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
+    photos_zoom_in: "Zoom in", "Inzoomen";
+    photos_zoom_out: "Zoom out", "Uitzoomen";
+    photos_rotate: "Rotate", "Draaien";
+    photos_fit: "Fit", "Passend";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -3,6 +3,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod controls;
+
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::ORBITAAL_CONTRAST;
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
@@ -199,6 +201,8 @@ pub struct Viewer<'a> {
     presented: bool,
     attached: bool,
     high_contrast: Option<bool>,
+    /// The button that Enter and Space press, after Tab.
+    control: Option<usize>,
 }
 
 impl<'a> Viewer<'a> {
@@ -225,6 +229,7 @@ impl<'a> Viewer<'a> {
             presented: false,
             attached: true,
             high_contrast: None,
+            control: None,
         })
     }
 
@@ -276,6 +281,7 @@ impl<'a> Viewer<'a> {
         }
         self.drag = None;
         self.focused = false;
+        self.control = None;
         self.attached = true;
         Ok(())
     }
@@ -479,10 +485,8 @@ impl<'a> Viewer<'a> {
     fn dimensions(&self) -> Result<(u32, u32), Error> {
         let (w, h) = self.image_size().ok_or(Error::NoImage)?;
         let (w, h) = (w as u64, h as u64);
-        let (vw, vh) = (
-            u64::from(self.geometry.assigned.width),
-            u64::from(self.geometry.assigned.height),
-        );
+        let (vw, vh) = self.viewport();
+        let (vw, vh) = (u64::from(vw), u64::from(vh));
         let (width, height) = match self.zoom {
             Zoom::Fit if vw * h <= vh * w => (vw, (h * vw / w).max(1)),
             Zoom::Fit => ((w * vh / h).max(1), vh),
@@ -499,10 +503,32 @@ impl<'a> Viewer<'a> {
 
     fn pan_limits(&self) -> Result<(u32, u32), Error> {
         let (w, h) = self.dimensions()?;
-        Ok((
-            w.saturating_sub(u32::from(self.geometry.assigned.width)),
-            h.saturating_sub(u32::from(self.geometry.assigned.height)),
-        ))
+        let (vw, vh) = self.viewport();
+        Ok((w.saturating_sub(vw), h.saturating_sub(vh)))
+    }
+
+    /// The next step in this direction, or none at the end of the steps.
+    fn next_zoom(&self, larger: bool) -> Result<Option<u16>, Error> {
+        let (numerator, denominator) = match self.zoom {
+            Zoom::Percent(percent) => (u64::from(percent), 1),
+            Zoom::Fit => {
+                let (w, h) = self.image_size().ok_or(Error::NoImage)?;
+                let (w, h) = (w as u64, h as u64);
+                let (vw, vh) = self.viewport();
+                let (vw, vh) = (u64::from(vw), u64::from(vh));
+                if vw * h <= vh * w {
+                    (vw * 100, w * u64::from(self.scale))
+                } else {
+                    (vh * 100, h * u64::from(self.scale))
+                }
+            }
+        };
+        let mut steps = [25u16, 50, 100, 200, 400, 800].into_iter();
+        Ok(if larger {
+            steps.find(|p| u64::from(*p) * denominator > numerator)
+        } else {
+            steps.rfind(|p| u64::from(*p) * denominator < numerator)
+        })
     }
 
     pub fn command(&mut self, command: Command) -> Result<(), Error> {
@@ -536,34 +562,7 @@ impl<'a> Viewer<'a> {
             Command::Fit => Zoom::Fit,
             Command::Actual => Zoom::Percent(100),
             Command::ZoomIn | Command::ZoomOut => {
-                let (numerator, denominator) = match self.zoom {
-                    Zoom::Percent(percent) => (u64::from(percent), 1),
-                    Zoom::Fit => {
-                        let (w, h) = self.image_size().ok_or(Error::NoImage)?;
-                        let (w, h) = (w as u64, h as u64);
-                        let (vw, vh) = (
-                            u64::from(self.geometry.assigned.width),
-                            u64::from(self.geometry.assigned.height),
-                        );
-                        if vw * h <= vh * w {
-                            (vw * 100, w * u64::from(self.scale))
-                        } else {
-                            (vh * 100, h * u64::from(self.scale))
-                        }
-                    }
-                };
-                let steps = [25u16, 50, 100, 200, 400, 800];
-                let next = if command == Command::ZoomIn {
-                    steps
-                        .into_iter()
-                        .find(|p| u64::from(*p) * denominator > numerator)
-                } else {
-                    steps
-                        .into_iter()
-                        .rev()
-                        .find(|p| u64::from(*p) * denominator < numerator)
-                };
-                match next {
+                match self.next_zoom(command == Command::ZoomIn)? {
                     Some(percent) => Zoom::Percent(percent),
                     None => return Ok(()),
                 }
@@ -586,6 +585,10 @@ impl<'a> Viewer<'a> {
         // As for the contrast: a pending load carries the generation.
         if self.state == State::Ready {
             self.changed()?;
+            // Longer words can take another row from the picture.
+            let (x, y) = self.pan_limits()?;
+            self.pan_x = self.pan_x.min(x);
+            self.pan_y = self.pan_y.min(y);
         }
         Ok(())
     }
@@ -653,6 +656,7 @@ impl<'a> Viewer<'a> {
             Event::Cancel(_) => {
                 self.drag = None;
                 self.focused = false;
+                self.focus_control(None)?;
             }
             Event::Key(key) => {
                 self.focused = true;
@@ -665,6 +669,16 @@ impl<'a> Viewer<'a> {
                 }
                 let step = (32 * self.scale) as i32;
                 let command = match key.key {
+                    PhysicalKey::Tab => {
+                        return self.focus_control(self.next_control(key.modifiers.shift()));
+                    }
+                    PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space
+                        if matches!(key.action, KeyAction::Press) =>
+                    {
+                        self.control
+                            .filter(|at| self.available(*at))
+                            .map(|at| controls::COMMANDS[at])
+                    }
                     PhysicalKey::Escape => Some(Command::Close),
                     PhysicalKey::Equal | PhysicalKey::KeypadAdd => Some(Command::ZoomIn),
                     PhysicalKey::Minus | PhysicalKey::KeypadSubtract => Some(Command::ZoomOut),
@@ -708,7 +722,15 @@ impl<'a> Viewer<'a> {
                 if self.state != State::Ready || !input.buttons.left() {
                     self.drag = None;
                 } else if input.changed.left() {
-                    self.drag = Some((x, y));
+                    let (x_in, y_in) = (x - r.x, y - r.y);
+                    if y_in < self.viewport().1 {
+                        self.drag = Some((x, y));
+                    } else {
+                        self.drag = None;
+                        if let Some(command) = self.control_at(x_in, y_in) {
+                            self.command(command)?;
+                        }
+                    }
                 } else if let Some((old_x, old_y)) = self.drag {
                     self.command(Command::Pan {
                         x: old_x as i32 - x as i32,
@@ -766,10 +788,7 @@ impl<'a> Viewer<'a> {
         let image = self.image.as_ref().ok_or(Error::NoImage)?;
         let (image_w, image_h) = self.image_size().ok_or(Error::NoImage)?;
         let (w, h) = self.dimensions()?;
-        let (vw, vh) = (
-            u32::from(self.geometry.assigned.width),
-            u32::from(self.geometry.assigned.height),
-        );
+        let (vw, vh) = self.viewport();
         let left = i64::from(vw.saturating_sub(w) / 2) - i64::from(self.pan_x);
         let top = i64::from(vh.saturating_sub(h) / 2) - i64::from(self.pan_y);
         for row in 0..u32::from(rectangle.height) {
@@ -804,6 +823,7 @@ impl<'a> Viewer<'a> {
                 out[(row * u32::from(rectangle.width) + col) as usize] = pixel;
             }
         }
+        self.render_controls(rectangle, &mut out[..count])?;
         Ok(Tile {
             generation: self.generation,
             epoch: self.geometry.epoch,

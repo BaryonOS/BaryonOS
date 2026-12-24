@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "b6ae29d117d9133c70254bd1976cfa4904411bfa",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/photos-controls",
+  "task": "Buttons below the picture in Photos",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Photos has visible buttons for zooming, turning and fitting, for mouse and keyboard, tested on the host and in the native probe with a built-in picture. The product still cannot open a picture, so no criterion is accepted."
+}

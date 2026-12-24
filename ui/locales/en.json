@@ -2360,6 +2360,22 @@
    "text": "Image viewer closed.",
    "context": "Status after closing the app"
   },
+  "photos_zoom_in": {
+   "text": "Zoom in",
+   "context": "Button of the image viewer"
+  },
+  "photos_zoom_out": {
+   "text": "Zoom out",
+   "context": "Button of the image viewer"
+  },
+  "photos_rotate": {
+   "text": "Rotate",
+   "context": "Button of the image viewer: turns the picture a quarter to the right"
+  },
+  "photos_fit": {
+   "text": "Fit",
+   "context": "Button of the image viewer: shows the whole picture in the window"
+  },
   "downloads_title": {
    "text": "Download portal",
    "context": "Name of the app, as its title"

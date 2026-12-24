@@ -92,6 +92,18 @@ UI adapter must actually display this text. The leaf contains no window.
   Dependency choice/notices remain in `services/image-codec`; no new
   registry dependency, decoder or host execution added.
 
+## Buttons
+
+Below an open picture stands one row with Zoom in, Zoom out, Rotate and Fit
+(`src/controls.rs`), after the Photos design of Baryon E. Mouse, or Tab with
+Enter or Space, does the same as the keys `+`, `-`, `R` and `0`. A button that would change nothing
+is dimmed and Tab skips it. When the full row does not fit, the words are smaller and the symbols go; when that
+does not fit either, the row wraps. A window lower than 200 logical pixels has no row.
+The other parts of the design are open, because they would do nothing yet: the title and Previous,
+Next and thumbnails need files from Files, Share copy and Camera need services that
+do not exist. The picture reaches the edges of the window instead of a rounded frame,
+because the window is small. The app has no light theme yet.
+
 ## Targeted acceptance
 
 Use the existing pinned toolchain environment with a dedicated absolute
@@ -127,7 +139,7 @@ build has the TEST feature `test-picture`; in the product no service gives the
 viewer a file yet, so it draws `No image open.` The trial decodes
 the embedded `alpha.png` fixture from a private 1 MiB BSS arena and blits real
 SUR1 tiles. `tools/run_image_viewer.py --smoke` requires the kernel's slot
-snapshot, the compositor's matching frame, an exact app-body match with an
+snapshot, the compositor's matching frame, an exact match of the picture above the buttons with an
 independent host oracle built from `alpha.png.rgba`, then F10 cleanup and raw
 exit 33. With `--escape` it also turns and mirrors the picture with the keyboard
 and compares both frames with the turned oracle. The read-only segment is recorded against its 512 KiB linker bound.
