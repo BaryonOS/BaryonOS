@@ -38,7 +38,7 @@ FEATURE = "native-window-session-net"
 SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose a drive, the first drive, then Install, which needs a second on the screen.
-KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
+KEYS = ("ret", "tab", "ret", "tab", "ret")
 # The end of an installation only offers to shut down, because the medium is still there.
 SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
@@ -102,7 +102,7 @@ class Undecided(Person):
 class LeavesPlan(Person):
     """Not now, shut down, before a drive is chosen."""
 
-    choice = ("tab", "tab", "ret")
+    choice = ("tab", "ret")
 
 class LeavesChosen(Person):
     """Not now, shut down, one step after the button that installs."""
