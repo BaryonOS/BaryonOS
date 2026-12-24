@@ -96,6 +96,7 @@ fn discover_tables(
     };
     let mut reader = FirmwareReader { paging, map };
     acpi::discover_into(&handoff, &mut reader, scratch, result);
+    result.place_ivrs(&reader.map);
     #[cfg(any(
         feature = "native-acpi-s5",
         feature = "native-system-power",
@@ -110,6 +111,14 @@ fn discover_tables(
         };
         super::power::snapshot(&mut reader, result.fadt, |start, end| {
             covers_types(&nvs_map, start, end, &[10])
+        });
+    }
+    // After `power::snapshot`, which copies the FADT.
+    #[cfg(feature = "automatic-reset")]
+    if let Ok(map) = MemoryMap::new(map_bytes, info.descriptor_size, info.descriptor_version) {
+        // Only what the map lists as reserved (0) or as device memory (11).
+        super::session::find_watchdog(&mut reader, result.wdat, |page| {
+            covers_types(&map, page, page + PAGE_SIZE, &[0, 11]) && !result.claims(page)
         });
     }
 }

@@ -1,6 +1,6 @@
 # Image codec third-party notices
 
-Exact Cargo.lock checksums bind the reviewed, unmodified crates. The published zune-inflate archive omits full licence texts: its immutable repository licence notice and the same project's full MIT terms are preserved below. JPEG is vendored with two local patches: scalar interpolation and fallible owned scan-header snapshots. These touch four files; the other 37 upstream files and all licence notices remain byte-identical. The original crate, two separate exact patches and source hashes are in vendor/upstream. No C source from libjpeg is copied: the original Rust interpolation correction expresses its mathematical triangle weights and tie rounding, with attribution to libjpeg-turbo 3.1.4.1, commit9217719d3a58633923b096af4c1d50d304768a64, src/jdsample.c:h2v2_fancy_upsample. The snapshot patch uses Rust allocation APIs and per-table copies; it changes no entropy-decoding algorithm. Neither local patch is claimed as upstream accepted.
+Exact Cargo.lock checksums bind the reviewed, unmodified crates. Every published crate archive includes its licence files; the selected MIT text of each crate is preserved below. JPEG is vendored with two local patches: scalar interpolation and fallible owned scan-header snapshots. These touch four files; the other 37 upstream files and all licence notices remain byte-identical. The original crate, two separate exact patches and source hashes are in vendor/upstream. No C source from libjpeg is copied: the original Rust interpolation correction expresses its mathematical triangle weights and tie rounding, with attribution to libjpeg-turbo 3.1.4.1, commit9217719d3a58633923b096af4c1d50d304768a64, src/jdsample.c:h2v2_fancy_upsample. The snapshot patch uses Rust allocation APIs and per-table copies; it changes no entropy-decoding algorithm. Neither local patch is claimed as upstream accepted.
 
 ## zune-png 0.5.2
 
@@ -60,10 +60,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## zune-core 0.5.4
+## zune-core 0.5.6
 
-Source: https://static.crates.io/crates/zune-core/zune-core-0.5.4.crate
-SHA-256: `c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18`
+Source: https://static.crates.io/crates/zune-core/zune-core-0.5.6.crate
+SHA-256: `7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a`
 Selected licence: MIT.
 
 MIT License
@@ -89,21 +89,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## zune-inflate 0.2.54
+## zune-inflate 0.2.56
 
-Source: https://static.crates.io/crates/zune-inflate/zune-inflate-0.2.54.crate
-SHA-256: `73ab332fe2f6680068f3582b16a24f90ad7096d5d39b974d1c0aff0125116f02`
+Source: https://static.crates.io/crates/zune-inflate/zune-inflate-0.2.56.crate
+SHA-256: `f41c20b71bae2b388b396e3316503f6f3a02174633e33fa0f8bda9d8ecd3e7e1`
 Selected licence: MIT.
-
-// Copyright (c) 2022 zune-image developers
-// Licensed under the Apache License, Version 2.0
-// <LICENSE-APACHE or
-// http://www.apache.org/licenses/LICENSE-2.0> or the MIT
-// license <LICENSE-MIT or http://opensource.org/licenses/MIT>,
-// at your option. All files in the project carrying such
-// notice may not be copied, modified, or distributed except
-// according to those terms
-
 
 MIT License
 
