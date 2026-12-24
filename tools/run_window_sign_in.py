@@ -16,6 +16,7 @@ import re
 import shutil
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -378,8 +379,8 @@ class CutShown(Look):
 
 
 def tpm_process() -> int:
-    """The software TPM that this runner started."""
-    children = map(int, Path(f"/proc/self/task/{os.getpid()}/children").read_text().split())
+    """The software TPM that this thread started: another thread can run another computer."""
+    children = map(int, Path(f"/proc/self/task/{threading.get_native_id()}/children").read_text().split())
     return next(pid for pid in children if Path(f"/proc/{pid}/comm").read_text().startswith("swtpm"))
 
 

@@ -27,6 +27,7 @@ import re
 import shutil
 import signal
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -40,6 +41,7 @@ import run_window_sign_in as rsi
 import tpm_seed
 
 ATTEMPT, CONFIRMED = b"UPDATE:TRIAL:ATTEMPT:", b"UPDATE:TRIAL:CONFIRMED"
+UNHEALTHY = b"UPDATE:TRIAL:UNHEALTHY"
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
 # The service answered "unavailable".
 UNAVAILABLE = b"WINDOW:SIGN_IN:REPLY_STATUS:%020d" % 4
@@ -118,14 +120,14 @@ class NoAccount(rsi.First):
 
 
 class Ended(rsi.Person):
-    """The sign-in service ends each time that it has started."""
+    """The sign-in service ends every two seconds, so it never runs for ten."""
 
     def steps(self):
-        for number in range(1, 100):
-            yield lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_RUNS:") == number
+        yield self.at(rsi.LOCK)
+        self.note("first page")
+        while True:
             rsi.guest_memory(self.pid, rsi.END)
-            if number == 1:
-                self.note("sign-in service ended")
+            yield lambda: self.waited(2)
 
 
 class Unreadable(rsi.Person):
@@ -135,12 +137,36 @@ class Unreadable(rsi.Person):
 
 
 class Silent(rsi.Person):
-    """The TPM stops before the sign-in service asks it anything."""
+    """The TPM answers no request in time, from before the first of the sign-in service.
+
+    The kernel then cancels the request. QEMU waits for its TPM process at that point, and the computer with it, while
+    a real chip lets the computer go on. So the process may run for a moment each time that the computer stands still;
+    the answer that it gives then is too late."""
+    steps = staticmethod(lambda: None)  # nobody types
+    used, seen, late = None, 0.0, 0
 
     def __call__(self, serial, process):
-        if not self.actions and ATTEMPT in serial:
-            os.kill(rsi.tpm_process(), signal.SIGSTOP)
+        if ATTEMPT not in serial or len(self.actions) == 2:
+            return
+        tpm = rsi.tpm_process()
+        if not self.actions:
+            os.kill(tpm, signal.SIGSTOP)
             self.note("TPM silent")
+        elif UNHEALTHY in serial:
+            # The verdict is final.
+            os.kill(tpm, signal.SIGCONT)
+            self.note("TPM answers")
+        elif time.monotonic() - self.seen > 1:
+            fields = Path(f"/proc/{process.pid}/stat").read_text().rpartition(")")[2].split()
+            used, self.used, self.seen = self.used, fields[11:13], time.monotonic()  # user and system time
+            if used == self.used:
+                os.kill(tpm, signal.SIGCONT)
+                time.sleep(0.1)
+                os.kill(tpm, signal.SIGSTOP)
+                self.late += 1
+
+    def evidence(self):
+        return super().evidence() | dict(late_answers=self.late)
 
 
 def machine_state(state, volume, tpm: Path) -> tuple:
@@ -188,7 +214,8 @@ class Computer:
             boot = net.stopped_boot("sign-in", command, directory, env, timeout, check,
                                     lambda serial: net.FAILURE.search(system(serial, signed)[1]), hook=person)
         decision, desktop = system(boot["serial"], signed)
-        result.update(loader=decision, actions=boot["evidence"]["actions"], duration_s=boot["duration_s"],
+        result.update(loader=decision, actions=boot["evidence"]["actions"],
+                      late_answers=boot["evidence"].get("late_answers"), duration_s=boot["duration_s"],
                       raw_qemu_exit=boot["returncode"], trial=[line.decode() for line in rsd.TRIAL_LINE.findall(desktop)])
         judge(result, boot, desktop, lines, trial, "cut" if cut else "runs" if runs else "resets")
         self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
@@ -293,7 +320,8 @@ def without_accounts(volume: bytes) -> bytes:
     return bytes(changed)
 
 
-CASES = {"ended": refused(Ended), "unreadable": refused(Unreadable), "silent": refused(Silent), "update": update, "fallback": fallback, "damaged": damaged, "unsigned": unsigned, "no-account": no_account}
+CASES = {"update": update, "fallback": fallback, "damaged": damaged, "unsigned": unsigned, "no-account": no_account,
+         "ended": refused(Ended), "unreadable": refused(Unreadable), "silent": refused(Silent)}
 
 
 def prepare(env) -> None:
