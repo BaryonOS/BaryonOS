@@ -900,7 +900,8 @@ fn two_documents_with_one_block_are_told_apart_by_its_content() {
         save(&mut store, &mut disk, 0, revision, &content(revision, 9000)).unwrap();
     }
     for revision in 0..3 {
-        let other = content(50 + revision, 9000);
+        // Shorter, so that the old map block stays and names used blocks.
+        let other = content(50 + revision, 5000);
         save(&mut store, &mut disk, 32, revision, &other).unwrap();
     }
     for second in [false, true] {
@@ -922,7 +923,7 @@ fn two_documents_with_one_block_are_told_apart_by_its_content() {
     );
     assert!(record.history.iter().any(|version| version.damaged));
     let other = versions(&mut store, &mut disk, 32);
-    assert_eq!(other, [52, 51, 50].map(|seed| content(seed, 9000)));
+    assert_eq!(other, [52, 51, 50].map(|seed| content(seed, 5000)));
     assert_free_map(&mut store, &mut disk);
 }
 
@@ -965,4 +966,88 @@ fn a_repair_that_cannot_write_leaves_the_volume_read_only() {
     disk.refuse_writes = false;
     repair(&mut store, &mut disk).unwrap();
     assert_lost_page_repaired(&mut store, &mut disk);
+}
+
+#[test]
+fn a_recovered_version_whose_blocks_were_used_and_set_free_is_damaged() {
+    let mut disk = lost_page();
+    // The blocks of document 32 are free again, so nobody claims them.
+    let mut store = open(&mut disk);
+    repair(&mut store, &mut disk).unwrap();
+    let old = store.record(&mut disk, 0).unwrap().0.history[1];
+    assert!(old.damaged);
+
+    let (mut store, mut disk) = created();
+    for revision in 0..3 {
+        save(&mut store, &mut disk, 0, revision, &content(revision, 9000)).unwrap();
+    }
+    let before = disk.durable.clone();
+    save(&mut store, &mut disk, 0, 3, &content(3, 9000)).unwrap();
+    let place = place_now(&store, 0);
+    for revision in 0..5 {
+        let other = content(50 + revision, if revision == 0 { 5000 } else { 0 });
+        save(&mut store, &mut disk, 32, revision, &other).unwrap();
+    }
+    lose(&mut disk, &before, place);
+    let mut store = open(&mut disk);
+    repair(&mut store, &mut disk).unwrap();
+    let record = store.record(&mut disk, 0).unwrap().0;
+    assert_eq!(record.history.map(|version| version.damaged), [false, true]);
+    assert_free_map(&mut store, &mut disk);
+}
+
+#[test]
+fn more_bad_pages_than_one_commit_can_name_are_repaired() {
+    let (mut store, mut disk) = created();
+    let last = 32 + 5 * 60;
+    for document in 32..=last {
+        save(&mut store, &mut disk, document, 0, b"old").unwrap();
+    }
+    for document in (35..=last).step_by(5) {
+        save(&mut store, &mut disk, document, 1, b"new").unwrap();
+    }
+    let before = disk.durable.clone();
+    save(&mut store, &mut disk, last - 1, 1, b"lost").unwrap();
+    // The newest commit lost its page: the place holds an older page that looks right.
+    let page = (last - 1) / 5;
+    let place = place_now(&store, page);
+    let current = store.table().root.second(page);
+    let good = store.layout().sector(page, !current);
+    lose(&mut disk, &before, place);
+    assert!(disk.durable[&good] != disk.durable[&place]);
+    for page in 7..page {
+        disk.durable
+            .insert(place_now(&store, page) + 1, [9; SECTOR]);
+    }
+    let action = |disk: &mut Sparse| {
+        if let Ok(mut store) = Store::open(disk, SMALL, false) {
+            let _ = repair(&mut store, disk);
+        }
+    };
+    // Broken off after the first of the two commits, and not broken off.
+    let mut whole = disk.clone();
+    whole.changes = 0;
+    action(&mut whole);
+    for cut in [None, Some(whole.changes / 2)] {
+        let mut disk = disk.clone();
+        (disk.changes, disk.cut) = (0, cut);
+        action(&mut disk);
+        let mut disk = Sparse::of(disk.durable);
+        let mut store = open(&mut disk);
+        if cut.is_some() {
+            assert!(store.table().root.repairing);
+            repair(&mut store, &mut disk).unwrap();
+        }
+        assert_eq!(store.health(), Health::Good);
+        for page in 7..=page {
+            let (record, recovered) = store.record(&mut disk, page * 5).unwrap();
+            assert!(recovered && record.present, "{page}");
+        }
+        // From the good place, not from the one that looks right.
+        let revision = |store: &mut Store, disk: &mut Sparse, document| {
+            store.record(disk, document).unwrap().0.revision
+        };
+        assert_eq!(revision(&mut store, &mut disk, last - 1), 1);
+        assert_eq!(revision(&mut store, &mut disk, last - 2), 2);
+    }
 }
