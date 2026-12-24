@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A person closes an app and opens it again (#1758), in the product image and with the keyboard.
 
-With kernel feature native-window-session-net, for Calculator, Photos and Diagnostics in turn:
+With kernel feature native-window-session-net, for Calculator, Photos, Diagnostics and Sheets in turn:
 
 * the window closes, search opens the app again, and it shows what it showed before;
 * the new Calculator takes keys, and the other apps keep their process;
@@ -36,7 +36,7 @@ import volume_disk as v
 FEATURE = "native-window-session-net"
 START = re.compile(rb"^WINDOW:APP_START_PID:(\d+)\r?\n", re.M)
 REPLACED = b"WINDOW:RECOVERIES:00000000000000000001"
-APPS = ("calculator", "photos", "diagnostics")
+APPS = ("calculator", "photos", "diagnostics", "sheets")
 CLOCK = 300  # pixels that the clock may change
 # Process 5, the input source, faults at 50 s; process 7, Calculator, at 150 s, after the rest of the case.
 FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1;7 1 15000 1")

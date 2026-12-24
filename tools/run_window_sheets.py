@@ -39,7 +39,7 @@ CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
     "opened in sheets": "4b1ce860bfcecd6f",  # Opened in Spreadsheets.
-    "sheets closed": "6aaf95acd20c4249",  # Spreadsheets is closed.
+    "sheets closed": "17066aecd94fca8f",  # Spreadsheets is closed.
 }
 files.SAYS.update(SAYS)
 FIRST, SECOND, THIRD, FOURTH = (b"a,b\n%d,2" % n for n in (1, 7, 8, 9))
