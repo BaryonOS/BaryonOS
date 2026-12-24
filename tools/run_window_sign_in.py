@@ -196,6 +196,8 @@ class First(Person):
 
     def gone(self, *secrets):
         memory = guest_memory(self.pid)
+        if bytes(byte + 1 for byte in ORDER) in memory:
+            raise RuntimeError("the kernel stack was not erased when a process ended")
         # The place and the bytes in front of it tell whose copy it is; never the text itself.
         left = [f"{index} at {found.start():#x} after {memory[found.start() - 24:found.start()].hex()}"
                 for index, secret in enumerate(secrets) for found in re.finditer(re.escape(secret.encode()), memory)]

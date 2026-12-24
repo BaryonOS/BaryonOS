@@ -161,6 +161,7 @@ fn obey(s: &mut State) {
         _ => (AUTH_SLOT, b"WINDOW:SIGN_IN:AUTH_ENDED\n".as_slice()),
     };
     serial::write(line);
+    super::super::system::mark_stack(&mark);
     // An unmapped address, so it ends as after a fault of its own.
     s.processes[slot].context[17] = 0;
 }

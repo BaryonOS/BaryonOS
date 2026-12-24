@@ -339,6 +339,17 @@ pub(crate) fn wipe_stack() {
     };
 }
 
+/// TEST: a text at the far end of the service stack, which only `wipe_stack` erases. It is
+/// `text` with every byte one higher, so that the kernel image itself does not hold it.
+#[cfg(feature = "test-window-session-sign-in")]
+pub(crate) fn mark_stack(text: &[u8]) {
+    let end = arch::service_stack() - STACK_BYTES;
+    for (at, byte) in text.iter().enumerate() {
+        // SAFETY: One CPU, IF=0; mapped service stack, far below the frames in use.
+        unsafe { ptr::write_volatile((end + at as u64) as *mut u8, byte + 1) };
+    }
+}
+
 /// The boot manifest starts one process in every slot. Those of `ERASED` end here,
 /// before they run: each start of one belongs to an unlock.
 #[cfg(feature = "native-key-gates")]
