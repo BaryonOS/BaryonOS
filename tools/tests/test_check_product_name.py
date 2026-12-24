@@ -45,6 +45,12 @@ class ProductName(unittest.TestCase):
         self.write("sdk/c.rs", "use nieuw_os_other::y;\nenv!(\"NOS_NEW\");\nconst X: &str = \"NieuwOsThing\";\n")
         self.assertEqual([line.rsplit(" ", 1)[1] for line in self.found()], ["NOS_NEW", "NieuwOsThing", "nieuw_os_other"])
 
+    def test_the_first_rust_use_of_an_existing_package_is_accepted(self):
+        self.write("sdk/Cargo.toml", 'name = "nieuw-os-probe"\n')
+        base = self.commit()
+        self.write("sdk/c.rs", "use nieuw_os_probe::y;\n")
+        self.assertEqual(self.found(base), [])
+
     def test_a_composed_program_name_is_accepted_until_the_rename(self):
         self.write("kernel/k.rs", 'include_bytes!(env!("NOS_CLOCK_ELF"))')
         self.assertEqual(len(self.found()), 1)
