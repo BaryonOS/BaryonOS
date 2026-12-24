@@ -174,6 +174,9 @@ pub enum Refusal {
     /// The TPM does not accept new records: it has an owner password, its owner
     /// hierarchy is off, or it has too little space. 8 is no valid loader record.
     TpmRefuses = 9,
+    /// The TPM does not make or prove its endorsement key, as with an endorsement
+    /// password. The first start needs that.
+    TpmKey = 10,
 }
 
 /// Everything that the loader of a medium looked at. `release`: the version of

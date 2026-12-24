@@ -132,15 +132,22 @@ fn prepare(
     found: &Found,
 ) -> core::result::Result<[u8; 32], Refusal> {
     let start = medium(found)?;
-    // The first start of the new disk needs this, and by then the disk is erased.
-    tpm.ok_or(Refusal::NoTpm)?
-        .accepts(&found.indices, cut)
-        .map_err(|reason| {
-            tpm_step(reason);
-            Refusal::TpmRefuses
-        })?;
+    let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
     tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
+    // The first start of the new disk needs both, and by then the disk is erased.
+    tpm.endorsement()
+        .and_then(|name| {
+            tpm_probe::prove(fw, tpm.protocol, &name).map_err(tpm_probe::session_fail)
+        })
+        .map_err(|reason| {
+            tpm_step(reason);
+            Refusal::TpmKey
+        })?;
+    tpm.accepts(&found.indices, cut).map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })?;
     if start.clear {
         write(fw, REGISTERED_NAME, &mut []);
         if read(fw, REGISTERED_NAME, Registered::decode) != Variable::Absent {

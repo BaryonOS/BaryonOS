@@ -33,11 +33,14 @@ pub fn registered(
     let pending = read(fw, PENDING_NAME, Pending::decode);
     let token = store.read(INBOX_MANIFEST, 1, scratch).ok().and_then(|()| {
         // SAFETY: The read above filled this sector of the caller's own buffer.
-        request(unsafe { &*(scratch as *const [u8; SECTOR]) }).map(|token| sha256(token))
+        let token = request(unsafe { &*(scratch as *const [u8; SECTOR]) }).map(|token| sha256(token));
+        // SAFETY: The same sector, and nothing refers to it any more.
+        unsafe { core::ptr::write_volatile(scratch as *mut [u8; SECTOR], [0; SECTOR]) };
+        token
     });
     match begin(pending, known(), token, releases) {
         Ok(None) => {}
-        Ok(Some(pending)) => match register(fw, &pending)? {
+        Ok(Some(pending)) => match register(fw, &pending) {
             Ok(()) => serial::write(b"BOOT:REGISTRATION:DONE\n"),
             Err(reason) => stop(fw, reason),
         },
@@ -90,47 +93,56 @@ fn tpm_stop(place: &[u8], (step, number): tpm_probe::Fail) -> Stop {
     Stop::Tpm
 }
 
-fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(), Stop>> {
+fn register(fw: &Firmware, pending: &Pending) -> core::result::Result<(), Stop> {
     // The firmware may need minutes for a TPM that does not answer.
     fw.show(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
     // Before the first write: a TPM that has this endorsement key, in the phase
     // before any image.
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(Some(tpm)) => tpm,
-        Ok(None) => return Ok(Err(tpm_stop(b"PRESENT", (b"ABSENT", 0)))),
-        Err(reason) => return Ok(Err(tpm_stop(b"PRESENT", reason))),
+        Ok(None) => return Err(tpm_stop(b"PRESENT", (b"ABSENT", 0))),
+        Err(reason) => return Err(tpm_stop(b"PRESENT", reason)),
     };
     let ek_name = match tpm.endorsement() {
         Ok(name) => name,
-        Err(reason) => return Ok(Err(tpm_stop(b"KEY", reason))),
+        Err(reason) => return Err(tpm_stop(b"KEY", reason)),
     };
     let prove = || tpm_probe::prove(fw, tpm.protocol, &ek_name);
     match prove() {
         Ok((PCR_ZERO, _)) => {}
-        Ok(_) => return Ok(Err(tpm_stop(b"PROOF", (b"PCR_DIRTY", 0)))),
-        Err(error) => return Ok(Err(tpm_stop(b"PROOF", tpm_probe::session_fail(error)))),
+        Ok(_) => return Err(tpm_stop(b"PROOF", (b"PCR_DIRTY", 0))),
+        Err(error) => return Err(tpm_stop(b"PROOF", tpm_probe::session_fail(error))),
     }
     let mut last = None;
     loop {
         let indices = match tpm.indices() {
             Ok(indices) => indices,
-            Err(reason) => return Ok(Err(tpm_stop(b"INDICES", reason))),
+            Err(reason) => return Err(tpm_stop(b"INDICES", reason)),
+        };
+        let uefi_floor = match floor(fw, FLOOR_NAME) {
+            Ok(version) => version,
+            Err(code) => {
+                serial::write(b"BOOT:REGISTRATION:FLOOR:");
+                serial::write(code);
+                serial::write(b"\n");
+                return Err(Stop::Store);
+            }
         };
         let found = Progress {
             registered: read(fw, REGISTERED_NAME, Registered::decode),
-            uefi_floor: floor(fw, FLOOR_NAME)?,
+            uefi_floor,
             indices,
         };
         let step = match next(pending, ek_name, &found) {
-            Ok(step) if last == Some(step) => return Ok(Err(Stop::Write)),
+            Ok(step) if last == Some(step) => return Err(Stop::Write),
             Ok(step) => step,
-            Err(reason) => return Ok(Err(reason)),
+            Err(reason) => return Err(reason),
         };
         // A second start of the medium that was cut can have left them, and they take the
         // space that this needs. What is not from there stays and does not matter here.
         if last.is_none() {
             if let Err(reason) = tpm.clear_probes() {
-                return Ok(Err(tpm_stop(b"PROBES", reason)));
+                return Err(tpm_stop(b"PROBES", reason));
             }
         }
         last = Some(step);
@@ -145,7 +157,7 @@ fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(),
                 Ok(())
             }
             Step::UefiFloor(version) => {
-                raise_floor(fw, FLOOR_NAME, version)?;
+                let _ = raise_floor(fw, FLOOR_NAME, version);
                 Ok(())
             }
             Step::DefineTrial => tpm.define(&NV_TRIAL),
@@ -169,14 +181,14 @@ fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(),
                         && anchor.generation.is_some()
                 };
                 if !prove().is_ok_and(|(pcr, anchor)| pcr == PCR_ZERO && complete(anchor)) {
-                    return Ok(Err(Stop::Proof));
+                    return Err(Stop::Proof);
                 }
                 write(fw, PENDING_NAME, &mut []);
                 if read(fw, PENDING_NAME, Pending::decode) != Variable::Absent {
-                    return Ok(Err(Stop::Write));
+                    return Err(Stop::Write);
                 }
                 cut();
-                return Ok(Ok(()));
+                return Ok(());
             }
         };
         cut();

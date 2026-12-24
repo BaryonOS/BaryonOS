@@ -65,11 +65,13 @@ def sized(expected: list[str], size: int) -> list[str]:
 
 REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
            "damaged-release": 6, "no-release": 6, "old-release": 7,
-           "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9}
+           "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
+           "endorsement-password": 10}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED"}
 SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
-          "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "no-account": "nv-four", "taken-probe": "probe-taken"}
+          "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "no-account": "nv-four", "taken-probe": "probe-taken",
+          "endorsement-password": "foreign-endorsement"}
 # The power goes after this write of the loader: the five trial indices, then the two of the firmware.
 CUTS = {"cut-probe": 1, "cut-1": 2, "cut-2": 3}
 
