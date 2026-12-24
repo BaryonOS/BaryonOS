@@ -7,7 +7,7 @@
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{enrol, unlock, Account, Error, Fault, Set, Tpm};
 use auth_core::Name;
-use keyring_core::o2::records::{Approval, Approvals, Blob, Branch, Seal, State, RECORD_MAX};
+use keyring_core::o2::records::{Approval, Approvals, Blob, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side};
 use keyring_core::o2::{policy, recovery, O2Error};
@@ -38,6 +38,18 @@ impl Tpm for Stuck<'_> {
     }
 }
 
+/// The kernel confirms the trial before operation `.1`, between two of them.
+struct Between<'a>(&'a mut Swtpm, usize);
+impl Tpm for Between<'_> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if self.1 == 0 {
+            self.0.seal_phase();
+        }
+        self.1 = self.1.wrapping_sub(1);
+        self.0.run(op, request, reply)
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let (binary, dir) = (
@@ -53,9 +65,13 @@ fn main() {
             number,
             name,
             taken,
-            branch: Branch::Closed,
         };
         enrol(tpm, &mut drbg, &account, secret, (1, &rk))
+    };
+    let epoch = |tpm: &mut Swtpm| {
+        let mut reply = [0; Op::EpochRead.reply_len()];
+        tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
+        u64::from_le_bytes(reply[..8].try_into().unwrap())
     };
     let mut enrolment = |tpm: &mut Swtpm| add(tpm, ACCOUNT, SECRET, &[]);
 
@@ -109,13 +125,101 @@ fn main() {
         Error::NotApproved
     );
     println!("CHECK another system state is refused with the right secret");
+
+    // An update: its trial start, a start after the confirmation, and one after the
+    // fallback to the release before it. The last two look the same to the TPM.
+    let kept = epoch(&mut tpm);
+    tpm.trial = true;
+    tpm.rest_and_cut();
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("a trial start") == *u);
+    assert_eq!(
+        refused(unlock(&mut tpm, &set.slots(), b"wrong")),
+        Error::WrongSecret
+    );
+    tpm.forget_tries();
+    assert_eq!(enrolment(&mut tpm).err(), Some(Error::NotApproved));
+    // The kernel confirms the trial, and the start goes on.
+    tpm.seal_phase();
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("after the confirmation") == *u);
+    assert_eq!(
+        refused(unlock(&mut tpm, &set.slots(), b"wrong")),
+        Error::WrongSecret
+    );
+    tpm.forget_tries();
+    assert_eq!(enrolment(&mut tpm).err(), Some(Error::NotApproved));
+    assert_eq!(epoch(&mut tpm), kept, "nothing was made in the trial start");
+    println!("CHECK a trial start opens before and after its confirmation and makes no account");
+    // A second extend, and the same one in an ordinary start.
+    for trial in [true, false] {
+        if !trial {
+            tpm.trial = false;
+            tpm.rest_and_cut();
+            assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("an ordinary start") == *u);
+        }
+        tpm.seal_phase();
+        assert_eq!(
+            refused(unlock(&mut tpm, &set.slots(), SECRET)),
+            Error::NotApproved
+        );
+    }
+    println!("CHECK a second end of a trial, and one after an ordinary start, are refused");
+
+    // The confirmation at every command of an unlock.
+    tpm.trial = true;
+    tpm.rest_and_cut();
+    let start = tpm.commands;
+    unlock(&mut tpm, &set.slots(), SECRET).expect("a trial start");
+    let total = tpm.commands - start;
+    // The restart after the wrong secret above counted too.
+    tpm.forget_tries();
+    for at in 0..total {
+        tpm.rest_and_cut();
+        tpm.confirm = Some(tpm.commands + at);
+        let out = unlock(&mut tpm, &set.slots(), SECRET);
+        assert_eq!(tpm.confirm, None, "at {at}");
+        if at < 2 {
+            // The two reads of the PCRs: what PCR 13 was is not known.
+            assert_eq!(refused(out), Error::Tpm(Fault::Unavailable), "at {at}");
+        } else {
+            assert!(*out.unwrap_or_else(|error| panic!("at {at}: {error:?}")) == *u);
+        }
+        assert_eq!(tpm.limits()[0], 0, "at {at}");
+        unlock(&mut tpm, &set.slots(), SECRET).expect("the rest of that start");
+        // A wrong secret costs one try of the TPM, also when the refusal comes first.
+        tpm.rest_and_cut();
+        tpm.confirm = Some(tpm.commands + at);
+        let out = refused(unlock(&mut tpm, &set.slots(), b"wrong"));
+        let (error, tries) = if at < 2 {
+            (Error::Tpm(Fault::Unavailable), 0)
+        } else {
+            (Error::WrongSecret, 1)
+        };
+        assert_eq!((out, tpm.limits()[0]), (error, tries), "at {at}");
+        tpm.confirm = None;
+        tpm.rest_and_cut();
+        tpm.forget_tries();
+    }
+    println!("CHECK a confirmation at each of {total} commands of an unlock");
+    // PCR 13, epoch, unseal, epoch, epoch.
+    for before in 0..5 {
+        tpm.rest_and_cut();
+        let out = unlock(&mut Between(&mut tpm, before), &set.slots(), SECRET);
+        let opened = out.unwrap_or_else(|error| panic!("before {before}: {error:?}"));
+        assert!(*opened == *u);
+        assert_eq!(tpm.limits()[0], 0, "before {before}");
+        if before < 3 {
+            tpm.rest_and_cut();
+            let out = unlock(&mut Between(&mut tpm, before), &set.slots(), b"wrong");
+            assert_eq!(refused(out), Error::WrongSecret, "before {before}");
+            assert_eq!(tpm.limits()[0], 1, "before {before}");
+            tpm.rest_and_cut();
+            tpm.forget_tries();
+        }
+    }
+    println!("CHECK a confirmation between the operations of an unlock");
+    tpm.trial = false;
     tpm.rest_and_cut();
 
-    let epoch = |tpm: &mut Swtpm| {
-        let mut reply = [0; Op::EpochRead.reply_len()];
-        tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
-        u64::from_le_bytes(reply[..8].try_into().unwrap())
-    };
     let mut record = [0; RECORD_MAX];
     let genuine = Approvals::decode(set.slots()[2].unwrap())
         .unwrap()

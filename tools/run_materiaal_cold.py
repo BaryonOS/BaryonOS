@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import contextlib
 from datetime import datetime, timezone
 import hashlib
 import os
@@ -19,6 +20,7 @@ import subprocess
 import time
 import uuid
 
+from capture_graphics import encode_png
 import materiaal_cold as cold
 from evidence_paths import build_reference, report_error
 from hw_inventory_image import product_image
@@ -919,6 +921,9 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                       settings_domain2_verified=settings)
     except Exception as error:
         report["error"] = report_error(error, root=preview.ROOT, build=build)
+        with contextlib.suppress(Exception):  # a missing picture must not hide the failure itself
+            last = directory / report["boots"][-1]["stages"][-1]["file"]
+            (directory / "failed-screen.png").write_bytes(encode_png(last.read_bytes()))
         raise
     finally:
         report["duration_s"] = time.monotonic() - start

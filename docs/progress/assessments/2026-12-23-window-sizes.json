@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "11292a3a05ec891903870603be800462260cd414",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/window-sizes",
+  "task": "Give windows another size, half or all of the desktop",
+  "criteria": [
+    "U01",
+    "U02"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Windows of Files and Calculator had one fixed size. They can now be sized with an edge, a button, the title or the keyboard. The app draws the new size under a later epoch on the endpoints it has, and the old picture stays until the new one is whole. The native window route saw both apps get half of the desktop, then a quarter, and return to exactly the earlier picture with their work and input intact. Sizing with the pointer and the refusals have host tests only. At 1920 by 1080 the picture store has no room for a window that fills the desktop."
+}

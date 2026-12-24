@@ -483,6 +483,18 @@ impl<I: Transport, S: Transport> App<I, S> {
         let surface = self.surface.retire().map_err(Error::Cleanup);
         input.and(surface)
     }
+    /// Ends the presentation for another window size: the endpoints stay open for
+    /// `rebind_presentation` with a later epoch. `false` when one was closed.
+    pub fn release_presentation(&mut self) -> bool {
+        if self.input_failed || self.surface_failed || !self.input.release() {
+            return false;
+        }
+        self.surface.release();
+        self.input_failed = true;
+        self.surface_failed = true;
+        self.evidence.ready = false;
+        true
+    }
     pub fn rebind_presentation(
         &mut self,
         mut input: Input<I>,

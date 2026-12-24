@@ -48,6 +48,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         app_close_requested: false,
         cursor: None,
         document_menu: None,
+        sheets: false,
     }
 }
 
@@ -307,6 +308,9 @@ fn ids_are_stable_nonzero_and_distinct() {
         SemanticId::Desktop(Target::Guest),
         SemanticId::Desktop(Target::Password),
         SemanticId::Status,
+        SemanticId::KeepMine,
+        SemanticId::UseStored,
+        SemanticId::OpenInSheets,
     ];
     let mapped: Vec<u32> = ids.iter().map(|id| sem1::id(*id)).collect();
     assert!(mapped.iter().all(|id| *id != 0));

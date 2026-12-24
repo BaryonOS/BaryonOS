@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "17254d0f323e8c3b3e7dbda5275123dd84a7c448",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/keep-typed-on-cover",
+  "task": "Issue 1801: keep text typed just before Search, the menu, Settings or the session page opens",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The compositor ends the input of the apps behind the keys that wait when one of these pages opens. A lock, a sign-in and every other cover still drop them. A window that is minimised gives up its pointer, and a reason of lost input is no longer overwritten. No criterion gained formal acceptance."
+}

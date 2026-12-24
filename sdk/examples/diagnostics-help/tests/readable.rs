@@ -1,0 +1,138 @@
+//! Every text of the window is whole and readable, in every language, size and theme.
+use nieuw_os_diagnostics_help::{
+    help::TOPICS, severity_label, subsystem_label, App, Entry, Severity, Subsystem,
+};
+use nieuw_os_graphics::probe;
+use nieuw_os_input_core::Event;
+use nieuw_os_surface_protocol::{Geometry, Rectangle};
+use std::collections::BTreeSet;
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+fn press(app: &mut App, key: PhysicalKey) {
+    app.input(Event::Key(KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    }))
+    .unwrap();
+}
+
+#[test]
+fn every_text_is_whole_and_readable() {
+    use Severity::*;
+    use Subsystem::*;
+    let areas = [
+        Kernel, Process, Capability, Storage, Network, Runtime, Security, Update,
+    ];
+    let page: Vec<Entry> = areas
+        .into_iter()
+        .zip([Debug, Info, Warning, Error, Critical].into_iter().cycle())
+        .enumerate()
+        .map(|(at, (subsystem, severity))| Entry {
+            sequence: at as u64 + 990,
+            severity,
+            subsystem,
+            redacted: at % 2 == 0,
+        })
+        .collect();
+    let mut wrong = BTreeSet::new();
+    probe::in_every_language(|tag| {
+        // The size of its window on every screen.
+        for scale in [1, 2] {
+            let (width, height) = (320 * scale, 260 * scale);
+            let geometry = Geometry {
+                width: width.into(),
+                height: height.into(),
+                assigned: Rectangle {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height,
+                },
+                epoch: 1,
+            };
+            // The colours do not depend on the language.
+            for high_contrast in [false, true].into_iter().take(1 + usize::from(tag == "en")) {
+                let new = || {
+                    let mut app = App::new_with_abi(geometry, scale.into(), Some((1, 60))).unwrap();
+                    app.input(Event::Appearance { high_contrast }).unwrap();
+                    app
+                };
+                // From the first line to the last, a page at a time.
+                let mut look = |name: &str, app: &mut App| {
+                    for down in 0..99 {
+                        for text in probe::unreadable(|| {
+                            for index in 0..geometry.tiles() {
+                                app.render_tile(index, &mut [0; 256]).unwrap();
+                            }
+                        }) {
+                            wrong.insert(format!(
+                                "{tag} @{scale} {high_contrast} {name} {down}: {text}"
+                            ));
+                        }
+                        // The lines of a topic break by width, so its first and last page
+                        // are enough in the other languages.
+                        let ends = tag != "en" && name.starts_with("topic ");
+                        let shown = app.generation();
+                        press(
+                            app,
+                            if ends {
+                                PhysicalKey::End
+                            } else {
+                                PhysicalKey::PageDown
+                            },
+                        );
+                        if app.generation() == shown {
+                            return;
+                        }
+                    }
+                    panic!("{name} does not end");
+                };
+                look("topics", &mut new());
+                for topic in 0..TOPICS.len() {
+                    let mut app = new();
+                    for _ in 0..topic {
+                        press(&mut app, PhysicalKey::Down);
+                    }
+                    press(&mut app, PhysicalKey::Enter);
+                    assert!(app.semantics().open);
+                    look(&format!("topic {topic}"), &mut app);
+                }
+                for source in ["none", "denied", "empty", "page", "overwritten"] {
+                    let mut app = new();
+                    match source {
+                        "none" => {}
+                        "denied" => app.deny().unwrap(),
+                        "empty" => app.load(&[], false).unwrap(),
+                        _ => app.load(&page, source == "overwritten").unwrap(),
+                    }
+                    press(&mut app, PhysicalKey::Tab);
+                    look(source, &mut app);
+                    // A word without room is left out, not cut off.
+                    if source == "page" {
+                        press(&mut app, PhysicalKey::Home);
+                        let texts = probe::record(|| {
+                            for index in 0..geometry.tiles() {
+                                app.render_tile(index, &mut [0; 256]).unwrap();
+                            }
+                        });
+                        for entry in &page[..2] {
+                            for word in [
+                                &*entry.sequence.to_string(),
+                                severity_label(entry.severity),
+                                subsystem_label(entry.subsystem),
+                            ] {
+                                assert!(texts.iter().any(|t| t.text == word), "{tag}: {word}");
+                            }
+                        }
+                    }
+                }
+                let mut app = new();
+                press(&mut app, PhysicalKey::Tab);
+                press(&mut app, PhysicalKey::Tab);
+                look("system", &mut app);
+            }
+        }
+    });
+    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
+}

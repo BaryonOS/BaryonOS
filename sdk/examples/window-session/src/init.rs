@@ -28,6 +28,7 @@ use nieuw_os_window_session::{
         app_mask, ready_bit_with_apps, ready_mask, Bond, Bonds, Group, Recovery, ANSWER_TICKS,
         READY_TICKS,
     },
+    window_size::{self, APP_RESIZE},
 };
 #[derive(Clone, Copy)]
 struct Boot {
@@ -237,6 +238,7 @@ fn run() -> ! {
     let mut opened = false;
     let mut stopping = false;
     let mut refusal = app_exit::Refusal::default();
+    let mut sizes = window_size::Changes::default();
     let mut restart = false;
     let mut asked_at = 0;
     let mut asked = 0u8;
@@ -363,6 +365,17 @@ fn run() -> ! {
                     continue;
                 }
             }
+            // Files, the first in the list, opened a document in another app.
+            #[cfg(feature = "document-apps")]
+            if index == Some(0)
+                && m.tag() == CONTROL
+                && gone & 1 == 0
+                && documents
+                    .as_mut()
+                    .is_some_and(|d| d.opened(m.payload(), gone))
+            {
+                continue;
+            }
             if let Some(slot) = app_exit::close_request(
                 index,
                 m.tag(),
@@ -376,8 +389,22 @@ fn run() -> ! {
                 }
                 continue;
             }
+            if let Some((slot, fits)) =
+                window_size::accept(index, m.tag(), m.payload(), boot.app_count)
+            {
+                let may = fits
+                    && running
+                    && !recovering
+                    && !stopping
+                    && gone & (1 << slot) == 0
+                    && ended(&boot, slot).is_none()
+                    && bonds.mask(&[Bond::Bound]) & (1 << slot) != 0;
+                sizes.ask(slot, may, || send_once(boot.apps[slot], &[APP_RESIZE]));
+                continue;
+            }
             if m.tag() == CONTROL && m.payload().len() == 1 {
                 match (index, m.payload()[0]) {
+                    (Some(i), APP_RESIZE) if i < boot.app_count && sizes.done(i) => {}
                     (Some(i), op @ (1 | 7 | 8)) if i < boot.app_count => {
                         let dead = recovery.as_ref().is_some_and(Recovery::awaiting_pause);
                         if !bonds.answer(i, op, dead) {
@@ -460,6 +487,10 @@ fn run() -> ! {
         #[cfg(feature = "document-apps")]
         if let Some(documents) = documents.as_mut().filter(|_| !recovering) {
             documents.end_rights(gone, tick());
+            if running && !stopping {
+                // One that does not fit goes again after the next tick.
+                documents.pass_on(gone, |place, bytes| send_once(boot.apps[place], bytes));
+            }
         }
         #[cfg(feature = "test-document-close")]
         if let Some(documents) = documents
@@ -496,6 +527,7 @@ fn run() -> ! {
                     // A full queue must not lose the notice. Retry only the
                     // notification, once per pass, for this compositor.
                     refusal.send(|bytes| send_once(boot.comp, bytes));
+                    sizes.send(|bytes| send_once(boot.comp, bytes));
                     if local.is_some() {
                         jobs.advertise(boot.generation, tick(), |bytes| {
                             send_once(boot.comp, bytes)
@@ -506,6 +538,7 @@ fn run() -> ! {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
                     refusal.clear();
+                    sizes.clear();
                     if jobs.retire_compositor() {
                         support::put(584, 1);
                         local = None;
@@ -584,6 +617,8 @@ fn run() -> ! {
                 .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
+            // A request that the old display left behind gets no answer from the new one.
+            sizes.clear();
             opened = false;
             start = tick();
             if !again {
@@ -641,8 +676,12 @@ fn run() -> ! {
             }
         }
         if stopping {
-            let mut action =
-                app_exit::next_stop(gone, asked, boot.app_count, seen.saturating_sub(asked_at));
+            #[cfg(feature = "document-apps")]
+            let first = documents.as_ref().map_or(0, Documents::apps);
+            #[cfg(not(feature = "document-apps"))]
+            let first = 0;
+            let elapsed = seen.saturating_sub(asked_at);
+            let mut action = app_exit::next_stop(gone, asked, boot.app_count, first, elapsed);
             if let Stop::Ask(i) = action {
                 if try_send(boot.apps[i], &[5]) {
                     asked |= 1 << i;
