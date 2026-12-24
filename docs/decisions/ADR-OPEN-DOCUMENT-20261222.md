@@ -10,7 +10,7 @@ The other route was that Files reads the document and passes the content on, and
 
 ## The right
 
-- A right is on one document in the person's document domain, to read or to read and save. Since 24 December 2026 an app can hold two for a short time (Builder's decision on issue 1800): the document that it is working on and the next one. It saves the first, ends that right itself and then opens the next. A third is refused, and Files says that the app is still saving. Unsaved work therefore never depends on Files. A request to end a right names the document and the revision that was given.
+- A right is on one document in the person's document domain, to read or to read and save. Since 24 December 2026 an app can hold two for a short time (Builder's decision on issue 1800): the document that it is working on and the next one. It saves the first, ends that right itself and then opens the next. A third is refused, and Files says that the app cannot open another file now. Unsaved work therefore never depends on Files. A request to end a right names the document and the revision that was given.
 - The volume service recognises the app by the sender that the kernel stamps on each message, never by something the app sends. The app receives no secret that it could pass on.
 - Settings and protected projects cannot be opened this way. Protected projects in other apps need their own decision, see [ADR-BYUF-PROJECT-SERVICE-20261222](ADR-BYUF-PROJECT-SERVICE-20261222.md).
 - A save keeps the stored name. The service refuses another name; renaming stays with Files.

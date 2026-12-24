@@ -114,6 +114,7 @@ enum Lose {
     ReadReply,
     CommitRequest,
     CommitReply,
+    EndReply,
     /// Nothing is lost: the service refuses the start of a save.
     Refuse(Status),
 }
@@ -228,7 +229,11 @@ impl Host {
         let reply = self
             .service
             .handle_for_bound(0, 1, app, &body, &mut self.disk);
-        if !(commit && self.lose == Lose::CommitReply || read && self.lose == Lose::ReadReply) {
+        let end = wire::header(&body).operation == wire::END_GRANT;
+        if !(commit && self.lose == Lose::CommitReply
+            || read && self.lose == Lose::ReadReply
+            || end && self.lose == Lose::EndReply)
+        {
             self.replies.push_back(reply);
         }
     }
@@ -1132,6 +1137,25 @@ fn a_file_that_waits_goes_back_during_the_save_when_another_one_is_chosen() {
     sheets.open(3, 1, true);
     assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
     host.borrow_mut().grant(2, 1, true);
+}
+
+#[test]
+fn a_connection_lost_during_a_save_ends_the_save_and_keeps_the_cells() {
+    let old = large();
+    let (host, mut sheets) = opened(&old);
+    for object in [2, 3] {
+        host.borrow_mut().save(object, FROM_FILES);
+    }
+    edit(&mut sheets);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    host.borrow_mut().lose = Lose::EndReply;
+    sheets.open(3, 1, true);
+    assert!(sheets.is_saving());
+    sheets.step();
+    assert!(!sheets.is_saving() && sheets.is_open() && sheets.is_unsaved());
+    assert_eq!(sheets.notice(), Some(Notice::Failed(Error::Closed)));
+    assert_eq!(host.borrow_mut().stored(), old);
 }
 
 #[test]
