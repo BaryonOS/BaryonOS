@@ -53,6 +53,8 @@ pub struct Workspace {
     pub(crate) deleted_scroll: usize,
     /// ConfirmPurge is about every listed row, and says how many there are.
     pub(crate) purge_all: Option<Label>,
+    /// It is unknown whether the last change was stored.
+    pub(crate) uncertain: bool,
 }
 impl Default for Workspace {
     fn default() -> Self {
@@ -97,6 +99,7 @@ impl Workspace {
             selected_deleted: 0,
             deleted_scroll: 0,
             purge_all: None,
+            uncertain: false,
         }
     }
     pub fn query(&self) -> &str {

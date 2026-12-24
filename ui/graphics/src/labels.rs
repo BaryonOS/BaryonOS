@@ -807,6 +807,7 @@ catalog! {
     fs_duplicate: "Duplicate", "Dupliceren";
     fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Copy saved, but it may not be in the same project.";
     fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Copy saved. Check its project.";
+    fs_answer_unknown: "It is not known whether the last change was stored.", "It is not known whether the last change was stored.";
 }
 
 /// The words of the current language. Read them again for every frame.

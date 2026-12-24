@@ -1192,6 +1192,7 @@ fn a_copy_with_a_lost_answer_stays_an_unsaved_draft() {
 
 #[test]
 fn a_stored_copy_without_its_groups_is_called_saved() {
+    use nieuw_os_document_session::volume::Error as StorageError;
     for lost in [false, true] {
         scenario(EditMode::ReadWrite, move |host, ui| {
             ui.begin_organize().unwrap();
@@ -1215,6 +1216,27 @@ fn a_stored_copy_without_its_groups_is_called_saved() {
             assert_eq!(stat(host, 1).collection, u8::from(lost));
             let text = host.borrow_mut().bytes(0);
             assert_eq!(host.borrow_mut().bytes(1), text);
+            if !lost {
+                ui.request_app_close().unwrap();
+                assert!(ui.app_close_ready());
+                return;
+            }
+            // The copy stays stored, whatever the person does next.
+            assert!(ui.save().is_err());
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            let closed = Status::Failed(Error::Storage(StorageError::Closed));
+            ui.insert("x").unwrap();
+            assert_eq!(ui.view().status, closed);
+            assert!(ui.save().is_err());
+            assert_eq!(ui.view().status, closed);
+            send(ui, &mut 0, key(PhysicalKey::Backspace, false, false));
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            ui.request_app_close().unwrap();
+            assert_eq!(ui.view().screen, Screen::ConfirmClose);
+            assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
+            assert!(!ui.app_close_ready());
+            activate(ui, SemanticId::Discard);
+            assert!(ui.app_close_ready());
         });
     }
 }

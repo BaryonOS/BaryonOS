@@ -31,11 +31,15 @@ import volume_disk as volume
 FEATURES = {"normal": "native-system-materiaal-probe", "keyboard": "native-system-materiaal-probe",
             "recover": "test-system-materiaal-recover", "delete": "native-system-materiaal-probe",
             "undelete": "native-system-materiaal-probe", "purge": "native-system-materiaal-probe",
+            "purge-all": "native-system-materiaal-probe",
             "versions": "native-system-materiaal-probe", "conflict": "native-system-materiaal-probe"}
 # FR-O03 cold disk chain: normal -> delete -> undelete (exact bytes back), and
 # delete -> purge (history gone; a new save reuses a freed chunk). "versions"
 # continues the normal disk as well: compare, restore, and undo that restore.
-FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete", "versions": "normal"}
+# "purge" deletes one file for good, "purge-all" every file in the list.
+PURGES = ("purge", "purge-all")
+FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete", "purge-all": "delete",
+                  "versions": "normal"}
 # "conflict" needs the app built with NOS_TEST_SAVE_CONFLICT=1: a second session
 # in the probe app saves over the open file. No other case accepts that build.
 FRESH_CASES = {"normal", "keyboard", "conflict"}
@@ -55,6 +59,7 @@ PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
           "delete": ("ready", "deleted"),
           "undelete": ("ready", "deleted", "restored"),
           "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened"),
+          "purge-all": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened"),
           "versions": ("ready", "opened", "changed", "stored", "dirty", "saved", "compared", "restored",
                        "recompared", "undone", "list", "reopened"),
           "conflict": ("ready", "editor", "dirty", "saved", "list", "reopened", "changed", "asked", "kept", "undone")}
@@ -110,7 +115,7 @@ def snapshot_checks(current: dict, previous: dict | None, case: str) -> None:
     elif current["SAVE_ACKS"]:
         # The fixed chain is create (1), delete (2), purge (3), create again (4).
         require((current["SAVED_BYTES"], current["SAVED_SUM"]) == (len(TEXT), TEXT_SUM)
-                and current["SAVED_REVISION"] == (4 if case == "purge" else 1),
+                and current["SAVED_REVISION"] == (4 if case in PURGES else 1),
                 "Wrong actual save response")
     else:
         require((current["SAVED_REVISION"], current["SAVED_BYTES"], current["SAVED_SUM"]) == (0, 0, 0),
@@ -389,8 +394,8 @@ def fr_o03_keys(case: str) -> tuple[tuple[str, tuple[tuple[str, ...], ...]], ...
                 ("compared", (("alt", "h"),)), ("restored", restore),
                 ("recompared", (("alt", "h"),)), ("undone", restore),
                 ("list", (("esc",),)), ("reopened", open_file))
-    # The question about one row, Cancel, and then "Delete all" before the first row.
-    purge = (("shift", "delete"), ("esc",), ("shift", "tab"), ("ret",))
+    # "Delete all" is one step before the first row.
+    purge = (("shift", "tab"), ("ret",)) if case == "purge-all" else (("shift", "delete"),)
     # Esc from Recently deleted focuses its Material button; Tab wraps to New.
     return (("deleted", open_deleted), ("confirm", purge), ("purged", (("tab",), ("ret",))),
             ("editor", (("esc",), ("tab",), ("ret",))),
@@ -770,7 +775,7 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
             old,new=granted_volume(before.read_bytes()),granted_volume(after.read_bytes())
             oracle=fr_o03_check(case,volume.choose(old),volume.choose(new),
                                 lambda v:volume.content(old,v),lambda v:volume.content(new,v))
-            if case == "purge":
+            if case in PURGES:
                 revisions = {s["SAVED_REVISION"] for s in parsed["snapshots"] if s["SAVE_ACKS"]}
                 require(revisions == {oracle["revision"]}, "Save response differs from the reused slot on disk")
     else:

@@ -1198,6 +1198,11 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Het is onbekend of de laatste wijziging is opgeslagen.",
+   "source": "3130dc90",
+   "status": "machine-translated"
+  },
   "fs_copy_ungrouped": {
    "text": "Kopie opgeslagen, maar misschien niet in hetzelfde project.",
    "source": "97b301ad",

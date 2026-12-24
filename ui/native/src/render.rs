@@ -1495,6 +1495,11 @@ impl<'a> Frame<'a> {
             } else {
                 (ui.editor_unsaved, ui.editor_save_or_return)
             };
+            let body = if self.view.workspace.uncertain {
+                ui.fs_answer_unknown
+            } else {
+                body
+            };
             paint.label(layout.modal.x + 16, layout.modal.y + 16, title, p.text);
             paint.wrapped(
                 layout.modal.x + 16,
@@ -2306,7 +2311,10 @@ impl<'a> Frame<'a> {
                     } else {
                         ui.editor_unsaved
                     },
-                    None,
+                    self.view
+                        .workspace
+                        .uncertain
+                        .then_some(ui.fs_answer_unknown),
                     l.modal,
                     true,
                 );

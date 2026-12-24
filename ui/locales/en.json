@@ -816,6 +816,10 @@
   "saved_project": {
    "text": "Document saved in the project."
   },
+  "fs_answer_unknown": {
+   "text": "It is not known whether the last change was stored.",
+   "critical": true
+  },
   "fs_copy_ungrouped": {
    "text": "Copy saved, but it may not be in the same project.",
    "critical": true

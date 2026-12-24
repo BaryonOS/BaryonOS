@@ -445,6 +445,8 @@ pub struct Controller<'a, T> {
     question_at: Option<(u32, u32)>,
     back_after_save: bool,
     app_close: AppClose,
+    /// A copy is stored, and only the answer about its groups was lost.
+    copy_stored: bool,
     document_menu: Option<DocumentMenu>,
     sheets: bool,
     /// What init must pass on to an app.
@@ -526,6 +528,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             question_at: None,
             back_after_save: false,
             app_close: AppClose::None,
+            copy_stored: false,
             document_menu: None,
             sheets: false,
             handover: None,
@@ -595,6 +598,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn invalidate(&mut self) -> Result<(), Error> {
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.
+        self.workspace.uncertain = self.document.is_uncertain();
         self.workspace.file_detail = if self.screen == Screen::Material
             && self.list_loaded
             && !self.workspace.detail_needs_refresh
@@ -674,9 +678,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         let closed = Error::Storage(StorageError::Closed);
         self.status = match self.idle_status {
-            _ if self.document.is_uncertain() => {
-                Status::Failed(Error::Storage(StorageError::Uncertain))
-            }
+            _ if self.document.is_uncertain() => self.uncertain_status(),
             // A restart would lose this text.
             _ if self.document.is_dirty() && (restart || error == closed) => Status::Failed(closed),
             // The session closes after some of these answers: keep the reason.
@@ -2442,6 +2444,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(revision) => Status::Saved { revision },
             Err(error) => {
                 self.failed(Error::Storage(error));
+                self.copy_stored = self.document.is_uncertain();
                 Status::CopySavedAssignmentFailed
             }
         }
@@ -2486,12 +2489,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             // route. Do not silently abort it or arm a close after it finishes.
             return Err(Error::Storage(StorageError::Busy));
         }
-        if !self.document.is_dirty() {
-            // Restoring local bytes after an unknown COMMIT or conflict is not
-            // proof that the stored revision is safe to leave behind.
-            if self.document.is_uncertain() {
-                return Err(self.failed(Error::Storage(StorageError::Uncertain)));
-            }
+        // Restoring local bytes after an unknown COMMIT or conflict is not
+        // proof that the stored revision is safe to leave behind: the question
+        // says that the last answer is unknown.
+        if self.document.is_uncertain() {
+            self.status = self.uncertain_status();
+        } else if !self.document.is_dirty() {
             if self.document.is_conflicted() {
                 return Err(self.failed(Error::Storage(StorageError::Conflict)));
             }
@@ -2628,8 +2631,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::CancelSave => self.cancel_save(),
             Focus::KeepEditing => {
                 self.app_close = AppClose::None;
-                self.screen = Screen::Editor;
-                self.focus = Focus::Document;
+                (self.screen, self.focus) = if self.document.draft().is_some() {
+                    (Screen::Editor, Focus::Document)
+                } else {
+                    (Screen::Material, self.first_focus())
+                };
                 self.invalidate()
             }
             Focus::SaveAndBack => {
@@ -2656,9 +2662,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Focus::Discard => {
                 let close_app = self.app_close == AppClose::Confirm;
-                self.document
-                    .discard_changes()
-                    .map_err(|e| self.failed(Error::Storage(e)))?;
+                // The question about an unknown answer can come without a document.
+                if self.document.draft().is_some() {
+                    self.document
+                        .discard_changes()
+                        .map_err(|e| self.failed(Error::Storage(e)))?;
+                }
                 self.history.clear();
                 self.screen = Screen::Material;
                 self.focus = Focus::New;
@@ -3091,9 +3100,18 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.status = status;
         self.invalidate()
     }
+    /// What an unknown answer leaves behind.
+    fn uncertain_status(&self) -> Status {
+        match (self.copy_stored, self.document.is_dirty()) {
+            (false, _) => Status::Failed(Error::Storage(StorageError::Uncertain)),
+            (true, false) => Status::CopySavedAssignmentFailed,
+            // Text typed since then is not in the stored copy.
+            (true, true) => Status::Failed(Error::Storage(StorageError::Closed)),
+        }
+    }
     fn update_edit_status(&mut self) {
         self.status = if self.document.is_uncertain() {
-            Status::Failed(Error::Storage(StorageError::Uncertain))
+            self.uncertain_status()
         } else if self.document.is_conflicted() {
             Status::Failed(Error::Storage(StorageError::Conflict))
         } else if self.document.is_closed() {
