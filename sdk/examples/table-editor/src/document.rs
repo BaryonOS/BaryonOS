@@ -316,8 +316,10 @@ impl<'a, T: Transport> Document<'a, T> {
                 self.decline_next();
             }
             self.next = Some(given);
-            // The person went on with this file, so the window stays.
+            // The person went on with this file, so the window stays, and an answer
+            // to that question can no longer throw away the cells that are saved now.
             self.closing = false;
+            self.ask = self.ask.filter(|ask| *ask != Ask::Close);
             if !self.is_saving() && self.is_unsaved() {
                 self.save();
             }

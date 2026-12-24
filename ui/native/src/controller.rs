@@ -541,6 +541,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn take_handover(&mut self) -> Option<Notice> {
         self.handover.take()
     }
+    /// The document belongs to an app from here on; `handed_over` takes it away.
+    pub fn hands_over(&self) -> bool {
+        self.handover.is_some()
+    }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
         if sent {

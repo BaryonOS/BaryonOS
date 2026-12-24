@@ -416,7 +416,11 @@ app, the object and the revision (`services/volume/src/notice.rs`). Init accepts
 it only from the Files process that is running, and only for a document app that
 is still alive. It passes the same bytes to that app and keeps the notices of two
 documents for each app, in order, until the app has room for them; a newer one on
-the same document replaces the older. An app accepts it only from init.
+the same document replaces the older. A third notice drops the oldest one. That
+needs a document that was deleted before the app heard of it, because the service
+gives an app two rights at most; the dropped right ends when the app ends, and
+the document has to be opened from Files again. An app accepts a notice only
+from init.
 
 A notice gives no access. The service decides at every request, so an app that
 gets a false notice is refused. Files offers this for a plain file that can be
