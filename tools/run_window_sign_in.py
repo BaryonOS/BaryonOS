@@ -203,6 +203,8 @@ class First(Person):
 
     def gone(self, *secrets):
         memory = guest_memory(self.pid)
+        if ORDER not in memory:
+            raise RuntimeError("this is not the memory of the guest")
         if bytes(byte + 1 for byte in ORDER) in memory:
             raise RuntimeError("the kernel stack was not erased when a process ended")
         # The place and the bytes in front of it tell whose copy it is; never the text itself.
