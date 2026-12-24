@@ -74,8 +74,8 @@ class InstallerStartGateTests(unittest.TestCase):
     def test_the_token_is_never_printed(self):
         source = "".join((LOADER / name).read_text() for name in ("installer.rs", "first_start.rs"))
         # The stop at a failed TPM command gets only the name of the step and its answer.
-        for name in ("tpm_failed\\(fw: &Firmware, ", "tpm_stop\\(place: &\\[u8\\], "):
-            failed = re.search(rf"\nfn {name}\(step, number\): tpm_probe::Fail\) -> .*?\n\}}\n", source, re.S)[0]
+        for name in ("tpm_step\\(", "tpm_stop\\(place: &\\[u8\\], "):
+            failed = re.search(rf"\nfn {name}\(step, number\): tpm_probe::Fail\) .*?\n\}}\n", source, re.S)[0]
             self.assertNotIn("token", failed)
             source = source.replace(failed, "")
         for call in re.findall(r"tpm_stop\(([^,]*), ", source):

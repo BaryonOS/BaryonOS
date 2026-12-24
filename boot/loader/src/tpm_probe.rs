@@ -46,6 +46,13 @@ pub(super) struct Tcg2 {
 
 pub(super) type Fail = (&'static [u8], u64);
 
+/// The last trial index stands for the epoch counter of an account.
+const _: () = {
+    use nieuw_os_tpm_crb::codec::EPOCH_ATTRIBUTES;
+    let probe = update_core::trial_tpm::PROBES[4];
+    assert!(probe.attributes == EPOCH_ATTRIBUTES && probe.auth_policy.is_some() && probe.size == 8);
+};
+
 pub fn probe(fw: &Firmware) {
     serial::init();
     serial::write(b"\n");
@@ -522,30 +529,19 @@ impl Tpm {
         .map(drop)
     }
 
-    /// Defines every index that the registration of this computer still needs, all at
-    /// once at numbers for this only, and removes them. Nothing writes them: a written
-    /// counter that is deleted raises the first value of every later counter.
+    /// Defines every index that the registration of this computer still needs and the
+    /// counter of a first account, all at once at numbers for this only, and removes
+    /// them. Nothing writes them: a written counter that is deleted raises the first
+    /// value of every later counter.
     pub(super) fn accepts(
         &self,
         indices: &update_core::registration::Indices,
         cut: fn(),
     ) -> Result<(), Fail> {
-        use update_core::{registration::Index, trial_tpm::*};
-        let probes = [&NV_TRIAL, &NV_CONFIRM, &NV_FLOOR, &NV_GEN].map(|spec| NvSpec {
-            handle: PROBE_BASE + (spec.handle - NV_TRIAL.handle),
-            ..*spec
-        });
-        let clear = || {
-            // Also after an error, so that as little as possible stays behind.
-            probes.iter().fold(Ok(()), |result, probe| {
-                result.and(match self.index(probe) {
-                    Ok(Index::Absent) => Ok(()),
-                    Ok(Index::Unwritten) => self.remove(probe),
-                    // Not from this function.
-                    Ok(_) => Err((b"NV_PROBE" as &[u8], 0)),
-                    Err(error) => Err(error),
-                })
-            })
+        use update_core::registration::Index;
+        let clear = || match self.clear_probes() {
+            Ok(false) => Err((b"NV_PROBE" as &[u8], 0)),
+            result => result.map(drop),
         };
         // A cut can have left them.
         clear()?;
@@ -554,14 +550,32 @@ impl Tpm {
             indices.confirm,
             indices.floor,
             indices.generation,
+            // No account exists before the first start of the new disk.
+            Index::Absent,
         ];
-        let defined = probes
+        let defined = update_core::trial_tpm::PROBES
             .iter()
             .zip(present)
             .filter(|(_, present)| *present == Index::Absent)
             .try_for_each(|(probe, _)| self.define(probe));
         cut();
         clear().and(defined)
+    }
+
+    /// Removes what [`Self::accepts`] left at a power cut. False: something at these
+    /// numbers is not from there, and it stays.
+    pub(super) fn clear_probes(&self) -> Result<bool, Fail> {
+        use update_core::registration::Index;
+        // Also after an error, so that as little as possible stays behind.
+        update_core::trial_tpm::PROBES.iter().fold(Ok(true), |result, probe| {
+            let gone = match self.index(probe) {
+                Ok(Index::Absent) => Ok(true),
+                Ok(Index::Unwritten) => self.remove(probe).map(|()| true),
+                Ok(_) => Ok(false),
+                Err(error) => Err(error),
+            };
+            Ok(result? & gone?)
+        })
     }
 
     fn remove(&self, spec: &update_core::trial_tpm::NvSpec) -> Result<(), Fail> {

@@ -63,7 +63,7 @@ fn stop(fw: &Firmware, reason: Stop) -> ! {
           The installation on this disk could not be completed on this computer.\r\n",
         // Often only this start of the TPM, so the person does not install again at once.
         if matches!(reason, Stop::Tpm) {
-            b"The TPM did not answer. Switch the computer off and on again first.\r\n"
+            b"The TPM could not be used. Switch the computer off and on again first.\r\n"
         } else {
             b""
         },
@@ -124,6 +124,13 @@ fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(),
             Ok(step) => step,
             Err(reason) => return Ok(Err(reason)),
         };
+        // A second start of the medium that was cut can have left them, and they take the
+        // space that this needs. What is not from there stays and does not matter here.
+        if last.is_none() {
+            if let Err(reason) = tpm.clear_probes() {
+                return Ok(Err(tpm_stop(b"PROBES", reason)));
+            }
+        }
         last = Some(step);
         let index = |write| match super::tpm_write_fault(b'L') {
             true => Ok(()),

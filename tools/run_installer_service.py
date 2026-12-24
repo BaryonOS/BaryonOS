@@ -186,8 +186,9 @@ class Bench:
         self.silent = {}  # the starts that said nothing, counted over the whole case
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, person: type = Person, fault: str = "") -> dict:
-        """One start that must pass `check` and stay alive; its files keep the name."""
+              random: bool = True, person: type = Person, fault: str = "", ends: int = 0) -> dict:
+        """One start that must pass `check` and stay alive; its files keep the name.
+        With `ends` it is a start of an own medium that ends in the loader with that exit code."""
         own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                    "-serial", "file:serial.txt", "-nic", "none", "-no-shutdown", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -203,7 +204,7 @@ class Bench:
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:
                 shutil.copyfile(medium.OUT / own.name, own)
-            source = f"file={own}" if log else f"snapshot=on,file={medium.OUT / own.name}"
+            source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
             command += ["-drive", f"if=none,id=medium,format=raw,{source}",
                         "-device", "virtio-blk-pci,drive=medium,disable-legacy=on,addr=0x9,serial=NOS-MEDIUM,bootindex=0"]
         source = "format=raw,file=target.img"
@@ -222,6 +223,11 @@ class Bench:
                     + ("" if with_medium else ",bootindex=0")]
         command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        if ends:
+            medium.loader_ends(command, self.directory, self.env, self.silent, self.tpm, ends)
+            own.unlink()
+            (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
+            return {}
         result = medium.boot(self.silent, self.tpm, command, self.directory, self.env, self.timeout, check,
                              FAILURE.search, hook=person if with_medium or fault else Picture)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
@@ -388,6 +394,21 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         first_starts(one, install_disk.check(one.target, store))
         return result
 
+    def left_over() -> dict:
+        """The medium starts again and the power goes while its trial indices are in the TPM. The disk is complete."""
+        one = bench("left-over")
+        one.empty()
+        one.start("install", installed)
+        layout, held = install_disk.check(one.target, store), medium.digest(one.target)
+        medium.write_medium(one.directory / "medium.img", "", "cut-probe")
+        one.start("cut", None, ends=37)
+        if medium.digest(one.target) != held or medium.probes(one.tpm) != [0, 1, 2, 3, 4]:
+            raise ValueError("left-over: the cut left something else")
+        first_starts(one, layout)
+        if medium.probes(one.tpm):
+            raise ValueError("left-over: a trial index is still in the TPM")
+        return dict(silent_starts=one.silent.get("silent_starts", 0))
+
     def broken(kind: str) -> dict:
         """The disk refuses to erase the token: no process starts, and a later start erases it."""
         one = bench(f"token-{kind}")
@@ -420,7 +441,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         return dict(result, after=upto, odd=odd)
 
     with ThreadPoolExecutor(3) as pool:
-        jobs = {"occupied": pool.submit(occupied), "unused": pool.submit(unused),
+        jobs = {"occupied": pool.submit(occupied), "unused": pool.submit(unused), "left-over": pool.submit(left_over),
                 "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
                 "content": pool.submit(content), "no-token": pool.submit(early)}

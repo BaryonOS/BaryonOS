@@ -76,6 +76,7 @@ pub fn start(
     // Before the first write: a TPM that fails here leaves the token of an earlier
     // copy as it was.
     if tpm.as_ref().is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
+        unusable(fw);
         fail(b"INSTALLER_PCR");
     }
     let token = found.and_then(|found| prepare(fw, tpm.as_ref(), &found));
@@ -101,18 +102,26 @@ pub fn start(
 
 /// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing
 /// was written. The serial port names the step and its number, no secret.
-fn tpm_failed(fw: &Firmware, (step, number): tpm_probe::Fail) -> ! {
+fn tpm_failed(fw: &Firmware, reason: tpm_probe::Fail) -> ! {
+    unusable(fw);
+    tpm_step(reason);
+    fail(b"INSTALLER_TPM")
+}
+
+fn unusable(fw: &Firmware) {
     fw.show(&[
         b"Baryon OS did not start.\r\n\r\n\
-          The TPM of this computer did not answer. Nothing was written.\r\n\
+          The TPM of this computer could not be used. Nothing was written.\r\n\
           Switch the computer off and on again.\r\n",
     ]);
+}
+
+fn tpm_step((step, number): tpm_probe::Fail) {
     serial::write(b"BOOT:INSTALLER_TPM:");
     serial::write(step);
     serial::write(b":");
     serial::hex(number);
     serial::write(b"\n");
-    fail(b"INSTALLER_TPM")
 }
 
 /// The token, once `PENDING` holds its hash. No refusal before the first write
@@ -126,7 +135,10 @@ fn prepare(
     // The first start of the new disk needs this, and by then the disk is erased.
     tpm.ok_or(Refusal::NoTpm)?
         .accepts(&found.indices, cut)
-        .map_err(|_| Refusal::TpmRefuses)?;
+        .map_err(|reason| {
+            tpm_step(reason);
+            Refusal::TpmRefuses
+        })?;
     let mut token = [0; 32];
     tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
     if start.clear {

@@ -64,12 +64,12 @@ def sized(expected: list[str], size: int) -> list[str]:
 
 REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
            "damaged-release": 6, "no-release": 6, "old-release": 7,
-           "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "taken-probe": 9}
+           "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED"}
 SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
-          "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "taken-probe": "probe-taken"}
-# The power goes after this write of the loader: the four trial indices, then the two of the firmware.
+          "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "no-account": "nv-four", "taken-probe": "probe-taken"}
+# The power goes after this write of the loader: the five trial indices, then the two of the firmware.
 CUTS = {"cut-probe": 1, "cut-1": 2, "cut-2": 3}
 
 
@@ -213,9 +213,9 @@ def records(directory: Path) -> list:
 
 
 def probes(tpm: Path) -> list[int]:
-    """Which of the four trial indices of the loader the TPM holds."""
+    """Which of the five trial indices of the loader the TPM holds."""
     with tpm_seed.server(*run_tpm.swtpm(), tpm) as server:
-        return [n for n in range(4) if not isinstance(server.public(tpm_seed.PROBE + n), int)]
+        return [n for n in range(5) if not isinstance(server.public(tpm_seed.PROBE + n), int)]
 
 
 def live(found: list) -> list:
@@ -361,7 +361,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         floor, pendings, registrations = live(records(directory))
         kept = pendings == [pending()]
         good = records(directory) == known if name == "cut-probe" else not registrations and kept == (name == "cut-1")
-        if b"BOOT:CUT" not in serial or len(pendings) != 1 or not good or probes(tpm) != ([0, 1, 2, 3] if name == "cut-probe" else []):
+        if b"BOOT:CUT" not in serial or len(pendings) != 1 or not good or probes(tpm) != ([0, 1, 2, 3, 4] if name == "cut-probe" else []):
             raise ValueError("the cut left something else")
         shutil.copyfile(OUT / "medium.img", medium)
         before = digest(medium), *before[1:]
@@ -371,6 +371,9 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
+        # Only a refused trial index names its step and the answer of the TPM.
+        if (reason == 9) != (b"BOOT:INSTALLER_TPM:" in serial):
+            return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
         return good, f"lines {found}, {answers} answers"
@@ -439,6 +442,7 @@ def main() -> int:
         try:
             for attempt in range(1, ATTEMPTS + 1):
                 report["attempt"] = attempt
+                Medium.late = False
                 try:
                     run(name, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
                     break

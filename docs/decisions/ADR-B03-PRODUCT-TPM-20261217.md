@@ -384,13 +384,19 @@ without a TPM, and installing again over a finished registration.
   loader sees only the signed role.
 - In the TPM it extends PCR 13, and never writes the floor. Before a token it
   defines each index that the registration still needs, with the same attributes,
-  policy and size, all at once, and removes them. So a TPM with an owner password,
-  without its owner hierarchy or with too little space is refused before the disk is
-  erased, and not at the first start. These indices have the numbers `0x0100B328`
-  to `0x0100B32B`, which are reserved for this only: `0x0100B300` to `0x0100B31F`
+  policy and size, and one counter like the epoch counter of a first account, all at
+  once, and removes them. So a TPM with an owner password, without its owner
+  hierarchy or with too little space is refused before the disk is erased, and not at
+  the first start or the first account. These indices have the numbers `0x0100B328`
+  to `0x0100B32C`, which are reserved for this only: `0x0100B300` to `0x0100B31F`
   belong to the updates, `0x0100B320` to `0x0100B327` to the accounts. They are
-  never written. The next start of a medium removes one that a power cut left; an
-  index at these numbers that is not exactly ours is a refusal and stays.
+  never written, so a removed counter does not raise the first value of a later one;
+  that was measured with the software TPM only. The next start of a medium removes
+  one that a power cut left, and so does the registration before it defines its own
+  indices. An index at these numbers that is not exactly ours stays; for a medium it
+  is a refusal. Every error of the TPM in this trial is the refusal "accepts no new
+  records", also when the TPM is only busy. The serial port then names the step and
+  the answer.
 - Without a token the installer still starts, for one of eight reasons. The reason
   is on the serial port now; the screen of the installer shows it with the next
   change of the installer service. The reasons: no
