@@ -2565,8 +2565,10 @@ impl Scene {
         Ok(())
     }
 
+    /// The app that the person used last, of those that can still be in front.
     fn live_peer(&self) -> Option<usize> {
-        (0..self.active_count).find(|i| !self.retired[*i] && !self.shell.minimized(*i))
+        let mut order = self.order.into_iter().take(self.active_count).rev();
+        order.find(|i| !self.retired[*i] && !self.shell.minimized(*i))
     }
 
     // Replacing an exited leaf must not reveal a peer over Show Desktop.

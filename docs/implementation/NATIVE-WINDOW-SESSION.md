@@ -136,8 +136,11 @@ picture. Issue #1758 tracks the parts that are not built yet.
 | `23, slot, outcome` | init, compositor | 0 it runs, 1 it did not work, 2 it started too often |
 
 Init keeps at most one request for an app, for at most 5 seconds, and starts one app at
-most three times in 60 seconds. It ends the right of the old process on its document
-first. The kernel starts no app while the session is locked or locks. A replaced display gets no answer to a question of the old one.
+most three times in 60 seconds. It starts one app at a time, and none without a request:
+after a crash nothing starts by itself. The desktop does not offer Files and Sheets again
+until the volume service accepts their new process. Init ends the right of the old process on its document
+first. The kernel starts no app while the session is locked or locks. A replaced
+display gets no answer to a question of the old one.
 
 **The new process for a running compositor.** The kernel fills one record of 64 bytes
 at 752 on the startup page of the compositor before the call of init returns: the
@@ -150,6 +153,9 @@ can write it. The compositor makes the same checks as at its start: no process, 
 or input number may be in use, and the process and the lower half of both epochs must
 differ from the earlier ones. Epochs are compared for equality only. A record that fails
 a check counts as a start that did not work.
+
+`tools/run_reopen_app.py` closes and opens Calculator, Photos and Diagnostics in the
+product image, and opens Calculator again before and after a replaced display.
 
 ## Acceptance
 

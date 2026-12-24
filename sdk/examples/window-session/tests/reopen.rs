@@ -434,3 +434,16 @@ fn a_started_process_replaces_only_its_own_slot() {
     assert!(boot.take_started(&mut words, 1, good).is_err());
     assert!(boot.take_started(&mut words, 5, good).is_err());
 }
+
+#[test]
+fn a_closed_app_gives_way_to_the_app_used_before_it() {
+    let mut desk = Desk::new(1);
+    desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
+    for index in [3, 1, 2] {
+        desk.scene.select(index).unwrap();
+    }
+    for (closed, front) in [(2, 1), (1, 3), (3, 0)] {
+        desk.close(closed);
+        assert_eq!(desk.scene.focused, front);
+    }
+}
