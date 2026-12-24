@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "08ff270d0693d52f143b7bdcb2b91fb09d80a13f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/end-right-test",
+  "task": "Test the right of a table that cannot be opened (#1800)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A test and one sentence of the contract. No criterion changes. No criterion gained formal acceptance."
+}
