@@ -2788,6 +2788,109 @@
   "settings_updates": {
    "text": "Updates",
    "context": "Category in the list in Settings: new versions of the system"
+  },
+  "forgot_password": {
+   "text": "Forgot password?",
+   "context": "Button on the sign-in page; opens the page for the recovery key"
+  },
+  "reset_key_why": {
+   "text": "Type it from your paper. Then you choose a new password.",
+   "context": "Below Type your recovery key, at sign-in"
+  },
+  "reset_key_short": {
+   "text": "Fill in all eight groups.",
+   "context": "The recovery key is not complete yet"
+  },
+  "reset_key_wrong": {
+   "text": "This recovery key does not match.",
+   "context": "At sign-in; it never says which group is wrong",
+   "critical": true
+  },
+  "new_password": {
+   "text": "New password",
+   "context": "Title and field after the recovery key"
+  },
+  "keep_password": {
+   "text": "Keep the old password",
+   "context": "Button: open the desktop without a new password"
+  },
+  "password_after_restart": {
+   "text": "An update is being tried. Change your password after a restart.",
+   "context": "The person can still open the desktop",
+   "critical": true
+  },
+  "sign_in_chip_locked": {
+   "text": "The security chip accepts no password now. Wait, then restart.",
+   "context": "After too many wrong passwords",
+   "critical": true
+  },
+  "sign_in_start_changed": {
+   "text": "This computer started in a way that is not approved.",
+   "context": "A start from another release or without approval; no password can work",
+   "critical": true
+  },
+  "sign_in_damaged": {
+   "text": "The sign-in data is damaged. Your files are untouched.",
+   "context": "For this account; another account may still work",
+   "critical": true
+  },
+  "setup_after_restart": {
+   "text": "An update is being tried. Restart, then create your profile.",
+   "context": "First use is refused for now",
+   "critical": true
+  },
+  "setup_no_chip": {
+   "text": "A profile needs a security chip that responds.",
+   "context": "First use is refused: the chip is missing or silent",
+   "critical": true
+  },
+  "setup_start_changed": {
+   "text": "No profile can be made after this start. Restart from the drive.",
+   "context": "First use is refused: a start without approval",
+   "critical": true
+  },
+  "recovery_time": {
+   "text": "Less than a minute left. Press F2 for 10 more minutes.",
+   "context": "While the person copies the recovery key; F2 is a key",
+   "critical": true
+  },
+  "recovery_time_added": {
+   "text": "You have 10 more minutes.",
+   "context": "After the person asked for more time to copy the recovery key"
+  },
+  "more_time": {
+   "text": "10 more minutes",
+   "context": "Button: more time to copy the recovery key"
+  },
+  "forgot_not_yet": {
+   "text": "You cannot reset a password yet. Keep your recovery key.",
+   "context": "After Forgot password; this release has no recovery start yet",
+   "critical": true
+  },
+  "choose_password_first": {
+   "text": "Choose a password. If you forget it, you cannot reset it yet.",
+   "context": "First use, before the person chooses a password",
+   "critical": true
+  },
+  "reset_password_why": {
+   "text": "Choose a new password. Your recovery key stays valid.",
+   "context": "After the recovery key was right",
+   "critical": true
+  },
+  "files_untouched": {
+   "text": "Your files are untouched.",
+   "context": "Below Sign in, when the computer cannot check a password now",
+   "critical": true
+  },
+  "drive_silent": {
+   "text": "The drive does not respond.",
+   "context": "Sign-in and first use are not possible",
+   "critical": true
+  },
+  "setup_chip_locked": {
+   "text": "The security chip is locked. Wait, then restart and try again.",
+   "context": "First use is refused",
+   "critical": true
   }
  }
 }

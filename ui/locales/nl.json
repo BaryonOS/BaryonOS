@@ -3872,6 +3872,116 @@
    "text": "Updates",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "forgot_password": {
+   "text": "Wachtwoord vergeten?",
+   "source": "30c1d8d3",
+   "status": "machine-translated"
+  },
+  "reset_key_why": {
+   "text": "Typ hem over van je papier. Daarna kies je een nieuw wachtwoord.",
+   "source": "dd2bc6ea",
+   "status": "machine-translated"
+  },
+  "reset_key_short": {
+   "text": "Vul alle acht groepen in.",
+   "source": "270e606e",
+   "status": "machine-translated"
+  },
+  "reset_key_wrong": {
+   "text": "Deze herstelsleutel klopt niet.",
+   "source": "668c85e2",
+   "status": "machine-translated"
+  },
+  "new_password": {
+   "text": "Nieuw wachtwoord",
+   "source": "3dd9df44",
+   "status": "machine-translated"
+  },
+  "keep_password": {
+   "text": "Oude wachtwoord houden",
+   "source": "ebf623d5",
+   "status": "machine-translated"
+  },
+  "password_after_restart": {
+   "text": "Er wordt een update geprobeerd. Wijzig je wachtwoord na opnieuw opstarten.",
+   "source": "225704da",
+   "status": "machine-translated"
+  },
+  "sign_in_chip_locked": {
+   "text": "De beveiligingschip neemt nu geen wachtwoord aan. Wacht en start dan opnieuw op.",
+   "source": "75cc790f",
+   "status": "machine-translated"
+  },
+  "sign_in_start_changed": {
+   "text": "Deze computer is opgestart op een manier die niet is goedgekeurd.",
+   "source": "20177d71",
+   "status": "machine-translated"
+  },
+  "sign_in_damaged": {
+   "text": "De aanmeldgegevens zijn beschadigd. Je bestanden niet.",
+   "source": "2d6227c2",
+   "status": "machine-translated"
+  },
+  "setup_after_restart": {
+   "text": "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.",
+   "source": "44f6442c",
+   "status": "machine-translated"
+  },
+  "setup_no_chip": {
+   "text": "Een profiel heeft een beveiligingschip nodig die reageert.",
+   "source": "10c97081",
+   "status": "machine-translated"
+  },
+  "setup_start_changed": {
+   "text": "Na deze start kan geen profiel worden gemaakt. Start opnieuw vanaf de schijf.",
+   "source": "68788a11",
+   "status": "machine-translated"
+  },
+  "recovery_time": {
+   "text": "Nog geen minuut over. Druk op F2 voor 10 minuten extra.",
+   "source": "79023bba",
+   "status": "machine-translated"
+  },
+  "recovery_time_added": {
+   "text": "Je hebt 10 minuten extra.",
+   "source": "d0f26887",
+   "status": "machine-translated"
+  },
+  "more_time": {
+   "text": "10 minuten extra",
+   "source": "b2b1ea83",
+   "status": "machine-translated"
+  },
+  "forgot_not_yet": {
+   "text": "Een nieuw wachtwoord kan nog niet. Bewaar je herstelsleutel.",
+   "source": "9fc03071",
+   "status": "machine-translated"
+  },
+  "choose_password_first": {
+   "text": "Kies een wachtwoord. Vergeet je het, dan kan een nieuw nog niet.",
+   "source": "f7dbf2b3",
+   "status": "machine-translated"
+  },
+  "reset_password_why": {
+   "text": "Kies een nieuw wachtwoord. Je herstelsleutel blijft geldig.",
+   "source": "40e3ad41",
+   "status": "machine-translated"
+  },
+  "files_untouched": {
+   "text": "Je bestanden zijn niet veranderd.",
+   "source": "0ecdcba2",
+   "status": "machine-translated"
+  },
+  "drive_silent": {
+   "text": "De schijf reageert niet.",
+   "source": "e2c6cf96",
+   "status": "machine-translated"
+  },
+  "setup_chip_locked": {
+   "text": "De beveiligingschip zit op slot. Wacht, start opnieuw op en probeer het weer.",
+   "source": "7b8ec54f",
+   "status": "machine-translated"
   }
  }
 }
