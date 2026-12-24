@@ -4,6 +4,7 @@
 //! The startup words are those of `kernel/src/m2/m3/window_sign_in.rs`.
 use crate::support;
 use auth_core::protector::{Fault, Op, Tpm};
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use keyring_core::o2::records::Branch;
 use nieuw_os_sdk_runtime::{native, EntropySource, Error, Handle, Outgoing, ReceiveEndpoint};
 use nieuw_os_sdk_runtime::{peer::Peer, SendEndpoint};
@@ -29,10 +30,15 @@ const STORE_PID: u64 = 136;
 const STORE_LINK: u64 = 144;
 /// 1 while the kernel may confirm an update that is on trial.
 const WORKS: u64 = 544;
+/// The lowest address of the stack (`STACK` in `kernel/src/m2/m3.rs`).
+const STACK: u64 = 0x7ffe_f000;
 /// Ticks of the kernel's clock in a second.
 const HZ: u64 = 100;
 /// Polls of the random device before it counts as absent.
 const ENTROPY_POLLS: usize = 100_000;
+
+/// A message came or went since the stack was erased, also one that nobody took.
+static MESSAGE: AtomicBool = AtomicBool::new(false);
 
 fn handle(at: u64) -> Option<Handle> {
     Handle::from_raw(support::word(at)).ok()
@@ -44,6 +50,7 @@ fn take<const SIZE: usize>(from: u64, tag: u64, peer: u64) -> Option<[u8; SIZE]>
     // Bounded: a sender that nobody asked for anything cannot hold the turn.
     for _ in 0..16 {
         let message = native::receive(endpoint).ok()?;
+        MESSAGE.store(true, Relaxed);
         if message.cap_count() != 0 {
             let _ = native::close_received_caps(&message);
             continue;
@@ -59,6 +66,7 @@ fn take<const SIZE: usize>(from: u64, tag: u64, peer: u64) -> Option<[u8; SIZE]>
 
 /// `Ok(false)`: the queue is full.
 fn give(to: SendEndpoint, tag: u64, bytes: &[u8]) -> Result<bool, Error> {
+    MESSAGE.store(true, Relaxed);
     match native::send(to, &Outgoing::new(tag, bytes)?) {
         Ok(()) => Ok(true),
         Err(error) if error.is_again() => Ok(false),
@@ -201,9 +209,44 @@ impl Tpm for O2 {
     }
 }
 
+/// Overwrites what the calls before it left on the stack, which can be a password: a value
+/// that moves leaves its bytes behind, and what is dropped afterwards is only the new copy.
+#[inline(always)]
+fn erase_stack() {
+    // SAFETY: from the lowest address of this process's only stack to the stack pointer, where
+    // nothing is in use: the code has no red zone, and the kernel saves no context there. The
+    // instructions themselves use registers only.
+    unsafe {
+        core::arch::asm!(
+            // Words that are still zero were never used. They stay, for the kernel's report of
+            // how deep the stack went; the others become ones.
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "xor eax, eax",
+            "repe scasq",
+            "sub rdi, 8",
+            "mov rcx, rsp",
+            "sub rcx, rdi",
+            "shr rcx, 3",
+            "dec rax",
+            "rep stosq",
+            inout("rdi") STACK => _,
+            out("rax") _,
+            out("rcx") _,
+        );
+    }
+}
+
 type Service = AuthService<Store<StoreLink>, ScreenLink, InitLink, Kernel>;
 /// Two places of 4 KiB and the copy of a save do not fit on the stack.
 static mut SERVICE: core::mem::MaybeUninit<Service> = core::mem::MaybeUninit::uninit();
+
+/// Not in the frame of `run`, which `erase_stack` leaves alone.
+#[inline(never)]
+fn turn(service: &mut Service) {
+    service.turn(&mut O2);
+}
 
 pub fn run() -> ! {
     // SAFETY: the only access, in a process with one thread; `run` never returns.
@@ -217,7 +260,10 @@ pub fn run() -> ! {
     // For the kernel's report: the service runs.
     support::put(40, 1);
     loop {
-        service.turn(&mut O2);
+        turn(service);
         support::put(WORKS, u64::from(service.works()));
+        if MESSAGE.swap(false, Relaxed) {
+            erase_stack();
+        }
     }
 }

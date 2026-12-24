@@ -308,7 +308,10 @@ impl Service {
     /// Call on every turn of the service loop: the deadline of a sign-in ends it
     /// and wipes its secret, also when no message ever comes.
     pub fn expire(&mut self, now: u64) {
-        self.draft.take_if(|draft| now >= draft.until);
+        // Dropped in its place: a move would leave the password and the recovery key there.
+        if self.draft.as_ref().is_some_and(|draft| now >= draft.until) {
+            self.draft = None;
+        }
         if self.expiry.is_some_and(|expiry| now >= expiry) {
             self.wipe();
             if self.state == State::Authenticated {
