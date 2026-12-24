@@ -61,7 +61,6 @@ SPOILED, OTHER_FIRST, AT_ONCE = SIZE // 2, SIZE // 4, SIZE // 8
 # One step of the writing takes longer than the watchdog of the firmware's table, which resets after 14 s.
 LONG_STEP = SIZE // 16
 SIZES = {"screen": REPLACED, "ends": ENDS, "spoiled": SPOILED, "other-first": OTHER_FIRST, "at-once": AT_ONCE,
-         **dict.fromkeys(("copy", "first-table", "last-table", "broken-tables"), MEDIUM),
          "long-step": LONG_STEP}
 
 
@@ -107,11 +106,11 @@ CASES = {
     "nvme": (KNOWN, "", "MEDIUM", GIVEN),
     "usb-gone": (KNOWN, "", "MEDIUM", GIVEN),
     # The target is a copy of the medium, or has one of its two partition tables.
-    "copy": (KNOWN, "", "MEDIUM", sized(REFUSED, MEDIUM)),
-    "first-table": (KNOWN, "", "MEDIUM", sized(REFUSED, MEDIUM)),
-    "last-table": (KNOWN, "", "MEDIUM", sized(REFUSED, MEDIUM)),
+    "copy": (KNOWN, "", "MEDIUM", REFUSED),
+    "first-table": (KNOWN, "", "MEDIUM", REFUSED),
+    "last-table": (KNOWN, "", "MEDIUM", REFUSED),
     # Neither checksum is right, so this is no table.
-    "broken-tables": (KNOWN, "", "MEDIUM", sized(GIVEN, MEDIUM)),
+    "broken-tables": (KNOWN, "", "MEDIUM", GIVEN),
     "table-read-error": (KNOWN, "", "MEDIUM", REFUSED),
     # A known limit: nothing signs the firmware partition of the medium.
     "changed-firmware": (KNOWN, "", "MEDIUM", GIVEN),
@@ -290,10 +289,10 @@ def prepare(env: dict, qemu: str) -> None:
 TABLES = {"first-table": [1], "last-table": [-1], "broken-tables": [1, -1]}
 
 
-def table_of(medium: Path, at: int, broken: bool) -> bytes:
-    """The header of a partition table of the medium; the medium and these targets have one size."""
+def table_of(medium: Path, sector: int, broken: bool) -> bytes:
+    """The first or the last header of the partition table of the medium."""
     with medium.open("rb") as file:
-        file.seek(at)
+        file.seek(sector * 512 % MEDIUM)
         header = bytearray(file.read(512))
     if header[:8] != b"EFI PART":
         raise ValueError("no partition table there")
@@ -336,15 +335,17 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
     elif name == "copy":
+        # On a larger disk, so its last sector is empty.
         shutil.copyfile(medium, target)
+        with target.open("r+b") as file:
+            file.truncate(SIZE)
     else:
         with target.open("xb") as file:
             size = SIZES.get(name, SIZE)
             file.truncate(size)
             for table in TABLES.get(name, ()):
-                at = table * 512 % size
-                file.seek(at)
-                file.write(table_of(medium, at, name == "broken-tables"))
+                file.seek(table * 512 % size)
+                file.write(table_of(medium, table, name == "broken-tables"))
     before = digest(directory / "medium.img"), digest(target), digest(target, SECTOR)
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -359,7 +360,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     if name == "medium-read-error":
         # In the release, which the loader reads last.
         source = ("driver=blkdebug,image.driver=raw,image.file.driver=file,image.file.filename=medium.img,"
-                  "inject-error.0.event=read_aio,inject-error.0.errno=5,inject-error.0.sector="
+                  "inject-error.0.event=none,inject-error.0.iotype=read,inject-error.0.errno=5,inject-error.0.sector="
                   f"{install_disk.MIB + install_disk.FIRMWARE + install_disk.INBOX_MANIFEST + 9}")
     place = "0x8" if name == "occupied" else "0x9"
     command += ["-drive", f"if=none,id=medium,{source}"]
@@ -379,7 +380,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                      f"inject-error.0.sector={SECTOR},inject-error.0.errno=5")
         if name == "table-read-error":
             drive = ("driver=blkdebug,if=none,id=target,rerror=report,cache.writeback=on,image.driver=raw,"
-                     "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=read_aio,"
+                     "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=none,inject-error.0.iotype=read,"
                      f"inject-error.0.sector={SECTORS - 1},inject-error.0.errno=5")
         if name == "long-step":
             drive += ",throttling.iops-write=1"
