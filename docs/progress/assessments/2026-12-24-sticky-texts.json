@@ -5,5 +5,5 @@
   "branch": "claude/sticky-texts",
   "task": "Translate the four texts for key combinations (#1256)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The setting 'Keys one at a time' and its two spoken states now exist in all 24 languages. A separate model run checked the 92 texts and corrected four; no person has read them. Every page of the shell and Settings was drawn once in every language, in the dark theme at five sizes, with no text cut off, and every installer screen in every theme; the automatic test of those pages draws English only. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. The setting 'Keys one at a time' and its two spoken states now exist in all 24 languages. A separate model run checked the 92 texts and corrected four; no person has read them. Every page of the shell and Settings was drawn once in every language, in the dark theme at five sizes, with no text cut off, and every installer screen in every theme at those sizes, also with no text cut off; on the smallest surface the drive button is too narrow in five languages for the widest drive name. The automatic test of those pages draws English only. No criterion gained formal acceptance."
 }
