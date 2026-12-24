@@ -646,3 +646,57 @@ fn a_row_shows_the_whole_value_of_its_setting() {
     }
     assert!(whole > 0 && cut > 0, "{whole} {cut}");
 }
+
+/// Every page at every text size: no text is cut or covered, and every control comes
+/// into view when it gets the focus.
+#[test]
+fn every_page_can_be_read_and_reached_at_every_text_size() {
+    use nieuw_os_graphics::probe;
+    let mut wrong = std::collections::BTreeSet::new();
+    for (width, height, scale) in [(800, 456, 1), (960, 676, 1), (1600, 912, 2)] {
+        let area = Rect::new(0, 0, width, height);
+        let mut pixels = vec![0; (width * height) as usize];
+        for percent in nieuw_os_graphics::scale::TEXT_STEPS {
+            for category in 0..=settings::CATEGORIES {
+                let mut state = Settings::default();
+                state.text_percent = percent;
+                state.select(category);
+                let mut view = View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: true,
+                    pointer: (settings::PointerSize::Standard, false),
+                    app_count: 5,
+                    network_detail: "",
+                    persistent: true,
+                };
+                let count = state.controls(area, scale, view).iter().flatten().count();
+                for focus in 0..count {
+                    view.focus = focus;
+                    state.settle(area, scale, view);
+                    let control = state.controls(area, scale, view)[focus].unwrap();
+                    if state.skips(control.target) {
+                        continue;
+                    }
+                    let what = format!("{width}@{scale} {percent}% page {category}");
+                    let b = control.bounds;
+                    if b.width == 0 || b.y + b.height as i32 > height as i32 {
+                        wrong.insert(format!("{what}: {} at {b:?}", control.label));
+                    }
+                    let mut c = Canvas::new(area, &mut pixels).unwrap();
+                    let drawn = probe::record(|| state.draw(&mut c, area, scale, view));
+                    for text in probe::overlaps(&drawn) {
+                        wrong.insert(format!("{what}: {text}"));
+                    }
+                    for text in drawn.iter().filter(|t| t.lost > 0 || t.text.ends_with('…')) {
+                        wrong.insert(format!("{what}: lost {:?}", text.text));
+                    }
+                }
+            }
+        }
+    }
+    for line in wrong.iter().take(30) {
+        println!("{line}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.len());
+}
