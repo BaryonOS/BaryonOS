@@ -658,7 +658,6 @@ catalog! {
     fs_protected_newer_compact: "Newer version. File not opened.", "Nieuwere versie. Niet geopend.";
     open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
     opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
-    sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
     sheets_closed_compact: "Spreadsheets is closed.", "Spreadsheets is gesloten.";
     calculator_expression: "Expression", "Berekening";
     calculator_history_empty: "No calculations yet", "Nog niets berekend";

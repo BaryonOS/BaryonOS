@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "796b90bd2e398db0e7ba1dbb58dfb1382a797a48",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-new-process",
+  "task": "Let the volume service accept a new process of Files or a document app",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. After init has reported the end of Files or a document app, the volume service can take the next process in that place, with a new reply endpoint and process number that only the kernel writes. The new process starts without a right. Host tests of the service and of init; the kernel does not start these apps again yet, so the product behaves as before. No criterion or acceptance requirement changes."
+}

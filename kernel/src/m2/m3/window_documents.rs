@@ -4,7 +4,7 @@
 //! stamps. A link gives no right to a document. Only Files can give one, for
 //! one document at a time.
 use super::*;
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 /// The document apps in the order in which the volume service numbers them, as
 /// places in `APPS`: Sheets. The image viewer cannot open a document yet.
@@ -16,6 +16,53 @@ const PLACES: &[usize] = &[3, 2];
 /// The volume service knows the process of this app.
 pub(super) fn linked(place: usize) -> bool {
     PLACES.contains(&place)
+}
+
+/// The send right on the ingress that the volume service keeps, only so that the kernel can
+/// give it to the next process of an app.
+static OWN: AtomicU64 = AtomicU64::new(0);
+
+/// What `connect` needs of the volume service, which can close its own handles and write
+/// its own page: a living process with that send right, a free slot, and both words of the
+/// place 0. It sets them to 0 when init reports the end of the old process.
+pub(super) fn vacant(s: &State, place: usize) -> bool {
+    let volume = &s.processes[VOLUME];
+    let e = m4::engine();
+    let app = PLACES.iter().position(|&other| other == place);
+    app.is_some_and(|app| {
+        let words = 400 + 16 * app as u64;
+        volume.status != Status::Dead
+            && word(s, VOLUME, words) == 0
+            && word(s, VOLUME, words + 8) == 0
+            && e.check_delegation(volume.pid, OWN.load(Relaxed), SEND).is_ok()
+            && e.available_slots(volume.pid) >= 1
+    })
+}
+
+/// Link the process in `place` with the volume service, at its first start or a later one.
+/// The service reads its words at its own start, or when init sends STARTED.
+pub(super) fn connect(s: &State, place: usize) {
+    let Some(app) = PLACES.iter().position(|&other| other == place) else {
+        return;
+    };
+    let (app, slot, e) = (app as u64, APPS[place], m4::engine());
+    let [pid, volume] = [slot, VOLUME].map(|slot| s.processes[slot].pid);
+    let request = e
+        .bootstrap_delegate(volume, OWN.load(Relaxed), pid, SEND)
+        .unwrap();
+    let (receive, reply) = channel(e, pid, volume);
+    settings::least_privilege(e, pid, &[request, receive]);
+    for (slot, at, value) in [
+        (VOLUME, 400 + 16 * app, reply),
+        (VOLUME, 408 + 16 * app, pid),
+        (slot, 720, request),
+        (slot, 728, receive),
+        (slot, 736, volume),
+        (slot, 744, word(s, VOLUME, 32)),
+        (slot, 752, app),
+    ] {
+        put(s, slot, at, value);
+    }
 }
 
 static CLOSED: AtomicBool = AtomicBool::new(false);
@@ -31,6 +78,9 @@ pub(super) fn manifest(s: &State) {
     let shared = e.create_endpoint(volume).unwrap();
     let ingress = e.derive(volume, shared, RECV).unwrap();
     let request = e.bootstrap_delegate(volume, shared, init, SEND).unwrap();
+    let own = e.derive(volume, shared, SEND | capability_core::TRANSFER);
+    OWN.store(own.unwrap(), Relaxed);
+    e.close(volume, shared).unwrap();
     let (receive, reply) = channel(e, init, volume);
     settings::least_privilege(e, init, &[request, receive]);
     for (slot, at, value) in [
@@ -47,26 +97,10 @@ pub(super) fn manifest(s: &State) {
     }
     let mut offered = 0;
     for (app, &place) in (0..).zip(PLACES) {
-        let slot = APPS[place];
-        let pid = s.processes[slot].pid;
-        let request = e.bootstrap_delegate(volume, shared, pid, SEND).unwrap();
-        let (receive, reply) = channel(e, pid, volume);
-        settings::least_privilege(e, pid, &[request, receive]);
-        for (slot, at, value) in [
-            (VOLUME, 400 + 16 * app, reply),
-            (VOLUME, 408 + 16 * app, pid),
-            (INIT, 704 + 8 * app, place as u64 + 1),
-            (slot, 720, request),
-            (slot, 728, receive),
-            (slot, 736, volume),
-            (slot, 744, epoch),
-            (slot, 752, app),
-        ] {
-            put(s, slot, at, value);
-        }
+        connect(s, place);
+        put(s, INIT, 704 + 8 * app, place as u64 + 1);
         offered |= 1 << app;
     }
-    e.close(volume, shared).unwrap();
     // Files offers only the document apps of this image, one bit for each.
     put(s, MATERIAL, 720, offered);
 }

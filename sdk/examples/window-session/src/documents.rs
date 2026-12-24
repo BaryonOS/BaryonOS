@@ -21,6 +21,8 @@ pub struct Documents<T: Transport> {
     /// no such app.
     apps: [u8; DOCUMENT_APPS + 1],
     ended: u8,
+    /// Started again, but the service has not confirmed its new process yet.
+    unknown: u8,
     retry: u64,
     /// The notices for each document app, oldest first, until the app has them. It
     /// can hold a right on two documents, and gives back what it does not use.
@@ -35,6 +37,7 @@ impl<T: Transport> Documents<T> {
             store,
             apps: places,
             ended: 0,
+            unknown: 0,
             retry: 0,
             notices: [[None; 2]; DOCUMENT_APPS],
         }
@@ -82,13 +85,35 @@ impl<T: Transport> Documents<T> {
     /// another app waiting.
     pub fn end_rights(&mut self, gone: u8, now: u64) {
         for (app, bit) in self.apps.into_iter().enumerate() {
-            if gone & !self.ended & bit == 0 || now < self.retry {
+            if now < self.retry {
+                continue;
+            }
+            // First, because an end that is reported before it would count for nobody.
+            if self.unknown & bit != 0 {
+                if self.store.started(OWN, app).is_err() {
+                    self.retry = now + RETRY_TICKS;
+                    continue;
+                }
+                self.unknown &= !bit;
+            }
+            if gone & !self.ended & bit == 0 {
                 continue;
             }
             match self.store.end_grant(OWN, app) {
                 Ok(()) => self.ended |= bit,
                 Err(_) => self.retry = now + RETRY_TICKS,
             }
+        }
+    }
+    /// The kernel started a new process for the app with this bit. Tell the service before
+    /// the app begins. A silent service hears it later from `end_rights`; until then it
+    /// answers nothing that the app asks.
+    pub fn started(&mut self, bit: u8, now: u64) {
+        if self.apps.contains(&bit) {
+            self.ended &= !bit;
+            self.unknown |= bit;
+            self.retry = now;
+            self.end_rights(0, now);
         }
     }
     /// The apps whose right init has ended, as bits in its list of apps.
@@ -98,10 +123,6 @@ impl<T: Transport> Documents<T> {
     /// Whether the right of the old process of this app has ended, or it never had one.
     pub fn is_free(&self, bit: u8) -> bool {
         !self.apps.contains(&bit) || self.ended & bit != 0
-    }
-    /// A new process has the place of this app; its right ends when it does.
-    pub fn started(&mut self, bit: u8) {
-        self.ended &= !bit;
     }
     /// The last flush; the volume accepts no change after it. Every save that
     /// was confirmed is already on the disk, so a failure stops nothing.
@@ -127,10 +148,10 @@ mod tests {
         assert!(!documents.is_free(2) && documents.is_free(4));
         documents.end_rights(2, 0);
         assert!(documents.is_free(2));
-        documents.started(2);
+        documents.started(2, 1);
         assert!(!documents.is_free(2));
         documents.end_rights(2, 1);
-        assert_eq!(service.borrow().seen.len(), 2);
+        assert_eq!(service.borrow().seen.len(), 3);
     }
 
     #[derive(Default)]
@@ -221,7 +242,7 @@ mod tests {
     }
 
     #[test]
-    fn the_end_of_files_is_reported_once() {
+    fn the_end_of_each_files_process_is_reported_once() {
         let service = Rc::new(RefCell::new(Service::default()));
         let store = Client::new(Link(service.clone()), 7, 1);
         let mut d = Documents::new(store, [1 << 3, 0]);
@@ -230,5 +251,21 @@ mod tests {
         }
         let files = (wire::END_GRANT, 8, FILES as u64);
         assert_eq!((d.ended(), &service.borrow().seen[..]), (1, &[files][..]));
+        // It starts again while the service is silent, and ends at once. The service hears
+        // of the start first, and of each end once.
+        service.borrow_mut().silent = true;
+        d.started(1, 3);
+        assert!(d.ended() == 0 && !d.is_free(1));
+        service.borrow_mut().silent = false;
+        service.borrow_mut().seen.clear();
+        for now in 4..4 + 2 * RETRY_TICKS {
+            d.end_rights(1, now);
+        }
+        let started = (wire::STARTED, 8, FILES as u64);
+        assert_eq!(service.borrow().seen, [started, files]);
+        assert!(d.is_free(1));
+        // The Calculator has nothing at the volume service.
+        d.started(1 << 1, 0);
+        assert_eq!(service.borrow().seen.len(), 2);
     }
 }

@@ -2639,7 +2639,7 @@ fn status_labels(status: Status) -> [&'static &'static str; 2] {
         Status::PurgeRefreshFailed => return [&ui.fs_purge_refresh_failed; 2],
         Status::OpenedInSheets => return [&ui.opened_in_sheets; 2],
         Status::SheetsSaving => return [&ui.sheets_saving, &ui.sheets_saving_compact],
-        Status::SheetsClosed => return [&ui.sheets_closed, &ui.sheets_closed_compact],
+        Status::SheetsClosed => return [&ui.sheets_closed_compact; 2],
     };
     let error = match error {
         UiError::Storage(error) => error,

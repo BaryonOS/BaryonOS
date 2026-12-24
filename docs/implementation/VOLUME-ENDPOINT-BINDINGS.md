@@ -183,13 +183,13 @@ an identifier. Two, so that the app can save one document while the next waits.
   ends the right before it puts another document in the same object.
 - The service does not notice that a process has ended. Init does, and sends
   END_GRANT with the number of the app, or with `FILES` (2) for Files. The
-  service then also gives that app no right again, because a request that it
-  left in the queue would count under a new one. For Files it drops the staged
+  service then gives that app no right until STARTED names its next process (5.3),
+  because a request that it left in the queue would count under a new one. For Files it drops the staged
   upload, which would keep every app out with `Busy`, and refuses with `Access`
   what Files left in its queue. The rights that Files gave stay.
 - Grants exist only in memory. A new service instance has none.
 
-Two wire operations reach these calls. A reply repeats the request's revision
+Two wire operations reach these calls; a third, STARTED (27), is in 5.3. A reply repeats the request's revision
 and carries nothing else.
 
 | Operation | Fields | Accepted from |
@@ -455,14 +455,28 @@ windows; a person who went on with something else keeps that window. When the
 shutdown was refused under the lock, the window comes to the front after the
 sign-in.
 
-### 5.3 A client that starts again *[built for the project service]*
+### 5.3 A client that starts again *[built for the project service and for Sheets]*
 
 The first client that can start again without a restart of the machine is the
-project service, which ends at every lock and starts again at the unlock. Of a
-document app only the end is built (3.4), not its return; it can follow the same
-form. It holds for every client, because each one is known only by its ingress and
-its process number. The kernel writes the words below (`place` in
-`window_session.rs`); the volume service, Files and the shell read them.
+project service, which ends at every lock and starts again at the unlock. Sheets
+starts again when a person opens it after it ended. Files follows the same form in
+the service, but the kernel does not start it again yet. It holds for every client,
+because each one is known only by its ingress and its process number. The kernel
+writes the words below (`place` in `window_session.rs` for the project service); the
+volume service, Files and the shell read them.
+
+What the parts do for a document app or Files:
+
+| Step | Who | What |
+|---|---|---|
+| 1 | init | END_GRANT with the place, after the process has ended. The service drops the right or the upload, closes its reply endpoint to that process and sets the two startup words of the place to 0. From then on nothing with the old number counts |
+| 2 | init, kernel | Init asks the kernel for a new process. The kernel does this only while both words are 0, gives the process a send right on the ingress of its place, and writes the new reply endpoint and process number into the words: 400 and 408 for the first document app, 416 and 424 for the second, 88 and 160 for Files |
+| 3 | init | STARTED (27) on the base object of domain 1, with the place in `aux`. The service reads the words and answers `Ok`, or `Access` when the place still has a process, the words are 0 or the number belongs to another client |
+| 4 | init | lets the new process begin. When the service was silent, init sends STARTED again later, and always before the next END_GRANT of that place. Until its `Ok` the service answers nothing that the new process asks |
+
+STARTED never contains the process number. The service accepts END_GRANT and
+STARTED of init also when it has no usable volume, so that a new process gets its
+answers at once.
 
 1. **Who says so.** Only the kernel, in three words of the startup page of each
    receiver. No other process can write that page. The end of a document app comes
@@ -478,7 +492,7 @@ its process number. The kernel writes the words below (`place` in
    in its queue, and the handles that the service holds for it. A saved document
    stays saved; an unfinished save did not happen.
 4. **Then the new number is accepted**, together with a new endpoint for the
-   replies. For a document app this also clears the mark of 3.4. Between 3 and 4
+   replies. For a document app and Files this also clears the mark of 3.4. Between 3 and 4
    the service knows no client in that place and answers
    nobody there. The ingress stays: a process that receives keeps its own
    endpoint, and the new process gets a new right to send to it. So the receiver

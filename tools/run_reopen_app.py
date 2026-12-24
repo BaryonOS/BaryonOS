@@ -6,7 +6,7 @@ With kernel feature native-window-session-net, for Calculator, Photos and Diagno
 * the window closes, search opens the app again, and it shows what it showed before;
 * the new Calculator takes keys, and the other apps keep their process;
 * after two rounds the machine has as many processes and handles, and no more pages in use;
-* Files closes as well, but does not start again: the volume service knows only its first process.
+* Files closes as well, but does not start again: its links are made only at the start of the machine.
 
 With kernel feature test-window-session-net-recovery the input source faults after Calculator was opened
 again and closed. The new display opens it, and it can close and open once more. Then Calculator faults;

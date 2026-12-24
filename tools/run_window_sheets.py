@@ -8,7 +8,8 @@ Everything is done with the keyboard. One disk goes through two starts:
 * after a cold start the same table is opened again and Sheets shows the same cells. With a changed
   cell the window does not close before the person answers, and a shutdown is refused without ending
   Files; after a save the window closes. Files then says
-  that Sheets is closed, gives no right to it and keeps its list.
+  that Sheets is closed, gives no right to it and keeps its list. Search opens Sheets again; its new
+  process gets the table from Files and saves another change.
 
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
 not saved. The new display shows the same cells, and they are saved from there.
@@ -38,10 +39,10 @@ CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
     "opened in sheets": "4b1ce860bfcecd6f",  # Opened in Spreadsheets.
-    "sheets closed": "6aaf95acd20c4249",  # Spreadsheets is closed. Restart to use it.
+    "sheets closed": "6aaf95acd20c4249",  # Spreadsheets is closed.
 }
 files.SAYS.update(SAYS)
-FIRST, SECOND, THIRD = b"a,b\n1,2", b"a,b\n7,2", b"a,b\n8,2"
+FIRST, SECOND, THIRD, FOURTH = (b"a,b\n%d,2" % n for n in (1, 7, 8, 9))
 
 
 class Desktop(files.Desktop):
@@ -153,6 +154,18 @@ def works(start) -> None:
         d.says("opened")
         d.open_in_sheets("sheets closed")
         d.saved(THIRD, SECOND, FIRST)
+        d.keys("f3")
+        time.sleep(1)
+        d.keys(*"sheets")
+        time.sleep(1)
+        d.keys("ret")
+        d.until("a new Sheets", lambda: b"WINDOW:APP_START_PID:" in d.serial())
+        d.settled("an empty Sheets", lambda now: now != unsaved)
+        d.window(1)  # back to Files
+        d.open_in_sheets("opened in sheets")
+        d.settled("the saved cells in the new process", lambda now: now == unsaved)
+        d.keys("down", "9", "ret", "ctrl+s")
+        d.saved(FOURTH, THIRD, SECOND, FIRST)
         d.stop()
 
 

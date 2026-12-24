@@ -16,20 +16,13 @@ use super::{
 const STARTED: u64 = 752;
 
 /// What one start needs at most while it runs.
-const ENDPOINTS: usize = 3;
-const NODES: usize = 16;
+const ENDPOINTS: usize = 4;
+const NODES: usize = 20;
 
-/// Files (place 0) and the document apps, now Sheets, hold a link with the volume service, and that service knows only the
-/// process of the start. They cannot open a document again yet, so they do not start. The
-/// test image with the assist broker uses `STARTED` on the page of the compositor itself.
+/// The links of Files (place 0) with the volume service and the project service are made
+/// only at the start of the machine, so it does not start again yet. The test image with
+/// the assist broker uses `STARTED` on the page of the compositor itself.
 fn reopens(place: usize) -> bool {
-    #[cfg(all(
-        feature = "native-window-session-net",
-        not(feature = "test-window-session-net-resolve")
-    ))]
-    if documents::linked(place) {
-        return false;
-    }
     place != 0 && !cfg!(feature = "test-window-session-assist")
 }
 
@@ -89,6 +82,14 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         || s.processes[slot].status != Status::Dead
         || word(s, COMP, STARTED + 56) != 0
     {
+        return Err(-8);
+    }
+    // The volume service still has the old process of a document app, or cannot take one.
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if documents::linked(place) && !documents::vacant(s, place) {
         return Err(-8);
     }
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
@@ -152,6 +153,11 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     app_page(s, place, registry, control);
     app_picture(s, place);
     app_authority(place);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    documents::connect(s, place);
     let (control_at, pid_at) = init_words(place);
     for (at, value) in [
         (control_at, init_control),

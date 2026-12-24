@@ -95,7 +95,7 @@ use nieuw_os_sdk_runtime::{
 };
 use volume_core::{
     foreign,
-    service::{identify, Binding, Service},
+    service::{accept, identify, sender_of, Binding, Service},
     table::Table,
     upload, wire, Disk, Status, DOCUMENT_APPS, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS,
     VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
@@ -419,6 +419,39 @@ struct ServeContext {
     fault: fault::Arm,
 }
 
+/// Startup words with the reply endpoint and the number of the process in each place: the
+/// document apps, then Files. For a new process the kernel writes both, only while they are
+/// 0, before init sends STARTED.
+const PLACES: [[u64; 2]; DOCUMENT_APPS + 1] = [[400, 408], [416, 424], [88, 160]];
+
+/// Forget the process of `place` (END_GRANT), so that nothing it left in the queue counts,
+/// or take the new one (STARTED).
+fn replaced(
+    operation: u16,
+    place: usize,
+    (clients, apps): (&mut [u64; 4], &mut [u64; DOCUMENT_APPS]),
+    (files, app_replies): (&mut SendEndpoint, &mut [SendEndpoint; DOCUMENT_APPS]),
+) -> Result<(), Status> {
+    let [reply_word, sender_word] = PLACES[place];
+    let reply = app_replies.get_mut(place).unwrap_or(files);
+    if operation == wire::END_GRANT {
+        let sender = sender_of(place, clients, apps).ok_or(Status::Invalid)?;
+        // A repeated report finds 0: the words can belong to the next process already.
+        if core::mem::take(sender) != 0 {
+            let _ = native::close(reply.handle());
+            support::put(reply_word, 0);
+            support::put(sender_word, 0);
+        }
+        return Ok(());
+    }
+    let raw = Handle::from_raw(support::word(reply_word)).map_err(|_| Status::Access)?;
+    if !accept(place, support::word(sender_word), clients, apps) {
+        return Err(Status::Access);
+    }
+    *reply = SendEndpoint::from_handle(raw);
+    Ok(())
+}
+
 // The serving loop gets its own frame, separate from recovery's temporaries
 // in `_start`, so every request runs on the shallowest possible stack.
 #[inline(never)]
@@ -433,8 +466,8 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
         conditions,
         mut replies,
         mut clients,
-        app_replies,
-        app_pids,
+        mut app_replies,
+        mut app_pids,
         mut projects,
         mut fault,
     } = context;
@@ -485,20 +518,30 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             let token_bound = message.tag() == upload::TAG;
             let length = payload.len().min(wire::SIZE);
             body[..length].copy_from_slice(&payload[..length]);
+            // Only the kernel-named domain may close storage or report on a process: this
+            // ELF also serves profiles where the other ingress is an ordinary app.
+            let named = support::word(104) == domain as u64 + 1;
+            let report = matches!(
+                (domain, wire::header(&body).operation),
+                (1, wire::END_GRANT | wire::STARTED)
+            );
             let refused = if had_caps
+                || report && token_bound
                 || !matches!(message.tag(), wire::TAG | upload::TAG)
                 || payload.len() != wire::SIZE
             {
                 Some(Status::Invalid)
-            } else if matches!(
-                (domain, wire::header(&body).operation),
-                (_, wire::SHUTDOWN) | (1, wire::END_GRANT)
-            ) && support::word(104) != domain as u64 + 1
-            {
-                // Only the kernel-named domain may close storage or report an
-                // ended process: this ELF also serves profiles where the other
-                // ingress is an ordinary app.
+            } else if (report || wire::header(&body).operation == wire::SHUTDOWN) && !named {
                 Some(Status::Access)
+            } else if report {
+                // Also without a volume, so that a new process gets its answers.
+                wire::validate_request(&body, epoch, domain)
+                    .and_then(|h| {
+                        let senders = (&mut clients, &mut app_pids);
+                        let replies = (&mut replies[0], &mut app_replies);
+                        replaced(h.operation, h.aux as usize, senders, replies)
+                    })
+                    .err()
             } else {
                 failed
             };
