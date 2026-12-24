@@ -7,6 +7,7 @@ kernel, so a start that reaches it was a normal start. The medium and the copy i
 from __future__ import annotations
 import argparse
 import hashlib
+import re
 import shutil
 import struct
 from contextlib import nullcontext
@@ -27,6 +28,8 @@ REQUEST = b"BARYON-INSTALL-1" + TOKEN + bytes(464)
 WRITES = 10  # REGISTERED, the firmware floor, four indices, TRIAL, FLOOR, GEN, and the end of PENDING.
 NORMAL = ("BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1")
 DONE = "BOOT:REGISTRATION:DONE"
+DAMAGED = ("No system on this disk is whole", "Nothing on the disk was changed.",
+           "Start the computer from the installation medium.")
 
 
 def pending(token=HASH, minimum=1, marked=0, attributes=3) -> bytes:
@@ -87,6 +90,7 @@ LATER = {
     "tpm-cleared": (("BOOT:TPM:ANCHOR_LOST", "BOOT:FAIL:TPM_ANCHOR", "BOOT:RECOVERY:REQUIRED"), 35),
     "tpm-replaced": (("BOOT:FAIL:TPM_IDENTITY", "BOOT:RECOVERY:REQUIRED"), 35),
     "tpm-off": (("BOOT:TPM:ABSENT:ENROLLED", *NORMAL), 33),
+    "damaged-byte": (("BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:FAIL:NO_VALID_SLOT"), 35),
 }
 CASES = ["new", "marked", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
          "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
@@ -112,8 +116,14 @@ class Computer:
         store = bytearray((self.state / "store.img").read_bytes())
         at = rpb.disk.REGIONS["inbox"][0] * 512
         store[at:at + 512] = request
+        (self.state / "store.img").write_bytes(store)
         if self.name == "damaged-release":
-            store[(rpb.disk.REGIONS["A"][1] + 9) * 512] ^= 1
+            self.flip()
+
+    def flip(self) -> None:
+        """Changes one byte of the image in slot A, or puts it back."""
+        store = bytearray((self.state / "store.img").read_bytes())
+        store[(rpb.disk.REGIONS["A"][1] + 9) * 512] ^= 1
         (self.state / "store.img").write_bytes(store)
 
     def firmware(self) -> list:
@@ -134,9 +144,12 @@ class Computer:
         if found["timed_out"] or found["raw_qemu_exit"] != code or any(line not in markers for line in said):
             raise ValueError(f"exit {found['raw_qemu_exit']}, expected {code} with {said}: {markers}")
         # A person sees what to do; the console of the firmware is also on the serial port.
-        for line in ("Start the computer from the installation medium.", "Reason: "):
-            if (line in text) != any(marker.startswith("BOOT:REGISTRATION:STOPPED") for marker in markers):
-                raise ValueError(f"the message on the screen is wrong: {line}")
+        ends = [marker[10:] for marker in markers if marker.startswith("BOOT:FAIL:")]
+        stopped = [marker[-1] for marker in markers if marker.startswith("BOOT:REGISTRATION:STOPPED:")]
+        if re.findall(r"Baryon OS did not start\.|Reason: (\w+)", text) != [part for end in stopped or ends for part in ("", end)]:
+            raise ValueError("the text on the screen is wrong")
+        if "BOOT:FAIL:NO_VALID_SLOT" in markers and any(line not in text for line in DAMAGED):
+            raise ValueError("the text on the screen does not say what to do")
         # No kernel but the healthy one, and never as recovery.
         if ("M1:PASS" in text) != (code == 33) or "BOOT:MODE:RECOVERY" in text:
             raise ValueError(f"something else started: {markers}")
@@ -225,9 +238,14 @@ def run(name: str, computer: Computer) -> None:
             computer.tpm = run_tpm.fresh_state()
         elif name == "tpm-off":
             computer.tpm = None
+        elif name == "damaged-byte":
+            computer.flip()
         said, code = LATER[name]
         if "BOOT:REGISTRATION" in computer.unchanged(code, *said):
             raise ValueError("a finished registration was started again")
+        if name == "damaged-byte":
+            computer.flip()
+            computer.unchanged(33, *NORMAL)
 
 
 def main() -> int:

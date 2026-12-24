@@ -39,9 +39,9 @@ pub fn registered(
         Ok(None) => {}
         Ok(Some(pending)) => match register(fw, &pending)? {
             Ok(()) => serial::write(b"BOOT:REGISTRATION:DONE\n"),
-            Err(reason) => stop(fw, reason),
+            Err(reason) => stop(reason),
         },
-        Err(reason) => stop(fw, reason),
+        Err(reason) => stop(reason),
     }
     Ok(match known() {
         Variable::Is(record) => Some(Enrollment {
@@ -52,13 +52,13 @@ pub fn registered(
             mldsa_key_id: [0; 8],
         }),
         Variable::Absent => None,
-        Variable::Bad => stop(fw, Stop::Store),
+        Variable::Bad => stop(Stop::Store),
     })
 }
 
 /// No system and no recovery image starts; `PENDING` stays.
-fn stop(fw: &Firmware, reason: Stop) -> ! {
-    fw.show(&[
+fn stop(reason: Stop) -> ! {
+    super::screen::last(&[
         b"Baryon OS did not start.\r\n\r\n\
           The installation on this disk could not be completed on this computer.\r\n",
         // Often only this start of the TPM, so the person does not install again at once.
@@ -92,7 +92,7 @@ fn tpm_stop(place: &[u8], (step, number): tpm_probe::Fail) -> Stop {
 
 fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(), Stop>> {
     // The firmware may need minutes for a TPM that does not answer.
-    fw.show(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
+    super::screen::show(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
     // Before the first write: a TPM that has this endorsement key, in the phase
     // before any image.
     let tpm = match tpm_probe::Tpm::present(fw) {

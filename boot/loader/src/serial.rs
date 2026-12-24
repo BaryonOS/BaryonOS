@@ -90,6 +90,8 @@ pub fn fail(code: &'static [u8]) -> ! {
     write(b"M1:FAIL:");
     write(code);
     write(b"\n");
+    #[cfg(feature = "product-boot-test")]
+    crate::screen::end(code);
     exit(0x11)
 }
 

@@ -131,6 +131,7 @@ impl Store {
         if !self.writable {
             return false;
         }
+        super::screen::disk_written();
         // SAFETY: Live Block I/O protocol from the firmware handle; the caller's
         // buffer is a dedicated page allocation of at least count * 512 bytes.
         let status = unsafe {
@@ -456,6 +457,8 @@ fn fail(code: &[u8]) -> ! {
     serial::write(b"BOOT:FAIL:");
     serial::write(code);
     serial::write(b"\n");
+    #[cfg(feature = "product-boot-test")]
+    super::screen::end(code);
     serial::exit(0x11)
 }
 
@@ -932,7 +935,8 @@ fn product(
         for marker in plan.markers.iter() {
             let _ = writeln!(Serial, "{marker}");
         }
-        if let Outcome::Halt(_) = plan.outcome {
+        if let Outcome::Halt(halt) = plan.outcome {
+            super::screen::end(halt.name().as_bytes());
             serial::exit(0x11);
         }
         serial::write(b"BOOT:SIGNED:OK\n");

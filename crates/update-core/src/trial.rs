@@ -493,6 +493,21 @@ pub enum Halt {
     TpmAnchor,
 }
 
+impl Halt {
+    /// As in the marker `BOOT:FAIL:<name>`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::NoValidSlot => "NO_VALID_SLOT",
+            Self::TpmExtend => "TPM_EXTEND",
+            Self::TpmIdentity => "TPM_IDENTITY",
+            Self::TpmUnenrolled => "TPM_UNENROLLED",
+            Self::UefiFloorMissing => "UEFI_FLOOR_MISSING",
+            Self::UefiFloorWrite => "UEFI_FLOOR_WRITE",
+            Self::TpmAnchor => "TPM_ANCHOR",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Handover(Handover),
@@ -594,13 +609,15 @@ impl fmt::Display for Marker {
             Marker::Slot { slot, version } => {
                 write!(f, "BOOT:SLOT:{}:VERSION:{version}", slot_name(slot))
             }
-            Marker::FailNoValidSlot => f.write_str("BOOT:FAIL:NO_VALID_SLOT"),
-            Marker::FailTpmExtend => f.write_str("BOOT:FAIL:TPM_EXTEND"),
-            Marker::FailTpmIdentity => f.write_str("BOOT:FAIL:TPM_IDENTITY"),
-            Marker::FailTpmUnenrolled => f.write_str("BOOT:FAIL:TPM_UNENROLLED"),
-            Marker::FailUefiFloorMissing => f.write_str("BOOT:FAIL:UEFI_FLOOR_MISSING"),
-            Marker::FailUefiFloorWrite => f.write_str("BOOT:FAIL:UEFI_FLOOR_WRITE"),
-            Marker::FailTpmAnchor => f.write_str("BOOT:FAIL:TPM_ANCHOR"),
+            Marker::FailNoValidSlot => write!(f, "BOOT:FAIL:{}", Halt::NoValidSlot.name()),
+            Marker::FailTpmExtend => write!(f, "BOOT:FAIL:{}", Halt::TpmExtend.name()),
+            Marker::FailTpmIdentity => write!(f, "BOOT:FAIL:{}", Halt::TpmIdentity.name()),
+            Marker::FailTpmUnenrolled => write!(f, "BOOT:FAIL:{}", Halt::TpmUnenrolled.name()),
+            Marker::FailUefiFloorMissing => {
+                write!(f, "BOOT:FAIL:{}", Halt::UefiFloorMissing.name())
+            }
+            Marker::FailUefiFloorWrite => write!(f, "BOOT:FAIL:{}", Halt::UefiFloorWrite.name()),
+            Marker::FailTpmAnchor => write!(f, "BOOT:FAIL:{}", Halt::TpmAnchor.name()),
             Marker::RecoveryRequired => f.write_str("BOOT:RECOVERY:REQUIRED"),
             Marker::RecoveryNotInstalled(v) => write!(f, "BOOT:RECOVERY:NOT_INSTALLED:{v}"),
             Marker::Recovery { slot, version } => {
