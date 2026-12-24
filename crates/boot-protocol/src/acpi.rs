@@ -4,7 +4,7 @@
 //! page. Kernel callers provide a physical reader that validates firmware-memory
 //! ownership before mapping each table.
 use crate::dmar::{self, Named, Structures};
-use crate::ivrs::{Ivrs, Unit, REGISTER_BYTES};
+use crate::ivrs::{Ivrs, Unit, MOST_REGISTER_BYTES, REGISTER_BYTES};
 use crate::{MemoryMap, PAGE_SIZE};
 
 pub const HANDOFF_OFFSET: u64 = 192;
@@ -275,10 +275,15 @@ impl Discovery {
 
     /// Whether this page belongs to an IOMMU or to PCI configuration space, or may do
     /// so: without a table of that space, with more than one segment, whose devices
-    /// nobody searches, or with an AMD IOMMU, which has no list of every unit here.
+    /// nobody searches, or when the table of AMD IOMMUs could not be read as a whole.
     pub fn claims(&self, page: u64) -> bool {
         let known = &self.mcfg[..usize::from(self.mcfg_count)];
-        if self.has_ivrs || known.is_empty() || known.iter().any(|region| region.segment != 0) {
+        let amd = match &self.ivrs {
+            None if !self.has_ivrs => &[][..],
+            Some(table) if !table.has_other_blocks && !table.units().is_empty() => table.units(),
+            _ => return true,
+        };
+        if known.is_empty() || known.iter().any(|region| region.segment != 0) {
             return true;
         }
         let overlaps = |base: u64, bytes: u64| {
@@ -290,6 +295,9 @@ impl Discovery {
             || self.dmar[..usize::from(self.dmar_count)]
                 .iter()
                 .any(|unit| overlaps(unit.register_base, unit.register_bytes))
+            || amd
+                .iter()
+                .any(|unit| overlaps(unit.register_base, MOST_REGISTER_BYTES))
     }
 
     /// ACPI discovery is only inventory; no IOMMU is enabled by this interface.
@@ -1037,6 +1045,22 @@ mod tests {
             change(&mut found);
             assert!(found.claims(0));
         }
+        // A whole table of AMD IOMMUs names the only pages that they take.
+        const BASE: u64 = 0xfed8_0000;
+        let mut body = [0u8; 12 + 28];
+        body[1] = 48;
+        body[12..20].copy_from_slice(&[0x10, 0, 28, 0, 0x10, 0, 0x40, 0]);
+        body[20..28].copy_from_slice(&BASE.to_le_bytes());
+        let mut amd = discovered;
+        amd.has_ivrs = true;
+        amd.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
+        let last = BASE + MOST_REGISTER_BYTES - 0x1000;
+        assert!(amd.claims(BASE) && amd.claims(last) && amd.claims(0x8000_0000));
+        assert!(!amd.claims(BASE - 0x1000) && !amd.claims(last + 0x1000));
+        amd.ivrs.as_mut().unwrap().has_other_blocks = true;
+        assert!(amd.claims(0));
+        amd.ivrs = Ivrs::parse(&table(b"IVRS", &body[..12])).ok();
+        assert!(amd.ivrs.is_some() && amd.claims(0));
     }
 
     #[test]

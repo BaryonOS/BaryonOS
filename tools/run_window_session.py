@@ -1544,6 +1544,21 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 wait("undo-explicit-evaluation", lambda raw, s: s["CALCULATOR"] and
                      calculator_undo_matches(s["CALCULATOR"][-1], baseline, b"2+3", True, 2) and
                      comp(raw).get("CALCULATOR") == s["CALCULATOR"][-1]["GEN"])
+                # The memory: 5 is stored, the panel opens, and the value comes back at the caret.
+                for name, chord, expression, current in (
+                    ("memory-stored", ("ctrl", "m"), b"2+3", True),
+                    ("memory-open", ("m",), b"2+3", True),
+                    ("memory-recalled", ("ret",), b"2+35", False),
+                ):
+                    before = captured[next(reversed(captured))]
+                    shown = snapshots(serial(directory / "serial.txt"), "CALCULATOR")[-1]["GEN"]
+                    key(*chord)
+                    wait(name, lambda raw, s: s["CALCULATOR"] and s["CALCULATOR"][-1]["GEN"] > shown and
+                         calculator_undo_matches(s["CALCULATOR"][-1], baseline, expression, current, 2) and
+                         comp(raw).get("CALCULATOR") == s["CALCULATOR"][-1]["GEN"],
+                         image_check=lambda image: crop(image, CALCULATOR_BODY) != crop(before, CALCULATOR_BODY))
+                    if changed_outside(before, captured[name], CALCULATOR_BODY):
+                        raise ValueError("Calculator memory painted outside the calculator body")
                 key("f10")
             elif calculator_result:
                 move(1260, 50)
