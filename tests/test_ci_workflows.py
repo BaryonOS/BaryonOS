@@ -1933,7 +1933,6 @@ python3() {
             "run_cap_bench": "a measurement without a pass or a failure",
             "run_fr_r02_cold": "needs the release package and reserved processor cores",
             "run_graphics": "used as a library",
-            "run_h03_audio": "to be added to native-xhci.yml (#1853)",
             "run_smp_matrix": "native-smp.yml starts its cases one by one",
             "run_window_key_gates": "to be added once its layout is repaired (#1853)",
             **dict.fromkeys(("run_keyring", "run_m6b", "run_m6", "run_memory", "run_net_system", "run_qsim",
