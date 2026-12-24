@@ -577,6 +577,12 @@ fn every_screen() -> Vec<Installer> {
     stop(&mut stuck, Failure::Disk, Left::Unclear);
     stuck.restart_refused();
     all.push(stuck);
+    for why in 1..=9 {
+        let mut unusable = Installer::new();
+        hear(&mut unusable, Message::NoToken(why));
+        act(&mut unusable, Control::Shutdown);
+        all.push(unusable);
+    }
     all
 }
 
@@ -1046,6 +1052,35 @@ fn the_end_of_a_copy_offers_only_to_shut_down() {
     work(&mut silent, Stage::Write, 1, 9);
     hear(&mut silent, Message::Complete);
     assert_eq!(silent.generation(), last);
+}
+
+#[test]
+fn a_computer_that_cannot_be_used_shows_why_and_only_shuts_down() {
+    let mut seen = std::collections::HashSet::new();
+    for why in 1..=u8::MAX {
+        let mut installer = Installer::new();
+        hear(&mut installer, Message::NoToken(why));
+        let shown = texts(&installer);
+        assert!(shown.join(" ").contains(UI.ins_none_written));
+        seen.insert(shown);
+        // No later message leads to a drive or to a consent.
+        let last = installer.generation();
+        list(&mut installer, &[blank()]);
+        work(&mut installer, Stage::Write, 1, 9);
+        installer.refused();
+        assert_eq!(installer.generation(), last);
+        assert_eq!(controls(&installer), [Control::Shutdown]);
+        assert!(matches!(
+            act(&mut installer, Control::Shutdown),
+            Some(Request::Shutdown)
+        ));
+    }
+    // An unknown number has the text of 8.
+    assert_eq!(seen.len(), 9);
+    // From the consent on, only init can say that nothing was written.
+    let mut installer = working();
+    hear(&mut installer, Message::NoToken(1));
+    assert!(matches!(installer.screen(), Screen::Working(_)));
 }
 
 #[test]

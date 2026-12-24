@@ -83,6 +83,8 @@ pub enum Message {
     NoDrives(u32),
     /// Service to screen: there are more than `MAX_DISKS`; the number of the list.
     TooMany(u32),
+    /// Nothing can be installed here, with the reason from the loader. Never 0.
+    NoToken(u8),
     Drive(Place, Drive),
     /// `total` is never 0, and `done` is never more.
     Working(Progress),
@@ -205,6 +207,7 @@ impl Message {
                 out.put(&[10]);
                 out.put(&list.to_le_bytes());
             }
+            Self::NoToken(reason) => out.put(&[11, *reason]),
         }
         out.bytes
     }
@@ -291,6 +294,7 @@ impl Message {
             }),
             9 => Self::Complete,
             10 => Self::TooMany(read.u32()?),
+            11 => Self::NoToken(read.byte().filter(|reason| *reason != 0)?),
             _ => return None,
         };
         if matches!(message, Self::Working(p) if p.total == 0 || p.done > p.total) {
@@ -330,6 +334,7 @@ mod tests {
             Message::Refused,
             Message::NoDrives(u32::MAX),
             Message::TooMany(u32::MAX),
+            Message::NoToken(8),
             Message::Complete,
             drive(None),
         ];
@@ -423,6 +428,16 @@ mod tests {
             let mut bytes = good;
             (bytes[5], bytes[6]) = (index, total);
             assert_eq!(Message::decode(&bytes).is_some(), valid, "{index}/{total}");
+        }
+    }
+
+    #[test]
+    fn no_token_always_has_a_reason_and_nothing_else() {
+        for reason in 0..=u8::MAX {
+            let mut bytes = Message::NoToken(reason).encode();
+            assert_eq!(Message::decode(&bytes).is_some(), reason != 0);
+            bytes[LEN - 1] = 1;
+            assert_eq!(Message::decode(&bytes), None);
         }
     }
 

@@ -38,6 +38,17 @@ pub fn reason(reason: Reason) -> (&'static str, &'static str) {
         Reason::Refused => (UI.ins_refused, UI.ins_refused_what),
         Reason::Gone => (UI.ins_gone, UI.ins_gone_what),
         Reason::NoAnswer => (UI.ins_silent, UI.ins_silent_what),
+        // The numbers of the loader: `update_core::registration::Refusal`.
+        Reason::NoToken(1) => (UI.ins_not_here, UI.ins_no_tpm),
+        Reason::NoToken(2) => (UI.ins_not_here, UI.ins_no_random),
+        Reason::NoToken(3) => (UI.ins_not_here, UI.ins_no_store),
+        Reason::NoToken(4) => (UI.ins_not_here, UI.ins_known_computer),
+        Reason::NoToken(5) => (UI.ins_not_here, UI.ins_used_tpm),
+        Reason::NoToken(6) => (UI.ins_not_from_here, UI.ins_bad_release),
+        Reason::NoToken(7) => (UI.ins_not_from_here, UI.ins_old_release),
+        Reason::NoToken(9) => (UI.ins_not_here, UI.ins_full_tpm),
+        // 8, no valid data from the loader, and every unknown number.
+        Reason::NoToken(_) => (UI.ins_not_from_here, UI.ins_no_reason),
     }
 }
 

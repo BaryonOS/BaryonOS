@@ -82,6 +82,11 @@ class Person(net.RelinkFault):
         self.actions.append(dict(picture=name, **more))
 
 
+class Refused(Person):
+    """The page shows only why nothing can be installed here, and one button."""
+
+    choice = SHUT_DOWN
+
 class Undecided(Person):
     """The plan is on the screen, and nobody presses Install."""
 
@@ -129,9 +134,10 @@ def stopped(_case, serial, evidence):
 
 
 def no_token(_case, serial, evidence):
-    """The firmware has no random numbers, so the page shows the disk and all keys choose nothing."""
+    """The firmware has no random numbers, so the page shows only that, and shuts down."""
     found = steps(serial)
     passed = found == [START[0], f"INSTALLER:NO_TOKEN:{2:020d}", START[1]]
+    passed = passed and OFF in serial.replace(b"\r", b"").split(b"\n")
     return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
@@ -316,7 +322,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def early() -> dict:
         one = bench("no-token")
         one.empty()
-        return unchanged("no-token", no_token, one, random=False)
+        return unchanged("no-token", no_token, one, random=False, person=Refused)
 
     def occupied() -> dict:
         one = bench("occupied")

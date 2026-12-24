@@ -219,6 +219,25 @@ fn token() -> [u8; 32] {
     token
 }
 
+/// Everything that holds the token is in this frame, or in one below it.
+#[inline(never)]
+fn work(installer: &mut Installer<Disk, Stick>, random: [u8; 64]) {
+    let ids = Ids::from_random(random, token()).unwrap_or_else(|| native::exit(4));
+    // Without a readable identity the right fits no disk and nothing is written.
+    let disk = confirmed().unwrap_or_else(|| native::exit(7));
+    installer.install(&disk, ids, &mut Page);
+}
+/// After the work the token is only on the disk. This clears the start page and the
+/// stack that the frames of [`work`] used, with the buffers of the writer.
+#[inline(never)]
+fn forget_token() {
+    for at in (TOKEN..TOKEN + 32).step_by(8) {
+        support::put(at, 0);
+    }
+    // Half of the stack; the writer uses a few buffers of 4 KiB.
+    core::hint::black_box(&mut [0u8; 32 * 1024]);
+}
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -229,29 +248,28 @@ fn run() -> ! {
     if native::check_abi().is_err() {
         native::exit(1);
     }
-    // Without a token no installed disk could start, so no disk can be chosen.
-    let ids = (support::word(REASON) == 0).then(|| {
-        let mut random = [0; 64];
+    // Without a token no installed disk could start, so no disk is shown.
+    let reason = support::word(REASON);
+    let no_token = (reason != 0).then(|| u8::try_from(reason).unwrap_or(u8::MAX));
+    let mut random = [0; 64];
+    if no_token.is_none() {
         let entropy =
             EntropySource::from_handle(handle(ENTROPY).unwrap_or_else(|| native::exit(3)));
         native::entropy_request(entropy, random.len())
             .and_then(|ticket| native::entropy_wait(entropy, ticket, &mut random, usize::MAX))
-            .ok()
-            .and_then(|()| Ids::from_random(random, token()))
-            .unwrap_or_else(|| native::exit(4))
-    });
+            .unwrap_or_else(|_| native::exit(4));
+    }
     let medium = BlockDevice::from_handle(handle(MEDIUM).unwrap_or_else(|| native::exit(5)));
     let drive = describe(medium).unwrap_or_else(|| native::exit(6));
     let target = handle(TARGET).map(|disk| Disk(BlockDevice::from_handle(disk)));
-    let mut installer = Installer::new(target, Stick(medium), drive.name, drive.sectors, ids);
+    let mut installer = Installer::new(target, Stick(medium), drive.name, drive.sectors, no_token);
     let mut given = false;
     loop {
         // Before the messages: from the right on, a screen that looks hears of the work.
         if !given && support::word(WRITE) != 0 {
             given = true;
-            // Without a readable identity the right fits no disk and nothing is written.
-            let disk = confirmed().unwrap_or_else(|| native::exit(7));
-            installer.install(&disk, &mut Page);
+            work(&mut installer, random);
+            forget_token();
         }
         installer.poll(&mut Page);
         let messages = handle(RECEIVE).map(ReceiveEndpoint::from_handle);

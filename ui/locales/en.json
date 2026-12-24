@@ -2150,6 +2150,51 @@
    "context": "No drive has to be chosen yet",
    "critical": true
   },
+  "ins_not_here": {
+   "text": "Baryon OS cannot be installed on this computer",
+   "context": "Title"
+  },
+  "ins_not_from_here": {
+   "text": "This installation drive cannot be used",
+   "context": "Title"
+  },
+  "ins_no_tpm": {
+   "text": "It needs a security chip (TPM 2.0), and none was found. The chip may be off in the settings of the computer.",
+   "context": "Below the title that Baryon OS cannot be installed on this computer; the settings are those of the firmware"
+  },
+  "ins_no_random": {
+   "text": "The computer gave no random numbers at the start. Baryon OS needs them for a safe installation.",
+   "context": "Below the title that Baryon OS cannot be installed on this computer"
+  },
+  "ins_no_store": {
+   "text": "The memory for the settings of the computer is full or cannot be read.",
+   "context": "Below the title that Baryon OS cannot be installed on this computer; it is the firmware storage"
+  },
+  "ins_known_computer": {
+   "text": "Baryon OS was installed on this computer before. This version can be installed only once on a computer.",
+   "context": "Below the title that Baryon OS cannot be installed on this computer"
+  },
+  "ins_used_tpm": {
+   "text": "The security chip (TPM) still has data of an earlier installation. This version cannot replace it.",
+   "context": "Below the title that Baryon OS cannot be installed on this computer; it is the data"
+  },
+  "ins_full_tpm": {
+   "text": "The security chip (TPM) does not accept new data. You can clear it in the settings of the computer. Warning: data that another system encrypted with it then opens only with the recovery key of that system.",
+   "context": "Below the title that Baryon OS cannot be installed on this computer; clearing is an action in the firmware settings",
+   "critical": true
+  },
+  "ins_bad_release": {
+   "text": "Baryon OS is damaged or missing on it. Make the installation drive again.",
+   "context": "Below the title that the installation drive cannot be used; it is that drive"
+  },
+  "ins_old_release": {
+   "text": "It has an older version of Baryon OS than this computer accepts. Use a newer installation drive.",
+   "context": "Below the title that the installation drive cannot be used; it is that drive"
+  },
+  "ins_no_reason": {
+   "text": "It did not start correctly. Shut down and start from it again. If this screen comes back, make the installation drive again.",
+   "context": "Below the title that the installation drive cannot be used; it is that drive"
+  },
   "ins_silent": {
    "text": "There is no answer",
    "context": "Title: the installation does not report anything",

@@ -3113,6 +3113,61 @@
    "source": "efdd35aa",
    "status": "ai-verified"
   },
+  "ins_not_here": {
+   "text": "Baryon OS kan niet op deze computer worden geïnstalleerd",
+   "source": "ed3eadaf",
+   "status": "machine-translated"
+  },
+  "ins_not_from_here": {
+   "text": "Deze installatieschijf kan niet worden gebruikt",
+   "source": "49f48b12",
+   "status": "machine-translated"
+  },
+  "ins_no_tpm": {
+   "text": "Er is een beveiligingschip (TPM 2.0) nodig en die is niet gevonden. Misschien staat de chip uit in de instellingen van de computer.",
+   "source": "68028bc2",
+   "status": "machine-translated"
+  },
+  "ins_no_random": {
+   "text": "De computer gaf bij het starten geen willekeurige getallen. Baryon OS heeft die nodig voor een veilige installatie.",
+   "source": "5595795a",
+   "status": "machine-translated"
+  },
+  "ins_no_store": {
+   "text": "Het geheugen voor de instellingen van de computer is vol of kan niet worden gelezen.",
+   "source": "e18f26a5",
+   "status": "machine-translated"
+  },
+  "ins_known_computer": {
+   "text": "Baryon OS is al eerder op deze computer geïnstalleerd. Deze versie kan maar één keer op een computer worden geïnstalleerd.",
+   "source": "01fc414b",
+   "status": "machine-translated"
+  },
+  "ins_used_tpm": {
+   "text": "In de beveiligingschip (TPM) staan nog gegevens van een eerdere installatie. Deze versie kan die niet vervangen.",
+   "source": "96a7e426",
+   "status": "machine-translated"
+  },
+  "ins_full_tpm": {
+   "text": "De beveiligingschip (TPM) neemt geen nieuwe gegevens aan. Je kunt hem wissen in de instellingen van de computer. Let op: gegevens die een ander systeem ermee heeft versleuteld, gaan daarna alleen nog open met de herstelsleutel van dat systeem.",
+   "source": "209044ad",
+   "status": "machine-translated"
+  },
+  "ins_bad_release": {
+   "text": "Baryon OS is hierop beschadigd of ontbreekt. Maak de installatieschijf opnieuw.",
+   "source": "7b93d7f5",
+   "status": "machine-translated"
+  },
+  "ins_old_release": {
+   "text": "Er staat een oudere versie van Baryon OS op dan deze computer accepteert. Gebruik een nieuwere installatieschijf.",
+   "source": "e2e638d8",
+   "status": "machine-translated"
+  },
+  "ins_no_reason": {
+   "text": "De schijf is niet goed gestart. Sluit af en start er opnieuw vanaf. Komt dit scherm terug, maak de installatieschijf dan opnieuw.",
+   "source": "4e12263c",
+   "status": "machine-translated"
+  },
   "ins_silent": {
    "text": "Er komt geen antwoord",
    "source": "1c84f1cb",

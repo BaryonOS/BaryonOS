@@ -36,8 +36,8 @@ pub struct Installer<T, M> {
     medium: M,
     /// How the medium is shown: a disk that cannot be chosen.
     medium_drive: wire::Drive,
-    /// `None` when the loader gave no token: then no disk can be chosen.
-    ids: Option<Ids>,
+    /// Why the loader gave no token. Then the screen gets no disk, only this.
+    no_token: Option<u8>,
     list: u32,
     /// The target as the last list showed it. The person agreed to this.
     shown: Option<DiskEntry>,
@@ -53,7 +53,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
         medium: M,
         name: wire::Name,
         sectors: u64,
-        ids: Option<Ids>,
+        no_token: Option<u8>,
     ) -> Self {
         Self {
             target,
@@ -64,7 +64,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
                 medium: true,
                 entry: None,
             },
-            ids,
+            no_token,
             list: 0,
             shown: None,
             stop: false,
@@ -86,9 +86,10 @@ impl<T: Target, M: Medium> Installer<T, M> {
             }
         }
         if look {
-            self.outbox = match self.end {
-                Some(end) => [Some(end), None],
-                None => self.disks(),
+            self.outbox = match (self.end, self.no_token) {
+                (Some(end), _) => [Some(end), None],
+                (None, Some(reason)) => [Some(Message::NoToken(reason)), None],
+                (None, None) => self.disks(),
             };
         }
         for message in &mut self.outbox {
@@ -109,7 +110,6 @@ impl<T: Target, M: Medium> Installer<T, M> {
             if entry.is_some_and(|entry| entry.capacity_sectors != capacity) {
                 return None;
             }
-            let entry = entry.filter(|_| self.ids.is_some());
             self.shown = entry;
             Some(wire::Drive {
                 name,
@@ -131,7 +131,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
 
     /// The kernel gave the right to write to the disk with this identity. That happens
     /// once per start, so a second call does nothing.
-    pub fn install(&mut self, confirmed: &DiskIdentity, host: &mut impl Host) {
+    pub fn install(&mut self, confirmed: &DiskIdentity, ids: Ids, host: &mut impl Host) {
         if self.end.is_some() {
             return;
         }
@@ -140,7 +140,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
             stop: self.stop,
             last: None,
         };
-        let end = match self.run(confirmed, &mut work) {
+        let end = match self.run(confirmed, ids, &mut work) {
             Ok(()) => Message::Complete,
             Err(stopped) => Message::Stopped(stopped),
         };
@@ -149,7 +149,12 @@ impl<T: Target, M: Medium> Installer<T, M> {
         self.outbox = [self.end, None];
     }
 
-    fn run(&mut self, confirmed: &DiskIdentity, work: &mut Work<impl Host>) -> Result<(), Stopped> {
+    fn run(
+        &mut self,
+        confirmed: &DiskIdentity,
+        ids: Ids,
+        work: &mut Work<impl Host>,
+    ) -> Result<(), Stopped> {
         let unchanged = |why| Stopped {
             why,
             left: Left::Unchanged,
@@ -159,7 +164,6 @@ impl<T: Target, M: Medium> Installer<T, M> {
         let consent = plan(&[shown], confirmed)
             .and_then(|plan| plan.confirm())
             .ok_or(unchanged(Failure::Changed))?;
-        let ids = self.ids.ok_or(unchanged(Failure::Changed))?;
         let medium = &mut self.medium;
         let approved = revalidate_target(&[shown], consent, target, medium, |at| work.go_on(at))
             .map_err(unchanged)?;

@@ -233,7 +233,9 @@ impl View<'_> {
                 c.text(false, true, what);
                 c.gap(SPACE_2);
                 let now = match left {
-                    Left::Unchanged if reason == Reason::Gone => UI.ins_none_written,
+                    Left::Unchanged if matches!(reason, Reason::Gone | Reason::NoToken(_)) => {
+                        UI.ins_none_written
+                    }
                     Left::Unchanged => UI.ins_unchanged,
                     Left::Incomplete => UI.ins_incomplete,
                     Left::Unclear => UI.ins_unclear,

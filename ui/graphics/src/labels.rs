@@ -799,6 +799,17 @@ catalog! {
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    ins_not_here: "Baryon OS cannot be installed on this computer", "Baryon OS kan niet op deze computer worden geïnstalleerd";
+    ins_not_from_here: "This installation drive cannot be used", "Deze installatieschijf kan niet worden gebruikt";
+    ins_no_tpm: "It needs a security chip (TPM 2.0), and none was found. The chip may be off in the settings of the computer.", "Er is een beveiligingschip (TPM 2.0) nodig en die is niet gevonden. Misschien staat de chip uit in de instellingen van de computer.";
+    ins_no_random: "The computer gave no random numbers at the start. Baryon OS needs them for a safe installation.", "De computer gaf bij het starten geen willekeurige getallen. Baryon OS heeft die nodig voor een veilige installatie.";
+    ins_no_store: "The memory for the settings of the computer is full or cannot be read.", "Het geheugen voor de instellingen van de computer is vol of kan niet worden gelezen.";
+    ins_known_computer: "Baryon OS was installed on this computer before. This version can be installed only once on a computer.", "Baryon OS is al eerder op deze computer geïnstalleerd. Deze versie kan maar één keer op een computer worden geïnstalleerd.";
+    ins_used_tpm: "The security chip (TPM) still has data of an earlier installation. This version cannot replace it.", "In de beveiligingschip (TPM) staan nog gegevens van een eerdere installatie. Deze versie kan die niet vervangen.";
+    ins_bad_release: "Baryon OS is damaged or missing on it. Make the installation drive again.", "Baryon OS is hierop beschadigd of ontbreekt. Maak de installatieschijf opnieuw.";
+    ins_old_release: "It has an older version of Baryon OS than this computer accepts. Use a newer installation drive.", "Er staat een oudere versie van Baryon OS op dan deze computer accepteert. Gebruik een nieuwere installatieschijf.";
+    ins_no_reason: "It did not start correctly. Shut down and start from it again. If this screen comes back, make the installation drive again.", "De schijf is niet goed gestart. Sluit af en start er opnieuw vanaf. Komt dit scherm terug, maak de installatieschijf dan opnieuw.";
+    ins_full_tpm: "The security chip (TPM) does not accept new data. You can clear it in the settings of the computer. Warning: data that another system encrypted with it then opens only with the recovery key of that system.", "The security chip (TPM) does not accept new data. You can clear it in the settings of the computer. Warning: data that another system encrypted with it then opens only with the recovery key of that system.";
 }
 
 /// The words of the current language. Read them again for every frame.

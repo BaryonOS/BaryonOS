@@ -134,11 +134,13 @@ impl Host for Screen {
 }
 
 fn setup() -> (Handle, Installer<Handle, Stick>, Screen) {
-    let random = std::array::from_fn(|i| i as u8);
-    setup_with(Some(Ids::from_random(random, [9; 32]).unwrap()))
+    setup_with(None)
+}
+fn ids() -> Ids {
+    Ids::from_random(std::array::from_fn(|i| i as u8), [9; 32]).unwrap()
 }
 
-fn setup_with(ids: Option<Ids>) -> (Handle, Installer<Handle, Stick>, Screen) {
+fn setup_with(no_token: Option<u8>) -> (Handle, Installer<Handle, Stick>, Screen) {
     let disk = Handle(Rc::new(RefCell::new(Disk {
         sectors: HashMap::new(),
         identity: b"disk-1",
@@ -152,7 +154,7 @@ fn setup_with(ids: Option<Ids>) -> (Handle, Installer<Handle, Stick>, Screen) {
         Stick,
         Name::new("Stick").unwrap(),
         400_000,
-        ids,
+        no_token,
     );
     (disk, installer, Screen::default())
 }
@@ -171,14 +173,11 @@ fn stopped(why: Failure, left: Left) -> Option<Message> {
 }
 
 #[test]
-fn without_a_token_the_disk_is_shown_and_cannot_be_installed() {
-    let (disk, mut installer, mut screen) = setup_with(None);
+fn without_a_token_only_the_reason_is_shown_and_nothing_is_installed() {
+    let (disk, mut installer, mut screen) = setup_with(Some(4));
     look(&mut installer, &mut screen);
-    let [Message::Drive(..), Message::Drive(_, target)] = screen.seen[..] else {
-        panic!("{:?}", screen.seen);
-    };
-    assert!(!target.medium && target.entry.is_none());
-    installer.install(&confirmed(), &mut screen);
+    assert_eq!(screen.seen, [Message::NoToken(4)]);
+    installer.install(&confirmed(), ids(), &mut screen);
     installer.poll(&mut screen);
     assert_eq!(
         screen.seen.last().copied(),
@@ -200,7 +199,7 @@ fn an_empty_disk_is_shown_and_installed() {
     assert_eq!(target.entry.unwrap().classification, Classification::Blank);
     assert_eq!(disk.0.borrow().written, 0);
 
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     installer.poll(&mut screen);
     assert_eq!(screen.seen.last(), Some(&Message::Complete));
     assert_eq!(screen.last_report, Some(Message::Complete));
@@ -226,9 +225,9 @@ fn an_empty_disk_is_shown_and_installed() {
 fn one_right_gives_one_installation_and_a_new_screen_gets_the_end() {
     let (disk, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     let written = disk.0.borrow().written;
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     assert_eq!(disk.0.borrow().written, written);
 
     let mut fresh = Screen {
@@ -248,7 +247,7 @@ fn a_new_screen_hears_about_running_work_at_once() {
     let (_, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);
     screen.look_in = Some(Stage::Write);
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     let writing =
         |message: &&Message| matches!(message, Message::Working(at) if at.stage == Stage::Write);
     assert_eq!(screen.seen.iter().filter(writing).count(), 2);
@@ -282,7 +281,7 @@ fn nothing_is_written_without_the_disk_that_the_person_saw() {
         let (disk, mut installer, mut screen) = setup();
         look(&mut installer, &mut screen);
         change(&disk, &mut screen);
-        installer.install(&confirmed(), &mut screen);
+        installer.install(&confirmed(), ids(), &mut screen);
         assert_eq!(screen.last_report, stopped(why, Left::Unchanged));
         assert_eq!(disk.0.borrow().written, 0, "{why:?}");
     }
@@ -291,7 +290,7 @@ fn nothing_is_written_without_the_disk_that_the_person_saw() {
 #[test]
 fn a_right_for_another_disk_or_without_a_list_writes_nothing() {
     let (disk, mut installer, mut screen) = setup();
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     assert_eq!(
         screen.last_report,
         stopped(Failure::Changed, Left::Unchanged)
@@ -300,7 +299,7 @@ fn a_right_for_another_disk_or_without_a_list_writes_nothing() {
 
     let (disk, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);
-    installer.install(&DiskIdentity::new(b"disk-2").unwrap(), &mut screen);
+    installer.install(&DiskIdentity::new(b"disk-2").unwrap(), ids(), &mut screen);
     assert_eq!(
         screen.last_report,
         stopped(Failure::Changed, Left::Unchanged)
@@ -314,7 +313,7 @@ fn a_stop_that_overtakes_the_right_still_counts_also_after_a_new_list() {
     look(&mut installer, &mut screen);
     screen.inbox.push_back(Message::Stop);
     installer.poll(&mut screen);
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     assert_eq!(
         screen.last_report,
         stopped(Failure::Cancelled, Left::Unchanged)
@@ -324,7 +323,7 @@ fn a_stop_that_overtakes_the_right_still_counts_also_after_a_new_list() {
     let (disk, mut installer, mut screen) = setup();
     screen.inbox.push_back(Message::Stop);
     look(&mut installer, &mut screen);
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     assert_eq!(
         screen.last_report,
         stopped(Failure::Cancelled, Left::Unchanged)
@@ -337,7 +336,7 @@ fn a_stop_or_a_lost_disk_halfway_leaves_a_disk_that_can_be_tried_again() {
     let (disk, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);
     screen.stop_in = Some(Stage::Write);
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     assert_eq!(
         screen.last_report,
         stopped(Failure::Cancelled, Left::Incomplete)
@@ -351,7 +350,7 @@ fn a_stop_or_a_lost_disk_halfway_leaves_a_disk_that_can_be_tried_again() {
     let (disk, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);
     disk.0.borrow_mut().writes_left = 100;
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     assert_eq!(
         screen.last_report,
         stopped(Failure::Changed, Left::Incomplete)
@@ -363,7 +362,7 @@ fn the_last_step_does_not_stop() {
     let (_, mut installer, mut screen) = setup();
     look(&mut installer, &mut screen);
     screen.stop_in = Some(Stage::Finish);
-    installer.install(&confirmed(), &mut screen);
+    installer.install(&confirmed(), ids(), &mut screen);
     assert_eq!(screen.last_report, Some(Message::Complete));
 }
 

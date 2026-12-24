@@ -71,6 +71,8 @@ pub enum Reason {
     /// The service ended before it got a right.
     Gone,
     NoAnswer,
+    /// The loader refused this computer or this medium. The number says why.
+    NoToken(u8),
 }
 
 /// What the caller has to do now.
@@ -320,6 +322,10 @@ impl Installer {
                 self.forget();
                 self.too_many = true;
             }
+            Message::NoToken(why) if self.choosing() => {
+                self.ended = true;
+                self.end(Reason::NoToken(why), Left::Unchanged);
+            }
             // Also after silence, and on a page that replaces one that broke off:
             // this is now happening to the drive.
             Message::Working(progress) if !self.ended => {
@@ -447,6 +453,10 @@ impl Installer {
             Screen::Complete
             | Screen::Stopped {
                 left: Left::Unclear,
+                ..
+            }
+            | Screen::Stopped {
+                reason: Reason::NoToken(_),
                 ..
             } => each(Control::Shutdown),
             Screen::Stopped { .. } => each(Control::Restart),
