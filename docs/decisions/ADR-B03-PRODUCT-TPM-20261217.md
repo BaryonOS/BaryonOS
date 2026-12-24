@@ -362,15 +362,17 @@ without a TPM, and installing again over a finished registration.
   is never approved. This carries out the rule of
   [ADR-O2-RECOVERY-20261210](ADR-O2-RECOVERY-20261210.md); that record names the
   constant and gives no event, which is `BARYON-RECOVERY-V1`. The loader reads
-  PCR 13 back when it was zero before. New beside it: an
+  PCR 13 back when it was zero before, and stops when it cannot read whether it
+  was. New beside it: an
   installer start extends the distinct constant `P_INSTALL`, event
   `BARYON-INSTALL-V1`, which is never approved either. The loader reads PCR 13
   back and starts the installer only when it is exactly `P_INSTALL`. It does so
   before it writes to the firmware. An older signed loader still
   extends `CLOSED` in both cases, so no real key may be made before both changes
-  are in every loader that starts. `Op::Approve` receives only a hash, so the
-  kernel cannot yet refuse an approval for another value; that is a separate
-  change, also before the first real key.
+  are in every loader that starts. The kernel computes the approvals itself,
+  always for `P_CLOSED`, `P_OPEN` and `P_SEALED` together and for no other value.
+  It signs only while PCR 13 is `P_CLOSED` (`Op::Approve` in
+  `drivers/tpm-crb/src/o2.rs`).
 - The loader writes one record, `PENDING`: the hash of a random token, that
   version, and whether the TPM may hold an unfinished registration. The kernel
   gets the token itself, and without a token gives no right to write any disk.
@@ -380,12 +382,25 @@ without a TPM, and installing again over a finished registration.
   checked it once; nothing checks the copy until the first start of the new disk.
 - An installer image has no account functions. The signer must keep to that: the
   loader sees only the signed role.
-- It writes nothing to the TPM but the PCR 13 event, and never the floor.
-- Without a token the installer still starts, and says one of seven reasons: no
+- In the TPM it extends PCR 13, and never writes the floor. Before a token it
+  defines each index that the registration still needs, with the same attributes,
+  policy and size, all at once, and removes them. So a TPM with an owner password,
+  without its owner hierarchy or with too little space is refused before the disk is
+  erased, and not at the first start. These indices have the numbers `0x0100B328`
+  to `0x0100B32B`, which are reserved for this only: `0x0100B300` to `0x0100B31F`
+  belong to the updates, `0x0100B320` to `0x0100B327` to the accounts. They are
+  never written. The next start of a medium removes one that a power cut left; an
+  index at these numbers that is not exactly ours is a refusal and stays.
+- Without a token the installer still starts, for one of eight reasons. The reason
+  is on the serial port now; the screen of the installer shows it with the next
+  change of the installer service. The reasons: no
   TPM, no random source, firmware variables that cannot be read or written, a
   registered computer, TPM records of an earlier installation, no valid release,
-  or a release that is too old. A TPM that fails, or a PCR 13 that is not zero at
-  the start, stops the loader.
+  a release that is too old, or a TPM that accepts no new records.
+- A TPM that fails, or a PCR 13 that is not zero at the start, stops the loader
+  before any write. This includes a firmware that has the ACPI table of a TPM but
+  gives no way to use it: that is not a computer without a TPM. The screen then
+  asks to switch the computer off and on again.
 
 **Unfinished registration.** A new medium may delete `REGISTERED` only while
 `PENDING` has the same token hash and the TPM holds nothing but what the

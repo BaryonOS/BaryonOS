@@ -32,6 +32,12 @@ pub const DIGEST_SEAL: [u8; 32] =
 
 /// `PCR_PHASE` at loader start (all zero).
 pub const PCR_ZERO: [u8; 32] = [0; 32];
+/// The TPM in which PCR 13 must hold an exact value after the extend of a recovery
+/// start. `None` without a TPM, or when something extended PCR 13 before. A read
+/// that failed says neither, so it stays an error.
+pub fn untouched<T, E>(before: Result<Option<(T, [u8; 32])>, E>) -> Result<Option<T>, E> {
+    Ok(before?.and_then(|(tpm, pcr13)| (pcr13 == PCR_ZERO).then_some(tpm)))
+}
 /// `P_OPEN = SHA-256(0³² ‖ DIGEST_OPEN)`: the only value under which `CONFIRM`
 /// is writable.
 pub const P_OPEN: [u8; 32] = h("501c196abc9e732ec3471edd882639bf7368b168fd5580b67547f4dc1a3696c0");
@@ -227,6 +233,11 @@ const fn name(digest: [u8; 32]) -> [u8; 34] {
     }
     out
 }
+
+/// The first of four numbers, `0x0100B328` to `0x0100B32B`, at which an installation
+/// medium defines `TRIAL`, `CONFIRM`, `FLOOR` and `GEN` for a moment, to learn if
+/// the TPM accepts them. After the epoch counters of the accounts; for no other use.
+pub const PROBE_BASE: u32 = 0x0100_B328;
 
 /// Anchor domains 0..=7 (domain 0 = `AnchorDomain::Network`, the only one the
 /// kernel exposes in this step).

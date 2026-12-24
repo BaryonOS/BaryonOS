@@ -694,7 +694,7 @@ fn product(
         Write as Step,
     };
     use update_core::trial_tpm::{
-        EVENT_CLOSED, EVENT_OPEN, EVENT_RECOVERY, PCR_ZERO, P_CLOSED, P_OPEN, P_RECOVERY,
+        EVENT_CLOSED, EVENT_OPEN, EVENT_RECOVERY, PCR_ZERO, P_CLOSED, P_OPEN, P_RECOVERY, untouched,
     };
     struct Serial;
     impl Write for Serial {
@@ -899,15 +899,18 @@ fn product(
             // The extend is outside the proven session, so only an authenticated
             // read shows that it arrived. A recovery start also reads it back from a
             // TPM that did not prove itself, unless PCR 13 was not zero before.
-            let clean = match phase {
-                Phase::Recovery => super::tpm_probe::Tpm::present(fw).ok().flatten(),
-                _ => None,
-            }
-            .filter(|tpm| tpm.pristine().is_ok());
+            let clean = untouched(match phase {
+                Phase::Recovery => super::tpm_probe::Tpm::present(fw).and_then(|tpm| {
+                    tpm.map(|tpm| tpm.phase().map(|pcr13| (tpm, pcr13)))
+                        .transpose()
+                }),
+                _ => Ok(None),
+            });
             let extended = !cfg!(feature = "product-tpm-fault-test")
                 && match clean {
-                    Some(tpm) => tpm.enter(event, pcr).is_ok(),
-                    None => tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok()),
+                    Err(_) => false,
+                    Ok(Some(tpm)) => tpm.enter(event, pcr).is_ok(),
+                    Ok(None) => tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok()),
                 }
                 && (!verified || proven(pcr, None));
             if !extended {

@@ -38,7 +38,7 @@ SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
 PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
-# No process may fail, in an installation or in the start after it. In a restart all end with code 0.
+# No process may fail, in an installation or in the start after it.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SEEN = "INSTALLER:TARGET:"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
