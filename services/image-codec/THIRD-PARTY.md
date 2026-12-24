@@ -60,10 +60,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## zune-core 0.5.4
+## zune-core 0.5.5
 
-Source: https://static.crates.io/crates/zune-core/zune-core-0.5.4.crate
-SHA-256: `c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18`
+Source: https://static.crates.io/crates/zune-core/zune-core-0.5.5.crate
+SHA-256: `3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453`
 Selected licence: MIT.
 
 MIT License
@@ -89,10 +89,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## zune-inflate 0.2.54
+## zune-inflate 0.2.55
 
-Source: https://static.crates.io/crates/zune-inflate/zune-inflate-0.2.54.crate
-SHA-256: `73ab332fe2f6680068f3582b16a24f90ad7096d5d39b974d1c0aff0125116f02`
+Source: https://static.crates.io/crates/zune-inflate/zune-inflate-0.2.55.crate
+SHA-256: `486bacec05a987e052652dcf937e695b83e3920e19c02e01836b2d2dc561eac9`
 Selected licence: MIT.
 
 // Copyright (c) 2022 zune-image developers

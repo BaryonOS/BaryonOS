@@ -45,45 +45,45 @@
     },
     {
       "name": "zune-core",
-      "version": "0.5.4",
-      "crate_sha256": "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18",
-      "crate_url": "https://static.crates.io/crates/zune-core/zune-core-0.5.4.crate",
+      "version": "0.5.5",
+      "crate_sha256": "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453",
+      "crate_url": "https://static.crates.io/crates/zune-core/zune-core-0.5.5.crate",
       "source_repository": "https://github.com/etemesi254/zune-image",
       "vcs": {
         "git": {
-          "sha1": "e9eb00020a0d91a8cb1a2c009d79303abfa5de7d"
+          "sha1": "86b84ffc9f7cd185b2b48a3fb7756895defa453c"
         },
         "path_in_vcs": "crates/zune-core"
       },
-      "published": "2026-11-29T14:29:24.641406Z",
+      "published": "2026-12-15T20:05:15.864191Z",
       "declared_msrv": "1.75.0",
       "license": "MIT OR Apache-2.0 OR Zlib",
       "features_selected": [],
       "default_features": false,
       "build_script": false,
-      "manifest_sha256": "54699c052f11e57055b4a18848f00667488e5c575bd0423164bde515fa99fadd"
+      "manifest_sha256": "0f4b4490807414c9af0eb1f208e55a5b0d98f91ca18ce3cc490311dd6d40abe2"
     },
     {
       "name": "zune-inflate",
-      "version": "0.2.54",
-      "crate_sha256": "73ab332fe2f6680068f3582b16a24f90ad7096d5d39b974d1c0aff0125116f02",
-      "crate_url": "https://static.crates.io/crates/zune-inflate/zune-inflate-0.2.54.crate",
-      "source_repository": null,
+      "version": "0.2.55",
+      "crate_sha256": "486bacec05a987e052652dcf937e695b83e3920e19c02e01836b2d2dc561eac9",
+      "crate_url": "https://static.crates.io/crates/zune-inflate/zune-inflate-0.2.55.crate",
+      "source_repository": "https://github.com/etemesi254/zune-image/tree/dev/crates/zune-inflate",
       "vcs": {
         "git": {
-          "sha1": "69502ce83fdfecdd0beefd677e2abb3781b29d98"
+          "sha1": "e316a651478a3df1b96db6df27a4fba81102a486"
         },
-        "path_in_vcs": "zune-inflate"
+        "path_in_vcs": "crates/zune-inflate"
       },
-      "published": "2023-04-30T12:46:39.401773Z",
-      "declared_msrv": null,
+      "published": "2026-12-15T19:56:32.073722Z",
+      "declared_msrv": "1.87.0",
       "license": "MIT OR Apache-2.0 OR Zlib",
       "features_selected": [
         "zlib"
       ],
       "default_features": false,
       "build_script": false,
-      "manifest_sha256": "f3da162dd3818fcdf23c9ce34930d66064106873a692d6994abd49b80e60ea66",
+      "manifest_sha256": "672d4651b9ab5d6776e9f165b69b418b3f7bfea108f906a3a6471a1fe456ffdc",
       "license_notice_url": "https://raw.githubusercontent.com/etemesi254/zune-image/69502ce83fdfecdd0beefd677e2abb3781b29d98/LICENSE.md",
       "license_notice_sha256": "ab06c4120a17af4c930cde89c9a9087e2b6e8be08ed21652f32d2cbd7d890dc4"
     },

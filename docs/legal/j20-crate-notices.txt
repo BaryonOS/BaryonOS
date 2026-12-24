@@ -143,7 +143,7 @@ noto-sans-mono-bitmap 0.4.0
   Licence used: MIT (offered as: MIT)
   Copyright (c) 2022 Philipp Schuster
 
-zune-core 0.5.4
+zune-core 0.5.5
   Licence used: Apache-2.0 (offered as: MIT OR Apache-2.0 OR Zlib)
   Copyright (c) zune-image developers
 

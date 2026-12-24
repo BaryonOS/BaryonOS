@@ -1633,10 +1633,10 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 
-## zune-core 0.5.4
+## zune-core 0.5.5
 
-Source: https://static.crates.io/crates/zune-core/zune-core-0.5.4.crate
-SHA-256: `c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18`
+Source: https://static.crates.io/crates/zune-core/zune-core-0.5.5.crate
+SHA-256: `3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453`
 Selected licence: MIT (upstream file `LICENSE-MIT`).
 
 MIT License

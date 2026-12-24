@@ -454,7 +454,7 @@
     },
     {
       "name": "zune-core",
-      "version": "0.5.4",
+      "version": "0.5.5",
       "profile": "A",
       "upstream_licence": "MIT OR Apache-2.0 OR Zlib",
       "elected": "Apache-2.0",
