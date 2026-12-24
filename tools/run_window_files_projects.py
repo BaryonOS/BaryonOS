@@ -56,6 +56,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
@@ -115,6 +116,7 @@ DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
+ZONE = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d+)\r?$", re.M)
 HOURS = (1198, 690, 1212, 712)  # of the clock at the bottom, before the colon
 CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
 FIELD = (524, 176, 547, 200)  # the search text, without the caret
@@ -536,13 +538,24 @@ def time_zone(start, image: bytes) -> None:
     def hours(files) -> str:
         return fingerprint(files.frame(), HOURS)
 
+    def zone(files) -> int:
+        """The zone in the last record that the service stored and the desktop shows."""
+        return int(ZONE.findall(files.serial())[-1]) >> 9 & 31
+
     # Far from a new hour, and in summer: Athens is three hours ahead.
     clock = ("-rtc", "base=2026-07-01T09:30:00")
     with start("time zone", image, *clock) as files:
         files.ready(1)
+        files.settle()  # the clock is painted last
         universal = hours(files)
-        # Azores, then Lisbon, Berlin and Athens.
-        files.keys(*run_settings.ZONE_KEYS, "ret", "ret", "ret", "esc")
+        files.keys(*run_settings.ZONE_KEYS)
+        files.until("Azores", lambda: zone(files) == 2)
+        for number, city in enumerate(("Lisbon", "Berlin", "Athens"), 3):
+            # A key while the last choice is still being stored would ask for the same zone again.
+            files.keys("ret")
+            files.until(f"stored: {city}", lambda: zone(files) == number)
+        files.keys("esc")  # Settings covers the clock
+        files.settle()
         files.until("the hour of Athens", lambda: hours(files) != universal)
         athens = hours(files)
         changed = files.stop()
