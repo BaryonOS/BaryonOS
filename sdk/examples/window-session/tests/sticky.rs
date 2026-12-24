@@ -1,6 +1,6 @@
 //! Combinations pressed one key at a time, as the desktop sees them.
-use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_graphics::Rect;
+use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_window_session::{
     clipboard::Broker,
     scene::{Damage, Scene},
@@ -8,7 +8,7 @@ use nieuw_os_window_session::{
 };
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use KeyAction::{Press, Release};
-use PhysicalKey::{C as KeyC, LeftAlt, LeftControl, LeftShift, LeftSuper, Tab};
+use PhysicalKey::{LeftAlt, LeftControl, LeftShift, LeftSuper, Tab, C as KeyC};
 
 /// Feed physical keys and collect what the desktop gets.
 struct Desk {

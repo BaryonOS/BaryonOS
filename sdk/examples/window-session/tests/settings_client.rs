@@ -955,10 +955,7 @@ fn the_keys_of_the_native_test_turn_on_one_key_at_a_time() {
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
     assert!(shell.settings().input.sticky_keys);
     // The flags of the report use the same byte.
-    assert_eq!(
-        shell.settings_report(),
-        committed_light() | settings::SHOWN
-    );
+    assert_eq!(shell.settings_report(), committed_light() | settings::SHOWN);
 }
 
 #[test]

@@ -957,10 +957,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pointer,
                 defaulted,
             } => {
-                let (input, timers, language) =
-                    self.service.as_ref().map_or_else(Default::default, |c| {
-                        (c.input(), c.timers(), c.language())
-                    });
+                let (input, timers, language) = self
+                    .service
+                    .as_ref()
+                    .map_or_else(Default::default, |c| (c.input(), c.timers(), c.language()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
@@ -986,14 +986,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Some(Choice::Edit(t, m, p, keys, times, tongue))
                         if !defaulted
                             && (t, m, p, keys, times, tongue)
-                                == (
-                                    theme,
-                                    reduced_motion,
-                                    pointer,
-                                    input,
-                                    timers,
-                                    language,
-                                ) =>
+                                == (theme, reduced_motion, pointer, input, timers, language) =>
                     {
                         self.wanted = None;
                         ""
