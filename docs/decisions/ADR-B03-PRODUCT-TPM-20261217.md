@@ -368,9 +368,9 @@ without a TPM, and installing again over a finished registration.
   back and starts the installer only when it is exactly `P_INSTALL`. It does so
   before it writes to the firmware. An older signed loader still
   extends `CLOSED` in both cases, so no real key may be made before both changes
-  are in every loader that starts. `Op::Approve` receives only a hash, so the
-  kernel cannot yet refuse an approval for another value; that is a separate
-  change, also before the first real key.
+  are in every loader that starts. The kernel computes each approval itself from
+  the values that the TPM reports, and signs none when PCR 13 is not `P_CLOSED`
+  (`Op::Approve` in `drivers/tpm-crb/src/o2.rs`).
 - The loader writes one record, `PENDING`: the hash of a random token, that
   version, and whether the TPM may hold an unfinished registration. The kernel
   gets the token itself, and without a token gives no right to write any disk.

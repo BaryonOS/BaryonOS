@@ -62,6 +62,7 @@ pub fn encode(settings: Settings) -> u64 {
         | u64::from(settings.right_primary()) << 49
         | u64::from(settings.timers().bits()) << 50
         | u64::from(settings.language().number()) << 56
+        | u64::from(settings.sticky_keys()) << 63
 }
 
 /// Per-domain fixture values, distinct so the host can tell the domains apart.

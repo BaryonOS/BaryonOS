@@ -900,6 +900,78 @@ jobs:
             build/window-session-ci/native-scale2-kvm/evidence/
             build/window-session-ci/native-scale2-kvm/window-session-report.json
 
+  # Protected files in Files (#1539): ten short starts. Its own job, so that they delay no other one.
+  window-files-projects:
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    # Setup and build about 5 min; a start that hangs ends after its own 10 min, within this limit.
+    timeout-minutes: 45
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/projects-files
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-projects-files-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-projects-files-host
+      CI_EVIDENCE_DIR: ${{ github.workspace }}/build/window-session-ci/projects-files/evidence
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Cache Cargo downloads only
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Protected files in Files (TEST profile)
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          set -eo pipefail
+          mkdir -p "$CI_EVIDENCE_DIR"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-projects-files \
+            2>&1 | tee "$CI_EVIDENCE_DIR/projects-files-build.txt"
+          python3 -B -u tools/run_window_files_projects.py \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            --timeout 600 \
+            2>&1 | tee "$CI_EVIDENCE_DIR/projects-files.txt"
+      - name: Preserve tracked source integrity
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: native-window-session-projects-files-evidence
+          required-paths: |
+            build/window-session-ci/projects-files/manifest.json
+            build/window-session-ci/projects-files/test-window-session-projects-files-report.json
+          path: |
+            build/window-session-ci/projects-files/evidence/
+            build/window-session-ci/projects-files/manifest.json
+            build/window-session-ci/projects-files/test-window-session-projects-files-report.json
+            build/window-session-ci/projects-files/run/*/failed-screen.png
+            build/window-session-ci/projects-files/run/*/*/serial.txt
+            build/window-session-ci/projects-files/run/*/*/stderr.txt
+
   readonly-compile:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}

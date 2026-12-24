@@ -3,6 +3,7 @@
 //! volume before the power goes off. Files gives the rights; init cannot give one.
 use volume_core::{
     client::{Client, Transport},
+    notice::Notice,
     wire::FILES,
     DOCUMENT_APPS, PER_DOMAIN,
 };
@@ -21,6 +22,8 @@ pub struct Documents<T: Transport> {
     apps: [u8; DOCUMENT_APPS + 1],
     ended: u8,
     retry: u64,
+    /// The last notice for each document app, until the app has it.
+    notices: [Option<Notice>; DOCUMENT_APPS],
 }
 impl<T: Transport> Documents<T> {
     pub fn new(store: Client<T>, apps: [u8; DOCUMENT_APPS]) -> Self {
@@ -32,6 +35,36 @@ impl<T: Transport> Documents<T> {
             apps: places,
             ended: 0,
             retry: 0,
+            notices: [None; DOCUMENT_APPS],
+        }
+    }
+    /// Take a notice that Files sent. False for one that names no living app.
+    pub fn opened(&mut self, bytes: &[u8], gone: u8) -> bool {
+        let Some(notice) = Notice::decode(bytes) else {
+            return false;
+        };
+        let app = usize::from(notice.app);
+        if app >= DOCUMENT_APPS || self.apps[app] & !gone == 0 {
+            return false;
+        }
+        // A newer right replaced the older one, so only the last notice counts.
+        self.notices[app] = Some(notice);
+        true
+    }
+    /// The document apps, one bit for each in init's list of apps.
+    pub fn apps(&self) -> u8 {
+        self.apps[..FILES].iter().fold(0, |all, app| all | app)
+    }
+    /// Pass the notices on. `send` gets the place in the list of apps, and says whether
+    /// the app has the message. If not, the next call tries again.
+    pub fn pass_on(&mut self, gone: u8, mut send: impl FnMut(usize, &[u8]) -> bool) {
+        for (notice, bit) in self.notices.iter_mut().zip(self.apps) {
+            let Some(found) = *notice else {
+                continue;
+            };
+            if bit & !gone == 0 || send(bit.trailing_zeros() as usize, &found.encode()) {
+                *notice = None;
+            }
         }
     }
     /// Report every app in `gone`: the service ends its right, drops its
@@ -113,6 +146,44 @@ mod tests {
             service.borrow().seen,
             [end(0), end(1), (wire::SHUTDOWN, 8, 0)]
         );
+    }
+
+    #[test]
+    fn an_app_gets_the_last_notice_once_and_an_ended_app_gets_none() {
+        let store = Client::new(Link(Rc::default()), 7, 1);
+        let mut d = Documents::new(store, [1 << 3, 0]);
+        let notice = |app, object| {
+            let revision = 5;
+            Notice {
+                app,
+                object,
+                revision,
+            }
+            .encode()
+        };
+        // No app has these numbers in this image, and Sheets ended in the third case.
+        assert!(!d.opened(&notice(1, 2), 0));
+        assert!(!d.opened(&notice(2, 2), 0));
+        assert!(!d.opened(&notice(0, 2), 1 << 3));
+        assert!(!d.opened(&[1], 0));
+        assert_eq!(d.apps(), 1 << 3);
+        d.pass_on(0, |_, _| panic!("nothing to send"));
+        // A full queue keeps the notice. The next document takes its place.
+        assert!(d.opened(&notice(0, 2), 0));
+        d.pass_on(0, |_, _| false);
+        assert!(d.opened(&notice(0, 4), 0));
+        let mut sent = Vec::new();
+        for _ in 0..2 {
+            d.pass_on(0, |place, bytes| {
+                sent.push((place, bytes.to_vec()));
+                true
+            });
+        }
+        assert_eq!(sent, [(3, notice(0, 4).to_vec())]);
+        // The app ended before it read the notice.
+        assert!(d.opened(&notice(0, 2), 0));
+        d.pass_on(1 << 3, |_, _| panic!("an ended app reads nothing"));
+        d.pass_on(0, |_, _| panic!("the notice is gone"));
     }
 
     #[test]

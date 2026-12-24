@@ -37,7 +37,8 @@ MAX_PREVIEW_BYTES = 16 * 1024
 TEXT_SUFFIXES = {".json", ".txt", ".log", ".md", ".sha256", ".xml", ".csv"}
 # Explicitly listed packet captures (N02 slirp jobs): stored and hashed, never decoded or previewed.
 # Only this exact basename is kept, and only after the fail-closed address allowlist below (B, #816).
-BINARY_NAMES = {"slirp.pcap"}
+# failed-screen.png is the last screen of a failed native test; only a plain picture of our own encoder passes.
+BINARY_NAMES = {"slirp.pcap", "failed-screen.png"}
 MAX_BINARY_BYTES = 256 * 1024
 # Mirrors tools/network_slirp_oracle.py (NET, GUEST_MAC, INTERNET_PEER); a test keeps them equal.
 PCAP_NET = ipaddress.ip_network("192.0.2.0/24")
@@ -149,6 +150,16 @@ def _pcap_frame_refusal(frame: bytes) -> str | None:
             return "pcap-ipv4-malformed"
         if {int.from_bytes(udp[0:2], "big"), int.from_bytes(udp[2:4], "big")} & {67, 68}:
             return _pcap_dhcp_refusal(udp[8:])
+    return None
+
+
+def _png_refusal(data: bytes) -> str | None:
+    """Fail closed: the three chunks of encode_png and nothing beside them, so no text or trailing data."""
+    try:
+        from capture_graphics import decode_png
+        decode_png(data)
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, it is not kept
+        return "png-not-plain"
     return None
 
 
@@ -549,7 +560,7 @@ def collect(
                 selection.omit(path, "grew-over-total-byte-limit", len(data))
                 continue
             binary = Path(relative).name in BINARY_NAMES
-            if binary and (refusal := _pcap_refusal(data)):
+            if binary and (refusal := (_png_refusal if relative.endswith(".png") else _pcap_refusal)(data)):
                 selection.omit(path, refusal, len(data))
                 continue
             try:

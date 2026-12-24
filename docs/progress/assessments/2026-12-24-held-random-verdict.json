@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "b48652b300c6cad84dbce338514a66df9e54e502",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/held-random",
+  "task": "service-random: judge the pending request by the kernel's own line",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test runner only. The case service-random no longer fails when the service ends before the host has read its request; 102 host tests and 7 native runs pass locally. No criterion gained formal acceptance."
+}

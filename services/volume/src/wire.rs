@@ -438,7 +438,8 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
             base && h.revision == 0
                 && length == 0
                 && h.name_length == 0
-                && h.count == 0
+                // In domain 0 the document plus one, or 0 for any.
+                && (h.count == 0 || domain == 0 && h.count <= PER_DOMAIN as u32)
                 && (h.aux < DOCUMENT_APPS as u64 || domain == 1 && h.aux == FILES as u64)
         }
         COLLECTION_STAT => {

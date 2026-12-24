@@ -323,10 +323,7 @@ compile_error!("choose exactly one KS case");
 compile_error!("the local NAS probe requires its own diagnostic process manifest");
 #[cfg(all(
     feature = "native-window-session",
-    any(
-        feature = "native-system-materiaal-probe",
-        feature = "native-system-session-preview"
-    )
+    feature = "native-system-materiaal-probe"
 ))]
 compile_error!("window session and legacy desktop manifests are separate profiles");
 #[cfg(feature = "tpm-crb-core")]
@@ -1544,6 +1541,8 @@ impl State {
         for va in (STACK..STACK_END).step_by(PAGE as usize) {
             self.add_user(&mut p, va, Kind::Stack, true, false, true);
         }
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::link(self.frames, slot, &mut p);
         let lower = 0x30000000 + slot as u64 * 0x6000;
         assert_eq!(self.kernel.leaf(lower), 0);
         assert_eq!(self.kernel.leaf(lower + 0x5000), 0);
@@ -1733,8 +1732,12 @@ impl State {
         // L01: PDPT entry 2 is empty or exactly the verified artifact link.
         #[cfg(feature = "native-ai-artifact")]
         ai_artifact::audit_window(p.pid, tables);
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::audit_process(i, tables);
     }
     fn audit(&self) {
+        #[cfg(feature = "native-window-session-net")]
+        window_session::language::audit(self.frames);
         for i in 0..self.amount {
             if self.processes[i].status != Status::Dead {
                 self.audit_process(i);
