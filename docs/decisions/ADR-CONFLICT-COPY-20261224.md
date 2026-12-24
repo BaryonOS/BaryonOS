@@ -49,7 +49,16 @@ When condition 2 fails, the answer is `Invalid`. Without a right it is `Access`,
 
 ## What the person sees
 
-The question at a conflict gets one more choice and names the result before the choice: *Keep both. Your table is saved as a second file; the changed file stays as it is.* Afterwards the title of the window shows the new name, and the status line says that both files are in Files. The choice is the first one, because it loses nothing. The question keeps the two choices that exist. Words and order are for the design and language work.
+At a conflict the person can look at both versions before choosing, and can come back from every choice.
+
+- **See both.** *Show the other version* puts the stored table in the same window, to read only, with a title that says which version it is. The same button goes back to the own cells, which stay in memory unchanged. This needs no wider right: the app may already read the present version. Cells that differ are marked with a sign and a text, not with colour alone.
+- **Keep both** is the first choice, because it loses nothing. It names the result before the choice: *Your table is saved as a second file; the changed file stays as it is.* Afterwards the title of the window shows the new name, and the status line says that both files are in Files.
+- **Use the other version** puts the stored table in place of the own cells as one step that Undo takes back. Then the cells are there again, and saving them is a conflict again.
+- **Later** closes the question. The cells stay on the screen and are not saved.
+
+Changing one's mind after *Keep both* means removing one of the two files in Files. It goes to Recently deleted and can be put back from there. Undo in Sheets lasts until the table is closed; the window says so when unsaved cells would be lost.
+
+Words, order and form are for the design and language work.
 
 Files numbers the copy that it makes itself in the same way, or keeps its own mark ("copy"). That choice is for the design work and does not change this operation.
 
@@ -71,7 +80,8 @@ Files already shows older versions. It gets one action there for a table: *Open 
 - **Host, result:** the first document is byte for byte the same, with its labels and history; the name, also for long names, names with other scripts, names without an extension and `(2)` that exists; the right of another app does not move.
 - **Host, faults:** a power cut at every write, a failed write and a failed flush at every place, and the random test of all domains.
 - **Native:** Files changes an open table, Sheets keeps both, both files are correct after a cold start; the same with a lost answer; Files ended; the lock during the save.
-- **Accessibility:** the question by keyboard only, in high contrast and at 2x.
+- **Coming back:** the other version and back again leaves every cell equal; Undo after *Use the other version* gives the own cells back, and saving them asks again; a file removed after *Keep both* can be put back.
+- **Accessibility:** both versions and the question by keyboard only, in high contrast and at 2x.
 
 ## Limits
 
