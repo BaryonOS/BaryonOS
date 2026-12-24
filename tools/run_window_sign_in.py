@@ -41,7 +41,7 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL = 2, 6  # operations in services/auth/src/wire.rs
 WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE = 1, 2, 3, 4  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END = 1, 2, 3, 4, 5  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
@@ -127,7 +127,7 @@ class Person(net.RelinkFault):
         yield self.at(AUTH)
 
     def enter(self):
-        yield self.at(AUTH)
+        yield self.at(AUTH, DESKTOP)
         while self.page != DESKTOP:
             self.type(SECRET)
             self.press("ret")
@@ -343,6 +343,23 @@ class EndedOpen(Look):
         self.gone(SECRET)
 
 
+class ScreenEnded(Look):
+    """The screen ends while AUTH checks the password: the new one is not signed in by the answer."""
+    def steps(self):
+        yield from self.form()
+        self.order(SCREEN_END, VERIFY)
+        self.type(SECRET)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:SCREEN_ENDED" in self.serial
+        ended = self.serial.index(b"WINDOW:SIGN_IN:SCREEN_ENDED")
+        yield from self.look("the screen ended while AUTH checked the password", 30)
+        if int(SHELL.findall(self.serial[ended:])[-1]) == DESKTOP:
+            raise RuntimeError("the new screen opened with the sign-in of the old one")
+        self.gone(SECRET)
+        yield from self.form()
+        yield from self.enter()
+
+
 class Raised(Look):
     def steps(self):
         yield from self.form()
@@ -481,12 +498,38 @@ class Guesses(Look):
 
 
 class Again(Look):
+    """The delay of the service starts again with the computer; the count of the TPM does not."""
     def steps(self):
         yield from self.form()
         self.type(SECRET)
         self.press("ret")
         yield from self.look("the right password just after a restart", 5)
         yield from self.enter()
+
+
+class LockedOut(Look):
+    """The TPM of this case takes three attempts: after them also the right password is refused."""
+    def steps(self):
+        yield from self.form()
+        for guess in range(3):
+            self.type(WRONG)
+            self.press("ret")
+            yield lambda: self.waited(9)
+        yield from self.refused()
+
+    def refused(self):
+        self.type(SECRET)
+        self.press("ret")
+        yield from self.look("the right password in a lockout of the TPM")
+        if self.page != AUTH:
+            raise RuntimeError(f"page {self.page} in a lockout of the TPM")
+        self.gone(SECRET, WRONG)
+
+
+class StillLockedOut(LockedOut):
+    def steps(self):
+        yield from self.form()
+        yield from self.refused()
 
 
 def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enrollment, control):
@@ -522,18 +565,23 @@ CASES = {
     "ended-saving": (EndedSaving, After),
     "store-ended": (StoreEnded, After),
     "ended-open": (First, EndedOpen),
+    "screen-ended": (First, ScreenEnded),
     "lock-during": (First, Raised),
     "cut-making": (CutMaking, First),
     "cut-shown": (CutShown, First),
     "tpm-silent": (First, Silent),
     "tpm-absent": (First, Without),
     "delay": (First, Guesses, Again),
+    "lockout": (First, LockedOut, StillLockedOut),
 }
 
 
 def play(case, report, state, env, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    if case != "lockout":
+        with tpm_seed.server(*swtpm, tpm) as server:
+            tpm_seed.set_test_policy(server, (32, 600, 86400))  # what the product loader sets
     enrollment, volume = rpb.enroll(env, tpm, "own", tpm), "empty"
     report["boots"] = []
     for name, person in zip(("first", "second", "third"), CASES[case]):
@@ -545,6 +593,8 @@ def play(case, report, state, env, *machine) -> None:
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
     if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
         raise ValueError("the TPM did not count exactly the one wrong password")
+    if case == "delay" and report["boots"][1]["tpm_failed_attempts"] < 6:
+        raise ValueError("the TPM did not count the wrong passwords of the earlier start")
 
 
 def main() -> int:
