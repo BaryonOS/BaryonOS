@@ -493,8 +493,8 @@ its process number. The kernel writes the words below (`place` in
 | 1016 | the handle to send to it; 0: nobody |
 
 The storage service itself gets four words in the same form, on the page of each app
-that uses it (`Storage` in `peer.rs`). *[Files reads them; the kernel does not write
-them yet.]*
+that uses it (`Storage` in `peer.rs`). Files, Sheets and init read them at 960
+to 984, the settings service at 200 to 224.
 
 | Word | Meaning |
 |---|---|
@@ -504,7 +504,8 @@ them yet.]*
 | 984 | the handle of a new endpoint for its replies: a client closes both of its endpoints after a failure |
 
 The epoch of the new service is half the number of the change plus 1, so a request
-for an older service is refused.
+for an older service is refused. When the last attempt failed, process number and
+handles are 0 or closed: nothing stores until the next start.
 
 A receiver reads 1000, 1008, 1016 and 1000 again
 ([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number

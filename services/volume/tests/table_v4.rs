@@ -441,6 +441,27 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
     assert!(!service.refused());
 }
 
+/// A service that replaces one that had a volume never starts an empty volume.
+#[test]
+fn a_replacement_refuses_a_disk_that_became_blank() {
+    let mut disk = SimDisk::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    service.expect_volume();
+    assert_eq!(
+        service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+        Err(Status::Corrupt)
+    );
+    // With the volume still there it mounts.
+    volume_core::table::write_format_marker(&mut disk).unwrap();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    service.expect_volume();
+    assert_eq!(
+        service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
+        Ok(false)
+    );
+    assert!(service.holds_volume());
+}
+
 /// #1209: md v1.2 (device sector 8) and LUKS2 secondary headers (16 and 32
 /// KiB) fall inside the table slots. Unsealed foreign bytes there are an
 /// unclaimed scope too: refused, never read as a damaged table of ours.

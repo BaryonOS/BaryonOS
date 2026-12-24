@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "4e1467a088930ed264dd1629b70de08db6cea5be",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/storage-restart",
+  "task": "Replace the storage service inside a session",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When the storage service faults or exits, the kernel starts a new one, and Files, Sheets, the settings and the incident log continue without a restart; after three attempts storage stays off and the apps stay open. Tested in QEMU, also with a fault during a disk write and with unsaved work. A service that hangs and the profiles with protected projects are not covered, and no physical computer was used."
+}

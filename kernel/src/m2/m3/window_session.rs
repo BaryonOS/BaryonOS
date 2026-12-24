@@ -57,11 +57,11 @@ pub(super) const PROJECTS: usize = projects::SLOT;
 pub(super) fn keys_ended(s: &State) {
     keys::ended(s);
 }
+#[path = "window_silence.rs"]
+pub(super) mod silence;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_volume.rs"]
 mod volume;
-#[path = "window_silence.rs"]
-pub(super) mod silence;
 
 const INIT: usize = 0;
 const KEY: usize = 1;

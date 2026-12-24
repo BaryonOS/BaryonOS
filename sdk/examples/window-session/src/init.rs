@@ -9,13 +9,13 @@ mod link;
 mod projects;
 #[path = "../../system/src/support.rs"]
 mod support;
+#[cfg(feature = "document-apps")]
+use nieuw_os_sdk_runtime::peer::Storage;
 use nieuw_os_sdk_runtime::{
     native,
     process::{ChildProcess, LaunchImage, ProcessStatus},
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
-#[cfg(feature = "document-apps")]
-use nieuw_os_sdk_runtime::peer::Storage;
 #[cfg(feature = "document-apps")]
 use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{

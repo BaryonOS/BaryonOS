@@ -25,7 +25,8 @@ use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
 use nieuw_os_sdk_runtime::{
-    native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+    native, peer::Storage, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received,
+    SendEndpoint,
 };
 use nieuw_os_table_editor::{document::Document, document_view::View};
 use volume_core::notice::Notice;
