@@ -1151,3 +1151,25 @@ fn a_cancelled_copy_leaves_the_open_file_as_it_was() {
         assert_eq!(host.borrow_mut().bytes(0)[0], b'x');
     });
 }
+
+#[test]
+fn a_copy_with_a_lost_answer_is_not_called_saved_or_failed() {
+    use nieuw_os_document_session::volume::Error as StorageError;
+    scenario(EditMode::ReadWrite, |host, ui| {
+        let before = opened(ui);
+        let first = stat(host, 0);
+        host.borrow_mut().drop_commit = true;
+        assert!(duplicate(ui).is_err());
+        assert_eq!(
+            ui.view().status,
+            Status::Failed(Error::Storage(StorageError::Uncertain))
+        );
+        // The first file is open and stored as it was.
+        assert_eq!(opened(ui), before);
+        assert!(stat(host, 0) == first);
+        // Nothing is written until the storage has been read again.
+        let requests = host.borrow().requests.len();
+        assert!(duplicate(ui).is_err());
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
+}

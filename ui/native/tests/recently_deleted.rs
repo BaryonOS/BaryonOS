@@ -1373,3 +1373,23 @@ fn the_question_about_all_files_fits_the_smallest_window() {
         }
     });
 }
+
+#[test]
+fn a_reader_cannot_empty_the_list() {
+    run(|| {
+        let host = three();
+        host.borrow_mut().delete(0);
+        ui!(host, EditMode::ReadOnly, ui);
+        Input(0).alt_r(&mut ui);
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        let button = node(&ui, SemanticId::PurgeAll);
+        assert!(button.is_none_or(|(_, _, enabled)| !enabled));
+        let generation = ui.view().generation;
+        assert!(ui
+            .activate_semantic(SemanticId::PurgeAll, generation)
+            .is_err());
+        let button = Frame::new(ui.view()).layout().purge_all;
+        Input(100).click(&mut ui, button);
+        assert_eq!((ui.view().screen, purges(&host)), (Screen::Deleted, 0));
+    });
+}
