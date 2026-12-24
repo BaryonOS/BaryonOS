@@ -968,14 +968,6 @@
   "theme_changed": {
    "text": "Appearance changed for this session."
   },
-  "rights_error": {
-   "text": "Cannot retrieve permissions right now.",
-   "critical": true
-  },
-  "recovery_error": {
-   "text": "Recovery settings are currently unavailable.",
-   "critical": true
-  },
   "lock_welcome": {
    "text": "Welcome"
   },
@@ -1264,6 +1256,9 @@
   },
   "undo_reset": {
    "text": "Undo reset"
+  },
+  "undo_change": {
+   "text": "Undo last change"
   },
   "settings_already_default": {
    "text": "Defaults already in use."
@@ -1601,12 +1596,6 @@
   },
   "pointer_changed": {
    "text": "Pointer setting changed."
-  },
-  "permissions": {
-   "text": "View permissions"
-  },
-  "recovery": {
-   "text": "Recovery settings"
   },
   "lock": {
    "text": "Lock screen"

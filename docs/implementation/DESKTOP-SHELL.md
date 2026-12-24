@@ -139,6 +139,15 @@ places need a list on a page of its own. Schema 8 keeps the choice in seven bits
 that were zero. "Restore defaults" keeps the zone, as it keeps the language. The
 zone is for display only: no lock, permission or certificate uses it.
 
+**Undo in Settings.** Display, Time and language, and Accessibility end with "Undo
+last change" once a change is stored. The row puts the whole record of before that
+change back, and pressed again it brings the change again. It covers one change, needs
+a stored record of before it, so not the very first change of a new system, and ends
+with a reset, a lock or leaving Settings. An undo per setting that outlasts
+Settings needs a history in the settings service and is not built. Settings shows no row
+that cannot do anything: "View permissions" and "Recovery settings" return when they
+work.
+
 **Language.** The person changes the language in Settings, Time and language, and
 every open window follows without a restart ([#1625](https://github.com/BaryonOS/BaryonOS/issues/1625)).
 
