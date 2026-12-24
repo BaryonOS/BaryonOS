@@ -45,7 +45,7 @@ pub struct BootInterface {
     pub report_descriptor_length: u16,
     pub input_endpoint: u8,
     pub max_packet_size: u16,
-    /// Milliseconds, or at high speed the exponent plus one of a number of microframes.
+    /// Within the limits of the speed: milliseconds, or at high speed the exponent plus one of a number of microframes.
     pub interval_ms: u8,
 }
 
@@ -92,17 +92,19 @@ impl Selected {
         let number = address & 15;
         let packet = u16::from_le_bytes([bytes[4], bytes[5]]);
         // USB 2.0 table 9-13. The limit also refuses more than one packet per microframe.
-        let (limit, intervals) = match speed {
-            Speed::Low => (8, 10..=255),
-            Speed::Full => (64, 1..=255),
-            Speed::High => (1024, 1..=16),
+        // Devices with an interval outside the table exist, so that gets a value that works.
+        let (limit, interval) = match speed {
+            Speed::Low => (8, bytes[6].max(10)),
+            Speed::Full => (64, bytes[6]),
+            Speed::High if bytes[6] > 16 => (1024, 7), // 8 ms
+            Speed::High => (1024, bytes[6]),
         };
         if number == 0
             || address & 0x70 != 0
             || bytes[3] != 3
             || packet == 0
             || packet > limit
-            || !intervals.contains(&bytes[6])
+            || bytes[6] == 0
         {
             return Err(Error::Endpoint);
         }
@@ -119,7 +121,7 @@ impl Selected {
             self.input = true;
             self.binding.input_endpoint = address;
             self.binding.max_packet_size = packet;
-            self.binding.interval_ms = bytes[6];
+            self.binding.interval_ms = interval;
         }
         Ok(())
     }

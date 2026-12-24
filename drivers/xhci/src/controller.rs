@@ -40,11 +40,13 @@ const ATTEMPTS: u8 = 3;
 // Limits in milliseconds.
 const OWNER_LIMIT: u64 = 1_000;
 const HALT_LIMIT: u64 = 1_000;
+const HALT_TIME: u64 = 16; // 5.4.1.1; until then the status can still be the old one
 const RESET_LIMIT: u64 = 10_000;
 const COMMAND_LIMIT: u64 = 5_000;
 const TRANSFER_LIMIT: u64 = 1_000;
 const PORT_RESET_LIMIT: u64 = 1_000;
 const DEBOUNCE: u64 = 100; // USB 2.0, 7.1.7.3
+const PORT_RESET_TIME: u64 = 10; // USB 2.0, 7.1.7.5; until then the status can be the old one
 const RECOVERY: u64 = 10; // USB 2.0, 7.1.7.5 and 9.2.6.3
 const RESET_QUIET: u64 = 2; // some controllers answer nothing directly after a reset
 
@@ -56,6 +58,8 @@ const CRCR: u64 = 0x18;
 const DCBAAP: u64 = 0x30;
 const CONFIG: u64 = 0x38;
 const PORTSC: u64 = 0x400;
+const RING_RUNNING: u32 = 1 << 3; // in CRCR
+const RING_ABORT: u64 = 1 << 2;
 const RUN: u32 = 1;
 const RESET: u32 = 1 << 1;
 const HALTED: u32 = 1;
@@ -83,6 +87,7 @@ const EVALUATE_CONTEXT: u32 = 13;
 const STOP_ENDPOINT: u32 = 15;
 const SUCCESS: u8 = 1;
 const NO_SLOTS: u8 = 9;
+const RING_STOPPED: u8 = 24;
 const SHORT_PACKET: u8 = 13;
 
 /// Registers and DMA pages of one controller. Every value read is untrusted.
@@ -281,6 +286,8 @@ enum Step {
 enum Wait {
     Nothing,
     Command(u64),
+    /// The command ring is being stopped, and `true` when it has stopped.
+    Abort(bool),
     Control {
         /// Addresses of the setup, data and status entries; without data, that is 0.
         entries: [u64; 3],
@@ -496,7 +503,7 @@ impl<A: Access> Controller<A> {
             _ => return Err(Error::Stopped),
         }
         let status = self.status()?;
-        if status & HALTED != 0 {
+        if status & HALTED != 0 && now.saturating_sub(self.since) >= HALT_TIME {
             self.phase = Phase::Stopped;
             return Ok(true);
         }
@@ -609,11 +616,10 @@ impl<A: Access> Controller<A> {
         self.access.barrier();
 
         let tables = self.access.address(TABLES);
-        let commands = self.commands.start(&self.access);
         let operational = self.caps.operational_offset;
         self.write(CONFIG, u32::from(self.slots));
         self.write64(operational + DCBAAP, tables);
-        self.write64(operational + CRCR, commands | 1);
+        self.write_command_ring(1);
         let interrupter = self.caps.runtime_offset + 0x20;
         self.access.write32(interrupter + 0x08, 1);
         self.write64(interrupter + 0x18, events);
@@ -707,7 +713,7 @@ impl<A: Access> Controller<A> {
                     job.transfer(pointer, code, left);
                 }
             }
-            33 => {
+            33 if code != RING_STOPPED => {
                 if let Some(job) = &mut self.job {
                     if matches!(job.wait, Wait::Command(expected) if expected == pointer) {
                         job.done = Some(Done {
@@ -745,7 +751,7 @@ impl<A: Access> Controller<A> {
                 input.endpoint == endpoint && input.pending.is_some_and(|(at, _)| at == pointer)
             })
         })?;
-        if device.leaving {
+        if device.leaving || !device.ready {
             return None;
         }
         let input = device.inputs[which].as_mut()?;
@@ -883,6 +889,11 @@ impl<A: Access> Controller<A> {
         Ok(())
     }
 
+    /// Writes the start of the command ring with `flags`. A running ring ignores the address.
+    fn write_command_ring(&mut self, flags: u64) {
+        let start = Ring::new(COMMANDS, 0).start(&self.access);
+        self.write64(self.caps.operational_offset + CRCR, start | flags);
+    }
     fn command(&mut self, job: &mut Job, now: u64, kind: u32, parameter: u64, control: u32) {
         let control = kind << 10 | u32::from(job.slot) << 24 | control;
         let entry = self.commands.push(&mut self.access, parameter, 0, control);
@@ -977,11 +988,34 @@ impl<A: Access> Controller<A> {
         let removing = matches!(job.step, Step::Stop(_) | Step::Disable);
         let done = match (job.wait, job.done.take()) {
             (Wait::Command(_), None) => {
-                if elapsed > COMMAND_LIMIT {
+                // This command waits for the device, so a silent device can block it.
+                if job.step == Step::Address && elapsed > TRANSFER_LIMIT {
+                    self.write_command_ring(RING_ABORT);
+                    job.begin(Wait::Abort(false), now);
+                } else if elapsed > COMMAND_LIMIT {
                     return Err(Error::Timeout);
                 }
                 self.job = Some(job);
                 return Ok(None);
+            }
+            (Wait::Abort(false), _) => {
+                if self.read(CRCR) & RING_RUNNING == 0 {
+                    // The last events of the ring are handled before the next step.
+                    job.wait = Wait::Abort(true);
+                } else if elapsed > COMMAND_LIMIT {
+                    return Err(Error::Timeout);
+                }
+                self.job = Some(job);
+                return Ok(None);
+            }
+            (Wait::Abort(true), _) => {
+                self.commands = Ring::new(COMMANDS, 0);
+                for offset in (0..RING_BYTES).step_by(4) {
+                    self.access.store32(COMMANDS, offset, 0);
+                }
+                self.access.barrier();
+                self.write_command_ring(1);
+                Done { code: 0, value: 0 }
             }
             (Wait::Control { .. }, None) if !job.lost && elapsed <= TRANSFER_LIMIT => {
                 self.job = Some(job);
@@ -1016,7 +1050,8 @@ impl<A: Access> Controller<A> {
                 }
             }
             Step::Reset => {
-                if self.read(port) & (PORT_RESET | ENABLED) == ENABLED {
+                if elapsed >= PORT_RESET_TIME && self.read(port) & (PORT_RESET | ENABLED) == ENABLED
+                {
                     job.go(Step::Recover, now);
                 } else if elapsed > PORT_RESET_LIMIT {
                     return Ok(Next::Fail(Reason::Transfer));

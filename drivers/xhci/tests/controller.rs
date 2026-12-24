@@ -11,6 +11,7 @@ const RUNTIME: usize = 0x600;
 const DOORBELLS: usize = 0x700;
 const OPERATIONAL: usize = 0x40;
 const STATUS: usize = OPERATIONAL + 4;
+const CRCR: usize = OPERATIONAL + 0x18;
 const PORTS: usize = 4; // 1 and 2 are USB 3, 3 and 4 are USB 2
 const REGISTERS: usize = 0x1000;
 
@@ -76,6 +77,10 @@ struct World {
     double: bool,
     dead_commands: bool,
     wrong_slot: Option<u32>,
+    /// The device on this port never answers when it gets its address.
+    silent: usize,
+    /// Entry of the command that waits for that device.
+    hung: Option<u64>,
     /// The firmware keeps the controller.
     firmware: bool,
     /// The controller does not halt, reset or start.
@@ -185,11 +190,19 @@ impl World {
     }
     fn run_commands(&mut self) {
         let mut ring = self.command;
-        while let Some((at, entry)) = self.entry(&mut ring) {
+        while let (None, Some((at, entry))) = (self.hung, self.entry(&mut ring)) {
             self.command = ring;
             self.commands += 1;
             if self.dead_commands {
                 continue;
+            }
+            if entry[3] >> 10 & 63 == 11 && self.silent != 0 {
+                let input = u64::from(entry[0]) | u64::from(entry[1]) << 32;
+                if self.word(input + 68) >> 16 & 0xff == self.silent as u32 {
+                    self.hung = Some(at);
+                    self.registers[CRCR / 4] = 1 << 3;
+                    return;
+                }
             }
             let (code, slot) = self.execute(entry);
             let slot = self.wrong_slot.unwrap_or(slot as u32);
@@ -346,6 +359,17 @@ impl World {
                     self.event = (0, 1);
                 }
             }
+            // While the ring runs, only an abort has an effect.
+            CRCR if self.hung.is_some() => {
+                if value & 1 << 2 != 0 {
+                    let at = self.hung.take().unwrap() as u32;
+                    self.registers[index] = 0;
+                    self.event([at, 25 << 24, 33 << 10]);
+                    // The next command gets this address, and must not take this event.
+                    let start = value & !0x3f;
+                    self.event([start, 24 << 24, 33 << 10]);
+                }
+            }
             0x440..0x480 if offset.is_multiple_of(16) => {
                 let port = (offset - 0x440) / 16 + 1;
                 assert_eq!(value & 2, 0, "this would disable the port");
@@ -356,6 +380,13 @@ impl World {
                 }
             }
             DOORBELLS..0x800 => self.doorbell((offset - DOORBELLS) / 4, value as usize),
+            0x5c => {
+                self.registers[index] = value;
+                if self.registers[STATUS / 4] & 1 == 0 && self.hung.is_none() {
+                    let ring = self.register64(CRCR);
+                    self.command = (ring & !0x3f, ring as u32 & 1);
+                }
+            }
             LEGACY if !self.firmware => self.registers[index] = value & !(1 << 16),
             _ => self.registers[index] = value,
         }
@@ -394,6 +425,8 @@ impl Model {
             double: false,
             dead_commands: false,
             wrong_slot: None,
+            silent: 0,
+            hung: None,
             firmware: false,
             stuck: false,
             noise: 0,
@@ -599,7 +632,9 @@ fn a_controller_that_does_not_answer_ends_in_an_error() {
     run.model.set(|world| world.dead_commands = true);
     assert_eq!(run.poll(6_000), Err(Error::Timeout));
     run.controller.begin_stop(run.now);
-    assert_eq!(run.controller.poll_stop(run.now), Ok(true));
+    // The status can still be the old one directly after the request.
+    assert_eq!(run.controller.poll_stop(run.now), Ok(false));
+    assert_eq!(run.controller.poll_stop(run.now + 16), Ok(true));
 
     // It halts, reports a fault, or is gone.
     for status in [1, 1 << 2, 1 << 12, u32::MAX] {
@@ -618,6 +653,35 @@ fn a_controller_that_does_not_answer_ends_in_an_error() {
     run.model
         .set(|world| world.registers[STATUS / 4] = u32::MAX);
     assert_eq!(run.controller.poll_stop(run.now), Err(Error::Fault));
+}
+
+#[test]
+fn a_device_that_never_takes_an_address_blocks_no_other_device() {
+    let mut run = Run::with(3, keyboard());
+    run.ready();
+    run.report(1, &KEY_A, 1, 0);
+    run.model.set(|world| {
+        world.silent = 4;
+        world.plug(4, keyboard());
+    });
+    // The other keyboard works in the meantime.
+    let mut events = run.events(600);
+    let input = run.report(1, &[0; 8], 1, 0);
+    assert_eq!(keys(&input[0]), (&[][..], &[4][..]));
+    events.extend(run.events(6_000));
+    let reason = Reason::Transfer;
+    assert_eq!(events, [Event::Refused { port: 4, reason }]);
+    let used = run.model.set(|w| w.slots.iter().flatten().count());
+    assert_eq!(used, 1);
+    // Plugged in again, it answers.
+    run.model.set(|world| {
+        world.silent = 0;
+        world.pull(4);
+    });
+    run.events(1);
+    run.model.set(|world| world.plug(4, keyboard()));
+    run.ready();
+    assert_eq!(run.report(1, &KEY_A, 1, 0).len(), 1);
 }
 
 #[test]
@@ -737,6 +801,30 @@ fn events_that_belong_to_nothing_have_no_effect() {
         let report = if turn % 2 == 0 { KEY_A } else { [0; 8] };
         assert_eq!(run.report(1, &report, 1, 0).len(), 1);
     }
+}
+
+#[test]
+fn an_event_without_an_entry_does_not_disturb_the_start() {
+    let commands = |noise: bool| {
+        let mut run = Run::with(3, receiver());
+        let mut ready = 0;
+        for _ in 0..400 {
+            if noise {
+                run.model.set(|world| {
+                    if world.registers[STATUS / 4] & 1 != 0 {
+                        return;
+                    }
+                    for endpoint in [3, 5] {
+                        world.event([0, 1 << 24, transfer_event(1, endpoint)]);
+                    }
+                });
+            }
+            ready += run.events(1).len();
+        }
+        assert_eq!(ready, 1);
+        run.model.set(|world| world.commands)
+    };
+    assert_eq!(commands(true), commands(false));
 }
 
 #[test]

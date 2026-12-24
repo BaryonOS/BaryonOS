@@ -265,7 +265,9 @@ fn all_packet_words_and_intervals_obey_speed_without_confusing_packets_with_repo
             assert_eq!(
                 select(&single(&KEYBOARD, &input), 0, speed).map(|binding| binding.interval_ms),
                 match (speed, interval) {
-                    (_, 0) | (Speed::Low, 1..=9) | (Speed::High, 17..) => Err(Error::Endpoint),
+                    (_, 0) => Err(Error::Endpoint),
+                    (Speed::Low, 1..=9) => Ok(10),
+                    (Speed::High, 17..) => Ok(7),
                     _ => Ok(interval),
                 }
             );
