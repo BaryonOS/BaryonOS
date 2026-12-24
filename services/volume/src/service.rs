@@ -442,7 +442,8 @@ impl Service {
     /// A writable instance flushes before it serves any request: the chosen
     /// copy may so far exist only in the device cache, while later commits
     /// may free chunks that the other, fallback copy still references. If
-    /// that flush fails, the instance does not start. In the system domain
+    /// that flush fails, the instance does not start; after a reset of the disk the
+    /// copy is read again first, and may then still count. In the system domain
     /// such a chunk is wiped, so the fallback copy no longer leads to the
     /// earlier content of a record there (ADR-SYSTEM-DOMAIN-WIPE-20261222).
     pub fn recover(epoch: u64, read_only: bool, disk: &mut impl Disk) -> Result<Self, Status> {
@@ -508,7 +509,14 @@ impl Service {
                     table::Recovered::Unclaimed => return Err(Status::Corrupt),
                 };
                 if !self.read_only {
-                    self.flush(disk)?;
+                    let mut flushed = self.flush(disk);
+                    // The disk was reset while the tables were read, so what they said may be
+                    // gone. The chosen copy counts when it is still there after the reset.
+                    if flushed == Err(Status::Unknown) && self.table.generation != 0 {
+                        table::read_again(disk, &mut self.table, &mut self.cache.bytes)?;
+                        flushed = self.flush(disk);
+                    }
+                    flushed?;
                 }
                 // What the previous session freed but did not wipe, or uploaded
                 // but did not commit. An error must not close the documents:

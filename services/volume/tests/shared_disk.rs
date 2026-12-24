@@ -2,7 +2,10 @@
 //! host-only model; `reset-data` of `tools/run_volume.py` has the native reset.
 mod common;
 use common::{fill, pattern, recover, Local, SimDisk};
-use volume_core::{client::Client, service::Service, table::Table, Disk, Status, SECTOR};
+use volume_core::{
+    client::Client, service::Service, table, table::Table, wire, wire::Header, Disk, Status,
+    SECTOR, TABLE_SECTORS,
+};
 
 const EPOCH: u64 = 7;
 
@@ -13,7 +16,23 @@ fn shared() -> (Service, SimDisk) {
 }
 
 fn client<'a>(service: &'a mut Service, disk: &'a mut SimDisk, epoch: u64) -> Client<Local<'a>> {
-    let domain = 0;
+    client_of(service, disk, epoch, 0)
+}
+
+fn domain_client<'a>(
+    service: &'a mut Service,
+    disk: &'a mut SimDisk,
+    domain: usize,
+) -> Client<Local<'a>> {
+    client_of(service, disk, EPOCH, domain)
+}
+
+fn client_of<'a>(
+    service: &'a mut Service,
+    disk: &'a mut SimDisk,
+    epoch: u64,
+    domain: usize,
+) -> Client<Local<'a>> {
     Client::new(
         Local {
             service,
@@ -21,7 +40,7 @@ fn client<'a>(service: &'a mut Service, disk: &'a mut SimDisk, epoch: u64) -> Cl
             domain,
         },
         epoch,
-        1000,
+        1000 * (domain as u64 + 1),
     )
 }
 
@@ -115,4 +134,124 @@ fn a_reset_anywhere_in_a_save_never_gives_a_lost_save() {
         saved >= 1 && failed >= 3 && unknown >= 3,
         "{saved} {failed} {unknown}"
     );
+}
+
+/// The abort in `settle` has to end the uploads of every domain, because the reset dropped
+/// their content while the disk accepts the next flush.
+#[test]
+fn a_reset_before_a_new_name_ends_the_uploads_of_the_others() {
+    let (mut service, mut disk) = shared();
+    let mut c = client(&mut service, &mut disk, EPOCH);
+    c.write(0, 0, b"Doc", 700, fill(0, 1)).unwrap();
+    let mut other = domain_client(&mut service, &mut disk, 1);
+    let first = other.transport.service.table().entries[8].revision;
+    let upload = other.write_partial(8, first, b"Other", 600, 600, fill(8, 1));
+    let upload = upload.unwrap();
+    other.transport.disk.reset();
+    let mut c = client(&mut service, &mut disk, EPOCH);
+    assert_eq!(c.rename(0, 1, b"New"), Err(Status::Io));
+    let mut other = domain_client(&mut service, &mut disk, 1);
+    let mut commit = Header::new(wire::COMMIT, upload, EPOCH, 8);
+    commit.revision = first;
+    commit.aux = 600;
+    let (answer, _) = other.exchange(&commit, &[]).unwrap();
+    assert_eq!(answer.status, Status::Io as i32);
+    assert_eq!(service.table().entries[8].revision, 0);
+}
+
+/// A failed comparison prints its two sides, and a table is long.
+#[derive(PartialEq)]
+struct Found(Table);
+impl core::fmt::Debug for Found {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "generation {}", self.0.generation)
+    }
+}
+
+fn mounted(disk: &mut SimDisk) -> Result<Found, Status> {
+    Service::recover(EPOCH + 1, false, disk).map(|service| Found(*service.table()))
+}
+
+/// The scan of the copies goes past a sector of the older attempt that cannot be read, and
+/// that resets the disk at every mount.
+#[test]
+fn an_unreadable_sector_of_the_other_copy_never_closes_the_volume() {
+    let mut disk = SimDisk::v4();
+    disk.shared = true;
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    domain_client(&mut service, &mut disk, 0)
+        .write(0, 0, b"Doc", 10, fill(0, 1))
+        .unwrap();
+    for (object, revision) in [(16, 0), (16, 1)] {
+        domain_client(&mut service, &mut disk, 2)
+            .write(
+                object,
+                revision,
+                b"Settings",
+                10,
+                fill(object, revision + 1),
+            )
+            .unwrap();
+    }
+    let known = *service.table();
+    let newest = table::address(Table::slot(known.generation), TABLE_SECTORS);
+    let mut image = disk.durable;
+    image[newest as usize] = [0; SECTOR];
+    let older = Ok(Found(recover(image.clone()).unwrap()));
+    assert_eq!(older.as_ref().unwrap().0.generation, known.generation - 1);
+    let mut disk = SimDisk::from_image(image);
+    disk.shared = true;
+    disk.bad_sector = Some(newest + 1);
+    for _ in 0..3 {
+        assert_eq!(mounted(&mut disk), older);
+    }
+}
+
+/// A reset at every place of a mount, on a disk that still holds the last save only in its
+/// cache. The mount never goes on with tables that the reset dropped.
+#[test]
+fn a_reset_during_a_mount_never_keeps_tables_that_are_gone() {
+    let (mut service, mut disk) = shared();
+    let mut c = client(&mut service, &mut disk, EPOCH);
+    c.write(0, 0, b"Doc", 700, fill(0, 1)).unwrap();
+    c.write(0, 1, b"Doc", 700, fill(0, 2)).unwrap();
+    let before = disk.durable.clone();
+    let confirmed = Ok(Found(*service.table()));
+    client(&mut service, &mut disk, EPOCH)
+        .rename(0, 2, b"New")
+        .unwrap();
+    let newest = Found(*service.table());
+    let cached: Vec<_> = (0u64..)
+        .zip(before.iter().zip(&disk.durable))
+        .filter(|(_, (old, new))| old != new)
+        .map(|(sector, (_, new))| (sector, *new))
+        .collect();
+    let start = |cached: &[(u64, [u8; SECTOR])]| {
+        let mut disk = SimDisk::from_image(before.clone());
+        disk.shared = true;
+        disk.pending = cached.to_vec();
+        disk
+    };
+    let mut quiet = start(&cached);
+    assert_eq!(mounted(&mut quiet), Ok(newest));
+    let (mut open, mut closed) = (0, 0);
+    for at in 0..=quiet.ops {
+        let mut disk = start(&cached);
+        disk.reset_at_read = Some(at);
+        // The flush of the mount.
+        disk.reset_at = (at == quiet.ops).then_some(0);
+        match mounted(&mut disk) {
+            Ok(table) => {
+                assert_eq!(recover(disk.durable.clone()).map(Found), Ok(table), "{at}");
+                open += 1;
+            }
+            Err(_) => closed += 1,
+        }
+        // With everything on the disk already, one reset costs nothing.
+        let mut disk = start(&[]);
+        disk.reset_at_read = Some(at);
+        disk.reset_at = (at == quiet.ops).then_some(0);
+        assert_eq!(mounted(&mut disk), confirmed, "{at}");
+    }
+    assert!(open >= 1 && closed >= 1, "{open} {closed}");
 }

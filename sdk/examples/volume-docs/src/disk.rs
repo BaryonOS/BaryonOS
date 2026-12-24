@@ -27,13 +27,13 @@ pub fn status(error: Error) -> Status {
 
 /// 100 Hz ticks, ten times the longest reset of a lane in the kernel.
 const RESET_ENDS: u64 = 100;
-/// A failed request resets the disk, and until that ends each new one gets -8. A
-/// caller that goes on after a failed read must not see that as another failure.
-fn submit_read(device: BlockDevice, sector: u64, length: u64) -> Result<u64, Error> {
+/// A failed request resets the disk, and until that ends each new one gets -8, which the
+/// kernel then did not take. Nobody may see that as another failure.
+fn submit(request: impl Fn() -> Result<u64, Error>) -> Result<u64, Error> {
     let mut end = None;
     let mut polls = 0;
     loop {
-        match native::block_read(device, sector, 0, length) {
+        match request() {
             Err(error) if error.is_again() => {
                 polls += 1;
                 // Older profiles have no clock.
@@ -75,7 +75,8 @@ impl Disk for NativeDisk {
             .zip(buffer.chunks_mut(RUN_MAX))
         {
             tick();
-            let ticket = submit_read(self.device, sector, run.len() as u64).map_err(status)?;
+            let ticket = submit(|| native::block_read(self.device, sector, 0, run.len() as u64))
+                .map_err(status)?;
             let resets =
                 native::block_wait(self.device, ticket, run, UNTIL_KERNEL).map_err(status)?;
             self.unflushed.used(resets);
@@ -84,7 +85,7 @@ impl Disk for NativeDisk {
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
         tick();
-        let ticket = native::block_write(self.device, sector, buffer).map_err(status)?;
+        let ticket = submit(|| native::block_write(self.device, sector, buffer)).map_err(status)?;
         let resets =
             native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(status)?;
         self.unflushed.used(resets);
@@ -92,7 +93,7 @@ impl Disk for NativeDisk {
     }
     fn flush(&mut self) -> Result<(), Status> {
         tick();
-        let result = native::block_flush(self.device)
+        let result = submit(|| native::block_flush(self.device))
             .and_then(|ticket| native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL));
         self.unflushed.flushed(result).map_err(status)
     }

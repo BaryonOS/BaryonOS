@@ -1245,9 +1245,37 @@ pub fn recover_or_unclaimed(
         }
         Some(slot) => {
             Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
+            // A reset since the scan can bring back what this copy held before, which is
+            // older than the other copy.
+            let scanned = if slot == 0 { zero.valid } else { one.valid };
+            if scanned != Some(out.generation) {
+                return Err(Status::Io);
+            }
             Ok(Recovered::Mounted(true))
         }
     }
+}
+
+/// Read the copy that recovery chose once more, whole and from the disk. The scan also
+/// touches sectors of the other copy, and one of those that cannot be read resets the disk
+/// at every mount; the chosen copy has none.
+pub fn read_again(
+    disk: &mut impl Disk,
+    out: &mut Table,
+    buffer: &mut [u8; CHUNK],
+) -> Result<(), Status> {
+    let generation = out.generation;
+    let slot = Table::slot(generation);
+    let mut ahead = ReadAhead {
+        first: 0,
+        length: 0,
+        bytes: buffer,
+    };
+    Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
+    if out.generation != generation {
+        return Err(Status::Io);
+    }
+    Ok(())
 }
 
 /// Persist a recognizable format marker before the first staged content or
