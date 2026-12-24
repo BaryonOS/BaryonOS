@@ -918,7 +918,7 @@ fn a_notice_that_is_not_sent_ends_the_right_and_a_busy_app_gets_none() {
         let notice = ui.take_handover().unwrap();
         ui.handed_over(notice, false).unwrap();
         assert_eq!(ui.view().status, Status::SheetsClosed);
-        assert!(!ui.view().sheets && ui.view().contents.is_some());
+        assert!(ui.view().sheets && ui.view().contents.is_some());
         let last = *host.borrow().requests.last().unwrap();
         assert_eq!(
             (last.operation, last.count, last.revision),
@@ -965,7 +965,7 @@ fn unsaved_text_and_an_ended_app_give_no_notice_and_files_keeps_its_library() {
         activate(ui, SemanticId::DocumentMenu);
         activate(ui, SemanticId::OpenInSheets);
         assert_eq!(ui.view().status, Status::SheetsClosed);
-        assert!(!ui.view().sheets);
+        assert!(ui.view().sheets, "it can be opened again");
         assert_eq!(ui.take_handover(), None);
         assert!(ui.view().list_loaded && ui.view().contents.is_some());
     });

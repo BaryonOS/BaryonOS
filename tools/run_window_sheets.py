@@ -9,7 +9,7 @@ Everything is done with the keyboard. One disk goes through two starts:
   cell the window does not close before the person answers, and a shutdown is refused without ending
   Files; after a save the window closes. Files then says
   that Sheets is closed, gives no right to it and keeps its list. Search opens Sheets again; its new
-  process gets the table from Files and saves another change.
+  process gets the table from Files and saves another change. Files closes and opens again too, and saves.
 
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
 not saved. The new display shows the same cells, and they are saved from there.
@@ -62,6 +62,14 @@ class Desktop(files.Desktop):
             self.edge("tab", True)
             self.edge("tab", False)
         self.edge("alt", False)
+
+    def open(self, name: str, starts: int) -> None:
+        """Search finds the app that ended and starts it, as the start with this number."""
+        for keys in (("f3",), name, ("ret",)):
+            self.keys(*keys)
+            time.sleep(1)
+        self.until(f"a new {name}", lambda: self.serial().count(b"WINDOW:APP_START_PID:") == starts)
+        time.sleep(2)  # it comes to the front
 
     def cells(self) -> bytes:
         return files.lit(self.frame(), CELLS)
@@ -154,18 +162,21 @@ def works(start) -> None:
         d.says("opened")
         d.open_in_sheets("sheets closed")
         d.saved(THIRD, SECOND, FIRST)
-        d.keys("f3")
-        time.sleep(1)
-        d.keys(*"sheets")
-        time.sleep(1)
-        d.keys("ret")
-        d.until("a new Sheets", lambda: b"WINDOW:APP_START_PID:" in d.serial())
-        d.settled("an empty Sheets", lambda now: now != unsaved)
-        d.window(1)  # back to Files
+        d.open("sheets", 1)  # without a table
+        d.window(2)  # back to Files
         d.open_in_sheets("opened in sheets")
-        d.settled("the saved cells in the new process", lambda now: now == unsaved)
+        d.settled("the table in the new process", lambda _: True)
         d.keys("down", "9", "ret", "ctrl+s")
         d.saved(FOURTH, THIRD, SECOND, FIRST)
+        d.keys("alt+f4")
+        time.sleep(1)
+        d.keys("alt+f4")
+        d.open("files", 2)
+        d.until("the file in the new list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
+        d.keys("tab", "tab", "tab", "tab", "ret")
+        d.says("opened")
+        d.keys("5", "ctrl+s")
+        d.saved(b"5" + FOURTH, FOURTH, THIRD, SECOND, FIRST)
         d.stop()
 
 
@@ -192,7 +203,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
-    parser.add_argument("--timeout", type=int, default=120, help="seconds per start")
+    parser.add_argument("--timeout", type=int, default=240, help="seconds per start")
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")

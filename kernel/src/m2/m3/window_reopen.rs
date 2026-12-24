@@ -19,11 +19,12 @@ const STARTED: u64 = 752;
 const ENDPOINTS: usize = 4;
 const NODES: usize = 20;
 
-/// The links of Files (place 0) with the volume service and the project service are made
-/// only at the start of the machine, so it does not start again yet. The test image with
-/// the assist broker uses `STARTED` on the page of the compositor itself.
+/// shortcut: with the project service, Files (place 0) does not start again until that service
+/// accepts its new process too. The test image with the assist broker uses `STARTED` on the
+/// page of the compositor itself.
 fn reopens(place: usize) -> bool {
-    place != 0 && !cfg!(feature = "test-window-session-assist")
+    (place != 0 || !cfg!(feature = "test-window-session-projects"))
+        && !cfg!(feature = "test-window-session-assist")
 }
 
 /// TEST only: the time that each part of a start takes.

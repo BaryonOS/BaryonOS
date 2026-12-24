@@ -36,9 +36,9 @@ impl AppSlot {
 }
 
 /// Whether the kernel starts this app again after it ended (`window_reopen.rs`).
-/// shortcut: Files stays out until the kernel can link its new process with storage.
+/// In an image with the project service it refuses Files; the person then reads that it did not start.
 pub const fn opens_again(index: usize) -> bool {
-    matches!(index, 1..=4)
+    index < 5
 }
 
 /// Maximum app records in WINCOMP1. Capacity does not mean installed apps.

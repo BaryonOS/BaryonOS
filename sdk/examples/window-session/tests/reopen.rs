@@ -198,26 +198,20 @@ fn a_stopped_app_offers_to_open_again_by_pointer_and_by_key() {
 }
 
 #[test]
-fn files_is_not_offered_again() {
-    let index = 0;
-    let mut desk = Desk::new(1);
-    desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
-    desk.close(index);
-    assert_eq!(desk.choose_in_menu(index), Command::None);
-    desk.scene.ask_open(index);
-    assert_eq!(desk.request(), None);
-
-    let mut desk = Desk::new(1);
-    desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
-    desk.stop(index);
-    assert_eq!(desk.choose_in_menu(index), Command::Activate(index));
-    desk.scene.select(index).unwrap();
-    desk.scene.stopped_key(KeyboardEvent {
-        key: PhysicalKey::Enter,
-        action: KeyAction::Press,
-        modifiers: KeyboardModifiers::default(),
-    });
-    assert_eq!(desk.request(), None);
+fn files_and_sheets_are_offered_again() {
+    for index in [0, 3] {
+        for stopped in [false, true] {
+            let mut desk = Desk::new(1);
+            desk.scene = Scene::with_apps(1280, 720, 1, &[17, 29, 31, 37]).unwrap();
+            if stopped {
+                desk.stop(index);
+            } else {
+                desk.close(index);
+            }
+            desk.scene.ask_open(index);
+            assert_eq!(desk.request(), Some([25, index as u8]));
+        }
+    }
 }
 
 #[test]

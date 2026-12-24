@@ -522,6 +522,12 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
     }
 }
 
+/// Files starts with a read-only view.
+const CLIENT_READ_ONLY: bool = cfg!(any(
+    feature = "test-system-recover",
+    feature = "test-window-session-readonly-mode"
+));
+
 /// The volume service with its disk ranges, the key service, and Files as their client.
 fn storage(s: &State) {
     let [init, key, volume, app] = [INIT, KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
@@ -670,13 +676,7 @@ fn storage(s: &State) {
     for (at, value) in [
         (72, doc_reply),
         (80, app_document),
-        (
-            112,
-            u64::from(cfg!(any(
-                feature = "test-system-recover",
-                feature = "test-window-session-readonly-mode"
-            ))),
-        ),
+        (112, u64::from(CLIENT_READ_ONLY)),
         (168, volume),
     ] {
         put(s, MATERIAL, at, value);

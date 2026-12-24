@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """A person closes an app and opens it again (#1758), in the product image and with the keyboard.
 
-With kernel feature native-window-session-net, for Calculator, Photos, Diagnostics and Sheets in turn:
+With kernel feature native-window-session-net, for Calculator, Photos, Diagnostics, Sheets and Files in turn:
 
 * the window closes, search opens the app again, and it shows what it showed before;
 * the new Calculator takes keys, and the other apps keep their process;
-* after two rounds the machine has as many processes and handles, and no more pages in use;
-* Files closes as well, but does not start again: its links are made only at the start of the machine.
+* after two rounds the machine has as many processes and handles, and no more pages in use.
 
 With kernel feature test-window-session-net-recovery the input source faults after Calculator was opened
 again and closed. The new display opens it, and it can close and open once more. Then Calculator faults;
@@ -36,7 +35,7 @@ import volume_disk as v
 FEATURE = "native-window-session-net"
 START = re.compile(rb"^WINDOW:APP_START_PID:(\d+)\r?\n", re.M)
 REPLACED = b"WINDOW:RECOVERIES:00000000000000000001"
-APPS = ("calculator", "photos", "diagnostics", "sheets")
+APPS = ("calculator", "photos", "diagnostics", "sheets", "files")
 CLOCK = 300  # pixels that the clock may change
 # Process 5, the input source, faults at 50 s; process 7, Calculator, at 150 s, after the rest of the case.
 FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1;7 1 15000 1")
@@ -103,13 +102,6 @@ def works(d: Desktop, report: dict) -> None:
         raise ValueError("the machine needs more after the apps were opened again")
     if len(before["handles"].keys() - now["handles"].keys()) != len(APPS):
         raise ValueError("another process ended as well")
-    d.choose("files")
-    d.settle()
-    d.does("files closes", ("alt+f4",))
-    d.choose("files")
-    d.settle()
-    if d.starts() != 2 * len(APPS):
-        raise ValueError("an app started that should not")
 
 
 def faults(d: Desktop, report: dict) -> None:

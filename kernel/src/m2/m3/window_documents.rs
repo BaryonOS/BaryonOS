@@ -13,14 +13,40 @@ const PLACES: &[usize] = &[3];
 #[cfg(feature = "test-window-session-documents")]
 const PLACES: &[usize] = &[3, 2];
 
+/// Files, as a place in `APPS`.
+const FILES: usize = 0;
+
 /// The volume service knows the process of this app.
 pub(super) fn linked(place: usize) -> bool {
-    PLACES.contains(&place)
+    place == FILES || PLACES.contains(&place)
 }
 
-/// The send right on the ingress that the volume service keeps, only so that the kernel can
-/// give it to the next process of an app.
-static OWN: AtomicU64 = AtomicU64::new(0);
+/// The words on the page of the volume service with the reply endpoint and the process of
+/// this app; the service reads them as `PLACES`.
+fn words(place: usize) -> Option<[u64; 2]> {
+    if place == FILES {
+        return Some([88, 160]);
+    }
+    let app = PLACES.iter().position(|&other| other == place)? as u64;
+    Some([400 + 16 * app, 408 + 16 * app])
+}
+
+/// The send rights on the ingress of Files and on that of the document apps. The volume
+/// service keeps them, only so that the kernel can give them to the next process of an app.
+static OWN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+fn own(place: usize) -> u64 {
+    OWN[usize::from(place != FILES)].load(Relaxed)
+}
+/// A new ingress of the volume service. `at` is its word there, and `OWN` its send right.
+fn ingress(s: &State, own: usize, at: u64) {
+    let (e, volume) = (m4::engine(), s.processes[VOLUME].pid);
+    let root = e.create_endpoint(volume).unwrap();
+    put(s, VOLUME, at, e.derive(volume, root, RECV).unwrap());
+    let send = e.derive(volume, root, SEND | capability_core::TRANSFER);
+    OWN[own].store(send.unwrap(), Relaxed);
+    e.close(volume, root).unwrap();
+}
 
 /// What `connect` needs of the volume service, which can close its own handles and write
 /// its own page: a living process with that send right, a free slot, and both words of the
@@ -28,13 +54,10 @@ static OWN: AtomicU64 = AtomicU64::new(0);
 pub(super) fn vacant(s: &State, place: usize) -> bool {
     let volume = &s.processes[VOLUME];
     let e = m4::engine();
-    let app = PLACES.iter().position(|&other| other == place);
-    app.is_some_and(|app| {
-        let words = 400 + 16 * app as u64;
+    words(place).is_some_and(|words| {
         volume.status != Status::Dead
-            && word(s, VOLUME, words) == 0
-            && word(s, VOLUME, words + 8) == 0
-            && e.check_delegation(volume.pid, OWN.load(Relaxed), SEND).is_ok()
+            && words.iter().all(|&at| word(s, VOLUME, at) == 0)
+            && e.check_delegation(volume.pid, own(place), SEND).is_ok()
             && e.available_slots(volume.pid) >= 1
     })
 }
@@ -42,25 +65,39 @@ pub(super) fn vacant(s: &State, place: usize) -> bool {
 /// Link the process in `place` with the volume service, at its first start or a later one.
 /// The service reads its words at its own start, or when init sends STARTED.
 pub(super) fn connect(s: &State, place: usize) {
-    let Some(app) = PLACES.iter().position(|&other| other == place) else {
+    let Some([reply_word, sender_word]) = words(place) else {
         return;
     };
-    let (app, slot, e) = (app as u64, APPS[place], m4::engine());
+    let (slot, e) = (APPS[place], m4::engine());
     let [pid, volume] = [slot, VOLUME].map(|slot| s.processes[slot].pid);
-    let request = e
-        .bootstrap_delegate(volume, OWN.load(Relaxed), pid, SEND)
-        .unwrap();
+    let request = e.bootstrap_delegate(volume, own(place), pid, SEND).unwrap();
     let (receive, reply) = channel(e, pid, volume);
     settings::least_privilege(e, pid, &[request, receive]);
-    for (slot, at, value) in [
-        (VOLUME, 400 + 16 * app, reply),
-        (VOLUME, 408 + 16 * app, pid),
-        (slot, 720, request),
-        (slot, 728, receive),
-        (slot, 736, volume),
-        (slot, 744, word(s, VOLUME, 32)),
-        (slot, 752, app),
-    ] {
+    put(s, VOLUME, reply_word, reply);
+    put(s, VOLUME, sender_word, pid);
+    let page = if place == FILES {
+        // Files offers only the document apps of this image, one bit for each.
+        let offered = (1 << PLACES.len()) - 1;
+        let mode = u64::from(CLIENT_READ_ONLY);
+        [
+            (72, receive),
+            (80, request),
+            (112, mode),
+            (168, volume),
+            (720, offered),
+        ]
+    } else {
+        let app = (reply_word - 400) / 16;
+        let epoch = word(s, VOLUME, 32);
+        [
+            (720, request),
+            (728, receive),
+            (736, volume),
+            (744, epoch),
+            (752, app),
+        ]
+    };
+    for (at, value) in page {
         put(s, slot, at, value);
     }
 }
@@ -68,23 +105,30 @@ pub(super) fn connect(s: &State, place: usize) {
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// Call after the VOLUME words. The general manifest leaves the second ingress
-/// without a sender, so that one is replaced.
+/// without a sender and keeps no send right on the first, so both are replaced.
 pub(super) fn manifest(s: &State) {
     let [init, volume] = [INIT, VOLUME].map(|slot| s.processes[slot].pid);
     let epoch = word(s, VOLUME, 32);
     let e = m4::engine();
-    let closed = e.close(volume, word(s, VOLUME, 80));
-    require(closed.is_ok(), b"DOCUMENT_REWIRE");
-    let shared = e.create_endpoint(volume).unwrap();
-    let ingress = e.derive(volume, shared, RECV).unwrap();
-    let request = e.bootstrap_delegate(volume, shared, init, SEND).unwrap();
-    let own = e.derive(volume, shared, SEND | capability_core::TRANSFER);
-    OWN.store(own.unwrap(), Relaxed);
-    e.close(volume, shared).unwrap();
+    for (slot, at) in [
+        (VOLUME, 80),
+        (VOLUME, 56),
+        (VOLUME, 88),
+        (MATERIAL, 72),
+        (MATERIAL, 80),
+    ] {
+        let closed = e.close(s.processes[slot].pid, word(s, slot, at));
+        require(closed.is_ok(), b"DOCUMENT_REWIRE");
+    }
+    ingress(s, 0, 56);
+    ingress(s, 1, 80);
+    connect(s, FILES);
+    let request = e
+        .bootstrap_delegate(volume, OWN[1].load(Relaxed), init, SEND)
+        .unwrap();
     let (receive, reply) = channel(e, init, volume);
     settings::least_privilege(e, init, &[request, receive]);
     for (slot, at, value) in [
-        (VOLUME, 80, ingress),
         (VOLUME, 72, reply),
         // The one domain that may close the volume, plus one.
         (VOLUME, 104, 2),
@@ -95,14 +139,10 @@ pub(super) fn manifest(s: &State) {
     ] {
         put(s, slot, at, value);
     }
-    let mut offered = 0;
     for (app, &place) in (0..).zip(PLACES) {
         connect(s, place);
         put(s, INIT, 704 + 8 * app, place as u64 + 1);
-        offered |= 1 << app;
     }
-    // Files offers only the document apps of this image, one bit for each.
-    put(s, MATERIAL, 720, offered);
 }
 
 pub(super) fn poll(s: &State) {

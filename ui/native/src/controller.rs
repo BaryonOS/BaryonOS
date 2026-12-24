@@ -598,7 +598,6 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.document
                 .end_in_app(notice.app.into(), notice.object, notice.revision)
                 .map_err(|e| self.failed(Error::Storage(e)))?;
-            self.sheets = false;
             self.status = Status::SheetsClosed;
         }
         self.invalidate()
@@ -630,8 +629,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             // Here this says that the app ended, not that Files lost the volume.
             Err(StorageError::Service(volume_core::Status::Access)) => {
-                // Until the next start, so the menu does not offer it again.
-                self.sheets = false;
+                // The person can open it again, so the menu keeps the offer.
                 self.status = Status::SheetsClosed;
             }
             Err(error) => return Err(self.failed(Error::Storage(error))),
