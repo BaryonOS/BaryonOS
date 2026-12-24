@@ -1063,9 +1063,9 @@ jobs:
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     # Scale 1 budgets 18 min for network, 12 each for relink and write
-    # failure, 8 for cold UI, 8 for VM-FR and 15 for display modes.
+    # failure, 12 for cold UI, 8 for VM-FR and 15 for display modes.
     # Reserve another 5 min for setup, packaging and evidence collection.
-    timeout-minutes: 80
+    timeout-minutes: 82
     strategy:
       fail-fast: false
       matrix:
@@ -1332,10 +1332,10 @@ jobs:
           python3 -B tools/release_image_gate.py --package "$CI_EVIDENCE_DIR/BaryonOS-Venstersessie-Windows-QEMU.zip" "${enforce[@]}" | tee "$CI_EVIDENCE_DIR/release-package-gate.md"
       - name: Cold reopen the packaged product through its ordinary UI
         if: ${{ success() && matrix.scale == 1 }}
-        timeout-minutes: 8
+        timeout-minutes: 12
         # Three complete product boots with no NIC; 154 and 182 s on hosted runners with five
-        # apps. The separate network smoke above remains unchanged; neither scope
-        # substitutes for the other.
+        # apps, and more than 360 s on the slowest ones (#1813). The separate network smoke
+        # above remains unchanged; neither scope substitutes for the other.
         run: |
           python3 -B -u - <<'PY_PRODUCT_COLD'
           import json, os, re, stat, subprocess, sys, tempfile, zipfile
@@ -1435,9 +1435,9 @@ jobs:
                          "--build-dir", str(cold_build), "--product-bundle", str(bundle),
                          "--expected-source", source, "--manifest-sha256", manifest_sha256,
                          "--kernel-sha256", pins["kernel_sha256"],
-                         "--loader-sha256", pins["loader_sha256"], "--timeout", "360"]
+                         "--loader-sha256", pins["loader_sha256"], "--timeout", "600"]
               with private_path(evidence / "product-cold.txt").open("xb") as log:
-                  subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=390)
+                  subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=630)
               report = load_json(private_path(cold_build / "product-cold-result.json", regular=True), "product cold result", 1024 * 1024)
               if (report.get("passed") is not True or report.get("expected_source_commit") != source
                       or report.get("expected_manifest_sha256") != manifest_sha256
