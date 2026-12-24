@@ -5,6 +5,8 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 mkdir -p results
+files= vault=
+trap 'rm -rf ${files:+"$files"} ${vault:+"$vault"}' EXIT
 for what in "${@:-recovery-large everyday small damage}"; do
     for one in $what; do
         files=$(mktemp -d -p work)
@@ -22,7 +24,7 @@ for name in sys.argv[1:]:
         if ns:
             times.setdefault((what, form), []).append(int(ns) / 1e6)
         else:
-            print(f'  {what:36}{form:22}{int(size):>12}')
+            print(f'  {what:46}{form:22}{int(size):>12}')
     for (what, form), v in times.items():
         low, mid, high = statistics.quantiles(v, n=4)
         print(f'  {what:46}{form:22}{mid:10.3f} ms  [{low:.3f} to {high:.3f}]')
