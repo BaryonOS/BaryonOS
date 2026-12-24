@@ -147,10 +147,14 @@ impl Store {
 }
 
 /// A firmware that starts quickly connects only the disk that it boots from, so
-/// the search is repeated once after every driver was offered every device.
+/// the search is repeated once after every driver was offered every device. The
+/// product loader did that before it recorded the display, and does not repeat it.
 fn locate(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
     if let Some(store) = search(fw, boot, scratch)? {
         return Ok(Some(store));
+    }
+    if cfg!(feature = "product-boot-test") {
+        return Ok(None);
     }
     connect_all(fw)?;
     search(fw, boot, scratch)
