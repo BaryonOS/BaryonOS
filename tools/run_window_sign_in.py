@@ -41,8 +41,9 @@ MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, CONFIRM = 2, 8  # operations in services/auth/src/wire.rs
 THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
-WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END = 1, 2, 3, 4, 5  # orders to the kernel; with 256 * operation: while AUTH handles that request
+WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
+DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED = range(1, 9)  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
@@ -291,10 +292,10 @@ class EndedShown(Look):
 
 
 class EndedSaving(Look):
-    """AUTH ends when it has just sent the records of the new account."""
+    """AUTH ends when it has just sent the last part of the records of the new account."""
     def steps(self):
         key = yield from self.confirm()
-        self.order(END_IN_SAVE, WRITE)
+        self.order(END_IN_SAVE, WRITTEN)
         self.press("ret")
         yield self.ended()
         yield from self.look("AUTH ended during the save of the records")
@@ -305,7 +306,7 @@ class StoreEnded(EndedSaving):
     """The settings service ends instead: AUTH must not take that for an empty store."""
     def steps(self):
         key = yield from self.confirm()
-        self.order(END_STORE, WRITE)
+        self.order(END_STORE, WRITTEN)
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
         # The screen keeps the typed copy until the answer, for which AUTH takes up to 30 s.
@@ -320,11 +321,15 @@ class StoreEnded(EndedSaving):
 
 class After(Look):
     """The account was saved whole or not at all; both ways end at a desktop."""
+    saved = False
+
     def steps(self):
         yield self.at(LOCK)
         self.press("ret")
         yield lambda: self.page in (WELCOME, USERS, AUTH) and self.waited(5)
         self.note(f"the next start: page {self.page}")
+        if self.saved and self.page == WELCOME:
+            raise RuntimeError("the store had the account, and the next start does not")
         yield from First.steps(self) if self.page == WELCOME else self.enter_from_list()
 
     def enter_from_list(self):
@@ -410,6 +415,33 @@ class CutMaking(Look):
         yield lambda: re.search(rb"SIGN_IN:REQUEST:0*%d\r?\n" % CONFIRM, self.serial)
         self.qmp.command("stop")
         self.note("power cut while AUTH made the account")
+
+
+class CutSaving(Look):
+    """The kernel stops the machine itself: a stop from here would come much later than the place it is for."""
+    cut = CUT, WRITTEN
+
+    def steps(self):
+        yield from self.confirm()
+        self.order(*self.cut)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:CUT" in self.serial
+        self.qmp.command("stop")
+        self.note("power cut in the making of the account")
+
+
+class CutSaved(CutSaving):
+    """The store has written the records, and AUTH does not know it yet."""
+    cut = CUT_ANSWERED, WRITTEN
+
+
+class CutDefined(CutSaving):
+    """The TPM has the counter of the account, and the disk has nothing."""
+    cut = CUT_TPM, DEFINE_EPOCH
+
+
+class AfterSaved(After):
+    saved = True
 
 
 class CutShown(Look):
@@ -604,6 +636,9 @@ CASES = {
     "lock-during": (First, Raised),
     "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),
+    "cut-defined": (CutDefined, First),
+    "cut-saving": (CutSaving, After),
+    "cut-saved": (CutSaved, AfterSaved),
     "tpm-silent": (First, Silent),
     "tpm-absent": (First, Without),
     "delay": (First, Guesses, Again),

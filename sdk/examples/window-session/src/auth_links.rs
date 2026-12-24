@@ -139,7 +139,11 @@ impl Queue for StoreLink {
         let to = handle(TO_STORE).ok_or(())?;
         let sent = give(SendEndpoint::from_handle(to), records::TAG, message).map_err(|_| ())?;
         if sent {
-            count(528, u64::from(message[6]));
+            // 256 more: a write that has everything with this part.
+            let whole = records::parse_request(message).is_some_and(|part| {
+                part.op == records::OP_WRITE && part.offset + part.data.len() == part.total
+            });
+            count(528, u64::from(message[6]) + 256 * u64::from(whole));
         }
         Ok(sent)
     }
@@ -196,7 +200,10 @@ impl Tpm for O2 {
         }
         loop {
             match native::auth_tpm_collect(op as u64, reply) {
-                Ok(result) => return result.map_err(Fault::Refused),
+                Ok(result) => {
+                    count(544, op as u64);
+                    return result.map_err(Fault::Refused);
+                }
                 Err(error) if error.is_again() => {
                     let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
                     let _ = native::ipc_wait(&[], now + 1);

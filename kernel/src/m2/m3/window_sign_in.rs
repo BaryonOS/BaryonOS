@@ -115,7 +115,10 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// TEST: what the runner asks for through the memory of the guest. The mark is how it finds
 /// the number: 1 ends AUTH, 2 raises the lock epoch as a lock does; with 256 * op added:
 /// not now, but while AUTH handles that request. 3 ends AUTH and 4 ends the settings
-/// service while a request `op` of AUTH to the store has no answer. 5 ends the screen.
+/// service while a request `op` of AUTH to the store has no answer; `op` has 256 more for the
+/// last part of a write. 5 ends the screen. The others stop the whole machine at once, for a
+/// power cut at that place: 6 as 3, 7 when `op` is the last operation that the TPM did for
+/// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it.
 #[repr(C)]
 struct Order {
     mark: [u8; 24],
@@ -137,17 +140,24 @@ fn obey(s: &mut State) {
     // SAFETY: as above.
     let number = unsafe { order.read_volatile() };
     // Requests with the last operation, and the answers, of the screen or of the store.
-    let [asked, last, answered] = if matches!(number & 255, 3 | 4) {
-        [528, 536, 496]
-    } else {
-        [512, 520, 480]
+    let [asked, last, answered] = match number & 255 {
+        3 | 4 | 6 | 8 => [528, 536, 496],
+        // Nobody writes the third: the operation stays the last one until the next.
+        7 => [544, 552, 560],
+        _ => [512, 520, 480],
     }
     .map(|at| word(s, AUTH_SLOT, at));
     let (op, busy) = (number >> 8, asked != answered);
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=5)
+        || !matches!(number & 255, 1..=8)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
+        || number & 255 == 8
+            && m4::engine().endpoint_queue_ready(
+                s.processes[AUTH_SLOT].pid,
+                word(s, AUTH_SLOT, FROM_STORE),
+                RECV,
+            ) != Ok(true)
     {
         return;
     }
@@ -157,6 +167,13 @@ fn obey(s: &mut State) {
         s.auth.lock();
         epoch(s);
         return serial::write(b"WINDOW:SIGN_IN:EPOCH_RAISED\n");
+    }
+    if number & 255 >= 6 {
+        serial::write(b"WINDOW:SIGN_IN:CUT\n");
+        loop {
+            // SAFETY: IF=0 for good: no process and no device handler runs any more.
+            unsafe { asm!("cli", "hlt", options(nomem, nostack)) };
+        }
     }
     let (slot, line) = match number & 255 {
         4 => (settings::SLOT, b"WINDOW:SIGN_IN:STORE_ENDED\n".as_slice()),
