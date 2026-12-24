@@ -250,8 +250,9 @@ pub fn request(sector: &[u8; 512]) -> Option<&[u8; 32]> {
         .then(|| sector[16..].first_chunk().unwrap())
 }
 
-/// Why a start with a `PENDING` stops. All but `Write` and `Proof` stop before
-/// this start has written anything, and every one of them keeps `PENDING`.
+/// Why a start with a `PENDING` stops. Every one of them keeps `PENDING`. Only `Token`
+/// says that this start wrote nothing: the others can also follow a write, because the
+/// registration looks again before each one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Stop {

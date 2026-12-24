@@ -80,6 +80,8 @@ STOPS = {
     "no-mark": (lambda ek: pending(), "update-provisioned", REQUEST, 5),
     "more-records": (lambda ek: pending(marked=1), "lrec-written", REQUEST, 5),
     "no-tpm": (lambda ek: pending(), None, REQUEST, 6),
+    "bad-floor": (lambda ek: pending() + ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1), 7), "fresh", REQUEST, 1),
+    "taken-index": (lambda ek: pending(marked=1), "trial-taken", REQUEST, 5),
 }
 # After a whole registration: what changes, and what the next start then says.
 LATER = {
@@ -87,8 +89,9 @@ LATER = {
     "tpm-cleared": (("BOOT:TPM:ANCHOR_LOST", "BOOT:FAIL:TPM_ANCHOR", "BOOT:RECOVERY:REQUIRED"), 35),
     "tpm-replaced": (("BOOT:FAIL:TPM_IDENTITY", "BOOT:RECOVERY:REQUIRED"), 35),
     "tpm-off": (("BOOT:TPM:ABSENT:ENROLLED", *NORMAL), 33),
+    "registered-lost": (("BOOT:FAIL:TPM_UNENROLLED", "BOOT:RECOVERY:REQUIRED"), 35),
 }
-CASES = ["new", "marked", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
+CASES = ["new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
          "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
@@ -159,10 +162,14 @@ class Computer:
         with tpm_seed.server(*run_tpm.swtpm(), self.tpm) as tpm:
             values = [tpm.value(index) for index in (tpm_seed.TRIAL, tpm_seed.FLOOR)]
             confirm, counter = tpm.public(tpm_seed.CONFIRM), tpm.public(tpm_seed.GEN)
+            generation = tpm.value(tpm_seed.GEN, 8)
         if values != [b"BOSTRL01" + bytes(56), b"BOSFLR01" + struct.pack("<QQQ", 0, 1, 0) + bytes(32)]:
             raise ValueError("TRIAL or FLOOR has another record")
         if confirm[0] & tpm_seed.WRITTEN or not counter[0] & tpm_seed.WRITTEN:
             raise ValueError("CONFIRM is written, or GEN is not")
+        # Of a new software TPM; a TPM with older counters starts higher.
+        if generation != struct.pack(">Q", 1):
+            raise ValueError(f"GEN is {generation.hex()}, not one increment")
 
 
 def run(name: str, computer: Computer) -> None:
@@ -197,6 +204,9 @@ def run(name: str, computer: Computer) -> None:
     if name == "marked":
         # A newer medium after a registration that was cut: the TPM still has all of it.
         tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "update-provisioned")
+    if name == "taken-probe":
+        # Only a medium uses that number for a moment: the first start goes on and leaves the index there.
+        tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "probe-taken")
     computer.pose(pending(marked=int(name == "marked")), REQUEST)
     if name == "lost":
         # The TPM does not keep the seventh write.
@@ -217,6 +227,10 @@ def run(name: str, computer: Computer) -> None:
         return
     computer.start(33, DONE, *NORMAL)
     computer.complete()
+    if name == "taken-probe":
+        with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+            if not isinstance(tpm.public(tpm_seed.PROBE + 2), tuple):
+                raise ValueError("the index of somebody else is gone")
     if name in LATER:
         # The request is still on the disk and must count for nothing.
         if name == "tpm-cleared":
@@ -225,6 +239,8 @@ def run(name: str, computer: Computer) -> None:
             computer.tpm = run_tpm.fresh_state()
         elif name == "tpm-off":
             computer.tpm = None
+        elif name == "registered-lost":
+            computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)), REQUEST)
         said, code = LATER[name]
         if "BOOT:REGISTRATION" in computer.unchanged(code, *said):
             raise ValueError("a finished registration was started again")

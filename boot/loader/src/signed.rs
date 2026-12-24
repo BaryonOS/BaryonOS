@@ -323,7 +323,16 @@ fn is_store(_: &Firmware, _: efi::Handle) -> bool {
 /// Read one floor variable; absent reads as 0. A floor with any attributes
 /// other than NV + BS (for example runtime access, which an OS could rewrite)
 /// is untrusted and stops the boot with `BOOT:FAIL:FLOOR_ATTRIBUTES`.
-fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
+fn floor<const N: usize>(fw: &Firmware, name: [u16; N]) -> Result<u64> {
+    let value = read_floor(fw, name);
+    if value == Err(b"FLOOR_ATTRIBUTES") {
+        fail(b"FLOOR_ATTRIBUTES");
+    }
+    value
+}
+
+/// The same, for a caller that stops with a text of its own.
+fn read_floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     let mut guid = FLOOR_GUID;
     let mut attributes = 0u32;
     let mut size = 8usize;
@@ -343,7 +352,7 @@ fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     }
     check(status, b"FLOOR_READ")?;
     if attributes != FLOOR_ATTRIBUTES {
-        fail(b"FLOOR_ATTRIBUTES");
+        return Err(b"FLOOR_ATTRIBUTES");
     }
     if size != 8 {
         return Err(b"FLOOR_SIZE");
