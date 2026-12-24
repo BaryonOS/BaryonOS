@@ -69,11 +69,12 @@ pub enum Part {
 }
 
 /// What an installation reads of the medium: the part, its first sector and the number
-/// of sectors. The loader puts these pieces in memory one after the other.
+/// of sectors. The loader puts these pieces in memory one after the other. The single
+/// sectors are last, so that the firmware reads the others into whole pages.
 pub const PIECES: [(Part, u64, u64); 4] = [
     (Part::Firmware, 0, FIRMWARE_SECTORS),
-    (Part::Store, 0, 1),
     (Part::Store, INBOX, SLOT),
+    (Part::Store, 0, 1),
     (Part::Store, STORE_SECTORS - 1, 1),
 ];
 pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + SLOT + 2;
@@ -171,8 +172,8 @@ pub(crate) fn content<M: Medium>(
     let end = first + (out.len() / SECTOR) as u64;
     let places = [
         FIRMWARE_AT,
-        STORE_AT,
         STORE_AT + SLOT_A,
+        STORE_AT,
         STORE_AT + STORE_SECTORS - 1,
     ];
     for ((part, source, count), at) in PIECES.into_iter().zip(places) {

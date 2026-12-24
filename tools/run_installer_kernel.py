@@ -112,7 +112,7 @@ CASES = {
     # Neither checksum is right, so this is no table.
     "broken-tables": (KNOWN, "", "MEDIUM", GIVEN),
     "table-read-error": (KNOWN, "", "MEDIUM", REFUSED),
-    # A known limit: nothing signs the firmware partition of the medium.
+    # A known limit: nothing signs the firmware partition of the medium, so the right to write is given.
     "changed-firmware": (KNOWN, "", "MEDIUM", GIVEN),
     "write-error": (KNOWN, "", "MEDIUM", [*START, SEEN, "INSTALLER:WRITE_RIGHT", *GIVEN[5:7],
                                           f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),

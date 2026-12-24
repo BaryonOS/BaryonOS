@@ -3802,7 +3802,8 @@ pub fn detach(pid: u64) {
         if exited.is_some_and(|q| lane.ended_read == Some(q.ticket)) {
             lane.ended_read = None;
         }
-        if exited.is_some() && !lane.quarantined {
+        // The copy of the medium in memory has no device to reset.
+        if exited.is_some() && !lane.quarantined && !(index == 1 && installing()) {
             reset(r, index, now);
         }
     }

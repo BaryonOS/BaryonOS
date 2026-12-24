@@ -18,7 +18,6 @@ pub mod graphics;
 pub mod install;
 #[cfg(feature = "smp-legacy-wire")]
 mod legacy;
-#[cfg(not(feature = "smp-legacy-wire"))]
 pub mod medium;
 #[cfg(feature = "smp-legacy-wire")]
 pub mod smp;

@@ -16,7 +16,7 @@ fn every_piece_follows_the_one_before_it() {
 
 #[test]
 fn what_no_installation_reads_has_no_place() {
-    let (_, inbox, slot) = PIECES[2];
+    let (_, inbox, slot) = PIECES[1];
     for (part, first, count) in [
         (Part::Firmware, FIRMWARE_SECTORS, 1),
         (Part::Store, 0, 2),

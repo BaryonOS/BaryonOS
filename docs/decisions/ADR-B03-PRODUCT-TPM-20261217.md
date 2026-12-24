@@ -507,14 +507,15 @@ keys. No physical TPM and no firmware of a physical computer was used.
 **Decision.** The loader reads the parts of the medium that the installation needs,
 through the firmware, into memory. The kernel and the installer read them only there.
 A medium therefore works on every kind of disk that the firmware starts from, and the
-kernel needs no driver for it. The installer has no right on the disk of the medium
-any more. This replaces the earlier way; the two do not exist side by side.
+kernel needs no driver for it. This replaces the earlier way, in which the installer
+had a right to read the disk of the medium; the two do not exist side by side.
 
 **Rules** (`boot/loader/src/installer.rs`, `crates/boot-protocol/src/medium.rs`,
-`kernel/src/m2/volume_install.rs`):
+`kernel/src/m2/m3/volume_install.rs`):
 - The loader checks the signature and the version of the release that will be installed
-  on the bytes in memory, not on a second reading. On a read error, a wrong signature or
-  too little memory it stops with a readable message, before it hands over to the kernel.
+  on the bytes in memory, not on a second reading. When they are wrong, the installer
+  starts without a token, so the kernel gives no right to write any disk. On a read error
+  or too little memory the loader stops with a readable message and starts no kernel.
 - The copy is 163,849 sectors, about 80 MiB, in one piece of the memory type of the
   loader. A record of its own in the boot information names it. The record itself
   reserves the pages: the kernel accepts it only when the loader owns every page and no
@@ -525,14 +526,16 @@ any more. This replaces the earlier way; the two do not exist side by side.
   the disk it started from. Before the kernel gives the right to write, it reads the
   first and the last partition table of the target. A table with a correct checksum and
   that GUID refuses the disk; a read error refuses it too. The installer does the same
-  check to say why the disk cannot be chosen.
+  check to say why the disk cannot be chosen. When the medium itself is in the place of
+  the disk to install to, the installer can read it, but never write it.
 
 **Limits.**
 - A second medium made from the same image has the same GUID, so it is refused as a target
   too.
 - Nothing checks the 64 MiB firmware partition that the installation copies: it holds the
-  loader, which only Secure Boot checks, at the first start of the new disk. A trial with
-  a changed byte there shows that the installation goes on. Issue #1874 proposes a check.
+  loader, which only Secure Boot checks, at the first start of the new disk. In a trial
+  with a changed byte there the kernel gives the right to write. Issue #1874 proposes a
+  check.
 - The computer needs room for the copy beside the system; the trials use 512 MiB of memory.
 - A trial in QEMU does not show that a real USB stick, a real NVMe disk or the firmware
   of a physical computer works.

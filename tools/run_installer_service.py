@@ -75,6 +75,7 @@ class Person(net.RelinkFault):
         for name, line in LATER.items():
             if line in serial and name not in taken:
                 self.picture(name)
+                self.next = time.monotonic() + 2 * PAUSE_S  # the page is still being drawn
         if time.monotonic() < self.next or "end" in taken:
             return
         pressed = sum("key" in action for action in self.actions)
