@@ -133,6 +133,8 @@ pub struct Keyboard {
     layout: Layout,
     upper: bool,
     private: bool,
+    /// The last key goes to the next step instead of signing in.
+    step: bool,
     app: bool,
     types: bool,
     sends: bool,
@@ -172,6 +174,7 @@ impl Keyboard {
             layout,
             upper,
             private: false,
+            step: false,
             app: false,
             types: true,
             sends: true,
@@ -185,6 +188,14 @@ impl Keyboard {
     /// picture of which character was pressed.
     pub fn private(self, private: bool) -> Self {
         Self { private, ..self }
+    }
+
+    /// The private board for a page of several steps.
+    pub fn step(self, step: bool) -> Self {
+        Self { step, ..self }
+    }
+    pub fn is_step(&self) -> bool {
+        self.step
     }
 
     /// The board for the app in front: the characters of a physical US keyboard.
@@ -457,6 +468,7 @@ impl Keyboard {
             }
             let (text, size, weight) = match key {
                 Key::Device if self.private => (UI.private_typing, Size::Small, Weight::Regular),
+                Key::Search if self.step => (UI.setup_next, Size::Body, Weight::Semibold),
                 Key::Search if self.private => (UI.unlock, Size::Body, Weight::Semibold),
                 Key::Search if self.app => (UI.enter_key, Size::Body, Weight::Semibold),
                 Key::Device => (UI.system_keyboard, Size::Small, Weight::Regular),
