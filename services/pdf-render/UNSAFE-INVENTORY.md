@@ -1,7 +1,7 @@
 # Transitive `unsafe` and build-script inventory (FR-A04, B condition C3)
 
 The linked graph was checked against `Cargo.lock` SHA-256 prefix
-`3f70108875722896` on `cf9ffca31` with
+`e397142692160c06` (zune-core 0.5.6 on `a3c00648f`) with
 `cargo +1.100.0 tree --locked -e normal,no-proc-macro --target x86_64-unknown-none`
 from this directory. The [original inventory](https://github.com/BaryonOS/BaryonOS/pull/1064#issuecomment-7584855680)
 covers unchanged sources. The table omits the Cargo feature label `default`.
@@ -64,5 +64,5 @@ Notes for the inventory:
 | `vello_cpu` | 0.5.0 | crates.io | yes | 0 | no | libm, u8_pipeline |
 | `yoke` | 0.8.4 | crates.io | no | 90 | no | alloc, derive, zerofrom |
 | `zerofrom` | 0.1.8 | crates.io | no | 0 | no | alloc, derive |
-| `zune-core` | 0.5.4 | crates.io | no | 0 | no | – |
+| `zune-core` | 0.5.6 | crates.io | yes | 0 | no | – |
 | `zune-jpeg` | 0.5.15 | crates.io | no | 79 | no | – |

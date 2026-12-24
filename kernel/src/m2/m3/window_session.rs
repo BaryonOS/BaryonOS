@@ -49,6 +49,8 @@ mod keys;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_language.rs"]
 pub(super) mod language;
+#[path = "window_reopen.rs"]
+mod reopen;
 #[path = "window_retirement.rs"]
 mod retirement;
 #[path = "window_services.rs"]
@@ -253,8 +255,13 @@ struct Runtime {
     /// Cleanup clears a dead process slot, so keep app identities separately.
     app_pids: [u64; APP_COUNT],
     app_graphics: [[u64; 4]; APP_COUNT],
+    /// What init holds of each app: its process and the way to its control endpoint.
+    app_process: [u64; APP_COUNT],
+    app_control: [u64; APP_COUNT],
+    /// The two reply endpoints of each app that the compositor holds.
+    app_replies: [[u64; 2]; APP_COUNT],
     /// Kernel-observed end: 0 live, 1 clean exit, 2 abnormal end. Never read
-    /// from a mutable app page and never used to respawn or regrant a dead app.
+    /// from a mutable app page.
     app_ends: [u8; APP_COUNT],
     baseline: usize,
     kernel_tables: usize,
@@ -321,6 +328,9 @@ static mut RUNTIME: Runtime = Runtime {
     pids: [0; 3],
     app_pids: [0; APP_COUNT],
     app_graphics: [[0; 4]; APP_COUNT],
+    app_process: [0; APP_COUNT],
+    app_control: [0; APP_COUNT],
+    app_replies: [[0; 2]; APP_COUNT],
     app_ends: [0; APP_COUNT],
     baseline: 0,
     kernel_tables: 0,
@@ -668,6 +678,98 @@ fn storage(s: &State) {
     }
 }
 
+/// Never KILL: init may learn that an app ended, not end it.
+fn observe_app(e: &mut Engine, init: u64, pid: u64) -> u64 {
+    let observe = e.create_process_with(init, pid, OBSERVE).unwrap();
+    require(
+        e.check_process(init, observe, OBSERVE).is_ok()
+            && e.check_process(init, observe, KILL).is_err(),
+        b"APP_PROCESS_RIGHTS",
+    );
+    observe
+}
+/// Where init finds the control endpoint and the PID of the app at this place.
+fn init_words(place: usize) -> (u64, u64) {
+    match place {
+        0 => (56, 80),
+        1 => (64, 88),
+        _ => {
+            let extra = (place as u64 - 2) * 8;
+            (INIT_EXTRA_CONTROL + extra, INIT_EXTRA_PID + extra)
+        }
+    }
+}
+/// The part of the startup page of an app that every start gets.
+fn app_page(s: &State, place: usize, registry: u64, control: u64) {
+    let slot = APPS[place];
+    for (at, value) in [
+        (32, 1),
+        (88, registry),
+        (96, control),
+        (176, s.processes[slot].pid),
+        (184, s.processes[INIT].pid),
+        (648, 0),
+        (656, 1),
+        (
+            664,
+            u64::from(cfg!(feature = "native-window-session-probe")),
+        ),
+    ] {
+        put(s, slot, at, value);
+    }
+}
+/// The link of a living app with the running compositor, from the kernel's own record.
+fn app_picture(s: &State, place: usize) {
+    let r = runtime();
+    let handles = r.app_graphics[place];
+    for (at, value) in [
+        (544, handles[0]),
+        (552, handles[1]),
+        (560, r.pids[0]),
+        (568, r.surface_epoch),
+        (576, handles[2]),
+        (584, handles[3]),
+        (592, r.pids[0]),
+        (600, r.input_epoch),
+        (608, place as u64 + 1),
+        (616, display_scale()),
+        (648, 0),
+        (656, 1),
+        (
+            664,
+            u64::from(cfg!(feature = "native-window-session-probe")),
+        ),
+    ] {
+        put(s, APPS[place], at, value);
+    }
+}
+fn app_authority(place: usize) {
+    let r = runtime();
+    let (pid, e) = (r.app_pids[place], m4::engine());
+    for handle in r.app_graphics[place].into_iter().filter(|h| *h != 0) {
+        require(
+            e.check_display(pid, handle).is_err()
+                && e.check_input(pid, handle).is_err()
+                && e.check_entropy(pid, handle).is_err()
+                && e.check_network(pid, handle).is_err()
+                && e.check_block(pid, handle, BLOCK_READ).is_err()
+                && e.check_launch(pid, handle).is_err(),
+            b"APP_AUTHORITY",
+        );
+    }
+}
+fn display_scale() -> u64 {
+    let geometry = crate::framebuffer::descriptor();
+    // shortcut: the 200% preference comes from the hidpi profile; it moves to
+    // the user's display setting once Settings stores one.
+    let preferred = if cfg!(feature = "native-window-session-hidpi") {
+        2
+    } else {
+        1
+    };
+    kernel_core::display::display_scale(geometry.width, geometry.height, preferred)
+}
+
 pub(super) fn manifest(s: &mut State) {
     require(
         s.amount == MAX
@@ -729,14 +831,13 @@ pub(super) fn manifest(s: &mut State) {
         if i >= count {
             return 0;
         }
-        let pid = pids[i];
-        let observe = e.create_process_with(init, pid, OBSERVE).unwrap();
-        require(
-            e.check_process(init, observe, OBSERVE).is_ok()
-                && e.check_process(init, observe, KILL).is_err(),
-            b"APP_PROCESS_RIGHTS",
-        );
-        observe
+        observe_app(e, init, pids[i])
+    });
+    runtime().app_process = app_processes;
+    runtime().app_control = core::array::from_fn(|i| match i {
+        0 => init_material,
+        1 => init_calc,
+        _ => extra_controls[i - 2].1,
     });
     if installer::installing() {
         installer::manifest(s);
@@ -745,22 +846,8 @@ pub(super) fn manifest(s: &mut State) {
     }
     // Both took the engine themselves: take it again, never keep it across them.
     let e = m4::engine();
-    for (index, slot) in APPS.into_iter().enumerate().take(count) {
-        for (at, value) in [
-            (32, 1),
-            (88, app_registry[index]),
-            (96, app_controls[index]),
-            (176, s.processes[slot].pid),
-            (184, init),
-            (648, 0),
-            (656, 1),
-            (
-                664,
-                u64::from(cfg!(feature = "native-window-session-probe")),
-            ),
-        ] {
-            put(s, slot, at, value);
-        }
+    for index in 0..count {
+        app_page(s, index, app_registry[index], app_controls[index]);
     }
     let launch = e.create_launch(init, GROUP_IMAGE).unwrap();
     let process = e.create_process(init, s.processes[COMP].pid).unwrap();
@@ -771,10 +858,6 @@ pub(super) fn manifest(s: &mut State) {
         (32, u64::from_le_bytes(*b"WININIT1")),
         (40, 1),
         (48, registry),
-        (56, init_material),
-        (64, init_calc),
-        (80, app),
-        (88, calc),
         (136, launch),
         (144, process),
         (152, registry_root),
@@ -782,12 +865,12 @@ pub(super) fn manifest(s: &mut State) {
     ] {
         put(s, INIT, at, value);
     }
-    for (index, handle) in app_processes.into_iter().enumerate().take(count) {
-        put(s, INIT, INIT_APP_PROCESS + index as u64 * 8, handle);
-    }
-    for (index, (_, send)) in extra_controls.into_iter().enumerate().take(count - 2) {
-        put(s, INIT, INIT_EXTRA_CONTROL + index as u64 * 8, send);
-        put(s, INIT, INIT_EXTRA_PID + index as u64 * 8, pids[2 + index]);
+    for index in 0..count {
+        let (control, pid) = init_words(index);
+        put(s, INIT, control, runtime().app_control[index]);
+        put(s, INIT, pid, pids[index]);
+        let process = INIT_APP_PROCESS + index as u64 * 8;
+        put(s, INIT, process, runtime().app_process[index]);
     }
     // WININIT1 word 160 belongs only to init. This profile has neither the
     // POWER_OFF nor SUSPEND syscall. The kernel retains the final S5 decision.
@@ -891,7 +974,10 @@ fn construct_group(s: &State) {
     });
     let root = e.create_endpoint(comp).unwrap();
     let ingress = e.derive(comp, root, RECV).unwrap();
-    let control = e.bootstrap_delegate(comp, root, init, SEND).unwrap();
+    // Init can hand exactly this right on, to an app that starts again (window_reopen.rs).
+    let control = e
+        .bootstrap_delegate(comp, root, init, SEND | capability_core::TRANSFER)
+        .unwrap();
     let app_sends: [[u64; 2]; APP_COUNT] = core::array::from_fn(|index| {
         if r.app_ends[index] != 0 {
             return [0; 2];
@@ -924,58 +1010,24 @@ fn construct_group(s: &State) {
     let display = e.create_display(comp).unwrap();
     let input = e.create_input(source).unwrap();
     let geometry = crate::framebuffer::descriptor();
-    // shortcut: the 200% preference comes from the hidpi profile; it moves to
-    // the user's display setting once Settings stores one.
-    let preferred = if cfg!(feature = "native-window-session-hidpi") {
-        2
-    } else {
-        1
-    };
-    let scale = kernel_core::display::display_scale(geometry.width, geometry.height, preferred);
+    let scale = display_scale();
     print_number(b"WINDOW:SCALE:", scale);
-    for (index, slot) in APPS.into_iter().enumerate().take(installer::app_count()) {
-        let handles = [
+    runtime().pids = [comp, source, policy];
+    runtime().compositor_control = control;
+    for index in 0..installer::app_count() {
+        runtime().app_graphics[index] = [
             app_sends[index][0],
             app_replies[index][0].0,
             app_sends[index][1],
             app_replies[index][1].0,
         ];
+        runtime().app_replies[index] = app_replies[index].map(|(_, reply)| reply);
         // An ended process has no mapped startup page. Retain its slot and
         // identity for the new compositor, but never touch or recreate it.
         if r.app_ends[index] == 0 {
-            for (at, value) in [
-                (544, handles[0]),
-                (552, handles[1]),
-                (560, comp),
-                (568, r.surface_epoch),
-                (576, handles[2]),
-                (584, handles[3]),
-                (592, comp),
-                (600, r.input_epoch),
-                (608, index as u64 + 1),
-                (616, scale),
-                (648, 0),
-                (656, 1),
-                (
-                    664,
-                    u64::from(cfg!(feature = "native-window-session-probe")),
-                ),
-            ] {
-                put(s, slot, at, value);
-            }
+            app_picture(s, index);
         }
-        runtime().app_graphics[index] = handles;
-        for handle in handles.into_iter().filter(|handle| *handle != 0) {
-            require(
-                e.check_display(apps[index], handle).is_err()
-                    && e.check_input(apps[index], handle).is_err()
-                    && e.check_entropy(apps[index], handle).is_err()
-                    && e.check_network(apps[index], handle).is_err()
-                    && e.check_block(apps[index], handle, BLOCK_READ).is_err()
-                    && e.check_launch(apps[index], handle).is_err(),
-                b"APP_AUTHORITY",
-            );
-        }
+        app_authority(index);
         let at = 160 + index as u64 * 64;
         for (offset, value) in [
             (0, apps[index]),
@@ -1076,8 +1128,6 @@ fn construct_group(s: &State) {
     ] {
         put(s, INIT, at, value);
     }
-    runtime().pids = [comp, source, policy];
-    runtime().compositor_control = control;
 }
 
 /// Only the exact manifest init + its typed group Launch and dead current
@@ -1095,8 +1145,11 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     if slot != INIT || s.processes[INIT].status == Status::Dead || r.init_done {
         return Err(-5);
     }
-    if a[2] == 2 || cfg!(feature = "native-key-gates") && a[2] == 3 {
-        return services::restart(s, a);
+    match a[2] {
+        2 => return services::restart(s, a),
+        3 if cfg!(feature = "native-key-gates") => return services::restart(s, a),
+        4 => return reopen::restart(s, a),
+        _ => {}
     }
     let authority = retirement::Authority::<APP_COUNT> {
         init,
