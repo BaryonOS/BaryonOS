@@ -2003,7 +2003,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         # The stopped app left a message above the one of the clipboard, so the
                         # panel is a row higher until it is dismissed. Look below the lower shadow.
                         before = captured["leaf-loss-unlocked"]
-                        panel, second_row = (820, 64, 424, 216), (820, 306, 424, 40)
+                        right = profile_geometry(scale)[0]
+                        header = (300 * scale, 0, 240 * scale, 44 * scale)
+                        panel, second_row = ((right - 460 * scale, y * scale, 424 * scale, height * scale)
+                                             for y, height in ((64, 216), (306, 40)))
                         shell_key("alt", "n")
                         wait("leaf-notice", lambda raw, s: comp(raw).get("SHELL") == 4,
                              image_check=lambda image: crop(image, second_row) != crop(before, second_row),
@@ -2015,7 +2018,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("esc")
                         wait("leaf-notice-gone", lambda raw, s: comp(raw).get("SHELL") == 4,
                              image_check=lambda image: crop(image, panel) == crop(before, panel) and
-                             crop(image, (300, 0, 600, 44)) != crop(before, (300, 0, 600, 44)),
+                             crop(image, header) != crop(before, header),
                              material_retired=True)
                         report["leaf_loss_gate"] = True
                 key("f10")
