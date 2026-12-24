@@ -3,7 +3,7 @@
 //! deterministic fake entropy source. A host test proves the model, not the
 //! native run.
 use chacha20poly1305::aead::{inout::InOutBuf, AeadInOut, KeyInit};
-use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::{Key, XChaCha20Poly1305};
 use hex_literal::hex;
 use hkdf::Hkdf;
 use keyring_core::health::{Health, HealthFailure, APT_CUTOFF, APT_WINDOW, RCT_CUTOFF};
@@ -614,11 +614,11 @@ fn recovery_refuses_a_revocation_in_the_reserved_domain() {
         .export_recovery(&mut source, &mut secret, &mut blob)
         .unwrap();
     const LABEL: &[u8] = b"baryon-os recovery v1";
-    let mut key = [0u8; 32];
+    let mut key = Key::default();
     Hkdf::<Sha256>::new(Some(LABEL), &secret)
         .expand(b"wrap", &mut key)
         .unwrap();
-    let cipher = XChaCha20Poly1305::new((&key).into());
+    let cipher = XChaCha20Poly1305::new(&key);
     let (nonce, rest) = blob.split_at_mut(24);
     let nonce: &[u8; 24] = (&*nonce).try_into().unwrap();
     let (body, tag) = rest.split_at_mut(rest.len() - 16);
