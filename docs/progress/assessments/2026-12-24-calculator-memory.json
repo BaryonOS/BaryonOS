@@ -1,0 +1,9 @@
+{
+ "date": "2026-12-24",
+ "source_commit": "804004183d70d72a4ab9aff5e1e82529efb340ef",
+ "assessment_basis": "parent_commit",
+ "branch": "claude/calculator-memory",
+ "task": "Memory in Calculator (#1612)",
+ "previous_score": 49,
+ "summary": "49/100 unchanged. Calculator keeps up to eight values while the expression changes. Shown in a virtual machine only; the score does not change. No criterion gained formal acceptance."
+}

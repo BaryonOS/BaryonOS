@@ -267,7 +267,7 @@ mod service {
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
     use nieuw_os_settings_core::Timers;
-    use nieuw_os_settings_core::{Language, PointerSize};
+    use nieuw_os_settings_core::{Language, PointerSize, Zone};
 
     const PEER: u64 = 42;
 
@@ -304,6 +304,7 @@ mod service {
             defaults().with_right_primary(true),
             pointer.with_timers(Timers::default().next_lock().next_blank()),
             pointer.with_language(Language::from_code("nl").unwrap()),
+            pointer.with_zone(Zone::Eastern),
         ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }
@@ -312,7 +313,6 @@ mod service {
         let good = encode(first(0));
         for bad in [
             good | 3,               // theme
-            good | 2 << 8,          // motion
             good & !(0xffff << 16), // scale 0
             good & !(0xffff << 16) | 301 << 16,
             good | 1 << 33,  // unused high bit
@@ -320,6 +320,7 @@ mod service {
             good | 5 << 50,  // blank timer
             good | 4 << 53,  // lock timer
             good | 25 << 56, // language
+            good | 6 << 9,   // time zone
         ] {
             assert_eq!(decode(bad), None, "{bad:#x}");
         }
