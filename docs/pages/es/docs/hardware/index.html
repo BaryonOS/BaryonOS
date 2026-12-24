@@ -97,6 +97,15 @@
         <h2>¿Por qué no se admite la instalación física?</h2>
         <p>Los requisitos para publicar una versión todavía incluyen una matriz de hardware compatible, una instalación y recuperación seguras, gráficos y audio utilizables, hardware de red, suspensión y reactivación, comportamiento térmico y de la batería, límites de DMA/IOMMU y cargas de trabajo combinadas y repetidas. Esas funciones pueden fallar de maneras que una máquina virtual no reproduce.</p>
 
+        <h2>¿En qué punto está el programa de instalación?</h2>
+        <p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> La compilación de desarrollo contiene un programa que instala el sistema desde su medio de instalación. Pide confirmación y recibe acceso de escritura a un solo disco. Todas las pruebas utilizaron discos virtuales en una máquina virtual:</p>
+        <ul>
+          <li><strong>Instalación.</strong> El programa instaló el sistema en un disco vacío y el sistema arrancó después únicamente desde ese disco.</li>
+          <li><strong>Interrupción.</strong> Se simularon cortes de corriente durante la copia en 34 casos. Después, todos los discos pudieron arrancar; en 33 de los casos fue necesaria una nueva instalación.</li>
+          <li><strong>Rechazo.</strong> Un disco que ya contenía datos o que era demasiado pequeño se rechazó y quedó sin cambios.</li>
+        </ul>
+        <p>Estos resultados no demuestran que la instalación funcione en un ordenador físico. El medio de instalación todavía no arranca en un ordenador nuevo. El sistema no puede utilizar discos NVMe, que tienen muchos ordenadores actuales, ni almacenamiento USB: un controlador para NVMe solo se ha probado con discos emulados y todavía no forma parte del sistema, y no existe un controlador para almacenamiento USB. No hay ninguna herramienta con la que los usuarios puedan crear un medio de instalación, y no es posible iniciar sesión después de una instalación.</p>
+
         <h2>¿Qué necesitaría un dispositivo compatible?</h2>
         <p>Una configuración de referencia identificada por su nombre necesita que se registren su firmware y sus componentes exactos, que se prueben sus rutas normales y de fallo y que se publiquen sus limitaciones. La evidencia sobre un dispositivo no implica compatibilidad con todos los PC. La instalación en un disco real o las operaciones de firmware requieren una autorización explícita aparte y procedimientos que permitan la recuperación.</p>
 

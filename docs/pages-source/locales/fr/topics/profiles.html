@@ -1,4 +1,4 @@
-<!-- source: e18b1597 status: ai-verified -->
+<!-- source: 44e725d0 status: ai-verified -->
 <h2>À quoi le premier démarrage devrait-il ressembler ?</h2>
 <p>La conception prévoit une configuration locale reconnaissable : langue, clavier, réseau facultatif, compte local, éléments de récupération, code PIN facultatif, choix du stockage et courte visite guidée. Un compte auprès d’un éditeur n’est pas obligatoire. Une configuration interrompue ne doit pas laisser une identité ou des clés créées à moitié.</p>
 
@@ -11,13 +11,23 @@
 <h2>Qu’est-ce qui est mis en œuvre ?</h2>
 <p>Des composants natifs de session et d’interface utilisateur existent, mais le premier démarrage complet, l’authentification, la séparation des clés entre plusieurs utilisateurs et l’acceptation de l’accessibilité native restent des points ouverts. Des prototypes dans un navigateur peuvent tester des idées d’interaction ; ils ne démontrent ni l’application des règles par le noyau ni le comportement des technologies d’assistance dans le système d’exploitation natif.</p>
 
+<h2>Quelles fonctions de langue et de saisie sont en cours de test ?</h2>
+<p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> La version de développement contient ces fonctions. Elles ont été testées en partie dans une machine virtuelle et en partie sur un ordinateur de développement.</p>
+<ul>
+  <li><strong>Langue de l’interface.</strong> Les Paramètres proposent les 24 langues officielles de l’Union européenne. Le bureau et les applications ouvertes changent de langue sans redémarrage. Les traductions ont été réalisées et vérifiées par des modèles d’IA ; aucune personne ne les a relues.</li>
+  <li><strong>Clavier visuel.</strong> Un clavier affiché à l’écran, utilisé avec le pointeur, permet d’écrire dans les pages du système et dans les applications. L’utilisateur l’ouvre lui-même ; il ne s’ouvre pas automatiquement dans un champ de texte.</li>
+  <li><strong>Touches une par une.</strong> Avec ce réglage, une touche comme Maj ou Ctrl reste active pour la touche suivante, de sorte qu’il n’est pas nécessaire de maintenir une combinaison enfoncée. Le réglage est désactivé par défaut. Aucune personne ayant un handicap moteur ne l’a encore essayé.</li>
+</ul>
+
 <h2>Où en est l’ouverture de session ?</h2>
 <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Baryon OS ne peut pas encore ouvrir de session pour un utilisateur. Des parties de la base existent et ont été testées séparément :</p>
 <ul>
   <li><strong>Puce de sécurité.</strong> Ce code crée une clé de compte et la déverrouille au moyen d’une puce de sécurité (TPM). Une clé de récupération distincte ouvre la même clé de compte sans la puce. La création et le déverrouillage de la clé ont été testés dans une version de test, dans une machine virtuelle. La clé de récupération n’a été testée que sur un ordinateur de développement. Tous les tests ont utilisé une version logicielle de la puce, et non une puce physique.</li>
   <li><strong>Stockage des enregistrements de données d’ouverture de session.</strong> Ce code remplace un ensemble d’enregistrements en une seule étape. Les enregistrements contiennent des clés chiffrées, et non un secret lisible. Le code n’a été testé que sur un ordinateur de développement.</li>
+  <li><strong>Service d’ouverture de session.</strong> Ce service crée le premier compte avec un mot de passe et une clé de récupération, et les vérifie à l’ouverture de session. Il n’a été testé que sur un ordinateur de développement.</li>
+  <li><strong>Écrans.</strong> Le code du bureau contient des écrans pour le premier compte, la liste des comptes et le mot de passe. Les écrans du premier compte et de la liste des comptes n’ont pas encore fonctionné dans une machine virtuelle, car aucun service ne leur répond dans cet environnement.</li>
 </ul>
-<p>Le système normal n’utilise pas encore ces parties. L’écran d’ouverture de session, la liaison entre les parties et les tests avec des puces physiques restent des points ouverts.</p>
+<p>Le système normal n’utilise pas encore le service d’ouverture de session. La liaison entre les parties et les tests avec des puces physiques restent des points ouverts.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Conception des profils et des utilisateurs <span aria-hidden="true">↗</span></a>
