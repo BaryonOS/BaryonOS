@@ -119,6 +119,8 @@ pub struct Root {
     /// Pages in use, counted from the first of their kind. Others were never written.
     pub records: u32,
     pub free: u32,
+    /// A repair has begun and has not counted every block again: only a repair may write.
+    pub repairing: bool,
     /// One bit per page: whether its second place is current.
     pub places: [u8; PLACE_BYTES],
     /// The pages of the newest commit and their checksums, by rising number.
@@ -141,6 +143,7 @@ impl Root {
         sectors: 0,
         records: 0,
         free: 0,
+        repairing: false,
         places: [0; PLACE_BYTES],
         listed: [(0, 0); COMMIT_PAGES],
         count: 0,
@@ -167,11 +170,15 @@ impl Root {
     }
 
     pub fn encode_header(&self, change: Option<&Change>, out: &mut [u8]) {
-        let (records, free) = change.map_or((self.records, self.free), |c| (c.records, c.free));
+        let (records, free, repairing) = change
+            .map_or((self.records, self.free, self.repairing), |c| {
+                (c.records, c.free, c.repairing)
+            });
         out[..16].copy_from_slice(&self.volume);
         put64(out, 16, self.sectors);
         put32(out, 24, records);
         put32(out, 28, free);
+        put32(out, 32, u32::from(repairing));
     }
 
     pub fn decode_header(&mut self, bytes: &[u8]) -> Result<(), Status> {
@@ -179,8 +186,10 @@ impl Root {
         self.sectors = get64(bytes, 16);
         self.records = get32(bytes, 24);
         self.free = get32(bytes, 28);
+        self.repairing = get32(bytes, 32) == 1;
         let layout = Layout::of(self.sectors).ok_or(Status::Corrupt)?;
         if self.volume == [0; 16]
+            || get32(bytes, 32) > 1
             || self.records > layout.record_pages()
             || self.free > layout.free_pages
         {
@@ -205,9 +214,9 @@ impl Root {
         }
         let first = index * PLACE_PAYLOAD;
         out[..PLACE_PAYLOAD].copy_from_slice(&self.places[first..first + PLACE_PAYLOAD]);
-        if change.is_some() {
-            for (page, _) in &listed[..count] {
-                let byte = usize::from(*page) / 8;
+        if let Some(change) = change {
+            for page in change.moved() {
+                let byte = usize::from(page) / 8;
                 if (first..first + PLACE_PAYLOAD).contains(&byte) {
                     out[byte - first] ^= 1 << (page % 8);
                 }
@@ -248,10 +257,11 @@ impl Root {
 
     /// The root after `change` is durable.
     pub fn apply(&mut self, change: &Change) {
-        for (page, _) in &change.listed[..change.count] {
-            self.places[usize::from(*page) / 8] ^= 1 << (page % 8);
+        for page in change.moved() {
+            self.places[usize::from(page) / 8] ^= 1 << (page % 8);
         }
         (self.records, self.free) = (change.records, change.free);
+        self.repairing = change.repairing;
         (self.listed, self.count) = (change.listed, change.count);
         self.suspect = false;
     }
@@ -264,7 +274,12 @@ pub struct Change {
     pub count: usize,
     pub records: u32,
     pub free: u32,
+    pub repairing: bool,
+    /// One bit per listed page that was written to its current place, because only the
+    /// other one was good.
+    stay: u64,
 }
+const _: () = assert!(COMMIT_PAGES <= 64);
 
 impl Change {
     pub fn new(root: &Root) -> Self {
@@ -273,6 +288,8 @@ impl Change {
             count: 0,
             records: root.records,
             free: root.free,
+            repairing: root.repairing,
+            stay: 0,
         }
     }
 
@@ -286,6 +303,19 @@ impl Change {
         self.listed[self.count] = (page as u16, sum);
         self.count += 1;
         Ok(())
+    }
+
+    /// The page added last keeps its place.
+    pub fn stay(&mut self) {
+        self.stay |= 1 << (self.count - 1);
+    }
+
+    /// The pages whose other place becomes the current one.
+    fn moved(&self) -> impl Iterator<Item = u16> + '_ {
+        let listed = self.listed[..self.count].iter().enumerate();
+        listed
+            .filter(|(at, _)| self.stay >> at & 1 == 0)
+            .map(|(_, (page, _))| *page)
     }
 }
 
@@ -392,6 +422,9 @@ pub enum State {
     Ordinary,
     Uploading,
     Removing,
+    /// Both places of its page were damaged. A document may have been here; nothing of it
+    /// is left. The number is used again only with a revision above this one.
+    Lost,
 }
 
 /// One version: its content hangs under one map block. The fields for encryption are
@@ -409,6 +442,9 @@ pub struct Version {
     /// The top map block and the checksum of its bytes.
     pub top: u32,
     pub check: u64,
+    /// A repair could not find its blocks, or another document has them. It keeps its name
+    /// and length, and has no blocks.
+    pub damaged: bool,
 }
 
 /// Levels of map blocks above a content of `length` bytes. `None`: too long.
@@ -442,6 +478,7 @@ impl Version {
         put64(out, 76, self.check);
         out[92] = self.name_length as u8;
         out[93] = depth(self.length).unwrap_or(0);
+        out[94] = u8::from(self.damaged);
     }
 
     fn decode(bytes: &[u8], blocks: u32) -> Result<Self, Status> {
@@ -458,10 +495,12 @@ impl Version {
             name_length: usize::from(bytes[92]),
             top: get32(bytes, 72),
             check: get64(bytes, 76),
+            damaged: bytes[94] == 1,
         };
         version.name.copy_from_slice(&bytes[40..72]);
-        let empty = version.length == 0;
+        let empty = version.length == 0 || version.damaged;
         let ok = version.revision != 0
+            && bytes[94] <= 1
             && version.remaining <= version.length
             && depth(version.length) == Some(bytes[93])
             && version.name_length <= NAME
@@ -474,7 +513,7 @@ impl Version {
             }
             // The rest of the check, the algorithm, the key reference, the wrapped
             // key and the room behind them.
-            && bytes[84..92].iter().chain(&bytes[94..VERSION]).all(|b| *b == 0);
+            && bytes[84..92].iter().chain(&bytes[95..VERSION]).all(|b| *b == 0);
         if ok {
             Ok(version)
         } else {
@@ -499,6 +538,9 @@ pub struct Record {
     pub collection: u8,
     pub installed: u8,
     pub state: State,
+    /// Its page came from the other place in a repair, so its last change may be missing.
+    /// The next save clears it.
+    pub recovered: bool,
     pub history_count: usize,
     pub current: Version,
     /// Newest first.
@@ -543,6 +585,7 @@ impl Record {
         out[72] = self.installed;
         out[73] = self.state as u8;
         out[74] = self.history_count as u8;
+        out[75] = u8::from(self.recovered);
         let versions = core::iter::once(&self.current).chain(&self.history);
         for (version, out) in versions.zip(out[DOCUMENT..].as_chunks_mut::<VERSION>().0) {
             version.encode(out);
@@ -576,8 +619,10 @@ impl Record {
                 0 => State::Ordinary,
                 1 => State::Uploading,
                 2 => State::Removing,
+                3 => State::Lost,
                 _ => return Err(Status::Corrupt),
             },
+            recovered: bytes[75] == 1,
             history_count: usize::from(bytes[74]),
             current: version(0)?,
             history: [Version::default(); HISTORY],
@@ -586,7 +631,12 @@ impl Record {
             *history = version(index + 1)?;
         }
         let zero = |range: core::ops::Range<usize>| bytes[range].iter().all(|b| *b == 0);
-        if bytes[70] > 1 || !zero(56..64) || !zero(75..DOCUMENT) || !record.valid(clock) {
+        if bytes[70] > 1
+            || bytes[75] > 1
+            || !zero(56..64)
+            || !zero(76..DOCUMENT)
+            || !record.valid(clock)
+        {
             return Err(Status::Corrupt);
         }
         Ok(record)
@@ -621,8 +671,12 @@ impl Record {
                 ok &= *version == Version::default();
             }
         }
+        if self.state == State::Lost {
+            ok &= !self.present && self.history_count == 0;
+        }
         // Only a hidden record may hold a part of a content.
-        ok && (self.state != State::Ordinary || self.versions().all(|v| v.remaining == v.length))
+        ok && (matches!(self.state, State::Uploading | State::Removing)
+            || self.versions().all(|v| v.remaining == v.length))
     }
 }
 

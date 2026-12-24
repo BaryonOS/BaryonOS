@@ -2,12 +2,12 @@
 //!
 //! A save writes content, map blocks and pages, flushes, writes the root and flushes
 //! again. Nothing that the current root names is written before the new root is durable.
-//! Documents above 1 MiB, removal in steps and the repair commit are not here yet: a
-//! volume that needs a repair is only read.
+//! Documents above 1 MiB and removal in steps are not here yet. A volume that needs a
+//! repair is only read until `Store::repair`.
 use crate::page::{
     self, block_sum, depth, in_use, map_end, map_entry, mark, put_map_entry, record_at, seal,
-    Block, Change, Found, Kind, Layout, Record, Version, Volume, BLOCKS_PER_PAGE, COMMIT_PAGES,
-    ENTRIES, RECORD,
+    Block, Change, Found, Kind, Layout, Record, State, Version, Volume, BLOCKS_PER_PAGE,
+    COMMIT_PAGES, ENTRIES, RECORD, RECORDS_PER_PAGE,
 };
 use crate::table::{
     address, copy_sectors, recover_or_unclaimed, Next, Recovered, Table, VERSION_V7,
@@ -97,10 +97,22 @@ impl Upload {
     }
 }
 
+/// What a repair found out about the blocks of a version.
+#[derive(PartialEq, Eq)]
+enum Claim {
+    Mine,
+    /// Another version has one of them.
+    Taken,
+    /// One of them is not what the version says it is.
+    Damaged,
+}
+
 pub struct Store {
     table: Table,
     layout: Layout,
     health: Health,
+    /// The free map and the documents did not agree, so a repair counts every block.
+    recount: bool,
     page: Block,
     spare: Block,
     /// No other open store has this number. It changes after a failed flush, because the
@@ -146,6 +158,7 @@ impl Store {
             table: Table::EMPTY,
             layout,
             health: Health::Good,
+            recount: false,
             page: [0; CHUNK],
             spare: [0; CHUNK],
             epoch: next_epoch(),
@@ -164,10 +177,10 @@ impl Store {
         let mut change = Change::new(&store.table.root);
         for page in 0..=record_at(FIRST_NEW).0 {
             store.page = [0; CHUNK];
-            store.write_page(disk, &mut change, page)?;
+            store.write_page(disk, &mut change, page, false)?;
         }
         store.page = [0; CHUNK];
-        store.write_page(disk, &mut change, layout.record_pages())?;
+        store.write_page(disk, &mut change, layout.record_pages(), false)?;
         store.publish(disk, &change, 1)?;
         Ok(store)
     }
@@ -180,6 +193,7 @@ impl Store {
             table: Table::EMPTY,
             layout,
             health: Health::Good,
+            recount: false,
             page: [0; CHUNK],
             spare: [0; CHUNK],
             epoch: next_epoch(),
@@ -262,8 +276,10 @@ impl Store {
 
     /// Read both places of every used page and set the health. With `clean`, places that
     /// need it are made invalid and flushed; `Good` then means that a commit may begin.
-    fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<(), Status> {
+    /// The answer is whether a page did not fit.
+    fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<bool, Status> {
         let (mut unclean, mut damaged) = (false, false);
+        let repair = self.recount || self.table.root.suspect || self.table.root.repairing;
         let free = self.layout.record_pages();
         let root = &self.table.root;
         for number in (0..root.records).chain(free..free + root.free) {
@@ -282,17 +298,17 @@ impl Store {
         if unclean && clean {
             self.flush(disk)?;
         }
-        self.health = if damaged {
+        self.health = if damaged || repair {
             Health::Damaged
         } else if unclean && !clean {
             Health::Unclean
         } else {
             Health::Good
         };
-        Ok(())
+        Ok(damaged)
     }
 
-    /// The record of `document`, and whether its page came from the other place, so that
+    /// The record of `document`, and whether its page came or comes from the other place, so that
     /// its last change may be missing. `Corrupt`: both places of its page are damaged.
     pub fn record(
         &mut self,
@@ -308,7 +324,7 @@ impl Store {
         }
         let found = self.load(disk, page)?;
         let record = Record::decode(&self.page[range], self.table.clocks[0], self.layout.blocks)?;
-        Ok((record, found == Found::Recovered))
+        Ok((record, record.recovered || found == Found::Recovered))
     }
 
     /// Read a map or content block into `out`. The only way to a block, so that nothing
@@ -355,6 +371,9 @@ impl Store {
         index: u64,
         out: &mut Block,
     ) -> Result<usize, Status> {
+        if version.damaged {
+            return Err(Status::Corrupt);
+        }
         let left = index
             .checked_mul(CHUNK as u64)
             .and_then(|start| version.length.checked_sub(start))
@@ -365,25 +384,40 @@ impl Store {
         Ok(left.min(CHUNK as u64) as usize)
     }
 
-    /// Every block of a version, content and map.
-    fn blocks_of(&mut self, disk: &mut impl Disk, version: &Version) -> Result<Blocks, Status> {
-        let mut blocks = Blocks::NONE;
+    /// Visit every block of a version with its checksum, and whether it is a map block. A
+    /// map block was read and fits before it is visited.
+    fn walk<D: Disk>(
+        &self,
+        disk: &mut D,
+        version: &Version,
+        mut visit: impl FnMut(&mut D, (u32, u64), bool) -> Result<(), Status>,
+    ) -> Result<(), Status> {
+        if version.damaged {
+            return Ok(());
+        }
         let content = version.length.div_ceil(CHUNK as u64);
         let mut map = [0; CHUNK];
         for above in 0..depth(version.length).ok_or(Status::Corrupt)? {
             let each = (ENTRIES as u64).pow(u32::from(above) + 1);
             for part in 0..content.div_ceil(each) {
                 let at = self.find(disk, version, part * each, above + 1, &mut map)?;
-                blocks.push(at.0)?;
+                self.block(disk, at, true, &mut map)?;
+                visit(disk, at, true)?;
                 if above == 0 {
-                    self.block(disk, at, true, &mut map)?;
                     for entry in 0..(content - part * each).min(each) {
                         let at = map_entry(&map, entry as usize, self.layout.blocks)?;
-                        blocks.push(at.ok_or(Status::Corrupt)?.0)?;
+                        visit(disk, at.ok_or(Status::Corrupt)?, false)?;
                     }
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Every block of a version, content and map.
+    fn blocks_of(&self, disk: &mut impl Disk, version: &Version) -> Result<Blocks, Status> {
+        let mut blocks = Blocks::NONE;
+        self.walk(disk, version, |_, (block, _), _| blocks.push(block))?;
         Ok(blocks)
     }
 
@@ -453,6 +487,11 @@ impl Store {
         let dropped = self.dropped(disk, &record)?;
         let (mut from, mut pages) = (0, 1);
         while let Some(free) = next_free(from, &upload.blocks, &dropped) {
+            self.free_page(disk, free)?;
+            let mut old = dropped.as_slice().iter();
+            if old.any(|b| b / BLOCKS_PER_PAGE == free && !in_use(&self.page, *b)) {
+                return Err(self.disagree());
+            }
             (from, pages) = (free + 1, pages + 1);
         }
         if pages > COMMIT_PAGES {
@@ -601,14 +640,16 @@ impl Store {
         record.revision = record.revision.checked_add(1).ok_or(Status::Full)?;
         record.request_id = request_id;
         record.modified = clock;
-        if record.created == 0 {
+        if record.created == 0 || record.state == State::Lost {
             record.created = clock;
         }
         record.present = true;
+        (record.state, record.recovered) = (State::Ordinary, false);
         record.current = Version {
             revision: record.revision,
             length: upload.length,
             remaining: upload.length,
+            damaged: false,
             content_sum: upload.content_sum,
             origin: 0,
             name: upload.name,
@@ -629,6 +670,225 @@ impl Store {
         }
         self.publish(disk, &change, request_id)?;
         Ok(record.revision)
+    }
+
+    /// Make a `Damaged` volume writable again. Afterwards every page is good, every version
+    /// has its own blocks or says that it is damaged, and a document of a page that was
+    /// lost says so. `claims` is working memory: more blocks make it faster.
+    ///
+    /// The first commit of a repair says that it runs and the last one that it ended, so a
+    /// power cut between them only means that the next repair begins again.
+    pub fn repair(&mut self, disk: &mut impl Disk, claims: &mut [Block]) -> Result<(), Status> {
+        match self.health {
+            Health::Damaged => {}
+            Health::Uncertain => return Err(Status::Unknown),
+            _ => return self.ready(disk),
+        }
+        // A number from the disk: no commit below may pass the last one.
+        if claims.is_empty() || self.table.generation > u64::MAX >> 1 {
+            return Err(Status::Full);
+        }
+        // The free map will not know the blocks of a running upload.
+        self.epoch = next_epoch();
+        self.flush(disk)?;
+        if self.scan(disk, true)? || self.table.root.repairing || self.recount {
+            self.discard_bad(disk)?;
+            self.repair_records(disk)?;
+            self.count_blocks(disk, claims)?;
+        }
+        let mut change = Change::new(&self.table.root);
+        change.repairing = false;
+        self.publish(disk, &change, 1)?;
+        self.recount = false;
+        if self.scan(disk, true)? {
+            return Err(Status::Corrupt);
+        }
+        Ok(())
+    }
+
+    /// Overwrite every place that does not fit. A lost write in the current place can look
+    /// right once the root no longer lists the page.
+    fn discard_bad(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        let free = self.layout.record_pages();
+        for number in (0..self.table.root.records).chain(free..free + self.table.root.free) {
+            let second = self.table.root.second(number);
+            match self.load(disk, number) {
+                Ok(Found::Current | Found::CurrentUnclean) => continue,
+                Ok(Found::Recovered) => {}
+                Err(Status::Corrupt) => self.make_invalid(disk, number)?,
+                Err(status) => return Err(status),
+            }
+            disk.write(self.layout.sector(number, second), &[0; SECTOR])?;
+        }
+        self.flush(disk)
+    }
+
+    /// Write every record page that did not fit again, from its other place, or with
+    /// `Lost` records when that is damaged as well.
+    fn repair_records(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        let clock = self.table.clocks[0];
+        let lost = Record {
+            revision: clock,
+            request_id: 1,
+            created: clock,
+            modified: clock,
+            state: State::Lost,
+            ..Record::default()
+        };
+        let mut change = Change::new(&self.table.root);
+        change.repairing = true;
+        for page in 0..self.table.root.records {
+            let recovered = match self.load(disk, page) {
+                Ok(Found::Recovered) => true,
+                Err(Status::Corrupt) => false,
+                Ok(_) => continue,
+                Err(status) => return Err(status),
+            };
+            for document in page * RECORDS_PER_PAGE..(page + 1) * RECORDS_PER_PAGE {
+                let range = record_at(document).1;
+                let known = !(PER_DOMAIN as u32..FIRST_NEW).contains(&document)
+                    && document < self.layout.documents;
+                let old = if recovered {
+                    Record::decode(&self.page[range.clone()], clock, self.layout.blocks)
+                } else {
+                    Err(Status::Corrupt)
+                };
+                let record = match old {
+                    Ok(record) => Record {
+                        recovered: record.used(),
+                        ..record
+                    },
+                    Err(_) if known => lost,
+                    Err(_) => Record::default(),
+                };
+                record.encode(&mut self.page[range]);
+            }
+            self.write_page(disk, &mut change, page, true)?;
+            if change.count == COMMIT_PAGES {
+                self.publish(disk, &change, 1)?;
+                change = Change::new(&self.table.root);
+            }
+        }
+        // Also without a page: the free map must not be used until it is counted.
+        self.publish(disk, &change, 1)
+    }
+
+    /// Build the free map again from the documents, `claims.len()` pages at a time.
+    fn count_blocks(&mut self, disk: &mut impl Disk, claims: &mut [Block]) -> Result<(), Status> {
+        let many = claims.len().min(COMMIT_PAGES);
+        let claims = &mut claims[..many];
+        // Two lost writes of one page leave an old page that looks right. Its blocks may
+        // have another owner now, and only their content says whose they are.
+        let mut verify = false;
+        let mut first = 0;
+        while first < self.table.root.free {
+            claims.iter_mut().for_each(|page| page.fill(0));
+            if !self.claim_all(disk, claims, first, verify)? {
+                (verify, first) = (true, 0);
+                continue;
+            }
+            let end = self.table.root.free.min(first + many as u32);
+            let mut change = Change::new(&self.table.root);
+            for (free, claimed) in (first..end).zip(&*claims) {
+                self.page = *claimed;
+                self.write_page(disk, &mut change, self.layout.record_pages() + free, false)?;
+            }
+            self.publish(disk, &change, 1)?;
+            first = end;
+        }
+        Ok(())
+    }
+
+    /// Enter the blocks of every version in `claims`, which begins at free map page
+    /// `first`. Documents from a lost page come last and prove every block, because theirs
+    /// may have been used again. A version that cannot have its blocks is marked damaged.
+    /// `false`: two other versions have the same block, so all of them must prove theirs.
+    fn claim_all(
+        &mut self,
+        disk: &mut impl Disk,
+        claims: &mut [Block],
+        first: u32,
+        verify: bool,
+    ) -> Result<bool, Status> {
+        for recovered in [false, true] {
+            for document in 0..self.table.root.records * RECORDS_PER_PAGE {
+                let (page, range) = record_at(document);
+                if range.start == record_at(0).1.start {
+                    self.current(disk, page)?;
+                }
+                let mut record = Record::decode(
+                    &self.page[range.clone()],
+                    self.table.clocks[0],
+                    self.layout.blocks,
+                )?;
+                if record.recovered != recovered {
+                    continue;
+                }
+                let mut changed = false;
+                let versions = core::iter::once(&mut record.current).chain(&mut record.history);
+                for version in versions.filter(|version| version.revision != 0) {
+                    let prove = verify || recovered;
+                    let claim = self.claim(disk, version, claims, first, prove);
+                    if claim == Claim::Taken && !prove {
+                        return Ok(false);
+                    }
+                    if claim != Claim::Mine {
+                        (version.damaged, version.top, version.check) = (true, 0, 0);
+                        changed = true;
+                    }
+                }
+                if changed {
+                    record.encode(&mut self.page[range]);
+                    let mut change = Change::new(&self.table.root);
+                    self.write_page(disk, &mut change, page, false)?;
+                    self.publish(disk, &change, 1)?;
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    fn claim(
+        &self,
+        disk: &mut impl Disk,
+        version: &Version,
+        claims: &mut [Block],
+        first: u32,
+        prove: bool,
+    ) -> Claim {
+        let count = claims.len();
+        let place = |block: u32| {
+            let page = (block / BLOCKS_PER_PAGE).checked_sub(first)? as usize;
+            (page < count).then_some(page)
+        };
+        let mut content = [0; CHUNK];
+        let mut taken = false;
+        // A block that cannot be read is tried once more; then it counts as damaged.
+        let mut check = || {
+            self.walk(disk, version, |disk, (block, sum), map| {
+                if prove && !map {
+                    self.block(disk, (block, sum), false, &mut content)?;
+                }
+                taken |= place(block).is_some_and(|page| in_use(&claims[page], block));
+                Ok(())
+            })
+        };
+        if check().is_err() && check().is_err() {
+            return Claim::Damaged;
+        }
+        if taken {
+            return Claim::Taken;
+        }
+        let entered = self.walk(disk, version, |_, (block, _), _| {
+            if let Some(page) = place(block) {
+                mark(&mut claims[page], block, true);
+            }
+            Ok(())
+        });
+        match entered {
+            Ok(()) => Claim::Mine,
+            Err(_) => Claim::Damaged,
+        }
     }
 
     /// Whether a commit may begin, after the cleaning that it needs.
@@ -662,7 +922,7 @@ impl Store {
         }
         debug_assert!(range.len() == RECORD);
         record.encode(&mut self.page[range]);
-        self.write_page(disk, change, page)
+        self.write_page(disk, change, page, false)
     }
 
     /// Mark `new` used and `dropped` free, one page at a time by rising number.
@@ -680,32 +940,41 @@ impl Store {
                 for block in blocks.as_slice() {
                     if block / BLOCKS_PER_PAGE == free {
                         if in_use(&self.page, *block) == used {
-                            // The map and the documents do not agree.
-                            self.health = Health::Damaged;
-                            return Err(Status::Corrupt);
+                            return Err(self.disagree());
                         }
                         mark(&mut self.page, *block, used);
                     }
                 }
             }
-            self.write_page(disk, change, self.layout.record_pages() + free)?;
+            self.write_page(disk, change, self.layout.record_pages() + free, false)?;
             from = free + 1;
         }
         Ok(())
     }
 
-    /// Write `page` to the place that is not in use.
+    /// The free map and the documents name different blocks.
+    fn disagree(&mut self) -> Status {
+        (self.health, self.recount) = (Health::Damaged, true);
+        Status::Corrupt
+    }
+
+    /// Write `page` to the place that is not in use. With `stay` it goes to the current
+    /// place, because a repair found that only the other one is good.
     fn write_page(
         &mut self,
         disk: &mut impl Disk,
         change: &mut Change,
         number: u32,
+        stay: bool,
     ) -> Result<(), Status> {
         let kind = self.layout.kind(number);
         let generation = self.table.generation + 1;
         let volume = &self.table.root.volume;
         let sum = seal(&mut self.page, kind, number, generation, volume);
         change.add(number, sum)?;
+        if stay {
+            change.stay();
+        }
         let second = self.table.root.second(number);
         if !self.table.root.used(&self.layout, number) {
             // Nothing read these places yet.
@@ -719,7 +988,7 @@ impl Store {
             };
             *end.0 = end.1.max(*end.0);
         }
-        write_block(disk, self.layout.sector(number, !second), &self.page)
+        write_block(disk, self.layout.sector(number, second == stay), &self.page)
     }
 
     /// Make the content and the pages durable, then write the root that makes them count.

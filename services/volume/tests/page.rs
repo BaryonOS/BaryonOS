@@ -43,6 +43,7 @@ fn version(revision: u64, length: u64) -> Version {
         name_length,
         top: 3,
         check: 9,
+        damaged: false,
     }
 }
 
@@ -159,7 +160,21 @@ fn a_record_keeps_every_field_and_refuses_the_rest() {
         ..record()
     };
     hidden.current.remaining = 4096;
-    for case in [Record::default(), record(), hidden] {
+    let mut repaired = Record {
+        recovered: true,
+        ..record()
+    };
+    let old = &mut repaired.history[1];
+    (old.damaged, old.top, old.check) = (true, 0, 0);
+    let lost = Record {
+        revision: 8,
+        request_id: 1,
+        created: 8,
+        modified: 8,
+        state: State::Lost,
+        ..Record::default()
+    };
+    for case in [Record::default(), record(), hidden, repaired, lost] {
         case.encode(&mut bytes);
         assert_eq!(Record::decode(&bytes, 8, 100), Ok(case));
     }
@@ -183,7 +198,13 @@ fn a_record_keeps_every_field_and_refuses_the_rest() {
     });
     for at in (56..64).chain(75..128).chain(versions) {
         let mut other = bytes;
-        other[at] = 1;
+        other[at] = 2;
+        assert_eq!(Record::decode(&other, 8, 100), Err(Status::Corrupt), "{at}");
+    }
+    // A damaged version has no blocks, and a lost document no versions.
+    for at in [128 + 94, 73] {
+        let mut other = bytes;
+        other[at] = [3, 1][usize::from(at != 73)];
         assert_eq!(Record::decode(&other, 8, 100), Err(Status::Corrupt), "{at}");
     }
 }

@@ -71,10 +71,10 @@ const SYSTEM_CLOCK_END: usize = SYSTEM_CLOCK + 8;
 /// v5 header: domain 3's clock, after domain 2's.
 const PROJECT_CLOCK: usize = SYSTEM_CLOCK_END;
 const PROJECT_CLOCK_END: usize = PROJECT_CLOCK + 8;
-/// v7 header: volume number, size and pages in use. The rest is zero, with room for the
+/// v7 header: volume number, size, pages in use and whether a repair runs. The rest is zero, with room for the
 /// keys of signing in.
 const ROOT: usize = PROJECT_CLOCK_END;
-const ROOT_END: usize = ROOT + 32;
+const ROOT_END: usize = ROOT + 36;
 /// The sectors of domain 0's entries, which hold the root of the pages in v7.
 const ROOT_SECTORS: core::ops::RangeInclusive<u64> = 2..=17;
 /// v3 head sector: `installed`, three object origins, current version origin.
