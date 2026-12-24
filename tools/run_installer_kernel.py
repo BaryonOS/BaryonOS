@@ -300,6 +300,15 @@ def table_of(medium: Path, sector: int, broken: bool) -> bytes:
     return bytes(header)
 
 
+def medium_device(bus: str, place: str, serial_number: str) -> list[str]:
+    if bus == "usb":
+        return ["-device", f"qemu-xhci,id=usb,addr={place}",
+                "-device", "usb-storage,id=stick,bus=usb.0,drive=medium,removable=on,bootindex=0"]
+    if bus == "nvme":
+        return ["-device", f"nvme,drive=medium,addr={place},serial={serial_number},bootindex=0"]
+    return ["-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={place},serial={serial_number},bootindex=0"]
+
+
 def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
     """A start that ends in the loader with this exit code; what it wrote to the serial port."""
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
@@ -364,14 +373,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                   f"{install_disk.MIB + install_disk.FIRMWARE + install_disk.INBOX_MANIFEST + 9}")
     place = "0x8" if name == "occupied" else "0x9"
     command += ["-drive", f"if=none,id=medium,{source}"]
-    if name.startswith("usb"):
-        command += ["-device", f"qemu-xhci,id=usb,addr={place}",
-                    "-device", "usb-storage,id=stick,bus=usb.0,drive=medium,removable=on,bootindex=0"]
-    elif name == "nvme":
-        command += ["-device", f"nvme,drive=medium,addr={place},serial={serial_number},bootindex=0"]
-    else:
-        command += ["-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={place},serial={serial_number},"
-                               "bootindex=0"]
+    command += medium_device("usb" if name.startswith("usb") else name, place, serial_number)
     if identity is not None:
         drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
         if name == "write-error":

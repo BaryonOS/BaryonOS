@@ -263,7 +263,8 @@ class Bench:
         self.tpm, self.control = run_tpm.fresh_state(), "ctrl.sock"
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0) -> dict:
+              random: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0,
+              bus: str = "virtio") -> dict:
         """One start that must pass `check` and stay alive; its files keep the name.
         With `ends` it is a start of an own medium that ends in the loader with that exit code."""
         own = self.directory / "medium.img"
@@ -283,8 +284,7 @@ class Bench:
             if log:
                 shutil.copyfile(medium.OUT / own.name, own)
             source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
-            command += ["-drive", f"if=none,id=medium,format=raw,{source}",
-                        "-device", "virtio-blk-pci,drive=medium,disable-legacy=on,addr=0x9,serial=NOS-MEDIUM,bootindex=0"]
+            command += ["-drive", f"if=none,id=medium,format=raw,{source}", *medium.medium_device(bus, "0x9", "NOS-MEDIUM")]
         source = "format=raw,file=target.img"
         if log:
             (self.directory / "target.log").touch(exist_ok=False)
@@ -516,6 +516,14 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         first_starts(one, layout)
         return result
 
+    def other_bus(bus: str) -> dict:
+        """The firmware reads the medium, so the kernel needs no driver for it."""
+        one = bench(f"medium-{bus}")
+        one.empty()
+        result = one.start("install", installed, bus=bus)
+        first_starts(one, install_disk.check(one.target, store))
+        return result
+
     def content() -> dict:
         one = bench("content")
         one.empty()
@@ -538,7 +546,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "no-answer": pool.submit(no_answer),
                 "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
-                "content": pool.submit(content), "no-token": pool.submit(early)}
+                "content": pool.submit(content),
+                "medium-usb": pool.submit(other_bus, "usb"), "medium-nvme": pool.submit(other_bus, "nvme"), "no-token": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]
