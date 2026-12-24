@@ -110,8 +110,65 @@ jobs:
           done
           exit "$code"
 
+  apps:
+    # One start of each app that no other job starts, compared with its picture, and the machine of
+    # the full test release with 2 and 8 GiB (#1853). Without KVM, like the gates.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Apps and machine shapes
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          mkdir -p build/apps
+          code=0
+          for runner in run_diagnostics_help run_download_portal run_image_viewer run_table_editor; do
+            app=${runner#run_} app=${app//_/-}
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/$app" NOS_FORMAT_APP="$app"
+            { python3 -B -u tools/build.py --kernel-feature native-window-session-probe &&
+              python3 -B -u "tools/$runner.py" --smoke; } || code=1
+          done
+          unset NOS_FORMAT_APP
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/apps/machine"
+          python3 -B -u tools/build.py || code=1
+          for memory in 2048 8192; do
+            python3 -B -u tools/run_vm_fr.py --memory-mib "$memory" || code=1
+          done
+          exit "$code"
+      - name: Preserve compact evidence
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: apps-nightly-evidence
+          full-evidence: 'false'
+          path: |
+            build/apps/*/manifest.json
+            build/apps/*/*-report.json
+            build/apps/*/run/*/serial.txt
+
   report:
-    needs: [desktop, storage-faults]
+    needs: [desktop, storage-faults, apps]
     if: ${{ failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5

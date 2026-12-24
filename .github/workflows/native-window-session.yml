@@ -1046,13 +1046,13 @@ jobs:
             {
               build=--build
               [ -z "$feature" ] || { build=; python3 -B -u tools/build.py --kernel-feature "$feature"; } &&
-                python3 -B -u "tools/run_$name.py" $build --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+                python3 -B -u "tools/$name.py" $build --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
             } < /dev/null 2>&1 | tee "$CI_EVIDENCE_DIR/$name.txt" || code=1
           done <<'RUNS'
-          window_documents test-window-session-documents
-          window_sheets native-window-session-net
-          installer_kernel
-          installer_service
+          run_window_documents test-window-session-documents
+          run_window_sheets native-window-session-net
+          run_installer_kernel
+          run_installer_service
           RUNS
           exit "$code"
       - name: Preserve tracked source integrity
@@ -1077,13 +1077,13 @@ jobs:
             build/window-session-ci/evidence/source.json
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
-            build/window-session-ci/evidence/installer_service.txt
+            build/window-session-ci/evidence/run_installer_service.txt
           path: |
             build/window-session-ci/evidence/
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
-            build/window-session-ci/readonly-compile/window_*/*-report.json
-            build/window-session-ci/readonly-compile/installer_*/run/installer-kernel/*.json
+            build/window-session-ci/readonly-compile/run_window_*/*-report.json
+            build/window-session-ci/readonly-compile/run_installer_*/run/installer-kernel/*.json
 
   normal-and-package:
     # Normal profiles are built and packaged in parallel with the read-only compile gate,
