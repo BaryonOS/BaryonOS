@@ -588,11 +588,16 @@ mod tests {
 
     /// What the desk makes of one reply, without a queue.
     fn told(ask: Ask, status: i32, extra: &[u8]) -> Option<Answer> {
+        told_and_waits(ask, status, extra).0
+    }
+    /// The same, and whether first use still waits for something.
+    fn told_and_waits(ask: Ask, status: i32, extra: &[u8]) -> (Option<Answer>, bool) {
         let broker = asked();
         let desk = &mut *broker.0.borrow_mut();
         let mut pending = desk.pending.take().unwrap();
         pending.ask = ask;
-        desk.answer(pending, status, None, extra)
+        let answer = desk.answer(pending, status, None, extra);
+        (answer, desk.enrolling)
     }
 
     #[test]
@@ -639,8 +644,9 @@ mod tests {
         // More time: a refusal keeps the key, a key that is gone ends first use.
         let answer = told(Ask::Extend, wire::GRANTED, &[]);
         assert!(matches!(answer, Some(Answer::MoreTime)));
-        assert!(told(Ask::Extend, wire::INVALID, &[]).is_none());
-        let answer = told(Ask::Extend, wire::LOCKED, &[]);
-        assert!(matches!(answer, Some(Answer::Failed(Rejected))));
+        let kept = told_and_waits(Ask::Extend, wire::INVALID, &[]);
+        assert!(matches!(kept, (None, true)));
+        let gone = told_and_waits(Ask::Extend, wire::LOCKED, &[]);
+        assert!(matches!(gone, (Some(Answer::Failed(Rejected)), false)));
     }
 }
