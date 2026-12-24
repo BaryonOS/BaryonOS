@@ -8,6 +8,7 @@ use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Error;
 use nieuw_os_graphics::{
     icon::orbital::Symbol,
+    scale::Scale,
     text::{
         labels::{Labels, UI},
         Font, Size, Weight,
@@ -91,18 +92,21 @@ pub struct View<'a> {
     unavailable: [Option<Action>; 2],
     width: u32,
     height: u32,
-    scale: u32,
+    scale: Scale,
 }
 
 impl<'a> View<'a> {
-    /// `width`/`height`/`scale` are the physical surface size and UI scale (1 or 2).
+    /// `width`/`height` are the physical surface size and `display` is 1 or 2.
     pub fn new<T: Transport>(
         document: &'a Document<'_, T>,
         width: u32,
         height: u32,
-        scale: u32,
+        display: u32,
     ) -> Self {
-        let scale = scale.max(1);
+        // Letters of the chosen size, or the largest step below it that fits.
+        let percent = document.text_percent();
+        let scale = Scale::fitting(display, percent, (width, height), (320, 234))
+            .unwrap_or(Scale::from(display.max(1)));
         let sample = document.is_sample();
         let bar = window::BAR_HEIGHT * scale;
         // No half-hidden cells behind a question, as in Files.
@@ -130,15 +134,15 @@ impl<'a> View<'a> {
     }
 
     fn font(&self, size: Size, weight: Weight) -> Font {
-        Font::new(size, weight, self.scale == 2)
+        self.scale.font(size, weight)
     }
 
     fn physical(&self, x: u32, y: u32, width: u32, height: u32) -> Rect {
         Rect::new(
             (x * self.scale) as i32,
             (y * self.scale) as i32,
-            width * self.scale,
-            height * self.scale,
+            self.scale.span(x, width),
+            self.scale.span(y, height),
         )
     }
 
@@ -191,7 +195,7 @@ impl<'a> View<'a> {
                 let text = self.font(Size::Body, Weight::Semibold).measure(label);
                 width = 2 * button::INSET
                     + symbol.map_or(0, |_| button::ICON + button::GAP)
-                    + text.div_ceil(self.scale)
+                    + self.scale.cover(text)
                     + tokens::SPACE_2;
             }
             width -= tokens::SPACE_2;
@@ -360,7 +364,7 @@ impl<'a> View<'a> {
     fn raised(&self, canvas: &mut Canvas<'_>, panel: Rect) {
         let radius = tokens::RADIUS_WINDOW * self.scale;
         canvas.rounded_rect(panel, radius, self.look.raised);
-        canvas.stroke_rounded_rect(panel, radius, self.scale, self.look.line_strong);
+        canvas.stroke_rounded_rect(panel, radius, 1 * self.scale, self.look.line_strong);
     }
 
     fn question(&self, canvas: &mut Canvas<'_>, ask: Ask) {
@@ -410,7 +414,7 @@ impl<'a> View<'a> {
             if self.unavailable.contains(&Some(action)) {
                 self.look.disabled
             } else {
-                canvas.stroke_rounded_rect(rect, radius, scale, self.look.line_strong);
+                canvas.stroke_rounded_rect(rect, radius, 1 * scale, self.look.line_strong);
                 self.look.palette.text
             }
         };
@@ -532,7 +536,7 @@ mod tests {
             unavailable: [None; 2],
             width: 320,
             height: 234,
-            scale,
+            scale: scale.into(),
         }
     }
 

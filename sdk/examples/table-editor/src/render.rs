@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use nieuw_os_graphics::{
     icon::orbital::Symbol,
+    scale::Scale,
     text::{
         labels::{Labels, UI},
         Font, Size, Weight,
@@ -435,7 +436,7 @@ pub struct Frame<'a> {
     results: Option<Vec<Shown>>,
     status: Status<'a>,
     font: Font,
-    scale: u32,
+    scale: Scale,
     width: u32,
     /// Height of the line above the grid, of a row, and widths of the row names and
     /// of a column.
@@ -450,10 +451,10 @@ pub struct Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
-    /// `width`/`height`/`scale` are the physical size and UI scale (1 or 2).
-    pub fn new(editor: &'a Editor, width: u32, height: u32, scale: u32) -> Self {
-        let scale = scale.max(1);
-        let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+    /// `width`/`height`/`scale` are the physical size and what one logical pixel is in it.
+    pub fn new(editor: &'a Editor, width: u32, height: u32, scale: impl Into<Scale>) -> Self {
+        let scale = scale.into();
+        let font = scale.font(Size::Small, Weight::Regular);
         let pad = PAD * scale;
         let line = field::HEIGHT * scale;
         let row = (font.height() + tokens::SPACE_1 * scale).max(tokens::SPACE_TARGET_MIN * scale);
@@ -543,8 +544,8 @@ impl<'a> Frame<'a> {
         let names = across(self.line, self.row);
         canvas.fill_rect(names, palette.background);
         let hairline = |r: Rect| {
-            let bottom = r.y + (r.height - self.scale) as i32;
-            Rect::new(r.x, bottom, r.width, self.scale)
+            let bottom = r.y + (r.height - 1 * self.scale) as i32;
+            Rect::new(r.x, bottom, r.width, 1 * self.scale)
         };
         canvas.fill_rect(hairline(names), palette.border);
         let name_color = |selected| {
@@ -616,8 +617,8 @@ impl<'a> Frame<'a> {
         }
         // Between the names of the rows and the cells.
         let height = self.row * (1 + table.rows().min(self.rows_visible) as u32);
-        let x = (self.gutter - self.scale) as i32;
-        let side = Rect::new(x, names.y, self.scale, height);
+        let x = (self.gutter - 1 * self.scale) as i32;
+        let side = Rect::new(x, names.y, 1 * self.scale, height);
         canvas.fill_rect(side, palette.border);
     }
 

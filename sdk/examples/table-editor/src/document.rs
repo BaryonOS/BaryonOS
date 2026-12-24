@@ -104,6 +104,7 @@ pub struct Document<'a, T> {
     /// Close when the running save is stored.
     closing: bool,
     look: Look,
+    text_percent: u16,
     changes: u64,
 }
 
@@ -142,6 +143,7 @@ impl<'a, T: Transport> Document<'a, T> {
             focus: Action::Keep,
             closing: false,
             look: Look::DARK,
+            text_percent: 100,
             changes: 0,
         }
     }
@@ -169,6 +171,14 @@ impl<'a, T: Transport> Document<'a, T> {
         };
         self.changes += u64::from(look != self.look);
         self.look = look;
+    }
+    /// The size of the letters in every later frame, in percent.
+    pub fn system_text(&mut self, percent: u16) {
+        self.changes += u64::from(percent != self.text_percent);
+        self.text_percent = percent;
+    }
+    pub fn text_percent(&self) -> u16 {
+        self.text_percent
     }
     /// The words of every later frame. The text, the cells and a question stay.
     pub fn system_language(&mut self, tag: Option<&str>) {

@@ -17,7 +17,7 @@ mod support;
 mod bootstrap;
 
 use bootstrap::{
-    presentation::{end_turn, open, Channels},
+    presentation::{end_turn, open, resize, Channels},
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
@@ -27,6 +27,7 @@ use nieuw_os_input_client::{AckOutcome, Event, Peek};
 use nieuw_os_sdk_runtime::{
     native, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
+use nieuw_os_surface_protocol::RESIZE_CONTROL;
 use nieuw_os_table_editor::{document::Document, document_view::View};
 use volume_core::notice::Notice;
 
@@ -232,6 +233,16 @@ pub extern "C" fn table_main() -> ! {
                     support::put(400, 0);
                     send(config.registry, 7);
                 }
+                [RESIZE_CONTROL] if window_session && !paused => {
+                    // Without channels the app waits for a new display, as after a loss.
+                    let next = resize(&mut config, &mut input, &mut surface, POLLS);
+                    lost = next.is_none();
+                    if let Some(next) = next {
+                        (input, surface, geometry) = (next.input, next.surface, next.geometry);
+                        (frame, next_tile, presented) = (0, 0, 0);
+                    }
+                    send(config.registry, RESIZE_CONTROL);
+                }
                 [8] if window_session && paused && support::word(656) == 1 => {
                     let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(61));
                     if !config.accepts_replacement(&next) {
@@ -313,6 +324,7 @@ pub extern "C" fn table_main() -> ! {
                         Event::Appearance { high_contrast } => {
                             editor.system_theme(high_contrast, offer.light());
                             editor.system_language(offer.language());
+                            editor.system_text(offer.text_percent());
                         }
                         Event::PointerLeave => {}
                     }
