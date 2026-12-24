@@ -275,17 +275,8 @@ impl Discovery {
         false
     }
 
-    /// The narrow profile that the kernel uses until it can work behind other tables.
-    pub fn native_dma_unit(&self, device: u8, function: u8) -> Option<DmarUnit> {
-        let unit = self.intel_unit(device, function).ok()?;
-        (self.dmar_count == 1
-            && self.dmar_host_address_width >= 39
-            && self.dmar_structures.only_units
-            && unit.register_bytes <= 4 * PAGE_SIZE)
-            .then_some(*unit)
-    }
-
-    /// The same for an AMD IOMMU, on a computer without the Intel table.
+    /// The AMD unit that can contain this function of bus 0, on a computer without the Intel
+    /// table.
     pub fn native_amd_unit(&self, device: u8, function: u8) -> Option<&Unit> {
         if self.availability != Availability::MissingDmar || !self.ivrs_placed {
             return None;

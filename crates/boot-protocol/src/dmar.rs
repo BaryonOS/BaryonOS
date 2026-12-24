@@ -117,8 +117,6 @@ pub struct Structures {
     /// Devices with special demands on the translation: SATC and SIDP.
     special: Named,
     unknown: bool,
-    /// The table has nothing but units.
-    pub(crate) only_units: bool,
     /// `Discovery::place_units` found nothing else where the registers of the units are.
     pub(crate) placed: bool,
 }
@@ -128,9 +126,75 @@ impl Structures {
         reserved: Named::NONE,
         special: Named::NONE,
         unknown: false,
-        only_units: true,
         placed: false,
     };
+}
+
+/// What the kernel uses of a unit, from its registers (10.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Abilities {
+    /// Levels of the page tables: 3 or 4.
+    pub levels: u8,
+    /// Offset of the register that empties the translation cache.
+    pub iotlb: u64,
+    /// Offset and number of the fault records.
+    pub faults: u64,
+    pub fault_count: u16,
+    /// The firmware can have ranges of memory that no device reaches, whatever the tables say.
+    pub protected_ranges: bool,
+}
+
+/// Why the kernel does not use a unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfit {
+    /// It cannot do what the kernel needs.
+    Hardware,
+    /// The firmware left it on.
+    InUse,
+}
+
+impl Abilities {
+    /// From the version, capability, extended capability and global status registers, for a
+    /// unit with `bytes` of mapped registers.
+    pub fn new(version: u32, cap: u64, ecap: u64, status: u32, bytes: u64) -> Result<Self, Unfit> {
+        // The pointers to the tables stay set after the firmware turned everything off.
+        const POINTERS: u32 = 1 << 30 | 1 << 24;
+        const DRAINS: u64 = 1 << 54 | 1 << 55;
+        const WRITE_BUFFER: u64 = 1 << 4;
+        if version == u32::MAX || cap == u64::MAX || ecap == u64::MAX || status == u32::MAX {
+            return Err(Unfit::Hardware);
+        }
+        let levels = match (cap >> 9 & 1, cap >> 10 & 1) {
+            (1, _) => 3,
+            (_, 1) => 4,
+            _ => return Err(Unfit::Hardware),
+        };
+        let found = Self {
+            levels,
+            iotlb: (ecap >> 8 & 0x3ff) * 16 + 8,
+            faults: (cap >> 24 & 0x3ff) * 16,
+            fault_count: (cap >> 40 & 0xff) as u16 + 1,
+            protected_ranges: cap & (1 << 5 | 1 << 6) != 0,
+        };
+        let faults_end = found.faults + u64::from(found.fault_count) * 16;
+        if !(1..=5).contains(&(version >> 4 & 15))
+            || (cap >> 16 & 0x3f) + 1 < 39
+            || cap & DRAINS != DRAINS
+            || cap & WRITE_BUFFER != 0
+            || found.fault_count > 16
+            || found.iotlb < 0x88
+            || found.iotlb + 8 > bytes
+            || found.faults < 0x80
+            || faults_end > bytes
+            || (found.faults < found.iotlb + 8 && found.iotlb - 8 < faults_end)
+        {
+            return Err(Unfit::Hardware);
+        }
+        if status & !POINTERS != 0 {
+            return Err(Unfit::InUse);
+        }
+        Ok(found)
+    }
 }
 
 impl Discovery {
@@ -329,6 +393,48 @@ mod tests {
         bytes.extend(path.iter().flatten());
         bytes
     }
+    #[test]
+    fn a_unit_is_used_only_when_it_can_do_everything_and_is_off() {
+        // As QEMU: 39 bits, three levels, drains, one record at 0x220, cache register at 0xf8.
+        let cap = 1 << 54 | 1 << 55 | 0x22 << 24 | 38 << 16 | 1 << 9;
+        let ecap = 0xf << 8;
+        let unit = |cap: u64, status| Abilities::new(0x10, cap, ecap, status, 0x1000);
+        let expected = Abilities {
+            levels: 3,
+            iotlb: 0xf8,
+            faults: 0x220,
+            fault_count: 1,
+            protected_ranges: false,
+        };
+        assert_eq!(unit(cap, 0), Ok(expected));
+        assert_eq!(unit(cap, 1 << 30 | 1 << 24), Ok(expected));
+        let four = unit(cap ^ (1 << 9 | 1 << 10) | 1 << 5, 0).unwrap();
+        assert_eq!((four.levels, four.protected_ranges), (4, true));
+        assert_eq!(unit(cap | 1 << 10, 0).unwrap().levels, 3);
+        for wrong in [
+            cap & !(1 << 9),            // No depth that the kernel has.
+            cap & !(0x3f << 16) | 37 << 16,
+            cap & !(1 << 54),
+            cap & !(1 << 55),
+            cap | 1 << 4,               // The write buffer needs a flush.
+            cap | 16 << 40,
+            cap & !(0x3ff << 24),
+            cap | 0x3ff << 24,          // Records behind the registers.
+            cap & !(0x3ff << 24) | 0xf << 24, // Records over the cache register.
+            u64::MAX,
+        ] {
+            assert_eq!(unit(wrong, 0), Err(Unfit::Hardware), "{wrong:x}");
+        }
+        assert_eq!(
+            Abilities::new(0, cap, ecap, 0, 0x1000),
+            Err(Unfit::Hardware)
+        );
+        // Translation, a log, queued invalidation or interrupt remapping is on.
+        for bit in [31, 28, 26, 25] {
+            assert_eq!(unit(cap, 1 << bit), Err(Unfit::InUse));
+        }
+    }
+
     fn structure(kind: u16, body: &[u8]) -> Vec<u8> {
         let length = 4 + body.len() as u16;
         [&kind.to_le_bytes()[..], &length.to_le_bytes(), body].concat()

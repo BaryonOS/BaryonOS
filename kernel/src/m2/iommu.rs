@@ -1,9 +1,10 @@
 //! Opt-in, single-BSP QEMU fixture for VT-d, and for AMD in `amd`. No userspace
 //! authority is issued. The firmware names one of the two; with both there is none.
 //!
-//! One validated DRHD, one direct bus-zero requester, legacy three-level
-//! translation, 4-KiB pages and register invalidation only. IRQ sources remain
-//! masked. Tables and failed initialization resources are permanently retained.
+//! One Intel unit, set up once with every device refused; devices on bus zero are added while
+//! translation is on. Legacy tables of three or four levels, 4-KiB pages and register
+//! invalidation only. Tables and failed initialization resources are permanently retained.
+//! A device can still send interrupts of its own choice: that needs interrupt remapping.
 //! The caller must stop the controller and clear PCI bus mastering before
 //! `deny_all`; this module never turns translation off or releases DMA frames.
 //!
@@ -14,7 +15,11 @@
 mod amd;
 
 use super::{paging, FRAME_COUNT};
-use boot_protocol::acpi::Discovery;
+use crate::serial;
+use boot_protocol::{
+    acpi::Discovery,
+    dmar::{Abilities, Unfit},
+};
 use core::{
     arch::{asm, x86_64::__cpuid},
     ptr,
@@ -36,7 +41,14 @@ const LIMIT: usize = 1_000_000;
 const DENY_LIMIT: usize = 1_000;
 const TE: u32 = 1 << 31;
 const SRTP: u32 = 1 << 30;
+/// Status bits that a command must repeat: all but those that work once (10.4.4).
+const KEEP: u32 = 0x96ff_ffff;
 const INVALIDATE: u64 = 1 << 63;
+/// Protected memory enable register: on, and its status (10.4.16).
+const PROTECTED: u64 = 0x64;
+const PROTECTED_ON: u32 = 1 << 31 | 1;
+/// An entry that is not present and whose faults are not recorded (9.3).
+const SILENT: u64 = 2;
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,8 +57,12 @@ pub(super) enum Error {
     Grant,
     Ownership,
     Address,
+    /// The unit cannot do what is needed.
     Unsupported,
+    /// The unit is on, or another one is in use.
     Busy,
+    /// Memory that the firmware protects stays out of reach of the device.
+    Protected,
     Frame,
     Mapping,
     Timeout,
@@ -73,12 +89,29 @@ struct Registers {
     limit: usize,
 }
 
+/// The Intel unit in use. It stays on until the computer restarts.
+struct Unit {
+    base: u64,
+    registers: Registers,
+    cache_line: usize,
+    /// Physical addresses must be below this many bits.
+    address_width: u8,
+    levels: u8,
+    /// The entries of the devices on bus 0.
+    context: u64,
+    devices: u64,
+}
+static mut UNIT: Option<Unit> = None;
+
+/// A caller keeps the reference for one step only.
+fn unit() -> Option<&'static mut Unit> {
+    // SAFETY: One processor uses this with interrupts off: M2 before M3 starts, and then the
+    // tick with KERNEL held. No caller nests another or keeps the reference.
+    unsafe { (*ptr::addr_of_mut!(UNIT)).as_mut() }
+}
+
 enum Hardware {
-    Intel {
-        registers: Registers,
-        context: u64,
-        cache_line: usize,
-    },
+    Intel,
     Amd(amd::Iommu),
 }
 
@@ -131,12 +164,13 @@ pub(super) fn establish<'a>(
     }
     let (device, function) = (requester.device(), requester.function());
     // At most one of the two exists.
-    let intel = discovery.native_dma_unit(device, function);
+    let intel = discovery.intel_unit(device, function).ok();
     let amd = discovery.native_amd_unit(device, function);
     let (register_base, register_bytes, address_width) = match (&intel, &amd) {
         (Some(unit), None) => (
             unit.register_base,
-            unit.register_bytes,
+            // Behind the window of the kernel there is nothing that it uses.
+            unit.register_bytes.min(paging::IOMMU_BYTES),
             discovery.dmar_host_address_width,
         ),
         (None, Some(unit)) => (
@@ -200,6 +234,32 @@ pub(super) fn establish<'a>(
     {
         return Err(Error::Unsupported);
     }
+    let devfn = usize::from(device) * 8 + usize::from(function);
+    if intel.is_some() {
+        if unit().is_none() {
+            let new = Unit::start(
+                frames,
+                paging,
+                (register_base, register_bytes),
+                cache_line,
+                address_width,
+            )?;
+            // SAFETY: As in `unit`; there is no reference to the empty slot.
+            unsafe { *ptr::addr_of_mut!(UNIT) = Some(new) };
+        }
+        let unit = unit().ok_or(Error::Busy)?;
+        if unit.base != register_base {
+            return Err(Error::Busy);
+        }
+        unit.attach(frames, devfn, &granted)?;
+        return Ok(Domain {
+            _lease: lease,
+            requester,
+            hardware: Hardware::Intel,
+            grants: granted,
+            active: true,
+        });
+    }
     if TAKEN
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -213,114 +273,237 @@ pub(super) fn establish<'a>(
             .map_native_device(frames, WINDOW + offset, register_base + offset)
             .map_err(|_| Error::Mapping)?;
     }
-    let mut registers = Registers {
+    let registers = Registers {
         bytes: register_bytes,
         iotlb: 0,
         fault_start: 0,
         fault_count: 0,
         limit: LIMIT,
     };
-    let devfn = usize::from(device) * 8 + usize::from(function);
-    if let Some(unit) = amd {
-        let hardware = amd::Iommu::start(registers, unit, frames, cache_line, devfn, &granted)?;
-        return Ok(Domain {
-            _lease: lease,
-            requester,
-            hardware: Hardware::Amd(hardware),
-            grants: granted,
-            active: true,
-        });
-    }
-    let version = registers.read32(0);
-    let cap = registers.read64(8);
-    let ecap = registers.read64(16);
-    let major = (version >> 4) & 0xf;
-    if !(1..=5).contains(&major)
-        || cap & (1 << 9) == 0 // 39-bit, three-level second-stage tables.
-        || ((cap >> 16) & 0x3f) + 1 < 39
-        || cap & ((1 << 54) | (1 << 55)) != (1 << 54) | (1 << 55)
-    {
-        return Err(Error::Unsupported);
-    }
-    registers.iotlb = ((ecap >> 8) & 0x3ff) * 16 + 8;
-    registers.fault_start = ((cap >> 24) & 0x3ff) * 16;
-    registers.fault_count = (((cap >> 40) & 0xff) + 1) as u16;
-    let fault_end = registers.fault_start + u64::from(registers.fault_count) * 16;
-    if registers.iotlb < 0x88
-        || registers.iotlb + 8 > registers.bytes
-        || registers.fault_start < 0x80
-        || fault_end > registers.bytes
-        || registers.fault_count > 16
-        || (registers.fault_start < registers.iotlb + 8 && registers.iotlb - 8 < fault_end)
-    {
-        return Err(Error::Address);
-    }
-    // No takeover of pre-existing translation, interrupt remapping, queued
-    // invalidation or advanced fault logging; all are outside this fixture.
-    if registers.read32(0x1c) != 0
-        || registers.read64(0x28) & INVALIDATE != 0
-        || registers.read64(registers.iotlb) & INVALIDATE != 0
-        || registers.read32(0x34) & 0x7f != 0
-    {
-        return Err(Error::Busy);
-    }
-    registers.write32(0x38, 1 << 31); // Fault events are polled; MSI stays masked.
-    if registers.read32(0x38) & (1 << 31) == 0 {
-        return Err(Error::Status);
-    }
-    for index in 0..registers.fault_count {
-        if registers.read64(registers.fault_start + u64::from(index) * 16 + 8) & INVALIDATE != 0 {
-            return Err(Error::Busy);
-        }
-    }
-    let mut tables = [0; 5]; // Root, context, level 3, level 2, level 1.
-    frames
-        .allocate_many(Owner::Kernel, &mut tables, paging::zero_dynamic)
-        .map_err(|_| Error::Frame)?;
-    table_write(tables[0], 0, tables[1] | 1);
-    // Domain 1, AGAW=39; TT=00 selects translation, never pass-through.
-    table_write(tables[1], devfn * 2 + 1, (1 << 8) | 1);
-    table_write(tables[1], devfn * 2, tables[2] | 1);
-    table_write(tables[2], 0, tables[3] | 3);
-    table_write(tables[3], 0, tables[4] | 3);
-    for grant in granted {
-        for (index, page) in grant.entries() {
-            table_write(tables[4], index, page | grant.rights);
-        }
-    }
-    for table in tables {
-        flush_table(table, cache_line);
-    }
-    registers.write64(0x20, tables[0]); // Legacy RTADDR, all other requesters absent.
-    if registers.read64(0x20) != tables[0] {
-        return Err(Error::Status);
-    }
-    registers.write32(0x18, SRTP);
-    registers.wait32(0x1c, SRTP, SRTP)?;
-    registers.invalidate()?;
-    registers.write32(0x18, TE);
-    registers.wait32(0x1c, TE, TE)?;
-    if registers.read64(0x20) != tables[0] || registers.read32(0x34) & 0x7f != 0 {
-        return Err(Error::Status);
-    }
+    let unit = amd.ok_or(Error::Inventory)?;
+    let hardware = amd::Iommu::start(registers, unit, frames, cache_line, devfn, &granted)?;
     Ok(Domain {
         _lease: lease,
         requester,
-        hardware: Hardware::Intel {
-            registers,
-            context: tables[1],
-            cache_line,
-        },
+        hardware: Hardware::Amd(hardware),
         grants: granted,
         active: true,
     })
+}
+
+impl Unit {
+    /// Turns translation on with every device refused.
+    fn start(
+        frames: &mut Frames<FRAME_COUNT>,
+        paging: &mut paging::Paging,
+        (base, bytes): (u64, u64),
+        cache_line: usize,
+        address_width: u8,
+    ) -> Result<Self, Error> {
+        // A failure from here on uses the unit up. Trying again after an uncertain hardware
+        // operation is forbidden, and so is the reuse of its memory.
+        if TAKEN.swap(true, Ordering::AcqRel) {
+            return Err(Error::Busy);
+        }
+        for offset in (0..bytes).step_by(PAGE as usize) {
+            paging
+                .map_native_device(frames, WINDOW + offset, base + offset)
+                .map_err(|_| Error::Mapping)?;
+        }
+        let mut registers = Registers {
+            bytes,
+            iotlb: 0,
+            fault_start: 0,
+            fault_count: 0,
+            limit: LIMIT,
+        };
+        let found = Abilities::new(
+            registers.read32(0),
+            registers.read64(8),
+            registers.read64(16),
+            registers.read32(0x1c),
+            bytes,
+        )
+        .map_err(|unfit| match unfit {
+            Unfit::Hardware => Error::Unsupported,
+            Unfit::InUse => Error::Busy,
+        })?;
+        registers.iotlb = found.iotlb;
+        registers.fault_start = found.faults;
+        registers.fault_count = found.fault_count;
+        if registers.read64(0x28) & INVALIDATE != 0
+            || registers.read64(registers.iotlb) & INVALIDATE != 0
+        {
+            return Err(Error::Busy);
+        }
+        registers.write32(0x38, 1 << 31); // Fault events are polled; MSI stays masked.
+        if registers.read32(0x38) & (1 << 31) == 0 {
+            return Err(Error::Status);
+        }
+        // A fault from the time of the firmware must not count as one of ours.
+        for index in 0..registers.fault_count {
+            registers.write64(registers.fault_record(index) + 8, INVALIDATE);
+        }
+        registers.write32(0x34, 0x7d);
+        if registers.read32(0x34) & 0x7f != 0 {
+            return Err(Error::Status);
+        }
+        // Root, context of bus 0, and one context for all other buses.
+        let mut tables = [0; 3];
+        allocate(frames, &mut tables, address_width)?;
+        let [root, context, others] = tables;
+        for entry in 0..256 {
+            table_write(context, entry * 2, SILENT);
+            table_write(others, entry * 2, SILENT);
+            // A missing entry here cannot be silent (7.2.1), so every bus has one.
+            table_write(root, entry * 2, if entry == 0 { context } else { others } | 1);
+        }
+        for table in tables {
+            flush_table(table, cache_line);
+        }
+        registers.write64(0x20, root); // Legacy tables.
+        if registers.read64(0x20) != root {
+            return Err(Error::Status);
+        }
+        registers.command(SRTP)?;
+        registers.invalidate()?;
+        registers.command(TE)?;
+        if registers.read64(0x20) != root {
+            return Err(Error::Status);
+        }
+        // After translation, never before: until now these ranges were the only protection.
+        // A device that they stop leaves no fault, so it would only look dead.
+        if found.protected_ranges && registers.read32(PROTECTED) & PROTECTED_ON != 0 {
+            registers.write32(PROTECTED, 0);
+            registers
+                .wait32(PROTECTED, PROTECTED_ON, 0)
+                .map_err(|_| Error::Protected)?;
+        }
+        // One test image takes four levels where the unit has both, because QEMU has no unit
+        // with only four.
+        let four = cfg!(feature = "test-xhci-readonly-fault") && registers.read64(8) >> 10 & 1 != 0;
+        let levels = if four { 4 } else { found.levels };
+        serial::hex(b"IOMMU:LEVELS:", levels.into());
+        Ok(Self {
+            base,
+            registers,
+            cache_line,
+            address_width,
+            levels,
+            context,
+            devices: 0,
+        })
+    }
+
+    /// Lets one device reach its pages, while translation is on.
+    fn attach(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        devfn: usize,
+        granted: &[Granted],
+    ) -> Result<(), Error> {
+        let mut tables = [0; 4];
+        let tables = &mut tables[..usize::from(self.levels)];
+        allocate(frames, tables, self.address_width)?;
+        for pair in tables.windows(2) {
+            table_write(pair[0], 0, pair[1] | 3);
+        }
+        for grant in granted {
+            for (index, page) in grant.entries() {
+                table_write(tables[tables.len() - 1], index, page | grant.rights);
+            }
+        }
+        for table in tables.iter() {
+            flush_table(*table, self.cache_line);
+        }
+        self.devices += 1;
+        // The half with the present bit comes last, so the entry is never valid by half.
+        // TT=00: requests with an address that the device translated itself are refused.
+        let depth = u64::from(self.levels) - 2;
+        table_write(self.context, devfn * 2 + 1, self.devices << 8 | depth);
+        flush_table(self.context, self.cache_line);
+        table_write(self.context, devfn * 2, tables[0] | 1);
+        flush_table(self.context, self.cache_line);
+        self.registers.invalidate()?;
+        if self.registers.read32(0x1c) & TE == 0 {
+            return Err(Error::Status);
+        }
+        Ok(())
+    }
+
+    /// The first recorded fault of this device. Those of other devices are thrown away: some
+    /// graphics units are known to record them although the entry says not to.
+    fn fault(&self, requester: u16) -> Result<Option<Fault>, Error> {
+        let registers = &self.registers;
+        let status = registers.read32(0x34);
+        let mut seen = false;
+        for index in 0..registers.fault_count {
+            let offset = registers.fault_record(index);
+            let high = registers.read64(offset + 8);
+            if high & INVALIDATE == 0 {
+                continue;
+            }
+            seen = true;
+            let low = registers.read64(offset);
+            if high != registers.read64(offset + 8) || high & (1 << 28) != 0 {
+                return Err(Error::Status);
+            }
+            if high as u16 != requester {
+                registers.write64(offset + 8, INVALIDATE);
+                continue;
+            }
+            return Ok(Some(Fault {
+                requester,
+                address: low & !0xfff,
+                denied: (high >> 32) as u8 == 5,
+                write: Some(high & (1 << 62) == 0),
+            }));
+        }
+        // A lost record can have been one of ours.
+        if status & 1 != 0 {
+            return Err(Error::FaultOverflow);
+        }
+        if status & 2 != 0 && !seen {
+            return Err(Error::Status);
+        }
+        Ok(None)
+    }
+
+    fn deny(&mut self, devfn: usize) -> Result<(), Error> {
+        self.registers.limit = DENY_LIMIT;
+        table_write(self.context, devfn * 2, SILENT);
+        flush_table(self.context, self.cache_line);
+        let result = self.registers.invalidate();
+        self.registers.limit = LIMIT;
+        result?;
+        if self.registers.read32(0x1c) & TE == 0 {
+            return Err(Error::Status);
+        }
+        Ok(())
+    }
+}
+
+fn allocate(
+    frames: &mut Frames<FRAME_COUNT>,
+    tables: &mut [u64],
+    address_width: u8,
+) -> Result<(), Error> {
+    frames
+        .allocate_many(Owner::Kernel, tables, paging::zero_dynamic)
+        .map_err(|_| Error::Frame)?;
+    let fits = |table: &u64| kernel_core::physical_page_fits(*table, address_width);
+    if tables.iter().all(fits) {
+        Ok(())
+    } else {
+        Err(Error::Address)
+    }
 }
 
 impl Domain<'_> {
     pub(super) fn translation_enabled(&self) -> bool {
         self.active
             && match &self.hardware {
-                Hardware::Intel { registers, .. } => registers.read32(0x1c) & TE != 0,
+                Hardware::Intel => unit().is_some_and(|unit| unit.registers.read32(0x1c) & TE != 0),
                 Hardware::Amd(iommu) => iommu.enabled(),
             }
     }
@@ -334,60 +517,28 @@ impl Domain<'_> {
     }
 
     pub(super) fn fault(&self) -> Result<Option<Fault>, Error> {
-        let registers = match &self.hardware {
-            Hardware::Intel { registers, .. } => registers,
-            Hardware::Amd(iommu) => return iommu.fault(),
-        };
-        let status = registers.read32(0x34);
-        if status & 1 != 0 {
-            return Err(Error::FaultOverflow);
+        match &self.hardware {
+            Hardware::Intel => unit()
+                .ok_or(Error::Status)?
+                .fault(self.devfn() as u16),
+            Hardware::Amd(iommu) => iommu.fault(),
         }
-        for index in 0..registers.fault_count {
-            let offset = registers.fault_start + u64::from(index) * 16;
-            let high = registers.read64(offset + 8);
-            if high & INVALIDATE == 0 {
-                continue;
-            }
-            let low = registers.read64(offset);
-            if high != registers.read64(offset + 8) || high & (1 << 28) != 0 {
-                return Err(Error::Status);
-            }
-            return Ok(Some(Fault {
-                requester: high as u16,
-                address: low & !0xfff,
-                denied: (high >> 32) as u8 == 5,
-                write: Some(high & (1 << 62) == 0),
-            }));
-        }
-        if status & (1 << 1) != 0 {
-            Err(Error::Status)
-        } else {
-            Ok(None)
-        }
+    }
+
+    /// The number of the device on bus 0.
+    fn devfn(&self) -> usize {
+        usize::from(self.requester.device()) * 8 + usize::from(self.requester.function())
     }
 
     /// Called only after controller halt and PCI bus-master clear/readback.
     /// Failure permanently retains all tables/pins; translation stays enabled.
     pub(super) fn deny_all(&mut self) -> Result<(), Error> {
         self.active = false;
-        let devfn =
-            usize::from(self.requester.device()) * 8 + usize::from(self.requester.function());
-        let (registers, context, cache_line) = match &mut self.hardware {
-            Hardware::Intel {
-                registers,
-                context,
-                cache_line,
-            } => (registers, *context, *cache_line),
-            Hardware::Amd(iommu) => return iommu.deny(devfn),
-        };
-        registers.limit = DENY_LIMIT;
-        table_write(context, devfn * 2, 0);
-        flush_table(context, cache_line);
-        registers.invalidate()?;
-        if registers.read32(0x1c) & TE == 0 {
-            return Err(Error::Status);
+        let devfn = self.devfn();
+        match &mut self.hardware {
+            Hardware::Intel => unit().ok_or(Error::Status)?.deny(devfn),
+            Hardware::Amd(iommu) => iommu.deny(devfn),
         }
-        Ok(())
     }
 }
 
@@ -422,6 +573,16 @@ impl Registers {
         // aligned 64-bit transaction; the high byte triggers register commands.
         unsafe { ptr::write_volatile((WINDOW + offset) as *mut u64, value) }
         fence(Ordering::SeqCst);
+    }
+
+    fn fault_record(&self, index: u16) -> u64 {
+        self.fault_start + u64::from(index) * 16
+    }
+
+    /// Turns one thing on and leaves the others as they are (10.4.4).
+    fn command(&self, bit: u32) -> Result<(), Error> {
+        self.write32(0x18, self.read32(0x1c) & KEEP | bit);
+        self.wait32(0x1c, bit, bit)
     }
 
     fn wait32(&self, offset: u64, mask: u32, expected: u32) -> Result<(), Error> {

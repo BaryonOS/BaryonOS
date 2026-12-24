@@ -298,9 +298,11 @@ const DEVICE_PAGES: usize = 512;
 /// kernel part of every address space shares the window, so there is one list.
 #[cfg(feature = "if0-device-window")]
 static NATIVE_DEVICES: [AtomicU64; DEVICE_PAGES] = [const { AtomicU64::new(0) }; DEVICE_PAGES];
-/// VT-d registers (ACPI discovery caps them at 4 pages).
+/// Registers of the IOMMU in use, at most `IOMMU_BYTES`.
 #[cfg(feature = "if0-device-window")]
 pub(super) const IOMMU_MMIO: u64 = DEVICE_WINDOW;
+#[cfg(feature = "if0-device-window")]
+pub(super) const IOMMU_BYTES: u64 = 4 * PAGE;
 /// xHCI BAR0, at most `XHCI_BYTES`.
 #[cfg(feature = "if0-device-window")]
 pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x100000;
@@ -314,7 +316,7 @@ pub(super) const SND_PAGES: u64 = 64;
 // The session keeps VT-d, xHCI and virtio-snd mapped at once.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
-    IOMMU_MMIO + 4 * PAGE <= SND_MMIO
+    IOMMU_MMIO + IOMMU_BYTES <= SND_MMIO
         && SND_MMIO + SND_PAGES * PAGE <= XHCI_MMIO
         && XHCI_MMIO + XHCI_BYTES <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
         && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
