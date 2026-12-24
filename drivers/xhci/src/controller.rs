@@ -531,9 +531,9 @@ impl<A: Access> Controller<A> {
         result
     }
 
-    /// Whether the controller was reset and has its own pages. The next [`Self::poll`] lets it
-    /// run, so bus mastering must be on from here, and not earlier: work that the firmware
-    /// left cannot reach memory then.
+    /// Whether the controller was reset and its pages are clear. The next [`Self::poll`] gives
+    /// it their addresses, which it may read at once, so bus mastering must be on from here,
+    /// and not earlier: work that the firmware left cannot reach memory then.
     pub fn prepared(&self) -> bool {
         matches!(self.phase, Phase::Prepared | Phase::Start | Phase::Run)
     }
@@ -645,12 +645,11 @@ impl<A: Access> Controller<A> {
                     self.cleared = page + 1;
                 }
                 if self.cleared == pages {
-                    self.prepare();
                     self.enter(Phase::Prepared, now);
                 }
             }
             Phase::Prepared => {
-                self.write(USBCMD, RUN);
+                self.run_on_pages();
                 self.enter(Phase::Start, now);
             }
             _ => {
@@ -663,8 +662,8 @@ impl<A: Access> Controller<A> {
         Ok(())
     }
 
-    /// 4.2: gives the reset controller its memory.
-    fn prepare(&mut self) {
+    /// 4.2: gives the reset controller its memory and lets it run.
+    fn run_on_pages(&mut self) {
         if self.scratchpads != 0 {
             for index in 0..self.scratchpads {
                 let address = self.access.address(FIRST_SCRATCHPAD + index);
@@ -689,6 +688,7 @@ impl<A: Access> Controller<A> {
         self.write64(interrupter + 0x18, events);
         self.write64(interrupter + 0x10, tables + SEGMENT_TABLE as u64);
         self.access.barrier();
+        self.write(USBCMD, RUN);
     }
     fn store64(&mut self, page: usize, offset: usize, value: u64) {
         self.access.store32(page, offset, value as u32);

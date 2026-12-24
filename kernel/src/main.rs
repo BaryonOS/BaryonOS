@@ -157,39 +157,12 @@ compile_error!(
     not(any(feature = "native-virtio-snd-probe", feature = "test-h03-audio-pcm"))
 ))]
 compile_error!("virtio-snd-transport is internal; select a profile that owns it");
-#[cfg(all(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar"))]
-compile_error!("xHCI negative cases require separate boots");
-#[cfg(all(
-    feature = "native-usb-hid-probe",
-    any(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar")
+#[cfg(any(
+    all(feature = "test-xhci-dma-fault", feature = "test-xhci-no-dmar"),
+    all(feature = "test-xhci-dma-fault", feature = "test-xhci-readonly-fault"),
+    all(feature = "test-xhci-no-dmar", feature = "test-xhci-readonly-fault")
 ))]
-compile_error!("USB HID and legacy xHCI negative cases require separate boots");
-#[cfg(all(
-    feature = "usb-hid-reattach-core",
-    feature = "test-usb-hid-readonly-fault"
-))]
-compile_error!("USB reattach and the read-only DMA fault require separate boots");
-#[cfg(all(
-    feature = "native-usb-hid-refusal",
-    any(
-        feature = "usb-hid-reattach-core",
-        feature = "test-usb-hid-readonly-fault"
-    )
-))]
-compile_error!("USB refusal, reattach and the read-only DMA fault require separate boots");
-#[cfg(all(
-    feature = "native-usb-hid-reattach",
-    feature = "native-usb-hid-mouse-reattach"
-))]
-compile_error!("USB keyboard and mouse reattach require separate boots");
-#[cfg(all(
-    feature = "usb-hid-reattach-core",
-    not(any(
-        feature = "native-usb-hid-reattach",
-        feature = "native-usb-hid-mouse-reattach"
-    ))
-))]
-compile_error!("usb-hid-reattach-core is internal; select a reattach profile");
+compile_error!("select one xHCI containment case");
 #[cfg(all(
     feature = "native-virtio-snd-probe",
     any(

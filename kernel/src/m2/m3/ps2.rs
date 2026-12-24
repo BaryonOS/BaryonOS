@@ -74,6 +74,8 @@ pub fn detach(pid: u64) {
     if r.owner.is_some_and(|o| o.0 == pid) {
         r.owner = None;
         r.controller.detach();
+        #[cfg(feature = "session-xhci-hid")]
+        crate::m2::xhci::forget();
     }
 }
 #[cfg(any(
@@ -84,8 +86,6 @@ pub fn counts() -> [u64; 5] {
     let r = runtime();
     [r.started, r.ready, r.samples, r.denied, r.discarded]
 }
-#[cfg(feature = "session-xhci-hid")]
-const HID_RECORD: usize = 9;
 fn error(f: Fault) -> i64 {
     match f {
         Fault::Busy => -8,
@@ -112,6 +112,8 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             if r.owner != Some((pid, key)) {
                 r.controller.detach();
                 r.owner = Some((pid, key));
+                #[cfg(feature = "session-xhci-hid")]
+                crate::m2::xhci::forget();
             }
             let ticket = r.controller.begin_reset(s.ticks).map_err(error)?;
             r.started = r.started.saturating_add(1);
@@ -183,23 +185,21 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             m4::write_plan(&output, &out);
             Ok(SIZE as u64)
         }
-        // Raw USB boot report for the same input owner: [tag, 8 report bytes],
-        // tag 1 = keyboard (8 B), 2 = mouse (3 B, zero padded). No decoding here.
+        // One change of a USB keyboard or mouse for the same input owner, -8 when there is none.
         #[cfg(feature = "session-xhci-hid")]
         0x85 => {
-            if a[2] != HID_RECORD as u64 || a[3..].iter().any(|n| *n != 0) {
+            const LENGTH: usize = 4;
+            if a[2] != LENGTH as u64 || a[3..].iter().any(|n| *n != 0) {
                 return Err(-1);
             }
             if runtime().owner != Some((pid, key)) {
                 return Err(-5);
             }
-            let output = m4::plan(s, slot, a[1], HID_RECORD as u64, true).map_err(|_| -3)?;
-            let (tag, report) = crate::m2::xhci::session_poll().ok_or(-8)?;
+            let output = m4::plan(s, slot, a[1], LENGTH as u64, true).map_err(|_| -3)?;
             let mut out = [0; 320];
-            out[0] = tag;
-            out[1..HID_RECORD].copy_from_slice(&report);
+            out[..LENGTH].copy_from_slice(&crate::m2::xhci::next().ok_or(-8)?);
             m4::write_plan(&output, &out);
-            Ok(HID_RECORD as u64)
+            Ok(LENGTH as u64)
         }
         _ => Err(-2),
     }

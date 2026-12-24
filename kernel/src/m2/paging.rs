@@ -279,8 +279,6 @@ pub struct Paging {
     framebuffer: Option<(u64, u64)>,
     #[cfg(feature = "native-smp")]
     lapic: Option<u64>,
-    #[cfg(feature = "if0-device-window")]
-    native_devices: [u64; DEVICE_PAGES],
 }
 /// Fixed supervisor UC/NX window for the xAPIC register page (native-smp only).
 #[cfg(feature = "native-smp")]
@@ -295,26 +293,30 @@ pub const SESSION_WINDOW: u64 = 0x3f1e0000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const DEVICE_WINDOW: u64 = 0x3f200000;
 #[cfg(feature = "if0-device-window")]
-const DEVICE_PAGES: usize = 128;
+const DEVICE_PAGES: usize = 512;
+/// Physical page behind each page of the window, for the audit; 0 is not mapped. The
+/// kernel part of every address space shares the window, so there is one list.
+#[cfg(feature = "if0-device-window")]
+static NATIVE_DEVICES: [AtomicU64; DEVICE_PAGES] = [const { AtomicU64::new(0) }; DEVICE_PAGES];
 /// VT-d registers (ACPI discovery caps them at 4 pages).
 #[cfg(feature = "if0-device-window")]
 pub(super) const IOMMU_MMIO: u64 = DEVICE_WINDOW;
 /// xHCI BAR0, at most `XHCI_BYTES`.
 #[cfg(feature = "if0-device-window")]
-pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x10000;
+pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x100000;
 #[cfg(feature = "if0-device-window")]
-pub(super) const XHCI_BYTES: u64 = 0x10000;
+pub(super) const XHCI_BYTES: u64 = 0x100000;
 /// virtio-snd BAR, at most `SND_PAGES` pages.
 #[cfg(feature = "if0-device-window")]
-pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x40000;
+pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x10000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_PAGES: u64 = 64;
 // The session keeps VT-d, xHCI and virtio-snd mapped at once.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
-    IOMMU_MMIO + 4 * PAGE <= XHCI_MMIO
-        && XHCI_MMIO + XHCI_BYTES <= SND_MMIO
-        && SND_MMIO + SND_PAGES * PAGE <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
+    IOMMU_MMIO + 4 * PAGE <= SND_MMIO
+        && SND_MMIO + SND_PAGES * PAGE <= XHCI_MMIO
+        && XHCI_MMIO + XHCI_BYTES <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
         && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
 );
 impl Paging {
@@ -351,11 +353,15 @@ impl Paging {
             return Err(kernel_core::Error::Range);
         }
         let index = ((va - DEVICE_WINDOW) / PAGE) as usize;
-        if self.native_devices[index] != 0 || self.native_devices.contains(&pa) {
+        if NATIVE_DEVICES[index].load(Ordering::Relaxed) != 0
+            || NATIVE_DEVICES
+                .iter()
+                .any(|page| page.load(Ordering::Relaxed) == pa)
+        {
             return Err(kernel_core::Error::Overlap);
         }
         self.map_device_page(frames, va, pa)?;
-        self.native_devices[index] = pa;
+        NATIVE_DEVICES[index].store(pa, Ordering::Relaxed);
         Ok(())
     }
     /// Fallible read-only seam before existing scalar map commit. The caller
@@ -661,8 +667,6 @@ impl Paging {
             framebuffer: None,
             #[cfg(feature = "native-smp")]
             lapic: None,
-            #[cfg(feature = "if0-device-window")]
-            native_devices: [0; DEVICE_PAGES],
         };
         result.tables[0] = root;
         result
@@ -928,8 +932,6 @@ impl Paging {
             framebuffer: kernel.framebuffer,
             #[cfg(feature = "native-smp")]
             lapic: kernel.lapic,
-            #[cfg(feature = "if0-device-window")]
-            native_devices: kernel.native_devices,
         };
         result.tables[0] = root;
         result.tables[1] = pdpt;
@@ -1232,7 +1234,8 @@ impl Paging {
                 if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va) {
                     let index = ((va - DEVICE_WINDOW) / PAGE) as usize;
                     assert_eq!(
-                        pa, self.native_devices[index],
+                        pa,
+                        NATIVE_DEVICES[index].load(Ordering::Relaxed),
                         "native MMIO physical binding"
                     );
                     assert!(pa >= 0x80000000 && writable && nx);

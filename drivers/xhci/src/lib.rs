@@ -14,6 +14,7 @@
 //! allocate DMA. [`controller`] is the driver that runs a controller.
 
 pub mod controller;
+pub mod input;
 
 use core::ptr::NonNull;
 use driver_core::{

@@ -312,10 +312,6 @@ pub(super) fn establish<'a>(
 }
 
 impl Domain<'_> {
-    pub(super) fn requester(&self) -> PciAddress {
-        self.requester
-    }
-
     pub(super) fn translation_enabled(&self) -> bool {
         self.active
             && match &self.hardware {

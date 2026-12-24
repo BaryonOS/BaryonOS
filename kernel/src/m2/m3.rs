@@ -2066,6 +2066,9 @@ impl State {
         if self.last_tick != 0 {
             self.max_tick_gap = self.max_tick_gap.max(now.saturating_sub(self.last_tick));
         }
+        // The timer runs at 100 Hz.
+        #[cfg(feature = "session-xhci-hid")]
+        super::xhci::tick(self.ticks.saturating_mul(10));
         self.last_tick = pcm_tick(now);
     }
     #[cfg(any(feature = "ipc-wait", feature = "test-h03-audio-pcm"))]

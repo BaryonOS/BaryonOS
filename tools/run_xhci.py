@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the isolated native xHCI command-ring and DMA containment gate, with VT-d and with an AMD IOMMU."""
+"""Verify that an IOMMU contains the USB controller, with VT-d and with an AMD IOMMU, and that nothing runs without one."""
 from __future__ import annotations
 
 import argparse
@@ -8,8 +8,8 @@ import json
 from common import BUILD, save_json, sha256, source_hash
 from run import is_success, run_guest
 
-FEATURES = {"noop": "native-xhci-probe", "fault": "test-xhci-dma-fault", "no-dmar": "test-xhci-no-dmar",
-            "amd-noop": "native-xhci-probe", "amd-fault": "test-xhci-dma-fault"}
+FEATURES = {"no-dmar": "test-xhci-no-dmar", "fault": "test-xhci-dma-fault", "readonly": "test-xhci-readonly-fault",
+            "amd-fault": "test-xhci-dma-fault", "amd-readonly": "test-xhci-readonly-fault"}
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
 START = ("XHCI:BEGIN", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
 END = ("XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS")
@@ -20,8 +20,7 @@ def markers(case: str) -> tuple[str, ...]:
         raise ValueError("Unknown xHCI gate case")
     if case == "no-dmar":
         return ("XHCI:BEGIN", "XHCI:NO_DMAR:BUS_MASTER_BLOCKED", "XHCI:PASS")
-    middle = "XHCI:NOOP_COMPLETION:PASS" if case.endswith("noop") else "XHCI:DMA_FAULT:WRITE_DENIED"
-    return START + (middle,) + END
+    return (*START, "XHCI:DMA_FAULT:WRITE_DENIED", *END)
 
 
 def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> dict:
@@ -39,7 +38,7 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
         raise ValueError("The AMD case ran with the Intel table")
     if case == "no-dmar" and "ACPI:UNAVAILABLE:NO_DMAR" not in lines:
         raise ValueError("Missing-DMAR case did not demonstrate absent firmware support")
-    return {"markers": list(expected), "dma": case != "no-dmar", "usb_enumeration": False}
+    return {"markers": list(expected), "dma": case != "no-dmar"}
 
 
 def run_case(case: str) -> dict:
@@ -57,7 +56,7 @@ def run_case(case: str) -> dict:
     report = {"schema_version": 1, "case": case, "passed": False,
               "source_sha256": frozen, "source_fingerprint_version": 3,
               "manifest_sha256": manifest_hash,
-              "scope": "QEMU native pinned DMA/IOMMU/xHCI command completion; no HID, IRQ or physical acceptance"}
+              "scope": "QEMU containment of the first event page of the controller; no physical acceptance"}
     save_json(destination, report)
     guest = run_guest("xhci-" + case, timeout=60, required_markers=BOOT + markers(case),
                       forbidden_markers=("FAIL", "PANIC"), xhci_case=case,
