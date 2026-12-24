@@ -17,7 +17,7 @@ fn nvme(sector_bytes: u32, sectors: u64) -> Drive {
         identity: Identity {
             sector_bytes,
             sectors,
-            guid: Guid(*b"synthetic-guid-1"),
+            guid: Guid::new(*b"synthetic-guid-1").unwrap(),
         },
     }
 }
@@ -143,9 +143,10 @@ fn only_a_disk_that_the_kernel_can_drive_and_recognise_is_accepted() {
         assert!(!with(&[0], Kind::Nvme { namespace }));
     }
     assert!(Path::new(&[]).is_none() && Path::new(&[0; 9]).is_none());
-    let mut unnamed = good;
-    unnamed.identity.guid = Guid([0; 16]);
-    assert!(!accepted(store, data, unnamed));
+    assert!(Guid::new([0; 16]).is_none());
+    let mut unnamed = BootDisk::new(store, data, good).to_bytes();
+    unnamed[32..48].fill(0);
+    assert_eq!(BootDisk::decode(&unnamed), Rejected);
 }
 
 #[test]
@@ -248,14 +249,44 @@ fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
     others[2].kind = Kind::Virtio;
     others[3].identity.sector_bytes = 4096;
     others[4].identity.sectors += 1;
-    others[5].identity.guid.0[15] ^= 1;
+    others[5].identity.guid = Guid::new(*b"synthetic-guid-2").unwrap();
     for other in others {
         assert_eq!(disk.volume_start(Some(other), 680), None, "{other:?}");
     }
     for found in [None, Some(drive)] {
         assert_eq!(Rejected.volume_start(found, 680), None);
-        assert_eq!(Unavailable.volume_start(found, u64::MAX), Some(0));
     }
+    assert_eq!(disk.volume_disk(), Some((drive.path, drive.kind)));
+    assert_eq!(Rejected.volume_disk(), None);
+}
+
+#[test]
+fn absolute_sectors_are_only_for_the_virtio_disk_without_a_table() {
+    let place = Path::new(&[KERNEL_SLOT]).unwrap();
+    assert_eq!(Unavailable.volume_disk(), Some((place, Kind::Virtio)));
+    assert_eq!(Unavailable.volume_start(None, u64::MAX), Some(0));
+    let (_, _, nvme) = tight(512);
+    let virtio = Drive {
+        path: place,
+        kind: Kind::Virtio,
+        ..nvme
+    };
+    for partitioned in [nvme, virtio] {
+        assert_eq!(Unavailable.volume_start(Some(partitioned), 1), None);
+    }
+}
+
+#[test]
+fn a_partition_is_counted_in_logical_sectors_and_a_range_is_not() {
+    let large = nvme(4096, 1 << 28).identity;
+    assert_eq!(
+        large.range(131_328, 196_656),
+        Some(range(1_050_624, 1_573_248))
+    );
+    assert_eq!(nvme(512, 1 << 28).identity.range(34, 7), Some(range(34, 7)));
+    assert_eq!(large.range(u64::MAX / 8, 1), Some(range(u64::MAX - 7, 8)));
+    assert_eq!(large.range(u64::MAX / 8 + 1, 1), None);
+    assert_eq!(large.range(1, u64::MAX / 8 + 1), None);
 }
 
 #[test]
@@ -273,6 +304,7 @@ fn an_installer_record_names_its_own_medium_and_never_a_volume() {
     let good = disk.to_bytes();
     assert_eq!((BootDisk::decode(&good), good[12]), (disk, 3));
     assert_eq!(disk.volume_start(Some(drive), 1), None);
+    assert_eq!(disk.volume_disk(), None);
     // The place of the disk that is installed to, for the driver that looks there.
     let at = |steps: &[u8], kind| {
         let path = Path::new(steps).unwrap();

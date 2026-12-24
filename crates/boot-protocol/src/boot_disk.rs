@@ -21,7 +21,8 @@ const _: () = assert!(DISK_OFFSET + BOOT_DISK_SIZE as u64 <= PAGE_SIZE);
 
 /// Bytes of the sectors that a [`Range`] counts, whatever the disk uses.
 const SECTOR: u64 = 512;
-/// Bytes that a partition table keeps for its entries.
+/// Least bytes that a partition table keeps for its entries. The loader reads the header, so
+/// it also refuses a range outside the first and last usable sector that the header names.
 const TABLE: u64 = 16_384;
 
 /// Where the disk is: `device << 3 | function` of each bridge from the first root bus, and
@@ -62,8 +63,13 @@ pub enum Kind {
 }
 
 /// Place and kind of the disk with this device path of the firmware, without its end node.
-/// `None` for every other kind of path. The path may hold an identifier of the namespace;
-/// that is not returned.
+/// `None` for every other kind of path, which makes the record [`BootDisk::Rejected`]. The
+/// path may hold an identifier of the namespace; that is not returned.
+///
+/// Pass only the path of the Block I/O protocol of a whole disk. `Virtio` stands for any
+/// function without a node behind it, also the NVMe controller itself, and unit 0 is taken
+/// for root bus 0. The kernel checks both: it looks at the class of the function that it finds
+/// at this place, and at the identity of the disk.
 pub fn locate(path: &[u8]) -> Option<(Path, Kind)> {
     // An ACPI node, PNP0A03 or PNP0A08 with UID 0: the first root bus.
     let [2, 1, 12, 0, 0xd0, 0x41, 0x03 | 0x08, 0x0a, 0, 0, 0, 0, nodes @ ..] = path else {
@@ -98,10 +104,17 @@ fn drives(path: Path, kind: Kind) -> bool {
     }
 }
 
-/// The identifier of the disk in its partition table. It identifies a computer, so it has no
-/// readable form: it must never reach a log or the serial port.
+/// The identifier of the disk in its partition table. It identifies a computer: it must never
+/// reach a log or the serial port, so its bytes leave this type only in the record.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Guid(pub [u8; 16]);
+pub struct Guid([u8; 16]);
+
+impl Guid {
+    /// `None` for zeros, which identify nothing.
+    pub fn new(bytes: [u8; 16]) -> Option<Self> {
+        (bytes != [0; 16]).then_some(Self(bytes))
+    }
+}
 
 impl fmt::Debug for Guid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -110,22 +123,33 @@ impl fmt::Debug for Guid {
 }
 
 /// What the kernel compares with the disk itself before the first write, and again after a
-/// reset. It does not tell two copies of one disk apart: when two disks give the same
-/// answer, neither is used.
+/// reset. Every value there comes from the disk and none from the record. It does not tell two
+/// copies of one disk apart, so the kernel looks at all disks and uses neither of two that
+/// give the same answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Identity {
     /// Bytes of one logical sector: 512 or 4096.
     pub sector_bytes: u32,
-    /// The size of the disk in those logical sectors.
+    /// The size of the disk in those logical sectors. A virtio disk reports its size in units
+    /// of 512 bytes instead.
     pub sectors: u64,
     pub guid: Guid,
 }
 
 impl Identity {
+    /// The range of a partition from its table, which counts logical sectors.
+    pub fn range(&self, first: u64, count: u64) -> Option<Range> {
+        let unit = u64::from(self.sector_bytes) / SECTOR;
+        Some(Range {
+            first: first.checked_mul(unit)?,
+            count: count.checked_mul(unit)?,
+        })
+    }
+
     /// Both ranges are whole logical sectors between the partition tables, are large enough
     /// and share nothing.
     fn fits(&self, store: Range, other: Range, minimum: u64) -> bool {
-        if !matches!(self.sector_bytes, 512 | 4096) || self.guid.0 == [0; 16] {
+        if !matches!(self.sector_bytes, 512 | 4096) {
             return false;
         }
         let bytes = u64::from(self.sector_bytes);
@@ -157,10 +181,14 @@ pub struct Drive {
 }
 
 /// The record; the state byte is 0, 1, 3 and 2 in the order of this list. Every [`Range`]
-/// counts sectors of 512 bytes, also on a disk with larger ones.
+/// counts sectors of 512 bytes, also on a disk with larger ones: see [`Identity::range`].
+/// The kernel uses only a value from [`BootDisk::decode`], which has passed every check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BootDisk {
-    /// As [`crate::disk::Disk::Unavailable`]: a separate drive for each purpose.
+    /// The store is not in a partition: a separate drive for each purpose. The kernel then
+    /// uses absolute sectors of the virtio disk at [`KERNEL_SLOT`] and of no other, so the
+    /// loader gives this answer only when neither that disk nor the disk of the store has a
+    /// partition.
     Unavailable,
     /// The system starts from `drive`, which also holds the volume.
     Captured {
@@ -189,7 +217,8 @@ impl BootDisk {
     }
 
     /// The record of a start from an installation medium. A virtio disk at [`KERNEL_SLOT`] is
-    /// the one that is installed to, so a medium there is refused.
+    /// the one that is installed to, so a medium there is refused. The kernel itself compares any
+    /// other disk to install to with `drive`.
     pub fn installer(store: Range, firmware: Range, drive: Drive) -> Self {
         let target = drive.kind == Kind::Virtio && drive.path.steps() == [KERNEL_SLOT];
         if target || !drives(drive.path, drive.kind) || !drive.identity.fits(store, firmware, 1) {
@@ -202,12 +231,23 @@ impl BootDisk {
         }
     }
 
-    /// The 512-byte sector of the kernel's block device from which the volume service counts,
-    /// when the service uses `needed` of them. `None`: no volume. `found` is what the kernel
-    /// itself read from the disk that it drives, and must be the recorded disk in full.
+    /// The only disk that may hold the volume of this start. `None`: there is no volume.
+    pub fn volume_disk(&self) -> Option<(Path, Kind)> {
+        match *self {
+            Self::Unavailable => Some((Path::new(&[KERNEL_SLOT])?, Kind::Virtio)),
+            Self::Captured { drive, .. } => Some((drive.path, drive.kind)),
+            _ => None,
+        }
+    }
+
+    /// The 512-byte sector of the disk at [`Self::volume_disk`] from which the volume service
+    /// counts, when the service uses `needed` of them. `None`: no volume. `found` is what the
+    /// kernel itself read from that disk, and `None` when it has no partition table. The
+    /// recorded disk must be equal in full; absolute sectors need a disk without a table.
+    /// A disk that failed, or whose table is damaged, is not one without a table: no volume.
     pub fn volume_start(&self, found: Option<Drive>, needed: u64) -> Option<u64> {
         match *self {
-            Self::Unavailable => Some(0),
+            Self::Unavailable if found.is_none() => Some(0),
             Self::Captured { data, drive, .. } if found == Some(drive) && needed <= data.count => {
                 Some(data.first)
             }
@@ -289,7 +329,7 @@ impl BootDisk {
             identity: Identity {
                 sector_bytes: half(28),
                 sectors: word(48),
-                guid: Guid(b[32..48].try_into().unwrap()),
+                guid: Guid::new(b[32..48].try_into().unwrap())?,
             },
         };
         let make = if b[12] == 3 {
