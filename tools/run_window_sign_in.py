@@ -11,8 +11,10 @@ keys, and nothing here shows encrypted files. TEST keys and disposable images on
 from __future__ import annotations
 import argparse
 import json
+import os
 import re
 import shutil
+import signal
 import sys
 import time
 from pathlib import Path
@@ -34,26 +36,35 @@ SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
 SYMBOL = rb"[0-9A-HJKMNP-TV-Z]"
 RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
+ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
+VERIFY, ENROL = 2, 6  # operations in services/auth/src/wire.rs
+WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
+END, LOCK_NOW, END_IN_SAVE, END_STORE = 1, 2, 3, 4  # orders to the kernel; with 256 * operation: while AUTH handles that request
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
 
 
-def guest_memory(pid: int) -> bytes:
-    """The RAM of the guest. It stays in this process: a file could outlive the test."""
+def guest_memory(pid: int, order: int | None = None) -> bytes:
+    """The RAM of the guest. It stays in this process: a file could outlive the test. `order` goes to `ORDER` in
+    kernel/src/m2/m3/window_sign_in.rs."""
     for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
         start, end = (int(part, 16) for part in line.split()[0].split("-"))
         if end - start == MEMORY:
-            with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
+            with open(f"/proc/{pid}/mem", "rb" if order is None else "r+b", buffering=0) as memory:
                 memory.seek(start)
                 data = b""
                 while len(data) < MEMORY and (part := memory.read(MEMORY - len(data))):
                     data += part
+                if order is not None:
+                    for match in re.finditer(ORDER, data):
+                        memory.seek(start + match.end())
+                        memory.write(order.to_bytes(8, "little"))
                 return data
     raise RuntimeError("the memory of the guest was not found")
 
 
 class Person(net.RelinkFault):
     """Types what a person types. `steps` yields the condition it waits for; see `evidence` for what is kept."""
-    steps = None
+    steps, tpm = None, True
 
     def __init__(self, run_dir, deadline):
         super().__init__(run_dir, deadline)
@@ -85,7 +96,7 @@ class Person(net.RelinkFault):
         keys = [{"type": "qcode", "data": name} for name in names]
         if self.qmp.command("send-key", {"keys": keys, "hold-time": 1}) != {}:
             raise RuntimeError("QEMU refused a key")
-        time.sleep(0.12)  # a guest without KVM lost keys at 0.04 s
+        time.sleep(0.12)  # without KVM the guest loses keys at 0.04 s
 
     def type(self, text):
         for char in text:
@@ -96,12 +107,13 @@ class Person(net.RelinkFault):
 
     def evidence(self):
         # Not the QMP trace: it holds every key.
-        return dict(kind="QMP send-key; the keys are not kept", actions=list(self.actions))
+        return dict(kind="QMP send-key; the keys are not kept", actions=list(self.actions), done=self.done)
 
     def form(self):
         """From the lock page to the password of the only account."""
-        yield self.at(LOCK)
-        self.press("ret")
+        if self.page != USERS:
+            yield self.at(LOCK)
+            self.press("ret")
         yield self.at(USERS)
         yield lambda: self.waited(5)  # until the list of the service is there
         self.press("ret")
@@ -124,10 +136,11 @@ class First(Person):
             raise RuntimeError(f"{len(found)} texts look like a recovery key")
         return found.pop().decode() if found else None
 
-    def ask(self):
-        """First use up to the request for the account."""
-        yield self.at(LOCK)
-        self.press("ret")
+    def fill(self):
+        """First use, up to the page that makes the account."""
+        if self.page != WELCOME:
+            yield self.at(LOCK)
+            self.press("ret")
         # The empty list of the service opens first use by itself, maybe before Users is drawn.
         yield lambda: self.page == WELCOME or self.waited(60)
         if self.page != WELCOME:
@@ -145,12 +158,15 @@ class First(Person):
         for page in (STORAGE, SUMMARY):
             self.press("ret")
             yield self.at(page)
-        self.press("ret")
 
-    def steps(self):
-        yield from self.ask()
+    def ask(self):
+        self.press("ret")
         yield self.at(RECOVERY_KEY)
         self.note("asked for an account")
+
+    def steps(self):
+        yield from self.fill()
+        yield from self.ask()
         while (key := self.key()) is None:
             yield lambda: self.waited(1)
         self.note("recovery key shown")
@@ -192,7 +208,7 @@ class Second(First):
         yield from self.again()
 
     def again(self):
-        """Lock and sign in once more. Every start does this one time: the kernel locks in the second opening."""
+        """Lock and sign in once more. Once in every start: the kernel locks in its second opening."""
         yield lambda: self.waited(2)
         self.press("meta_l", "l")
         yield self.at(LOCK)
@@ -207,8 +223,8 @@ class Second(First):
         # The kernel locks once more between the check of init and its call.
         yield lambda: b"WINDOW:SIGN_IN:LOCK_IN_CALL" in self.serial
         yield lambda: self.waited(6)
-        if self.page == DESKTOP:
-            raise RuntimeError("a sign-in from before a lock opened the desktop")
+        if self.page == DESKTOP or b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED" not in self.serial:
+            raise RuntimeError("the kernel opened a session of a sign-in from before a lock")
         self.note("sign-in from before a lock refused")
         if self.page != AUTH:
             yield from self.form()
@@ -217,14 +233,213 @@ class Second(First):
         self.gone(SECRET, WRONG)
 
 
+class Look(First):
+    """Shows where a case ends: the pages after a step, for `--case`."""
+    def look(self, step, seconds=20):
+        yield lambda: self.waited(seconds)
+        self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / f"{step.replace(' ', '-')}.ppm")})
+        self.note(f"{step}: page {self.page}")
+
+    def order(self, number, operation=0):
+        guest_memory(self.pid, 256 * operation + number)
+
+    def ended(self, count=1):
+        return lambda: self.serial.count(b"WINDOW:SIGN_IN:AUTH_ENDED") == count
+
+
+class EndedMaking(Look):
+    def steps(self):
+        yield from self.fill()
+        self.order(END, ENROL)
+        self.press("ret")
+        yield self.ended()
+        yield from self.look("AUTH ended while it made the account")
+        self.gone(SECRET)
+
+
+class EndedShown(Look):
+    def steps(self):
+        yield from self.fill()
+        yield from self.ask()
+        while (key := self.key()) is None:
+            yield lambda: self.waited(1)
+        self.order(END)
+        yield self.ended()
+        yield from self.look("AUTH ended after it showed the recovery key")
+        self.gone(SECRET, key, key.replace("-", ""))
+
+
+class EndedSaving(Look):
+    """AUTH ends when it has just sent the records of the new account."""
+    def confirm(self):
+        yield from self.fill()
+        yield from self.ask()
+        while (key := self.key()) is None:
+            yield lambda: self.waited(1)
+        self.press("ret")
+        yield self.at(RECOVERY_COPY)
+        self.type(key.replace("-", ""))
+        return key
+
+    def steps(self):
+        key = yield from self.confirm()
+        self.order(END_IN_SAVE, WRITE)
+        self.press("ret")
+        yield self.ended()
+        yield from self.look("AUTH ended during the save of the records")
+        self.gone(SECRET, key, key.replace("-", ""))
+
+
+class StoreEnded(EndedSaving):
+    """The settings service ends instead: AUTH must not take that for an empty store."""
+    def steps(self):
+        key = yield from self.confirm()
+        self.order(END_STORE, WRITE)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
+        yield from self.look("the settings service ended during the save of the records")
+        if self.page in (WELCOME, LANGUAGE, NAME, PASSWORD):
+            raise RuntimeError("a lost store opened first use")
+        self.gone(SECRET, key, key.replace("-", ""))
+
+
+class After(Look):
+    """The account was saved whole or not at all; both ways end at a desktop."""
+    def steps(self):
+        yield self.at(LOCK)
+        self.press("ret")
+        yield lambda: self.page in (WELCOME, USERS, AUTH) and self.waited(5)
+        self.note(f"the next start: page {self.page}")
+        yield from First.steps(self) if self.page == WELCOME else self.enter_from_list()
+
+    def enter_from_list(self):
+        if self.page != AUTH:
+            yield from self.form()
+        yield from self.enter()
+
+
+class EndedOpen(Look):
+    def steps(self):
+        yield from self.form()
+        self.order(END, VERIFY)
+        self.type(SECRET)
+        self.press("ret")
+        yield self.ended()
+        yield from self.look("AUTH ended while it checked the password")
+        self.gone(SECRET)
+        if self.page != AUTH:
+            yield from self.form()
+        yield from self.enter()
+        self.order(END)
+        yield self.ended(2)
+        yield from self.look("AUTH ended with an open session")
+        self.gone(SECRET)
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: self.waited(2)
+        self.gone(SECRET)
+
+
+class Raised(Look):
+    def steps(self):
+        yield from self.form()
+        self.order(LOCK_NOW, VERIFY)
+        self.type(SECRET)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
+        yield from self.look("a lock while AUTH checked the password", 10)
+        if self.page == DESKTOP:
+            raise RuntimeError("a sign-in from before a lock opened the desktop")
+        if self.page != AUTH:
+            yield from self.form()
+        yield from self.enter()
+
+
+class CutMaking(Look):
+    """The machine stops at once, and its power goes away. A software TPM proves nothing about its own memory."""
+    def steps(self):
+        yield from self.fill()
+        self.press("ret")
+        yield lambda: re.search(rb"SIGN_IN:REQUEST:0*6\r?\n", self.serial)
+        self.qmp.command("stop")
+        self.note("power cut while AUTH made the account")
+
+
+class CutShown(Look):
+    def steps(self):
+        yield from self.fill()
+        yield from self.ask()
+        self.qmp.command("stop")
+        self.note("power cut at the recovery key")
+
+
+class Silent(Look):
+    """The TPM takes a request and gives no answer."""
+    def steps(self):
+        yield from self.form()
+        tpm = next(pid for pid in map(int, Path(f"/proc/self/task/{os.getpid()}/children").read_text().split())
+                   if Path(f"/proc/{pid}/comm").read_text().startswith("swtpm"))
+        os.kill(tpm, signal.SIGSTOP)
+        try:
+            self.type(SECRET)
+            self.press("ret")
+            yield from self.look("no answer of the TPM", 60)
+            if self.page == DESKTOP:
+                raise RuntimeError("the desktop opened without an answer of the TPM")
+        finally:
+            os.kill(tpm, signal.SIGCONT)
+        self.gone(SECRET)
+
+
+class Without(Look):
+    """The computer starts without its TPM."""
+    tpm = False
+
+    def steps(self):
+        yield self.at(LOCK)
+        self.press("ret")
+        yield from self.look("a start without the TPM")
+        if self.page == AUTH:
+            self.type(SECRET)
+            self.press("ret")
+            yield from self.look("a password without the TPM")
+        if self.page == DESKTOP:
+            raise RuntimeError("the desktop opened without the TPM")
+
+
+class Guesses(Look):
+    def steps(self):
+        yield from self.form()
+        for guess in range(5):
+            self.type(WRONG)
+            self.press("ret")
+            yield lambda: self.waited(9)
+        self.type(WRONG)
+        self.press("ret")
+        yield lambda: self.waited(3)
+        self.type(SECRET)
+        self.press("ret")
+        yield from self.look("the right password within the delay", 3)
+        if self.page == DESKTOP:
+            raise RuntimeError("the right password opened within the delay")
+
+
+class Again(Look):
+    def steps(self):
+        yield from self.form()
+        self.type(SECRET)
+        self.press("ret")
+        yield from self.look("the right password just after a restart", 5)
+        yield from self.enter()
+
+
 def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enrollment, control):
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, enrollment, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
 
     def check(_case, serial, evidence):
-        actions = evidence["actions"] if evidence else []
-        return bool(actions) and actions[-1]["step"] == "no secret text in memory", "the steps did not finish"
+        return bool(evidence) and evidence["done"], "the steps did not finish"
 
     result = net.stopped_boot("sign-in", command, directory, env, timeout, check,
                               lambda serial: net.FAILURE.search(rsd.split(serial)[1]), hook=person)
@@ -240,18 +455,36 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enr
         (directory / "volume.img").read_bytes()
 
 
-def goal(report, state, env, *machine) -> None:
+# The boots of each case; the first one gets an empty volume.
+CASES = {
+    "goal": (First, Second),
+    "ended-making": (EndedMaking, First),
+    "ended-shown": (EndedShown, First),
+    "ended-saving": (EndedSaving, After),
+    "store-ended": (StoreEnded, After),
+    "ended-open": (First, EndedOpen),
+    "lock-during": (First, Raised),
+    "cut-making": (CutMaking, First),
+    "cut-shown": (CutShown, First),
+    "tpm-silent": (First, Silent),
+    "tpm-absent": (First, Without),
+    "delay": (First, Guesses, Again),
+}
+
+
+def play(case, report, state, env, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
     enrollment, volume = rpb.enroll(env, tpm, "own", tpm), "empty"
     report["boots"] = []
-    for name, person in (("first", First), ("second", Second)):
+    for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
         with run_tpm.backend(result, tpm) as control:
-            state, volume = boot(name, person, state, volume, env, *machine, result, enrollment, control)
+            state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result, enrollment,
+                                 control if person.tpm else None)
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
-    if [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
+    if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
         raise ValueError("the TPM did not count exactly the one wrong password")
 
 
@@ -262,6 +495,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--prepare", action="store_true", help="Only build and sign the images")
     parser.add_argument("--prepared", action="store_true", help="Use the images of an earlier --prepare")
+    parser.add_argument("--case", nargs="+", choices=CASES, default=["goal"])
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -282,17 +516,20 @@ def main() -> int:
     if args.prepare:
         return 0
     state = (rpb.OUT / "store.img").read_bytes(), rpb.seed(env, qemu, firmware()[1])
-    report = dict(schema_version=1, case="goal", source_sha256=frozen, passed=False)
-    try:
-        if json.loads((rpb.OUT / "sign-in-source.json").read_text())["source_sha256"] != frozen:
-            raise ValueError("the images are of another source")
-        goal(report, state, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
-        report["passed"] = source_hash() == frozen
-    except Exception as error:
-        report["error"] = report_error(error)
-    save_json(rpb.OUT / "sign-in-goal.json", report)
-    print(f"sign-in goal: passed={report['passed']} {report.get('error', '')}", flush=True)
-    return 0 if report["passed"] else 1
+    if json.loads((rpb.OUT / "sign-in-source.json").read_text())["source_sha256"] != frozen:
+        raise ValueError("the images are of another source")
+    passed = True
+    for case in args.case:
+        report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
+        try:
+            play(case, report, state, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+            report["passed"] = source_hash() == frozen
+        except Exception as error:
+            report["error"] = report_error(error)
+        save_json(rpb.OUT / f"sign-in-{case}.json", report)
+        print(f"sign-in {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
+        passed &= report["passed"]
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

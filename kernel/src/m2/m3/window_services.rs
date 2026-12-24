@@ -180,6 +180,10 @@ pub(super) fn report(
 
 /// Caller checked: a live init that has not finished the session.
 pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
+    // Both gates too: an installer start has none of these services.
+    if crate::m2::from_medium() {
+        return Err(-5);
+    }
     let init = s.processes[INIT].pid;
     let index = record()
         .lives

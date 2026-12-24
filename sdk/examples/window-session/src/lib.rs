@@ -10,7 +10,7 @@ pub mod apps;
 pub mod auth_broker;
 #[cfg(feature = "auth-principal")]
 pub mod auth_service;
-#[cfg(any(test, feature = "sign-in"))]
+#[cfg(any(feature = "sign-in", all(test, feature = "auth-principal")))]
 pub mod auth_store;
 pub mod boot;
 pub mod clipboard;
@@ -34,6 +34,7 @@ pub mod retirement;
 pub mod scene;
 pub mod surface;
 pub mod unlock;
+pub mod window_size;
 // One interaction contract shared with the existing native preview. This is
 // not an authentication provider and confers no kernel authority.
 #[path = "../../../../ui/native/src/session.rs"]

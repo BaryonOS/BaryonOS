@@ -96,7 +96,7 @@ pub(super) fn manifest(s: &mut State) {
     put(s, INIT, INIT_RECEIVE, receive);
     put(s, INIT, INIT_ISSUE, issue);
     epoch(s);
-    start(s, 1).unwrap();
+    connect(s, 1).unwrap();
 }
 
 /// For init, to refuse an old sign-in early. The decision is that of [`current`].
@@ -106,10 +106,68 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
     }
 }
 
+/// TEST: what the runner asks for through the memory of the guest. The mark is how it finds
+/// the number: 1 ends AUTH, 2 raises the lock epoch as a lock does; with 256 * op added:
+/// not now, but while AUTH handles that request. 3 ends AUTH and 4 ends the settings
+/// service while a request `op` of AUTH to the store has no answer.
+#[repr(C)]
+struct Order {
+    mark: [u8; 24],
+    number: u64,
+}
+static mut ORDER: Order = Order {
+    mark: *b"TEST:SIGN_IN:ORDER:HERE:",
+    number: 0,
+};
+fn obey(s: &mut State) {
+    // SAFETY: KERNEL held, IF=0. Volatile, because only the runner writes the number.
+    let (mark, order) = unsafe {
+        let order = ptr::addr_of_mut!(ORDER);
+        (
+            ptr::addr_of!((*order).mark).read_volatile(),
+            ptr::addr_of_mut!((*order).number),
+        )
+    };
+    // SAFETY: as above.
+    let number = unsafe { order.read_volatile() };
+    // Requests with the last operation, and the answers, of the screen or of the store.
+    let [asked, last, answered] = if number & 255 > 2 {
+        [528, 536, 496]
+    } else {
+        [512, 520, 480]
+    }
+    .map(|at| word(s, AUTH_SLOT, at));
+    let (op, busy) = (number >> 8, asked != answered);
+    if mark[0] != b'T'
+        || !matches!(number & 255, 1..=4)
+        || !alive(s, AUTH_SLOT)
+        || op != 0 && !(busy && op == last)
+    {
+        return;
+    }
+    // SAFETY: as above.
+    unsafe { order.write_volatile(0) };
+    if number & 255 == 2 {
+        s.auth.lock();
+        epoch(s);
+        return serial::write(b"WINDOW:SIGN_IN:EPOCH_RAISED\n");
+    }
+    let slot = if number & 255 == 4 {
+        serial::write(b"WINDOW:SIGN_IN:STORE_ENDED\n");
+        settings::SLOT
+    } else {
+        serial::write(b"WINDOW:SIGN_IN:AUTH_ENDED\n");
+        AUTH_SLOT
+    };
+    // An unmapped address, so it ends as after a fault of its own.
+    s.processes[slot].context[17] = 0;
+}
+
 /// The page numbers of `shell::Page`, for the runner, and what AUTH says of itself:
 /// counts and status codes, nothing of a message.
-pub(super) fn poll(s: &State) {
+pub(super) fn poll(s: &mut State) {
     if alive(s, AUTH_SLOT) {
+        obey(s);
         let now = [40, 480, 488, 496, 504, 512, 520].map(|at| word(s, AUTH_SLOT, at));
         let last = core::mem::replace(&mut linked().report, now);
         for (index, label) in [
@@ -153,6 +211,15 @@ pub(in crate::m2::m3) fn lock_in_call(s: &mut State) {
 pub(in crate::m2::m3) fn current(s: &State, epoch: u64) -> bool {
     epoch != 0 && epoch == s.auth.epoch()
 }
+/// [`current`] for the call that opens a session, with a line for the runner. The desktop
+/// alone does not show this refusal: AUTH also drops a sign-in from before a lock.
+pub(in crate::m2::m3) fn may_open(s: &State, epoch: u64) -> bool {
+    let current = current(s, epoch);
+    if !current {
+        serial::write(b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED\n");
+    }
+    current
+}
 pub(in crate::m2::m3) fn opened(s: &State) {
     linked().opened = s.auth.epoch();
 }
@@ -177,6 +244,11 @@ fn ingress(e: &mut Engine, owner: u64) -> Result<(u64, u64), Error> {
 /// Everything of the fresh process in `AUTH_SLOT`; the rest of an error is undone by the
 /// end of that process, and by the next start.
 pub(super) fn start(s: &mut State, number: u64) -> Result<(), i64> {
+    // A restart binds no role by itself. Without this the new AUTH may read no epoch and
+    // use no TPM, so it ends at once. The end of the old one already took its roles back.
+    let auth = s.processes[AUTH_SLOT].pid;
+    let _ = s.auth.launched(AUTH_SLOT, auth);
+    super::super::tpm_fixture::auth::launched(auth);
     connect(s, number).map_err(|error| error.code())
 }
 fn connect(s: &State, number: u64) -> Result<(), Error> {
@@ -201,7 +273,10 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
     let to_init = e.bootstrap_delegate(init, linked().init, auth, SEND)?;
     for (at, value) in [
         (ENTROPY, entropy),
-        (BRANCH, 1 + u64::from(super::super::tpm_fixture::trial::is_trial())),
+        (
+            BRANCH,
+            1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
+        ),
         (FROM_SCREEN, from_screen),
         (FROM_INIT, from_init),
         (TO_INIT, to_init),

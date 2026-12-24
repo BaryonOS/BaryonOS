@@ -92,12 +92,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let Some(loaded) = self.loaded.filter(|_| self.unsure && self.is_project()) else {
             return Ok(());
         };
-        let settled = self.settle_with(&loaded);
+        let settled = self.settle_stored(&loaded);
         self.buffers.staging.fill(0);
         settled
     }
     #[inline(never)]
-    fn settle_with(&mut self, loaded: &Loaded) -> Result<(), Error> {
+    fn settle_stored(&mut self, loaded: &Loaded) -> Result<(), Error> {
         let entry = self.client()?.list(loaded.object).map_err(refused)?;
         let mut same = false;
         if let Some(e) = entry.filter(|e| e.revision != loaded.revision) {

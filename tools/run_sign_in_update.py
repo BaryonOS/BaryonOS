@@ -101,7 +101,8 @@ class Refused(rsi.Second):
 
 class NoAccount(rsi.First):
     def steps(self):
-        yield from self.ask()
+        yield from self.fill()
+        self.press("ret")
         yield lambda: self.page == rsi.RECOVERY_KEY or self.waited(30)
         if self.page == rsi.RECOVERY_KEY or UNAVAILABLE not in self.serial or self.key() is not None:
             raise RuntimeError(f"page {self.page} for a new account in a trial start")

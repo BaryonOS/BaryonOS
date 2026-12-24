@@ -28,7 +28,9 @@ use nieuw_os_sdk_runtime::{
     native, peer::Peer, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint,
     Received, SendEndpoint, Transport, WaitCondition,
 };
-use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+use nieuw_os_surface_protocol::{
+    client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
+};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
@@ -64,13 +66,26 @@ struct StorageWait {
     wait: NativeReplyWait,
     control: ReceiveEndpoint,
     init_pid: u64,
+    /// The project service of this connection, which a lock ends at any moment.
+    service: Option<Peer>,
 }
+/// So often a wait looks whether the project service is still there, in ticks.
+const LOOK: u64 = 10;
 impl StorageWait {
     fn new(config: &Bootstrap, abi: u64) -> Self {
         Self {
             wait: NativeReplyWait::new(abi),
             control: config.control_receive,
             init_pid: config.init_pid,
+            service: None,
+        }
+    }
+    /// The end of this turn of a wait; `None`: the service ended, so no answer comes.
+    fn turn(&self, deadline: u64) -> Result<Option<u64>, RuntimeError> {
+        match self.service {
+            None => Ok(Some(deadline)),
+            Some(service) if service != Peer::read(support::word) => Ok(None),
+            Some(_) => Ok(Some(deadline.min(native::monotonic_ticks()? + LOOK))),
         }
     }
 }
@@ -91,17 +106,23 @@ impl Transport for StorageWait {
         self.wait.reply_deadline(ticks)
     }
     fn wait_receive(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
-        self.wait.wait_receive(from, deadline)
+        let Some(turn) = self.turn(deadline)? else {
+            return Ok(false);
+        };
+        Ok(self.wait.wait_receive(from, turn)? || turn < deadline)
     }
     fn wait_read(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
+        let Some(turn) = self.turn(deadline)? else {
+            return Ok(false);
+        };
         if INIT_ASKED.load(Relaxed) == 0 {
             let both = [
                 WaitCondition::receive(from),
                 WaitCondition::receive(self.control),
             ];
-            let ready = native::ipc_wait_until(&both, deadline)?;
+            let ready = native::ipc_wait_until(&both, turn)?;
             if ready != 2 {
-                return Ok(ready != 0);
+                return Ok(ready != 0 || turn < deadline);
             }
             let asked = received(self.control, self.init_pid).unwrap_or(0);
             INIT_ASKED.store(asked, Relaxed);
@@ -112,7 +133,7 @@ impl Transport for StorageWait {
             INIT_ASKED_AT.load(Relaxed),
             support::word(UNSAVED) != 0,
         );
-        self.wait.wait_receive(from, end)
+        Ok(self.wait.wait_receive(from, end.min(turn))? || turn < end)
     }
 }
 // The app takes more than half of the user stack, so it is not on it.
@@ -187,9 +208,30 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
         Err(_) => fail(95),
     }
 }
+/// The grants of a replaced display. Everything else stays as it was.
+#[inline(never)]
+fn replacement(config: &Bootstrap) -> Bootstrap {
+    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
+    if next.document_send != config.document_send
+        || next.document_receive != config.document_receive
+        || next.registry_send != config.registry_send
+        || next.control_receive != config.control_receive
+        || next.self_pid != config.self_pid
+        || next.init_pid != config.init_pid
+        || next.volume_pid != config.volume_pid
+        || next.compositor_pid == config.compositor_pid
+    {
+        fail(18);
+    }
+    next
+}
 /// Failure code `code` when it does not open, `code + 1` without a geometry.
 #[inline(never)]
-fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReplyWait>, Geometry) {
+fn open_surface(
+    config: &Bootstrap,
+    abi: u64,
+    code: u64,
+) -> Result<(Surface<NativeReplyWait>, Geometry), u64> {
     let mut surface = Surface::new(
         NativeReplyWait::new(abi),
         config.compositor_pid,
@@ -198,9 +240,9 @@ fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReply
         config.surface_receive,
         POLL,
     )
-    .unwrap_or_else(|_| fail(code));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(code + 1));
-    (surface, geometry)
+    .map_err(|_| code)?;
+    let geometry = surface.geometry().map_err(|_| code + 1)?;
+    Ok((surface, geometry))
 }
 #[inline(never)]
 fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<NativeTransport> {
@@ -237,46 +279,47 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
     support::put(400, 0);
-    for (offset, value) in [
-        (408, e.frames),
-        (416, e.tiles),
-        (424, e.keys),
-        (432, e.mice),
-        (440, e.saved_revision),
-        (448, e.saved_bytes),
-        (456, e.saved_checksum),
-        (464, e.input_acks),
-        (472, e.errors),
-        (480, e.save_acks),
-        (488, e.superseded),
-        (504, observation.screen),
-        (UNSAVED, u64::from(observation.dirty)),
-        (520, observation.draft_length),
-        (528, observation.draft_checksum),
-        (536, observation.object),
-        (624, e.presented_generation),
-        (632, observation.scale),
-        (640, e.f12_presses),
+    // The offsets are data and not code, for the code budget; the values have their order.
+    static AT: [u64; 21] = [
+        408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 504, UNSAVED, 520, 528, 536, 624,
+        632, 640, 680, 688,
+    ];
+    for (&offset, value) in AT.iter().zip([
+        e.frames,
+        e.tiles,
+        e.keys,
+        e.mice,
+        e.saved_revision,
+        e.saved_bytes,
+        e.saved_checksum,
+        e.input_acks,
+        e.errors,
+        e.save_acks,
+        e.superseded,
+        observation.screen,
+        u64::from(observation.dirty),
+        observation.draft_length,
+        observation.draft_checksum,
+        observation.object,
+        e.presented_generation,
+        observation.scale,
+        e.f12_presses,
         // R02 L1 B3: longest batched commit, in monotonic ticks.
-        (680, batch_ticks),
-        (688, e.saved_object),
-    ] {
+        batch_ticks,
+        e.saved_object,
+    ]) {
         support::put(offset, value);
     }
     support::put(400, u64::from(e.ready));
 }
 
 /// Without a service every request ends at once, and nothing is sent.
-fn project_client(config: &Bootstrap, abi: u64, p: Projects) -> byuf_client::Client<StorageWait> {
+fn project_client(config: &Bootstrap, p: Projects, abi: u64) -> byuf_client::Client<StorageWait> {
     let nobody = SendEndpoint::from_handle(p.receive.handle());
     let send = p.service.send().unwrap_or(nobody);
-    byuf_client::Client::new(
-        StorageWait::new(config, abi),
-        p.service.pid(),
-        send,
-        p.receive,
-        POLL,
-    )
+    let mut transport = StorageWait::new(config, abi);
+    transport.service = Some(p.service);
+    byuf_client::Client::new(transport, p.service.pid(), send, p.receive, POLL)
 }
 
 /// Stands in for another writer: a session of its own saves over the open file,
@@ -340,7 +383,7 @@ fn open_controller(
 /// copies of the controller leave the stack before the first input arrives.
 #[inline(never)]
 fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
-    let (mut surface, geometry) = open_surface(config, abi, 5);
+    let (mut surface, geometry) = open_surface(config, abi, 5).unwrap_or_else(|code| fail(code));
     if WINDOW_PROBE && support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -388,7 +431,7 @@ fn start(config: &Bootstrap, abi: u64) -> &'static mut FilesApp {
     );
     let controller = app.controller_mut();
     if let Some(p) = config.projects {
-        controller.attach_projects(project_client(config, abi, p));
+        controller.attach_projects(project_client(config, p, abi));
     }
     if window_session {
         controller
@@ -451,7 +494,9 @@ pub extern "C" fn materiaal_main() -> ! {
             if service != p.service {
                 p.service = service;
                 // A failure is on the screen; the open text stays.
-                let next = app.controller_mut().replace_projects(project_client(&config, abi, *p));
+                let next = app
+                    .controller_mut()
+                    .replace_projects(project_client(&config, *p, abi));
                 unsettled = next.is_err();
             } else if unsettled && support::word(8) % 256 == 0 {
                 // Now and then, so that a service that keeps refusing costs little.
@@ -491,35 +536,42 @@ pub extern "C" fn materiaal_main() -> ! {
                 send(config.registry_send, 7);
                 continue;
             }
-            if window_session && message == 8 && paused {
-                let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(17));
-                if next.document_send != config.document_send
-                    || next.document_receive != config.document_receive
-                    || next.registry_send != config.registry_send
-                    || next.control_receive != config.control_receive
-                    || next.self_pid != config.self_pid
-                    || next.init_pid != config.init_pid
-                    || next.volume_pid != config.volume_pid
-                    || next.compositor_pid == config.compositor_pid
-                {
-                    fail(18);
+            // RESIZE_CONTROL is another window size: the same display and endpoints, a later
+            // epoch. A display that ends meanwhile is replaced through [7] and [8].
+            let resized = message == RESIZE_CONTROL;
+            if window_session && (resized && !paused || message == 8 && paused) {
+                let old = config;
+                if resized {
+                    if !app.release_presentation() {
+                        continue;
+                    }
+                    config.surface_epoch += RESIZE_EPOCH;
+                    config.input_epoch += RESIZE_EPOCH;
+                } else {
+                    config = replacement(&config);
                 }
-                let (mut surface, geometry) = open_surface(&next, abi, 19);
-                if WINDOW_PROBE && support::word(664) == 1 {
+                let (mut surface, geometry) = match open_surface(&config, abi, 19) {
+                    Ok(opened) => opened,
+                    // shortcut: without a surface the app keeps its work but draws no
+                    // more until the display is replaced; ask init for a new one then.
+                    Err(_) if resized => continue,
+                    Err(code) => fail(code),
+                };
+                if WINDOW_PROBE && !resized && support::word(664) == 1 {
                     let stale = window_probe::stale(&[
-                        config.input_send.handle(),
-                        config.input_receive.handle(),
-                        config.surface_send.handle(),
-                        config.surface_receive.handle(),
+                        old.input_send.handle(),
+                        old.input_receive.handle(),
+                        old.surface_send.handle(),
+                        old.surface_receive.handle(),
                     ])
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let refused = window_probe::run(
                         &mut surface,
-                        next.input_send,
-                        next.input_receive,
-                        next.compositor_pid,
-                        next.input_epoch,
-                        next.input_client,
+                        config.input_send,
+                        config.input_receive,
+                        config.compositor_pid,
+                        config.input_epoch,
+                        config.input_client,
                     )
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let count = support::word(672)
@@ -527,12 +579,16 @@ pub extern "C" fn materiaal_main() -> ! {
                         .unwrap_or_else(|| fail(98));
                     support::put(672, count);
                 }
-                let input = open_input(&next, geometry, 21);
-                app.rebind_presentation(input.with_window_theme(), surface, geometry)
-                    .unwrap_or_else(|_| fail(22));
-                config = next;
+                let input = open_input(&config, geometry, 21);
+                let bound = app.rebind_presentation(input.with_window_theme(), surface, geometry);
+                if bound.is_err() && !resized {
+                    fail(22);
+                }
                 paused = false;
-                send(config.registry_send, 8);
+                send(
+                    config.registry_send,
+                    if resized { RESIZE_CONTROL } else { 8 },
+                );
                 continue;
             }
             if message == 12 {

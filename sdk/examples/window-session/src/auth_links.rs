@@ -129,7 +129,11 @@ pub struct StoreLink;
 impl Queue for StoreLink {
     fn send(&mut self, message: &[u8; records::SIZE]) -> Result<bool, ()> {
         let to = handle(TO_STORE).ok_or(())?;
-        give(SendEndpoint::from_handle(to), records::TAG, message).map_err(|_| ())
+        let sent = give(SendEndpoint::from_handle(to), records::TAG, message).map_err(|_| ())?;
+        if sent {
+            count(528, u64::from(message[6]));
+        }
+        Ok(sent)
     }
     fn receive(&mut self) -> Option<[u8; records::SIZE]> {
         let answer: [u8; records::SIZE] = take(FROM_STORE, records::TAG, support::word(STORE_PID))?;
