@@ -1855,9 +1855,20 @@ python3() {
         save, = [step for step in job["steps"] if step.get("id") == "cache"]
         self.assertTrue(save["uses"].startswith("actions/cache@"))
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
-        self.assertEqual(action["inputs"]["emulators"]["default"], "")
-        restore, = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
-        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        self.assertEqual(f"tools/ci/emulators/{action['inputs']['emulators']['default']}.env", job["env"]["PINS"])
+        # The weekly version check reads the same pins.
+        self.assertIn(f'EMULATORS = "{job["env"]["PINS"]}"', (ROOT / "tools/tool_versions.py").read_text(encoding="utf-8"))
+        for path, name, gate in self.jobs():
+            for step in gate.get("steps", ()):
+                if step.get("uses") == "./.github/actions/setup-qemu":
+                    with self.subTest(workflow=path, job=name):
+                        packages = step.get("with", {}).get("emulators") == ""
+                        self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
+        restore, firmware = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        for step in restore, firmware:
+            self.assertTrue(step["uses"].startswith("actions/cache/restore@"))
+        kept, = [step for step in job["steps"] if step["name"] == "Keep the firmware packages"]
+        self.assertEqual(kept["with"], firmware["with"])
         self.assertEqual(save["with"]["path"], restore["with"]["path"])
         pins = "format('tools/ci/emulators/{0}.env', inputs.emulators)"
         self.assertIn(pins, restore["with"]["key"])
@@ -3679,6 +3690,24 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertIn(required, lines)
         self.assertNotIn(KVM_TWIN_JOB, self.jobs["normal-and-package"]["needs"])
 
+    def test_protected_files_have_their_own_job(self):
+        """#1539: the case keeps its report, a hung start ends within the job and no other job waits."""
+        job = self.jobs["window-files-projects"]
+        self.assert_gated_root(job)
+        self.assertNotIn("continue-on-error", json.dumps(job))
+        steps = {step.get("name"): step for step in job["steps"]}
+        run = steps["Protected files in Files (TEST profile)"]["run"]
+        self.assertIn("set -eo pipefail", run)
+        self.assertIn("tools/build.py --kernel-feature test-window-session-projects-files", run)
+        self.assertIn("tools/run_window_files_projects.py", run)
+        seconds = int(re.search(r"--timeout (\d+)", run).group(1))
+        self.assertGreaterEqual(int(job["timeout-minutes"]), 2 * seconds // 60 + WINDOW_SETUP_MINUTES)
+        report = "projects-files/test-window-session-projects-files-report.json"
+        upload = steps["Preserve compact evidence and report archive availability"]["with"]
+        self.assertIn(report, upload["required-paths"])
+        self.assertIn("projects-files/run/*/failed-screen.png", upload["path"])
+        self.assertNotIn("window-files-projects", self.jobs["normal-and-package"]["needs"])
+
     def test_six_proof_artifacts_keep_unique_names(self):
         names = []
         for job in self.jobs.values():
@@ -3701,8 +3730,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 
     def test_layout_is_host_native_readonly_and_packaging(self):
         self.assertEqual(set(self.jobs), {GATE_JOB, "host-checks", "native-window-session",
-                                          "native-window-session-kvm", "readonly-compile",
-                                          "normal-and-package"})
+                                          "native-window-session-kvm", "window-files-projects",
+                                          "readonly-compile", "normal-and-package"})
         self.assertNotIn("actions/download-artifact", self.text)
         self.assertNotIn("actions/upload-artifact", self.text)
 
@@ -4131,11 +4160,11 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(command[:4], [sys.executable, "-B", "-u", "tools/run_materiaal_cold.py"])
         self.assertTrue(options["check"])
         self.assertNotIn("shell", options)
-        self.assertEqual(options["timeout"], 390)
+        self.assertEqual(options["timeout"], 630)
         values = dict(zip(command[4::2], command[5::2]))
         self.assertEqual(set(values), {"--build-dir", "--product-bundle", "--expected-source",
                                      "--manifest-sha256", "--kernel-sha256", "--loader-sha256", "--timeout"})
-        self.assertEqual(values["--timeout"], "360")
+        self.assertEqual(values["--timeout"], "600")
         bundle = Path(values["--product-bundle"])
         self.assertEqual(bundle.parent, self.build)
         self.assertEqual(stat.S_IMODE(bundle.stat().st_mode), 0o700)
@@ -4232,8 +4261,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(self.step["if"], "${{ success() && matrix.scale == 1 }}")
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
-        self.assertEqual(self.step["timeout-minutes"], "8")
-        self.assertEqual(self.job["timeout-minutes"], "80")
+        self.assertEqual(self.step["timeout-minutes"], "12")
+        self.assertEqual(self.job["timeout-minutes"], "82")
         for scale, other in ((1, 2), (2, 1)):  # each leg runs its own steps only
             timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps
                               if step.get("if") != "${{ success() && matrix.scale == %d }}" % other)
@@ -4800,7 +4829,7 @@ class CiImpactShadowTests(unittest.TestCase):
 
     def test_phase4_select_jobs_render_the_base_plan_and_gate_their_workflow(self):
         """Phase 4 (#494): a select job per selected workflow; no gate needs merge-hold."""
-        cases = {"component-leaves": ["component-quality"], "app-management-quality": ["app-package-quality"],
+        cases = {"component-leaves": ["component-quality", "nvme-qemu"], "app-management-quality": ["app-package-quality"],
                  "net-tls-quality": ["net-tls-quality"]}
         host_checkout = next(step for step in self.ci["jobs"]["host-quality"]["steps"]
                              if step.get("uses", "").startswith("actions/checkout@"))
@@ -5266,7 +5295,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
         # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
         # reproducibility (#1262) adds its two builds and compare below the gate.
-        self.assertEqual(len(below_any), 43)
+        # native-window-session#window-files-projects (#1539) runs beside the packaging, below the gate.
+        self.assertEqual(len(below_any), 44)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

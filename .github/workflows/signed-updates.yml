@@ -174,6 +174,9 @@ jobs:
           for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do
             export "$name=/dev/null"
           done
+          export NOS_LANGUAGE_FILE="$NOS_BUILD_DIR/languages.bin"
+          python3 -B tools/language_resource.py "$NOS_LANGUAGE_FILE"
+          truncate --size=%4096 "$NOS_LANGUAGE_FILE"  # whole pages, as tools/build.py does
           cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
             --features native-window-session-net,native-auth-tpm
       - name: Preserve product boot reports
@@ -235,12 +238,12 @@ jobs:
         shell: bash
         timeout-minutes: 12
         env:
-          # The cases with a refused disk or no volume join after #1734: without KVM they do not power off.
-          CASES: one other-first other-last copy-last data-over-store separate
+          # In the last three the kernel refuses the disk. The remaining cases of the test are not run here.
+          CASES: one other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
-          python3 -B -u tools/run_disk_layouts.py $(printf -- '--case %s ' $CASES) \
+          python3 -B -u tools/run_disk_layouts.py --jobs 3 $(printf -- '--case %s ' $CASES) \
             --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/disk-layouts.txt
           df -h .
       - name: Preserve signed desktop reports
@@ -277,6 +280,8 @@ jobs:
           persist-credentials: false
       - name: Pinned QEMU 10.2.1 and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          emulators: '' # Built for Ubuntu 24.04 only.
       - name: Pinned Python
         uses: ./.github/actions/setup-python
         with:

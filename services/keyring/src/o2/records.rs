@@ -13,7 +13,8 @@ pub const PUBLIC_MAX: usize = 128;
 pub const PRIVATE_MAX: usize = 256;
 /// `TPM2B_NAME` of a SHA-256 object: nameAlg `TPM_ALG_SHA256` ‖ digest.
 pub const NAME_BYTES: usize = 2 + DIGEST_BYTES;
-pub const APPROVALS_MAX: usize = 4;
+/// Every [`Branch`] of the current and of the next state.
+pub const APPROVALS_MAX: usize = 2 * Branch::ALL.len();
 const SHA256_ALG: [u8; 2] = [0x00, 0x0B];
 /// The epoch indices of the accounts, one each (condition C5).
 pub const EPOCH_INDICES: core::ops::RangeInclusive<u32> = 0x0100_B320..=0x0100_B327;
@@ -102,6 +103,7 @@ pub struct Mark {
 /// key's name; `epoch_name` must be a SHA-256 name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
+    /// Local to this computer: never a staff number or an identity on a network.
     pub account: u64,
     /// For display only. Like every field here it is not authenticated: whoever
     /// can write the disk can change it, so it decides nothing.
@@ -155,6 +157,36 @@ pub fn set_digests(seal: &[u8], approvals: &[u8], rcv: &[u8]) -> [[u8; DIGEST_BY
 pub enum Branch {
     Closed = 0,
     Open = 1,
+    Sealed = 2,
+}
+impl Branch {
+    /// Whoever approves a state signs all of them in one write.
+    pub const ALL: [Self; 3] = [Self::Closed, Self::Open, Self::Sealed];
+    /// `P_CLOSED`, `P_OPEN` and `P_SEALED` of `update_core::trial_tpm`. The loader
+    /// leaves the first in PCR 13 after an ordinary start and the second after a
+    /// trial start. The third is what the kernel makes of the second when it ends
+    /// the window for `CONFIRM`, also when that write was refused: it is no proof of a
+    /// confirmed release. An approval holds for one of these and for no other value, so
+    /// whoever signs one takes the value from here.
+    pub const fn pcr13(self) -> [u8; DIGEST_BYTES] {
+        match self {
+            Self::Closed => [
+                0x6c, 0x3b, 0xbe, 0x55, 0xb4, 0xef, 0xb9, 0xb7, 0x5a, 0xd3, 0x47, 0xf6, 0xc2, 0xe1,
+                0xd1, 0x4a, 0x23, 0x23, 0x5d, 0xfd, 0xa8, 0x02, 0x75, 0x99, 0x61, 0x4e, 0x8e, 0xf0,
+                0xfa, 0xae, 0x57, 0xa2,
+            ],
+            Self::Open => [
+                0x50, 0x1c, 0x19, 0x6a, 0xbc, 0x9e, 0x73, 0x2e, 0xc3, 0x47, 0x1e, 0xdd, 0x88, 0x26,
+                0x39, 0xbf, 0x73, 0x68, 0xb1, 0x68, 0xfd, 0x55, 0x80, 0xb6, 0x75, 0x47, 0xf4, 0xdc,
+                0x1a, 0x36, 0x96, 0xc0,
+            ],
+            Self::Sealed => [
+                0x4d, 0x9a, 0xc8, 0x4b, 0x07, 0x9b, 0xcb, 0x32, 0x9d, 0xe2, 0xef, 0x44, 0x9e, 0x6d,
+                0x5f, 0x43, 0x9f, 0x0e, 0x2a, 0x80, 0x05, 0x22, 0x77, 0xda, 0x16, 0x44, 0x17, 0xd2,
+                0x5a, 0x5f, 0xb5, 0x0b,
+            ],
+        }
+    }
 }
 
 /// One PAK-signed approval: valid while the epoch counter is at most `bound`.
@@ -171,7 +203,7 @@ pub struct Approval {
 }
 const APPROVAL_BYTES: usize = 1 + 4 + 8 + 4 * 32;
 
-/// `O2APPR01`: 1..=4 approvals, no two with the same (branch, pcr7,
+/// `O2APPR01`: 1..=6 approvals, no two with the same (branch, pcr7,
 /// generation, bound). An abandonment keeps `A_k` beside `A'_k`, the same
 /// state signed again with a higher bound (ADR item 4 step 4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -360,11 +392,9 @@ fn name(r: &mut Reader<'_>) -> Result<Name, O2Error> {
 }
 
 fn approval(r: &mut Reader<'_>) -> Result<Approval, O2Error> {
-    let branch = match r.take(1)?[0] {
-        0 => Branch::Closed,
-        1 => Branch::Open,
-        _ => return Err(O2Error::Format),
-    };
+    let branch = r.take(1)?[0];
+    let branch = Branch::ALL.into_iter().find(|b| *b as u8 == branch);
+    let branch = branch.ok_or(O2Error::Format)?;
     Ok(Approval {
         branch,
         generation: r.u32()?,

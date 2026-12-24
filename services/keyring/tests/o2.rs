@@ -277,14 +277,18 @@ fn approval(branch: Branch, generation: u32, pcr7: u8) -> Approval {
     }
 }
 
+/// What the loader leaves in PCR 13, and what the kernel makes of a trial start.
+#[test]
+fn the_branches_name_the_phases_of_the_loader_and_the_kernel() {
+    use update_core::trial_tpm::{P_CLOSED, P_OPEN, P_SEALED};
+    assert_eq!(Branch::Sealed.pcr13(), P_SEALED);
+    assert_eq!(Branch::Closed.pcr13(), P_CLOSED);
+    assert_eq!(Branch::Open.pcr13(), P_OPEN);
+}
+
 fn approvals() -> Approvals {
-    Approvals::new(&[
-        approval(Branch::Closed, 3, 1),
-        approval(Branch::Open, 3, 1),
-        approval(Branch::Closed, 3, 2),
-        approval(Branch::Open, 3, 2),
-    ])
-    .unwrap()
+    let all = [1, 2].map(|pcr7| Branch::ALL.map(|branch| approval(branch, 3, pcr7)));
+    Approvals::new(all.as_flattened()).unwrap()
 }
 
 fn encoded(encode: impl Fn(&mut [u8; RECORD_MAX]) -> usize) -> Vec<u8> {
@@ -302,7 +306,7 @@ fn records_round_trip_at_their_largest_and_fit_one_kib() {
     assert_eq!(Seal::decode(&seal_bytes), Ok(b));
     let appr_bytes = encoded(|o| a.encode(o));
     assert_eq!(Approvals::decode(&appr_bytes), Ok(a));
-    assert_eq!(appr_bytes.len(), 9 + 4 * 141);
+    assert_eq!(appr_bytes.len(), 9 + 6 * 141);
     assert_eq!(bytes.len(), 786);
     assert_eq!(seal_bytes.len(), 926);
     for len in [bytes.len(), seal_bytes.len(), appr_bytes.len()] {
@@ -454,20 +458,22 @@ fn records_refuse_field_violations() {
     assert_eq!(Seal::decode(&over).err(), Some(O2Error::Format));
 
     assert_eq!(Approvals::new(&[]).err(), Some(O2Error::Format));
-    let five = [approval(Branch::Open, 1, 1); 5];
-    assert_eq!(Approvals::new(&five).err(), Some(O2Error::Format));
+    let seven = [1, 2, 3, 4, 5, 6, 7].map(|pcr7| approval(Branch::Open, 1, pcr7));
+    assert!(Approvals::new(&seven[..6]).is_ok());
+    assert_eq!(Approvals::new(&seven).err(), Some(O2Error::Format));
     let duplicate = [approval(Branch::Open, 1, 1), approval(Branch::Open, 1, 1)];
     assert_eq!(Approvals::new(&duplicate).err(), Some(O2Error::Format));
     // The same branch and pcr7 at another generation is a distinct approval.
     let generations = [approval(Branch::Open, 1, 1), approval(Branch::Open, 2, 1)];
     assert!(Approvals::new(&generations).is_ok());
     let mut bytes = encoded(|o| approvals().encode(o));
-    bytes[8] = 5;
+    assert_eq!(bytes.len(), 9 + 6 * 141);
+    bytes[8] = 7;
     assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
-    bytes[8] = 3; // the count disagrees with the length
+    bytes[8] = 5; // the count disagrees with the length
     assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
-    bytes[8] = 4;
-    bytes[9] = 2; // unknown branch
+    bytes[8] = 6;
+    bytes[9] = 3; // unknown branch
     assert_eq!(Approvals::decode(&bytes).err(), Some(O2Error::Format));
     bytes[9] = 0;
     bytes[9 + 141] = 0; // entry 2 becomes a duplicate of entry 1
@@ -633,9 +639,9 @@ fn slots(side: &Side4) -> Slots<'_> {
     core::array::from_fn(|i| side[i].as_deref())
 }
 
-/// Both PCR 13 branches of one PCR 7 state at generation 3.
-fn pair(pcr7: u8, bound: u64) -> [Approval; 2] {
-    [Branch::Closed, Branch::Open].map(|branch| Approval {
+/// Every PCR 13 branch of one PCR 7 state at generation 3.
+fn whole(pcr7: u8, bound: u64) -> [Approval; 3] {
+    Branch::ALL.map(|branch| Approval {
         bound,
         ..approval(branch, 3, pcr7)
     })
@@ -763,7 +769,7 @@ impl EpochCounter for Stuck {
 #[test]
 fn a_counter_that_did_not_move_is_not_raised() {
     let raise = |counter| {
-        let approvals = Approvals::new(&pair(2, 10)).unwrap();
+        let approvals = Approvals::new(&whole(2, 10)).unwrap();
         transition::raise_counter(&mut Stuck(counter), &approvals, &booted(2))
     };
     assert_eq!(raise(8), Err(O2Error::Busy));
@@ -829,7 +835,7 @@ fn selection_ignores_incomplete_sets_and_refuses_ambiguity() {
 fn staging_fills_set_seq_and_digests_and_respects_the_freeze() {
     let (one, empty) = (set_bytes(5, 77, &approvals()), Side4::default());
     let seal = encoded(|o| seal().encode(o));
-    let appr = encoded(|o| Approvals::new(&pair(1, 9)).unwrap().encode(o));
+    let appr = encoded(|o| Approvals::new(&whole(1, 9)).unwrap().encode(o));
     let (side, next) =
         sets::stage(&slots(&empty), &slots(&one), 77, state(), &seal, &appr, RCV).unwrap();
     assert_eq!((side, next.set_seq), (Side::A, 6));
@@ -874,7 +880,7 @@ fn a_rotation_selects_the_set_that_opens_domain_1_after_power_loss_at_every_step
     // domain-1 COMMIT to r+1, the PURGE and the promotion (4 + 1 + 1 + 1
     // steps). The EPOCH_ADVANCE of ADR item 6 step 3 is not modelled here.
     for budget in 0..=7 {
-        let mut dev = Device::new(&Approvals::new(&pair(1, 9)).unwrap(), 9);
+        let mut dev = Device::new(&Approvals::new(&whole(1, 9)).unwrap(), 9);
         let cur = dev.select().unwrap();
         let rotated = State {
             d1_revision: 78,
@@ -912,12 +918,20 @@ fn a_rotation_selects_the_set_that_opens_domain_1_after_power_loss_at_every_step
 
 #[test]
 fn the_counter_rules_refuse_out_of_rule_bounds_and_pending_transitions() {
-    let current = Approvals::new(&pair(1, 9)).unwrap();
-    let pending = transition::approve_next(&current, 9, &pair(2, 10)).unwrap();
-    assert_eq!(pending.entries().len(), 4);
-    let again = transition::approve_next(&pending, 9, &pair(3, 10));
+    let current = Approvals::new(&whole(1, 9)).unwrap();
+    let pending = transition::approve_next(&current, 9, &whole(2, 10)).unwrap();
+    assert_eq!(pending.entries().len(), 6);
+    // A next state without one of its branches, or with one of another state.
+    let [one, two, three] = whole(2, 10);
+    let foreign = whole(4, 10)[2];
+    for next in [&[one, two][..], &[one, two, two], &[one, two, foreign]] {
+        let part = transition::approve_next(&current, 9, next);
+        assert_eq!(part.err(), Some(O2Error::Format));
+    }
+    assert!(transition::approve_next(&current, 9, &[three, one, two]).is_ok());
+    let again = transition::approve_next(&pending, 9, &whole(3, 10));
     assert_eq!(again.err(), Some(O2Error::Busy));
-    let ahead = transition::approve_next(&current, 9, &pair(2, 11));
+    let ahead = transition::approve_next(&current, 9, &whole(2, 11));
     assert_eq!(ahead.err(), Some(O2Error::Format));
     assert_eq!(
         transition::approve_next(&current, 9, &[]).err(),
@@ -925,21 +939,21 @@ fn the_counter_rules_refuse_out_of_rule_bounds_and_pending_transitions() {
     );
     // J R1: S_k+1 is approved only for the blob generation of A_k, which
     // must be one generation.
-    let older = pair(2, 10).map(|a| Approval { generation: 2, ..a });
+    let older = whole(2, 10).map(|a| Approval { generation: 2, ..a });
     let stale = transition::approve_next(&current, 9, &older);
     assert_eq!(stale.err(), Some(O2Error::Format));
-    let [closed, _] = pair(1, 9);
+    let [closed, ..] = whole(1, 9);
     // A mixed A_k is refused whichever generation `next` names.
     let mixed = Approvals::new(&[
         Approval {
             generation: 2,
             ..closed
         },
-        pair(1, 9)[1],
+        whole(1, 9)[1],
     ])
     .unwrap();
     for generation in [2, 3] {
-        let next = pair(2, 10).map(|a| Approval { generation, ..a });
+        let next = whole(2, 10).map(|a| Approval { generation, ..a });
         let mixed_next = transition::approve_next(&mixed, 9, &next);
         assert_eq!(mixed_next.err(), Some(O2Error::Format));
     }
@@ -954,16 +968,16 @@ fn the_counter_rules_refuse_out_of_rule_bounds_and_pending_transitions() {
     let abandon = |appr: &Approvals, counter, resigned: &[Approval]| {
         transition::abandon(appr, counter, resigned).err()
     };
-    assert_eq!(abandon(&current, 9, &pair(1, 11)), Some(O2Error::Busy));
-    assert_eq!(abandon(&pending, 10, &pair(1, 12)), Some(O2Error::Busy));
-    assert_eq!(abandon(&pending, 9, &pair(2, 11)), Some(O2Error::Format));
-    assert_eq!(abandon(&pending, 9, &pair(1, 10)), Some(O2Error::Format));
+    assert_eq!(abandon(&current, 9, &whole(1, 11)), Some(O2Error::Busy));
+    assert_eq!(abandon(&pending, 10, &whole(1, 12)), Some(O2Error::Busy));
+    assert_eq!(abandon(&pending, 9, &whole(2, 11)), Some(O2Error::Format));
+    assert_eq!(abandon(&pending, 9, &whole(1, 10)), Some(O2Error::Format));
     assert_eq!(abandon(&pending, 9, &[]), Some(O2Error::Format));
 
     // Only approvals of the booted state raise the counter, and a bound more
     // than two ahead is refused without an increment.
     let mut dev = Device::new(&current, 9);
-    let far = Approvals::new(&pair(1, 12)).unwrap();
+    let far = Approvals::new(&whole(1, 12)).unwrap();
     assert_eq!(
         transition::raise_counter(&mut dev, &far, &booted(1)),
         Err(O2Error::Format)
@@ -991,7 +1005,7 @@ fn a_transition_survives_power_loss_at_every_step() {
     // Item 4 steps 1 and 3: the set write that approves S_k+1, the firmware
     // update (applied only after that set write), the first unseal in
     // S_k+1, its raise and the cleanup set write: 5 + 1 + 5 steps.
-    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
+    let (a_k, a_next) = (whole(1, 9), whole(2, 10));
     for budget in 0..=11 {
         let mut dev = Device::new(&Approvals::new(&a_k).unwrap(), 9);
         let next = transition::approve_next(&dev.approvals(), 9, &a_next).unwrap();
@@ -1019,13 +1033,10 @@ fn a_transition_survives_power_loss_at_every_step() {
 fn an_abandonment_survives_power_loss_at_every_step() {
     // Item 4 step 4 in S_k: the set write with A_k and A'_k (bound k+2) in
     // place of A_k+1, the raise by two and the cleanup: 5 + 2 + 5 steps.
-    let (a_k, a_next, resigned) = (pair(1, 9), pair(2, 10), pair(1, 11));
-    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
+    let (a_k, a_next, resigned) = (whole(1, 9), whole(2, 10), whole(1, 11));
+    let pending = Approvals::new([a_k, a_next].as_flattened()).unwrap();
     let abandoned = transition::abandon(&pending, 9, &resigned).unwrap();
-    assert_eq!(
-        abandoned.entries(),
-        &[a_k[0], a_k[1], resigned[0], resigned[1]]
-    );
+    assert_eq!(abandoned.entries(), [a_k, resigned].as_flattened());
     for budget in 0..=12 {
         let mut dev = Device::new(&pending, 9);
         dev.budget = budget;
@@ -1052,10 +1063,10 @@ fn an_abandonment_demands_a_fresh_approval_for_every_retained_state() {
     // Item 4 step 4 regression: a resigned set that misses one retained
     // state must be rejected with Format, even when the other state
     // carries two copies of its fresh approval.
-    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
-    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
-    for fresh in pair(1, 11) {
-        for subset in [&[fresh][..], &[fresh, fresh][..]] {
+    let (a_k, a_next) = (whole(1, 9), whole(2, 10));
+    let pending = Approvals::new([a_k, a_next].as_flattened()).unwrap();
+    for fresh in whole(1, 11) {
+        for subset in [&[fresh][..], &[fresh; 2], &[fresh; 3]] {
             assert_eq!(
                 transition::abandon(&pending, 9, subset).err(),
                 Some(O2Error::Format)
@@ -1068,19 +1079,17 @@ fn an_abandonment_demands_a_fresh_approval_for_every_retained_state() {
 fn an_abandonment_accepts_reordered_approvals_and_a_single_retained_state() {
     // Reversed approval order succeeds. The kept A_k entries stay
     // ahead and the given resigned order is preserved.
-    let (a_k, a_next) = (pair(1, 9), pair(2, 10));
-    let pending = Approvals::new(&[a_k[0], a_k[1], a_next[0], a_next[1]]).unwrap();
-    let resigned = [pair(1, 11)[1], pair(1, 11)[0]];
+    let (a_k, a_next) = (whole(1, 9), whole(2, 10));
+    let pending = Approvals::new([a_k, a_next].as_flattened()).unwrap();
+    let mut resigned = whole(1, 11);
+    resigned.reverse();
     let abandoned = transition::abandon(&pending, 9, &resigned).unwrap();
-    assert_eq!(
-        abandoned.entries(),
-        &[a_k[0], a_k[1], resigned[0], resigned[1]]
-    );
+    assert_eq!(abandoned.entries(), [a_k, resigned].as_flattened());
     // A single retained state is legitimate with exactly one fresh approval.
-    let only = pair(1, 9)[1];
-    let single_pending = Approvals::new(&[only, pair(2, 10)[1]]).unwrap();
-    let single = transition::abandon(&single_pending, 9, &pair(1, 11)[1..]).unwrap();
-    assert_eq!(single.entries(), &[only, pair(1, 11)[1]]);
+    let only = whole(1, 9)[1];
+    let single_pending = Approvals::new(&[only, whole(2, 10)[1]]).unwrap();
+    let single = transition::abandon(&single_pending, 9, &whole(1, 11)[1..2]).unwrap();
+    assert_eq!(single.entries(), &[only, whole(1, 11)[1]]);
 }
 
 // The stored form of a side.
@@ -1112,10 +1121,10 @@ fn packed(set: &Side4) -> Vec<u8> {
 fn a_packed_side_holds_the_four_largest_records_and_round_trips() {
     let set = largest_set(5, 77);
     let lengths = [0, 1, 2, 3].map(|slot| set[slot].as_ref().unwrap().len());
-    assert_eq!(lengths, [786, 926, 573, 127]);
+    assert_eq!(lengths, [786, 926, 855, 127]);
     let bytes = packed(&set);
     // The maxima in `side.rs` are exactly these, without room to spare.
-    assert_eq!((bytes.len(), SIDE_MAX), (16 + 2412, 16 + 2412));
+    assert_eq!((bytes.len(), SIDE_MAX), (16 + 2694, 16 + 2694));
     assert_eq!(unpack(&bytes), Ok(slots(&set)));
     assert_eq!(unpack(&[&bytes[..], &[0; 9]].concat()), Ok(slots(&set)));
 
@@ -1189,7 +1198,7 @@ fn a_packed_side_refuses_every_altered_header_field_and_trailing_byte() {
     let mut small = set_bytes(5, 77, &approvals());
     small[2] = None;
     let mut altered = [&packed(&small)[..], &[0; 2000]].concat();
-    altered[12..14].copy_from_slice(&574u16.to_le_bytes());
+    altered[12..14].copy_from_slice(&856u16.to_le_bytes());
     refused(&altered);
 }
 

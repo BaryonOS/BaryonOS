@@ -37,7 +37,7 @@ def main() -> int:
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", *path_remaps(env)]
-    if "--project-keys" in sys.argv or "--auth-tpm-test" in sys.argv:
+    if any(flag in sys.argv for flag in ("--project-keys", "--auth-principal")):
         # The key-state wire brings in the cipher crates; no SIMD in this kernel's processes.
         for name in ("chacha20", "poly1305", "sha2"): flags += ["--cfg", f'{name}_backend="soft"']
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
@@ -48,6 +48,7 @@ def main() -> int:
     if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--auth-tpm-test" in sys.argv: features.append("auth-tpm-test")
     if "--assist-broker" in sys.argv: features.append("assist-broker")
+    if "--installer-test" in sys.argv: features.append("installer-test")
     if "--project-keys" in sys.argv: features.append("project-keys")
     if "--document-apps" in sys.argv: features.append("document-apps")
     if "--test-document-close" in sys.argv: features.append("test-document-close")
@@ -71,6 +72,9 @@ def main() -> int:
     if "--auth-principal" in sys.argv:
         binaries["window-auth"] = target / "x86_64-unknown-none/release/window-auth"
         extra_env["NOS_WINDOW_AUTH_ELF"] = str(binaries["window-auth"])
+    if "--installer-test" in sys.argv:
+        binaries["installer-probe"] = target / "x86_64-unknown-none/release/installer-probe"
+        extra_env["NOS_INSTALLER_SERVICE_ELF"] = str(binaries["installer-probe"])
     if "--assist-broker" in sys.argv:
         binaries["window-assist"] = target / "x86_64-unknown-none/release/window-assist"
         extra_env["NOS_WINDOW_ASSIST_ELF"] = str(binaries["window-assist"])

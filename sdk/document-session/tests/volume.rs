@@ -1210,6 +1210,186 @@ fn a_document_opens_in_an_app_only_as_it_is_stored() {
     });
 }
 
+/// New endpoints after the old pair closed, as init hands them out.
+fn renewed(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
+    let h = &mut *host.borrow_mut();
+    h.fault = Fault::None;
+    let send = h
+        .engine
+        .bootstrap_delegate(2, h.request_root, 1, SEND)
+        .unwrap();
+    let receive = h.engine.create_endpoint(1).unwrap();
+    h.reply_send = h.engine.bootstrap_delegate(1, receive, 2, SEND).unwrap();
+    VolumeSession::new(
+        Port(Rc::clone(host)),
+        EPOCH,
+        2,
+        0,
+        SendEndpoint::from_handle(Handle::from_raw(send).unwrap()),
+        ReceiveEndpoint::from_handle(Handle::from_raw(receive).unwrap()),
+        4,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_lost_save_result_is_settled_only_by_the_stored_bytes() {
+    run(|| {
+        // `first` again is a newer version with the loaded bytes.
+        for other in [
+            None,
+            Some(b"from Files".as_slice()),
+            Some(b"first"),
+            Some(&[b'x'; 1025]),
+        ] {
+            library_case(EditMode::ReadWrite, |host, e| {
+                e.replace_contents(b"mine").unwrap();
+                host.borrow_mut().fault = Fault::DropCommit;
+                assert!(e.save().is_err());
+                assert_eq!(e.settle(), Err(Error::Closed));
+                assert!(e.is_uncertain());
+                if let Some(content) = other {
+                    host.borrow_mut().seed(0, content);
+                }
+                e.reconnect(renewed(host));
+                assert!(e.is_uncertain() && e.is_dirty());
+                assert_eq!(e.save(), Err(Error::Uncertain));
+                let result = e.settle();
+                assert!(!e.is_uncertain());
+                assert_eq!(e.draft().unwrap().contents, b"mine");
+                if other.is_some() {
+                    assert_eq!(result, Err(Error::Conflict));
+                    assert!(e.is_dirty() && e.is_conflicted());
+                    assert_eq!(e.save(), Err(Error::Conflict));
+                } else {
+                    assert_eq!(result, Ok(()));
+                    assert!(!e.is_dirty());
+                    assert_eq!(e.draft().unwrap().loaded_revision, 2);
+                }
+                let h = host.borrow();
+                let commits = h.requests.iter().filter(|r| r.operation == wire::COMMIT);
+                assert_eq!(commits.count(), 1);
+            });
+        }
+    });
+}
+
+#[test]
+fn settling_keeps_a_new_name_that_was_not_stored() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.rename_draft(b"new.txt").unwrap();
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().name, b"new.txt");
+            host.borrow_mut().fault = Fault::DropCommit;
+            assert!(e.save().is_err());
+            e.reconnect(renewed(host));
+            assert_eq!(e.settle(), Ok(()));
+            assert!(!e.is_dirty());
+            assert_eq!(e.draft().unwrap().name, b"new.txt");
+        });
+    });
+}
+
+#[test]
+fn new_endpoints_forget_the_version_read_over_the_old_ones() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"other");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            e.view_stored().unwrap();
+            e.reconnect(renewed(host));
+            assert_eq!(e.keep_draft(), Err(Error::InvalidRequest));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+        });
+    });
+}
+
+#[test]
+fn an_equal_revision_with_other_bytes_is_a_conflict() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let stamps = |e: &mut DocumentSession<'_, Port>| {
+                let stat = e.metadata().unwrap();
+                (stat.revision, stat.created)
+            };
+            let first = stamps(e);
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"other");
+            // `created` counts commits, so it is equal here too.
+            assert_eq!(stamps(e), first);
+            assert_eq!(e.settle(), Err(Error::Conflict));
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            // The loaded version is back, so nothing is in the way of a save.
+            host.borrow_mut().service = Service::new(EPOCH, Table::EMPTY, false);
+            host.borrow_mut().disk = MemoryDisk::new();
+            host.borrow_mut().seed(0, b"first");
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty() && !e.is_conflicted());
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+        });
+    });
+}
+
+#[test]
+fn settling_an_unsaved_draft_does_not_call_it_saved() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |_, e| {
+            e.replace_contents(b"mine").unwrap();
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            e.begin_save().unwrap();
+            assert_eq!(e.settle(), Err(Error::Busy));
+            e.cancel_save().unwrap();
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+        });
+    });
+}
+
+#[test]
+fn a_refused_new_version_leaves_the_draft_and_its_conflict() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"from Files");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            let refused = e.read_new(|bytes| Err::<(), _>(bytes.to_vec()));
+            assert_eq!(refused, Ok(Err(b"from Files".to_vec())));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            assert_eq!(e.draft().unwrap().loaded_revision, 1);
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.read_new(|_| Ok::<_, ()>(7)), Ok(Ok(7)));
+            assert_eq!(e.draft().unwrap().contents, b"from Files");
+            assert!(!e.is_dirty() && !e.is_conflicted());
+        });
+    });
+}
+
+#[test]
+fn an_ended_right_reads_nothing_more() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            assert_eq!(e.open_in_app(0, 0, 1, true), Ok(()));
+            let app = || {
+                let h = &mut *host.borrow_mut();
+                let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, 0), &[]);
+                let binding = Binding::Object(0);
+                let reply = h.service.handle_bound(0, binding, &stat, &mut h.disk);
+                wire::header(&reply).status
+            };
+            assert_eq!(app(), 0);
+            assert_eq!(e.end_in_app(0, 0), Ok(()));
+            assert_ne!(app(), 0);
+        });
+    });
+}
+
 #[test]
 fn closed_documents_change_without_touching_the_open_one() {
     run(|| {
@@ -2684,7 +2864,10 @@ fn a_right_with_an_unknown_result_is_ended() {
                 wire::header(&reply).status == 0
             };
             assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
-            assert_eq!(e.end_in_app(0), Ok(()));
+            // This names another document than the app has.
+            assert_eq!(e.end_in_app(0, 0), Ok(()));
+            assert!(app(1));
+            assert_eq!(e.end_in_app(0, 1), Ok(()));
             assert!(!app(1));
             // A refusal gives no right, so the earlier one stays.
             assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
@@ -2704,11 +2887,92 @@ fn a_right_with_an_unknown_result_is_ended() {
                     ..
                 })
             ));
-            assert_eq!(e.end_in_app(0), Err(Error::Closed));
+            assert_eq!(e.end_in_app(0, 0), Err(Error::Closed));
             // The service has given the right; the end is in its queue.
             assert!(app(0));
             host.borrow_mut().pump();
             assert!(!app(0) && !app(1));
         });
     });
+}
+
+/// A service that never answers, and a clock. Each wait ends after `turns` turns.
+struct Silent {
+    turns: usize,
+    waits: Rc<RefCell<Vec<&'static str>>>,
+}
+impl Silent {
+    fn turn(&mut self, wait: &'static str, deadline: u64) -> Result<bool, RuntimeError> {
+        assert_eq!(deadline, 7 + nieuw_os_sdk_runtime::STORAGE_REPLY_TICKS);
+        self.waits.borrow_mut().push(wait);
+        self.turns -= 1;
+        Ok(self.turns > 0)
+    }
+}
+impl Transport for Silent {
+    fn send(&mut self, _: SendEndpoint, _: &Outgoing) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        Err(RuntimeError::Kernel(capability_core::Error::Again.code()))
+    }
+    fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        panic!("a transport with a clock never counts turns")
+    }
+    fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
+        Ok(Some(7 + ticks))
+    }
+    fn wait_receive(&mut self, _: ReceiveEndpoint, at: u64) -> Result<bool, RuntimeError> {
+        self.turn("change", at)
+    }
+    fn wait_read(&mut self, _: ReceiveEndpoint, at: u64) -> Result<bool, RuntimeError> {
+        self.turn("read", at)
+    }
+}
+
+/// The wait for a silent service ends with its time, not with the number of turns. Only a
+/// request that changes nothing uses the wait that the transport may shorten.
+#[test]
+fn a_silent_service_holds_the_app_for_a_time_and_only_a_read_may_end_early() {
+    let lost = Err(Error::Interrupted {
+        delivery: Delivery::Enqueued,
+        transport: None,
+        cleanup: None,
+    });
+    for (change, name) in [(false, "read"), (true, "change")] {
+        let waits = Rc::new(RefCell::new(Vec::new()));
+        let transport = Silent {
+            turns: 3,
+            waits: Rc::clone(&waits),
+        };
+        let endpoint = |slot: u64| Handle::from_raw(1 << 32 | slot).unwrap();
+        let session = VolumeSession::new(
+            transport,
+            EPOCH,
+            2,
+            0,
+            SendEndpoint::from_handle(endpoint(1)),
+            ReceiveEndpoint::from_handle(endpoint(2)),
+            1000,
+        )
+        .unwrap();
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let buffers = Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        };
+        let mut e = DocumentSession::new(session, EditMode::ReadWrite, buffers).unwrap();
+        let result = if change {
+            e.update_collection(1, 0, b"Work").map(|_| ())
+        } else {
+            e.open(0)
+        };
+        assert_eq!(result, lost);
+        assert_eq!(*waits.borrow(), [name; 3]);
+        assert!(e.is_closed());
+    }
 }

@@ -5,9 +5,10 @@ use nieuw_os_input_core::{
     wire::{self, Operation, Request},
     CancelReason, Error, Event,
 };
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 
 use crate::settings::Theme;
-use ui_core::MouseButtons;
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, PhysicalKey};
 
 /// A settings reply arriving mid-drag must not change the matching release.
 #[derive(Clone, Copy, Default)]
@@ -45,7 +46,8 @@ struct Extra {
     language: [u8; 2],
 }
 
-const CAPACITY: usize = 16;
+/// Enough for typing ahead: 32 keystrokes while an app is busy. Overflow drops them all.
+pub const CAPACITY: usize = 64;
 #[derive(Clone, Copy)]
 struct Item {
     sequence: u64,
@@ -59,6 +61,8 @@ pub struct Queue {
     id: u64,
     epoch: u64,
     last_request: u64,
+    /// The last request of the app when input began to wait, and since when.
+    waits: Option<(u64, u64)>,
     next: u64,
     generation: u64,
     offered: Option<u64>,
@@ -89,6 +93,7 @@ impl Queue {
         if self.offered != Some(item.sequence)
             || header.sequence != item.sequence
             || header.generation != item.generation
+            || item.generation != self.generation
         {
             return false;
         }
@@ -101,6 +106,16 @@ impl Queue {
     pub fn has_pending(&self) -> bool {
         self.length != 0 || self.offered.is_some()
     }
+    /// Whether the app took none of its waiting input for a second.
+    pub fn unanswered(&mut self, now: u64) -> bool {
+        self.waits = self.has_pending().then(|| {
+            self.waits
+                .filter(|(request, _)| *request == self.last_request)
+                .unwrap_or((self.last_request, now))
+        });
+        self.waits
+            .is_some_and(|(_, since)| now.saturating_sub(since) >= MONOTONIC_HZ)
+    }
     pub fn new(pid: u64, id: u64, epoch: u64) -> Result<Self, Error> {
         if pid == 0 || id == 0 || epoch == 0 {
             return Err(Error::Configuration);
@@ -111,6 +126,7 @@ impl Queue {
             id,
             epoch,
             last_request: 0,
+            waits: None,
             next: 1,
             generation: 1,
             offered: None,
@@ -120,8 +136,61 @@ impl Queue {
             length: 0,
         })
     }
+    /// Another window size: the app starts a later epoch on the same endpoints. Typed
+    /// keys stay; a pointer position belongs to the size that is gone.
+    pub fn renew(&mut self) {
+        let items = core::mem::replace(&mut self.items, [None; CAPACITY]);
+        let (head, length) = (self.head, self.length);
+        let kept = (0..length)
+            .filter_map(|n| items[(head + n) % CAPACITY])
+            .filter(|item| !matches!(item.event, Event::Mouse { .. }));
+        self.head = 0;
+        self.length = 0;
+        for item in kept {
+            self.items[self.length] = Some(item);
+            self.length += 1;
+        }
+        self.epoch += nieuw_os_surface_protocol::RESIZE_EPOCH;
+        self.last_request = 0;
+        self.offered = None;
+    }
     pub fn cancel(&mut self, reason: CancelReason) -> Result<(), Error> {
         self.reset(reason, None)
+    }
+    /// The person goes to another window: what was typed before that still belongs to this
+    /// app, so the end of the input comes behind it. The new generation takes
+    /// the clipboard right from the keys that still wait. A full queue has no room for the
+    /// end: then the app loses what waits and is told so.
+    pub fn leave(&mut self, reason: CancelReason) -> Result<(), Error> {
+        if self.retired {
+            return Ok(());
+        }
+        let generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(Error::CounterExhausted)?;
+        // One end is enough: the switcher opens and then another window comes in front.
+        let last = (self.head + self.length + CAPACITY - 1) % CAPACITY;
+        match self.items[last].as_mut().filter(|_| self.length != 0) {
+            Some(item)
+                if matches!(item.event, Event::Cancel(_))
+                    && self.offered != Some(item.sequence) =>
+            {
+                // The app still has to say that it lost input.
+                let lost = [
+                    CancelReason::QueueFull,
+                    CancelReason::SourceLost,
+                    CancelReason::SourceDead,
+                ];
+                if !lost.map(Event::Cancel).contains(&item.event) {
+                    item.event = Event::Cancel(reason);
+                }
+            }
+            _ => self.push(Event::Cancel(reason))?,
+        }
+        // A full queue was dropped by the push and has its new generation already.
+        self.generation = self.generation.max(generation);
+        Ok(())
     }
     /// Cancellation discards input, not presentation state. Unacknowledged
     /// system appearances, then `arriving`, collapse to the last two distinct
@@ -196,11 +265,33 @@ impl Queue {
         }
         self.push_with(Event::Appearance { high_contrast }, extra)
     }
+    /// The press and the release of one key from the on-screen keyboard. Without room for
+    /// both the app gets neither, so no key can stay down.
+    pub fn push_tap(&mut self, key: PhysicalKey, shift: bool) {
+        if self.retired || self.length + 2 > CAPACITY || self.next.checked_add(2).is_none() {
+            return;
+        }
+        for action in [KeyAction::Press, KeyAction::Release] {
+            let modifiers = KeyboardModifiers {
+                left_shift: shift,
+                ..Default::default()
+            };
+            let event = Event::Key(KeyboardEvent {
+                key,
+                action,
+                modifiers,
+            });
+            let _ = self.push(event);
+        }
+    }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
         self.push_with(event, Extra::default())
     }
     fn push_with(&mut self, event: Event, extra: Extra) -> Result<(), Error> {
         if self.retired {
+            return Ok(());
+        }
+        if self.joins_last(event) {
             return Ok(());
         }
         if self.length == CAPACITY {
@@ -218,6 +309,30 @@ impl Queue {
         });
         self.length += 1;
         Ok(())
+    }
+    /// While an app is busy, a held key does not pile up, or it would go on after the
+    /// release, and pointer moves become one. Never into an event that the app has seen.
+    fn joins_last(&mut self, event: Event) -> bool {
+        let last = (self.head + self.length + CAPACITY - 1) % CAPACITY;
+        let Some(item) = self.items[last].as_mut().filter(|_| self.length != 0) else {
+            return false;
+        };
+        if self.offered == Some(item.sequence) {
+            return false;
+        }
+        match (item.event, event) {
+            (Event::Key(old), Event::Key(new)) => {
+                new.action == ui_core::KeyAction::Repeat && old == new
+            }
+            (Event::Mouse { input: old, .. }, Event::Mouse { input: new, .. })
+                if old.changed.bits() | new.changed.bits() == 0 && old.buttons == new.buttons =>
+            {
+                // Apps go by the place. A sum of the steps can be more than a message holds.
+                item.event = event;
+                true
+            }
+            _ => false,
+        }
     }
     /// Wrong senders cannot advance correlation state or receive a reply.
     pub fn handle(&mut self, sender: u64, bytes: &[u8]) -> Result<[u8; wire::SIZE], Error> {
@@ -380,6 +495,91 @@ mod tests {
     }
 
     #[test]
+    fn typed_keys_reach_their_app_after_the_person_left_it() {
+        let key = |key| {
+            Event::Key(ui_core::KeyboardEvent {
+                key,
+                action: ui_core::KeyAction::Press,
+                modifiers: Default::default(),
+            })
+        };
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        let typed = [ui_core::PhysicalKey::N, ui_core::PhysicalKey::Space].map(key);
+        for event in typed {
+            q.push(event).unwrap();
+        }
+        let first = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
+        // The switcher opens and then another window comes in front.
+        let before = q.generation();
+        q.leave(CancelReason::Resync).unwrap();
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert!(q.generation() > before);
+        q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
+            .unwrap();
+        let mut last = None;
+        let mut events = 0;
+        for request in (3..).step_by(2) {
+            let offer = q.handle(42, &req(Operation::Peek, request, 0)).unwrap();
+            if !q.has_pending() {
+                break;
+            }
+            last = Some(q.items[q.head].unwrap().event);
+            if events == 0 {
+                assert_eq!(last, Some(typed[1]));
+            }
+            events += 1;
+            q.handle(42, &req(Operation::Ack, request + 1, word(&offer, 48)))
+                .unwrap();
+        }
+        assert_eq!(last, Some(Event::Cancel(CancelReason::FocusLost)));
+        assert_eq!(events, 2);
+
+        // An app that takes nothing: everything goes and it is told, as with any overflow.
+        for _ in 0..CAPACITY {
+            q.push(typed[0]).unwrap();
+        }
+        let before = q.generation();
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert_eq!((q.length, q.generation()), (1, before + 1));
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert_eq!((q.length, q.generation()), (1, before + 2));
+        assert_eq!(
+            q.items[q.head].unwrap().event,
+            Event::Cancel(CancelReason::QueueFull)
+        );
+        for reason in [CancelReason::SourceLost, CancelReason::SourceDead] {
+            q.cancel(reason).unwrap();
+            q.leave(CancelReason::FocusLost).unwrap();
+            assert_eq!(q.items[q.head].unwrap().event, Event::Cancel(reason));
+        }
+        q.retire();
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert!(!q.has_pending());
+    }
+
+    #[test]
+    fn an_app_that_takes_no_input_for_a_second_is_seen_until_it_asks_again() {
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        // Nothing waits, however long it takes.
+        assert!(!q.unanswered(0) && !q.unanswered(9_000));
+        q.push(Event::PointerLeave).unwrap();
+        assert!(!q.unanswered(9_000) && !q.unanswered(9_099));
+        assert!(q.unanswered(9_100));
+        // Dropped input is no answer.
+        q.cancel(CancelReason::FocusLost).unwrap();
+        assert!(q.unanswered(9_101));
+        let offer = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
+        assert!(!q.unanswered(9_102) && q.unanswered(9_202));
+        q.handle(42, &req(Operation::Ack, 2, word(&offer, 48)))
+            .unwrap();
+        assert!(!q.unanswered(9_203) && !q.unanswered(20_000));
+        q.push(Event::PointerLeave).unwrap();
+        assert!(!q.unanswered(20_001));
+        q.retire();
+        assert!(!q.unanswered(30_000));
+    }
+
+    #[test]
     fn only_theme_peek_observes_base_changes_including_before_first_offer() {
         for op in [Operation::Peek, Operation::PeekTheme] {
             let mut q = Queue::new(42, 1, 7).unwrap();
@@ -503,6 +703,93 @@ mod tests {
             word(&q.handle(42, &req(Operation::Focus, 2, 0)).unwrap(), 24),
             Error::WrongRole as u64
         );
+    }
+    #[test]
+    fn a_line_typed_while_an_app_is_busy_arrives_whole() {
+        let key = |action| {
+            Event::Key(ui_core::KeyboardEvent {
+                key: ui_core::PhysicalKey::A,
+                action,
+                modifiers: ui_core::KeyboardModifiers::default(),
+            })
+        };
+        let typed: std::vec::Vec<_> = (0..32)
+            .flat_map(|_| {
+                [
+                    key(ui_core::KeyAction::Press),
+                    key(ui_core::KeyAction::Release),
+                ]
+            })
+            .collect();
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        for &event in &typed {
+            q.push(event).unwrap();
+        }
+        assert_eq!(events(&q), typed);
+    }
+    #[test]
+    fn a_held_key_and_a_moving_pointer_do_not_pile_up() {
+        let key = |action| {
+            Event::Key(ui_core::KeyboardEvent {
+                key: ui_core::PhysicalKey::Backspace,
+                action,
+                modifiers: ui_core::KeyboardModifiers::default(),
+            })
+        };
+        let (press, repeat) = (
+            key(ui_core::KeyAction::Press),
+            key(ui_core::KeyAction::Repeat),
+        );
+        let mouse = |bits, changed, x| Event::Mouse {
+            input: ui_core::MouseEvent {
+                dx: 1,
+                dy: 0,
+                buttons: ui_core::MouseButtons::checked(bits).unwrap(),
+                changed: ui_core::MouseButtons::checked(changed).unwrap(),
+                x_overflow: false,
+                y_overflow: false,
+            },
+            x,
+            y: 5,
+        };
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.push(press).unwrap();
+        for _ in 0..200 {
+            q.push(repeat).unwrap();
+        }
+        assert_eq!(events(&q), [press, repeat]);
+        // The app has seen the repeat: the next one is new.
+        for request in [1, 3] {
+            let offer = q.handle(42, &req(Operation::Peek, request, 0)).unwrap();
+            if request == 1 {
+                q.handle(42, &req(Operation::Ack, 2, word(&offer, 48)))
+                    .unwrap();
+            }
+        }
+        q.push(repeat).unwrap();
+        assert_eq!(events(&q), [repeat, repeat]);
+
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        for x in 0..200 {
+            q.push(mouse(0, 0, x)).unwrap();
+        }
+        // A press and a release keep their own place; the moves between them become one.
+        for event in [
+            mouse(1, 1, 200),
+            mouse(1, 0, 201),
+            mouse(1, 0, 202),
+            mouse(0, 1, 203),
+        ] {
+            q.push(event).unwrap();
+        }
+        let places: std::vec::Vec<_> = events(&q)
+            .iter()
+            .map(|event| match event {
+                Event::Mouse { x, .. } => *x,
+                _ => panic!("only the pointer"),
+            })
+            .collect();
+        assert_eq!(places, [199, 200, 202, 203]);
     }
     fn events(q: &Queue) -> std::vec::Vec<Event> {
         (0..q.length)

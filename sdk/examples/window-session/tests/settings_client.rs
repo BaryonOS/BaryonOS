@@ -908,6 +908,7 @@ fn accessibility_checks_follow_confirmed_flags_only() {
     for (off, on) in [
         (UI.reduce, UI.reduce_on),
         (UI.keep_pointer, UI.keep_pointer_on),
+        (UI.sticky_keys, UI.sticky_keys_on),
     ] {
         assert!(!checked(&shell, off), "{off}");
         click(&mut shell, off);
@@ -922,6 +923,39 @@ fn accessibility_checks_follow_confirmed_flags_only() {
     assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
     assert!(!checked(&shell, UI.keep_pointer));
     assert_eq!(shell.notice(), UI.settings_not_saved);
+}
+
+/// STICKY_KEYS of tools/run_settings.py.
+#[test]
+fn the_keys_of_the_native_test_turn_on_one_key_at_a_time() {
+    let mut shell = connected(COMMITTED, committed_light());
+    let tabs = |n| core::iter::repeat_n(PhysicalKey::Tab, n);
+    let find = [
+        PhysicalKey::F3,
+        PhysicalKey::I,
+        PhysicalKey::N,
+        PhysicalKey::S,
+        PhysicalKey::Enter,
+    ];
+    for k in find
+        .into_iter()
+        .chain(tabs(9))
+        .chain([PhysicalKey::Enter])
+        .chain(tabs(9))
+        .chain([PhysicalKey::Enter])
+    {
+        key(&mut shell, k);
+    }
+    let (set, frame) = request(&mut shell);
+    assert_eq!(
+        proto::decode(set.value),
+        proto::decode(committed_light()).map(|record| record.with_sticky_keys(true))
+    );
+    assert!(!shell.settings().input.sticky_keys, "not before COMMITTED");
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert!(shell.settings().input.sticky_keys);
+    // The flags of the report use the same byte.
+    assert_eq!(shell.settings_report(), committed_light() | settings::SHOWN);
 }
 
 #[test]
@@ -1250,13 +1284,13 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
     assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
     assert_eq!(shell.settings_report(), defaults | settings::SHOWN);
     assert_eq!(shell.notice(), UI.settings_reset);
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
     key(&mut shell, PhysicalKey::Enter);
     let (undo, frame) = request(&mut shell);
     assert_eq!((undo.op, undo.value), (proto::OP_SET, before));
     assert!(deliver(&mut shell, &frame, COMMITTED, before));
     assert_eq!(shell.notice(), UI.settings_restored);
-    assert!(shell.settings().right_primary);
+    assert!(shell.settings().input.right_primary);
     assert_eq!(shell.settings_report(), before | settings::SHOWN);
     key(&mut shell, PhysicalKey::Space);
     assert_eq!(request(&mut shell).0.value, defaults);
@@ -1416,16 +1450,16 @@ fn right_primary_requires_confirmation_and_survives_other_edits() {
     click(&mut shell, UI.primary_left);
     let (set, frame) = request(&mut shell);
     assert_eq!((set.op, set.value), (proto::OP_SET, right));
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
     assert!(deliver(&mut shell, &frame, FAILED, light));
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, light));
     assert_eq!(shell.notice(), UI.settings_not_saved);
     click(&mut shell, UI.primary_left);
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, right));
-    assert!(shell.settings().right_primary);
+    assert!(shell.settings().input.right_primary);
     click_motion(&mut shell);
     let (set, frame) = request(&mut shell);
     assert_eq!(set.value, right | (1 << 8));
@@ -1433,9 +1467,9 @@ fn right_primary_requires_confirmation_and_survives_other_edits() {
     click(&mut shell, UI.primary_right);
     let (set, frame) = request(&mut shell);
     assert_eq!(set.value, light | (1 << 8));
-    assert!(shell.settings().right_primary);
+    assert!(shell.settings().input.right_primary);
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
-    assert!(!shell.settings().right_primary);
+    assert!(!shell.settings().input.right_primary);
 }
 
 #[test]

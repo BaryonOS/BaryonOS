@@ -13,9 +13,9 @@ native = []
 fault-injection = []
 session-preview = []
 hid-probe = ["native"]
-auth-principal = ["native"]
+auth-principal = ["native", "dep:auth-core", "dep:keyring-core"]
 # TEST only: AUTH enrols with public entropy and unlocks over syscall 0x94.
-auth-tpm-test = ["auth-principal", "dep:auth-core", "dep:keyring-core", "dep:nieuw-os-tpm-crb"]
+auth-tpm-test = ["auth-principal", "dep:nieuw-os-tpm-crb"]
 # U04 S3 TEST leaf: decode of the boot-page assist link (words 704/712), on its
 # own so the host tests can enable it; product compositors never set it.
 assist-link = []
@@ -25,6 +25,9 @@ assist-broker = ["native", "assist-link"]
 test-window-session-issue = []
 # TEST only: init stores and restores the key state of protected projects.
 project-keys = ["native", "dep:keyring-core", "dep:volume-core"]
+# TEST only: init asks for the right to write a known test disk, and `installer-probe`
+# takes the place of the installer.
+installer-test = ["native"]
 # Init ends the rights of document apps that ended, and closes the volume.
 document-apps = ["native", "dep:volume-core"]
 # TEST only: init closes the volume while a document app still runs.
@@ -55,6 +58,7 @@ zeroize = { version = "=1.9.2", default-features = false }
 auth-core = { path = "../../../services/auth" }
 nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-probe"] }
 keyring-core = { path = "../../../services/keyring" }
+nieuw-os-tpm-crb = { path = "../../../drivers/tpm-crb" }
 volume-core = { path = "../../../services/volume" }
 
 [[bin]]
@@ -82,6 +86,13 @@ bench = false
 name = "window-auth"
 path = "src/auth.rs"
 required-features = ["auth-principal"]
+test = false
+bench = false
+
+[[bin]]
+name = "installer-probe"
+path = "src/installer_probe.rs"
+required-features = ["installer-test"]
 test = false
 bench = false
 

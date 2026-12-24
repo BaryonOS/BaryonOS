@@ -2,10 +2,12 @@
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
 //! A-FMT-1 table editor: the native format-app shell around the host-tested
-//! table model. It runs in the existing window-session app slot with the same
-//! six endpoint grants as the calculator: no document, volume, key, network,
-//! raw-input or display authority. The table is a built-in sample labelled
-//! "NOT SAVED"; open/save/reopen through document-session is not done yet.
+//! `Document`. It runs in the existing window-session app slot with the same
+//! six endpoint grants as the calculator: no key, network, raw-input or display
+//! authority. In an image with document apps it also has a link to the volume
+//! service, which gives it only the document that a person opened from Files
+//! (ADR-OPEN-DOCUMENT-20261222); init says which one. Only the `sample` test
+//! profile has a built-in table.
 extern crate alloc;
 
 #[path = "../../system/src/support.rs"]
@@ -19,19 +21,32 @@ use bootstrap::{
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
+use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
-use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
-use nieuw_os_table_editor::{editor::Editor, render::Frame};
+use nieuw_os_sdk_runtime::{
+    native, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+};
+use nieuw_os_table_editor::{document::Document, document_view::View};
+use volume_core::notice::Notice;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
-const ARENA_BYTES: usize = 512 * 1024;
+const ARENA_BYTES: usize = 1024 * 1024;
 
 #[global_allocator]
 static ALLOCATOR: UserAllocator = UserAllocator::new();
 // shortcut: fixed private BSS arena because this profile has no heap-growth
-// syscall; NATIVE_LIMITS keep the table well inside it. Move to heap_grow
+// syscall. Always in use: three document buffers (192 KiB), the largest table
+// (256 KiB) and its results in view (80 KiB for 16 columns of 40 rows at
+// 1920x1080, the largest surface), and the history of undo (32 KiB, from the first
+// change). On top of these 560 KiB comes one of these: an
+// export while it grows (at most 384 KiB), a second table when a new version of
+// the file is read (256 KiB), or a calculation (240 KiB). An insert or a delete
+// rewrites formulas in place: longer ones stay within the 256 KiB of the table, and
+// a refused one keeps no memory. Cells that grew keep that memory after an undo:
+// 13 KiB was measured, and no more than the history remembers (32 KiB). So at most
+// 976 KiB; the most that tests/document.rs measures is 776 KiB. Move to heap_grow
 // when the profile has it.
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 
@@ -78,7 +93,7 @@ fn control(config: &Bootstrap) -> Option<Received> {
             }
             if message.sender() != config.init_pid
                 || message.tag() != TAG
-                || message.payload().len() != 1
+                || !matches!(message.payload().len(), 1 | Notice::SIZE)
             {
                 fail(94)
             }
@@ -87,6 +102,24 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(error) if error.is_again() => None,
         Err(_) => fail(95),
     }
+}
+/// The link to the volume service, or none in an image without document apps. It gives
+/// no right to a document.
+fn volume() -> Option<VolumeSession<NativeTransport>> {
+    if support::word(720) == 0 {
+        return None;
+    }
+    let handle = |at| Handle::from_raw(support::word(at)).unwrap_or_else(|_| fail(70));
+    let session = VolumeSession::new(
+        NativeTransport,
+        support::word(744),
+        support::word(736),
+        0,
+        SendEndpoint::from_handle(handle(720)),
+        ReceiveEndpoint::from_handle(handle(728)),
+        POLLS,
+    );
+    Some(session.unwrap_or_else(|_| fail(71)))
 }
 fn done(config: &Bootstrap, notify: bool) -> ! {
     if notify {
@@ -108,6 +141,9 @@ pub extern "C" fn table_main() -> ! {
     let arena = unsafe { &mut *addr_of_mut!(ARENA) };
     ALLOCATOR.initialize(arena).unwrap_or_else(|_| fail(1));
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    support::open_language_file(|file| {
+        nieuw_os_graphics::text::labels::open_languages(file).is_ok()
+    });
     send(config.registry, 1);
     let mut go = false;
     for _ in 0..POLLS {
@@ -135,20 +171,50 @@ pub extern "C" fn table_main() -> ! {
         mut surface,
         mut geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
-    let mut editor = Editor::sample().unwrap_or_else(|_| fail(8));
+    // Only the window compositor sends the theme.
+    if window_session {
+        input = input.with_window_theme();
+    }
+    let buffer = || alloc::vec![0; volume_core::MAX_LENGTH].leak();
+    let buffers = Buffers {
+        draft: buffer(),
+        original: buffer(),
+        staging: buffer(),
+    };
+    let mut editor: Document<'_, NativeTransport> = if cfg!(feature = "sample") {
+        Document::sample(buffers).unwrap_or_else(|| fail(8))
+    } else {
+        Document::new(support::word(752) as usize, buffers)
+    };
+    if let Some(session) = volume() {
+        editor.connect(session).unwrap_or_else(|_| fail(72));
+    }
+    // The person closes the window; it ends when nothing is unsaved any more.
+    let mut closing = false;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
     let mut lost = false;
+    // While init replaces the display there is no time limit here: it would lose unsaved
+    // cells, and init has its own. If init sees nothing wrong, nobody can answer a
+    // question of this app, so it ends instead of refusing every shutdown.
     let mut wait = bootstrap::RecoveryWait::default();
     loop {
-        if (paused || lost) && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96)))
-        {
+        if lost && !paused && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96))) {
             fail(67);
         }
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
             match message.payload() {
+                // The session wants to stop: no, not before the person answers.
+                [5] if editor.is_unsaved() || editor.is_saving() => {
+                    editor.request_close();
+                    send(config.registry, 6);
+                }
+                [12] if window_session && editor.is_open() => {
+                    editor.request_close();
+                    closing = true;
+                }
                 [5] | [12] if window_session || message.payload() == [5] => {
                     if !(input.close().is_ok() & surface.close().is_ok()) {
                         fail(10)
@@ -175,7 +241,7 @@ pub extern "C" fn table_main() -> ! {
                         open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     geometry = channels.geometry;
                     surface = channels.surface;
-                    input = channels.input;
+                    input = channels.input.with_window_theme();
                     config = next;
                     frame = 0;
                     next_tile = 0;
@@ -185,7 +251,10 @@ pub extern "C" fn table_main() -> ! {
                     lost = false;
                     send(config.registry, 8);
                 }
-                _ => fail(9),
+                bytes => {
+                    let notice = Notice::decode(bytes).unwrap_or_else(|| fail(9));
+                    editor.open(notice.object, notice.revision, true);
+                }
             }
             continue;
         }
@@ -224,12 +293,29 @@ pub extern "C" fn table_main() -> ! {
                             keys += 1;
                             editor.key(key);
                         }
-                        Event::Mouse { .. } => mice += 1,
-                        _ => {}
+                        Event::Mouse { input, x, y } => {
+                            mice += 1;
+                            let left = input.changed.left() && input.buttons.left();
+                            let right = input.changed.right() && input.buttons.right();
+                            // A click answers what the person sees, not a question
+                            // that is not drawn yet.
+                            if (left || right) && presented == editor.generation() {
+                                // The view frees its results before a choice needs memory.
+                                let target =
+                                    View::new(&editor, width, height, config.scale).hit(x, y);
+                                editor.click(target, !left);
+                            }
+                        }
+                        Event::Cancel(_) => editor.cancel_input(),
+                        Event::Appearance { high_contrast } => {
+                            editor.system_theme(high_contrast, offer.light());
+                            editor.system_language(offer.language());
+                        }
+                        Event::PointerLeave => {}
                     }
                 }
-                // Focus/lifecycle cancellation: the editor keeps no pointer
-                // or held-modifier state to cancel, and the draft stays open.
+                // The editor keeps no pointer state, and the draft stays open. The
+                // cancel itself comes as an event.
                 Ok(AckOutcome::Superseded) => {}
                 Err(
                     nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
@@ -241,6 +327,15 @@ pub extern "C" fn table_main() -> ! {
                 Err(_) => fail(31),
             }
         }
+        editor.step();
+        if closing && !editor.is_open() {
+            if !(input.close().is_ok() & surface.close().is_ok()) {
+                fail(10)
+            }
+            done(&config, false);
+        }
+        // Without a question or a save that is left, the person chose to go on.
+        closing &= editor.ask().is_some() || editor.is_saving();
         // At most eight tile transactions; a frame counts only after every
         // tile of the same generation got its real COMMIT reply.
         if frame != editor.generation() {
@@ -248,7 +343,7 @@ pub extern "C" fn table_main() -> ! {
             next_tile = 0;
         }
         if !lost && presented != frame {
-            let view = Frame::new(&editor, width, height, config.scale);
+            let view = View::new(&editor, width, height, config.scale);
             for _ in 0..8 {
                 let r = geometry.rectangle(next_tile).unwrap_or_else(|_| fail(40));
                 let mut pixels = [0u32; 256];
@@ -283,7 +378,8 @@ pub extern "C" fn table_main() -> ! {
                 }
             }
         }
-        let (row, column) = editor.cursor();
+        let cells = editor.cells();
+        let (row, column) = cells.cursor();
         // Slot evidence words read by the kernel observer (calculator layout,
         // printed under its field names); diagnostics only, never authority.
         support::put(400, 0);
@@ -294,20 +390,22 @@ pub extern "C" fn table_main() -> ! {
             (432, mice),
             (440, acks),
             (456, presented),
-            (464, editor.edits()),
-            (472, editor.refusals()),
+            (464, cells.edits()),
+            (472, cells.refusals()),
             (488, row as u64),
             (504, column as u64),
-            (512, u64::from(editor.draft().is_some())),
-            (520, editor.table().rows() as u64),
-            (528, editor.table().columns() as u64),
+            (512, u64::from(cells.draft().is_some())),
+            (520, cells.table().rows() as u64),
+            (528, cells.table().columns() as u64),
             (632, u64::from(config.scale)),
         ] {
             support::put(at, value);
         }
         let ready = !lost && presented == editor.generation();
         support::put(400, u64::from(ready));
-        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
+        // A running save needs the next turn at once.
+        let idle = ready && input_empty && !editor.is_saving();
+        end_turn(idle, config.control).unwrap_or_else(|_| fail(97));
     }
 }
 

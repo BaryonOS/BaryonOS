@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "77de8d88dd11a5d4f01d24526860075ada6c1b31",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pci-bridge-path-179805780821475",
+  "task": "Find disks behind a PCI bridge as a library",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A read-only, bounded search in crates/pci-core finds functions behind PCI bridges and follows a stored path to them. It is tested on a model and on the emulated bridges of QEMU. The kernel does not use it yet, so no criterion changes."
+}

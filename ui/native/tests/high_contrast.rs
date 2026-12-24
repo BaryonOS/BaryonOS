@@ -61,6 +61,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         app_close_requested: false,
         cursor: None,
         document_menu: None,
+        sheets: false,
     }
 }
 
@@ -229,22 +230,24 @@ fn default_source_fingerprints() {
     // behind the heading.
     // Shadow under the edge (23 Dec 2026): of 72 states only the open document
     // menu changed, 173 pixels at 100% and 651 at 200%, at its round corners.
+    // Shadow colour (23 Dec 2026): the open document menu had a shadow in the
+    // colour of its text, which is light in the dark theme.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0x18e8126e150342a3,
-            0xc9a979c0d2e33cf5,
-            0xab96a9a696855e00,
-            0x23c2ef8293a73ead,
-            0x9d2792c3940405e3,
-            0x93c99eb75fc54048,
+            0x02cfae51479ca653,
+            0x96202baa71c738b7,
+            0x08fd5b7c8941b628,
+            0xf08878cf9c47bccd,
+            0xfccd61bcd5ff35cb,
+            0x02e2d4a4c2de2dca,
         ],
         "nl" => [
-            0x0def112e6b1da8b1,
-            0x01523805b06a2655,
-            0xaa86387785f8f83f,
-            0x4a40dadf8fd677b8,
-            0xd8fcd40ad0d4576e,
-            0x361c3e7c15206025,
+            0x6601e53da4c16b67,
+            0x0ab6aef6999d92dd,
+            0xa57b5d9c0b450853,
+            0x1880145f1d11fcf4,
+            0x89f19b958d47acfa,
+            0x91e69e012e85c767,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };

@@ -193,7 +193,11 @@ and carries nothing else.
 | Operation | Fields | Accepted from |
 |---|---|---|
 | GRANT (25) | object, revision, app in `aux`, 1 in `count` to save as well | `Full` on domain 0, which is Files |
-| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES` | `Full` on domain 0 or 1 (Files, init), or that app itself |
+| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES`. On domain 0 `count` can name one document, as its object plus one; 0 means any | `Full` on domain 0 or 1 (Files, init), or that app itself |
+
+A request that names a document leaves a right on another document alone and is
+answered with `Ok`. Sheets always names the document that it gives up: Files can
+have opened the next one before Sheets has read the notice about the first.
 
 Every other sender gets `Access`. Any other app number is malformed
 (`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named
@@ -366,6 +370,7 @@ document apps (`native-window-session-net` and the profiles on top of it):
 | Volume service | 400, 408; 416, 424 | reply and number of each app |
 | Init | 608, 616, 624, 664 | request, answer, number of the service, epoch |
 | Init | 704, 712 | the place of each document app in init's list of apps, plus one; 0: none |
+| Init | 752 | the handle of the installer on an installation medium, which starts without this link; 0: none |
 | Document app | 720, 728, 736, 744, 752 | request, answer, number of the service, epoch, its number as a document app |
 | Files | 720 | one bit for each document app of this image |
 
@@ -397,6 +402,41 @@ answer, and a failure stops nothing: the number of the ended app is never used
 again, and a confirmed save is on the disk already. The epoch is the same number
 at every start of the machine, which is enough while the service starts once
 per start, together with all its clients (5.3).
+
+### 5.2a How an app hears which document it may use
+
+Files asks the service for the right (GRANT, 3.4) and then sends init one notice
+of 18 bytes on its registry endpoint: the number 22, the number of the document
+app, the object and the revision (`services/volume/src/notice.rs`). Init accepts
+it only from the Files process that is running, and only for a document app that
+is still alive. It passes the same bytes to that app and keeps the last notice
+for each app until the app has room for it; a newer one replaces it, as the newer
+right did. An app accepts it only from init.
+
+A notice gives no access. The service decides at every request, so an app that
+gets a false notice is refused. Files offers this for a plain file that can be
+changed and has a name that ends in `.csv`, and only in an image where word 720
+names Sheets. It goes
+back to its list afterwards. When the app has ended, the service answers `Access`;
+Files then says that the app is closed and keeps its own link.
+
+Files says that the document was opened when the service gave the right and the
+notice went out. Sheets can still decide otherwise: with unsaved cells of another
+table it keeps those, gives the new right back and asks the person to open the
+table from Files again. The first table has then lost its right too; its cells
+stay, and can be saved after it is opened again.
+
+Sheets asks before it closes with unsaved cells, also when the session stops.
+Init asks the document apps to stop before Files, because such an app may need
+Files to open its table again. When Files then refuses, the document apps have
+already ended, without unsaved work. While init replaces the display Sheets has no
+time limit and keeps its cells. When Sheets loses its display and init replaces
+nothing within a minute, it ends and unsaved cells are lost; otherwise it would
+refuse every shutdown without a visible question.
+
+The window of Sheets does not come to the front by itself yet, also not when it
+refuses a shutdown: then Files is in front, and the question is in the window of
+Sheets.
 
 ### 5.3 A client that starts again *[design, not built]*
 

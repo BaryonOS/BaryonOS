@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "7a062fbdcfd91d698e6601aad2dbc9d6864d6f6b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/session-stop-slow",
+  "task": "Native trial of the session stop: on a slow computer it asks again after a refused write, because a second request counts only when the storage warning was on the screen for a second",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The trial pressed F10 twice with a fixed pause, so a slow runner failed it without a fault in the product. Only the trial changed; no criterion is complete because of it."
+}

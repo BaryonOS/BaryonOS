@@ -8,16 +8,14 @@ processes for the two applications and their system services.
 `native-window-session-net` adds the network service, and Photos, Spreadsheets
 and Diagnostics in separate processes, for a total of twelve. Photos has no way
 to open a file yet and says that no image is open.
-Spreadsheets edits an in-memory sample and cannot save changes. Diagnostics
+Spreadsheets starts empty: Files
+cannot hand it a document yet, so nothing can be opened or saved. Diagnostics
 provides offline Dutch help and reports that it lacks a diagnostic source.
 No account,
 password, biometric or FIDO2 authentication is connected: the workspace opens
 directly and is not a secured personal user session.
 
-Older supported profiles are `native-system-materiaal` and
-`native-system-session-preview`. The session preview adds user selection and a
-desktop; only the explicit VM guest test opens that preview. Real authentication
-is not connected there either. Automatic fault/probe profiles and the separate
+An older supported profile is `native-system-materiaal`. Automatic fault/probe profiles and the separate
 HiDPI test profile are not interactive Windows bundles and are refused by this
 launcher. This is not an installer, daily-use release or proof that Baryon OS
 works on a physical Windows PC. The included `manifest.json` binds the kernel,

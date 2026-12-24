@@ -93,8 +93,8 @@ WORKSPACE_REGIONS = {
     "selected": ((0, 0, 1280, 114), (0, 114, 28, 510), (908, 114, 372, 26),
                  (908, 140, 24, 484), (1252, 140, 28, 484), (0, 624, 1280, 96)),
     # Orbital menu interior, inset by the 8 px corner radius on every side.
-    "window-menu": ((808, 122, 284, 212),),
-    "window-menu-next": ((808, 122, 284, 212),),
+    "window-menu": ((774, 122, 284, 212),),
+    "window-menu-next": ((774, 122, 284, 212),),
     "window-minimized": ((16, 64, 904, 576), (0, 650, 1280, 70)),
     "window-empty": ((0, 44, 1280, 676),),
     "window-restored": ((0, 650, 1280, 70),),
@@ -110,8 +110,8 @@ HIDPI_WORKSPACE_REGIONS = {
     "search": ((444, 192, 1032, 464),),
     "selected": ((0, 0, 1920, 228), (0, 228, 56, 660), (1176, 228, 744, 52),
                  (1176, 280, 48, 608), (1864, 280, 56, 608), (0, 888, 1920, 192)),
-    "window-menu": ((976, 244, 568, 424),),
-    "window-menu-next": ((976, 244, 568, 424),),
+    "window-menu": ((908, 244, 568, 424),),
+    "window-menu-next": ((908, 244, 568, 424),),
     "window-minimized": ((32, 128, 1168, 792), (0, 940, 1920, 140)),
     "window-empty": ((0, 88, 1920, 992),),
     "window-restored": ((0, 940, 1920, 140),),
@@ -672,7 +672,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
                      ASSIST_FEATURE):
         if scale != 1:
             raise ValueError("This session profile requires 100% scale")
-        loader = "desktop-mode"
+        loader = "desktop-phase-test" if feature == AUTH_TPM_FEATURE else "desktop-mode"
     else:
         if feature != expected_feature:
             raise ValueError("Window feature does not match the requested scale")
@@ -1076,6 +1076,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("users-return", 1)
                 shell_key("ret"); shell_page("guest-return", 2)
                 shell_key("ret"); shell_page("desktop-return", 4)
+                shell_key("f3"); shell_page("search-before-attention", 5)
+                shell_key("ctrl", "alt", "delete")
+                # Well before the idle lock of five minutes, which would hide a chord that does nothing.
+                observe("lock by the attention key", lambda raw: comp(raw).get("SHELL") == 0, timeout_s=60)
+                shell_page("attention", 0)
+                shell_key("ret"); shell_page("users-attention", 1)
+                shell_key("ret"); shell_page("guest-attention", 2)
+                shell_key("ret"); shell_page("desktop-attention", 4)
                 shell_key("compose"); shell_page("shutdown-menu", 7)
                 # Its first row locks. The lock page stops the computer without a sign-in.
                 shell_key("ret"); shell_page("lock-shutdown", 0)
@@ -1659,7 +1667,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 move(width - 20, 50 * scale)
                 observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                 grab = (calculator_body[0] + 128 * scale, calculator_body[1] - 22 * scale)
-                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale); button(False)
+                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale)
+                observe("closed hand while the window moves", lambda raw: comp(raw).get("POINTER_ROLE") == 20)
+                button(False)
                 moved_body = (calculator_body[0] - 160 * scale, calculator_body[1] - 18 * scale,
                               calculator_body[2], calculator_body[3])
                 wait("moved", lambda raw, s: comp(raw).get("MOVES", 0) > 0,
@@ -1716,7 +1726,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     shell_key("esc")
                     # The trusted title affordance hides the window, not its
                     # process, document owner, surface geometry or revision.
-                    move(body[0] + body[2] - 70 * scale, body[1] - 26 * scale)
+                    move(body[0] + body[2] - 104 * scale, body[1] - 26 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     workspace_wait("window-minimized")
                     shell_key("alt", "f9")
@@ -1747,7 +1757,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                                         image, fixture["frames"]["workspace-" + phase],
                                         fixture["frames"]["reopened-window-restored"], phase, scale))
                     before_move = comp(serial(directory / "serial.txt"))["MOVES"]
+                    before_move_input = app_input_progress(serial(directory / "serial.txt"))
                     shell_key("alt", "f7")
+                    # The app may read the Alt press only after the move has opened. Pointer
+                    # events can still wait too, so only the keys are compared.
+                    observe("Alt press before the window move", lambda raw:
+                            app_input_progress(raw)["MATERIAL"]["KEYS"] == before_move_input["MATERIAL"]["KEYS"] + 1)
                     move_wait("move-open")
                     modal_keys = {role: numbers(serial(directory / "serial.txt"), f"WINDOW:{role}:KEYS")[-1]
                                   for role in ("MATERIAL", "CALCULATOR")}
@@ -1882,6 +1897,71 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         "app_input": locked_input,
                     }
                     report["locked_f7_gate"] = True
+                    # Each app draws another size under a later epoch on its own endpoints,
+                    # and exactly its old picture again after the way back. At 200 percent
+                    # the image store has no room for a second size.
+                    for slot, side, app in ((1, "right", "CALCULATOR"), (0, "left", "MATERIAL")) if scale == 1 else ():
+                        if comp(observed_serial()).get("FOCUSED") != slot:
+                            key("f6")
+                        # A key shows the focus ring, as the keys below do.
+                        key("shift")
+                        wait(app.lower() + "-size-before", lambda raw, s: comp(raw).get("FOCUSED") == slot)
+                        before_size = captured[app.lower() + "-size-before"]
+                        shell_key("meta_l", side)
+                        wait(app.lower() + "-half", lambda raw, s: comp(raw).get("FOCUSED") == slot,
+                             image_check=lambda image: crop(image, (650, 400, 200, 100) if slot else (8, 400, 16, 100))
+                             != crop(before_size, (650, 400, 200, 100) if slot else (8, 400, 16, 100)))
+                        # A quarter, and then the size from before.
+                        shell_key("meta_l", "down"); shell_key("meta_l", "down")
+                        wait(app.lower() + "-size-after", lambda raw, s: comp(raw).get("FOCUSED") == slot,
+                             image_check=lambda image: image == before_size)
+                        seen = numbers(observed_serial(), f"WINDOW:{app}:KEYS")[-1]
+                        key("shift")
+                        observe("input after another size", lambda raw: numbers(raw, f"WINDOW:{app}:KEYS")[-1] > seen,
+                                timeout_s=20)
+                    report["window_size_gate"] = scale == 1
+                    # The on-screen keyboard types into the app in front by pointer alone, and
+                    # the log tells neither where the pointer is nor whether it is pressed.
+                    if scale == 1:
+                        def quiet(events):
+                            before = comp(observed_serial())["INPUT"]
+                            control.command("input-send-event", {"events": events})
+                            observe("quiet pointer", lambda raw: comp(raw).get("INPUT", 0) > before)
+
+                        def tap(x, y):
+                            while pointer != [x, y]:
+                                step = [max(-96, min(96, target - at)) for target, at in zip((x, y), pointer)]
+                                pointer[:] = [at + delta for at, delta in zip(pointer, step)]
+                                quiet([{"type": "rel", "data": {"axis": axis, "value": delta}}
+                                       for axis, delta in zip(("x", "y"), step) if delta])
+                            for down in (True, False):
+                                quiet([{"type": "btn", "data": {"down": down, "button": "left"}}])
+
+                        if comp(observed_serial()).get("FOCUSED") != 1:
+                            key("f6")
+                        key("shift")
+                        wait("board-before", lambda raw, s: comp(raw).get("FOCUSED") == 1)
+                        parked, app_keys = tuple(pointer), {
+                            role: numbers(observed_serial(), f"WINDOW:{role}:KEYS")[-1]
+                            for role in ("MATERIAL", "CALCULATOR")}
+                        tap(1064, 701)
+                        wait("board-open", lambda raw, s: comp(raw).get("SHELL_READY") == 1,
+                             image_check=lambda image: crop(image, (0, 480, 1280, 240))
+                             != crop(captured["board-before"], (0, 480, 1280, 240)))
+                        for index, (x, y) in enumerate(((767, 503), (980, 641), (962, 688)), 1):  # 7, Backspace, Enter
+                            tap(x, y)
+                            observe("key from the board", lambda raw: numbers(raw, "WINDOW:CALCULATOR:KEYS")[-1]
+                                    == app_keys["CALCULATOR"] + 2 * index)
+                            if any(comp(observed_serial()).get(field) for field in ("POINTER_X", "POINTER_Y", "BUTTONS")):
+                                raise ValueError("The log tells which key of the board was pressed")
+                        if numbers(observed_serial(), "WINDOW:MATERIAL:KEYS")[-1] != app_keys["MATERIAL"]:
+                            raise ValueError("Another app got a key of the board")
+                        tap(268, 503)  # Hide
+                        move(*parked)
+                        key("shift")
+                        wait("board-closed", lambda raw, s: comp(raw).get("FOCUSED") == 1,
+                             image_check=lambda image: image == captured["board-before"])
+                    report["app_board_gate"] = scale == 1
                     if leaf_loss:
                         # #589 option B, TEST injection (fault-injection build only):
                         # F11 makes Materiaal's next surface reply expire, so the

@@ -79,11 +79,9 @@ has not yet been initialised. A successful WHPX trial does not prove a
 working Baryon OS session. The launcher disables **no** WHPX security-domain
 mitigation (`ssd=off` is not used).
 
-The package accepts exactly the two seven-process profiles
-`native-system-materiaal` and `native-system-session-preview`. It retains
-the actual profile in its manifest; the session preview is not presented
-as historical Materiaal evidence. Both retain the same ELF, source, hash
-and ESP checks.
+The package accepts the seven-process profile `native-system-materiaal` with
+the same ELF, source, hash and ESP checks, and retains the actual profile in
+its manifest.
 
 ## Using hardware while preserving boundaries
 
@@ -160,8 +158,7 @@ speed.
   `invalid accelerator
   whpx`; the helper reports `Ready=false` and exit 1. This tests process/error
   handling, not a Windows hypervisor.
-- Package host tests cover hash binding of the helper and retention of the
-  session-preview profile. The integrator retains the final command/result.
+- Package host tests cover hash binding of the helper. The integrator retains the final command/result.
 - Three synthetic subprocess trials check exact LF-only QMP request bytes
   and accept only confirmed paused initialisation; `running` and a missing
   quit acknowledgement are rejected. This is Linux process evidence without

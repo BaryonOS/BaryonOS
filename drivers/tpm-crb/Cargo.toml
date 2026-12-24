@@ -8,11 +8,9 @@ publish = false
 [dependencies]
 # Wipes the authValues and the unsealed secret in src/o2.rs.
 zeroize = { version = "=1.9.2", default-features = false }
-
-# TEST harness only (examples/o2_swtpm.rs): host aHash for PolicyAuthorize,
-# the pin the O2 auth service uses (#1060). Not linked into the no_std crate.
-[dev-dependencies]
-sha2 = { version = "=0.11.3", default-features = false }
+# What the PAK signs (src/o2.rs). The kernel links it and saves no vector registers for
+# itself, so `force-soft`: the version and the feature of update-core.
+sha2 = { version = "=0.10.9", default-features = false, features = ["force-soft"] }
 
 [workspace]
 [profile.release]

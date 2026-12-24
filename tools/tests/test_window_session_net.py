@@ -3,10 +3,14 @@
 from __future__ import annotations
 import io
 import json
+import os
 import re
+import socket
 import sys
 import unittest
 import tempfile
+import threading
+import time
 from contextlib import ExitStack, redirect_stdout
 from copy import deepcopy
 from pathlib import Path
@@ -254,8 +258,9 @@ def control(toggles=(False, True), phase="done") -> dict:
 EVENT = b"NETLINK:EVENT:%s:%020d\n"
 WITHDRAWN = record(IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
 RELEASED = record(LEASES=2, WITHDRAWALS=1)
-CYCLE = (MANIFESTS + SERVED + STARTING + EVENT % (b"UP", 1) + record() + EVENT % (b"DOWN", 2) + WITHDRAWN
-         + EVENT % (b"UP", 3) + RELEASED)
+SEEN = b"NET:SHOWN:%020d\n"
+CYCLE = (MANIFESTS + SERVED + STARTING + SEEN % 5 + EVENT % (b"UP", 1) + record() + SEEN % 6
+         + EVENT % (b"DOWN", 2) + WITHDRAWN + SEEN % 4 + EVENT % (b"UP", 3) + SEEN % 5 + RELEASED + SEEN % 6)
 NO_NIC = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, LEASES=0)
 
 
@@ -310,7 +315,7 @@ class ProductCases(unittest.TestCase):
             serial = b"".join(self.link_trace(attempts))
             marker = b"NETLINK:EXHAUSTED:%020d\n" % attempts
             offline = record(NIC=0, IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
-            return serial + marker + offline, control([bool(i % 2) for i in range(attempts)])
+            return serial + marker + offline + SEEN % 2, control([bool(i % 2) for i in range(attempts)])
 
         case = "product-link-burst"
         serial, trace = evidence(1300)
@@ -322,6 +327,7 @@ class ProductCases(unittest.TestCase):
         self.assertFalse(check(case, serial.replace(b"NIC:00000000000000000000",
                                                    b"NIC:00000000000000000001"), trace)[0])
         self.assertFalse(check(case, serial + RELEASED, trace)[0])
+        self.assertIn("display", check(case, serial + SEEN % 3, trace)[1])
         self.assertFalse(check(case, serial, control([False, True] * 649))[0])
 
     def test_sustained_link_needs_all_1026_edges_and_the_last_lease(self):
@@ -377,6 +383,15 @@ class ProductCases(unittest.TestCase):
         extra = CYCLE + EVENT % (b"DOWN", 4)
         self.assertFalse(runner.evaluate_product("product-link", extra, control())[0])
 
+    def test_the_display_names_the_reason(self):
+        for case, serial, evidence in (
+                ("product-link", CYCLE.replace(SEEN % 4, b""), control()),
+                ("product-link", CYCLE.replace(SEEN % 4, SEEN % 3), control()),
+                ("product-link", CYCLE + SEEN % 5, control())):
+            passed, error = runner.evaluate_product(case, serial, evidence)
+            self.assertFalse(passed)
+            self.assertIn("display", error)
+
     def test_product_link_requires_the_qmp_cycle(self):
         for evidence in (None, control(phase="wait-release"), control(toggles=(False,)),
                          control(toggles=(False, True, False))):
@@ -402,11 +417,12 @@ class ProductCases(unittest.TestCase):
                     % (2, 1, apps) + stored(incidents))
         display = shown(31, 2, 4, 8)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
-        off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
+        off = start + down + served(2) + served(3) + served(4) + limit + SEEN % 2 + stored(4)
         loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
         hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
         alone = start + shown(29, 1, 4)
-        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
+        early = SERVED + MANIFESTS + STARTING + down + served(2) + STARTING + record() + stored(1)
+        for case, transcript in (("service-random", early), ("service-fault", once), ("service-exit", once), ("service-device", once),
                                  ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display), ("display-app-hang", alone),
                                  ("start-app-hang", start + shown(30, 1, 4)),
@@ -419,7 +435,8 @@ class ProductCases(unittest.TestCase):
                                   .replace(b"RECOVERIES:%020d" % 1, b"RECOVERIES:%020d" % 2))):
             self.assertEqual(runner.evaluate_product(case, transcript, feature=runner.CASES[case][0]), (True, None), case)
         for case, transcript in (
-                ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
+                ("service-random", once), ("service-random", early + down), ("service-random", start + stored(1)),
+                ("service-fault", early), ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
@@ -432,7 +449,7 @@ class ProductCases(unittest.TestCase):
                 ("source-fault", start + shown(31, 1, 4, 5)), ("source-and-policy", start + shown(31, 1, 5)), ("source-and-policy", start + shown(31, 1, 5, 6)), ("start-app-hang", alone),
                 ("source-fault", alone), ("policy-exit", start + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
-                ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
+                ("service-limit", off.replace(limit, b"")), ("service-limit", off.replace(SEEN % 2, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript, feature=runner.CASES[case][0])[0], (case, transcript[-200:]))
 
     def test_the_incident_log_reader_refuses_damage(self):
@@ -471,10 +488,88 @@ class ProductCases(unittest.TestCase):
         self.assertEqual(sent, [(1, None, False), (3, "10.0.2.15", True), (3, "10.0.2.15", False)])
         runner.resumed("service-exit", sent)
         runner.resumed("service-limit", sent[:2])
+        runner.resumed("service-random", sent[:2])
         for case, wrong in (("service-exit", sent[:2]), ("service-exit", sent[:2] + sent[:2]),
-                            ("service-exit", sent[:2] + [(3, "10.0.2.16", False)]), ("service-limit", sent)):
+                            ("service-exit", sent[:2] + [(3, "10.0.2.16", False)]), ("service-limit", sent), ("service-random", sent)):
             with self.assertRaises(ValueError, msg=(case, wrong)):
                 runner.resumed(case, wrong)
+
+    def test_the_held_random_source_answers_after_the_fault(self):
+        plan, chosen, fault = (b"%s:%020d\n" % (name, 8) for name in (b"RECOVERY:PLAN", b"RECOVERY:T0",
+                                                                     b"WINDOW:FAULT_SLOT"))
+        with tempfile.TemporaryDirectory() as root:
+            # Longer than a socket address may be.
+            directory = Path(root) / ("d" * 60) / ("e" * 60)
+            directory.mkdir(parents=True)
+            serial, source = directory / "serial.txt", runner.HeldRandom(directory)
+            self.addCleanup(source.close)
+            handle = os.open(directory, os.O_PATH)
+            self.addCleanup(os.close, handle)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as guest:
+                guest.connect(f"/proc/self/fd/{handle}/rng.sock")
+                guest.settimeout(5)
+                def receive(count: int) -> bytes:
+                    # A socket with a timeout ignores MSG_WAITALL, and the parts of an answer can arrive apart.
+                    data = b""
+                    while len(data) < count and (part := guest.recv(count - len(data))):
+                        data += part
+                    return data
+                def ask() -> bytes:
+                    guest.sendall(b"\x02\x08")
+                    return receive(8)
+                def last() -> tuple[bool, bool]:
+                    # The source writes it down just after its answer.
+                    for _ in range(500):
+                        if len(source.answered) == asked:
+                            return source.answered[-1]["chosen"], source.answered[-1]["ended"]
+                        time.sleep(0.01)
+                    self.fail("the answer was not written down")
+                self.assertEqual((len(ask()), source.answered), (8, []))  # the firmware: no serial output yet
+                serial.write_bytes(plan)
+                with patch.object(runner, "RANDOM_HOLD_S", 0.05):
+                    self.assertEqual(len(ask()), 8)
+                    asked = 1
+                    self.assertEqual(last(), (False, False))  # an earlier request; the process is not chosen yet
+                with patch.object(runner, "RANDOM_HOLD_S", 1):
+                    # Both parts of one guest request share one hold.
+                    started = time.monotonic()
+                    guest.sendall(b"\x02\xff\x02\x01")
+                    self.assertEqual(len(receive(256)), 256)
+                    self.assertTrue(1 <= time.monotonic() - started < 2)
+                held, seen = threading.Event(), source._seen
+                def watch(line: bytes) -> bool:
+                    found = seen(line)
+                    if b"FAULT_SLOT" in line and not found:
+                        held.set()
+                    return found
+                with patch.object(runner, "RANDOM_HOLD_S", 60), patch.object(source, "_seen", watch):
+                    guest.sendall(b"\x02\x08")
+                    self.assertTrue(held.wait(5))
+                    guest.settimeout(0.1)
+                    with self.assertRaises(TimeoutError):
+                        guest.recv(1)
+                    self.assertFalse(source.ended_first())
+                    serial.write_bytes(plan + chosen + fault)
+                    guest.settimeout(5)
+                    self.assertEqual(len(receive(8)), 8)
+                asked = 4
+                self.assertEqual((last(), source.ended_first()), ((True, True), True))
+                # On a quick computer the fault is there before the source has read the request.
+                source.answered.clear()
+                serial.write_bytes(plan + fault)
+                self.assertFalse(source.ended_first())  # an end that the plan did not choose
+                serial.write_bytes(plan + chosen + fault)
+                self.assertEqual(len(ask()), 8)
+                asked = 1
+                self.assertEqual((last(), source.ended_first()), ((True, True), True))
+                # An answer after the choice and before the end proves nothing, also when the end follows.
+                serial.write_bytes(plan + chosen)
+                with patch.object(runner, "RANDOM_HOLD_S", 0.05):
+                    self.assertEqual(len(ask()), 8)
+                asked = 2
+                self.assertEqual(last(), (True, False))
+                serial.write_bytes(plan + chosen + fault)
+                self.assertFalse(source.ended_first())
 
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))

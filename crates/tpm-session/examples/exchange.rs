@@ -8,7 +8,7 @@ use nieuw_os_tpm_crb::codec::{
     KeyedCommand, EAO_PUBLIC, EK_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_RESPONSE, PAK_PUBLIC,
     SEALED_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{wrapped, Answer, Exchange, Op, EPOCH_FIRST, REFERENCE};
+use nieuw_os_tpm_crb::o2::{wrapped, Answer, Exchange, Op, EPOCH_FIRST, PHASES};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::process::ExitCode;
@@ -80,7 +80,7 @@ fn sized(bytes: &[u8], at: usize) -> Result<&[u8], String> {
 }
 
 impl Principal<'_> {
-    /// The parameters of the last answer, or `U`. `stop` ends the operation at
+    /// The parameters of the last answer, or of every signature, or `U`. `stop` ends the operation at
     /// that question, as a power-off or the end of the process does.
     fn run(&self, tpm: &mut Tpm, stop: usize, bus: &mut Bus) -> Result<Vec<u8>, String> {
         let mut exchange = Exchange::keyed(self.op);
@@ -160,7 +160,7 @@ impl Principal<'_> {
         let mut srk = Vec::new();
         let mut index = self.name;
         let mut sent: Option<(Sent<'_>, Vec<u8>)> = None;
-        let mut result = Vec::new();
+        let (mut result, mut signatures) = (Vec::new(), Vec::new());
         for question in 1.. {
             let shown = exchange.question(&mut buffer);
             let (mut heard, command) = match shown {
@@ -180,6 +180,9 @@ impl Principal<'_> {
                 let accepted = sent.accept(&trailer).map_err(|e| format!("{e:?}"))?;
                 result = if command.attributes & ENCRYPT != 0 {
                     accepted.open::<32>().ok_or("answer size")?.to_vec()
+                } else if command.code == 0x15d {
+                    signatures.extend(accepted.parameters());
+                    signatures.clone()
                 } else {
                     accepted.parameters().to_vec()
                 };
@@ -278,6 +281,15 @@ fn reset_attempts(tpm: &mut Tpm) -> Result<(), String> {
     (code(&answer) == 0)
         .then_some(())
         .ok_or("lock reset".into())
+}
+/// `PCR_Extend` of PCR 13, the loader's part.
+fn hand_over(tpm: &mut Tpm, event: &[u8]) -> Result<(), String> {
+    let mut command = vec![0x80, 2, 0, 0, 0, 65, 0, 0, 1, 0x82, 0, 0, 0, 13];
+    command.extend([0, 0, 0, 9, 0x40, 0, 0, 9, 0, 0, 0, 0, 0]);
+    command.extend([0, 0, 0, 1, 0, 0x0b]);
+    command.extend(sha(&[event]));
+    let answer = direct(tpm, 0, &command);
+    (code(&answer) == 0).then_some(()).ok_or("extend".into())
 }
 /// An unbound, unsalted HMAC session (Part 3, 11.1).
 fn foreign_session(tpm: &mut Tpm) -> [u8; 4] {
@@ -385,6 +397,15 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     let epoch = count(&read.run(tpm, ON, &mut listen)?);
     check("epoch counts by one", epoch == before + 1, &(before, epoch))?;
 
+    let request = [&3u32.to_le_bytes()[..], &pak, &[EPOCH]].concat();
+    let approve = plain(Op::Approve, &request, pak_auth, pak_name);
+    let got = approve.run(tpm, ON, &mut listen);
+    check(
+        "no approval before an ordinary start",
+        got == Err("None".into()),
+        &got,
+    )?;
+    hand_over(tpm, b"BARYON-TRIAL-CLOSED-V1")?;
     let pcrs = plain(Op::Pcrs, &[], NO_AUTH, none).run(tpm, ON, &mut listen)?;
     let (pcr7, pcr13) = (&pcrs[20..52], &pcrs[54..86]);
     let state = extend(
@@ -399,7 +420,8 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     );
     let operand = sha(&[&epoch.to_be_bytes(), &[0, 0, 0, 9]]);
     let approved = extend(state, 0x149, &[&operand[..], &index(1)].concat(), None);
-    let reference = [0x72; REFERENCE];
+    check("an ordinary start", pcr13 == PHASES[0], &pcr13)?;
+    let reference = [&b"baryon-o2-u"[..], &3u32.to_le_bytes()].concat();
     let key = extend([0; 32], 0x16a, &pak_name, Some(&reference));
     let item_policy = extend(key, 0x16b, &[], None);
 
@@ -407,9 +429,12 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     seal.data = &u;
     let item = wrap(&seal.run(tpm, ON, &mut listen)?, SEALED_PUBLIC)?;
     let digest = sha(&[&approved, &reference]);
-    let approve = [&digest[..], &pak].concat();
-    let approve = plain(Op::Approve, &approve, pak_auth, pak_name);
     let signature = approve.run(tpm, ON, &mut listen)?;
+    check(
+        "three approvals",
+        signature.len() == 3 * 72,
+        &signature.len(),
+    )?;
     let (r, s) = (&signature[6..38], &signature[40..72]);
     let request = [
         &approved[..],

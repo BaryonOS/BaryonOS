@@ -98,9 +98,11 @@ WINDOW_RECOVERY_MARKER = b"RECOVERY:T0:"
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
                             "test-window-session-projects-files", "test-window-session-projects-files-end",
                             "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
+# Issue 1623, TEST: an installer start with a probe in the place of the installer.
+WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
 WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
-                       WINDOW_RECOVERY_FEATURE, *WINDOW_PROJECTS_FEATURES)
+                       WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -110,7 +112,7 @@ WINDOW_FEATURES += ("test-window-session-assist",)
 # TEST leaf: the AUTH process enrols and unlocks over a disposable virtual TPM.
 WINDOW_AUTH_FEATURES = ("native-window-session-auth", "test-window-session-auth-tpm")
 WINDOW_FEATURES += WINDOW_AUTH_FEATURES[1:]
-MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
+MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
 NAS_FEATURES = ("native-system-nas-probe", "test-system-nas-recover", "test-system-nas-interrupt", "test-system-nas-repair", "test-system-nas-offline", "test-system-nas-resume", "test-system-nas-revoke-interrupt", "test-system-nas-revoke-repair", *NAS_VOLUME_FAULT_FEATURES, "test-system-nas-admin-unbound", "test-system-nas-admin-locked", "test-system-nas-recover-other-user", "test-system-nas-overview", "test-system-nas-overview-unbound", "test-system-nas-invite-refusal", "test-system-nas-key1-spoof")
@@ -446,9 +448,11 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
                 else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-phase-test" if kernel_feature == "test-window-session-auth-tpm"
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
-                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))
+                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE,
+                                         WINDOW_INSTALLER_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted
@@ -512,12 +516,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif kernel_feature in MATERIAAL_FEATURES:
         from build_materiaal import build_users as build_materiaal_users
         extra_env, qsim_report = build_materiaal_users(
-            probe=kernel_feature not in ("native-system-materiaal", "native-system-session-preview", *WINDOW_FEATURES),
+            probe=kernel_feature not in ("native-system-materiaal", *WINDOW_FEATURES),
             window_session=kernel_feature in WINDOW_FEATURES,
             fault_injection=kernel_feature in ("native-window-session-probe", "native-window-session-hidpi-probe",
                                                "test-window-session-readonly", "test-window-session-readonly-mode",
-                                               WINDOW_RELINK_FEATURE),
-            session_preview=kernel_feature in ("native-session-route", "native-system-session-preview"),
+                                               WINDOW_RELINK_FEATURE, WINDOW_INSTALLER_FEATURE),
+            session_preview=kernel_feature == "native-session-route",
             hid_probe=kernel_feature == "native-hid-input-probe",
             # The two network test clients take the slots of these apps.
             image_viewer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature not in WINDOW_NET_CLIENT_FEATURES,
@@ -525,6 +529,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES,
+            installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
+            installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
             document_close=kernel_feature == WINDOW_DOCUMENTS_FEATURE,
         )
         if kernel_feature == "native-window-session-qsim":
@@ -543,6 +549,13 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
                                                **({"test_features": ["test-write-fault"]} if write_fault else {})}
+            # Whole pages, because the kernel maps them as they are (window_language.rs).
+            language_file = TARGET / "languages.bin"
+            run_logged([sys.executable, "-B", str(ROOT / "tools/language_resource.py"), str(language_file)],
+                       "build-language-file")
+            size = language_file.stat().st_size
+            os.truncate(language_file, size + -size % 4096)
+            extra_env["NOS_LANGUAGE_FILE"] = str(language_file.resolve())
         if kernel_feature == WINDOW_DOCUMENTS_FEATURE:
             target = TARGET / "document-probe"
             run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/volume-docs/build.py"), "--document-probe"],
@@ -817,8 +830,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         from build_users import inspect_user
         binary = format_apps[format_app]
         app_target = TARGET / f"format-{format_app}"
-        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"),
-                    *(["--test-picture"] if format_app == "image-viewer" else [])],
+        # The product apps start empty; this test slot has no document to open.
+        content = {"image-viewer": ["--test-picture"], "table-editor": ["--sample"]}.get(format_app, [])
+        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"), *content],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
         app_elf.parent.mkdir(parents=True, exist_ok=True)

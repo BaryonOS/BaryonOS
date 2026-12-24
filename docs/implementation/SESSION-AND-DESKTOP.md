@@ -178,9 +178,11 @@ or changed.
 
 ## Native integration by the integrator
 
-`native-system-session-preview` is an explicit opt-in VM profile. The kernel
-sets only startup word 648=1; no new capability or cryptography. The native app
-activates the shell over its existing synthetic app domain. The first five-step
+The opt-in VM profile `native-system-session-preview` was removed in issue #1650. The
+window session has its own lock and sign-in pages. The text below describes the evidence
+of 2 November 2026. In that profile the kernel set only startup word 648=1, without a new
+capability or cryptography, and the native app activated the shell over its existing
+synthetic app domain. The first five-step
 trial on 7648a8f passed: all pixels in the app area (16,48,768,536) matched the
 bound host renderer. The expanded final trial also checks personal test input,
 rejection and erasure before explicit guest sign-in. Evidence and definitive
@@ -257,6 +259,19 @@ them yet. The controls stand above the place where
 the desktop has its power button: a press at the moment that the screen locks
 must not stop the computer.
 
+**Ctrl+Alt+Delete.** The compositor takes the completed chord before a page, the
+window switcher or an app sees it (an app in front did get the keys pressed before
+the last one), and locks through the same route as the idle lock:
+apps lose their input, copied text is cleared, typed secrets are erased and the
+rest of the held keys count for nothing. After it, the person knows that the next
+page is the lock page of the system and not a picture made by an app. On the lock
+page, in the installer and after the session ended it does nothing. A person has to press it again when the
+input service withdrew the key, or when Ctrl or Alt was already held during an
+earlier lock. This is the first part of the secure
+attention sequence in [Profiles and users](PROFILES-AND-USERS.md): the keys still
+go to the desktop process, not only to the session service, and the page with
+switching, signing out and a task manager does not exist yet.
+
 **The password without a physical keyboard.** The keyboard symbol with the name
 of the layout, under the form, opens the board that Search uses, by pointer or by
 key. A press in the field does not open it: the pointer path does not yet say
@@ -268,7 +283,7 @@ letter was pressed last.
 - The board offers the 95 characters that a physical US keyboard types and no
   other, so a password typed here can always be typed there.
 - It types through the same call as the physical keys, into the password field
-  of the compositor only. Nothing is synthesised to an app or to a service.
+  of the compositor only. Over a sign-in no app and no service gets a key.
 - A pressed letter does not light up. The semantics name the keys, never which
   one was pressed. While the board is open, and after a press on a letter until
   the person presses beside that letter or points outside the place of the board,
@@ -285,3 +300,33 @@ It does not stop somebody who watches the screen. A physical Left or Right key
 does nothing in this field, so the board leaves those two out. Host tests cover
 this; on 23 December 2026 the same throwaway build showed it in QEMU, with a
 password typed, refused and sent again by pointer alone.
+
+**The same board for an app.** With an app in front, the keyboard symbol in the
+taskbar opens the board over the taskbar, for that app. Without one it opens Search.
+
+- A key on the board becomes one press and one release in the queue of the app in
+  front, as a physical key does. Only the compositor makes them, and only from a
+  press on its own board. No app, no service and not init can ask for a key or send
+  one, and there is no message for it.
+- The board has the 95 characters, Backspace, Left, Right and Enter. It has no Super,
+  Alt, Control, Tab or Escape, so it cannot give a system key to an app.
+- A press on the board does not change which app is in front, and no app hears the
+  pointer over it, nor the rest of a press that began on it. When another app comes
+  to the front while a key is pressed, the release types nothing. The board closes under a lock, a sign-in, a question, a menu
+  or the window switcher, and when no app is in front.
+- When the queue of the app has no room for the press and the release together, the
+  whole key is lost. A key never stays down. A held Backspace waits until the app has
+  taken the last one, so it does not go on after the finger is gone.
+- Limits: only the main button counts. When the app refuses to become smaller, its
+  window stays partly under the board until the board opens again.
+- The serial log gets no pointer position and no buttons, and the whole board is drawn
+  again for every key, so neither tells which key was pressed. The app itself learns
+  the key, as it does from a physical keyboard.
+- The window of the app makes room above the board and goes back afterwards, unless the
+  person moved or sized it. An app with one size only moves up. On a screen of
+  800 by 500 the board can cover the lower part of a window.
+- Any physical key closes the board. Escape does nothing else then; every other key
+  does what it does without the board.
+
+It does not open by itself in a text field yet. Host tests cover these rules, and the
+workspace check types into the calculator in QEMU by pointer alone.

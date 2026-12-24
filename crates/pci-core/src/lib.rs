@@ -3,6 +3,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Bounded PCI configuration access and conventional segment-zero enumeration.
 
+pub mod bridge;
+
 pub use driver_core::PciAddress;
 use driver_core::{DriverMatch, PciDeviceDescriptor, PciHeaderError};
 

@@ -759,6 +759,49 @@ integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
 - The TPM has one lockout counter for all accounts. Wrong secrets for one account
   can lock the others out for a time; that limit does not change here.
 
+**Amendment of 23 December 2026: three approvals for each PCR 7 value.** Decided by the
+integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741). After a
+healthy trial the kernel extends `SEAL` into PCR 13
+(ADR-B03-KERNEL-TRIAL-CONFIRM-20261222, item 5). With approvals for `P_CLOSED` and
+`P_OPEN` alone the right secret is refused for the rest of that start.
+
+- **Item 2** reads: one approval exists for `P_CLOSED`, one for `P_OPEN` and one for
+  `P_SEALED = SHA-256(P_OPEN || SHA-256("BARYON-TRIAL-SEAL-V1"))`. The three are
+  constants. They are signed together, with the same PCR 7, bound, index name and blob
+  generation, and stored and replaced in one set write. The re-approval in item 5
+  covers the same three.
+- The third value opens nothing new. A TPM reaches it only from `P_OPEN`, where the
+  approval for `P_OPEN` already serves whoever has the secret. `SEAL` after `P_CLOSED`,
+  a second `SEAL`, `P_RECOVERY` and the value of an installer start give other values,
+  which are never approved.
+- `P_SEALED` says that the window for `CONFIRM` is closed. This is no proof of a
+  confirmed release: the kernel also extends `SEAL` after a failed write of
+  `CONFIRM` and before the reset of an unhealthy trial.
+- **Item 6:** `O2APPR01` holds up to six approvals (three values, current and next),
+  855 bytes. A record with the limit of four was never stored by a release, so its
+  version stays.
+- The sign-in service chooses the approval by the value of PCR 13 at that moment. When
+  the kernel confirms the trial during an unlock, there is one more attempt, only if
+  PCR 13 went from `P_OPEN` to `P_SEALED` and no lock came in between.
+- An enrolment runs only at `P_CLOSED`. A trial start makes no account, also after its
+  confirmation.
+
+**Amendment of 23 December 2026: the kernel computes what the PAK signs.** Decided by the
+integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
+
+- **Items 2 and 7:** the kernel, not the auth service, computes `approvedPolicy`, `aHash`
+  and the digest of the mark, with `sha2 =0.10.9` (the version and software backend that
+  the kernel already contains). No operation of the capability signs a digest of its caller.
+- `Approve` signs for the three constants above, only while PCR 13 is `P_CLOSED`, with
+  the PCR 7, the index name and the counter that the kernel read in the same operation.
+  The service supplies the generation. A separate operation `Mark` signs the mark, with
+  the counter that the kernel read.
+- This protects against a faulty or compromised auth service that asks for an approval of
+  another system state. It does not protect against a compromised kernel or against raw
+  access to the TPM by someone who has the secret of the PAK.
+- An approval for the next epoch or for a later PCR 7 (items 4 and 5) cannot be made with
+  `Approve`. The change that builds those transitions needs its own bounded operation.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row

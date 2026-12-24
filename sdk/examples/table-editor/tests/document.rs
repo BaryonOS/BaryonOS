@@ -1,0 +1,2045 @@
+//! The real volume service behind the right of one document app, on a disk in
+//! memory. No native run and no proof about a real disk.
+use capability_core::Message;
+use nieuw_os_catalog_client::Transport;
+use nieuw_os_document_session::volume::{Buffers, Error, VolumeSession};
+use nieuw_os_graphics::probe;
+use nieuw_os_graphics::text::{
+    labels::{DUTCH, ENGLISH, UI},
+    Font, Size, Weight,
+};
+use nieuw_os_heap_allocator::UserAllocator;
+use nieuw_os_sdk_runtime::{
+    Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+};
+use nieuw_os_table_editor::{
+    document::{Action, Ask, Document, Notice, Target},
+    document_view::{choice, words, View},
+    editor::{Editor, Refusal, NATIVE_LIMITS},
+    render::Frame,
+    Error as TableError,
+};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    mem::MaybeUninit,
+    rc::Rc,
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use volume_core::{
+    client::{Client, Transport as CoreTransport},
+    service::{Binding, Service},
+    table::{self, Table},
+    upload, wire, Disk, Status, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+};
+#[path = "pixels/mod.rs"]
+mod pixels;
+use pixels::Picture;
+
+const EPOCH: u64 = 17;
+const SERVICE: u64 = 2;
+const APP: usize = 0;
+const FILE: u64 = 1;
+
+/// Where the present thread gets its memory.
+#[derive(Clone, Copy)]
+enum Heap {
+    Host,
+    /// The allocator and the arena of the native app.
+    Native,
+    /// The host, for this many allocations. The next ones fail.
+    Limited(usize),
+}
+thread_local! {
+    static HEAP: Cell<Heap> = const { Cell::new(Heap::Host) };
+}
+const ARENA_BYTES: usize = 1024 * 1024;
+static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
+static NATIVE: UserAllocator = UserAllocator::new();
+struct Switch;
+#[global_allocator]
+static SWITCH: Switch = Switch;
+// SAFETY: a block comes from `NATIVE` or `System` and returns to the same one:
+// only blocks of `NATIVE` are inside the arena.
+unsafe impl GlobalAlloc for Switch {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        match HEAP.get() {
+            // SAFETY: the caller keeps the contract of `alloc`.
+            Heap::Native => return unsafe { NATIVE.alloc(layout) },
+            Heap::Limited(0) => return core::ptr::null_mut(),
+            Heap::Limited(left) => HEAP.set(Heap::Limited(left - 1)),
+            Heap::Host => {}
+        }
+        // SAFETY: the caller keeps the contract of `alloc`.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        let arena = (&raw const ARENA).addr();
+        if (arena..arena + ARENA_BYTES).contains(&block.addr()) {
+            // SAFETY: the caller keeps the contract of `dealloc`.
+            unsafe { NATIVE.dealloc(block, layout) }
+        } else {
+            // SAFETY: the caller keeps the contract of `dealloc`.
+            unsafe { System.dealloc(block, layout) }
+        }
+    }
+}
+/// Run `work` with memory from `heap`. Limits that were used up stay so.
+fn with<T>(heap: Heap, work: impl FnOnce() -> T) -> T {
+    let before = HEAP.replace(heap);
+    let result = work();
+    HEAP.set(before);
+    result
+}
+
+struct Memory(Vec<[u8; SECTOR]>);
+impl Disk for Memory {
+    fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
+        *out = self.0[sector as usize];
+        Ok(())
+    }
+    fn write(&mut self, sector: u64, data: &[u8; SECTOR]) -> Result<(), Status> {
+        self.0[sector as usize] = *data;
+        Ok(())
+    }
+    fn flush(&mut self) -> Result<(), Status> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Lose {
+    Nothing,
+    ReadReply,
+    CommitRequest,
+    CommitReply,
+    /// Nothing is lost: the service refuses the start of a save.
+    Refuse(Status),
+}
+
+struct Host {
+    service: Service,
+    disk: Memory,
+    replies: VecDeque<[u8; wire::SIZE]>,
+    /// Every operation that the app sent.
+    sent: Vec<u16>,
+    lose: Lose,
+    /// The COMMIT that `Lose::CommitRequest` keeps from the service.
+    held: Option<[u8; wire::SIZE]>,
+}
+impl CoreTransport for &mut Host {
+    fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        Ok(self.service.handle(0, request, &mut self.disk))
+    }
+}
+/// What Files does with its own full right.
+impl Host {
+    fn save(&mut self, object: u64, content: &[u8]) -> u64 {
+        let mut files = Client::new(self, EPOCH, 100_000);
+        // A deleted file still has a revision.
+        let revision = files
+            .stat(object)
+            .map_or_else(|(_, revision)| revision, |stat| stat.revision);
+        let fill = |at: usize, out: &mut [u8]| out.copy_from_slice(&content[at..at + out.len()]);
+        files
+            .write(object, revision, b"Table.csv", content.len(), fill)
+            .unwrap();
+        revision + 1
+    }
+    fn send(&mut self, header: wire::Header, data: &[u8]) {
+        let reply = self
+            .service
+            .handle(0, &wire::encode(&header, data), &mut self.disk);
+        assert_eq!(wire::header(&reply).status, 0);
+    }
+    fn grant(&mut self, object: u64, revision: u64, write: bool) {
+        let mut h = wire::Header::new(wire::GRANT, 200_000, EPOCH, object);
+        h.revision = revision;
+        h.aux = APP as u64;
+        h.count = u32::from(write);
+        self.send(h, &[]);
+    }
+    fn end(&mut self) {
+        let mut h = wire::Header::new(wire::END_GRANT, 200_001, EPOCH, 0);
+        h.aux = APP as u64;
+        self.send(h, &[]);
+    }
+    /// The held COMMIT reaches the service after all.
+    fn deliver(&mut self) -> i32 {
+        let (body, app) = (self.held.unwrap(), Binding::Object(APP));
+        let reply = self
+            .service
+            .handle_for_bound(0, 1, app, &body, &mut self.disk);
+        wire::header(&reply).status
+    }
+    fn remove(&mut self, object: u64) {
+        for operation in [wire::DELETE, wire::PURGE] {
+            let revision = self.service.table().entries[object as usize].revision;
+            let mut h = wire::Header::new(operation, 400_000 + revision, EPOCH, object);
+            h.revision = revision;
+            self.send(h, &[]);
+        }
+    }
+    fn stored(&mut self) -> Vec<u8> {
+        let mut files = Client::new(self, EPOCH, 300_000);
+        let stat = files.stat(FILE).unwrap();
+        let mut out = vec![0; stat.length];
+        let sink = |at: usize, part: &[u8]| out[at..at + part.len()].copy_from_slice(part);
+        files.read(FILE, stat.revision, stat.length, sink).unwrap();
+        out
+    }
+    fn app_may_read(&mut self) -> bool {
+        let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, FILE), &[]);
+        let app = Binding::Object(APP);
+        let reply = self.service.handle_bound(0, app, &stat, &mut self.disk);
+        wire::header(&reply).status == 0
+    }
+    /// A message from the app.
+    fn request(&mut self, message: &Outgoing) {
+        let message = Message::decode(message.as_bytes()).unwrap();
+        let body: [u8; wire::SIZE] = message.data[..wire::SIZE].try_into().unwrap();
+        let commit = wire::header(&body).operation == wire::COMMIT;
+        let read = wire::header(&body).operation == wire::READ;
+        self.sent.push(wire::header(&body).operation);
+        if commit && self.lose == Lose::CommitRequest {
+            self.held = Some(body);
+            return;
+        }
+        if let (Lose::Refuse(status), wire::BEGIN) = (self.lose, wire::header(&body).operation) {
+            let reply = wire::error_reply(&wire::header(&body), EPOCH, status, 0);
+            self.replies
+                .push_back(upload::wrap(reply, upload::token(&body)));
+            return;
+        }
+        let app = Binding::Object(APP);
+        let reply = self
+            .service
+            .handle_for_bound(0, 1, app, &body, &mut self.disk);
+        if !(commit && self.lose == Lose::CommitReply || read && self.lose == Lose::ReadReply) {
+            self.replies.push_back(reply);
+        }
+    }
+    fn sent(&self, operation: u16) -> usize {
+        self.sent.iter().filter(|sent| **sent == operation).count()
+    }
+}
+
+struct Port(Rc<RefCell<Host>>);
+impl Transport for Port {
+    fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+        with(Heap::Host, || self.0.borrow_mut().request(message));
+        Ok(())
+    }
+    fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        let Some(reply) = self.0.borrow_mut().replies.pop_front() else {
+            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+        };
+        let mut message = Message::new();
+        message.sender_pid = SERVICE;
+        message.tag = upload::TAG;
+        message.len = wire::SIZE as u32;
+        message.data[..wire::SIZE].copy_from_slice(&reply);
+        Received::from_bytes(message.encode(), message.len as u64)
+    }
+    fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+}
+
+type Sheets<'a> = Document<'a, Port>;
+
+fn buffers() -> Buffers<'static> {
+    let buffer = || vec![0; MAX_LENGTH].leak();
+    Buffers {
+        draft: buffer(),
+        original: buffer(),
+        staging: buffer(),
+    }
+}
+
+fn channel(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
+    let handle = |raw: u64| Handle::from_raw((1 << 32) | raw).unwrap();
+    let send = SendEndpoint::from_handle(handle(1));
+    let receive = ReceiveEndpoint::from_handle(handle(2));
+    VolumeSession::new(Port(host.clone()), EPOCH, SERVICE, 0, send, receive, 4).unwrap()
+}
+
+/// Files saved `content` and opened it in Sheets, which has not read it yet.
+fn granted(content: &[u8], write: bool) -> (Rc<RefCell<Host>>, Sheets<'static>) {
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    table::write_format_marker(&mut disk).unwrap();
+    let mut host = Host {
+        service: Service::new(EPOCH, Table::EMPTY, false),
+        disk,
+        replies: VecDeque::new(),
+        sent: Vec::new(),
+        lose: Lose::Nothing,
+        held: None,
+    };
+    host.save(FILE, content);
+    host.grant(FILE, 1, write);
+    let host = Rc::new(RefCell::new(host));
+    let mut sheets = Document::new(APP, buffers());
+    sheets.connect(channel(&host)).unwrap();
+    (host, sheets)
+}
+
+fn opened(content: &[u8]) -> (Rc<RefCell<Host>>, Sheets<'static>) {
+    let (host, mut sheets) = granted(content, true);
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.notice(), None);
+    (host, sheets)
+}
+
+fn press(sheets: &mut Sheets, key: PhysicalKey, modifiers: KeyboardModifiers) {
+    let before = sheets.generation();
+    for action in [KeyAction::Press, KeyAction::Release] {
+        sheets.key(KeyboardEvent {
+            key,
+            action,
+            modifiers,
+        });
+    }
+    assert!(sheets.generation() >= before);
+}
+fn keys(sheets: &mut Sheets, keys: &[PhysicalKey]) {
+    for key in keys {
+        press(sheets, *key, KeyboardModifiers::default());
+    }
+}
+fn start_save(sheets: &mut Sheets) {
+    let control = KeyboardModifiers {
+        left_control: true,
+        ..KeyboardModifiers::default()
+    };
+    press(sheets, PhysicalKey::S, control);
+}
+fn finish_save(sheets: &mut Sheets) {
+    while sheets.is_saving() {
+        assert_eq!(sheets.notice(), Some(Notice::Saving));
+        sheets.step();
+    }
+}
+/// The title says so at once; the question waits for the person to save.
+fn conflict(sheets: &mut Sheets) {
+    assert_eq!(sheets.notice(), Some(Notice::Conflict));
+    assert_eq!(sheets.ask(), None);
+    assert_eq!(sheets.actions(), [Action::Save]);
+    start_save(sheets);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+}
+/// Row 2, column 2 becomes "7".
+fn edit(sheets: &mut Sheets) {
+    use PhysicalKey::*;
+    keys(sheets, &[Down, Right, Digit7, Enter]);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+}
+const TABLE: &[u8] = b"Item,Qty\nPaper,2\n";
+const EDITED: &[u8] = b"Item,Qty\nPaper,7\n";
+const FROM_FILES: &[u8] = b"Item,Qty\nPens,10\n";
+
+#[test]
+fn without_a_file_sheets_is_empty_and_reads_nothing() {
+    let (host, mut sheets) = granted(TABLE, true);
+    keys(&mut sheets, &[PhysicalKey::Insert, PhysicalKey::X]);
+    start_save(&mut sheets);
+    sheets.request_close();
+    assert!(!sheets.is_open());
+    assert_eq!(sheets.cells().table().rows(), 0);
+    assert!(host.borrow().sent.is_empty());
+}
+
+#[test]
+fn a_save_changes_only_the_edited_bytes_and_an_undone_edit_sends_nothing() {
+    use PhysicalKey::*;
+    let (host, mut sheets) =
+        opened("\u{feff}Item,\"Qty\"\nPaper,2\n\"Zoë\",\r\nlast,\"a \"\"b\"\"\"".as_bytes());
+    assert_eq!(sheets.name(), Some("Table.csv"));
+    edit(&mut sheets);
+    keys(&mut sheets, &[Digit2, Enter]);
+    start_save(&mut sheets);
+    assert!(!sheets.is_saving() && !sheets.is_unsaved());
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    keys(&mut sheets, &[Digit7]);
+    // The open cell is saved too.
+    assert!(sheets.is_unsaved());
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(!sheets.is_unsaved());
+    let saved = "\u{feff}Item,\"Qty\"\nPaper,7\n\"Zoë\",\r\nlast,\"a \"\"b\"\"\"";
+    assert_eq!(host.borrow_mut().stored(), saved.as_bytes());
+}
+
+#[test]
+fn cells_changed_during_a_save_are_still_unsaved() {
+    use PhysicalKey::*;
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    keys(&mut sheets, &[Digit8, Enter]);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), b"Item,Qty\nPaper,8\n");
+}
+
+#[test]
+fn a_file_that_is_no_table_is_refused_and_never_written() {
+    let long = [b'x'; 257];
+    let rows = [b'\n'; 257];
+    for (content, notice) in [
+        (b"a,b\nc\n".as_slice(), Notice::NoTable),
+        (b"a,\"b\n", Notice::NoTable),
+        (b"a,\xff\n", Notice::NotText),
+        (&long, Notice::TooLarge),
+        (&rows, Notice::TooLarge),
+    ] {
+        let (host, mut sheets) = granted(content, true);
+        sheets.open(FILE, 1, true);
+        assert_eq!(sheets.notice(), Some(notice));
+        assert!(!sheets.is_open());
+        keys(&mut sheets, &[PhysicalKey::Insert, PhysicalKey::X]);
+        start_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(notice));
+        assert_eq!(sheets.cells().table().rows(), 0);
+        let mut host = host.borrow_mut();
+        assert_eq!(host.sent(wire::BEGIN), 0);
+        assert_eq!(host.stored(), content);
+        assert!(!host.app_may_read());
+    }
+}
+
+#[test]
+fn only_a_file_with_changed_bytes_on_the_disk_is_called_damaged() {
+    let (host, mut sheets) = granted(TABLE, true);
+    for sector in &mut host.borrow_mut().disk.0 {
+        if sector.starts_with(TABLE) {
+            sector[0] ^= 1;
+        }
+    }
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Damaged));
+    assert!(!sheets.is_open());
+}
+
+#[test]
+fn only_the_granted_revision_is_opened() {
+    let (host, mut sheets) = granted(TABLE, true);
+    host.borrow_mut().save(FILE, FROM_FILES);
+    sheets.open(FILE, 1, true);
+    assert!(!sheets.is_open());
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+}
+
+#[test]
+fn endpoints_lost_while_opening_are_reported_as_lost() {
+    let (host, mut sheets) = granted(TABLE, true);
+    host.borrow_mut().lose = Lose::ReadReply;
+    sheets.open(FILE, 1, true);
+    assert!(!sheets.is_open());
+    assert_eq!(sheets.notice(), Some(Notice::Failed(Error::Closed)));
+    host.borrow_mut().lose = Lose::Nothing;
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.notice(), None);
+}
+
+#[test]
+fn a_conflict_keeps_both_texts_and_asks_which_one() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().save(FILE, FROM_FILES);
+    for _ in 0..2 {
+        start_save(&mut sheets);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        assert_eq!(sheets.actions(), [Action::Keep, Action::ReadNew]);
+        assert_eq!(sheets.focus(), Action::Keep);
+        keys(&mut sheets, &[PhysicalKey::Enter]);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(sheets.notice(), Some(Notice::Conflict));
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+    }
+    start_save(&mut sheets);
+    keys(&mut sheets, &[PhysicalKey::Tab, PhysicalKey::Enter]);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+    assert_eq!(sheets.notice(), None);
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), b"Item,Qty\nPens,7\n");
+}
+
+#[test]
+fn typing_on_in_a_question_loses_no_cell() {
+    use PhysicalKey::*;
+    for key in [Down, Up, Digit9, Backspace] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, FROM_FILES);
+        start_save(&mut sheets);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        keys(&mut sheets, &[Tab, key, Enter]);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        sheets.request_close();
+        assert_eq!(sheets.ask(), Some(Ask::Close));
+        keys(&mut sheets, &[Tab, key, Enter]);
+        assert!(sheets.is_open());
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    }
+}
+
+#[test]
+fn no_question_comes_up_while_a_person_types() {
+    use PhysicalKey::*;
+    // Files saves a newer version while Sheets sends its own.
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    host.borrow_mut().save(FILE, FROM_FILES);
+    host.borrow_mut().grant(FILE, 2, true);
+    finish_save(&mut sheets);
+    keys(&mut sheets, &[Tab, Digit9, Enter]);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("9"));
+    conflict(&mut sheets);
+
+    // A cell changes during the save that a close waits for.
+    let (_, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.request_close();
+    keys(&mut sheets, &[Digit8, Enter]);
+    finish_save(&mut sheets);
+    keys(&mut sheets, &[Tab, Digit9, Enter]);
+    assert!(sheets.is_open() && sheets.ask().is_none());
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("9"));
+}
+
+#[test]
+fn nothing_is_saved_between_new_endpoints_and_the_file() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    // A volume that lost its newest table gives the same revision again.
+    let (other, _) = granted(FROM_FILES, true);
+    host.swap(&other);
+    sheets.connect(channel(&host)).unwrap();
+    start_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    sheets.open(FILE, 1, true);
+    conflict(&mut sheets);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+}
+
+#[test]
+fn a_new_version_that_does_not_open_leaves_the_cells_and_the_conflict() {
+    let long = [b'x'; 257];
+    for (new, notice) in [
+        (b"a,b\nc\n".as_slice(), Notice::NoTable),
+        (b"a,\xff\n", Notice::NotText),
+        (&long, Notice::TooLarge),
+    ] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, new);
+        for _ in 0..2 {
+            start_save(&mut sheets);
+            assert_eq!(sheets.ask(), Some(Ask::Conflict));
+            sheets.choose(Action::ReadNew);
+            assert_eq!(sheets.notice(), Some(notice));
+            assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+            assert!(sheets.is_open() && sheets.is_unsaved() && !sheets.can_save());
+        }
+        // Not after a new right to that version either.
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.connect(channel(&host)).unwrap();
+        sheets.open(FILE, 2, true);
+        conflict(&mut sheets);
+        assert_eq!(host.borrow().sent(wire::BEGIN), 1);
+        assert_eq!(host.borrow_mut().stored(), new);
+    }
+}
+
+#[test]
+fn cells_stay_when_the_new_version_cannot_be_read() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().save(FILE, FROM_FILES);
+    start_save(&mut sheets);
+    host.borrow_mut().end();
+    sheets.choose(Action::ReadNew);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert!(sheets.is_open() && sheets.is_unsaved());
+    // The next right does not make the old cells the new version.
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.open(FILE, 2, true);
+    conflict(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+}
+
+#[test]
+fn a_cell_that_does_not_fit_stops_the_save_and_stays_open() {
+    use PhysicalKey::*;
+    // The largest file, with 256 bytes of text less than a table can hold.
+    let wide = vec!["x".repeat(256); 15].join(",");
+    let content = format!("{wide},{}\n", "x".repeat(256)).repeat(15) + &format!(",{wide}\n");
+    assert_eq!(content.len(), MAX_LENGTH);
+    let (host, mut sheets) = opened(content.as_bytes());
+    keys(&mut sheets, &[Down; 15]);
+    keys(&mut sheets, &[Z; 256]);
+    // The table holds this text, but a file does not.
+    start_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+    assert_eq!(sheets.cells().draft(), None);
+    assert!(sheets.is_unsaved() && !sheets.is_saving());
+    // And not one byte more.
+    keys(&mut sheets, &[Insert, A, B]);
+    start_save(&mut sheets);
+    assert_eq!(sheets.cells().draft(), Some("ab"));
+    assert!(sheets.is_unsaved() && !sheets.is_saving());
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+}
+
+/// Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z.
+fn undo_keys(sheets: &mut Sheets, keys: &[(PhysicalKey, bool)]) {
+    for (key, left_shift) in keys {
+        let modifiers = KeyboardModifiers {
+            left_control: true,
+            left_shift: *left_shift,
+            ..KeyboardModifiers::default()
+        };
+        press(sheets, *key, modifiers);
+    }
+}
+const UNDO: (PhysicalKey, bool) = (PhysicalKey::Z, false);
+const REDO: [(PhysicalKey, bool); 2] = [(PhysicalKey::Y, false), (PhysicalKey::Z, true)];
+
+#[test]
+fn an_undo_after_a_save_is_unsaved_and_can_be_saved() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    undo_keys(&mut sheets, &[UNDO]);
+    // The file has these bytes already, so nothing is sent.
+    assert!(sheets.is_unsaved());
+    start_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    undo_keys(&mut sheets, &REDO[..1]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+    assert!(!sheets.is_unsaved());
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+}
+
+#[test]
+fn undo_does_nothing_in_a_question_or_in_a_file_that_may_only_be_read() {
+    let (_host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    sheets.request_close();
+    assert_eq!(sheets.ask(), Some(Ask::Close));
+    undo_keys(&mut sheets, &[UNDO, REDO[0], REDO[1]]);
+    assert_eq!(sheets.ask(), Some(Ask::Close));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    sheets.choose(Action::Keep);
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("2"));
+
+    // Files gives back only the right to read.
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().end();
+    host.borrow_mut().grant(FILE, 1, false);
+    sheets.open(FILE, 1, false);
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+
+    let (_host, mut sheets) = granted(TABLE, false);
+    sheets.open(FILE, 1, false);
+    undo_keys(&mut sheets, &[UNDO, REDO[0], REDO[1]]);
+    assert_eq!((sheets.cells().edits(), sheets.is_unsaved()), (0, false));
+}
+
+/// Files opens a second table before Sheets has read that the first one is there.
+#[test]
+fn a_late_refusal_or_close_leaves_the_right_on_the_next_table() {
+    const NEXT: u64 = FILE + 1;
+    let (host, mut sheets) = granted(b"a,b\n1,2\n", true);
+    let revision = host.borrow_mut().save(NEXT, b"c,d\n3,4\n");
+    host.borrow_mut().grant(NEXT, revision, true);
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    sheets.open(NEXT, revision, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("3"));
+
+    // The person closes this one while Files already opened the first again.
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.request_close();
+    assert!(!sheets.is_open());
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    // Its own right does end.
+    sheets.request_close();
+    sheets.open(FILE, 1, true);
+    assert!(!sheets.is_open());
+}
+
+#[test]
+fn another_table_starts_without_a_history() {
+    let nothing_left = |sheets: &mut Sheets| {
+        let (edits, content) = (
+            sheets.cells().edits(),
+            sheets.cells().table().export_kept().unwrap(),
+        );
+        undo_keys(sheets, &[UNDO, REDO[0], REDO[1]]);
+        assert_eq!(sheets.cells().edits(), edits);
+        assert_eq!(sheets.cells().table().export_kept().unwrap(), content);
+    };
+    // The same file is read again, with one change to undo and one to do again.
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
+    undo_keys(&mut sheets, &[UNDO]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.open(FILE, 2, true);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    nothing_left(&mut sheets);
+    // A newer version is read.
+    host.borrow_mut().save(FILE, FROM_FILES);
+    keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    sheets.choose(Action::ReadNew);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("10"));
+    nothing_left(&mut sheets);
+    // The file is closed.
+    edit(&mut sheets);
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    assert!(!sheets.is_open());
+    nothing_left(&mut sheets);
+}
+
+/// Three parts, so that something can happen between two of them.
+fn large() -> Vec<u8> {
+    let mut content = TABLE.to_vec();
+    content.extend(b"0123456789,0123456789\n".repeat(20));
+    content
+}
+
+#[test]
+fn a_right_that_ends_during_a_save_leaves_the_cells_and_the_old_file() {
+    let old = large();
+    let (host, mut sheets) = opened(&old);
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    assert!(sheets.is_saving());
+    host.borrow_mut().end();
+    sheets.step();
+    assert!(!sheets.is_saving());
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert!(sheets.is_unsaved() && !sheets.can_save());
+    assert_eq!(host.borrow_mut().stored(), old);
+    // Files opens it again, or an unlock renews the right.
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    let new = [EDITED, &old[TABLE.len()..]].concat();
+    assert_eq!(host.borrow_mut().stored(), new);
+}
+
+#[test]
+fn a_right_that_ends_between_saves_shows_in_the_title() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().end();
+    let before = sheets.generation();
+    sheets.right_ended();
+    assert_ne!(sheets.generation(), before);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    start_save(&mut sheets);
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    // The old revision still decides: Files saved in the meantime.
+    host.borrow_mut().save(FILE, FROM_FILES);
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.open(FILE, 2, true);
+    conflict(&mut sheets);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+}
+
+#[test]
+fn a_save_that_files_interrupts_can_be_repeated() {
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    let mut begin = wire::Header::new(wire::BEGIN, 9, EPOCH, FILE);
+    begin.revision = 1;
+    begin.length = 9;
+    begin.name_length = 9;
+    host.borrow_mut().send(begin, b"Table.csv");
+    sheets.step();
+    assert_eq!(sheets.notice(), Some(Notice::Failed(Error::Busy)));
+    assert!(sheets.can_save());
+    let mut abort = wire::Header::new(wire::ABORT, 9, EPOCH, FILE);
+    abort.revision = 1;
+    host.borrow_mut().send(abort, &[]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+}
+
+#[test]
+fn an_unknown_save_result_is_read_before_anything_is_said() {
+    for (lose, files, notice) in [
+        (Lose::CommitReply, None, Notice::Saved),
+        (Lose::CommitRequest, None, Notice::Unsaved),
+        (Lose::CommitRequest, Some(FROM_FILES), Notice::Conflict),
+        (Lose::CommitReply, Some(FROM_FILES), Notice::Conflict),
+    ] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().lose = lose;
+        start_save(&mut sheets);
+        finish_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+        assert!(sheets.is_unsaved() && !sheets.can_save());
+        host.borrow_mut().lose = Lose::Nothing;
+        if let Some(content) = files {
+            host.borrow_mut().save(FILE, content);
+        }
+        let stored = host.borrow_mut().stored();
+        sheets.connect(channel(&host)).unwrap();
+        assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+        sheets.open(FILE, 1, true);
+        assert_eq!(sheets.notice(), Some(notice));
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        assert_eq!(sheets.can_save(), notice == Notice::Unsaved);
+        assert_eq!(host.borrow_mut().stored(), stored);
+    }
+}
+
+/// Why init renews a right only through a new GRANT of Files.
+#[test]
+fn a_held_commit_is_refused_after_the_new_grant() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().lose = Lose::CommitRequest;
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+    host.borrow_mut().lose = Lose::Nothing;
+    host.borrow_mut().grant(FILE, 1, true);
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    // Sheets said "not saved", and that stays true.
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+    // Nor does it end a later save early.
+    start_save(&mut sheets);
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    sheets.step();
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+}
+
+#[test]
+fn a_lost_connection_does_not_stop_the_next_file() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().lose = Lose::CommitReply;
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    // Over lost endpoints only init can end the right.
+    assert!(!sheets.is_open() && host.borrow_mut().app_may_read());
+    host.borrow_mut().lose = Lose::Nothing;
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 2, true);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert_eq!(sheets.notice(), None);
+}
+
+#[test]
+fn closing_ends_the_right_and_asks_first_with_unsaved_cells() {
+    use PhysicalKey::*;
+    let (host, mut sheets) = opened(TABLE);
+    sheets.request_close();
+    assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
+    assert_eq!(sheets.cells().table().rows(), 0);
+
+    // An open cell counts as unsaved.
+    let (host, mut sheets) = opened(TABLE);
+    keys(&mut sheets, &[Down, Right, Digit7]);
+    sheets.request_close();
+    assert_eq!(sheets.ask(), Some(Ask::Close));
+    assert_eq!(
+        sheets.actions(),
+        [Action::Save, Action::Keep, Action::Discard]
+    );
+    keys(&mut sheets, &[X, Tab, Escape]);
+    assert!(sheets.is_open() && sheets.ask().is_none());
+    assert_eq!(sheets.cells().draft(), Some("7"));
+    assert!(host.borrow_mut().app_may_read());
+
+    sheets.request_close();
+    assert_eq!(sheets.focus(), Action::Keep);
+    sheets.choose(Action::Save);
+    assert!(sheets.is_open());
+    finish_save(&mut sheets);
+    assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    sheets.request_close();
+    keys(&mut sheets, &[Tab, Space]);
+    assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+}
+
+#[test]
+fn closing_waits_for_the_save_and_stays_open_when_it_fails() {
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.request_close();
+    assert!(sheets.is_open() && sheets.ask().is_none());
+    host.borrow_mut().end();
+    finish_save(&mut sheets);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    sheets.request_close();
+    // Saving is not possible, so it is not offered.
+    assert_eq!(sheets.actions(), [Action::Keep, Action::Discard]);
+    sheets.choose(Action::Keep);
+    // The earlier close does not apply to a later save.
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.open(FILE, 1, true);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(sheets.is_open());
+}
+
+#[test]
+fn a_save_that_cannot_start_forgets_the_close() {
+    let (_, mut sheets) = opened(TABLE);
+    keys(&mut sheets, &[PhysicalKey::Down, PhysicalKey::Digit7]);
+    sheets.request_close();
+    with(Heap::Limited(0), || sheets.choose(Action::Save));
+    assert!(sheets.is_open() && !sheets.is_saving());
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(sheets.is_open());
+}
+
+#[test]
+fn new_endpoints_during_a_save_drop_the_close_that_waited_for_it() {
+    let (host, mut sheets) = opened(&large());
+    edit(&mut sheets);
+    start_save(&mut sheets);
+    sheets.step();
+    sheets.request_close();
+    host.borrow_mut().grant(FILE, 1, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(sheets.is_open());
+}
+
+/// STAT cannot tell the two files apart by `created`: that stamp belongs to the
+/// number and stays. Deleting and saving again only raise the revision.
+#[test]
+fn a_new_file_with_the_same_number_is_a_conflict() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let created = host.borrow().service.table().entries[FILE as usize].created;
+    host.borrow_mut().remove(FILE);
+    let revision = host.borrow_mut().save(FILE, FROM_FILES);
+    let entry = host.borrow().service.table().entries[FILE as usize];
+    assert_eq!((entry.created, entry.revision), (created, revision));
+    host.borrow_mut().grant(FILE, revision, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, revision, true);
+    conflict(&mut sheets);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert!(!sheets.can_save());
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
+}
+
+#[test]
+fn another_file_does_not_replace_unsaved_cells() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().save(2, FROM_FILES);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    assert_eq!(sheets.notice(), Some(Notice::Reopen));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert_eq!(host.borrow().sent(wire::END_GRANT), 1);
+    // Without unsaved cells it does.
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    host.borrow_mut().grant(2, 1, true);
+    sheets.open(2, 1, true);
+    assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
+}
+
+#[test]
+fn a_file_opened_during_a_save_leaves_the_old_file_and_the_cells() {
+    let old = large();
+    for other in [2, FILE] {
+        let (host, mut sheets) = opened(&old);
+        edit(&mut sheets);
+        start_save(&mut sheets);
+        sheets.step();
+        if other != FILE {
+            host.borrow_mut().save(other, FROM_FILES);
+        }
+        host.borrow_mut().grant(other, 1, true);
+        sheets.open(other, 1, true);
+        assert!(!sheets.is_saving() && sheets.is_unsaved());
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        assert_eq!(host.borrow_mut().stored(), old);
+        assert_eq!(sheets.can_save(), other == FILE);
+        assert_eq!(host.borrow().sent(wire::END_GRANT), (other != FILE).into());
+    }
+}
+
+#[test]
+fn a_right_to_read_changes_no_cell() {
+    use PhysicalKey::*;
+    let (host, mut sheets) = granted(TABLE, false);
+    sheets.open(FILE, 1, false);
+    assert_eq!(sheets.notice(), Some(Notice::ReadOnly));
+    keys(&mut sheets, &[Down, Right, Digit7, Enter, Delete, Insert]);
+    assert_eq!(sheets.cells().cursor(), (1, 1));
+    assert_eq!(sheets.cells().table().export_kept().unwrap(), TABLE);
+    start_save(&mut sheets);
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+}
+
+const SIZE: (u32, u32) = (320, 484);
+
+/// The surface drawn in tiles of 16 x 16, as the app does.
+fn body(view: &View) -> Vec<u32> {
+    let mut out = vec![0; (SIZE.0 * SIZE.1) as usize];
+    for top in (0..SIZE.1).step_by(16) {
+        for left in (0..SIZE.0).step_by(16) {
+            let height = 16.min(SIZE.1 - top);
+            let mut tile = vec![0; 16 * height as usize];
+            view.tile(left, top, 16, height, &mut tile);
+            for (index, row) in tile.chunks(16).enumerate() {
+                let at = ((top + index as u32) * SIZE.0 + left) as usize;
+                out[at..at + 16].copy_from_slice(row);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_cells_are_drawn_below_the_title_also_for_the_sample() {
+    let sample = Sheets::sample(buffers()).unwrap();
+    let (_host, sheets) = opened(TABLE);
+    for sheets in [&sample, &sheets] {
+        let drawn = body(&View::new(sheets, SIZE.0, SIZE.1, 1));
+        let grid = (SIZE.0, SIZE.1 - 52);
+        let frame = Frame::new(sheets.cells(), grid.0, grid.1, 1);
+        assert!(drawn[(52 * SIZE.0) as usize..] == Picture::of(&frame, grid).pixels);
+    }
+    // Only the sample says that it is one.
+    let title = |sheets: &Sheets| {
+        let drawn = body(&View::new(sheets, SIZE.0, SIZE.1, 1));
+        drawn[..(52 * SIZE.0) as usize].to_vec()
+    };
+    assert!(title(&sample) != title(&sheets));
+}
+
+#[test]
+fn a_read_only_file_opens_a_cell_only_to_read_it() {
+    use PhysicalKey::*;
+    let (_host, mut sheets) = granted(TABLE, false);
+    sheets.open(FILE, 1, false);
+    let text = sheets.cells().table().cell(0, 0).unwrap().to_owned();
+    for close in [Enter, KeypadEnter, Escape] {
+        keys(
+            &mut sheets,
+            &[F2, A, Space, Backspace, Delete, Home, Delete],
+        );
+        assert_eq!(sheets.cells().draft(), Some(text.as_str()));
+        assert_eq!(sheets.cells().draft_caret(), 0);
+        assert_eq!(sheets.notice(), Some(Notice::ReadOnly));
+        keys(&mut sheets, &[close]);
+        assert_eq!(sheets.cells().draft(), None);
+    }
+    keys(&mut sheets, &[A, Insert, Delete, Enter]);
+    assert_eq!(sheets.cells().draft(), Some(text.as_str()));
+    assert_eq!(sheets.cells().edits(), 0);
+    sheets.request_close();
+    assert!(!sheets.is_open());
+}
+
+/// The middle of what the window has for `action`.
+fn place(sheets: &Sheets, size: (u32, u32), scale: u32, target: Target) -> Option<(u32, u32)> {
+    let view = View::new(sheets, size.0, size.1, scale);
+    let hits = |(x, y): &(u32, u32)| view.hit(*x, *y) == Some(target);
+    let all = (0..size.0 * size.1).map(|at| (at % size.0, at / size.0));
+    let first = all.clone().find(hits)?;
+    let last = all.rev().find(hits)?;
+    Some(((first.0 + last.0) / 2, (first.1 + last.1) / 2))
+}
+/// The middle of a cell: below the title, the line and the names of the columns.
+fn cell(row: u32, column: u32) -> (u32, u32) {
+    let width = pixels::column(1);
+    let top = 52 + pixels::LINE + pixels::ROW * (row + 1);
+    let left = pixels::gutter(1) + width * column;
+    (left + width / 2, top + pixels::ROW / 2)
+}
+fn click(sheets: &mut Sheets, at: (u32, u32), right: bool) {
+    let target = View::new(sheets, SIZE.0, SIZE.1, 1).hit(at.0, at.1);
+    sheets.click(target, right);
+}
+
+#[test]
+fn a_click_selects_a_cell_and_keeps_what_was_typed() {
+    use PhysicalKey::*;
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    click(&mut sheets, cell(1, 1), false);
+    assert_eq!(sheets.cells().cursor(), (1, 1));
+    keys(&mut sheets, &[X]);
+    // In the cell itself nothing happens, and neither beside the table.
+    for at in [cell(1, 1), cell(1, 2), cell(2, 0), (5, 130)] {
+        click(&mut sheets, at, false);
+        assert_eq!(sheets.cells().draft(), Some("x"));
+    }
+    click(&mut sheets, cell(0, 0), false);
+    assert_eq!(sheets.cells().cursor(), (0, 0));
+    assert_eq!(sheets.cells().draft(), None);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("x"));
+    assert!(sheets.can_save());
+    // Without the right to write, a click still selects, but nothing changes.
+    let (_host, mut sheets) = granted(b"a,b\nc,d\n", false);
+    sheets.open(FILE, 1, false);
+    keys(&mut sheets, &[F2]);
+    click(&mut sheets, cell(1, 0), true);
+    assert_eq!((sheets.cells().cursor(), sheets.ask()), ((1, 0), None));
+    keys(&mut sheets, &[Menu]);
+    assert_eq!((sheets.ask(), sheets.cells().edits()), (None, 0));
+}
+
+#[test]
+fn the_menu_changes_the_table_by_mouse_and_by_keyboard() {
+    use PhysicalKey::*;
+    let size = |sheets: &Sheets| {
+        let table = sheets.cells().table();
+        (table.rows(), table.columns())
+    };
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    let cell = cell(1, 0);
+    let steps = [
+        (Action::InsertRow, (3, 2)),
+        (Action::Undo, (2, 2)),
+        (Action::Redo, (3, 2)),
+        (Action::InsertColumn, (3, 3)),
+        (Action::DeleteColumn, (3, 2)),
+        (Action::DeleteRow, (2, 2)),
+        (Action::Keep, (2, 2)),
+    ];
+    for (action, after) in steps {
+        click(&mut sheets, cell, true);
+        assert_eq!(sheets.ask(), Some(Ask::Menu));
+        let at = place(&sheets, SIZE, 1, Target::Action(action)).unwrap();
+        // The right button chooses nothing, and beside a button is nothing.
+        click(&mut sheets, at, true);
+        click(&mut sheets, cell, false);
+        assert_eq!(sheets.ask(), Some(Ask::Menu));
+        click(&mut sheets, at, false);
+        assert_eq!((size(&sheets), sheets.ask()), (after, None), "{action:?}");
+    }
+
+    // The same with the keys of the menu in Files; the button in the title opens it.
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    let button = place(&sheets, SIZE, 1, Target::Action(Action::Menu)).unwrap();
+    click(&mut sheets, cell, false);
+    click(&mut sheets, button, false);
+    assert_eq!(sheets.focus(), Action::InsertRow);
+    // Nothing to undo yet.
+    keys(&mut sheets, &[Down, Down, Right]);
+    assert_eq!(sheets.focus(), Action::DeleteColumn);
+    keys(&mut sheets, &[Tab]);
+    assert_eq!(sheets.focus(), Action::Keep);
+    sheets.choose(Action::Undo);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    keys(&mut sheets, &[Up, Left, Enter]);
+    assert_eq!((size(&sheets), sheets.ask()), ((1, 2), None));
+    keys(&mut sheets, &[X]);
+    let shift = KeyboardModifiers {
+        left_shift: true,
+        ..KeyboardModifiers::default()
+    };
+    // The open cell is kept first.
+    press(&mut sheets, F10, shift);
+    assert_eq!(sheets.cells().table().cell(0, 0), Some("x"));
+    keys(&mut sheets, &[Escape, Menu]);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    press(&mut sheets, Tab, shift);
+    assert_eq!(sheets.focus(), Action::Keep);
+    // A person who types on reaches no choice.
+    keys(&mut sheets, &[Tab, A, Enter]);
+    assert_eq!((size(&sheets), sheets.ask()), ((1, 2), None));
+}
+
+#[test]
+fn the_menu_fits_the_smallest_window_and_shows_its_focus() {
+    let font = Font::new(Size::Small, Weight::Semibold, false);
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[PhysicalKey::Menu]);
+    for scale in [1, 2] {
+        let size = (320 * scale, 234 * scale);
+        let mut last = Vec::new();
+        for action in sheets.actions() {
+            let view = View::new(&sheets, size.0, size.1, scale);
+            let hits = |x: u32, y: u32| view.hit(x, y) == Some(Target::Action(*action));
+            let (x, y) = place(&sheets, size, scale, Target::Action(*action)).unwrap();
+            let wide = (0..size.0).filter(|x| hits(*x, y)).count() as u32;
+            let high = (0..size.1).filter(|y| hits(x, *y)).count() as u32;
+            assert_eq!(high, 36 * scale, "{action:?}");
+            assert!(!last.contains(&(x, y)));
+            last.push((x, y));
+            for labels in [&ENGLISH, &DUTCH] {
+                let (symbol, text) = choice(*action, Some(Ask::Menu), labels);
+                let used = 2 * 8 + symbol.map_or(0, |_| 18 + 8);
+                assert!((font.measure(text) + used) * scale <= wide, "{text}");
+            }
+        }
+    }
+    // Every choice that can be reached looks different when it has the focus.
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        let drawn = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+        assert!(!seen.contains(&drawn));
+        seen.push(drawn);
+        keys(&mut sheets, &[PhysicalKey::Tab]);
+    }
+    assert!(seen[0] == body(&View::new(&sheets, SIZE.0, SIZE.1, 1)));
+}
+
+#[test]
+fn every_state_has_words_that_fit_and_buttons_that_answer() {
+    let small = Font::new(Size::Small, Weight::Regular, false);
+    let strong = Font::new(Size::Body, Weight::Semibold, false);
+    let notices = [
+        Notice::ReadOnly,
+        Notice::Saving,
+        Notice::Saved,
+        Notice::Reopen,
+        Notice::Conflict,
+        Notice::Uncertain,
+        Notice::NotText,
+        Notice::NoTable,
+        Notice::TooLarge,
+        Notice::Damaged,
+        Notice::Failed(Error::Closed),
+        Notice::Failed(Error::Service(Status::Full)),
+        Notice::Failed(Error::Service(Status::Quota)),
+        Notice::Failed(Error::Service(Status::Io)),
+        Notice::Failed(Error::Busy),
+    ];
+    for labels in [&ENGLISH, &DUTCH] {
+        for notice in notices {
+            let text = words(notice, labels);
+            assert!(small.measure(text) <= SIZE.0 - 48 - 8, "{text}");
+        }
+        assert!(small.measure(labels.sheets_empty) <= SIZE.0 - 48 - 8);
+        for ask in [Ask::Close, Ask::Conflict] {
+            for action in [Action::Save, Action::Keep, Action::Discard, Action::ReadNew] {
+                let (symbol, text) = choice(action, Some(ask), labels);
+                let used = 2 * 14 + symbol.map_or(0, |_| 18 + 8);
+                assert!(strong.measure(text) + used <= SIZE.0 - 64, "{text}");
+            }
+        }
+    }
+
+    let (_host, mut sheets) = opened(TABLE);
+    let choices = |sheets: &Sheets, scale: u32| {
+        let view = View::new(sheets, SIZE.0 * scale, SIZE.1 * scale, scale);
+        let mut found = Vec::new();
+        for y in (0..SIZE.1 * scale).step_by(4) {
+            for x in (0..SIZE.0 * scale).step_by(4) {
+                if let Some(Target::Action(action)) = view.hit(x, y) {
+                    if !found.contains(&action) {
+                        found.push(action);
+                    }
+                }
+            }
+        }
+        found
+    };
+    assert_eq!(choices(&sheets, 1), [Action::Menu]);
+    let clean = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+    edit(&mut sheets);
+    assert_ne!(body(&View::new(&sheets, SIZE.0, SIZE.1, 1)), clean);
+    for scale in [1, 2] {
+        assert_eq!(choices(&sheets, scale), [Action::Save, Action::Menu]);
+    }
+    sheets.request_close();
+    for scale in [1, 2] {
+        assert_eq!(choices(&sheets, scale), sheets.actions());
+    }
+    let keep = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+    keys(&mut sheets, &[PhysicalKey::Tab]);
+    assert_ne!(body(&View::new(&sheets, SIZE.0, SIZE.1, 1)), keep);
+}
+
+/// The states with words of their own, each with the name for a report.
+fn worded_states() -> Vec<(&'static str, Sheets<'static>)> {
+    use PhysicalKey::*;
+    let mut states = vec![("no file", Document::new(APP, buffers()))];
+    let mut read = granted(TABLE, false).1;
+    read.open(FILE, 1, false);
+    states.push(("read only", read));
+    for (name, content) in [
+        ("no table", b"a,b\nc\n".as_slice()),
+        ("no text", b"a,\xff\n"),
+    ] {
+        let mut sheets = granted(content, true).1;
+        sheets.open(FILE, 1, true);
+        states.push((name, sheets));
+    }
+    states.push(("open", opened(TABLE).1));
+    states.push(("empty table", opened(b"").1));
+    let edited = || {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        (host, sheets)
+    };
+    states.push(("unsaved", edited().1));
+    let mut close = edited().1;
+    close.request_close();
+    states.push(("close", close));
+    let (host, mut ended) = edited();
+    host.borrow_mut().end();
+    ended.right_ended();
+    states.push(("right ended", ended));
+    let (host, mut ended) = edited();
+    host.borrow_mut().end();
+    ended.right_ended();
+    ended.request_close();
+    states.push(("close without saving", ended));
+    let mut saving = edited().1;
+    start_save(&mut saving);
+    states.push(("saving", saving));
+    let mut saved = edited().1;
+    start_save(&mut saved);
+    finish_save(&mut saved);
+    states.push(("saved", saved));
+    let (host, mut unknown) = edited();
+    host.borrow_mut().lose = Lose::CommitReply;
+    start_save(&mut unknown);
+    finish_save(&mut unknown);
+    assert_eq!(unknown.notice(), Some(Notice::Uncertain));
+    states.push(("uncertain", unknown));
+    let (host, mut busy) = edited();
+    let mut begin = wire::Header::new(wire::BEGIN, 9, EPOCH, FILE);
+    begin.revision = 1;
+    begin.length = 9;
+    begin.name_length = 9;
+    host.borrow_mut().send(begin, b"Table.csv");
+    start_save(&mut busy);
+    finish_save(&mut busy);
+    assert!(matches!(busy.notice(), Some(Notice::Failed(_))));
+    assert_eq!(busy.actions(), [Action::Save]);
+    states.push(("busy", busy));
+    for ask in [false, true] {
+        let (host, mut sheets) = edited();
+        host.borrow_mut().end();
+        sheets.right_ended();
+        host.borrow_mut().save(FILE, FROM_FILES);
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.open(FILE, 2, true);
+        assert_eq!(sheets.notice(), Some(Notice::Conflict));
+        if ask {
+            conflict(&mut sheets);
+        }
+        states.push((if ask { "conflict asked" } else { "conflict" }, sheets));
+    }
+    for tabs in 0..6 {
+        let mut menu = edited().1;
+        keys(&mut menu, &[Menu]);
+        keys(&mut menu, &[Tab; 6][..tabs]);
+        states.push(("menu", menu));
+    }
+    let mut refused = opened(b"a\nb\n").1;
+    keys(&mut refused, &[Menu]);
+    refused.choose(Action::DeleteColumn);
+    assert!(refused.cells().refusal().is_some());
+    states.push(("refused", refused));
+    let mut formula = opened(TABLE).1;
+    keys(
+        &mut formula,
+        &[Down, Right, Equal, Digit1, Slash, Digit0, Enter, Up, Down],
+    );
+    assert_eq!(formula.cells().table().cell(1, 1), Some("=1/0"));
+    states.push(("formula", formula));
+    states
+}
+
+/// Drawn in a process of its own, because the language holds for the whole program.
+#[test]
+fn every_text_is_whole_and_readable_in_every_language() {
+    const NAME: &str = "every_text_is_whole_and_readable_in_every_language";
+    if std::env::var_os("OWN_PROCESS").is_none() {
+        let mut own = std::process::Command::new(std::env::current_exe().unwrap());
+        let own = own.args(["--exact", NAME, "--nocapture"]);
+        assert!(own.env("OWN_PROCESS", "1").status().unwrap().success());
+        return;
+    }
+    let mut states = worded_states();
+    let mut wrong = std::collections::BTreeSet::new();
+    let small = Font::new(Size::Small, Weight::Regular, false);
+    probe::in_every_language(|tag| {
+        // The other failures of a save have the same place beside Save.
+        let (_, busy) = states.iter().find(|(name, _)| *name == "busy").unwrap();
+        let save = Target::Action(Action::Save);
+        let view = View::new(busy, SIZE.0, SIZE.1, 1);
+        let save = (0..SIZE.0).find(|x| view.hit(*x, 26) == Some(save));
+        let room = save.unwrap() - 14 - 8;
+        for status in [Status::Full, Status::Quota, Status::Io] {
+            let text = words(Notice::Failed(Error::Service(status)), &UI);
+            let fits = |part: &str| small.measure(part) <= room;
+            let mut breaks = text.match_indices(' ');
+            if !fits(text) && !breaks.any(|(at, _)| fits(&text[..at]) && fits(&text[at + 1..])) {
+                wrong.insert(format!("{tag} beside Save: {text}"));
+            }
+        }
+        for (name, sheets) in &mut states {
+            // The colours do not depend on the language.
+            let themes = [(false, false), (false, true), (true, false)];
+            for (contrast, light) in &themes[..if tag == "en" { 3 } else { 1 }] {
+                sheets.system_theme(*contrast, *light);
+                // The size of its window on every screen, and that of the test profile.
+                for (width, height) in [(320, 260), SIZE] {
+                    for scale in [1, 2] {
+                        let (width, height) = (width * scale, height * scale);
+                        let mut out = vec![0; (width * height) as usize];
+                        let texts = probe::record(|| {
+                            View::new(sheets, width, height, scale)
+                                .tile(0, 0, width, height, &mut out);
+                        });
+                        for text in texts {
+                            // The mark behind a text that was cut off.
+                            if text.lost > 0 || text.contrast < 450 || text.text == "…" {
+                                wrong.insert(format!(
+                                    "{tag} {name} {width}x{height}: {:?} lost {} contrast {}",
+                                    text.text, text.lost, text.contrast
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
+}
+
+/// 256 bytes in each row of 16 cells. The formulas are one chain, so the first
+/// one needs all of them.
+fn chain(rows: usize, long: bool) -> Vec<u8> {
+    // The allocation of a cell doubles, so 17 bytes take the most for their length.
+    let (formulas, width, rest) = if long {
+        (15 * rows / 16, 256, "")
+    } else {
+        (14 * rows, 17, "1")
+    };
+    let mut content = String::new();
+    for index in 0..16 * rows {
+        if (16..16 + formulas).contains(&index) {
+            let next = index + 1;
+            let column = char::from(b'A' + (next % 16) as u8);
+            let formula = format!("={column}{}+", next / 16 + 1);
+            content += &format!("{formula:0<width$}");
+        } else {
+            content += rest;
+        }
+        content.push(if index % 16 == 15 { '\n' } else { ',' });
+    }
+    assert_eq!(content.len(), 256 * rows);
+    content.into()
+}
+
+#[test]
+fn the_largest_files_fit_in_the_memory_of_the_native_app() {
+    use PhysicalKey::*;
+    assert!(include_str!("../src/app.rs").contains("ARENA_BYTES: usize = 1024 * 1024;"));
+    // SAFETY: only here, once, before the first allocation in the arena.
+    NATIVE
+        .initialize(unsafe { &mut *std::ptr::addr_of_mut!(ARENA) })
+        .unwrap();
+    let step = |name: &str| {
+        let usage = NATIVE.usage();
+        let (used, peak) = (usage.engine_used, usage.high_water_engine);
+        println!("{name}: {used} used, {} never used", usage.capacity - peak);
+        assert_eq!(usage.failed_allocations, 0);
+        // The largest export while it grows from 128 to 256 KiB, at any moment.
+        let export = 3 * NATIVE_LIMITS.output_bytes;
+        assert!(used + export <= usage.capacity, "{name}: {used}");
+    };
+    // The app window of the native run, and the most the surface protocol allows.
+    const LARGEST: (u32, u32) = (1920, 1080);
+    for ((rows, long), size) in [(256, true), (256, false), (192, false)]
+        .into_iter()
+        .flat_map(|file| [(file, SIZE), (file, LARGEST)])
+    {
+        println!("{rows} rows, {long}, {size:?}");
+        let content = chain(rows, long);
+        let (host, _) = granted(&content, true);
+        with(Heap::Native, || {
+            let draw = |sheets: &Sheets| drop(View::new(sheets, size.0, size.1, 1));
+            let mut memory = vec![0; 3 * MAX_LENGTH];
+            let (draft, rest) = memory.split_at_mut(MAX_LENGTH);
+            let (original, staging) = rest.split_at_mut(MAX_LENGTH);
+            let buffers = Buffers {
+                draft,
+                original,
+                staging,
+            };
+            let mut sheets = Document::new(APP, buffers);
+            sheets.connect(channel(&host)).unwrap();
+            sheets.open(FILE, 1, true);
+            assert_eq!(sheets.notice(), None);
+            step("open");
+            draw(&sheets);
+            step("draw");
+            keys(&mut sheets, &[Down, F2, Backspace, Digit1, Enter]);
+            draw(&sheets);
+            step("edit");
+            // A full history: 128 KiB of old and new text, or more steps than it has.
+            for _ in 0..if long { 128 } else { 70 } {
+                keys(&mut sheets, &[F2, Backspace, Digit2, Enter]);
+                keys(&mut sheets, &[F2, Backspace, Digit1, Enter]);
+            }
+            step("full history");
+            for key in [UNDO, REDO[0]] {
+                let edits = sheets.cells().edits();
+                undo_keys(&mut sheets, &[key; 128]);
+                let steps = sheets.cells().edits() - edits;
+                assert_eq!(steps, if long { 50 } else { 128 });
+                draw(&sheets);
+                step("undo or redo");
+            }
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+            step("save");
+            // An app may not store two versions of the largest file.
+            let quota = Notice::Failed(Error::Service(Status::Quota));
+            let saved = rows == 192;
+            assert_eq!(
+                sheets.notice(),
+                Some(if saved { Notice::Saved } else { quota })
+            );
+            let typed = sheets.cells().table().cell(1, 0).unwrap().to_string();
+            assert!(typed.starts_with("=B2+0") && typed.ends_with("01"));
+            // Another version comes in while the old table is still there.
+            with(Heap::Host, || {
+                let text = String::from_utf8(content.clone()).unwrap();
+                let edited = text.replacen(&typed.replace("01", "00"), &typed, 1);
+                assert_ne!(edited, text);
+                let stored = host.borrow_mut().stored();
+                assert!(stored == if saved { edited } else { text }.as_bytes());
+                host.borrow_mut().save(FILE, &content);
+            });
+            keys(&mut sheets, &[X, Enter]);
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+            assert_eq!(sheets.ask(), Some(Ask::Conflict));
+            draw(&sheets);
+            sheets.choose(Action::ReadNew);
+            assert_eq!(sheets.notice(), None);
+            draw(&sheets);
+            step("read again");
+            // Every reference moves. A full cell has no place for a longer one, and
+            // a full table none for a new row.
+            let change = |sheets: &mut Sheets, key, modifiers, refused: Option<TableError>| {
+                let before = NATIVE.usage().engine_used;
+                press(sheets, key, modifiers);
+                if refused.is_some() {
+                    assert_eq!(NATIVE.usage().engine_used, before);
+                }
+                let refusal = refused.map(Refusal::Table);
+                assert_eq!(sheets.cells().refusal(), refusal);
+                draw(sheets);
+                step("row or column");
+            };
+            let shift = KeyboardModifiers {
+                left_shift: true,
+                ..KeyboardModifiers::default()
+            };
+            let control = KeyboardModifiers {
+                left_control: true,
+                ..KeyboardModifiers::default()
+            };
+            let none = KeyboardModifiers::default();
+            let field_limit = long.then_some(TableError::FieldLimit);
+            let row_limit = (rows == 256).then_some(TableError::RowLimit);
+            change(&mut sheets, Insert, none, field_limit.or(row_limit));
+            keys(&mut sheets, &[Down]);
+            change(&mut sheets, Delete, control, None);
+            change(&mut sheets, Delete, shift, field_limit);
+            if !long {
+                change(&mut sheets, Insert, none, None);
+                change(&mut sheets, Insert, shift, None);
+            }
+        });
+    }
+    // References that get longer: too long for the table, a table with no room for
+    // the row, and one where it just fits.
+    let text_limit = Some(Refusal::Table(TableError::TextLimit));
+    let row_limit = Some(Refusal::Table(TableError::RowLimit));
+    for (rows, key, left_control, refused) in [
+        (140, Delete, true, text_limit),
+        (256, Insert, false, row_limit),
+        (72, Delete, true, None),
+    ] {
+        let cell = match key {
+            Insert => format!("={}", ["A9"; 5].join("+")),
+            _ => format!("={}", ["A2"; 18].join("+")),
+        };
+        let content = format!("{}\n", [cell.as_str(); 8].join(",")).repeat(rows);
+        with(Heap::Native, || {
+            let read = |content: &[u8]| {
+                let before = NATIVE.usage().engine_used;
+                let table = nieuw_os_table_editor::Table::import(content, NATIVE_LIMITS).unwrap();
+                let cells = Editor::document(table).unwrap();
+                (cells, NATIVE.usage().engine_used - before)
+            };
+            let (mut cells, opened) = read(content.as_bytes());
+            let start = NATIVE.usage().engine_used;
+            for (key, left_control) in [(Down, false), (key, left_control)] {
+                cells.key(KeyboardEvent {
+                    key,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers {
+                        left_control,
+                        ..KeyboardModifiers::default()
+                    },
+                });
+            }
+            let kept = NATIVE.usage().engine_used - start;
+            assert_eq!(cells.refusal(), refused);
+            let (_again, fresh) = read(&cells.table().export_kept().unwrap());
+            println!("{key:?}, {rows} rows: {opened} + {kept}, {fresh} if read again");
+            assert!(refused.is_none() || kept == 0);
+            // Not more than the same table from a file takes.
+            let history = if refused.is_none() { 32 * 1024 } else { 0 };
+            assert!(opened + kept <= fresh + history, "{rows}");
+        });
+    }
+    // A table full of quotes gives the largest export, too large for a file.
+    let quotes = "\"".repeat(256);
+    let stored = format!("\"{}\"", "\"".repeat(512));
+    let mut content = format!("{}\n", [stored.as_str(); 16].join(",")).repeat(7);
+    content += &format!("{}\n", ",".repeat(15)).repeat(249);
+    let (host, _) = granted(content.as_bytes(), true);
+    with(Heap::Native, || {
+        let mut memory = vec![0; 3 * MAX_LENGTH];
+        let (draft, rest) = memory.split_at_mut(MAX_LENGTH);
+        let (original, staging) = rest.split_at_mut(MAX_LENGTH);
+        let buffers = Buffers {
+            draft,
+            original,
+            staging,
+        };
+        let mut sheets = Document::new(APP, buffers);
+        sheets.connect(channel(&host)).unwrap();
+        sheets.open(FILE, 1, true);
+        assert_eq!(sheets.notice(), None);
+        keys(&mut sheets, &[Down; 7]);
+        let shift = KeyboardModifiers {
+            left_shift: true,
+            ..KeyboardModifiers::default()
+        };
+        for _ in 0..9 {
+            keys(&mut sheets, &[Home]);
+            for _ in 0..16 {
+                for _ in 0..256 {
+                    press(&mut sheets, Quote, shift);
+                }
+                keys(&mut sheets, &[Enter, Right]);
+            }
+            keys(&mut sheets, &[Down]);
+        }
+        assert_eq!(sheets.cells().table().cell(15, 15), Some(&*quotes));
+        start_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+        assert_eq!(sheets.cells().table().cell(15, 15), Some(&*quotes));
+        step("quotes");
+    });
+    // The most cells with a result in the largest window, all of them quotes, so
+    // that the results and the largest export are there together.
+    println!("quotes as formulas, {LARGEST:?}");
+    let (host, _) = granted(format!("{}\n", ",".repeat(15)).repeat(88).as_bytes(), true);
+    with(Heap::Native, || {
+        let mut memory = vec![0; 3 * MAX_LENGTH];
+        let (draft, rest) = memory.split_at_mut(MAX_LENGTH);
+        let (original, staging) = rest.split_at_mut(MAX_LENGTH);
+        let buffers = Buffers {
+            draft,
+            original,
+            staging,
+        };
+        let mut sheets = Document::new(APP, buffers);
+        sheets.connect(channel(&host)).unwrap();
+        sheets.open(FILE, 1, true);
+        let shift = KeyboardModifiers {
+            left_shift: true,
+            ..KeyboardModifiers::default()
+        };
+        for _ in 1..88 {
+            keys(&mut sheets, &[Down, Home]);
+            for _ in 0..16 {
+                keys(&mut sheets, &[Equal]);
+                for _ in 0..46 {
+                    press(&mut sheets, Quote, shift);
+                }
+                keys(&mut sheets, &[Enter, Right]);
+            }
+        }
+        assert_eq!(sheets.cells().refusal(), None);
+        drop(View::new(&sheets, LARGEST.0, LARGEST.1, 1));
+        step("draw");
+        start_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+        step("save");
+        drop(View::new(&sheets, LARGEST.0, LARGEST.1, 1));
+        step("draw again");
+    });
+}
+
+#[test]
+fn a_lack_of_memory_is_said_and_keeps_the_text() {
+    use PhysicalKey::*;
+    const OLD: &[u8] = b"Item,Sum\n2,=A2*3\n4,=A3*3\n";
+    const NEW: &[u8] = b"Item,Sum\n2,=A2*5\n4,=A3*3\n";
+    let grid = |sheets: &Sheets| Picture::of(&Frame::new(sheets.cells(), 320, 484, 1), (320, 484));
+    // Each part gets one more allocation until it has enough of them.
+    let mut refused = [0; 4];
+    for allowed in 0.. {
+        let (host, mut sheets) = granted(OLD, true);
+        with(Heap::Limited(allowed), || sheets.open(FILE, 1, true));
+        assert_eq!(host.borrow_mut().stored(), OLD);
+        if sheets.is_open() {
+            break;
+        }
+        assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+        refused[0] += 1;
+    }
+    let reference = grid(&opened(OLD).1);
+    for allowed in 0.. {
+        let (_, mut sheets) = opened(OLD);
+        with(Heap::Limited(allowed), || {
+            drop(Frame::new(sheets.cells(), 320, 484, 1))
+        });
+        // The same for every later part of the frame, until something changes.
+        let drawn = grid(&sheets);
+        assert_eq!(drawn, grid(&sheets));
+        if drawn == reference {
+            break;
+        }
+        refused[1] += 1;
+        // The line above the grid says why, and the cells show their formulas.
+        let line = |picture: &Picture| picture.part(0, 0, 320, pixels::LINE);
+        assert!(line(&drawn) != line(&reference));
+        let frame = Frame::new(sheets.cells(), 320, 484, 1);
+        let formula = pixels::Text {
+            text: "=A2*3".into(),
+            cut: false,
+            side: pixels::Side::Left,
+        };
+        assert_eq!(pixels::place(&frame, (320, 484), 1, 1, 1), formula);
+        // A change of the table calculates again.
+        keys(&mut sheets, &[Down, Right, F2, Backspace, Digit4, Enter]);
+        keys(&mut sheets, &[F2, Backspace, Digit3, Enter, Home, Up]);
+        assert_eq!(grid(&sheets), reference);
+    }
+    for allowed in 0.. {
+        let (_, mut sheets) = opened(OLD);
+        with(Heap::Limited(allowed), || {
+            keys(&mut sheets, &[Down, Right, F2, Backspace, Digit5, Enter]);
+        });
+        if sheets.cells().refusal().is_none() {
+            assert_eq!(sheets.cells().table().cell(1, 1), Some("=A2*5"));
+            break;
+        }
+        // The draft is still open, or it never opened.
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("=A2*3"));
+        assert_eq!(
+            sheets.cells().refusal(),
+            Some(Refusal::Table(TableError::OutOfMemory))
+        );
+        refused[2] += 1;
+    }
+    for allowed in 0.. {
+        let (host, mut sheets) = opened(OLD);
+        keys(&mut sheets, &[Down, Right, F2, Backspace, Digit5]);
+        with(Heap::Limited(allowed), || {
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+        });
+        if sheets.notice() == Some(Notice::Saved) {
+            assert_eq!(host.borrow_mut().stored(), NEW);
+            break;
+        }
+        assert!(sheets.is_unsaved());
+        assert_eq!(host.borrow_mut().stored(), OLD);
+        refused[3] += 1;
+        // The text is still there when there is memory again.
+        start_save(&mut sheets);
+        finish_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::Saved));
+        assert_eq!(host.borrow_mut().stored(), NEW);
+    }
+    println!("refused: {refused:?}");
+    assert!(refused.iter().all(|refused| *refused > 0));
+}
+
+#[test]
+fn a_refused_save_keeps_the_cells_and_the_old_file_and_closing_asks_again() {
+    for status in [Status::Quota, Status::Full] {
+        for from_question in [false, true] {
+            let (host, mut sheets) = opened(TABLE);
+            edit(&mut sheets);
+            let clean = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+            host.borrow_mut().lose = Lose::Refuse(status);
+            if from_question {
+                sheets.request_close();
+                keys(
+                    &mut sheets,
+                    &[PhysicalKey::Tab, PhysicalKey::Tab, PhysicalKey::Enter],
+                );
+            } else {
+                start_save(&mut sheets);
+            }
+            finish_save(&mut sheets);
+            assert_eq!(host.borrow().sent(wire::BEGIN), 1);
+            let notice = Notice::Failed(Error::Service(status));
+            assert_eq!(sheets.notice(), Some(notice));
+            for (labels, words_for_it) in [(&ENGLISH, "not saved"), (&DUTCH, "niet opgeslagen")] {
+                let text = words(notice, labels);
+                assert!(text.to_lowercase().contains(words_for_it), "{text}");
+            }
+            // Only the title changed on the screen.
+            let refused = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+            let bar = (52 * SIZE.0) as usize;
+            assert!(refused[..bar] != clean[..bar] && refused[bar..] == clean[bar..]);
+            assert!(sheets.is_open() && sheets.is_unsaved() && sheets.ask().is_none());
+            assert_eq!(sheets.cells().table().export_kept().unwrap(), EDITED);
+            assert_eq!(host.borrow_mut().stored(), TABLE);
+            sheets.request_close();
+            assert_eq!(sheets.ask(), Some(Ask::Close));
+            assert_eq!(
+                sheets.actions(),
+                [Action::Save, Action::Keep, Action::Discard]
+            );
+            sheets.choose(Action::Keep);
+            // With room again the save works, and the earlier close is forgotten.
+            host.borrow_mut().lose = Lose::Nothing;
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+            assert_eq!(sheets.notice(), Some(Notice::Saved));
+            assert!(sheets.is_open());
+            assert_eq!(host.borrow_mut().stored(), EDITED);
+        }
+    }
+}
+
+#[test]
+fn a_change_of_the_system_theme_changes_only_the_colours() {
+    use nieuw_os_table_editor::render::Look;
+    use PhysicalKey::*;
+    let (_host, mut sheets) = opened(TABLE);
+    let looks = [
+        ((true, true), Look::CONTRAST),
+        ((false, true), Look::LIGHT),
+        ((true, false), Look::CONTRAST),
+        ((false, false), Look::DARK),
+    ];
+    let draw = |sheets: &Sheets| body(&View::new(sheets, SIZE.0, SIZE.1, 1));
+    // A cell, a draft with its caret in the middle, the menu and a question.
+    let states: [&dyn Fn(&mut Sheets); 4] = [
+        &|sheets| keys(sheets, &[Down, Right]),
+        &|sheets| keys(sheets, &[F2, X, Y, Left]),
+        &|sheets| keys(sheets, &[Enter, Menu, Tab]),
+        &|sheets| {
+            keys(sheets, &[Escape]);
+            sheets.request_close();
+        },
+    ];
+    for state in states {
+        state(&mut sheets);
+        let before = draw(&sheets);
+        let kept = |sheets: &Sheets| {
+            let cells = sheets.cells();
+            let draft = cells.draft().map(str::to_owned);
+            (cells.cursor(), draft, cells.draft_caret(), cells.edits())
+        };
+        let content = kept(&sheets);
+        let mut drawn = Vec::new();
+        for ((contrast, light), look) in looks {
+            let generation = sheets.generation();
+            sheets.system_theme(contrast, light);
+            assert_eq!(sheets.look(), look);
+            assert_ne!(sheets.generation(), generation, "it is not drawn again");
+            // The same theme again is no reason to draw.
+            let generation = sheets.generation();
+            sheets.system_theme(contrast, light);
+            assert_eq!(sheets.generation(), generation);
+            assert_eq!(kept(&sheets), content);
+            drawn.push(draw(&sheets));
+        }
+        // Contrast, light, contrast, dark.
+        assert!(drawn[0] == drawn[2] && drawn[3] == before);
+        assert!(drawn[0] != drawn[1] && drawn[1] != before && drawn[0] != before);
+    }
+}
+
+type Step<'a> = &'a dyn Fn(&mut Sheets);
+
+#[test]
+fn an_accent_that_waits_ends_with_a_click_a_question_a_save_and_a_lost_window() {
+    use PhysicalKey::*;
+    let accent = KeyboardModifiers {
+        right_alt: true,
+        ..KeyboardModifiers::default()
+    };
+    let control = KeyboardModifiers {
+        left_control: true,
+        ..KeyboardModifiers::default()
+    };
+    let ends: [(&str, Step); 5] = [
+        ("nothing", &|_| {}),
+        ("click", &|sheets| sheets.click(None, false)),
+        ("window", &|sheets| sheets.cancel_input()),
+        ("question", &|sheets| {
+            sheets.request_close();
+            keys(sheets, &[Escape]);
+        }),
+        // Of an open cell without a change, so that no Enter is needed for it.
+        ("save", &|sheets| press(sheets, S, control)),
+    ];
+    for (name, end) in ends {
+        let (_host, mut sheets) = opened(TABLE);
+        if name != "save" {
+            edit(&mut sheets);
+        }
+        keys(&mut sheets, &[F2]);
+        press(&mut sheets, Quote, accent);
+        end(&mut sheets);
+        keys(&mut sheets, &[E]);
+        let draft = sheets.cells().draft().unwrap();
+        let last = draft[..sheets.cells().draft_caret()].chars().last();
+        let expected = if name == "nothing" { '\u{e9}' } else { 'e' };
+        assert_eq!(last, Some(expected), "{name}");
+    }
+}
+
+#[test]
+fn a_click_beside_an_open_menu_selects_nothing() {
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    click(&mut sheets, cell(1, 0), true);
+    for right in [false, true] {
+        for other in [cell(0, 1), cell(1, 1)] {
+            let view = View::new(&sheets, SIZE.0, SIZE.1, 1);
+            assert!(matches!(view.hit(other.0, other.1), Some(Target::Cell(..))));
+            click(&mut sheets, other, right);
+            assert_eq!(sheets.cells().cursor(), (1, 0));
+            assert_eq!(sheets.ask(), Some(Ask::Menu));
+        }
+    }
+}
+
+#[test]
+fn a_menu_does_not_stay_open_over_the_next_file() {
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    click(&mut sheets, cell(1, 0), true);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    sheets.open(FILE, 1, true);
+    assert!(sheets.is_open());
+    assert_eq!(sheets.ask(), None);
+}
+
+#[test]
+fn a_click_at_the_edge_of_a_cell_is_in_that_cell_at_both_scales() {
+    let (_host, sheets) = opened(b"a,b\nc,d\n");
+    for scale in [1, 2] {
+        let view = View::new(&sheets, SIZE.0 * scale, SIZE.1 * scale, scale);
+        let (width, height) = (pixels::column(scale), pixels::ROW * scale);
+        let left = pixels::gutter(scale);
+        let top = (52 + pixels::LINE + pixels::ROW) * scale;
+        let at = |x, y| match view.hit(x, y) {
+            Some(Target::Cell(at, _)) => Some(at),
+            _ => None,
+        };
+        for row in 0..2 {
+            for column in 0..2 {
+                let (x, y) = (left + column * width, top + row * height);
+                let cell = Some((row as usize, column as usize));
+                for (x, y) in [(x, y), (x + width - 1, y + height - 1)] {
+                    assert_eq!(at(x, y), cell, "{x},{y} {scale}x");
+                }
+            }
+        }
+        let (right, bottom) = (left + 2 * width, top + 2 * height);
+        for (x, y) in [
+            (left - 1, top),
+            (left, top - 1),
+            (right, top),
+            (left, bottom),
+        ] {
+            assert_eq!(at(x, y), None, "{x},{y} {scale}x");
+        }
+    }
+}

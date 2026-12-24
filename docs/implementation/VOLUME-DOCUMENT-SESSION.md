@@ -33,11 +33,14 @@ the existing volume and remains an open product limit for the full test release.
 | `save()` | Unchanged draft: no IPC. Otherwise BEGIN, APPEND chunks of at most 160 bytes and COMMIT with loaded revision. Only a validated COMMIT ACK marks the local baseline clean. |
 | `begin_save`, `save_next` | Same path with at most one APPEND or COMMIT per `save_next`. App handles input, progress and cancellation between these steps. Every exchange has a bounded poll budget. |
 | `cancel_save()` | ABORT on the same upload ID. No COMMIT, no draft loss. Saving after cancellation is a new explicit user action. |
+| `read_new(accept)` | Reads the stored version of the loaded document and gives its bytes to `accept`. The draft is replaced only when `accept` takes them; otherwise the draft, its old revision and its conflict stay. |
+| `reconnect(session)` | Continues over a new endpoint pair and closes the old one. The draft stays, and so does an unknown save result. |
+| `settle()` | Reads the stored document again and compares it with the draft; writes nothing. Stored bytes equal to the draft: clean at that revision. Loaded revision still current with the loaded bytes: not saved, the draft stays dirty. Anything else: `Conflict`. Only for the lost result of a save, not of a delete or restore. |
 | `metadata()` | Returns current STAT including type, labels, collection and version history. Never silently replaces the loaded CAS baseline. |
 | `list(out)` | Paged LIST of own domain. Only a complete list with the same domain clock is published into `out`. |
 | `discard_changes()` | Restores only the last loaded/confirmed local baseline; a new unsaved object is released locally. Does not silently resolve uncertainty or conflict. |
 | `open_in_app(app, object, revision, write)` | GRANT: gives document app `app` the right to one stored document. Files only. Without an answer the right may exist; the session then sends END_GRANT and closes. |
-| `end_in_app(app)` | END_GRANT for that document app. An app can end only its own right. The loaded document stays. |
+| `end_in_app(app, object)` | END_GRANT for that document app on that document. A right on another document stays. An app can end only its own right. The loaded document stays. |
 | `close()` | Attempts both endpoint closes once; draft remains readable and locally editable. Sends no COMMIT. No hidden syscalls or retries in Drop. |
 
 During upload, content changes and other document operations return `Busy`,
@@ -103,13 +106,14 @@ A new SDK session or arbitrary other BEGIN must not silently remove that block.
 - A sent request is never resent. EAGAIN may be retried only before enqueue.
   Request IDs do not wrap.
 - `Stale` retains draft and old revision and blocks subsequent saves with
-  `Conflict`. Only explicit discard and reopen obtain a new baseline. No
-  automatic merge or overwrite.
+  `Conflict`. Only explicit discard and reopen, or an accepted `read_new`,
+  obtain a new baseline. No automatic merge or overwrite.
 - On loss or tampering of the COMMIT ACK, `Unknown` or another uncertain COMMIT
   outcome, the draft remains dirty and the session becomes permanently
-  `Uncertain`. Local discard does not remove this state either. Retain desired
-  draft bytes and use a new session only after independent service recovery
-  and new grants; read actual storage before a deliberate subsequent change.
+  `Uncertain`. Local discard does not remove this state either. Only new
+  endpoints (`reconnect`) followed by `settle`, which reads actual storage,
+  end it. Otherwise retain desired draft bytes and use a new session only
+  after independent service recovery and new grants.
 - A canonical `Io` during data/precommit I/O is a definite abort under the
   existing volume contract. It retains draft and previous revision; they
   are not incorrectly marked saved. Revocation through the actual capability

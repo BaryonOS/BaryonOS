@@ -73,6 +73,7 @@ REQUIRED_PRESERVATION_CALLS = frozenset({
     ("native-window-session.yml", "native-window-session-kvm", "Preserve compact KVM evidence"),
     ("native-window-session.yml", "normal-and-package", "Preserve compact evidence and report archive availability"),
     ("native-window-session.yml", "readonly-compile", "Preserve compact evidence and report archive availability"),
+    ("native-window-session.yml", "window-files-projects", "Preserve compact evidence and report archive availability"),
     ("native-xhci.yml", "native-xhci", "Preserve source-bound compact reports"),
     ("net-broker-quality.yml", "native-network-extensions", "Preserve compact evidence and report archive availability"),
     ("net-broker-quality.yml", "native-network-internet", "Preserve compact evidence and report archive availability"),
@@ -246,14 +247,15 @@ class WorkflowVerifierTests(unittest.TestCase):
         path = self.repo / ".github/workflows/native-window-session.yml"
         original = path.read_text()
         for name, occurrence in (("Preserve complete base native proof", 1),
-                                 # Host, native-leg, read-only and packaging collections.
+                                 # Host, native-leg, protected-files, read-only and packaging collections.
                                  ("Preserve compact evidence and report archive availability", 1),
                                  ("Preserve compact evidence and report archive availability", 2),
                                  ("Preserve compact evidence and report archive availability", 3),
-                                 ("Preserve compact evidence and report archive availability", 4)):
+                                 ("Preserve compact evidence and report archive availability", 4),
+                                 ("Preserve compact evidence and report archive availability", 5)):
             with self.subTest(name=name, occurrence=occurrence):
                 parts = original.split("      - name: " + name)
-                self.assertEqual(len(parts), 2 if "base" in name else 5)
+                self.assertEqual(len(parts), 2 if "base" in name else 6)
                 before = ("      - name: " + name).join(parts[:occurrence])
                 block = ("      - name: " + name).join(parts[occurrence:])
                 # Mutate only this step's own condition, never a later step's.

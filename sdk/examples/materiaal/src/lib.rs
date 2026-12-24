@@ -14,9 +14,20 @@ use nieuw_os_materiaal::{
 };
 use nieuw_os_surface_protocol::{
     client::{BatchTile, Session as Surface},
-    Geometry, Rectangle, BATCH_MAX_TILES,
+    Geometry, Rectangle, BATCH_MAX_TILES, RESIZE_EPOCH,
 };
 use ui_core::semantics::Actions;
+
+/// When a wait for the answer to a read ends. Without unsaved work a request to stop leaves
+/// all reads together one more second, before init gives up (`CONTROL_TICKS`, 200). An
+/// interrupted read closes the storage connection, and unsaved work still needs that.
+pub fn read_wait_end(deadline: u64, stop: bool, stop_seen: u64, unsaved: bool) -> u64 {
+    if stop && !unsaved {
+        deadline.min(stop_seen.saturating_add(100))
+    } else {
+        deadline
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Evidence {
@@ -238,7 +249,8 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     /// Only a completed, successful turn ending in PEEK Empty may park.
     /// Unsaved document contents alone are not pending work. The current
     /// render must be fully acknowledged; saving/uncertain/recovery states
-    /// and closed or outstanding transports must keep the adapter runnable.
+    /// and a closed or outstanding input or surface must keep the adapter runnable.
+    /// A closed document connection has nothing left to wait for.
     pub fn can_idle(&self) -> bool {
         let view = self.controller.view();
         let document = self.controller.document();
@@ -249,7 +261,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             && !self.input.is_closed()
             && self.input.outstanding().is_none()
             && !self.surface.is_closed()
-            && !document.is_closed()
             && !document.is_saving()
             && !document.is_uncertain()
             && !document.is_conflicted()
@@ -509,8 +520,14 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.input_failed || self.surface_failed {
             return Ok(());
         }
+        let clean = !self.controller.document().is_dirty();
         // A bounded batch between tiles, never an unbounded event-drain loop.
-        for _ in 0..4 {
+        for turn in 0..4 {
+            // The caller learns about new unsaved work before the next event can start
+            // a read, see `read_wait_end`.
+            if turn != 0 && clean && self.controller.document().is_dirty() {
+                break;
+            }
             let offer = match self.input.peek() {
                 Ok(Peek::Empty) => {
                     self.input_responded = true;
@@ -730,8 +747,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         // in order, exactly as one per-tile reply each would.
         for hash in &digests[..sent] {
             increment(&mut self.evidence.tiles)?;
-            if let Some(cache) = self.damage.as_deref_mut() {
-                cache[self.next_tile as usize] = *hash;
+            let cache = self.damage.as_deref_mut();
+            if let Some(kept) = cache.and_then(|c| c.get_mut(self.next_tile as usize)) {
+                *kept = *hash;
             }
             if self.blitted.0 == self.blitted.1 {
                 self.blitted.0 = self.next_tile;
@@ -746,7 +764,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.next_tile == self.geometry.tiles() {
             // The cache now describes the complete frame the surface shows;
             // the receiver clears its changed-since-base state at this point.
-            self.damage_valid = self.damage.is_some();
+            // A window can be larger than the cache; then every tile is drawn.
+            let cache = self.damage.as_ref();
+            self.damage_valid = cache.is_some_and(|c| c.len() as u64 >= self.geometry.tiles());
             self.stale = (0, 0);
             self.blitted = (0, 0);
             if !self.controller.presented(self.frame, self.geometry.epoch) {
@@ -855,6 +875,18 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let surface = self.surface.retire().map_err(Error::Cleanup);
         input.and(surface)
     }
+    /// Ends the presentation for another window size: the endpoints stay open for
+    /// `rebind_presentation` with a later epoch. `false` when one was closed.
+    pub fn release_presentation(&mut self) -> bool {
+        if self.input_failed || self.surface_failed || !self.input.release() {
+            return false;
+        }
+        self.surface.release();
+        self.input_failed = true;
+        self.surface_failed = true;
+        self.evidence.ready = false;
+        true
+    }
     /// The fallible part of a rebind. The caller closes both sessions on failure.
     fn prepare_rebind(
         &mut self,
@@ -879,9 +911,16 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             geometry.epoch,
         )
         .map_err(|_| Error::Binding)?;
+        let resized = self.input.binding().epoch.checked_add(RESIZE_EPOCH) == Some(binding.epoch);
         self.controller
             .resize(viewport)
-            .and_then(|()| self.controller.rebind_input(binding.epoch))
+            .and_then(|()| {
+                if resized {
+                    self.controller.resize_input(binding.epoch)
+                } else {
+                    self.controller.rebind_input(binding.epoch)
+                }
+            })
             .map_err(Error::Controller)?;
         // Every rebind is a new session: repeat both opt-ins.
         if self.retained_enabled {
@@ -909,13 +948,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         // A replacement compositor has no backing pixels from the old epoch.
         // Repaint it densely even if document and geometry are unchanged.
         self.damage_valid = false;
-        if self
-            .damage
-            .as_ref()
-            .is_some_and(|cache| (cache.len() as u64) < geometry.tiles())
-        {
-            self.damage = None;
-        }
         self.input_failed = false;
         self.surface_failed = false;
         self.input_responded = false;
