@@ -818,7 +818,6 @@ catalog! {
     forgot_not_yet: "You cannot reset a password yet. Keep your recovery key.", "You cannot reset a password yet. Keep your recovery key.";
     choose_password_first: "Choose a password. If you forget it, you cannot reset it yet.", "Choose a password. If you forget it, you cannot reset it yet.";
     reset_password_why: "Choose a new password. Your recovery key stays valid.", "Choose a new password. Your recovery key stays valid.";
-    files_untouched: "Your files are untouched.", "Your files are untouched.";
     drive_silent: "The drive does not respond.", "The drive does not respond.";
 }
 

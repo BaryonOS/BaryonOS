@@ -2821,7 +2821,7 @@
   },
   "sign_in_chip_locked": {
    "text": "The security chip is locked. Try again in 10 minutes. Do not restart.",
-   "context": "After too many wrong passwords",
+   "context": "After too many wrong passwords, or during first use when the chip is still locked from earlier attempts",
    "critical": true
   },
   "sign_in_start_changed": {
@@ -2875,11 +2875,6 @@
   "reset_password_why": {
    "text": "Choose a new password. Your recovery key stays valid.",
    "context": "After the recovery key was right",
-   "critical": true
-  },
-  "files_untouched": {
-   "text": "Your files are untouched.",
-   "context": "Below Sign in, when the computer cannot check a password now",
    "critical": true
   },
   "drive_silent": {

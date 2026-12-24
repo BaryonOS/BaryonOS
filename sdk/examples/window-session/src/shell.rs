@@ -1627,12 +1627,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
                 UI.guest_no_keys
             }
-            Page::Auth if self.ended() => match self.flow.last_failure() {
-                Some(AuthFailure::HardwareRemoved | AuthFailure::StartChanged) => {
-                    UI.files_untouched
-                }
-                _ => "",
-            },
+            Page::Auth if self.ended() => "",
             Page::Auth if self.sign_in_form() => self.reason(),
             Page::Auth => UI.no_account_service,
             Page::Welcome => UI.create_here,
@@ -5954,46 +5949,20 @@ mod profile_input_tests {
 
     #[test]
     fn a_refusal_that_a_password_cannot_solve_says_so_and_never_asks_for_the_key() {
-        for (failure, text, ends, safe) in [
-            (
-                AuthFailure::HardwareRemoved,
-                UI.sign_in_chip_removed,
-                true,
-                true,
-            ),
-            (
-                AuthFailure::HardwareUnavailable,
-                UI.sign_in_no_chip,
-                false,
-                false,
-            ),
-            (
-                AuthFailure::ChipLocked,
-                UI.sign_in_chip_locked,
-                false,
-                false,
-            ),
-            (
-                AuthFailure::StartChanged,
-                UI.sign_in_start_changed,
-                true,
-                true,
-            ),
-            (AuthFailure::DriveUnavailable, UI.drive_silent, false, false),
+        for (failure, text, ends) in [
+            (AuthFailure::HardwareRemoved, UI.sign_in_chip_removed, true),
+            (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip, false),
+            (AuthFailure::ChipLocked, UI.sign_in_chip_locked, false),
+            (AuthFailure::StartChanged, UI.sign_in_start_changed, true),
+            (AuthFailure::DriveUnavailable, UI.drive_silent, false),
             // Another account may still be whole.
-            (
-                AuthFailure::RecordsDamaged,
-                UI.sign_in_damaged,
-                false,
-                false,
-            ),
+            (AuthFailure::RecordsDamaged, UI.sign_in_damaged, false),
         ] {
             let mut shell = entry();
             let request = submit_with_button(&mut shell);
             assert!(shell.broker_reply(BrokerReply::denied(request, failure)));
             assert_eq!((shell.page(), shell.notice()), (Page::Auth, text));
             assert_eq!(shell.ended(), ends, "{failure:?}");
-            assert_eq!(shell.detail() == UI.files_untouched, safe, "{failure:?}");
             let controls = shell.controls(1280, 720, 1);
             let has = |action| controls.iter().flatten().any(|c| c.action == action);
             assert!(has(12) && has(13), "{failure:?}");
