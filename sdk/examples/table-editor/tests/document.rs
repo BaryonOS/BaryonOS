@@ -3,8 +3,9 @@
 use capability_core::Message;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::{Buffers, Error, VolumeSession};
+use nieuw_os_graphics::probe;
 use nieuw_os_graphics::text::{
-    labels::{DUTCH, ENGLISH},
+    labels::{DUTCH, ENGLISH, UI},
     Font, Size, Weight,
 };
 use nieuw_os_heap_allocator::UserAllocator;
@@ -1331,6 +1332,158 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
     let keep = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
     keys(&mut sheets, &[PhysicalKey::Tab]);
     assert_ne!(body(&View::new(&sheets, SIZE.0, SIZE.1, 1)), keep);
+}
+
+/// The states with words of their own, each with the name for a report.
+fn worded_states() -> Vec<(&'static str, Sheets<'static>)> {
+    use PhysicalKey::*;
+    let mut states = vec![("no file", Document::new(APP, buffers()))];
+    let mut read = granted(TABLE, false).1;
+    read.open(FILE, 1, false);
+    states.push(("read only", read));
+    for (name, content) in [
+        ("no table", b"a,b\nc\n".as_slice()),
+        ("no text", b"a,\xff\n"),
+    ] {
+        let mut sheets = granted(content, true).1;
+        sheets.open(FILE, 1, true);
+        states.push((name, sheets));
+    }
+    states.push(("open", opened(TABLE).1));
+    states.push(("empty table", opened(b"").1));
+    let edited = || {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        (host, sheets)
+    };
+    states.push(("unsaved", edited().1));
+    let mut close = edited().1;
+    close.request_close();
+    states.push(("close", close));
+    let (host, mut ended) = edited();
+    host.borrow_mut().end();
+    ended.right_ended();
+    states.push(("right ended", ended));
+    let (host, mut ended) = edited();
+    host.borrow_mut().end();
+    ended.right_ended();
+    ended.request_close();
+    states.push(("close without saving", ended));
+    let mut saving = edited().1;
+    start_save(&mut saving);
+    states.push(("saving", saving));
+    let mut saved = edited().1;
+    start_save(&mut saved);
+    finish_save(&mut saved);
+    states.push(("saved", saved));
+    let (host, mut unknown) = edited();
+    host.borrow_mut().lose = Lose::CommitReply;
+    start_save(&mut unknown);
+    finish_save(&mut unknown);
+    assert_eq!(unknown.notice(), Some(Notice::Uncertain));
+    states.push(("uncertain", unknown));
+    let (host, mut busy) = edited();
+    let mut begin = wire::Header::new(wire::BEGIN, 9, EPOCH, FILE);
+    begin.revision = 1;
+    begin.length = 9;
+    begin.name_length = 9;
+    host.borrow_mut().send(begin, b"Table.csv");
+    start_save(&mut busy);
+    finish_save(&mut busy);
+    assert!(matches!(busy.notice(), Some(Notice::Failed(_))));
+    assert_eq!(busy.actions(), [Action::Save]);
+    states.push(("busy", busy));
+    for ask in [false, true] {
+        let (host, mut sheets) = edited();
+        host.borrow_mut().end();
+        sheets.right_ended();
+        host.borrow_mut().save(FILE, FROM_FILES);
+        host.borrow_mut().grant(FILE, 2, true);
+        sheets.open(FILE, 2, true);
+        assert_eq!(sheets.notice(), Some(Notice::Conflict));
+        if ask {
+            conflict(&mut sheets);
+        }
+        states.push((if ask { "conflict asked" } else { "conflict" }, sheets));
+    }
+    for tabs in 0..6 {
+        let mut menu = edited().1;
+        keys(&mut menu, &[Menu]);
+        keys(&mut menu, &[Tab; 6][..tabs]);
+        states.push(("menu", menu));
+    }
+    let mut refused = opened(b"a\nb\n").1;
+    keys(&mut refused, &[Menu]);
+    refused.choose(Action::DeleteColumn);
+    assert!(refused.cells().refusal().is_some());
+    states.push(("refused", refused));
+    let mut formula = opened(TABLE).1;
+    keys(
+        &mut formula,
+        &[Down, Right, Equal, Digit1, Slash, Digit0, Enter, Up, Down],
+    );
+    assert_eq!(formula.cells().table().cell(1, 1), Some("=1/0"));
+    states.push(("formula", formula));
+    states
+}
+
+/// Drawn in a process of its own, because the language holds for the whole program.
+#[test]
+fn every_text_is_whole_and_readable_in_every_language() {
+    const NAME: &str = "every_text_is_whole_and_readable_in_every_language";
+    if std::env::var_os("OWN_PROCESS").is_none() {
+        let mut own = std::process::Command::new(std::env::current_exe().unwrap());
+        let own = own.args(["--exact", NAME, "--nocapture"]);
+        assert!(own.env("OWN_PROCESS", "1").status().unwrap().success());
+        return;
+    }
+    let mut states = worded_states();
+    let mut wrong = std::collections::BTreeSet::new();
+    let small = Font::new(Size::Small, Weight::Regular, false);
+    probe::in_every_language(|tag| {
+        // The other failures of a save have the same place beside Save.
+        let (_, busy) = states.iter().find(|(name, _)| *name == "busy").unwrap();
+        let save = Target::Action(Action::Save);
+        let view = View::new(busy, SIZE.0, SIZE.1, 1);
+        let save = (0..SIZE.0).find(|x| view.hit(*x, 26) == Some(save));
+        let room = save.unwrap() - 14 - 8;
+        for status in [Status::Full, Status::Quota, Status::Io] {
+            let text = words(Notice::Failed(Error::Service(status)), &UI);
+            let fits = |part: &str| small.measure(part) <= room;
+            let mut breaks = text.match_indices(' ');
+            if !fits(text) && !breaks.any(|(at, _)| fits(&text[..at]) && fits(&text[at + 1..])) {
+                wrong.insert(format!("{tag} beside Save: {text}"));
+            }
+        }
+        for (name, sheets) in &mut states {
+            // The colours do not depend on the language.
+            let themes = [(false, false), (false, true), (true, false)];
+            for (contrast, light) in &themes[..if tag == "en" { 3 } else { 1 }] {
+                sheets.system_theme(*contrast, *light);
+                // The size of its window on every screen, and that of the test profile.
+                for (width, height) in [(320, 260), SIZE] {
+                    for scale in [1, 2] {
+                        let (width, height) = (width * scale, height * scale);
+                        let mut out = vec![0; (width * height) as usize];
+                        let texts = probe::record(|| {
+                            View::new(sheets, width, height, scale)
+                                .tile(0, 0, width, height, &mut out);
+                        });
+                        for text in texts {
+                            // The mark behind a text that was cut off.
+                            if text.lost > 0 || text.contrast < 450 || text.text == "…" {
+                                wrong.insert(format!(
+                                    "{tag} {name} {width}x{height}: {:?} lost {} contrast {}",
+                                    text.text, text.lost, text.contrast
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    assert!(wrong.is_empty(), "{} {wrong:#?}", wrong.len());
 }
 
 /// 256 bytes in each row of 16 cells. The formulas are one chain, so the first

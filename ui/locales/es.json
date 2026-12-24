@@ -134,7 +134,7 @@
    "status": "ai-verified"
   },
   "clipboard_too_long": {
-   "text": "Selección demasiado grande para el portapapeles.",
+   "text": "Selección demasiado grande para copiar.",
    "source": "179ddc16",
    "status": "ai-verified"
   },
