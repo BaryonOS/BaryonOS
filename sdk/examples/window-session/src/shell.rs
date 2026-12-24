@@ -4986,6 +4986,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // The panel fills the room above the board.
             return;
         }
+        // A broker that opens the session itself checks accounts: no preview.
+        if self.broker.activate_waits() {
+            return;
+        }
         c.icon(
             Rect::new(24 * s, height as i32 - 34 * s, 16 * scale, 16 * scale),
             Icon::Shield,
@@ -7265,6 +7269,21 @@ mod profile_input_tests {
             shell.open(Page::Auth);
             assert_eq!(shell.detail(), reason);
         }
+    }
+
+    #[test]
+    fn only_a_preview_says_that_it_secures_no_account() {
+        let mut shell = entry();
+        let area = Rect::new(24, 720 - 34, 400, 16);
+        let mut footer = |waits| {
+            shell.broker.waits = waits;
+            let mut pixels = std::vec![0; 400 * 16];
+            let mut canvas = Canvas::new(area, &mut pixels).unwrap();
+            shell.render(&mut canvas, 1280, 720, 1, 0);
+            pixels.iter().any(|&p| p & 0xff > 0x80)
+        };
+        assert!(footer(false));
+        assert!(!footer(true));
     }
 
     #[test]
