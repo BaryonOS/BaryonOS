@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "cee224c8c67504b081106fffa89a45ae8fc2012a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/nvme-disk-record-17980971845235",
+  "task": "Name an NVMe disk in the disk record of the boot protocol (issue 1755)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Version 2 of the disk record holds the place of a disk behind PCI bridges, its kind, sector size and identity, with host tests. No loader writes it and no kernel reads it yet, so no criterion changes."
+}
