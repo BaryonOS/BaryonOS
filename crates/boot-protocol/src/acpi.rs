@@ -3,8 +3,8 @@
 //! The loader copies only the fixed-size UEFI RSDP into the retained BootInfo
 //! page. Kernel callers provide a physical reader that validates firmware-memory
 //! ownership before mapping each table.
-use crate::ivrs::{Ivrs, Unit};
-use crate::PAGE_SIZE;
+use crate::ivrs::{Ivrs, Unit, REGISTER_BYTES};
+use crate::{MemoryMap, PAGE_SIZE};
 
 pub const HANDOFF_OFFSET: u64 = 192;
 pub const HANDOFF_SIZE: usize = 64;
@@ -246,6 +246,8 @@ pub struct Discovery {
     /// The root names the table of AMD IOMMUs, also when that table is damaged.
     pub has_ivrs: bool,
     pub ivrs: Option<Ivrs>,
+    /// `place_ivrs` found nothing else where the registers of the AMD IOMMUs are.
+    ivrs_placed: bool,
     pub madt: Madt,
     /// Physical address of the single FADT (`FACP`) root entry, 0 when absent
     /// or duplicated. Only the header signature is checked here; consumers
@@ -266,6 +268,7 @@ impl Discovery {
             dmar_has_other_structures: false,
             has_ivrs: false,
             ivrs: None,
+            ivrs_placed: false,
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
         }
@@ -313,10 +316,33 @@ impl Discovery {
 
     /// The same for an AMD IOMMU, on a computer without the Intel table.
     pub fn native_amd_unit(&self, device: u8, function: u8) -> Option<&Unit> {
-        if self.availability != Availability::MissingDmar {
+        if self.availability != Availability::MissingDmar || !self.ivrs_placed {
             return None;
         }
         self.ivrs.as_ref()?.unit_for(device, function)
+    }
+
+    /// Compare the registers of the AMD IOMMUs with the memory map. The table can name any
+    /// address, and the driver writes there: not to memory, so also not to the kernel or to
+    /// a page table, and not to the configuration space of PCI. The map may list the
+    /// registers as reserved (0) or as device memory (11), or leave them out. Until this
+    /// call `native_amd_unit` names nothing.
+    pub fn place_ivrs(&mut self, map: &MemoryMap<'_>) {
+        let pci = &self.mcfg[..usize::from(self.mcfg_count)];
+        self.ivrs_placed = self.ivrs.as_ref().is_some_and(|table| {
+            table.units().iter().all(|unit| {
+                let (start, end) = (unit.register_base, unit.register_base + REGISTER_BYTES);
+                (0..map.len()).filter_map(|i| map.descriptor(i)).all(|d| {
+                    // `MemoryMap::new` refuses a range that does not fit.
+                    let after = d.physical_start + d.number_of_pages * PAGE_SIZE;
+                    matches!(d.memory_type, 0 | 11) || end <= d.physical_start || after <= start
+                }) && pci.iter().all(|region| {
+                    // The address counts from bus 0, whatever the first bus is.
+                    let after = region.base + ((u64::from(region.end_bus) + 1) << 20);
+                    end <= region.base || after <= start
+                })
+            })
+        });
     }
 
     /// In-place equivalent of `empty`: every count gates its array, so no
@@ -330,6 +356,7 @@ impl Discovery {
         self.dmar_has_other_structures = false;
         self.has_ivrs = false;
         self.ivrs = None;
+        self.ivrs_placed = false;
         self.madt.status = MadtStatus::Missing;
         self.madt.cpu_count = 0;
         self.madt.online_capable = 0;
@@ -1152,13 +1179,78 @@ mod tests {
             fixture.tables[0].1 = table(b"XSDT", &entries);
             fixture.tables.push((0x4000, ivrs.clone()));
             let mut found = discover(&handoff, &mut fixture);
-            assert!(found.has_ivrs);
+            assert!(found.has_ivrs && found.native_amd_unit(5, 0).is_none());
+            place(&mut found, &[(7, 0x1000, 1)]);
             assert_eq!(found.mcfg_count, 1);
             let unit = found.native_amd_unit(5, 0).map(|unit| unit.register_base);
             assert_eq!(unit, amd.then_some(0xfed8_0000));
             assert_eq!(found.native_dma_unit(5, 0), None);
             found.reset(Availability::MissingDmar);
             assert_eq!((found.has_ivrs, found.ivrs), (false, None));
+        }
+    }
+
+    /// Memory type, first address and number of pages of each part of the map.
+    fn place(found: &mut Discovery, parts: &[(u32, u64, u64)]) {
+        let mut bytes = Vec::new();
+        for (kind, start, pages) in parts {
+            for word in [u64::from(*kind), *start, 0, *pages, 0] {
+                bytes.extend_from_slice(&word.to_le_bytes());
+            }
+        }
+        found.place_ivrs(&MemoryMap::new(&bytes, 40, 1).unwrap());
+    }
+
+    #[test]
+    fn the_registers_of_an_amd_iommu_are_neither_memory_nor_pci() {
+        const BASE: u64 = 0xfed8_0000;
+        let mut body = [0u8; 12 + 28];
+        body[1] = 48;
+        body[12..20].copy_from_slice(&[0x10, 0, 28, 0, 0x10, 0, 0x40, 0]);
+        body[20..28].copy_from_slice(&BASE.to_le_bytes());
+        body[36] = 1;
+        let mut found = Discovery::empty(Availability::MissingDmar);
+        found.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
+        assert!(found.ivrs.is_some() && found.native_amd_unit(5, 0).is_none());
+        let mut named = |parts: &[_], pci: &[McfgRegion]| {
+            found.mcfg[..pci.len()].copy_from_slice(pci);
+            found.mcfg_count = pci.len() as u8;
+            place(&mut found, parts);
+            found.native_amd_unit(5, 0).is_some()
+        };
+        // Not in the map, reserved, device memory, and memory right next to it.
+        let next = [(7, BASE - 0x1000, 1), (7, BASE + REGISTER_BYTES, 1)];
+        for good in [&next[..], &[(0, BASE, 4)], &[(11, BASE - 0x8000, 64)]] {
+            assert!(named(good, &[]));
+        }
+        // Every other kind (the kernel is of kind 2), and one page of the four is enough.
+        for kind in (1..=15)
+            .filter(|kind| *kind != 11)
+            .chain([0x7000_0000, u32::MAX])
+        {
+            assert!(!named(&[(kind, BASE - 0x10_0000, 0x1000)], &[]), "{kind}");
+        }
+        for page in 0..4 {
+            assert!(!named(
+                &[(0, 0x1000, 1), (7, BASE + page * PAGE_SIZE, 1)],
+                &[]
+            ));
+        }
+        let region = |base, start_bus, end_bus| McfgRegion {
+            base,
+            segment: 0,
+            start_bus,
+            end_bus,
+        };
+        let far = region(0x8000_0000, 0, 255);
+        for (pci, good) in [
+            (region(0xfec0_0000, 0, 0), true),
+            (region(0xfee0_0000, 0, 0), true),
+            (region(0xfed0_0000, 0, 0), false),
+            // The registers lie at bus 13 and the region begins at bus 13.
+            (region(0xfe00_0000, 13, 13), false),
+        ] {
+            assert_eq!(named(&next, &[far, pci]), good, "{pci:?}");
         }
     }
 

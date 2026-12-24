@@ -479,6 +479,8 @@ mod tests {
         for kind in 0x20..=0x22 {
             let table = memory(kind, 32, 0x1000, 0x1000).unwrap();
             assert!(table.has_memory_definitions && !table.has_other_blocks);
+            // For all devices, for one or for a range: the table then names no unit.
+            assert!(table.unit_for(3, 0).is_none());
         }
         for (size, start, length) in [
             (28, 0x1000, 0x1000),
