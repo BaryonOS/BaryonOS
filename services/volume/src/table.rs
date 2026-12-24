@@ -1190,15 +1190,6 @@ impl SlotScan {
         }
     }
 
-    /// A slot with a sector that cannot be read.
-    const UNREADABLE: Self = Self {
-        states: [SectorState::Invalid; TABLE_SECTORS_USIZE],
-        format_marker: false,
-        newer: false,
-        valid: None,
-        format: 0,
-    };
-
     /// Acceptable companion of a durable generation `g`: each sector is the
     /// previous copy `g-1` (zero when `g == 1`), a written sector of the
     /// interrupted next attempt `g+1`, or a torn sector.
@@ -1389,12 +1380,17 @@ pub fn recover_or_unclaimed(
         },
     };
     let mut unread = false;
-    let mut scan = |slot| match SlotScan::scan(slot, |index| ahead.table(disk, slot, index), out) {
-        Err(Status::Io) if !unread => {
-            unread = true;
-            Ok(SlotScan::UNREADABLE)
-        }
-        scan => scan,
+    let mut scan = |slot| {
+        let earlier = unread;
+        let sector = |index| match ahead.table(disk, slot, index) {
+            // Counts as torn, so that the other sectors still show how old the copy is.
+            Err(Status::Io) if !earlier => {
+                unread = true;
+                Ok([0xff; SECTOR])
+            }
+            read => read,
+        };
+        SlotScan::scan(slot, sector, out)
     };
     let (zero, one) = (scan(0)?, scan(1)?);
     let sealed = [zero, one].iter().any(|scan| {
