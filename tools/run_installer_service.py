@@ -222,15 +222,19 @@ def refused(size: int = SIZE):
     return check
 
 
-def left(drives: int):
-    """The person shut the computer down, and there was no right to write."""
-    def check(_case, serial, evidence):
-        found = steps(serial)
-        lines = serial.replace(b"\r", b"").split(b"\n")
-        seen = sum(line.startswith(SEEN) for line in medium.lines(serial))
-        passed = found == START and OFF in lines and seen == drives
-        return passed and evidence["actions"][-1:] == [dict(picture="end")], f"leaving reported {found} on {seen} drives"
-    return check
+def left(case, serial, evidence):
+    """The person shut the computer down: all that refused() asks, and the power went off."""
+    passed, found = refused()(case, serial, evidence)
+    return passed and OFF in serial.replace(b"\r", b"").split(b"\n"), f"{found}, and leaving asks for {OFF.decode()}"
+
+
+def settled(variables: bytes) -> str:
+    """The digest of the firmware variables without the token, which every start of the medium draws again."""
+    head, mark, rest = variables.partition(b"BOSPND01")
+    if not mark or b"BOSPND01" in rest or len(rest) < 32:
+        raise ValueError("the firmware does not hold one pending installation")
+    return hashlib.sha256(head + mark + bytes(32) + rest[32:]).hexdigest()
+
 
 def stopped(_case, serial, evidence):
     """The reading of the whole disk before the first write found content of its own."""
@@ -473,14 +477,14 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         return dict(unchanged("undecided", refused(), one, person=Undecided), kept=remains(one))
 
-    def leaves(name: str, person, drives: int) -> dict:
+    def leaves(name: str, person) -> dict:
         one = bench(name)
         one.empty()
-        return dict(unchanged(name, left(drives), one, person=person), kept=remains(one))
+        return dict(unchanged(name, left, one, person=person), kept=remains(one))
 
     def remains(one: Bench) -> dict:
         state = sorted(path for path in one.tpm.rglob("*") if path.is_file() and path.stat().st_size)
-        return dict(variables=medium.digest(one.directory / "OVMF_VARS.fd"), tpm=[(p.name, medium.digest(p)) for p in state])
+        return dict(variables=settled((one.directory / "OVMF_VARS.fd").read_bytes()), tpm=[(p.name, medium.digest(p)) for p in state])
 
     def early() -> dict:
         one = bench("no-token")
@@ -566,8 +570,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                 "no-answer": pool.submit(no_answer),
                 "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
-                "leaves-plan": pool.submit(leaves, "leaves-plan", LeavesPlan, 0),
-                "leaves-chosen": pool.submit(leaves, "leaves-chosen", LeavesChosen, 1),
+                "leaves-plan": pool.submit(leaves, "leaves-plan", LeavesPlan),
+                "leaves-chosen": pool.submit(leaves, "leaves-chosen", LeavesChosen),
                 "content": pool.submit(content), "no-token": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})

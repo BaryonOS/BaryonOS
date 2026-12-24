@@ -62,6 +62,33 @@ class PowerCuts(unittest.TestCase):
         for end in (before, picture(2, 3, 4, 5)):
             self.assertFalse(runner.whole(before, end))
 
+    def test_only_the_token_of_the_medium_may_differ(self):
+        def variables(token, minimum=2, before=b"x"):
+            return before + struct.pack("<8s32sQQ", b"BOSPND01", token, minimum, 0) + b"tail"
+
+        kept = runner.settled(variables(b"a" * 32))
+        self.assertEqual(kept, runner.settled(variables(b"b" * 32)))
+        for other in (variables(b"a" * 32, minimum=3), variables(b"a" * 32, before=b"y"), variables(b"a" * 32) + b"more"):
+            self.assertNotEqual(kept, runner.settled(other))
+        for wrong in (b"", b"BOSPND01short", variables(b"a" * 32) * 2):
+            with self.assertRaises(ValueError):
+                runner.settled(wrong)
+
+    def test_leaving_needs_the_power_off_and_no_right_to_write(self):
+        seen = f"{runner.SEEN}{runner.SIZE // 512:020d}"
+        end = dict(actions=[dict(picture="end")])
+
+        def check(*lines, evidence=end):
+            return runner.left(None, "\r\n".join([*lines, ""]).encode(), evidence)[0]
+
+        off = runner.OFF.decode()
+        good = [runner.START[0], seen, seen, runner.START[1], seen, off]
+        self.assertTrue(check(*good))
+        self.assertFalse(check(*good[:-1]))
+        self.assertFalse(check(*good, evidence=dict(actions=[])))
+        self.assertFalse(check(*good[:-1], runner.DONE[0], off))
+        self.assertFalse(check(*good, f"{runner.SEEN}{7:020d}"))
+
 
 if __name__ == "__main__":
     unittest.main()
