@@ -2,7 +2,11 @@
 mod adapter;
 #[cfg(feature = "comparison")]
 mod baseline;
+#[cfg(feature = "comparison")]
+mod measure;
 mod portable;
+#[cfg(any(test, feature = "comparison"))]
+mod quick;
 use adapter::{io, new_file, sync_parent, Keys, Store};
 use baryon_format::*;
 use std::{
@@ -79,6 +83,10 @@ fn run() -> Result<()> {
     let start = Instant::now();
     if let Some(op) = action.strip_prefix("snapshot-") {
         return portable::run(op, path, dir, start);
+    }
+    #[cfg(feature = "comparison")]
+    if action == "measure" {
+        return measure::run(path, dir, get(3)?);
     }
     #[cfg(feature = "comparison")]
     if action.starts_with("tar-") || action.starts_with("folder-") {
