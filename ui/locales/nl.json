@@ -2903,6 +2903,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Niet nu, afsluiten",
+   "source": "0c297931",
+   "status": "machine-translated"
+  },
   "ins_nothing_written": {
    "text": "Er wordt niets geschreven voordat je akkoord gaat.",
    "source": "e185e7f4",

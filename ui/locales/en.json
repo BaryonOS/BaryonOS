@@ -1951,6 +1951,9 @@
    "text": "Your plan",
    "context": "Title of the installer"
   },
+  "ins_not_now": {
+   "text": "Not now, shut down"
+  },
   "ins_nothing_written": {
    "text": "Nothing is written before you agree.",
    "context": "Installer",

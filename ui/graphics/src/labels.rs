@@ -558,6 +558,7 @@ catalog! {
     app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
     storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
     ins_plan: "Your plan", "Je plan";
+    ins_not_now: "Not now, shut down", "Niet nu, afsluiten";
     ins_nothing_written: "Nothing is written before you agree.", "Er wordt niets geschreven voordat je akkoord gaat.";
     ins_place: "Where", "Waar";
     ins_no_place: "Choose the drive for Baryon OS.", "Kies de schijf voor Baryon OS.";

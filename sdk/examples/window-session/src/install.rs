@@ -402,10 +402,14 @@ impl Installer {
     pub fn controls(&self, mut each: impl FnMut(Control)) {
         match self.screen {
             Screen::Plan => {
-                each(Control::ChooseDrive);
-                if self.chosen().is_some() {
-                    each(Control::Install);
+                // Once the computer shuts down, nobody can agree to a write any more.
+                if !self.restarting {
+                    each(Control::ChooseDrive);
+                    if self.chosen().is_some() {
+                        each(Control::Install);
+                    }
                 }
+                each(Control::Shutdown);
             }
             Screen::Where => {
                 for (index, _) in self.page() {

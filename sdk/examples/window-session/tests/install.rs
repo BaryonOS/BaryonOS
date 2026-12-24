@@ -390,6 +390,40 @@ fn consent_counts_only_a_second_after_the_plan_was_visible() {
 }
 
 #[test]
+fn the_plan_can_be_left_without_a_choice_and_never_together_with_a_consent() {
+    // No drive, a drive that is too small, and a chosen drive.
+    let mut nothing = installer(&[]);
+    seen(&mut nothing);
+    let small = drive(1, "Small", 1 << 20, Classification::Blank);
+    for mut plan in [nothing, installer(&[small]), planned()] {
+        assert_eq!(plan.screen(), Screen::Plan);
+        assert_eq!(controls(&plan).last(), Some(&Control::Shutdown));
+        assert_ne!(plan.focus(), Some(Control::Shutdown));
+        assert!(matches!(
+            act(&mut plan, Control::Shutdown),
+            Some(Request::Shutdown)
+        ));
+        // From here on there is no consent.
+        assert_eq!(controls(&plan), [Control::Shutdown]);
+        assert!(act(&mut plan, Control::Install).is_none());
+        assert!(texts(&plan).iter().any(|text| text == UI.ins_shutting_down));
+    }
+    // And after a consent there is no way to shut down from the plan.
+    let mut agreed = planned();
+    assert!(matches!(
+        act(&mut agreed, Control::Install),
+        Some(Request::Install(_))
+    ));
+    assert!(act(&mut agreed, Control::Shutdown).is_none());
+    // A computer that cannot shut down gives the plan back.
+    let mut stays = planned();
+    act(&mut stays, Control::Shutdown);
+    stays.restart_refused();
+    assert!(controls(&stays).contains(&Control::Install));
+    assert!(texts(&stays).iter().any(|text| text == UI.ins_no_shutdown));
+}
+
+#[test]
 fn one_key_never_chooses_and_agrees() {
     let mut installer = installer(&[blank()]);
     act(&mut installer, Control::ChooseDrive);
