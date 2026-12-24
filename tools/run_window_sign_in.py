@@ -47,6 +47,7 @@ END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED = 
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
+LATE, AFTER = "late words", "words of later"
 
 
 def guest_memory(pid: int, order: int | None = None) -> bytes:
@@ -135,7 +136,8 @@ class Person(net.RelinkFault):
             self.type(SECRET)
             self.press("ret")
             # A refusal before it can leave a wait, in which the form accepts nothing.
-            yield lambda: self.page == DESKTOP or self.waited(15)
+            # On the page before the desktop it can be busy for longer.
+            yield lambda: self.page == DESKTOP or self.page == AUTH and self.waited(15)
         self.note("desktop")
 
 
@@ -430,6 +432,27 @@ class Raised(Look):
         yield from self.enter()
 
 
+class TypesOn(Look):
+    """Goes on typing while the desktop opens. No app may get it, and Files gets what comes later."""
+    def steps(self):
+        yield from self.form()
+        self.type(SECRET)
+        self.press("ret")
+        yield lambda: self.page != AUTH
+        while self.page != DESKTOP:
+            self.type(LATE)
+            yield lambda: True
+        self.type(LATE)
+        self.note("typed on while the desktop opened")
+        # The first time it opens the document that gets the next one.
+        while AFTER.encode() not in guest_memory(self.pid):
+            paused = time.monotonic()
+            yield lambda: time.monotonic() - paused > 5
+            self.type(AFTER)
+        self.note("the desktop gets the keys of later")
+        self.gone(LATE, SECRET)
+
+
 class CutMaking(Look):
     """The machine stops at once, and its power goes away. A software TPM proves nothing about its own memory."""
     def steps(self):
@@ -660,6 +683,7 @@ CASES = {
     "ended-open": (First, EndedOpen),
     "screen-ended": (First, ScreenEnded),
     "lock-during": (First, Raised),
+    "types-on": (First, TypesOn),
     "cut-making": (CutMaking, After),
     "cut-shown": (CutShown, First),
     "cut-defined": (CutDefined, First),

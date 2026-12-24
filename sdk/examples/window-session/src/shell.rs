@@ -1368,7 +1368,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => ["", "", "", ""],
         }
     }
-    fn local_account(&self) -> Option<AccountId> {
+    #[cfg(test)]
+    pub(crate) fn flow(&mut self) -> &mut SessionFlow {
+        &mut self.flow
+    }
+    pub(crate) fn local_account(&self) -> Option<AccountId> {
         match self.flow.selected_account() {
             Some(Account::LocalUser(id)) => Some(id),
             _ => None,

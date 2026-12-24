@@ -14,24 +14,67 @@ use nieuw_os_window_session::{
     sign_in::{self, AUTH_TAG},
 };
 
-const ENTROPY: u64 = 48;
-const BRANCH: u64 = 56;
-const FROM_SCREEN: u64 = 64;
-/// The place of the screen: change number, process and send handle.
-const SCREEN: u64 = 72;
-const FROM_INIT: u64 = 96;
-const TO_INIT: u64 = 104;
-const INIT_PID: u64 = 112;
-const FROM_STORE: u64 = 120;
-const TO_STORE: u64 = 128;
-const STORE_PID: u64 = 136;
-/// The number of this link to the settings service.
-const STORE_LINK: u64 = 144;
-/// 1 while the kernel may confirm an update that is on trial.
-const WORKS: u64 = 984;
-/// 1 while the service waits between two turns, not in the middle of one. The kernel of a
-/// TEST image then looks at the stack (`window_erased_stacks.rs`).
-const BETWEEN: u64 = 976;
+/// How many times something happened, and in the word after it the status of the last time.
+#[derive(Clone, Copy)]
+struct Count(u64);
+
+/// Every word of this process is in this one list, so that no two uses can share a word:
+/// that does not compile.
+macro_rules! words {
+    ($($(#[$text:meta])* $name:ident: $size:tt = $at:literal;)*) => {
+        $($(#[$text])* const $name: words!(@type $size) = words!(@value $size $at);)*
+        const _: () = assert!(apart(&[$(($at, $size)),*]), "two uses of one word");
+    };
+    (@type 2) => { Count };
+    (@type $size:tt) => { u64 };
+    (@value 2 $at:literal) => { Count($at) };
+    (@value $size:tt $at:literal) => { $at };
+}
+/// Whether each of these uses, a place and a number of words, has its words for itself.
+const fn apart(uses: &[(u64, u64)]) -> bool {
+    let mut i = 0;
+    while i < uses.len() {
+        let mut j = 0;
+        while j < i {
+            if uses[i].0 < uses[j].0 + 8 * uses[j].1 && uses[j].0 < uses[i].0 + 8 * uses[i].1 {
+                return false;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    true
+}
+words! {
+    /// 1 when the service runs.
+    RUNS: 1 = 40;
+    ENTROPY: 1 = 48;
+    BRANCH: 1 = 56;
+    FROM_SCREEN: 1 = 64;
+    /// The place of the screen: change number, process and send handle.
+    SCREEN: 3 = 72;
+    FROM_INIT: 1 = 96;
+    TO_INIT: 1 = 104;
+    INIT_PID: 1 = 112;
+    FROM_STORE: 1 = 120;
+    TO_STORE: 1 = 128;
+    STORE_PID: 1 = 136;
+    /// The number of this link to the settings service.
+    STORE_LINK: 1 = 144;
+    REPLIES: 2 = 480;
+    STORE_ANSWERS: 2 = 496;
+    REQUESTS: 2 = 512;
+    STORE_REQUESTS: 2 = 528;
+    TPM_ANSWERS: 2 = 544;
+    /// The kernel of a TEST image reads it as the answers to the one above, and expects 0.
+    #[allow(dead_code)]
+    NEVER: 1 = 560;
+    /// 1 while the service waits between two turns, not in the middle of one. The kernel of a
+    /// TEST image then looks at the stack (`window_erased_stacks.rs`).
+    BETWEEN: 1 = 976;
+    /// 1 while the kernel may confirm an update that is on trial.
+    WORKS: 1 = 984;
+}
 /// Ticks of the kernel's clock in a second.
 const HZ: u64 = 100;
 /// Polls of the random device before it counts as absent.
@@ -69,8 +112,8 @@ fn give(to: SendEndpoint, tag: u64, bytes: &[u8]) -> Result<bool, Error> {
     }
 }
 
-/// For the kernel's report: how many messages passed, and the status of the last one.
-fn count(at: u64, status: u64) {
+/// For the kernel's report.
+fn count(Count(at): Count, status: u64) {
     support::put(at, support::word(at) + 1);
     support::put(at + 8, status);
 }
@@ -85,7 +128,7 @@ impl Screen for ScreenLink {
     fn receive(&mut self) -> Option<(u32, [u8; auth_core::wire::SIZE])> {
         let pid = screen().pid();
         let message: [u8; auth_core::wire::SIZE] = take(FROM_SCREEN, AUTH_TAG, pid)?;
-        count(512, u64::from(message[0]));
+        count(REQUESTS, u64::from(message[0]));
         Some((u32::try_from(pid).ok()?, message))
     }
     fn reply(&mut self, to: u32, message: &[u8; auth_core::wire::SIZE]) -> bool {
@@ -93,7 +136,7 @@ impl Screen for ScreenLink {
         let status = i32::from_le_bytes([message[12], message[13], message[14], message[15]]);
         // 256 * the operation that it answers added.
         let op = u64::from(message[0] & !auth_core::wire::REPLY);
-        count(480, u64::from(status.unsigned_abs()) + 256 * op);
+        count(REPLIES, u64::from(status.unsigned_abs()) + 256 * op);
         // Each screen has its own endpoint, so no later one can read what is sent here.
         match peer.send() {
             Some(send) if peer.pid() == u64::from(to) => {
@@ -142,13 +185,16 @@ impl Queue for StoreLink {
             let whole = records::parse_request(message).is_some_and(|part| {
                 part.op == records::OP_WRITE && part.offset + part.data.len() == part.total
             });
-            count(528, u64::from(message[6]) + 256 * u64::from(whole));
+            count(
+                STORE_REQUESTS,
+                u64::from(message[6]) + 256 * u64::from(whole),
+            );
         }
         Ok(sent)
     }
     fn receive(&mut self) -> Option<[u8; records::SIZE]> {
         let answer: [u8; records::SIZE] = take(FROM_STORE, records::TAG, support::word(STORE_PID))?;
-        count(496, u64::from(answer[24]));
+        count(STORE_ANSWERS, u64::from(answer[24]));
         Some(answer)
     }
 }
@@ -201,7 +247,7 @@ impl Tpm for O2 {
         loop {
             match native::auth_tpm_collect(op as u64, reply) {
                 Ok(result) => {
-                    count(544, op as u64);
+                    count(TPM_ANSWERS, op as u64);
                     return result.map_err(Fault::Refused);
                 }
                 Err(error) if error.is_again() => {
@@ -240,7 +286,7 @@ fn service() -> &'static mut Service {
 pub fn run() -> ! {
     let service = service();
     // For the kernel's report: the service runs.
-    support::put(40, 1);
+    support::put(RUNS, 1);
     loop {
         turn(service);
         support::put(WORKS, u64::from(service.works()));
