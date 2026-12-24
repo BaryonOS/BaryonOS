@@ -1,0 +1,9 @@
+{
+ "date": "2026-12-24",
+ "source_commit": "97bf493ba70fa591809502abe2b4cbc4bf802718",
+ "assessment_basis": "parent_commit",
+ "branch": "claude/volume-fault-seeds",
+ "task": "Random faults while all domains of a volume work at the same time (#1861)",
+ "previous_score": 49,
+ "summary": "49/100 unchanged. A host test compares every answer of the volume service with what is on the disk after failed writes, failed flushes and new mounts. No criterion is accepted by it."
+}
