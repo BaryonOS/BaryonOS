@@ -6,16 +6,38 @@ pub const TAG: u64 = 0x4e49_4e50_5554_0001;
 pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;
 pub const PS2_PROFILE: u64 = 1;
-pub const HID_PROFILE: u64 = 2;
+
+/// A change from a USB keyboard or mouse: the four bytes of kernel call 0x85.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// HID usage.
+    Key(u8, bool),
+    /// 0 to 2: left, right, middle.
+    Button(u8, bool),
+    /// Steps to the right and down.
+    Move(i8, i8),
+    /// Something was lost, so nothing is held any more.
+    ReleaseAll,
+}
+
+impl Change {
+    pub fn decode(value: u64) -> Option<Self> {
+        match u32::try_from(value).ok()?.to_le_bytes() {
+            [1, usage, down @ 0..=1, 0] if usage != 0 => Some(Self::Key(usage, down == 1)),
+            [2, button @ 0..=2, down @ 0..=1, 0] => Some(Self::Button(button, down == 1)),
+            [3, right, below, 0] => Some(Self::Move(right as i8, below as i8)),
+            [4, 0, 0, 0] => Some(Self::ReleaseAll),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u16)]
 pub enum Operation {
     Sync = 1,
     Sample = 2,
-    HidKeyboard = 3,
-    HidMouse = 4,
-    HidDetach = 5,
+    Change = 3,
     Focus = 16,
     ClientDead = 32,
     SourceDead = 33,
@@ -80,9 +102,7 @@ impl Request {
         let operation = match u16::from_le_bytes([bytes[6], bytes[7]]) {
             1 => Operation::Sync,
             2 => Operation::Sample,
-            3 => Operation::HidKeyboard,
-            4 => Operation::HidMouse,
-            5 => Operation::HidDetach,
+            3 => Operation::Change,
             16 => Operation::Focus,
             32 => Operation::ClientDead,
             33 => Operation::SourceDead,
@@ -106,18 +126,9 @@ impl Request {
             return Err(Error::Malformed);
         }
         let valid = match operation {
-            Operation::Sync => {
-                matches!(request.arg0, PS2_PROFILE | HID_PROFILE) && request.arg1 == 0
-            }
+            Operation::Sync => request.arg0 == PS2_PROFILE && request.arg1 == 0,
             Operation::Sample => request.arg0 <= u8::MAX as u64 && request.arg1 <= u8::MAX as u64,
-            Operation::HidKeyboard => request.arg1 == 0,
-            Operation::HidMouse => {
-                (3..=8).contains(&request.arg1)
-                    && request.arg0.to_le_bytes()[request.arg1 as usize..]
-                        .iter()
-                        .all(|byte| *byte == 0)
-            }
-            Operation::HidDetach => (1..=3).contains(&request.arg0) && request.arg1 == 0,
+            Operation::Change => Change::decode(request.arg0).is_some() && request.arg1 == 0,
             Operation::Focus => request.arg1 == 0,
             Operation::ClientDead | Operation::Ack => request.arg0 != 0 && request.arg1 == 0,
             Operation::SourceDead

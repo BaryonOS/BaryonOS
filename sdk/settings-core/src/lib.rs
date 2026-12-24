@@ -7,7 +7,7 @@
 use sha2::{Digest, Sha256};
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 8;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -20,6 +20,8 @@ const SCHEMA_V4: u32 = 4;
 const SCHEMA_V5: u32 = 5;
 /// Schema 6 adds the language, in the low seven bits of the last byte.
 const SCHEMA_V6: u32 = 6;
+/// Schema 7 adds the sticky keys, in the high bit of the last byte.
+const SCHEMA_V7: u32 = 7;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -93,6 +95,88 @@ impl Language {
     }
 }
 
+/// The time where the computer is. Summer time follows from the date.
+/// shortcut: only the zones of the European Union in Europe, a longer list needs its own page
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(u8)]
+pub enum Zone {
+    /// Nobody chose one: the language decides.
+    #[default]
+    None,
+    Utc,
+    Azores,
+    /// Lisbon, Dublin and London.
+    Western,
+    /// Berlin and Paris.
+    Central,
+    /// Athens and Helsinki.
+    Eastern,
+}
+
+impl Zone {
+    const ALL: [Self; 6] = [
+        Self::None,
+        Self::Utc,
+        Self::Azores,
+        Self::Western,
+        Self::Central,
+        Self::Eastern,
+    ];
+
+    pub const fn number(self) -> u8 {
+        self as u8
+    }
+
+    /// Strict inverse of `number`; an unknown zone is refused.
+    pub fn from_number(number: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(number)).copied()
+    }
+
+    /// The zone of most people who read this language, for as long as nobody chose one.
+    /// English and no language say too little about the place.
+    pub fn or_usual(self, language: Language) -> Self {
+        match (self, language.code()) {
+            (Self::None, None | Some("en")) => Self::Utc,
+            (Self::None, Some("ga" | "pt")) => Self::Western,
+            (Self::None, Some("bg" | "el" | "et" | "fi" | "lt" | "lv" | "ro")) => Self::Eastern,
+            (Self::None, Some(_)) => Self::Central,
+            _ => self,
+        }
+    }
+
+    /// The next zone to choose; `None` cannot be chosen.
+    pub fn next(self) -> Self {
+        Self::from_number(self.number() + 1).unwrap_or(Self::Utc)
+    }
+
+    /// Seconds to add to `unix` for the time on the clock.
+    pub fn offset(self, unix: i64) -> i64 {
+        let winter = match self {
+            Self::None | Self::Utc => return 0,
+            Self::Azores => -1,
+            Self::Western => 0,
+            Self::Central => 1,
+            Self::Eastern => 2,
+        };
+        3600 * (winter + i64::from(summer(unix)))
+    }
+}
+
+/// Summer time: from 01:00 UTC on the last Sunday of March until 01:00 UTC on the
+/// last Sunday of October (Directive 2000/84/EC; the United Kingdom has the same).
+fn summer(unix: i64) -> bool {
+    // Years that start on 1 March have their leap day at the end.
+    let day = unix.div_euclid(86_400) + 719_468;
+    let of_era = day.rem_euclid(146_097);
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let first_of_march = day - (of_era - (365 * year + year / 4 - year / 100));
+    let last_sunday = |after: i64| {
+        let last = first_of_march + after - 719_468;
+        (last - (last + 4).rem_euclid(7)) * 86_400 + 3600
+    };
+    (last_sunday(30)..last_sunday(244)).contains(&unix)
+}
+
 /// Two independent idle timers, stored as positions in the lists above.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Timers {
@@ -153,6 +237,7 @@ pub struct Settings {
     sticky_keys: bool,
     timers: Timers,
     language: Language,
+    zone: Zone,
 }
 
 impl Settings {
@@ -178,6 +263,7 @@ impl Settings {
             sticky_keys: false,
             timers: Timers::DEFAULT,
             language: Language::NONE,
+            zone: Zone::None,
         })
     }
 
@@ -232,6 +318,14 @@ impl Settings {
 
     pub const fn language(self) -> Language {
         self.language
+    }
+
+    pub const fn with_zone(self, zone: Zone) -> Self {
+        Self { zone, ..self }
+    }
+
+    pub const fn zone(self) -> Zone {
+        self.zone
     }
 
     pub const fn timers(self) -> Timers {
@@ -449,7 +543,7 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
         Theme::Light => 1,
         Theme::Dark => 2,
     };
-    bytes[1] = u8::from(settings.reduced_motion);
+    bytes[1] = u8::from(settings.reduced_motion) | settings.zone.number() << 1;
     bytes[2..4].copy_from_slice(&settings.text_scale_percent.to_le_bytes());
     bytes[4] = match settings.contrast {
         Contrast::Standard => 0,
@@ -493,11 +587,11 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
         SCHEMA_V3 => 0b01,
         _ => 0,
     };
-    if bytes[1] > 1 || bytes[6] & !allowed_flags != 0 {
+    if version < SCHEMA_VERSION && bytes[1] > 1 || bytes[6] & !allowed_flags != 0 {
         return None;
     }
     let allowed = match version {
-        SCHEMA_VERSION => 0xff,
+        SCHEMA_V7.. => 0xff,
         SCHEMA_V6 => 0x7f,
         _ => 0,
     };
@@ -506,10 +600,11 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     }
     let language = Language::from_number(bytes[7] & 0x7f)?;
     let timers = Timers::from_bits(bytes[6] >> 2)?;
+    let zone = Zone::from_number(bytes[1] >> 1)?;
     Settings::new(
         theme,
         u16::from_le_bytes([bytes[2], bytes[3]]),
-        bytes[1] != 0,
+        bytes[1] & 1 != 0,
     )
     .ok()
     .map(|settings| {
@@ -520,6 +615,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
             .with_sticky_keys(bytes[7] >> 7 != 0)
             .with_timers(timers)
             .with_language(language)
+            .with_zone(zone)
     })
 }
 
@@ -529,8 +625,10 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     // Older readers reject either slot with an unknown schema, even the inactive one.
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
-    let version = if needs(Settings::sticky_keys) {
+    let version = if needs(|settings| settings.zone != Zone::None) {
         SCHEMA_VERSION
+    } else if needs(Settings::sticky_keys) {
+        SCHEMA_V7
     } else if needs(|settings| settings.language != Language::default()) {
         SCHEMA_V6
     } else if needs(|settings| settings.timers != Timers::default()) {

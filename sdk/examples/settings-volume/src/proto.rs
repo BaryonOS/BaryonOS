@@ -11,7 +11,7 @@
 
 use nieuw_os_settings_core::{
     Contrast, Error, Language, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore,
-    Theme, Timers,
+    Theme, Timers, Zone,
 };
 
 use crate::encode;
@@ -55,11 +55,8 @@ pub fn decode(value: u64) -> Option<Settings> {
         2 => Theme::Dark,
         _ => return None,
     };
-    let motion = match value >> 8 & 0xff {
-        0 => false,
-        1 => true,
-        _ => return None,
-    };
+    let motion = value >> 8 & 1 != 0;
+    let zone = Zone::from_number((value >> 9 & 0x7f) as u8)?;
     let contrast = if value >> 32 & 1 == 1 {
         Contrast::High
     } else {
@@ -83,6 +80,7 @@ pub fn decode(value: u64) -> Option<Settings> {
                 .with_sticky_keys(value >> 63 != 0)
                 .with_timers(timers)
                 .with_language(language)
+                .with_zone(zone)
         })
 }
 

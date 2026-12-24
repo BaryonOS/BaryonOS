@@ -228,6 +228,9 @@ impl Transport for FailDisplay {
     fn input_read(&mut self, _: InputSource, _: &mut [u8; 32]) -> Result<u64, Error> {
         panic!("no raw input")
     }
+    fn input_change(&mut self, _: InputSource, _: &mut [u8; 4]) -> Result<u64, Error> {
+        panic!("no raw input")
+    }
 }
 fn h(operation: sur::Operation) -> Header {
     Header {

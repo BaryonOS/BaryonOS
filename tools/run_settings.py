@@ -8,7 +8,7 @@ disposable volume image chain, each checked by an independent host oracle.
 4 settings-recover, domain 0's newest slot damaged -> fallback to the other
   slot (gen 2 = S2; gen 1 was overwritten by step 3's revert).
 5 settings-recover, both domain-0 slots damaged -> Corrupt refusal, no writes.
-6 settings-recover, domain 0's older slot replaced by a schema-8 record with a
+6 settings-recover, domain 0's older slot replaced by a schema-9 record with a
   valid SHA-256 -> UnsupportedVersion refusal although the other slot is valid.
 
 Damage edits settings bytes and then repairs the volume's FNV sums, so the
@@ -36,14 +36,16 @@ import volume_disk
 
 FEATURE = {"settings": "test-volume-settings", "settings-recover": "test-volume-settings-recover"}
 MARKER = {"settings": "SETTINGS", "settings-recover": "SETTINGS_RECOVER"}
-SLOT_LEN, BODY_LEN, MAGIC, SCHEMA = 96, 64, b"BOSSET01", 7
+SLOT_LEN, BODY_LEN, MAGIC, SCHEMA = 96, 64, b"BOSSET01", 8
 SCHEMA_V1 = 1  # no contrast byte; byte 4 of a settings value is reserved zero
 SCHEMA_V2 = 2  # no pointer bytes; bytes 5 and 6 of a settings value are reserved zero
 SCHEMA_V3 = 3  # byte 6 has only the keep-visible bit
 SCHEMA_V4 = 4  # byte 6 has only the keep-visible and right-primary bits
 SCHEMA_V5 = 5  # byte 7 (language) is reserved zero
 SCHEMA_V6 = 6  # byte 7 has no sticky-keys bit
+SCHEMA_V7 = 7  # byte 1 has no time zone
 LANGUAGES = 24
+ZONES = 5
 BLANK_CHOICES, LOCK_CHOICES = 5, 4  # positions in byte 6, bits 2-4 and 5-7
 DOMAINS = 2
 # Settings slot i of domain d is volume object d * PER_DOMAIN + i.
@@ -59,6 +61,8 @@ SLOT_NAMES = ("settings-a", "settings-b")
 MOTION_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret", *("tab",) * 5, "ret")
 # The same way to Time and language, then its one control (pinned by tests/language.rs there).
 LANGUAGE_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 10, "ret", *("tab",) * 3, "ret")
+# The same way to the time zone, the row after the language.
+ZONE_KEYS = (*LANGUAGE_KEYS[:-1], "tab", "ret")
 # The same way to Accessibility, then its last control (pinned like MOTION_KEYS).
 STICKY_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret", *("tab",) * 9, "ret")
 # Report word 496 (sdk/examples/settings-volume/src/lib.rs `code`).
@@ -80,7 +84,7 @@ STEPS = {
     3: ("settings", "previous", {0: (3, S1[0], 0), 1: (3, S1[1], 0)}),
     4: ("settings-recover", "damage-newest", {0: (2, S2[0], 0), 1: (3, S1[1], 0)}),
     5: ("settings-recover", "damage-both", {0: (0, 0, CORRUPT), 1: (3, S1[1], 0)}),
-    6: ("settings-recover", "schema-8", {0: (0, 0, UNSUPPORTED), 1: (3, S1[1], 0)}),
+    6: ("settings-recover", "schema-9", {0: (0, 0, UNSUPPORTED), 1: (3, S1[1], 0)}),
 }
 MAX_TIMEOUT = 600
 
@@ -92,14 +96,14 @@ def decode_settings(raw: bytes, version: int = SCHEMA):
     theme, motion, scale = raw[0], raw[1], struct.unpack_from("<H", raw, 2)[0]
     if raw[4] > (0 if version == SCHEMA_V1 else 1) or raw[7] & 0x7f > LANGUAGES:
         return None
-    if raw[7] & ~{SCHEMA: 0xff, SCHEMA_V6: 0x7f}.get(version, 0):
+    if raw[7] & ~{SCHEMA: 0xff, SCHEMA_V7: 0xff, SCHEMA_V6: 0x7f}.get(version, 0):
         return None
-    allowed_flags = {SCHEMA_V3: 0b01, SCHEMA_V4: 0b11, SCHEMA_V5: 0xff, SCHEMA_V6: 0xff, SCHEMA: 0xff}.get(version, 0)
+    allowed_flags = {SCHEMA_V3: 0b01, SCHEMA_V4: 0b11, SCHEMA_V5: 0xff, SCHEMA_V6: 0xff, SCHEMA_V7: 0xff, SCHEMA: 0xff}.get(version, 0)
     if raw[5] > (2 if version >= SCHEMA_V3 else 0) or raw[6] & ~allowed_flags:
         return None
     if raw[6] >> 2 & 7 >= BLANK_CHOICES or raw[6] >> 5 >= LOCK_CHOICES:
         return None
-    if theme > 2 or motion > 1 or not 75 <= scale <= 300:
+    if theme > 2 or motion >> 1 > (ZONES if version == SCHEMA else 0) or not 75 <= scale <= 300:
         return None
     return int.from_bytes(raw[:8], "little")
 
@@ -113,7 +117,7 @@ def decode_record(raw: bytes):
     if raw[:8] != MAGIC or raw[BODY_LEN:] != hashlib.sha256(raw[:BODY_LEN]).digest():
         return ("bad",)
     version, flag = struct.unpack_from("<IB", raw, 8)
-    if version not in (SCHEMA, SCHEMA_V6, SCHEMA_V5, SCHEMA_V4, SCHEMA_V3, SCHEMA_V2, SCHEMA_V1):
+    if version not in (SCHEMA, SCHEMA_V7, SCHEMA_V6, SCHEMA_V5, SCHEMA_V4, SCHEMA_V3, SCHEMA_V2, SCHEMA_V1):
         return ("unsupported",)
     generation = struct.unpack_from("<Q", raw, 16)[0]
     if generation == 0 or flag > 1 or any(raw[13:16]) or any(raw[40:BODY_LEN]):
@@ -135,7 +139,7 @@ def decode_record(raw: bytes):
 def encode_record(generation: int, current: int, previous: int | None, schema: int | None = None) -> bytes:
     if schema is None:
         used = current | (previous or 0)
-        schema = SCHEMA if used >> 63 else SCHEMA_V6 if used >> 56 else SCHEMA_V5 if used >> 50 & 0x3f else SCHEMA_V4 if used >> 49 & 1 else SCHEMA_V3
+        schema = SCHEMA if used >> 9 & 0x7f else SCHEMA_V7 if used >> 63 else SCHEMA_V6 if used >> 56 else SCHEMA_V5 if used >> 50 & 0x3f else SCHEMA_V4 if used >> 49 & 1 else SCHEMA_V3
     body = bytearray(BODY_LEN)
     body[:8] = MAGIC
     struct.pack_into("<IB", body, 8, schema, int(previous is not None))
@@ -264,10 +268,10 @@ def derive(image: bytes, source: str) -> bytes:
     if source == "damage-both":
         image = rewrite_object(image, objects[0], damaged(slots[0]))
         return rewrite_object(image, objects[1], damaged(slots[1]))
-    if source == "schema-8":
+    if source == "schema-9":
         older = 1 - newest
         good = decode_record(slots[older])
-        return rewrite_object(image, objects[older], encode_record(good[1], good[2], good[3], schema=8))
+        return rewrite_object(image, objects[older], encode_record(good[1], good[2], good[3], schema=9))
     raise ValueError(f"unknown image source {source}")
 
 

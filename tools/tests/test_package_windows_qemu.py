@@ -188,7 +188,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
 
     def test_viewer_rejects_probes_and_other_desktop_profiles_before_building(self):
-        for options in ({}, {"probe": True}, {"session_preview": True}, {"hid_probe": True}):
+        for options in ({}, {"probe": True}, {"session_preview": True}):
             with self.subTest(options=options), self.assertRaisesRegex(ValueError, "Photos"):
                 build_materiaal.build_users(window_session=bool(options), image_viewer=True, **options)
 
