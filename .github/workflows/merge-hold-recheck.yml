@@ -43,6 +43,7 @@ on:
       - Native xHCI DMA and USB HID transport
       - Network broker quality
       - Network TLS adapter quality
+      - Pull request metadata
       - Resource pressure acceptance
       - Security alert summary
       - Storage resilience acceptance
