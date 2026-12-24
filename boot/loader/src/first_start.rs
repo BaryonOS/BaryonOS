@@ -58,7 +58,7 @@ pub fn registered(
 
 /// No system and no recovery image starts; `PENDING` stays.
 fn stop(reason: Stop) -> ! {
-    super::screen::last(&[
+    crate::screen::last(&[
         b"Baryon OS did not start.\r\n\r\n\
           The installation on this disk could not be completed on this computer.\r\n",
         // Often only this start of the TPM, so the person does not install again at once.
@@ -92,7 +92,7 @@ fn tpm_stop(place: &[u8], (step, number): tpm_probe::Fail) -> Stop {
 
 fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(), Stop>> {
     // The firmware may need minutes for a TPM that does not answer.
-    super::screen::show(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
+    crate::screen::show(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
     // Before the first write: a TPM that has this endorsement key, in the phase
     // before any image.
     let tpm = match tpm_probe::Tpm::present(fw) {

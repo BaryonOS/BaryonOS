@@ -109,7 +109,7 @@ fn tpm_failed(reason: tpm_probe::Fail) -> ! {
 }
 
 fn unusable() {
-    super::screen::last(&[
+    crate::screen::last(&[
         b"Baryon OS did not start.\r\n\r\n\
           The TPM of this computer could not be used. Nothing was written.\r\n\
           Switch the computer off and on again.\r\n",
