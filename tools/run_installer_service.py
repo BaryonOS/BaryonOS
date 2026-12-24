@@ -14,12 +14,13 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-import os
 import re
+import select
 import shutil
-import signal
+import socket
 import struct
 import sys
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -122,32 +123,66 @@ class Text(net.RelinkFault):
             self.actions.append(dict(picture="text"))
 
 
-class NoAnswer(Text):
-    """The TPM stops answering when the registration begins, and goes on after the loader gave up."""
+class Held(threading.Thread):
+    """Between QEMU and the software TPM. It can keep the commands back, and the control channel still answers:
+    a software TPM that is paused as a whole stops QEMU itself, when the firmware wants to cancel its command."""
 
-    def __init__(self, tpm: Path, *rest):
+    def __init__(self, directory: Path):
+        super().__init__(daemon=True)
+        self.answers, self.control = threading.Event(), directory / "ctrl.sock"
+        self.answers.set()
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(str(directory / "held.sock"))
+        self.server.listen(1)
+
+    def run(self):
+        qemu, tpm, commands = self.server.accept()[0], socket.socket(socket.AF_UNIX), None
+        tpm.connect(str(self.control))
+        links = {qemu: tpm, tpm: qemu}
+        try:
+            while True:
+                waiting = [one for one in links if one is not commands or self.answers.is_set()]
+                for source in select.select(waiting, [], [], 0.05)[0]:
+                    data, passed, *_ = socket.recv_fds(source, 4096, 1)
+                    if not data:
+                        return
+                    if passed:
+                        # QEMU hands over the socket for the commands.
+                        commands = socket.socket(fileno=passed[0])
+                        ours, theirs = socket.socketpair()
+                        links.update({commands: ours, ours: commands})
+                        with theirs:
+                            socket.send_fds(tpm, [data], [theirs.fileno()])
+                    else:
+                        links[source].sendall(data)
+        except OSError:
+            pass  # QEMU or the software TPM ended.
+        finally:
+            for one in (self.server, *links):
+                one.close()
+
+
+class NoAnswer(Text):
+    """The TPM gets no command from the begin of the registration until the loader gave up."""
+
+    def __init__(self, held: Held, *rest):
         super().__init__(*rest)
-        self.pid, self.paused = int((tpm / "pid").read_text()), False
+        self.held = held
 
     def __call__(self, serial, process):
         path = self.run_dir / "serial.txt"
-        while not self.paused and process.poll() is None and time.monotonic() < self.deadline:
+        while self.held.answers.is_set() and not self.actions and process.poll() is None and time.monotonic() < self.deadline:
             if SETTING_UP in path.read_bytes():
-                os.kill(self.pid, signal.SIGSTOP)
-                self.paused = True
+                self.held.answers.clear()
             time.sleep(0.001)
         if not self.actions and GAVE_UP in serial:
-            self.wake()
+            self.held.answers.set()
             self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
             self.qmp.command("screendump", {"filename": "text.ppm"})
             self.actions.append(dict(picture="text"))
 
-    def wake(self):
-        if self.paused:
-            os.kill(self.pid, signal.SIGCONT)
-
     def close(self):
-        self.wake()
+        self.held.answers.set()
         super().close()
 
 
@@ -225,7 +260,7 @@ class Bench:
                                   ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")):
             shutil.copyfile(source, directory / target)
         self.target = directory / "target.img"
-        self.tpm = run_tpm.fresh_state()
+        self.tpm, self.control = run_tpm.fresh_state(), "ctrl.sock"
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
               random: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0) -> dict:
@@ -263,7 +298,7 @@ class Bench:
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
                     f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
-        command += tpm_args(self.tpm / "ctrl.sock", self.directory)
+        command += tpm_args(self.tpm / self.control, self.directory)
         if ends:
             # With -no-shutdown the exit device only pauses QEMU.
             command.remove("-no-shutdown")
@@ -458,9 +493,11 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         one.start("install", installed)
         layout = install_disk.check(one.target, store)
-        one.timeout = NO_ANSWER_S
-        result = unchanged("no-answer", gave_up, one, with_medium=False, person=partial(NoAnswer, one.tpm))
-        one.timeout = timeout
+        held = Held(one.tpm)
+        held.start()
+        one.timeout, one.control = NO_ANSWER_S, "held.sock"
+        result = unchanged("no-answer", gave_up, one, with_medium=False, person=partial(NoAnswer, held))
+        one.timeout, one.control = timeout, "ctrl.sock"
         first_starts(one, layout)
         return result
 

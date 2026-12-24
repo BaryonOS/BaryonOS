@@ -15,7 +15,7 @@ class Awake(unittest.TestCase):
     def test_it_asks_every_second_and_finds_a_second_qemu(self):
         with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as server:
             path, done = Path(directory) / "wake.sock", threading.Event()
-            helper = threading.Thread(target=run_tpm.awake, args=(path, done))
+            helper = threading.Thread(target=run_tpm.awake, args=(Path(directory), done))
             helper.start()
             self.addCleanup(helper.join)
             self.addCleanup(done.set)
