@@ -26,9 +26,9 @@ each row of starts has its own copy of the disk, and three rows run at the same 
 * "Keys one at a time" is turned on in Settings. Ctrl and then S saves, the screen names Ctrl in
   between, and after the next start it works again.
 
-With kernel feature test-window-session-projects-files-end the service faults after it has the text
-of a first save and before it stores it. The text must stay on screen, no protected file may exist,
-and after that an ordinary document must still be saved.
+With kernel feature test-window-session-projects-files-end the service faults when the text of
+a first save is in its queue and before it stores it. The text must stay on screen, no protected
+file may exist, and after that an ordinary document must still be saved.
 
 With kernel feature test-window-session-projects-files-shell the kernel disturbs four questions, in
 the name of the process that could do the same:
@@ -116,6 +116,7 @@ DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
+TYPED = "05f98c7f98e32bce"  # orchard notes, as `line` reads it in the editor
 ZONE = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d+)\r?$", re.M)
 HOURS = (1198, 690, 1212, 712)  # of the clock at the bottom, before the colon
 CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
@@ -317,6 +318,12 @@ def line(frame: bytes) -> bytes:
     if not any(map(any, text)):
         return b""
     return b"".join(text)
+
+
+def typed_line(frame: bytes, known: str) -> bytes | None:
+    """The first line of the editor, once it reads the text with the fingerprint `known`."""
+    found = line(frame)
+    return found if hashlib.sha256(found).hexdigest()[:16] == known else None
 
 
 def absent(image: bytes, *texts: str) -> None:
@@ -609,7 +616,8 @@ def faults(start, report: dict) -> None:
         files.protected()
         files.keys("shift+tab", "shift+tab", "shift+tab")
         files.new("orchard notes")
-        typed = line(files.frame())
+        # A slow machine paints the letters late. A lost letter fails at the time limit of the run.
+        typed = files.until("the typed text", lambda: typed_line(files.frame(), TYPED))
         files.keys("ctrl+s")
         frame = files.says("lost")
         expect("text after the fault", line(frame) == typed and any(typed), True)
