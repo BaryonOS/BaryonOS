@@ -139,7 +139,8 @@ fn strict_parse_rejects_noncanonical_messages() {
     bad.push(wire::request(LOCK, 1, &[4, 0, 0, 0, 0, 0, 0, 0]).unwrap());
     bad.push(wire::request(LIST, 1, &[0, 0, 0, 0, 0, 0, 0, 1]).unwrap());
     bad.push(wire::request(VERIFY, 1, &[0; 16]).unwrap()); // empty secret
-    bad.push(wire::request(9, 1, &[]).unwrap());
+    bad.push(wire::request(10, 1, &[]).unwrap());
+    bad.push(wire::request(EXTEND, 1, &[0]).unwrap());
     let enrol = wire::enrol(1, b"Ada", GOOD).unwrap();
     assert!(matches!(
         parse(&enrol),
@@ -789,7 +790,7 @@ fn confirm_msg(copy: &[u8]) -> [u8; SIZE] {
 fn offer(s: &mut Service, now: u64) -> Vec<u8> {
     assert!(matches!(send(s, now, enrol_msg()), Step::Draw));
     let (status, _, text) = decode(
-        s.offered(now, Some(RecoveryKey::from_bytes([0xA7; 16])))
+        s.offered(now, Ok(RecoveryKey::from_bytes([0xA7; 16])))
             .unwrap(),
     );
     assert_eq!((status, text.len()), (GRANTED, 39));
@@ -804,10 +805,13 @@ fn copied(s: &mut Service) {
 #[test]
 fn a_trial_start_ends_first_use_at_once() {
     let mut s = empty();
-    assert!(s.trial_start(0).is_none(), "nobody asked");
+    assert!(
+        s.offered(0, Err(Some(Cause::TrialStart))).is_none(),
+        "nobody asked"
+    );
     assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
     assert!(s.draft.is_some());
-    let mut waiting = s.trial_start(0).unwrap();
+    let mut waiting = s.offered(0, Err(Some(Cause::TrialStart))).unwrap();
     assert!(s.draft.is_none(), "the password is gone");
     assert!(s.pending.is_none());
     // The reply waits for a full queue while a lock comes.
@@ -815,7 +819,7 @@ fn a_trial_start_ends_first_use_at_once() {
     s.recheck(0, &mut waiting);
     let (status, snap, extra) = decode(waiting);
     assert_eq!((status, snap.failures), (UNAVAILABLE, 0));
-    assert_eq!(extra, [wire::TRIAL_START]);
+    assert_eq!(extra, [1]);
 }
 
 #[test]
@@ -823,7 +827,7 @@ fn first_use_has_two_exchanges_and_nothing_partial() {
     let mut s = empty();
     // No random device: nothing waits.
     assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
-    assert_eq!(decode(s.offered(0, None).unwrap()).0, UNAVAILABLE);
+    assert_eq!(decode(s.offered(0, Err(None)).unwrap()).0, UNAVAILABLE);
     assert!(!s.offers());
     assert_eq!(reply_of(send(&mut s, 0, confirm_msg(b""))).0, LOCKED);
 
@@ -851,13 +855,13 @@ fn first_use_has_two_exchanges_and_nothing_partial() {
     for message in [enrol_msg(), confirm_msg(&text), verify_msg(1, GOOD)] {
         assert_eq!(reply_of(send(&mut s, 0, message)).0, BUSY);
     }
-    assert_eq!(decode(s.enrolled(0, None).unwrap()).0, UNAVAILABLE);
+    assert_eq!(decode(s.enrolled(0, Err(None)).unwrap()).0, UNAVAILABLE);
     assert!(list(&mut s, 0).is_empty());
 
     copied(&mut s);
-    let (status, _, extra) = decode(s.enrolled(0, Some(11)).unwrap());
+    let (status, _, extra) = decode(s.enrolled(0, Ok(11)).unwrap());
     assert_eq!((status, &extra[..]), (GRANTED, &11u64.to_le_bytes()[..]));
-    assert!(s.enrolled(0, Some(12)).is_none(), "one outcome per request");
+    assert!(s.enrolled(0, Ok(12)).is_none(), "one outcome per request");
     assert_eq!(list(&mut s, 0), [(11, b"Ada".to_vec())]);
 
     // The store has room for one account, also in an open session.
@@ -902,7 +906,7 @@ fn everything_that_ends_first_use_erases_it() {
 fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
     // By the screen: the answer is for the lock.
     for message in [lock_msg(), cancel_msg()] {
-        for account in [None, Some(11)] {
+        for account in [Err(None), Ok(11)] {
             let mut s = empty();
             copied(&mut s);
             assert!(matches!(send(&mut s, 0, message), Step::Drop));
@@ -916,7 +920,7 @@ fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
         }
     }
     // By init: the enrolment gets its own answer.
-    for (account, status) in [(None, LOCKED), (Some(11), GRANTED)] {
+    for (account, status) in [(Err(Some(Cause::TpmSilent)), LOCKED), (Ok(11), GRANTED)] {
         let mut s = empty();
         copied(&mut s);
         s.lock_started(LATER);
@@ -928,7 +932,7 @@ fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
     let mut s = empty();
     copied(&mut s);
     s.rebind(SURFACE);
-    assert!(s.stopped() && s.enrolled(0, None).is_none());
+    assert!(s.stopped() && s.enrolled(0, Err(None)).is_none());
     assert_eq!(s.state(), State::Locked);
     copied(&mut s);
 }
@@ -938,12 +942,15 @@ fn an_unread_store_is_never_an_empty_one() {
     let list = || wire::request(LIST, 6, &[0; 8]).unwrap();
     for (store, enrol, listed) in [
         (Store::Reading, BUSY, BUSY),
-        (Store::Unreadable, UNAVAILABLE, UNAVAILABLE),
+        (Store::Unreadable(Cause::Disk), UNAVAILABLE, UNAVAILABLE),
     ] {
         let mut s = empty();
         s.set_store(store);
-        assert_eq!(reply_of(send(&mut s, 0, enrol_msg())).0, enrol);
-        assert_eq!(reply_of(send(&mut s, 0, list())).0, listed);
+        for (message, expected) in [(enrol_msg(), enrol), (list(), listed)] {
+            let (status, _, extra) = reply_of(send(&mut s, 0, message));
+            assert_eq!(status, expected);
+            assert_eq!(!extra.is_empty(), store == Store::Unreadable(Cause::Disk));
+        }
         assert_eq!(s.snapshot(0).failures, 0);
     }
     let mut s = empty();
@@ -1017,4 +1024,30 @@ fn c3_list_is_paged_bounded_and_readable_while_locked() {
     unlock(&mut s, 0);
     let (status, _, _) = reply_of(send(&mut s, 0, wire::enrol(5, b"x", GOOD).unwrap()));
     assert_eq!(status, INVALID, "registry full");
+}
+
+#[test]
+fn the_time_for_the_copy_can_be_extended_ten_times() {
+    const OFFER: u64 = OFFER_SECS * HZ;
+    let extend = || wire::request(EXTEND, 9, &[]).unwrap();
+    let mut s = empty();
+    assert_eq!(reply_of(send(&mut s, 0, extend())).0, LOCKED);
+    let text = offer(&mut s, 0);
+    let mut now = 0;
+    for _ in 0..MAX_EXTENSIONS {
+        now += OFFER - 1;
+        assert_eq!(reply_of(send(&mut s, now, extend())).0, GRANTED);
+    }
+    let (status, snap, _) = reply_of(send(&mut s, now + 1, extend()));
+    assert_eq!((status, snap.failures), (INVALID, 0));
+    // The key still has its last ten minutes, from the last request that counted.
+    s.expire(now + OFFER - 1);
+    assert!(s.offers());
+    s.expire(now + OFFER);
+    assert!(!s.offers());
+    assert_eq!(reply_of(send(&mut s, now + OFFER, extend())).0, LOCKED);
+    assert_eq!(
+        reply_of(send(&mut s, now + OFFER, confirm_msg(&text))).0,
+        LOCKED
+    );
 }
