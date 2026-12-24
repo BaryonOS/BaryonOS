@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "d1d3465d2d4aad3b9cbf9b6021b55d48f39181d8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Bring docs/STATUS.md up to date with main for installation, NVMe, sign-in and reopening apps",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The overview describes work that is already on main and its limits; no roadmap criterion is accepted by this change."
+}

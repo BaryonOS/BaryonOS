@@ -1622,9 +1622,9 @@ class ProtocolEvidenceTests(unittest.TestCase):
                 (physical_inventory(pci=[dict(xhci, prog_if="20")]), "no xhci PCI function")):
             with self.subTest(inventory=inventory["acpi"], pci=len(inventory["pci"])):
                 self.rejects(self.signed(inventory=inventory), reason)
-        lines = [line for line in self.fixture.serial_lines() if line != "USB:BUS_MASTER:CONTAINED"]
-        self.rejects(self.signed(lines=lines), "relabelled as passed: required marker 'USB:BUS_MASTER:CONTAINED'")
-        self.rejects(self.signed(protocol=dict(id="H02-USB", version=1)), "version mismatch")
+        lines = [line for line in self.fixture.serial_lines() if line != "XHCI:BUS_MASTER:CONTAINED"]
+        self.rejects(self.signed(lines=lines), "relabelled as passed: required marker 'XHCI:BUS_MASTER:CONTAINED'")
+        self.rejects(self.signed(protocol=dict(id="H02-USB", version=2)), "version mismatch")
         contained = hw_evidence.validate_record(self.signed(dma_posture="VT-d contained"), self.root)
         self.assertEqual(contained["dma_posture"], "VT-d contained")
 
