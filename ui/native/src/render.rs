@@ -2666,6 +2666,7 @@ fn status_labels(status: Status) -> [&'static &'static str; 2] {
         S::NotAllowed => return [&ui.fs_not_allowed; 2],
         S::AskLater => return [&ui.fs_ask_later, &ui.fs_ask_later_compact],
         S::ProjectDamaged => return [&ui.fs_protected_damaged, &ui.fs_protected_damaged_compact],
+        S::ProjectNewer => return [&ui.fs_protected_newer, &ui.fs_protected_newer_compact],
         S::NameTooLong => return [&ui.fs_name_too_long; 2],
         S::ReadOnly => {
             return [

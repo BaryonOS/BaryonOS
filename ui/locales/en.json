@@ -178,6 +178,10 @@
    "text": "This protected file is damaged. It was not opened.",
    "critical": true
   },
+  "fs_protected_newer": {
+   "text": "A newer version of Baryon OS made this file. It was not opened.",
+   "critical": true
+  },
   "fs_name_too_long": {
    "text": "This name is too long."
   },
@@ -310,6 +314,10 @@
   },
   "fs_protected_damaged_compact": {
    "text": "Damaged. File not opened.",
+   "critical": true
+  },
+  "fs_protected_newer_compact": {
+   "text": "Newer version. File not opened.",
    "critical": true
   },
   "fs_invalid_utf8_compact": {
@@ -906,6 +914,21 @@
   "arrange_windows": {
    "text": "Arrange windows"
   },
+  "windows_beside": {
+   "text": "Side by side"
+  },
+  "windows_above": {
+   "text": "One above the other"
+  },
+  "windows_beside_none": {
+   "text": "No second window"
+  },
+  "windows_beside_fixed": {
+   "text": "Fixed size"
+  },
+  "windows_beside_room": {
+   "text": "No room for both"
+  },
   "show_windows": {
    "text": "Show all windows"
   },
@@ -1298,6 +1321,35 @@
   },
   "size_hint_short": {
    "text": "Size · Enter to keep · Esc to cancel"
+  },
+  "app_stopped": {
+   "text": "This app stopped.",
+   "context": "In the window of an app that crashed"
+  },
+  "app_loss": {
+   "text": "Unsaved changes may be lost.",
+   "context": "Below This app stopped",
+   "critical": true
+  },
+  "app_open_again": {
+   "text": "Open again",
+   "context": "Button in the window of an app that stopped"
+  },
+  "app_starting": {
+   "text": "Starting…",
+   "context": "State of an app that was closed and is opened again"
+  },
+  "app_not_started": {
+   "text": "This app did not start.",
+   "context": "State of an app"
+  },
+  "app_too_often": {
+   "text": "Started too often. Wait a minute.",
+   "context": "State of an app that keeps stopping"
+  },
+  "app_no_room": {
+   "text": "Make another window smaller first.",
+   "context": "State of an app: its window does not fit in memory next to the others"
   },
   "quantum_run": {
    "text": "Run local quantum simulation"

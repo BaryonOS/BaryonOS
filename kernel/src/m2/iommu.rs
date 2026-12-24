@@ -1,4 +1,5 @@
-//! Opt-in, single-BSP QEMU VT-d fixture. No userspace authority is issued.
+//! Opt-in, single-BSP QEMU fixture for VT-d, and for AMD in `amd`. No userspace
+//! authority is issued. The firmware names one of the two; with both there is none.
 //!
 //! One validated DRHD, one direct bus-zero requester, legacy three-level
 //! translation, 4-KiB pages and register invalidation only. IRQ sources remain
@@ -9,6 +10,8 @@
 //! Register/table encodings: Intel VT-d Architecture Specification, revision
 //! 4.0, sections 3.4.2, 6.5, 6.7, 9.1 and 11.4. Native evidence is separate
 //! from the ACPI inventory and from the host device-execution model.
+
+mod amd;
 
 use super::{paging, FRAME_COUNT};
 use boot_protocol::acpi::Discovery;
@@ -51,8 +54,10 @@ pub(super) enum Error {
 pub(super) struct Fault {
     pub requester: u16,
     pub address: u64,
-    pub reason: u8,
-    pub write: bool,
+    /// The page is not there or does not have this right.
+    pub denied: bool,
+    /// None when the IOMMU does not say, as AMD for a page that is not there.
+    pub write: Option<bool>,
 }
 
 struct Registers {
@@ -62,15 +67,22 @@ struct Registers {
     fault_count: u16,
 }
 
+enum Hardware {
+    Intel {
+        registers: Registers,
+        context: u64,
+        cache_line: usize,
+    },
+    Amd(amd::Iommu),
+}
+
 /// A hardware-established domain, bound to the live lease by its Rust borrow.
 /// The private constructor requires actual table installation, invalidation
 /// completion and translation-enable readback. Dropping it releases nothing.
 pub(super) struct Domain<'a> {
     _lease: &'a DeviceLease,
     requester: PciAddress,
-    registers: Registers,
-    context: u64,
-    cache_line: usize,
+    hardware: Hardware,
     starts: [u8; MAX_PAGES],
     counts: [u8; MAX_PAGES],
     grants: usize,
@@ -88,9 +100,26 @@ pub(super) fn establish<'a>(
     if requester.segment() != 0 || requester.bus() != 0 {
         return Err(Error::Inventory);
     }
-    let unit = discovery
-        .native_dma_unit(requester.device(), requester.function())
-        .ok_or(Error::Inventory)?;
+    let (device, function) = (requester.device(), requester.function());
+    // At most one of the two exists.
+    let intel = discovery.native_dma_unit(device, function);
+    let amd = discovery.native_amd_unit(device, function);
+    let (register_base, register_bytes, address_width) = match (&intel, &amd) {
+        (Some(unit), None) => (
+            unit.register_base,
+            unit.register_bytes,
+            discovery.dmar_host_address_width,
+        ),
+        (None, Some(unit)) => (
+            unit.register_base,
+            boot_protocol::ivrs::REGISTER_BYTES,
+            discovery
+                .ivrs
+                .as_ref()
+                .map_or(0, |table| table.physical_address_width),
+        ),
+        _ => return Err(Error::Inventory),
+    };
     if grants.is_empty() || grants.len() > MAX_PAGES {
         return Err(Error::Grant);
     }
@@ -114,7 +143,7 @@ pub(super) fn establish<'a>(
         for &address in addresses {
             if address == 0
                 || address >= PAGE * FRAME_COUNT as u64
-                || !kernel_core::physical_page_fits(address, discovery.dmar_host_address_width)
+                || !kernel_core::physical_page_fits(address, address_width)
                 || pages[..count].contains(&address)
             {
                 return Err(Error::Address);
@@ -146,17 +175,38 @@ pub(super) fn establish<'a>(
     }
     // Failure from this point deliberately consumes the fixture. Retrying or
     // recycling resources after an uncertain hardware operation is forbidden.
-    for offset in (0..unit.register_bytes).step_by(PAGE as usize) {
+    for offset in (0..register_bytes).step_by(PAGE as usize) {
         paging
-            .map_native_device(frames, WINDOW + offset, unit.register_base + offset)
+            .map_native_device(frames, WINDOW + offset, register_base + offset)
             .map_err(|_| Error::Mapping)?;
     }
     let mut registers = Registers {
-        bytes: unit.register_bytes,
+        bytes: register_bytes,
         iotlb: 0,
         fault_start: 0,
         fault_count: 0,
     };
+    let devfn = usize::from(device) * 8 + usize::from(function);
+    if let Some(unit) = amd {
+        let hardware = amd::Iommu::start(
+            registers,
+            unit,
+            frames,
+            cache_line,
+            devfn,
+            &pages[..count],
+            &permissions[..count],
+        )?;
+        return Ok(Domain {
+            _lease: lease,
+            requester,
+            hardware: Hardware::Amd(hardware),
+            starts,
+            counts,
+            grants: grants.len(),
+            active: true,
+        });
+    }
     let version = registers.read32(0);
     let cap = registers.read64(8);
     let ecap = registers.read64(16);
@@ -204,7 +254,6 @@ pub(super) fn establish<'a>(
         .allocate_many(Owner::Kernel, &mut tables, paging::zero_dynamic)
         .map_err(|_| Error::Frame)?;
     table_write(tables[0], 0, tables[1] | 1);
-    let devfn = usize::from(requester.device()) * 8 + usize::from(requester.function());
     // Domain 1, AGAW=39; TT=00 selects translation, never pass-through.
     table_write(tables[1], devfn * 2 + 1, (1 << 8) | 1);
     table_write(tables[1], devfn * 2, tables[2] | 1);
@@ -235,9 +284,11 @@ pub(super) fn establish<'a>(
     Ok(Domain {
         _lease: lease,
         requester,
-        registers,
-        context: tables[1],
-        cache_line,
+        hardware: Hardware::Intel {
+            registers,
+            context: tables[1],
+            cache_line,
+        },
         starts,
         counts,
         grants: grants.len(),
@@ -251,7 +302,11 @@ impl Domain<'_> {
     }
 
     pub(super) fn translation_enabled(&self) -> bool {
-        self.active && self.registers.read32(0x1c) & TE != 0
+        self.active
+            && match &self.hardware {
+                Hardware::Intel { registers, .. } => registers.read32(0x1c) & TE != 0,
+                Hardware::Amd(iommu) => iommu.enabled(),
+            }
     }
 
     pub(super) fn iova(&self, grant: usize, page: usize) -> Result<u64, Error> {
@@ -262,25 +317,29 @@ impl Domain<'_> {
     }
 
     pub(super) fn fault(&self) -> Result<Option<Fault>, Error> {
-        let status = self.registers.read32(0x34);
+        let registers = match &self.hardware {
+            Hardware::Intel { registers, .. } => registers,
+            Hardware::Amd(iommu) => return iommu.fault(),
+        };
+        let status = registers.read32(0x34);
         if status & 1 != 0 {
             return Err(Error::FaultOverflow);
         }
-        for index in 0..self.registers.fault_count {
-            let offset = self.registers.fault_start + u64::from(index) * 16;
-            let high = self.registers.read64(offset + 8);
+        for index in 0..registers.fault_count {
+            let offset = registers.fault_start + u64::from(index) * 16;
+            let high = registers.read64(offset + 8);
             if high & INVALIDATE == 0 {
                 continue;
             }
-            let low = self.registers.read64(offset);
-            if high != self.registers.read64(offset + 8) || high & (1 << 28) != 0 {
+            let low = registers.read64(offset);
+            if high != registers.read64(offset + 8) || high & (1 << 28) != 0 {
                 return Err(Error::Status);
             }
             return Ok(Some(Fault {
                 requester: high as u16,
                 address: low & !0xfff,
-                reason: (high >> 32) as u8,
-                write: high & (1 << 62) == 0,
+                denied: (high >> 32) as u8 == 5,
+                write: Some(high & (1 << 62) == 0),
             }));
         }
         if status & (1 << 1) != 0 {
@@ -296,10 +355,18 @@ impl Domain<'_> {
         self.active = false;
         let devfn =
             usize::from(self.requester.device()) * 8 + usize::from(self.requester.function());
-        table_write(self.context, devfn * 2, 0);
-        flush_table(self.context, self.cache_line);
-        self.registers.invalidate()?;
-        if self.registers.read32(0x1c) & TE == 0 {
+        let (registers, context, cache_line) = match &mut self.hardware {
+            Hardware::Intel {
+                registers,
+                context,
+                cache_line,
+            } => (registers, *context, *cache_line),
+            Hardware::Amd(iommu) => return iommu.deny(devfn),
+        };
+        table_write(context, devfn * 2, 0);
+        flush_table(context, cache_line);
+        registers.invalidate()?;
+        if registers.read32(0x1c) & TE == 0 {
             return Err(Error::Status);
         }
         Ok(())

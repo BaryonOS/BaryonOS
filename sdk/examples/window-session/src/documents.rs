@@ -95,6 +95,14 @@ impl<T: Transport> Documents<T> {
     pub fn ended(&self) -> u8 {
         self.ended
     }
+    /// Whether the right of the old process of this app has ended, or it never had one.
+    pub fn is_free(&self, bit: u8) -> bool {
+        !self.apps.contains(&bit) || self.ended & bit != 0
+    }
+    /// A new process has the place of this app; its right ends when it does.
+    pub fn started(&mut self, bit: u8) {
+        self.ended &= !bit;
+    }
     /// The last flush; the volume accepts no change after it. Every save that
     /// was confirmed is already on the disk, so a failure stops nothing.
     pub fn close(&mut self) -> bool {
@@ -107,6 +115,23 @@ mod tests {
     use super::*;
     use std::{cell::RefCell, rc::Rc, vec::Vec};
     use volume_core::{wire, Status};
+
+    #[test]
+    fn a_new_process_waits_for_the_end_of_the_old_right() {
+        let service = Rc::new(RefCell::new(Service::default()));
+        let mut documents = Documents::new(
+            Client::new(Link(service.clone()), 7, 1),
+            core::array::from_fn(|app| if app == 0 { 2 } else { 0 }),
+        );
+        // Bit 4 is an app without a document.
+        assert!(!documents.is_free(2) && documents.is_free(4));
+        documents.end_rights(2, 0);
+        assert!(documents.is_free(2));
+        documents.started(2);
+        assert!(!documents.is_free(2));
+        documents.end_rights(2, 1);
+        assert_eq!(service.borrow().seen.len(), 2);
+    }
 
     #[derive(Default)]
     struct Service {

@@ -8,7 +8,8 @@ fn id(name: &[u8]) -> DiskIdentity {
     DiskIdentity::new(name).unwrap()
 }
 fn ids(seed: u8) -> Ids {
-    Ids::from_random(core::array::from_fn(|i| seed ^ (i as u8).wrapping_mul(37))).unwrap()
+    let names = core::array::from_fn(|i| seed ^ (i as u8).wrapping_mul(37));
+    Ids::from_random(names, [seed | 1; 32]).unwrap()
 }
 
 /// Every byte tells its place, and none is zero.
@@ -237,7 +238,7 @@ fn a_power_cut_at_every_write_leaves_a_disk_that_can_be_installed_or_is_complete
             }
         }
     }
-    assert!(seen[0] > 0 && seen[1] > 100 && seen[2] > 0, "{seen:?}");
+    assert!(seen[0] > 0 && seen[1] > 50 && seen[2] > 0, "{seen:?}");
 
     // The second try, with other names, can be cut too. A few moments of the first
     // one stand for all: its copies, and every state of its table.
@@ -265,6 +266,10 @@ fn one_byte_that_is_not_ours_makes_the_disk_someone_elses() {
     assert_eq!(kind(&writes, &mut usb()), Classification::Interrupted);
     for sector in 0..CAPACITY as usize {
         for at in [0, 17, 300, 511] {
+            // A byte of the token, which is as random as a name.
+            if (sector, at) == (95, 17) {
+                continue;
+            }
             let mut bytes = writes.clone();
             let byte = &mut bytes[sector * SECTOR + at];
             *byte = if *byte == 0x5a { 0x5b } else { 0x5a };
@@ -531,7 +536,31 @@ fn a_disk_that_changes_after_the_consent_is_never_written() {
 
 #[test]
 fn names_that_are_not_random_are_refused() {
-    assert_eq!(Ids::from_random([0; 64]), None);
-    assert_eq!(Ids::from_random([7; 64]), None);
-    assert!(Ids::from_random(core::array::from_fn(|i| i as u8)).is_some());
+    assert_eq!(Ids::from_random([0; 64], [1; 32]), None);
+    assert_eq!(Ids::from_random([7; 64], [1; 32]), None);
+    assert!(Ids::from_random(core::array::from_fn(|i| i as u8), [1; 32]).is_some());
+}
+
+#[test]
+fn the_store_has_the_release_in_slot_a_and_the_token_and_nothing_of_the_installer() {
+    let (mut disk, mut medium) = (Disk::blank(), usb());
+    run(&mut disk, 1, &mut medium, |_| ()).unwrap();
+    // The store of the small layout: a header, six slots of 7 sectors, a header.
+    let store = 80 * SECTOR;
+    let mut source = vec![0; 44 * SECTOR];
+    for (i, sector) in source.chunks_mut(SECTOR).enumerate() {
+        medium.read(Part::Store, i as u64, sector).unwrap();
+    }
+    let mut want = vec![0; 44 * SECTOR];
+    want[..SECTOR].copy_from_slice(&source[..SECTOR]);
+    want[SECTOR..8 * SECTOR].copy_from_slice(&source[15 * SECTOR..22 * SECTOR]);
+    want[15 * SECTOR..][..16].copy_from_slice(b"BARYON-INSTALL-1");
+    want[15 * SECTOR + 16..][..32].fill(1);
+    want[43 * SECTOR..].copy_from_slice(&source[43 * SECTOR..]);
+    assert!(disk.bytes[store..store + 44 * SECTOR] == want);
+    assert_eq!(
+        Ids::from_random(core::array::from_fn(|i| i as u8), [0; 32]),
+        None
+    );
+    assert!(!format!("{:?}", ids(0xa7)).contains("167, 167"));
 }

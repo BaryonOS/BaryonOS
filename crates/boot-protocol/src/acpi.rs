@@ -3,7 +3,8 @@
 //! The loader copies only the fixed-size UEFI RSDP into the retained BootInfo
 //! page. Kernel callers provide a physical reader that validates firmware-memory
 //! ownership before mapping each table.
-use crate::PAGE_SIZE;
+use crate::ivrs::{Ivrs, Unit, MOST_REGISTER_BYTES, REGISTER_BYTES};
+use crate::{MemoryMap, PAGE_SIZE};
 
 pub const HANDOFF_OFFSET: u64 = 192;
 pub const HANDOFF_SIZE: usize = 64;
@@ -119,6 +120,7 @@ pub enum Error {
     DuplicateTable,
     Mcfg,
     Dmar,
+    Ivrs,
     Madt,
     Capacity,
 }
@@ -241,11 +243,18 @@ pub struct Discovery {
     pub dmar_host_address_width: u8,
     pub dmar_has_reserved_memory: bool,
     pub dmar_has_other_structures: bool,
+    /// The root names the table of AMD IOMMUs, also when that table is damaged.
+    pub has_ivrs: bool,
+    pub ivrs: Option<Ivrs>,
+    /// `place_ivrs` found nothing else where the registers of the AMD IOMMUs are.
+    ivrs_placed: bool,
     pub madt: Madt,
     /// Physical address of the single FADT (`FACP`) root entry, 0 when absent
     /// or duplicated. Only the header signature is checked here; consumers
     /// must read and validate the table themselves.
     pub fadt: u64,
+    /// As `fadt`, for the watchdog action table (`WDAT`).
+    pub wdat: u64,
 }
 
 impl Discovery {
@@ -259,9 +268,40 @@ impl Discovery {
             dmar_host_address_width: 0,
             dmar_has_reserved_memory: false,
             dmar_has_other_structures: false,
+            has_ivrs: false,
+            ivrs: None,
+            ivrs_placed: false,
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
+            wdat: 0,
         }
+    }
+
+    /// Whether this page belongs to an IOMMU or to PCI configuration space, or may do
+    /// so: without a table of that space, with more than one segment, whose devices
+    /// nobody searches, or when the table of AMD IOMMUs could not be read as a whole.
+    pub fn claims(&self, page: u64) -> bool {
+        let known = &self.mcfg[..usize::from(self.mcfg_count)];
+        let amd = match &self.ivrs {
+            None if !self.has_ivrs => &[][..],
+            Some(table) if !table.has_other_blocks && !table.units().is_empty() => table.units(),
+            _ => return true,
+        };
+        if known.is_empty() || known.iter().any(|region| region.segment != 0) {
+            return true;
+        }
+        let overlaps = |base: u64, bytes: u64| {
+            page < base.saturating_add(bytes) && base < page.saturating_add(4096)
+        };
+        known
+            .iter()
+            .any(|region| overlaps(region.base, (u64::from(region.end_bus) + 1) << 20))
+            || self.dmar[..usize::from(self.dmar_count)]
+                .iter()
+                .any(|unit| overlaps(unit.register_base, unit.register_bytes))
+            || amd
+                .iter()
+                .any(|unit| overlaps(unit.register_base, MOST_REGISTER_BYTES))
     }
 
     /// ACPI discovery is only inventory; no IOMMU is enabled by this interface.
@@ -274,6 +314,7 @@ impl Discovery {
     /// remain mandatory. QEMU 10 reports explicit scopes, not INCLUDE_PCI_ALL.
     pub fn native_dma_unit(&self, device: u8, function: u8) -> Option<DmarUnit> {
         if self.availability != Availability::DiscoveryComplete
+            || self.has_ivrs // Two kinds of IOMMU at once: neither is trusted.
             || self.dmar_count != 1
             || !(39..=52).contains(&self.dmar_host_address_width)
             || self.dmar_has_reserved_memory
@@ -303,6 +344,37 @@ impl Discovery {
         }
     }
 
+    /// The same for an AMD IOMMU, on a computer without the Intel table.
+    pub fn native_amd_unit(&self, device: u8, function: u8) -> Option<&Unit> {
+        if self.availability != Availability::MissingDmar || !self.ivrs_placed {
+            return None;
+        }
+        self.ivrs.as_ref()?.unit_for(device, function)
+    }
+
+    /// Compare the registers of the AMD IOMMUs with the memory map. The table can name any
+    /// address, and the driver writes there: not to memory, so also not to the kernel or to
+    /// a page table, and not to the configuration space of PCI. The map may list the
+    /// registers as reserved (0) or as device memory (11), or leave them out. Until this
+    /// call `native_amd_unit` names nothing.
+    pub fn place_ivrs(&mut self, map: &MemoryMap<'_>) {
+        let pci = &self.mcfg[..usize::from(self.mcfg_count)];
+        self.ivrs_placed = self.ivrs.as_ref().is_some_and(|table| {
+            table.units().iter().all(|unit| {
+                let (start, end) = (unit.register_base, unit.register_base + REGISTER_BYTES);
+                (0..map.len()).filter_map(|i| map.descriptor(i)).all(|d| {
+                    // `MemoryMap::new` refuses a range that does not fit.
+                    let after = d.physical_start + d.number_of_pages * PAGE_SIZE;
+                    matches!(d.memory_type, 0 | 11) || end <= d.physical_start || after <= start
+                }) && pci.iter().all(|region| {
+                    // The address counts from bus 0, whatever the first bus is.
+                    let after = region.base + ((u64::from(region.end_bus) + 1) << 20);
+                    end <= region.base || after <= start
+                })
+            })
+        });
+    }
+
     /// In-place equivalent of `empty`: every count gates its array, so no
     /// stale entry stays observable and no large temporary is built.
     fn reset(&mut self, availability: Availability) {
@@ -312,6 +384,9 @@ impl Discovery {
         self.dmar_host_address_width = 0;
         self.dmar_has_reserved_memory = false;
         self.dmar_has_other_structures = false;
+        self.has_ivrs = false;
+        self.ivrs = None;
+        self.ivrs_placed = false;
         self.madt.status = MadtStatus::Missing;
         self.madt.cpu_count = 0;
         self.madt.online_capable = 0;
@@ -320,6 +395,7 @@ impl Discovery {
         self.madt.local_apic_base = 0;
         self.madt.pcat_compat = false;
         self.fadt = 0;
+        self.wdat = 0;
     }
 }
 
@@ -415,6 +491,7 @@ fn discover_tables(
     let mut saw_dmar = false;
     let mut saw_madt = false;
     let mut saw_fadt = false;
+    let mut saw_wdat = false;
     let mut offset = ACPI_HEADER_SIZE;
     while offset < root_length {
         let address = if entry_size == 8 {
@@ -456,10 +533,24 @@ fn discover_tables(
                 .map_err(|_| Error::Read)?;
             validate_table(&table[..length], b"DMAR")?;
             parse_dmar(&table[..length], result)?;
+        } else if signature == b"IVRS" {
+            // Damaged, too long or named twice: no AMD IOMMU, other inventory stays.
+            let first = !core::mem::replace(&mut result.has_ivrs, true);
+            result.ivrs = table_length(&header)
+                .ok()
+                .filter(|length| first && *length <= MAX_TABLE_SIZE)
+                .and_then(|length| {
+                    reader.read(address, &mut table[..length]).ok()?;
+                    Ivrs::parse(&table[..length]).ok()
+                });
         } else if signature == b"FACP" {
             // A second FADT is ambiguous: no S5 source, other inventory stays.
             result.fadt = if saw_fadt { 0 } else { address };
             saw_fadt = true;
+        } else if signature == b"WDAT" {
+            // A second one is ambiguous: no watchdog, other inventory stays.
+            result.wdat = if saw_wdat { 0 } else { address };
+            saw_wdat = true;
         } else if signature == b"APIC" {
             // A second MADT is ambiguous: fail SMP closed, keep other inventory.
             // Parsed in place: no Madt temporaries on the 16-KiB kernel stack.
@@ -860,7 +951,7 @@ fn table_length(header: &[u8; ACPI_HEADER_SIZE]) -> Result<usize, Error> {
     Ok(length)
 }
 
-fn validate_table(table: &[u8], signature: &[u8; 4]) -> Result<(), Error> {
+pub(crate) fn validate_table(table: &[u8], signature: &[u8; 4]) -> Result<(), Error> {
     if table.len() < ACPI_HEADER_SIZE || &table[..4] != signature {
         return Err(Error::TableHeader);
     }
@@ -877,21 +968,21 @@ fn checksum(bytes: &[u8]) -> u8 {
     bytes.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte))
 }
 
-fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, Error> {
+pub(crate) fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(2).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
     Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
 }
 
-fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, Error> {
+pub(crate) fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(4).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
     Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
-fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, Error> {
+pub(crate) fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(8).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
@@ -1073,6 +1164,36 @@ mod tests {
         assert_eq!(discovered.dmar[0].register_base, 0x1000);
         assert!(discovered.dmar_has_reserved_memory);
         assert!(!discovered.dma_execution_allowed());
+        let claimed = |page| discovered.claims(page);
+        let end = 0x8000_0000 + ((u64::from(discovered.mcfg[0].end_bus) + 1) << 20);
+        assert!(claimed(0x1000) && claimed(0x8000_0000) && claimed(end - 0x1000));
+        assert!(!claimed(end) && !claimed(0x7fff_f000) && !claimed(0));
+        // What is not known may be anywhere.
+        for change in [
+            |found: &mut Discovery| found.has_ivrs = true,
+            |found: &mut Discovery| found.mcfg_count = 0,
+            |found: &mut Discovery| found.mcfg[0].segment = 1,
+        ] {
+            let mut found = discovered;
+            change(&mut found);
+            assert!(found.claims(0));
+        }
+        // A whole table of AMD IOMMUs names the only pages that they take.
+        const BASE: u64 = 0xfed8_0000;
+        let mut body = [0u8; 12 + 28];
+        body[1] = 48;
+        body[12..20].copy_from_slice(&[0x10, 0, 28, 0, 0x10, 0, 0x40, 0]);
+        body[20..28].copy_from_slice(&BASE.to_le_bytes());
+        let mut amd = discovered;
+        amd.has_ivrs = true;
+        amd.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
+        let last = BASE + MOST_REGISTER_BYTES - 0x1000;
+        assert!(amd.claims(BASE) && amd.claims(last) && amd.claims(0x8000_0000));
+        assert!(!amd.claims(BASE - 0x1000) && !amd.claims(last + 0x1000));
+        amd.ivrs.as_mut().unwrap().has_other_blocks = true;
+        assert!(amd.claims(0));
+        amd.ivrs = Ivrs::parse(&table(b"IVRS", &body[..12])).ok();
+        assert!(amd.ivrs.is_some() && amd.claims(0));
     }
 
     #[test]
@@ -1091,6 +1212,143 @@ mod tests {
         let discovered = discover(&handoff, &mut fixture);
         assert_eq!(discovered.fadt, 0);
         assert_eq!(discovered.mcfg_count, 1);
+    }
+
+    #[test]
+    fn an_amd_iommu_counts_only_alone_and_undamaged() {
+        let (handoff, fixture) = valid_fixture(true);
+        let mut body = [0u8; 12 + 28];
+        body[1] = 48; // physical address width
+        body[12..16].copy_from_slice(&[0x10, 0, 28, 0]);
+        body[16..20].copy_from_slice(&[0x10, 0, 0x40, 0]); // its place on the bus and capability
+        body[20..28].copy_from_slice(&0xfed8_0000u64.to_le_bytes());
+        body[36] = 1; // every device
+        let good = table(b"IVRS", &body);
+        let mut damaged = good.clone();
+        damaged[50] ^= 1;
+        let mut long = good.clone();
+        long[4..8].copy_from_slice(&(MAX_TABLE_SIZE as u32 + 1).to_le_bytes());
+        for (entries, ivrs, amd) in [
+            (&[0x2000u64, 0x4000][..], &good, true),
+            (&[0x4000, 0x2000], &good, true),
+            (&[0x2000, 0x4000], &damaged, false),
+            (&[0x2000, 0x4000], &long, false),
+            (&[0x2000, 0x4000, 0x4000], &good, false),
+            (&[0x2000, 0x4000, 0x4000, 0x4000], &good, false),
+            // The Intel table next to it: neither counts.
+            (&[0x2000, 0x3000, 0x4000], &good, false),
+        ] {
+            let entries: Vec<u8> = entries.iter().flat_map(|e| e.to_le_bytes()).collect();
+            let mut fixture = Fixture {
+                tables: fixture.tables.clone(),
+            };
+            fixture.tables[0].1 = table(b"XSDT", &entries);
+            fixture.tables.push((0x4000, ivrs.clone()));
+            let mut found = discover(&handoff, &mut fixture);
+            assert!(found.has_ivrs && found.native_amd_unit(5, 0).is_none());
+            place(&mut found, &[(7, 0x1000, 1)]);
+            assert_eq!(found.mcfg_count, 1);
+            let unit = found.native_amd_unit(5, 0).map(|unit| unit.register_base);
+            assert_eq!(unit, amd.then_some(0xfed8_0000));
+            assert_eq!(found.native_dma_unit(5, 0), None);
+            found.reset(Availability::MissingDmar);
+            assert_eq!((found.has_ivrs, found.ivrs), (false, None));
+        }
+    }
+
+    /// Memory type, first address and number of pages of each part of the map.
+    fn place(found: &mut Discovery, parts: &[(u32, u64, u64)]) {
+        let mut bytes = Vec::new();
+        for (kind, start, pages) in parts {
+            for word in [u64::from(*kind), *start, 0, *pages, 0] {
+                bytes.extend_from_slice(&word.to_le_bytes());
+            }
+        }
+        found.place_ivrs(&MemoryMap::new(&bytes, 40, 1).unwrap());
+    }
+
+    #[test]
+    fn the_registers_of_an_amd_iommu_are_neither_memory_nor_pci() {
+        const BASE: u64 = 0xfed8_0000;
+        let mut body = [0u8; 12 + 28];
+        body[1] = 48;
+        body[12..20].copy_from_slice(&[0x10, 0, 28, 0, 0x10, 0, 0x40, 0]);
+        body[20..28].copy_from_slice(&BASE.to_le_bytes());
+        body[36] = 1;
+        let mut found = Discovery::empty(Availability::MissingDmar);
+        found.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
+        assert!(found.ivrs.is_some() && found.native_amd_unit(5, 0).is_none());
+        let mut named = |parts: &[_], pci: &[McfgRegion]| {
+            found.mcfg[..pci.len()].copy_from_slice(pci);
+            found.mcfg_count = pci.len() as u8;
+            place(&mut found, parts);
+            found.native_amd_unit(5, 0).is_some()
+        };
+        // Not in the map, reserved, device memory, and memory right next to it.
+        let next = [(7, BASE - 0x1000, 1), (7, BASE + REGISTER_BYTES, 1)];
+        for good in [&next[..], &[(0, BASE, 4)], &[(11, BASE - 0x8000, 64)]] {
+            assert!(named(good, &[]));
+        }
+        // Every other kind (the kernel is of kind 2), and one page of the four is enough.
+        for kind in (1..=15)
+            .filter(|kind| *kind != 11)
+            .chain([0x7000_0000, u32::MAX])
+        {
+            assert!(!named(&[(kind, BASE - 0x10_0000, 0x1000)], &[]), "{kind}");
+        }
+        for page in 0..4 {
+            assert!(!named(
+                &[(0, 0x1000, 1), (7, BASE + page * PAGE_SIZE, 1)],
+                &[]
+            ));
+        }
+        let region = |base, start_bus, end_bus| McfgRegion {
+            base,
+            segment: 0,
+            start_bus,
+            end_bus,
+        };
+        let far = region(0x8000_0000, 0, 255);
+        for (pci, good) in [
+            (region(0xfec0_0000, 0, 0), true),
+            (region(0xfee0_0000, 0, 0), true),
+            (region(0xfed0_0000, 0, 0), false),
+            // The registers lie at bus 13 and the region begins at bus 13.
+            (region(0xfe00_0000, 13, 13), false),
+        ] {
+            assert_eq!(named(&next, &[far, pci]), good, "{pci:?}");
+        }
+    }
+
+    #[test]
+    fn an_amd_table_takes_away_the_intel_unit() {
+        let mut result = Discovery::empty(Availability::DiscoveryComplete);
+        parse_dmar(
+            &direct_dma_fixture(&[1, 8, 0, 0, 0, 0, 5, 0], 0, 0),
+            &mut result,
+        )
+        .unwrap();
+        assert!(result.native_dma_unit(5, 0).is_some());
+        result.has_ivrs = true;
+        assert!(result.native_dma_unit(5, 0).is_none());
+    }
+
+    #[test]
+    fn single_watchdog_table_is_recorded_and_duplicates_fail_closed() {
+        let (handoff, mut fixture) = valid_fixture(false);
+        assert_eq!(discover(&handoff, &mut fixture).wdat, 0);
+        let mut xsdt_body = 0x2000u64.to_le_bytes().to_vec();
+        xsdt_body.extend_from_slice(&0x4000u64.to_le_bytes());
+        fixture.tables[0].1 = table(b"XSDT", &xsdt_body);
+        fixture.tables.push((0x4000, table(b"WDAT", &[0; 80])));
+        assert_eq!(discover(&handoff, &mut fixture).wdat, 0x4000);
+        xsdt_body.extend_from_slice(&0x4000u64.to_le_bytes());
+        fixture.tables[0].1 = table(b"XSDT", &xsdt_body);
+        let discovered = discover(&handoff, &mut fixture);
+        assert_eq!((discovered.wdat, discovered.mcfg_count), (0, 1));
+        assert!(!discovered.has_ivrs);
+        fixture.tables[2].1 = table(b"IVRS", &[0; 80]);
+        assert!(discover(&handoff, &mut fixture).has_ivrs);
     }
 
     #[test]

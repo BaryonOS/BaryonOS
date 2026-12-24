@@ -1919,6 +1919,19 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         key("shift")
                         observe("input after another size", lambda raw: numbers(raw, f"WINDOW:{app}:KEYS")[-1] > seen,
                                 timeout_s=20)
+                    # The window menu puts both apps side by side, and each finds its old picture again.
+                    if scale == 1:
+                        shell_key("alt", "spc"); shell_key("down"); shell_key("down"); shell_key("ret")
+                        wait("side-by-side", lambda raw, s: comp(raw).get("FOCUSED") == 0,
+                             image_check=lambda image: all(crop(image, part) != crop(before_size, part)
+                                                           for part in ((8, 400, 16, 100), (1180, 400, 90, 100))))
+                        for slot in (1, 0):
+                            key("f6")
+                            observe("the other half in front", lambda raw: comp(raw).get("FOCUSED") == slot)
+                            shell_key("meta_l", "down"); shell_key("meta_l", "down")
+                        key("shift")
+                        wait("side-by-side-after", lambda raw, s: comp(raw).get("FOCUSED") == 0,
+                             image_check=lambda image: image == before_size)
                     report["window_size_gate"] = scale == 1
                     # The on-screen keyboard types into the app in front by pointer alone, and
                     # the log tells neither where the pointer is nor whether it is pressed.
@@ -2000,6 +2013,26 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         shell_key("ret")
                         wait("leaf-loss-unlocked", lambda raw, s:
                              comp(raw).get("SHELL") == 4, material_retired=True)
+                        # The stopped app left a message above the one of the clipboard, so the
+                        # panel is a row higher until it is dismissed. Look below the lower shadow.
+                        before = captured["leaf-loss-unlocked"]
+                        right = profile_geometry(scale)[0]
+                        header = (300 * scale, 0, 240 * scale, 44 * scale)
+                        panel, second_row = ((right - 460 * scale, y * scale, 424 * scale, height * scale)
+                                             for y, height in ((64, 216), (306, 40)))
+                        shell_key("alt", "n")
+                        wait("leaf-notice", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, second_row) != crop(before, second_row),
+                             material_retired=True)
+                        shell_key("delete")
+                        wait("leaf-notice-dismissed", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, second_row) == crop(before, second_row)
+                             and crop(image, panel) != crop(before, panel), material_retired=True)
+                        shell_key("esc")
+                        wait("leaf-notice-gone", lambda raw, s: comp(raw).get("SHELL") == 4,
+                             image_check=lambda image: crop(image, panel) == crop(before, panel) and
+                             crop(image, header) != crop(before, header),
+                             material_retired=True)
                         report["leaf_loss_gate"] = True
                 key("f10")
             process.wait(timeout=max(0.1, deadline - time.monotonic()))

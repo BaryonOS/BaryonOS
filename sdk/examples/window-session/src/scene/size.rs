@@ -2,7 +2,9 @@
 //!
 //! Only an outline follows the pointer. The app gets its new size once, on release
 //! (see `window_size`), and the window changes when the app has drawn all of it.
+//! `beside` moves the line that two windows share.
 use super::*;
+use crate::shell::Run;
 use crate::window_size::{request, MIN};
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
@@ -15,7 +17,7 @@ const CORNER: u32 = 16;
 /// A half, a quarter or all of the desktop: -1 is the left or top half, 1 the right
 /// or bottom half and 0 both.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Place(i8, i8);
+pub(super) struct Place(pub(super) i8, pub(super) i8);
 #[derive(Clone, Copy)]
 struct Wanted {
     body: Rect,
@@ -37,6 +39,8 @@ struct Sizing {
     origin: Rect,
     body: Rect,
     keyboard: bool,
+    /// The edge is the line between windows, so all of them change.
+    shared: bool,
 }
 #[derive(Default)]
 pub(super) struct Sizes {
@@ -44,10 +48,16 @@ pub(super) struct Sizes {
     /// Asked while the app already draws another size: the last one follows.
     next: [Option<(Rect, Option<Place>)>; WINDOWS],
     place: [Option<Place>; WINDOWS],
+    /// How far the line between two places is from the middle: right and down.
+    pub(super) split: (i32, i32),
+    /// A window that came forward and has to be drawn again.
+    pub(super) raised: Option<usize>,
     /// The body from before the window got a place.
     normal: [Rect; WINDOWS],
     sizing: Option<Sizing>,
     lifted: [Option<Lifted>; WINDOWS],
+    /// Where a window was when its app ended.
+    last: [Option<(Rect, Option<Place>)>; WINDOWS],
     /// Init refused a size at this time; a way back is asked again after the next input.
     refused: Option<Option<u64>>,
 }
@@ -59,6 +69,16 @@ struct Lifted {
     place: Option<Place>,
     /// The board is open for it now.
     up: bool,
+}
+impl Sizing {
+    /// How far the edges are from where they were.
+    fn moved(&self) -> (i32, i32) {
+        let (now, from) = (self.body, self.origin);
+        (
+            now.x - from.x + i32::from(self.edge.0 > 0) * (now.width as i32 - from.width as i32),
+            now.y - from.y + i32::from(self.edge.1 > 0) * (now.height as i32 - from.height as i32),
+        )
+    }
 }
 const fn area(body: Rect) -> usize {
     body.width as usize * body.height as usize
@@ -81,7 +101,7 @@ impl Place {
 }
 impl Scene {
     /// The body of a window that fills the desktop between the header and the dock.
-    fn work_body(&self) -> Rect {
+    pub(super) fn work_body(&self) -> Rect {
         let s = self.scale;
         let y = self.header().height + (TITLE_HEIGHT + 8) * s;
         Rect::new(
@@ -91,17 +111,29 @@ impl Scene {
             (self.dock().y as u32).saturating_sub(FRAME_BOTTOM * s + y),
         )
     }
-    fn place_body(&self, Place(x, y): Place) -> Rect {
+    pub(super) fn place_body(&self, place: Place) -> Rect {
+        self.place_body_at(place, self.sizes.split)
+    }
+    /// The same with the shared line this far from the middle.
+    pub(super) fn place_body_at(&self, Place(x, y): Place, split: (i32, i32)) -> Rect {
         let s = self.scale;
         let mut body = self.work_body();
         if x != 0 {
-            body.width = body.width / 2 - FRAME_SIDE * s;
-            body.x += if x > 0 { (self.width / 2) as i32 } else { 0 };
+            let split = split.0;
+            body.width =
+                (body.width / 2 - FRAME_SIDE * s).saturating_add_signed(-i32::from(x) * split);
+            body.x += if x > 0 {
+                (self.width / 2) as i32 + split
+            } else {
+                0
+            };
         }
         if y != 0 {
             let half = (body.height + (TITLE_HEIGHT + FRAME_BOTTOM) * s) / 2;
-            body.height = half - (TITLE_HEIGHT + FRAME_BOTTOM) * s;
-            body.y += if y > 0 { half as i32 } else { 0 };
+            let split = split.1;
+            body.height = (half - (TITLE_HEIGHT + FRAME_BOTTOM) * s)
+                .saturating_add_signed(-i32::from(y) * split);
+            body.y += if y > 0 { half as i32 + split } else { 0 };
         }
         body
     }
@@ -121,7 +153,7 @@ impl Scene {
     /// owner is a window, a window's next size from `WINDOWS` on, or last the Frost.
     fn regions(&self) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
         let windows = (0..self.active_count)
-            .filter(|&i| !self.shell.closed[i])
+            .filter(|&i| self.holds_pixels(i))
             .map(|i| (i, self.windows[i].offset, area(self.windows[i].body)));
         let wanted = self.sizes.wanted.iter().enumerate();
         let wanted = wanted
@@ -172,22 +204,27 @@ impl Scene {
         let (x, y, w, h) = window_definition(index, self.width / s, self.height / s);
         Rect::new((x * s) as i32, (y * s) as i32, w * s, h * s)
     }
-    /// Whether every window can still go back to its own size after this one has
+    /// Whether every window can still go back to its own size after these have
     /// grown. The old picture stays in the store until the new one is whole.
-    fn can_go_back(&self, index: usize, len: usize, placed: bool) -> bool {
+    pub(super) fn can_go_back(&self, grown: &[(usize, Rect)], placed: bool) -> bool {
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
-        for i in (0..self.active_count).filter(|&i| !self.shell.closed[i]) {
+        for i in (0..self.active_count).filter(|&i| {
+            // A window that is about to open again has no pixels yet.
+            grown.iter().any(|g| g.0 == i) || self.holds_pixels(i)
+        }) {
             let next = self.sizes.wanted[i].map_or(0, |w| area(w.body));
-            let mine = i == index;
-            total += if mine {
-                len
-            } else {
-                next.max(area(self.windows[i].body))
-            };
+            let mine = grown.iter().find(|g| g.0 == i);
+            total += mine
+                .map_or(next, |g| area(g.1))
+                .max(area(self.windows[i].body));
             if resizable(i) {
                 back = back.max(area(self.default_body(i)));
-                if mine && placed || !mine && self.current_place(i).is_some() {
+                // A window that leaves its place gets its own size now.
+                if mine.map_or(self.current_place(i).is_some(), |_| placed) {
                     back = back.max(area(self.sizes.normal[i]));
+                }
+                if self.current_place(i).is_none() && mine.is_some() && placed {
+                    back = back.max(area(self.coming_body(i)));
                 }
             }
         }
@@ -195,7 +232,7 @@ impl Scene {
     }
     /// Asks for another size. `false` when the window stays as it is: it cannot
     /// change, there is no room, or the app has not answered the last question.
-    fn want_body(&mut self, index: usize, body: Rect, place: Option<Place>) -> bool {
+    pub(super) fn want_body(&mut self, index: usize, body: Rect, place: Option<Place>) -> bool {
         if index >= self.active_count || self.retired[index] || !resizable(index) {
             return false;
         }
@@ -223,7 +260,7 @@ impl Scene {
             self.sizes.place[index] = place;
             return true;
         }
-        if area(body) > area(old) && !self.can_go_back(index, area(body), place.is_some()) {
+        if area(body) > area(old) && !self.can_go_back(&[(index, body)], place.is_some()) {
             return false;
         }
         let offset = self.free_backing(index, area(body));
@@ -242,12 +279,13 @@ impl Scene {
     }
     fn place_window(&mut self, index: usize, place: Option<Place>) {
         if let Some(place) = place {
+            self.center_split(index);
             self.want_body(index, self.place_body(place), Some(place));
         } else if self.current_place(index).is_some() {
             self.want_body(index, self.sizes.normal[index], None);
         }
     }
-    fn current_place(&self, index: usize) -> Option<Place> {
+    pub(super) fn current_place(&self, index: usize) -> Option<Place> {
         let wanted = self.sizes.wanted[index].map(|w| w.place);
         let next = self.sizes.next[index].map(|n| n.1);
         next.or(wanted).unwrap_or(self.sizes.place[index])
@@ -445,9 +483,10 @@ impl Scene {
         self.sizes.wanted[index].is_some_and(|w| w.bound)
     }
     /// The frame that counts as drawn for a sign-in. While an app draws another size,
-    /// its last whole picture still shows.
+    /// its last whole picture still shows. An app that was opened again and draws nothing
+    /// must not keep the person out: its window is empty until then.
     pub fn shown_frame(&self, index: usize, completed: Option<u64>) -> Option<u64> {
-        if self.size_is_bound(index) {
+        if self.size_is_bound(index) || self.reopened.get(index) == Some(&true) {
             Some(1)
         } else {
             completed
@@ -494,6 +533,82 @@ impl Scene {
             self.want_body(index, body, place);
         }
         damage.mark(self.paint_bounds(index));
+    }
+    /// A closed window has no pixels, unless its app is starting again.
+    fn holds_pixels(&self, index: usize) -> bool {
+        !self.shell.closed[index] || self.shell.run[index] == Run::Starting
+    }
+    /// Keep the place of a window whose app ends, without what the board did to it.
+    pub(super) fn remember_size(&mut self, index: usize) {
+        if self.sizes.last[index].is_none() {
+            let now = (self.coming_body(index), self.current_place(index));
+            let lifted = self.sizes.lifted[index].take();
+            let last = lifted.map_or(now, |l| (self.lifted_back(index, l), l.place));
+            self.sizes.last[index] = Some(last);
+        }
+    }
+    /// A stopped window that is moved comes back at its new place.
+    pub(super) fn keep_move(&mut self, index: usize) {
+        let body = self.windows[index].body;
+        if let Some((last, place)) = &mut self.sizes.last[index] {
+            (last.x, last.y, *place) = (body.x, body.y, None);
+        }
+    }
+    /// An app always starts at the size of its first window. False without room for it.
+    pub(super) fn reserve_start(&mut self, index: usize) -> bool {
+        let work = self.work_body();
+        let mut body = self.default_body(index);
+        let len = area(body);
+        if !self.can_go_back(&[(index, body)], false) {
+            return false;
+        }
+        let old = self.windows[index];
+        // The picture of the earlier process is gone, so its room counts as free.
+        self.windows[index].body.width = 0;
+        let Some(offset) = self.free_backing(index, len) else {
+            self.windows[index] = old;
+            return false;
+        };
+        let last = self.sizes.last[index].map_or(old.body, |last| last.0);
+        let right = work.x + work.width.saturating_sub(body.width) as i32;
+        let bottom = work.y + work.height.saturating_sub(body.height) as i32;
+        body.x = last.x.clamp(work.x, right);
+        body.y = last.y.clamp(work.y, bottom);
+        self.windows[index].body = body;
+        self.windows[index].offset = offset;
+        self.sizes.place[index] = None;
+        true
+    }
+    /// The app did not start: its window is as large as before, if there is still room.
+    pub(super) fn undo_start(&mut self, index: usize) {
+        let Some((body, place)) = self.sizes.last[index] else {
+            return;
+        };
+        if self.shell.closed[index] || !self.can_go_back(&[(index, body)], place.is_some()) {
+            return;
+        }
+        let small = self.windows[index];
+        self.windows[index].body.width = 0;
+        if let Some(offset) = self.free_backing(index, area(body)) {
+            self.windows[index].body = body;
+            self.windows[index].offset = offset;
+            self.sizes.place[index] = place;
+        } else {
+            self.windows[index] = small;
+        }
+    }
+    /// Ask for the size from before as soon as the app has drawn its first one.
+    pub(super) fn restore_size(&mut self, index: usize) {
+        let normal = self.sizes.normal[index];
+        if let Some((body, place)) = self.sizes.last[index].take() {
+            if place.is_some() {
+                // The line that it shares with another window can have moved meanwhile.
+                self.place_window(index, place);
+            } else {
+                self.want_body(index, body, place);
+            }
+            self.sizes.normal[index] = normal;
+        }
     }
     pub(super) fn forget_size(&mut self, index: usize) {
         self.sizes.wanted[index] = None;
@@ -545,14 +660,18 @@ impl Scene {
                 i32::from(x >= right - corner) - i32::from(x < f.x + corner),
                 i32::from(y >= bottom - corner) - i32::from(y < f.y + corner),
             );
-            return Some((
-                index,
-                if on.0 != 0 {
-                    (on.0, near.1)
-                } else {
-                    (near.0, on.1)
-                },
-            ));
+            let edge = if on.0 != 0 {
+                (on.0, near.1)
+            } else {
+                (near.0, on.1)
+            };
+            // The line between two windows only moves across, also near its ends.
+            let shared = self.shared_edges(index);
+            let line = (
+                if edge.0 == shared.0 { edge.0 } else { 0 },
+                if edge.1 == shared.1 { edge.1 } else { 0 },
+            );
+            return Some((index, if line == (0, 0) { edge } else { line }));
         }
         None
     }
@@ -577,7 +696,16 @@ impl Scene {
     }
     pub(super) fn begin_sizing(&mut self, index: usize, edge: (i32, i32), keyboard: bool) {
         if self.visible(index) && !self.retired[index] && resizable(index) {
-            let body = self.windows[index].body;
+            let line = self.shared_edges(index);
+            let shared = line != (0, 0)
+                && (keyboard
+                    || (edge.0 == 0 || edge.0 == line.0) && (edge.1 == 0 || edge.1 == line.1));
+            let edge = if shared && keyboard { line } else { edge };
+            let body = if shared {
+                self.coming_body(index)
+            } else {
+                self.windows[index].body
+            };
             self.sizes.sizing = Some(Sizing {
                 index,
                 edge,
@@ -585,6 +713,7 @@ impl Scene {
                 origin: body,
                 body,
                 keyboard,
+                shared,
             });
         }
     }
@@ -592,6 +721,11 @@ impl Scene {
     fn stretch(&mut self, dx: i32, dy: i32) {
         let Some(mut sizing) = self.sizes.sizing else {
             return;
+        };
+        let (dx, dy) = if sizing.shared {
+            self.split_step((dx, dy))
+        } else {
+            (dx, dy)
         };
         let work = self.work_body();
         let o = sizing.origin;
@@ -623,10 +757,7 @@ impl Scene {
         let Some(sizing) = self.sizes.sizing else {
             return;
         };
-        let (dx, dy) = (
-            sizing.body.width as i32 - sizing.origin.width as i32,
-            sizing.body.height as i32 - sizing.origin.height as i32,
-        );
+        let (dx, dy) = sizing.moved();
         match key {
             PhysicalKey::Left => self.stretch(dx - step, dy),
             PhysicalKey::Right => self.stretch(dx + step, dy),
@@ -637,7 +768,9 @@ impl Scene {
     }
     pub(super) fn finish_sizing(&mut self, cancel: bool) {
         if let Some(sizing) = self.sizes.sizing.take().filter(|_| !cancel) {
-            if sizing.body != sizing.origin {
+            if sizing.shared {
+                self.move_split(sizing.moved());
+            } else if sizing.body != sizing.origin {
                 self.want_body(sizing.index, sizing.body, None);
             }
         }

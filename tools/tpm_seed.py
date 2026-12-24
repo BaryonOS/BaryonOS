@@ -347,6 +347,30 @@ def update_provisioned(tpm):
     tpm.loader_nv("NV_Increment", GEN)
 
 
+PROBE = 0x0100B328  # The first of the four numbers of an installation medium.
+
+
+def probe_taken(tpm):
+    """An index of somebody else at a number that an installation medium uses for a moment."""
+    tpm.define(RH_OWNER, PROBE + 2, AUTHWRITE | AUTHREAD | NO_DA)
+
+
+def nv_full(tpm):
+    """Room for two more indices like TRIAL, and not for a third."""
+    index = 0x01C10000
+    for size in (1024, 64):
+        while True:
+            try:
+                tpm.define(RH_OWNER, index, ATTR_LREC, POLICY_WRITE, size)
+            except RuntimeError as error:
+                if "0x14B" not in str(error):  # TPM_RC_NV_SPACE
+                    raise
+                break
+            index += 1
+    for used in (index - 1, index - 2):
+        tpm.ok("NV_UndefineSpace", struct.pack(">II", RH_OWNER, used), password())
+
+
 def update_cleared(tpm):
     """A provisioned TPM after TPM2_Clear: the same endorsement key, no update indices."""
     update_provisioned(tpm)
@@ -354,6 +378,7 @@ def update_cleared(tpm):
 
 
 SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_cleared,
+         "probe-taken": probe_taken, "nv-full": nv_full,
          "squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_squat,
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,

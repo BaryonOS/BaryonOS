@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "fb3bc76a2e83f3f522e5f46cde26757a0242529f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/amd-ivrs-parser",
+  "task": "Issue #886, part 1",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The boot protocol crate reads the ACPI table that names AMD IOMMUs and refuses a table with doubt; the kernel does not use it yet. No criterion gained formal acceptance."
+}

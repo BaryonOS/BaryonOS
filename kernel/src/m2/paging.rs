@@ -291,6 +291,8 @@ pub const LAPIC_WINDOW: u64 = 0x3f1c0000;
 pub const SHOOTDOWN_WINDOW: u64 = 0x3f1d0000;
 #[cfg(feature = "automatic-reset")]
 pub const SESSION_WINDOW: u64 = 0x3f1e0000;
+#[cfg(feature = "automatic-reset")]
+pub const WATCHDOG_WINDOW: u64 = SESSION_WINDOW + PAGE;
 /// IF0 fixture MMIO window: one page table, disjoint per-device sub-windows.
 #[cfg(feature = "if0-device-window")]
 pub(super) const DEVICE_WINDOW: u64 = 0x3f200000;
@@ -304,16 +306,22 @@ pub(super) const IOMMU_MMIO: u64 = DEVICE_WINDOW;
 pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x10000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const XHCI_BYTES: u64 = 0x10000;
+/// Registers of the NVMe disk, at most `NVME_BYTES`.
+#[cfg(feature = "if0-device-window")]
+pub(super) const NVME_MMIO: u64 = DEVICE_WINDOW + 0x20000;
+#[cfg(feature = "if0-device-window")]
+pub(super) const NVME_BYTES: u64 = 0x10000;
 /// virtio-snd BAR, at most `SND_PAGES` pages.
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x40000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_PAGES: u64 = 64;
-// The session keeps VT-d, xHCI and virtio-snd mapped at once.
+// The session keeps VT-d, xHCI and virtio-snd mapped at once; a disk comes with them.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
     IOMMU_MMIO + 4 * PAGE <= XHCI_MMIO
-        && XHCI_MMIO + XHCI_BYTES <= SND_MMIO
+        && XHCI_MMIO + XHCI_BYTES <= NVME_MMIO
+        && NVME_MMIO + NVME_BYTES <= SND_MMIO
         && SND_MMIO + SND_PAGES * PAGE <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
         && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
 );
@@ -469,6 +477,15 @@ impl Paging {
         pa: u64,
     ) -> Result<(), kernel_core::Error> {
         self.map_device_page(frames, SESSION_WINDOW, pa)
+    }
+    /// The checked register page of the firmware's watchdog.
+    #[cfg(feature = "automatic-reset")]
+    pub fn map_watchdog(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        pa: u64,
+    ) -> Result<(), kernel_core::Error> {
+        self.map_device_page(frames, WATCHDOG_WINDOW, pa)
     }
     #[cfg(feature = "tpm-crb-core")]
     pub fn map_tpm_crb(

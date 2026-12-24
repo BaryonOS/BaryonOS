@@ -84,6 +84,8 @@ pub enum Error {
     NameTooLong,
     /// The stored project is damaged or not authentic. It was not opened.
     ProjectDamaged,
+    /// A newer version may have stored it. It is never offered a recovery.
+    ProjectNewer,
     Interrupted {
         delivery: Delivery,
         transport: Option<RuntimeError>,

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "c383d426210f14a38b6385a51cd93cb7a2150828",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-wait",
+  "task": "Issue 1734: the project service waits by the clock",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The project service sleeps while it waits for the volume, the keys or random data, and gives up after 20 seconds instead of after a number of attempts that depends on the computer. Files gives a save of a project 60 seconds, also by the clock. The native trial of protected projects passes. No criterion gained formal acceptance."
+}

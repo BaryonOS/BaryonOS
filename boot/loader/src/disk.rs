@@ -220,18 +220,29 @@ fn path(fw: &Firmware, handle: efi::Handle) -> Option<(&[u8], usize)> {
 
 /// By its type this partition holds an update store, whatever its sectors say.
 pub fn is_store(fw: &Firmware, handle: efi::Handle) -> bool {
+    kind(fw, handle).is_some_and(|kind| kind == STORE_TYPE || kind == MEDIUM_STORE_TYPE)
+}
+
+/// By its type this partition is the store of an installation medium. The type
+/// is not signed: it only takes away what another store may start.
+#[cfg(feature = "product-boot-test")]
+pub fn is_medium(fw: &Firmware, handle: efi::Handle) -> bool {
+    kind(fw, handle) == Some(MEDIUM_STORE_TYPE)
+}
+
+fn kind(fw: &Firmware, handle: efi::Handle) -> Option<efi::Guid> {
     let Ok(info) = fw.protocol::<partition_info::Protocol>(handle, partition_info::PROTOCOL_GUID)
     else {
-        return false;
+        return None;
     };
     // SAFETY: GUID-bound protocol data of the live driver; packed, without invalid values.
     let info = unsafe { *info };
     if info.r#type != partition_info::TYPE_GPT {
-        return false;
+        return None;
     }
     // SAFETY: The type says that the union holds an entry of a GUID partition table.
     let kind = unsafe { info.info.gpt }.partition_type_guid;
-    kind == STORE_TYPE || kind == MEDIUM_STORE_TYPE
+    Some(kind)
 }
 
 /// Both are partitions of the same disk.

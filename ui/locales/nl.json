@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Dit bestand is gemaakt met een nieuwere versie van Baryon OS. Het is niet geopend.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Deze naam is te lang.",
    "source": "8a4da0ea",
@@ -451,6 +456,11 @@
   "fs_protected_damaged_compact": {
    "text": "Beschadigd. Niet geopend.",
    "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_protected_newer_compact": {
+   "text": "Nieuwere versie. Niet geopend.",
+   "source": "dfa8b7b3",
    "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
@@ -1358,6 +1368,31 @@
    "source": "6f0c2063",
    "status": "ai-verified"
   },
+  "windows_beside": {
+   "text": "Naast elkaar",
+   "source": "a3d7b387",
+   "status": "machine-translated"
+  },
+  "windows_above": {
+   "text": "Boven elkaar",
+   "source": "a306a9f9",
+   "status": "machine-translated"
+  },
+  "windows_beside_none": {
+   "text": "Geen tweede venster",
+   "source": "5e84d4e1",
+   "status": "machine-translated"
+  },
+  "windows_beside_fixed": {
+   "text": "Vaste grootte",
+   "source": "1a1f61ae",
+   "status": "machine-translated"
+  },
+  "windows_beside_room": {
+   "text": "Geen plaats voor beide",
+   "source": "f7b7d79f",
+   "status": "machine-translated"
+  },
   "show_windows": {
    "text": "Alle vensters tonen",
    "source": "b21204a4",
@@ -1947,6 +1982,41 @@
    "text": "Grootte · Enter bewaren · Esc terug",
    "source": "d3024bfe",
    "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Deze app is gestopt.",
+   "source": "b18e1419",
+   "status": "machine-translated"
+  },
+  "app_loss": {
+   "text": "Niet-opgeslagen wijzigingen kunnen weg zijn.",
+   "source": "23b152c8",
+   "status": "machine-translated"
+  },
+  "app_open_again": {
+   "text": "Opnieuw openen",
+   "source": "ecae00bf",
+   "status": "machine-translated"
+  },
+  "app_starting": {
+   "text": "Wordt gestart…",
+   "source": "bbe5fc3b",
+   "status": "machine-translated"
+  },
+  "app_not_started": {
+   "text": "Deze app is niet gestart.",
+   "source": "82bd2841",
+   "status": "machine-translated"
+  },
+  "app_too_often": {
+   "text": "Te vaak gestart. Wacht een minuut.",
+   "source": "800c59f3",
+   "status": "machine-translated"
+  },
+  "app_no_room": {
+   "text": "Maak eerst een ander venster kleiner.",
+   "source": "b0c7d5ca",
+   "status": "machine-translated"
   },
   "quantum_run": {
    "text": "Lokale quantumsimulatie starten",

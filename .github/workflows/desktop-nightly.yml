@@ -1,0 +1,104 @@
+name: Nightly desktop checks
+
+# Two checks of the native desktop that are too long for a pull request: slow leaks over rounds of
+# work (#1629) and flashes per theme (#1256). With KVM, because without it one round takes 5.5
+# minutes and the screen draws slower than a computer does. They replace no other check, are never
+# part of a merge, and a failure opens or updates one issue.
+
+on:
+  schedule:
+    - cron: "47 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      NOS_QEMU_ACCEL: kvm
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/desktop-nightly
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/desktop-nightly
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/desktop-nightly
+      BIOS_ROM: /usr/share/seabios/bios-256k.bin
+      VGA_ROM: /usr/share/seabios/vgabios-stdvga.bin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Pinned Rust and real targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Pinned QEMU and OVMF
+        uses: ./.github/actions/setup-qemu
+      - name: Require usable hosted KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
+      - name: Fetch every locked app dependency before offline builders
+        uses: ./.github/actions/fetch-locked-deps
+      - name: Build the product image
+        id: build
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: python3 -B -u tools/build.py --kernel-feature native-window-session-net
+      - name: Flashes in each theme
+        run: |
+          code=0
+          for theme in dark light contrast; do
+            python3 -B -u tools/run_window_flashes.py --theme "$theme" --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
+          done
+          exit "$code"
+      - name: Leaks over ten rounds of work
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 -B -u tools/run_idle_rounds.py --rounds 10 --timeout 2700 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Preserve compact evidence
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          name: desktop-nightly-evidence
+          full-evidence: 'false'
+          path: |
+            build/desktop-nightly/manifest.json
+            build/desktop-nightly/idle-rounds-report.json
+            build/desktop-nightly/window-flashes-*-report.json
+            build/desktop-nightly/run/*/*/serial.txt
+            build/desktop-nightly/run/*/*/stderr.txt
+
+  report:
+    needs: desktop
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update one issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Nightly desktop checks failed
+          BODY: "`${{ github.sha }}`: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          set -euo pipefail
+          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --author app/github-actions --limit 100 \
+            --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          if [ -n "$number" ]; then
+            gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body "$BODY"
+          else
+            # A renamed milestone must not hide a failed night.
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label bug --milestone "M7 — Native Product Integration" --body "$BODY" \
+              || gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label bug --body "$BODY"
+          fi
