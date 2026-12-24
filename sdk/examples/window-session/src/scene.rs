@@ -201,7 +201,7 @@ pub struct Scene {
     revoked_keys: u128,
     drain_after_lock: bool,
     /// Whether the desktop was covered, and by a sign-in page, at the last check.
-    cover: (bool, bool),
+    cover: [bool; 3],
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
     dimmed: bool,
@@ -389,7 +389,7 @@ impl Scene {
             last_activity: None,
             revoked_keys: 0,
             drain_after_lock: false,
-            cover: (true, true),
+            cover: [true; 3],
             blanked: false,
             dimmed: false,
             discard_button_tail: false,
@@ -2068,7 +2068,7 @@ impl Scene {
                 // No window remains to focus: hand focus to Start, never past a lock.
                 self.shell.open(crate::shell::Page::Search);
                 // New for the next turn, also when this turn began on a page.
-                self.cover.0 = false;
+                self.cover[0] = false;
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
         }
@@ -2367,12 +2367,32 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
-        let now = (self.shell.blocks_apps(), self.shell.signs_in());
+        let now = self.cover_now();
         let before = core::mem::replace(&mut self.cover, now);
-        if now.0 && !before.0 || now.1 && !before.1 {
-            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        if now.iter().zip(before).any(|(now, before)| *now && !before) {
+            self.end_app_input(false, damage, owners, queues, clipboard)?;
         }
         Ok(())
+    }
+
+    /// What a person typed just before one of these pages opened still belongs to the
+    /// app. Every other cover, a lock first of all, drops it, also when it follows one of
+    /// these.
+    fn keeps_typed(&self) -> bool {
+        use crate::shell::Page;
+        matches!(
+            self.shell.page(),
+            Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
+        )
+    }
+
+    /// Whether a page covers the apps, drops what was typed, and signs a person in.
+    fn cover_now(&self) -> [bool; 3] {
+        [
+            self.shell.blocks_apps(),
+            !self.keeps_typed(),
+            self.shell.signs_in(),
+        ]
     }
 
     /// Both local input and init messages can change the trusted cover.
@@ -2383,8 +2403,19 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
+        self.end_app_input(self.keeps_typed(), damage, owners, queues, clipboard)
+    }
+
+    fn end_app_input(
+        &mut self,
+        keeps_typed: bool,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
         // `revoke_new_cover` must not cancel once more for this cover.
-        self.cover = (self.shell.blocks_apps(), self.shell.signs_in());
+        self.cover = self.cover_now();
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }
@@ -2392,10 +2423,14 @@ impl Scene {
             *owner = None;
         }
         self.cancel_pointer();
+        let reason = nieuw_os_input_core::CancelReason::FocusLost;
         for queue in queues.iter_mut() {
-            queue
-                .cancel(nieuw_os_input_core::CancelReason::FocusLost)
-                .map_err(|_| Invalid)?;
+            if keeps_typed {
+                queue.leave(reason)
+            } else {
+                queue.cancel(reason)
+            }
+            .map_err(|_| Invalid)?;
         }
         // Copied text is for the next app, also when Search or the menu starts it.
         if self.shell.signs_in() {
