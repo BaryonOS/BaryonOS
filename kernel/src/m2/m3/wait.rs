@@ -32,7 +32,7 @@ const EMPTY: Condition = Condition {
 pub(super) struct WaitSet {
     pid: u64,
     registered_at: u64,
-    deadline: u64,
+    pub(super) deadline: u64,
     count: usize,
     conditions: [Condition; MAX_CONDITIONS],
 }
@@ -179,15 +179,6 @@ fn register(state: &mut super::State, slot: usize, args: [u64; 6]) -> Result<Opt
         state.processes[slot].wait = Some(waiting);
     }
     Ok(result)
-}
-
-/// TEST only: no process that waits now is due at the next tick.
-#[cfg(feature = "test-window-session-key-gates")]
-pub(super) fn delay(state: &mut super::State) {
-    let next = state.ticks + 2;
-    for waiting in state.processes.iter_mut().filter_map(|p| p.wait.as_mut()) {
-        waiting.deadline = waiting.deadline.max(next);
-    }
 }
 
 #[cfg(not(test))]

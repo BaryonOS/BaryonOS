@@ -279,7 +279,10 @@ fn advance(s: &mut State, t: &mut Test) {
             // due at that tick and the scrub runs at its return.
             if s.current == MAX {
                 system::wipe_stack();
-                wait::delay(s);
+                let next = s.ticks + 2;
+                for waiting in s.processes.iter_mut().filter_map(|p| p.wait.as_mut()) {
+                    waiting.deadline = waiting.deadline.max(next);
+                }
             }
             if system::longest_scrub_wait() != 0
                 && word(s, INIT, 440) == 1
