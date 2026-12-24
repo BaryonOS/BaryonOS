@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Μη αποθηκευμένο",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "Κλείσιμο εφαρμογής",
    "source": "2e99a1bc",
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Πλήκτρα ένα κάθε φορά · Ενεργό",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Πλήκτρα ένα κάθε φορά · Ανενεργό",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Μένει πατημένο για το επόμενο πλήκτρο",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Μένει πατημένο μέχρι να το πατήσετε ξανά",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Σβήσιμο οθόνης · Ποτέ",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "Η εφαρμογή δεν έκλεισε. Esc: πίσω.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "Η εφαρμογή είναι απασχολημένη. Δοκιμάστε ξανά.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "κυκλική αναφορά",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "άγνωστο όνομα",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "αναφορά εκτός A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "αναφορά σε διαγραμμένο κελί",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "ασαφές κόμμα: με «;»",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "κείμενο όπου χρειάζεται αριθμός",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "δεν υπάρχουν αριθμοί",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "υπερβολικά πολλοί υπολογισμοί",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "δεν επαρκεί η μνήμη",
    "source": "01f16625",
@@ -2889,8 +2959,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Δεν είναι βέβαιο τι υπάρχει τώρα σε αυτόν τον δίσκο. Επανεκκινήστε για νέο έλεγχο.",
-   "source": "8d91b857",
+   "text": "Δεν είναι βέβαιο τι υπάρχει τώρα σε αυτόν τον δίσκο. Τερματίστε τον υπολογιστή, αφαιρέστε τον δίσκο εγκατάστασης και ανοίξτε τον υπολογιστή. Αν το Baryon OS δεν ξεκινήσει, ξεκινήστε ξανά τον υπολογιστή από τον δίσκο εγκατάστασης.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2903,14 +2973,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Ο υπολογιστής τερματίζεται. Αν αυτή η οθόνη παραμείνει, κρατήστε πατημένο το κουμπί λειτουργίας μέχρι να σβήσει ο υπολογιστής.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Ο υπολογιστής δεν τερματίστηκε. Δοκιμάστε ξανά.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Το Baryon OS εγκαταστάθηκε",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Αφαιρέστε τον δίσκο εγκατάστασης. Έπειτα επανεκκινήστε.",
-   "source": "1b3fde9b",
+   "text": "Τερματίστε τον υπολογιστή. Έπειτα αφαιρέστε τον δίσκο εγκατάστασης και ανοίξτε τον υπολογιστή.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3066,6 +3146,26 @@
   "ins_to_come": {
    "text": "Απομένει",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Άνοιγμα στα Υπολογιστικά φύλλα",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Άνοιξε στα Υπολογιστικά φύλλα.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Τα Υπολογιστικά φύλλα έκλεισαν. Επανεκκινήστε για να τα χρησιμοποιήσετε.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Τα Υπολογιστικά φύλλα έκλεισαν.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

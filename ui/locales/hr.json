@@ -54,7 +54,7 @@
    "status": "ai-verified"
   },
   "calc_digits": {
-   "text": "Najviše 10 znamenki ispred decimalnog zareza.",
+   "text": "Najviše 10 znamenki ispred zareza.",
    "source": "34ab57f5",
    "status": "ai-verified"
   },
@@ -706,6 +706,11 @@
   "editor_unsaved": {
    "text": "Nespremljene promjene",
    "source": "a710c2b9",
+   "status": "ai-verified"
+  },
+  "editor_unsaved_compact": {
+   "text": "Nije spremljeno",
+   "source": "22b3467c",
    "status": "ai-verified"
   },
   "editor_close_app": {
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Tipke jedna po jedna · Uključeno",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Tipke jedna po jedna · Isključeno",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Ostaje pritisnuta za sljedeću tipku",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Ostaje pritisnuta dok je ponovno ne pritisnete",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Crni zaslon · Nikad",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "Aplikacija se nije zatvorila. Esc za povratak.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "Aplikacija je zauzeta. Pokušajte ponovno.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "kružna referenca",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "nepoznat naziv",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "referenca izvan A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "referenca na izbrisanu ćeliju",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "dvosmislen zarez; upotrijebite ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "tekst gdje je potreban broj",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "nema brojeva",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "previše računanja",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "nema dovoljno memorije",
    "source": "01f16625",
@@ -2889,8 +2959,8 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Nije sigurno što je sada na ovom disku. Ponovno pokrenite uređaj da biste pogledali ponovno.",
-   "source": "8d91b857",
+   "text": "Nije sigurno što je sada na ovom disku. Isključite računalo, izvadite instalacijski disk i uključite računalo. Ako se Baryon OS ne pokrene, ponovno pokrenite računalo s instalacijskog diska.",
+   "source": "b50756ba",
    "status": "ai-verified"
   },
   "ins_try_again": {
@@ -2903,14 +2973,24 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
+  "ins_shutting_down": {
+   "text": "Računalo se isključuje. Ako ovaj zaslon ostane, držite tipku za napajanje dok se računalo ne isključi.",
+   "source": "a75159a7",
+   "status": "ai-verified"
+  },
+  "ins_no_shutdown": {
+   "text": "Računalo se nije isključilo. Pokušajte ponovno.",
+   "source": "b2d1d352",
+   "status": "ai-verified"
+  },
   "ins_complete": {
    "text": "Baryon OS je instaliran",
    "source": "2e9389a1",
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Izvadite instalacijski disk. Zatim ponovno pokrenite uređaj.",
-   "source": "1b3fde9b",
+   "text": "Isključite računalo. Zatim izvadite instalacijski disk i uključite računalo.",
+   "source": "5f1ffc13",
    "status": "ai-verified"
   },
   "ins_why_medium": {
@@ -3066,6 +3146,26 @@
   "ins_to_come": {
    "text": "Još slijedi",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Otvori u Proračunskim tablicama",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Otvoreno u Proračunskim tablicama.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Proračunske tablice su zatvorene. Ponovno pokrenite uređaj da biste ih koristili.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Proračunske tablice su zatvorene.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

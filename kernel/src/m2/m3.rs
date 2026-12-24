@@ -323,10 +323,7 @@ compile_error!("choose exactly one KS case");
 compile_error!("the local NAS probe requires its own diagnostic process manifest");
 #[cfg(all(
     feature = "native-window-session",
-    any(
-        feature = "native-system-materiaal-probe",
-        feature = "native-system-session-preview"
-    )
+    feature = "native-system-materiaal-probe"
 ))]
 compile_error!("window session and legacy desktop manifests are separate profiles");
 #[cfg(feature = "tpm-crb-core")]

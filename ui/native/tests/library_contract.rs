@@ -6,7 +6,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, Error as StorageError},
     EditMode,
 };
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::text::{labels::UI, Font, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{Controller, DocumentTool, Error, Focus, InputEnvelope, Screen, Status},
@@ -1254,11 +1254,12 @@ fn a_narrow_screen_draws_every_line_of_the_warning_that_text_is_lost() {
     conflict(|_, ui| {
         for scale in [Scale::Percent100, Scale::Percent200] {
             let f = scale.factor();
-            // Top and bottom of each line of the English warning, inside the panel.
-            // On the low screen it is one small line, higher than a title, with nothing below.
-            for (height, lines, both) in [
-                (240, [(2, 20), (21, 36)], false),
-                (480, [(60, 78), (78, 96)], true),
+            // Top and bottom of each line of the warning, inside the panel. On the low
+            // screen it is in small text, higher than a title. Its length decides per
+            // language whether there is a second line.
+            for (height, lines, warning) in [
+                (240, [(2, 20), (21, 36)], UI.conflict_compact),
+                (480, [(60, 78), (78, 96)], UI.conflict_help),
             ] {
                 let viewport = Viewport::new(320 * f, height * f, scale, 2).unwrap();
                 ui.resize(viewport).unwrap();
@@ -1270,6 +1271,8 @@ fn a_narrow_screen_draws_every_line_of_the_warning_that_text_is_lost() {
                 } else {
                     panel.x + panel.width - 16
                 };
+                let small = Font::new(Size::Small, Weight::Regular, f == 2);
+                let both = small.measure(warning).div_ceil(f) > right - panel.x - 16;
                 let mut ink = vec![std::collections::BTreeSet::new(); lines.len()];
                 let mut tile = [0; TILE_PIXELS];
                 for at in frame.tiles() {

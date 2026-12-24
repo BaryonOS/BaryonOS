@@ -708,6 +708,11 @@
    "source": "a710c2b9",
    "status": "ai-verified"
   },
+  "editor_unsaved_compact": {
+   "text": "Niet opgeslagen",
+   "source": "22b3467c",
+   "status": "ai-verified"
+  },
   "editor_close_app": {
    "text": "App sluiten",
    "source": "2e99a1bc",
@@ -2278,6 +2283,26 @@
    "source": "8fe90e25",
    "status": "ai-verified"
   },
+  "sticky_keys_on": {
+   "text": "Toetsen één voor één · Aan",
+   "source": "cba5711b",
+   "status": "ai-verified"
+  },
+  "sticky_keys": {
+   "text": "Toetsen één voor één · Uit",
+   "source": "0824ef77",
+   "status": "ai-verified"
+  },
+  "sticky_once": {
+   "text": "Blijft ingedrukt voor de volgende toets",
+   "source": "87ee3900",
+   "status": "ai-verified"
+  },
+  "sticky_locked": {
+   "text": "Blijft ingedrukt tot je de toets weer indrukt",
+   "source": "64a7e51d",
+   "status": "ai-verified"
+  },
   "blank_never": {
    "text": "Zwart scherm · Nooit",
    "source": "c32ef2fe",
@@ -2376,6 +2401,11 @@
   "app_stop_timeout": {
    "text": "App bleef open. Esc om terug te gaan.",
    "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "app_is_busy": {
+   "text": "De app is bezig. Probeer het opnieuw.",
+   "source": "dec5fb1d",
    "status": "ai-verified"
   },
   "app_stop_locked": {
@@ -2713,6 +2743,46 @@
    "source": "51a10660",
    "status": "ai-verified"
   },
+  "sheets_cycle": {
+   "text": "circulaire celverwijzing",
+   "source": "ecc78665",
+   "status": "ai-verified"
+  },
+  "sheets_unknown_name": {
+   "text": "onbekende naam",
+   "source": "18d5a889",
+   "status": "ai-verified"
+  },
+  "sheets_bad_reference": {
+   "text": "celverwijzing buiten A1:P256",
+   "source": "3e0ac356",
+   "status": "ai-verified"
+  },
+  "sheets_gone_reference": {
+   "text": "verwijzing naar een verwijderde cel",
+   "source": "0cab132f",
+   "status": "ai-verified"
+  },
+  "sheets_unclear_comma": {
+   "text": "onduidelijke komma; gebruik ;",
+   "source": "e4d9cffb",
+   "status": "ai-verified"
+  },
+  "sheets_text_in_sum": {
+   "text": "tekst waar een getal nodig is",
+   "source": "98218db4",
+   "status": "ai-verified"
+  },
+  "sheets_no_numbers": {
+   "text": "geen getallen",
+   "source": "b04b52d0",
+   "status": "ai-verified"
+  },
+  "sheets_too_much_work": {
+   "text": "te veel rekenwerk",
+   "source": "7348aaed",
+   "status": "ai-verified"
+  },
   "sheets_out_of_memory": {
    "text": "onvoldoende geheugen",
    "source": "01f16625",
@@ -2889,9 +2959,9 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Het is niet zeker wat er nu op deze schijf staat. Sluit af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start dan opnieuw vanaf de installatieschijf.",
+   "text": "Het is niet zeker wat er nu op deze schijf staat. Sluit de computer af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start de computer dan opnieuw vanaf de installatieschijf.",
    "source": "b50756ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_try_again": {
    "text": "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.",
@@ -2906,12 +2976,12 @@
   "ins_shutting_down": {
    "text": "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.",
    "source": "a75159a7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_shutdown": {
    "text": "De computer is niet afgesloten. Probeer het opnieuw.",
    "source": "b2d1d352",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_complete": {
    "text": "Baryon OS is geïnstalleerd",
@@ -2919,9 +2989,9 @@
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Sluit af. Haal daarna de installatieschijf eruit en zet de computer aan.",
+   "text": "Sluit de computer af. Haal daarna de installatieschijf eruit en zet de computer aan.",
    "source": "5f1ffc13",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_medium": {
    "text": "Baryon OS start nu vanaf deze schijf.",
@@ -3076,6 +3146,26 @@
   "ins_to_come": {
    "text": "Komt nog",
    "source": "45a3a0a1",
+   "status": "ai-verified"
+  },
+  "open_in_sheets": {
+   "text": "Openen in Spreadsheets",
+   "source": "baa97c35",
+   "status": "ai-verified"
+  },
+  "opened_in_sheets": {
+   "text": "Geopend in Spreadsheets.",
+   "source": "93a8e45d",
+   "status": "ai-verified"
+  },
+  "sheets_closed": {
+   "text": "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.",
+   "source": "5c17b5d6",
+   "status": "ai-verified"
+  },
+  "sheets_closed_compact": {
+   "text": "Spreadsheets is gesloten.",
+   "source": "6efec93d",
    "status": "ai-verified"
   },
   "calculator_expression": {

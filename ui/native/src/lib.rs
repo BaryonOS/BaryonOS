@@ -10,7 +10,7 @@ pub mod a11y;
 pub mod compare;
 pub mod controller;
 pub mod design;
-#[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+#[cfg(not(target_os = "none"))]
 pub mod desktop;
 pub mod render;
 pub mod sem1;

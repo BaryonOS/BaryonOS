@@ -71,7 +71,7 @@ The values below were read at `origin/main` `39d7056e`.
 - **Kernel queues.** Every endpoint queue holds `QUEUE_CAPACITY` = 16 messages
   (`crates/capability-core/src/lib.rs`). Both apps (Materiaal and the calculator) and init
   share the compositor's ingress endpoint. Each app has its own reply endpoint.
-- **Client step.** In the window-session and session-preview profiles, Materiaal runs
+- **Client step.** In the window-session profiles, Materiaal runs
   `step_interactive`. Each call is one bounded input/save pass followed by at most four
   tile transactions, with no input serviced between them. The diagnostic one-tile `step`
   contract is separate and stays unchanged.

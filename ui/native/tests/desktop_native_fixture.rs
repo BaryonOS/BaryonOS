@@ -1,4 +1,5 @@
-//! Host-rendered oracle for the real QMP route. This is not native evidence.
+//! The preview screens, drawn on the host. This is not native evidence.
+//! `OS_SESSION_FIXTURE_DIRECTORY` keeps the pictures, for a person to look at.
 #[allow(dead_code)]
 mod common;
 

@@ -418,6 +418,10 @@ catalog! {
     keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
     primary_left: "Primary mouse button · Left", "Primaire muisknop · Links";
     primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
+    sticky_keys_on: "Keys one at a time · On", "Toetsen één voor één · Aan";
+    sticky_keys: "Keys one at a time · Off", "Toetsen één voor één · Uit";
+    sticky_once: "Stays down for the next key", "Blijft ingedrukt voor de volgende toets";
+    sticky_locked: "Stays down until you press it again", "Blijft ingedrukt tot je de toets weer indrukt";
     blank_never: "Blank screen · Never", "Zwart scherm · Nooit";
     blank_1: "Blank screen · After 1 minute", "Zwart scherm · Na 1 minuut";
     blank_5: "Blank screen · After 5 minutes", "Zwart scherm · Na 5 minuten";
@@ -566,9 +570,9 @@ catalog! {
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
     ins_incomplete: "Baryon OS is not complete on this drive.", "Baryon OS staat niet compleet op deze schijf.";
     ins_no_files: "No files of yours were on it.", "Er stonden geen bestanden van jou op.";
-    ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.";
+    ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "Het is niet zeker wat er nu op deze schijf staat. Sluit de computer af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start de computer dan opnieuw vanaf de installatieschijf.";
     ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
-    ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit af. Haal daarna de installatieschijf eruit en zet de computer aan.";
+    ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit de computer af. Haal daarna de installatieschijf eruit en zet de computer aan.";
     ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
     ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.";
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
@@ -638,6 +642,10 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
+    opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
+    sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
+    sheets_closed_compact: "Spreadsheets is closed.", "Spreadsheets is gesloten.";
     calculator_expression: "Expression", "Berekening";
     calculator_history_empty: "No calculations yet", "Nog niets berekend";
     calculator_history_session: "Results stay in this session.", "Resultaten blijven in deze sessie.";
@@ -781,6 +789,16 @@ catalog! {
     settings_updates: "Updates", "Updates";
     ins_shutting_down: "Shutting down. If this screen stays, hold the power button until the computer is off.", "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.";
     ins_no_shutdown: "The computer did not shut down. Try again.", "De computer is niet afgesloten. Probeer het opnieuw.";
+    sheets_cycle: "circular cell reference", "circulaire celverwijzing";
+    sheets_unknown_name: "unknown name", "onbekende naam";
+    sheets_bad_reference: "cell reference outside A1:P256", "celverwijzing buiten A1:P256";
+    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar een verwijderde cel";
+    sheets_unclear_comma: "ambiguous comma; use ;", "onduidelijke komma; gebruik ;";
+    sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
+    sheets_no_numbers: "no numbers", "geen getallen";
+    sheets_too_much_work: "too much calculation", "te veel rekenwerk";
+    editor_unsaved_compact: "Not saved", "Niet opgeslagen";
+    app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -14,6 +14,7 @@
 use super::{app_name, work_names, Scene};
 use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
+use crate::sticky::{Stay, NAMES};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::Rect;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
@@ -55,12 +56,15 @@ pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
+/// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
+pub const STICKY: u32 = 70;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
-/// Includes the Search panel, its results and up to 47 keyboard buttons.
-pub const MAX_SHELL_NODES: usize = 64;
+/// Includes the Search panel, its results and up to 47 keyboard buttons,
+/// and four keys that stay down.
+pub const MAX_SHELL_NODES: usize = 68;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -83,10 +87,15 @@ impl<'a> Out<'_, 'a> {
         Ok(())
     }
 
+    fn finish(self, screen: (u32, u32)) -> Result<usize, Error> {
+        sem::validate(&self.nodes[..self.count], screen).map_err(Error::Semantics)?;
+        Ok(self.count)
+    }
+
     fn keyboard(&mut self, board: Keyboard) -> Result<(), Error> {
         self.push(Node {
             id: KEYBOARD_TRAY,
-            parent: PANEL,
+            parent: if board.is_for_app() { ROOT } else { PANEL },
             role: Role::Toolbar,
             states: States::ENABLED,
             label: UI.on_screen_keyboard,
@@ -109,6 +118,7 @@ impl<'a> Out<'_, 'a> {
                 Key::Numbers => (7, UI.keyboard_numbers),
                 Key::Symbols => (8, UI.keyboard_symbols),
                 Key::Search if board.is_private() => (9, UI.unlock),
+                Key::Search if board.is_for_app() => (9, UI.enter_key),
                 Key::Search => (9, UI.search),
                 Key::Text(' ') => (' ' as u32, UI.space),
                 Key::Text(ch) => (
@@ -177,17 +187,30 @@ impl Scene {
             bounds: rect(self.clock_bounds())?,
             ..Node::default()
         })?;
+        for (stay, name, bounds) in self.sticky_keys() {
+            let index = NAMES.iter().position(|&known| known == name).unwrap_or(0);
+            out.push(Node {
+                id: STICKY + index as u32,
+                parent: ROOT,
+                role: Role::Status,
+                label: name,
+                description: Some(if stay == Stay::Locked {
+                    UI.sticky_locked
+                } else {
+                    UI.sticky_once
+                }),
+                bounds: rect(bounds)?,
+                live: Live::Polite,
+                ..Node::default()
+            })?;
+        }
         let shell = &self.shell;
         if !shell.blocks_apps() {
             out.push(Node {
                 id: HEADER_STATUS,
                 parent: ROOT,
                 role: Role::Status,
-                label: if self.notification_is_present() {
-                    self.clipboard_notice.label()
-                } else {
-                    UI.notifications
-                },
+                label: self.header_status(),
                 bounds: rect(self.clipboard_notice_bounds())?,
                 live: Live::Polite,
                 ..Node::default()
@@ -210,6 +233,11 @@ impl Scene {
                     bounds: rect(self.frame(index))?,
                     ..Node::default()
                 })?;
+            }
+            // It lies over the dock, so nothing there can be used meanwhile.
+            if let Some(board) = shell.keyboard(self.width, self.height, s) {
+                out.keyboard(board)?;
+                return out.finish((self.width, self.height));
             }
             let orbit = self.orbit();
             let dock = orbit.bar;
@@ -456,9 +484,7 @@ impl Scene {
                 })?;
             }
         }
-        let count = out.count;
-        sem::validate(&out.nodes[..count], (self.width, self.height)).map_err(Error::Semantics)?;
-        Ok(count)
+        out.finish((self.width, self.height))
     }
 
     /// Encodes the shell's SEM1 snapshot body into `out`; returns its length.
