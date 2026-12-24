@@ -300,7 +300,8 @@ def check_store(stage: str, before: bytes, after: bytes, images: dict) -> dict:
     return oracle
 
 
-def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT):
+def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT, silent=None):
+    """`silent` seconds without any output end the run, as a timeout."""
     process = subprocess.Popen(args, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out, err, lines = [], [], queue.Queue()
 
@@ -315,11 +316,12 @@ def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT):
                threading.Thread(target=reader, args=(process.stderr, err, False), daemon=True)]
     for thread in threads:
         thread.start()
-    deadline = time.monotonic() + timeout
+    start = time.monotonic()
+    deadline = start + timeout
     timed_out = killed = running_before_kill = False
     while True:
         remaining = deadline - time.monotonic()
-        if remaining <= 0:
+        if remaining <= 0 or silent and not out and time.monotonic() - start > silent:
             timed_out = True
             process.kill()
             break

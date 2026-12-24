@@ -332,7 +332,7 @@ def enroll(env, state_dir, which: str, directory) -> bytes:
     return bytes(record)
 
 
-def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None):
+def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None, silent=None):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
@@ -350,7 +350,7 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
         args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
                  "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
     start = time.monotonic()
-    rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT)
+    rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT, silent=silent)
     (run_dir / "serial.txt").write_text(out, encoding="utf-8")
     return dict(command=qemu_report_command(args), raw_qemu_exit=rc, timed_out=timed_out,
                 duration_s=time.monotonic() - start,

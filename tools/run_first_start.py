@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import shutil
 import struct
+from contextlib import nullcontext
 from datetime import datetime, timezone
 
 from common import environment, firmware, save_json, source_hash
@@ -121,15 +122,20 @@ class Computer:
     def facts(self) -> dict | None:
         return self.tpm and tpm_seed.snapshot(*run_tpm.swtpm(), self.tpm)
 
+    def boot(self, loader: str, cut: str | None) -> dict:
+        """One start, again when nothing at all came out: see `ik.boot`. At most twice per case."""
+        while True:
+            found = {}
+            with run_tpm.backend(found, self.tpm) if self.tpm else nullcontext() as control:
+                found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, rng=True, cut=cut,
+                                      enrollment=self.enrollment, silent=ik.SILENT_S))
+            if found["stdout"] or self.report.get("silent_starts", 0) == 2:
+                return found
+            self.report["silent_starts"] = self.report.get("silent_starts", 0) + 1
+
     def start(self, code: int, *said: str, loader: str = "strict", cut: str | None = None) -> str:
         before = (self.state / "store.img").read_bytes()
-        options = dict(rng=True, cut=cut, enrollment=self.enrollment)
-        found = {}
-        if self.tpm:
-            with run_tpm.backend(found, self.tpm) as control:
-                found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, **options))
-        else:
-            found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, **options))
+        found = self.boot(loader, cut)
         text = found.pop("stdout")
         markers = [line for line in text.splitlines() if line.startswith("BOOT:")]
         self.report["starts"].append(dict(found, markers=markers))
@@ -260,7 +266,7 @@ def main() -> int:
             report["error"] = report_error(error)
         passed &= report["passed"]
         save_json(OUT / f"{name}.json", report)
-        print(f"first start {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
+        print(f"first start {name}: passed={report['passed']} silent={report.get('silent_starts', 0)} {report.get('error', '')}", flush=True)
         print(f"  {build_reference(OUT / f'{name}.json', rpb.ROOT)}") if "error" in report else None
     return 0 if passed else 1
 
