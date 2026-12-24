@@ -9,7 +9,6 @@ target only where the probe wrote its one sector, and the firmware only as the c
 from __future__ import annotations
 import argparse
 import hashlib
-import os
 import re
 import shutil
 import struct
@@ -20,7 +19,7 @@ import uuid
 from contextlib import nullcontext
 from pathlib import Path
 
-from common import BUILD, TARGET, environment, firmware, save_json, source_hash
+from common import BUILD, TARGET, environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
@@ -146,8 +145,7 @@ class Medium(net.RelinkFault):
             self.qmp.command("cont")
         path = self.run_dir / "serial.txt"
         while b"BOOT:" not in (serial := path.read_bytes()):
-            limit = self.deadline if serial else min(self.deadline, self.started + SILENT_S)
-            if process.poll() is not None or time.monotonic() > limit:
+            if process.poll() is not None or time.monotonic() > self.deadline:
                 return
             time.sleep(0.001)
         self.qmp.command("stop")
@@ -278,25 +276,6 @@ def prepare(env: dict, qemu: str) -> None:
     save_json(OUT / "build.json", dict(source_sha256=source_hash()))
 
 
-# QEMU 11.2 can miss the end of a TPM command that the firmware waits for. The start then says
-# nothing until the firmware gives up after 90 s, and later commands fail too (EFI_DEVICE_ERROR).
-# Measured: 6 of 764 starts, with tpm-crb and with tpm-tis; one touch of the monitor socket ended it.
-SILENT_S = 60
-
-
-def boot(report: dict, tpm: Path | None, command: list, directory: Path, *rest, **more) -> dict:
-    """`net.stopped_boot`, again when nothing at all came out: no code of this system ran then.
-    At most twice per report, which is one case, and the report counts them. Any other failure stays one."""
-    while True:
-        with run_tpm.backend(report, tpm) if tpm else nullcontext():
-            result = net.stopped_boot("no-nic", command, directory, *rest, silent=SILENT_S, **more)
-        if result["serial"] or report.get("silent_starts", 0) == 2:
-            return result
-        report["silent_starts"] = report.get("silent_starts", 0) + 1
-        for name in ("serial.txt", "stderr.txt", "qmp.sock"):
-            (directory / name).unlink(missing_ok=True)
-
-
 def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
     """A start that ends in the loader with this exit code; what it wrote to the serial port."""
     with run_tpm.backend(report, tpm) if tpm else nullcontext():
@@ -352,9 +331,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                     "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
                     + (f",serial={identity}" if identity else "") + options]
     if tpm:
-        socket = os.path.relpath(tpm / "ctrl.sock", directory)
-        command += ["-chardev", f"socket,id=tpmsock,path={socket}", "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
-                    "-device", "tpm-crb,tpmdev=tpm0"]
+        command += tpm_args(tpm / "ctrl.sock", directory)
     if name == "other-medium":
         command.append("-S")
     if name == "changed":
@@ -391,7 +368,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
         return good, f"lines {found}, {answers} answers"
-    result = boot(report, tpm, command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
+    with run_tpm.backend(report, tpm) if tpm else nullcontext():
+        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search, hook=HOOKS.get(name))
     if name == "other-medium" and Medium.late:
         raise TooLate(result["control_error"])
     passed, error = check(name, result["serial"], None)

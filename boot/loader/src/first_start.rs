@@ -91,6 +91,8 @@ fn tpm_stop(place: &[u8], (step, number): tpm_probe::Fail) -> Stop {
 }
 
 fn register(fw: &Firmware, pending: &Pending) -> Result<core::result::Result<(), Stop>> {
+    // The firmware may need minutes for a TPM that does not answer.
+    fw.show(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
     // Before the first write: a TPM that has this endorsement key, in the phase
     // before any image.
     let tpm = match tpm_probe::Tpm::present(fw) {

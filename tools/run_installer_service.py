@@ -17,12 +17,15 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import struct
 import sys
 import time
 import uuid
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
-from common import environment, firmware, save_json, source_hash
+from common import environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import report_error
 import install_disk
 import run_installer_kernel as medium
@@ -43,6 +46,11 @@ START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SEEN = "INSTALLER:TARGET:"
+# What the loader says during the registration, and when the TPM did not answer.
+SETTING_UP = b"Setting up this computer."
+GAVE_UP = b"BOOT:REGISTRATION:STOPPED:6"
+OFF_AND_ON = b"Switch the computer off and on again first."
+NO_ANSWER_S = 900  # The firmware waits minutes for each command.
 STOPPED = b"SESSION:STOPPED:RESTART_LIMIT"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
@@ -114,6 +122,41 @@ class Text(net.RelinkFault):
             self.actions.append(dict(picture="text"))
 
 
+class NoAnswer(Text):
+    """The TPM stops answering when the registration begins, and goes on after the loader gave up."""
+
+    def __init__(self, tpm: Path, *rest):
+        super().__init__(*rest)
+        self.pid, self.paused = int((tpm / "pid").read_text()), False
+
+    def __call__(self, serial, process):
+        path = self.run_dir / "serial.txt"
+        while not self.paused and process.poll() is None and time.monotonic() < self.deadline:
+            if SETTING_UP in path.read_bytes():
+                os.kill(self.pid, signal.SIGSTOP)
+                self.paused = True
+            time.sleep(0.001)
+        if not self.actions and GAVE_UP in serial:
+            self.wake()
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("screendump", {"filename": "text.ppm"})
+            self.actions.append(dict(picture="text"))
+
+    def wake(self):
+        if self.paused:
+            os.kill(self.pid, signal.SIGCONT)
+
+    def close(self):
+        self.wake()
+        super().close()
+
+
+def gave_up(_case, serial, evidence):
+    """The loader named the reason, and nothing was started."""
+    passed = GAVE_UP in serial and b"Reason: 6" in serial and OFF_AND_ON in serial and b"BOOT:EBS_OK" not in serial
+    return passed and bool(evidence["actions"]), "the loader did not stop for the TPM"
+
+
 def desktop(serial: bytes) -> bool:
     return DESKTOP.issubset(serial.replace(b"\r", b"").split(b"\n")) and b"INSTALLER:" not in serial
 
@@ -183,10 +226,9 @@ class Bench:
             shutil.copyfile(source, directory / target)
         self.target = directory / "target.img"
         self.tpm = run_tpm.fresh_state()
-        self.silent = {}  # the starts that said nothing, counted over the whole case
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, person: type = Person, fault: str = "", ends: int = 0) -> dict:
+              random: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name.
         With `ends` it is a start of an own medium that ends in the loader with that exit code."""
         own = self.directory / "medium.img"
@@ -221,17 +263,17 @@ class Bench:
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
                     f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
-        command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
-                    "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        command += tpm_args(self.tpm / "ctrl.sock", self.directory)
         if ends:
             # With -no-shutdown the exit device only pauses QEMU.
             command.remove("-no-shutdown")
-            medium.loader_ends(command, self.directory, self.env, self.silent, self.tpm, ends)
+            medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends)
             own.unlink()
             (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
             return {}
-        result = medium.boot(self.silent, self.tpm, command, self.directory, self.env, self.timeout, check,
-                             FAILURE.search, hook=person if with_medium or fault else Picture)
+        with run_tpm.backend({}, self.tpm):
+            result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
+                                      FAILURE.search, hook=person or (Person if with_medium else Picture))
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -245,8 +287,7 @@ class Bench:
         before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
-        return dict(lines=steps(result["serial"]), duration_s=result["duration_s"],
-                    silent_starts=self.silent.get("silent_starts", 0))
+        return dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
@@ -409,7 +450,19 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         first_starts(one, layout)
         if medium.probes(one.tpm):
             raise ValueError("left-over: a trial index is still in the TPM")
-        return dict(silent_starts=one.silent.get("silent_starts", 0))
+        return dict(cleared=True)
+
+    def no_answer() -> dict:
+        """The TPM does not answer during the registration. The next start finishes it."""
+        one = bench("no-answer")
+        one.empty()
+        one.start("install", installed)
+        layout = install_disk.check(one.target, store)
+        one.timeout = NO_ANSWER_S
+        result = unchanged("no-answer", gave_up, one, with_medium=False, person=partial(NoAnswer, one.tpm))
+        one.timeout = timeout
+        first_starts(one, layout)
+        return result
 
     def broken(kind: str) -> dict:
         """The disk refuses to erase the token: no process starts, and a later start erases it."""
@@ -444,6 +497,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
 
     with ThreadPoolExecutor(3) as pool:
         jobs = {"occupied": pool.submit(occupied), "unused": pool.submit(unused), "left-over": pool.submit(left_over),
+                "no-answer": pool.submit(no_answer),
                 "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
                 "content": pool.submit(content), "no-token": pool.submit(early)}

@@ -34,7 +34,7 @@ import struct
 import sys
 import time
 import uuid
-from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
+from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command, report_error
 import run_tpm
 import run_update as ru
@@ -332,7 +332,7 @@ def enroll(env, state_dir, which: str, directory) -> bytes:
     return bytes(record)
 
 
-def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None, silent=None):
+def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
@@ -347,10 +347,9 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
                  "-device", "virtio-rng-pci,rng=rng0,addr=0x6"]
     if tpm_control is not None:
-        args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
-                 "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
+        args += tpm_args(tpm_control, ROOT)
     start = time.monotonic()
-    rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT, silent=silent)
+    rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT)
     (run_dir / "serial.txt").write_text(out, encoding="utf-8")
     return dict(command=qemu_report_command(args), raw_qemu_exit=rc, timed_out=timed_out,
                 duration_s=time.monotonic() - start,

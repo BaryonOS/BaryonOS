@@ -16,7 +16,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
+import threading
 import time
 import uuid
 
@@ -357,6 +359,22 @@ def fresh_snapshot():
         shutil.rmtree(directory)
 
 
+def awake(path, done):
+    """QEMU 11.2.0 can lose the wake-up at the end of a TPM command, and any QMP command then wakes it (#1792)."""
+    while not done.wait(1):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as qmp:
+                qmp.settimeout(5)
+                qmp.connect(str(path))
+                qmp.sendall(b'{"execute":"qmp_capabilities"}\n')
+                while not done.wait(1):
+                    qmp.sendall(b'{"execute":"query-status"}\n')
+                    if not qmp.recv(1 << 16):
+                        break
+        except OSError:
+            pass  # No QEMU yet, or it ended.
+
+
 @contextmanager
 def backend(report, directory=None, tpm2=True):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.
@@ -387,6 +405,8 @@ def backend(report, directory=None, tpm2=True):
         "version": subprocess.check_output([str(binary), "--version"], env=env, text=True).strip(),
         "directory": build_reference(directory, BUILD), "log": build_reference(directory / "backend.log", BUILD),
     }
+    done = threading.Event()
+    wake = threading.Thread(target=awake, args=(directory / "wake.sock", done), daemon=True)
     with (directory / "backend.log").open("ab") as stream:
         process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
         try:
@@ -397,8 +417,11 @@ def backend(report, directory=None, tpm2=True):
                 if time.monotonic() >= deadline:
                     raise RuntimeError("swtpm control socket startup timed out")
                 time.sleep(0.01)
+            (directory / "pid").write_text(str(process.pid))
+            wake.start()
             yield control
         finally:
+            done.set()
             if process.poll() is None:
                 try:
                     process.terminate()

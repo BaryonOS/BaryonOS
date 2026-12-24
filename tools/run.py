@@ -12,7 +12,7 @@ import stat
 import subprocess
 import time
 import uuid
-from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command
 from gate_contract import (
     FAIL_MARKERS as BASE_FAIL_MARKERS,
@@ -374,9 +374,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             control = Path(tpm_socket).resolve(strict=True)
             if not control.is_relative_to(BUILD.resolve()) or not control.is_socket():
                 raise ValueError("TPM control must be a generated Unix socket under this build root")
-            args += ["-chardev", f"socket,id=tpmsock,path={control.relative_to(ROOT).as_posix()}",
-                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
-                     "-device", "tpm-crb,tpmdev=tpm0"]
+            args += tpm_args(control, ROOT)
         if m5_case is not None and m5_case != "no-device":
             args += ["-drive", f"if=none,id=m5-test,format=raw,readonly=on,file={run_rel}/test-disk.img",
                      "-device", "virtio-blk-pci,drive=m5-test,id=m5blk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-M5-TEST"]

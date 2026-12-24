@@ -96,7 +96,7 @@ import threading
 import time
 import uuid
 
-from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash, tpm_args
 from evidence_paths import build_reference, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
@@ -209,13 +209,6 @@ def machine_args(shape: str) -> list[str]:
     return ["-machine", machine, "-accel", qemu_accel(), "-cpu", cpu, "-smp", "1", "-m", memory]
 
 
-def tpm_args(control: Path, directory: Path) -> list[str]:
-    """A CRB TPM on the swtpm control socket; QEMU runs in `directory`, so the path is relative."""
-    socket_path = os.path.relpath(control, directory)
-    if len(os.fsencode(socket_path)) > 107:
-        raise ValueError("TPM control socket path exceeds the Unix socket limit")
-    return ["-chardev", f"socket,id=tpmsock,path={socket_path}",
-            "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
 # no-nic: the degraded service must keep the session alive this long after the NIC=0 record.
 NO_NIC_SETTLE_S = 10.0
 # product-link: the first lease, its withdrawal at the down edge, the re-lease after the up edge.
@@ -1378,10 +1371,9 @@ def final_read_error(previous: str | None, error: Exception) -> str:
 
 
 def stopped_boot(case: str, command: list[str], directory: Path, env: dict, timeout: int, check,
-                 failure=FAILURE.search, hook=None, silent: float | None = None) -> dict:
+                 failure=FAILURE.search, hook=None) -> dict:
     """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
-    after which QEMU is stopped while the session still runs; `failure(serial)` stops it early.
-    So does `silent` seconds without a byte of output."""
+    after which QEMU is stopped while the session still runs; `failure(serial)` stops it early."""
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
     hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
              "product-link-sustained": SustainedLinkHandshake, BURST: BurstLinkHandshake}
@@ -1412,8 +1404,6 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
                 path = directory / "serial.txt"
                 text = read_serial(path)
                 if text != last_text and failure(text):
-                    break
-                if silent and not text and time.monotonic() - start > silent:
                     break
                 last_text = text
                 if control is not None:

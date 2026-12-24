@@ -62,18 +62,6 @@ class PowerCuts(unittest.TestCase):
         for end in (before, picture(2, 3, 4, 5)):
             self.assertFalse(runner.whole(before, end))
 
-    def test_only_a_start_without_any_output_is_repeated_and_counted(self):
-        for outputs, starts in (([b"", b"BOOT:FAIL:INSTALLER_TPM"], 2), ([b"BOOT:FAIL:INSTALLER_TPM"], 1), ([b""] * 3, 3)):
-            report, directory = {}, Path("/nonexistent")
-            with unittest.mock.patch.object(runner.medium.net, "stopped_boot", side_effect=[dict(serial=s) for s in outputs]) as boot:
-                result = runner.medium.boot(report, None, [], directory)
-            self.assertEqual((boot.call_count, result["serial"]), (starts, outputs[-1]))
-            self.assertEqual(report.get("silent_starts", 0), starts - 1)
-        with unittest.mock.patch.object(runner.medium.net, "stopped_boot", return_value=dict(serial=b"")) as boot:
-            runner.medium.boot(report, None, [], directory)  # the same case has used its two
-        self.assertEqual(boot.call_count, 1)
-
-
 
 if __name__ == "__main__":
     unittest.main()

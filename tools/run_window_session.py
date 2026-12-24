@@ -19,7 +19,7 @@ import sys
 import time
 import uuid
 
-from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash, tpm_args
 from run import session_av_devices
 from build_users import inspect_user
 from evidence_paths import report_location
@@ -832,7 +832,6 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
     if tpm is not None:
-        from run_window_session_net import tpm_args
         command += tpm_args(tpm, directory)
     if parent is not None and (parent["qemu_sha256"] != qemu_hash or parent["command"] != command):
         raise ValueError("Cold library emulator or configuration differs from parent")
