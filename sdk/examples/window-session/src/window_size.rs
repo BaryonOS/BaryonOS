@@ -144,6 +144,8 @@ mod tests {
             REFUSED,
             volume_core::notice::OPEN,
             app_exit::SHOW_APP,
+            app_exit::OPEN_REQUEST,
+            app_exit::OPEN_ANSWER,
         ];
         numbers.sort_unstable();
         assert!(numbers.windows(2).all(|pair| pair[0] < pair[1]));
