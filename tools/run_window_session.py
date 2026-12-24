@@ -180,6 +180,37 @@ def input_kind(name: str, arguments) -> str | None:
     return kinds.pop() if len(kinds) == 1 else "mixed"
 
 
+class InputLost(Exception):
+    """The session ended as it must when nothing can give input."""
+
+
+def check_lost_input(control, process, path, case, deadline):
+    """Without PS/2, the session must not stay up with an input service that has no source."""
+    def serial():
+        return path.read_bytes().replace(b"\r", b"") if path.exists() else b""
+
+    if case == "stopped":
+        while not (serial().count(b"USB:READY\n") == 2 and b"PS2:ABSENT\n" in serial()):
+            if process.poll() is not None or time.monotonic() > deadline:
+                raise ValueError("USB input did not start")
+            time.sleep(0.02)
+        # This image takes a controller without any device for one that failed.
+        for device in ("hid-kbd", "hid-mouse"):
+            control.command("device_del", {"id": device})
+    process.wait(timeout=max(0.1, deadline - time.monotonic()))
+    lines = [line for line in serial().split(b"\n") if line.startswith((b"USB:", b"PS2:", b"WINDOW:FAIL"))]
+    ready = [line for line in lines if line == b"USB:READY"]
+    lines = [line.partition(b"STOPPED")[0] + b"STOPPED" if line.startswith(b"USB:STOPPED:") else line
+             for line in lines if line not in (b"USB:READY", b"USB:REMOVED") and not line.startswith(b"USB:PAGES:")]
+    expected = {"absent": [b"USB:UNAVAILABLE:0000000000000001", b"WINDOW:FAIL:INIT_EXIT"],
+                "stopped": [b"USB:STARTED", b"PS2:ABSENT", b"USB:STOPPED", b"WINDOW:FAIL:INIT_EXIT"]}[case]
+    # The controller goes off after it stopped, often only after the session has ended.
+    if case == "stopped" and lines[3:4] == [b"USB:OFF"]:
+        del lines[3]
+    if lines != expected or len(ready) != (2 if case == "stopped" else 0) or process.returncode != 35:
+        raise ValueError(f"The session without input ended with {process.returncode} and {lines}")
+
+
 class InputTimedQmp(QmpPipe):
     """Stamp every injected input, so a phase never inherits an older action's start."""
     last_input = None
@@ -722,7 +753,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         calculator_recall: bool = False, calculator_undo: bool = False,
         calculator_result: bool = False, readonly: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
-        xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
+        xhci_session: bool = False, no_input: str | None = None, leaf_loss: bool = False, keylock_shutdown: bool = False,
         auth_shutdown: bool = False, assist_shutdown: bool = False, foreign_disk: str | None = None,
         foreign_marked: bool = False, tpm: Path | None = None, tpm_cut: bool = False) -> dict:
     if tpm is not None and (not smoke or foreign_disk or keylock_shutdown or auth_shutdown or assist_shutdown):
@@ -768,6 +799,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         raise ValueError("Key erasure requires its own 100% smoke profile")
     if xhci_session and (not smoke or scale != 1):
         raise ValueError("The xHCI session boot is a separate 100% smoke part gate (--smoke-only)")
+    if no_input and (not xhci_session or av != (no_input == "stopped")):
+        raise ValueError("The loss of all input is a case of the xHCI session")
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
@@ -831,6 +864,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
+    if xhci_session and (av or no_input):
+        # Like many computers: every key and click must come through USB.
+        command[command.index("-machine") + 1] += ",i8042=off"
     if tpm is not None:
         from run_window_session_net import tpm_args
         command += tpm_args(tpm, directory)
@@ -898,6 +934,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             if parent is not None and parent["qemu_implementation_sha256"] != implementation_hash:
                 raise ValueError("Cold library QEMU implementation differs from parent")
             report["qemu_implementation"] = {"path": implementation.name, "sha256": implementation_hash}
+            if no_input:
+                check_lost_input(control, process, directory / "serial.txt", no_input, deadline)
+                raise InputLost
             captured = {}
             group_generation = [1]
 
@@ -1162,15 +1201,107 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     report["foreign_disk"] = {"variant": foreign_disk, "marked": foreign_marked, "writes": 0, "flushes": 0,
                                               "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
-                    # With --av both interrupt-IN pipes must be armed and live; without the
-                    # devices the session must report NO_DEVICE and still have booted above.
-                    raw = observe("xHCI session outcome", lambda raw: b"XHCI:SESSION:LIVE" in raw or b"XHCI:SESSION:NO_DEVICE:" in raw)
-                    live = b"USB:SESSION:READY" in raw and b"XHCI:SESSION:LIVE" in raw
-                    if live != av or b"XHCI:SESSION:QUIESCED" in raw:
-                        raise ValueError("Wrong xHCI session outcome for the device line")
-                    report["xhci_session"] = {"av": av, "live": live,
-                                              "scope": "Session boot with the USB HID pair armed, or NO_DEVICE without it; no input-delivery or U consumer claim."}
-                control.command("quit")
+                    lines = lambda raw: [line for line in raw.split(b"\n")[:-1] if line.startswith((b"USB:", b"PS2:"))]
+                    if av:
+                        raw = observe("USB keyboard and mouse", lambda raw: raw.count(b"USB:READY\n") == 2)
+                        if not {b"USB:STARTED", b"PS2:ABSENT"} <= set(lines(raw)):
+                            raise ValueError("USB is not the only input of this session")
+                        time.sleep(0.5)  # QEMU gives a device input only after its first poll.
+                        def hold(code, down):
+                            control.command("input-send-event", {"events": [
+                                {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": code}}}]})
+
+                        def app_keys(expected):
+                            observe(f"{expected} keys", lambda raw: app_input_progress(raw)["MATERIAL"]["KEYS"] == expected)
+
+                        def settled():
+                            """The key counts, when the applications have shown the last one."""
+                            before = None
+                            while (now := app_input_progress(observed_serial())) != before:
+                                before = now
+                                time.sleep(0.5)
+                            return now
+
+                        def page(expected):
+                            observe(f"shell page {expected}", lambda raw: comp(raw).get("SHELL") == expected
+                                    and comp(raw).get("SHELL_READY") == 1)
+
+                        keyboards = [0]
+
+                        def new_keyboard():
+                            """Pulls the keyboard out, puts a new one in its place and lets it be polled."""
+                            removed, ready = (observed_serial().count(line) for line in (b"USB:REMOVED\n", b"USB:READY\n"))
+                            control.command("device_del", {"id": f"hid-kbd{'-%d' % keyboards[0] if keyboards[0] else ''}"})
+                            observe("unplug", lambda raw: raw.count(b"USB:REMOVED\n") == removed + 1)
+                            keyboards[0] += 1
+                            control.command("device_add", {"driver": "usb-kbd", "id": f"hid-kbd-{keyboards[0]}",
+                                                           "bus": "xhci.0", "port": "1", "usb_version": 1})
+                            observe("new keyboard", lambda raw: raw.count(b"USB:READY\n") == ready + 1)
+                            time.sleep(0.5)
+
+                        page(4)
+                        key("a")
+                        # The USB mouse gives the focus to the calculator and back. Only the window in
+                        # front gets the keys.
+                        for title, index, front, behind in (
+                                ((calculator_body[0] + 128, calculator_body[1] - 22), 1, "CALCULATOR", "MATERIAL"),
+                                ((body[0] + 272, body[1] - 24), 0, "MATERIAL", "CALCULATOR")):
+                            select_title(*title, index)
+                            before = settled()
+                            key("a")
+                            observe("key in front", lambda raw: app_input_progress(raw)[front]["KEYS"] == before[front]["KEYS"] + 2)
+                            if settled()[behind]["KEYS"] != before[behind]["KEYS"]:
+                                raise ValueError("A window behind got a USB key")
+                        keys = settled()["MATERIAL"]["KEYS"]
+                        # The application gets the release of a key whose keyboard goes away.
+                        hold("b", True); app_keys(keys + 1)
+                        new_keyboard(); app_keys(keys + 2)
+                        # A key held during the lock ends there, and so does one held at the lock page.
+                        hold("shift", True); hold("b", True); app_keys(keys + 4)
+                        control.command("send-key", {"keys": [{"type": "qcode", "data": k} for k in ("meta_l", "l")], "hold-time": 1})
+                        page(0)
+                        # The app may have had the Super key just before the lock, and nothing after it.
+                        locked = settled()["MATERIAL"]["KEYS"]
+                        if locked - keys not in (4, 5):
+                            raise ValueError("The lock did not end the held keys")
+                        hold("b", False); hold("shift", False); hold("x", True)
+                        new_keyboard()
+                        for shown in (1, 2, 4):
+                            control.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 1})
+                            page(shown)
+                        if settled()["MATERIAL"]["KEYS"] != locked:
+                            raise ValueError("The app got a key of the lock page")
+                        keys = locked - 4
+                        behind = app_input_progress(observed_serial())["CALCULATOR"]["KEYS"]
+                        for code in ("b", "x"):
+                            key(code)
+                        app_keys(keys + 8)
+                        if app_input_progress(observed_serial())["CALCULATOR"]["KEYS"] != behind:
+                            raise ValueError("A window behind got a key after the lock")
+                        # The input service starts again while a key is down. The new one has no PS/2
+                        # either, and gets nothing of the old key.
+                        hold("b", True); app_keys(keys + 9)
+                        control.command("send-key", {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1})
+                        observe("new input service", lambda raw: comp(raw).get("GENERATION") == 2
+                                and lines(raw).count(b"PS2:ABSENT") == 2)
+                        group_generation[0] = 2
+                        now = settled()["MATERIAL"]["KEYS"]
+                        hold("b", False)
+                        key("a")
+                        app_keys(now + 2)
+                        if any(line.startswith((b"USB:STOPPED", b"USB:REFUSED")) for line in lines(observed_serial())):
+                            raise ValueError("USB failed during the session")
+                    else:
+                        raw = observe("no USB controller", lambda raw: b"USB:UNAVAILABLE:0000000000000001\n" in raw)
+                        if b"PS2:ABSENT" in lines(raw):
+                            raise ValueError("The session has no input at all")
+                    report["xhci_session"] = {"av": av, "scope": (
+                        "Keys from a USB keyboard reach an application in a machine without a PS/2 controller"
+                        if av else "The session starts without a USB controller")}
+                if xhci_session:
+                    key("f10")
+                else:
+                    control.command("quit")
             elif switcher:
                 def complete(raw, state):
                     """Require synchronized compositor and app generations."""
@@ -1413,6 +1544,21 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 wait("undo-explicit-evaluation", lambda raw, s: s["CALCULATOR"] and
                      calculator_undo_matches(s["CALCULATOR"][-1], baseline, b"2+3", True, 2) and
                      comp(raw).get("CALCULATOR") == s["CALCULATOR"][-1]["GEN"])
+                # The memory: 5 is stored, the panel opens, and the value comes back at the caret.
+                for name, chord, expression, current in (
+                    ("memory-stored", ("ctrl", "m"), b"2+3", True),
+                    ("memory-open", ("m",), b"2+3", True),
+                    ("memory-recalled", ("ret",), b"2+35", False),
+                ):
+                    before = captured[next(reversed(captured))]
+                    shown = snapshots(serial(directory / "serial.txt"), "CALCULATOR")[-1]["GEN"]
+                    key(*chord)
+                    wait(name, lambda raw, s: s["CALCULATOR"] and s["CALCULATOR"][-1]["GEN"] > shown and
+                         calculator_undo_matches(s["CALCULATOR"][-1], baseline, expression, current, 2) and
+                         comp(raw).get("CALCULATOR") == s["CALCULATOR"][-1]["GEN"],
+                         image_check=lambda image: crop(image, CALCULATOR_BODY) != crop(before, CALCULATOR_BODY))
+                    if changed_outside(before, captured[name], CALCULATOR_BODY):
+                        raise ValueError("Calculator memory painted outside the calculator body")
                 key("f10")
             elif calculator_result:
                 move(1260, 50)
@@ -2078,6 +2224,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 else:
                     check_keylock_shutdown(raw, process.returncode)
                 report["keylock_shutdown"] = True
+            elif xhci_session:
+                if (process.returncode != 0 or b"\nWINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\nPOWER:S5:" not in raw
+                        or not raw.endswith(b"POWER:S5:WRITE\n")):
+                    raise ValueError("The xHCI session did not end cleanly")
             elif diagnostic:
                 if process.returncode != 0:
                     raise ValueError("Smoke QEMU quit failed")
@@ -2157,6 +2307,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 report["calculator_undo_gate"] = True
             if calculator_result:
                 report["calculator_result_gate"] = True
+    except InputLost:
+        report.update(passed=True, xhci_session={"no_input": no_input, "scope": "A session without any input source ends"})
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
@@ -2245,7 +2397,8 @@ if __name__ == "__main__":
     parser.add_argument("--calculator-recall", action="store_true", help="Only recall/draft restoration, native pixel roundtrips and normal cleanup")
     parser.add_argument("--calculator-undo", action="store_true", help="Only the calculator undo/redo interaction, pixel roundtrips and normal cleanup")
     parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:09.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
-    parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; --av must reach USB:SESSION:READY/XHCI:SESSION:LIVE, without --av NO_DEVICE")
+    parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; with --av all input comes from USB, without it there is no USB")
+    parser.add_argument("--no-input", choices=("absent", "stopped"), help="--xhci-session without PS/2: USB is absent, or stops (with --av)")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
     parser.add_argument("--leaf-loss", action="store_true", help="#589 TEST fixture: after the trusted lock checks, retire Materiaal's leaf by an injected lost reply; needs --workspace")
     args = parser.parse_args()
@@ -2267,7 +2420,7 @@ if __name__ == "__main__":
                             leaf_loss=args.leaf_loss,
                             readonly=args.readonly, readonly_parent=args.readonly_parent,
                             readonly_mode=args.readonly_mode, av=args.av,
-                            xhci_session=args.xhci_session, keylock_shutdown=args.keylock_shutdown,
+                            xhci_session=args.xhci_session, no_input=args.no_input, keylock_shutdown=args.keylock_shutdown,
                             auth_shutdown=args.auth_shutdown,
                             assist_shutdown=args.assist_shutdown,
                             foreign_disk=args.foreign_disk, foreign_marked=args.foreign_marked)["passed"] else 1)

@@ -12,8 +12,8 @@
 //! the device model of QEMU 11.2 and have run only there.
 
 use super::{
-    flush_table, paging, ptr, table_write, Error, Fault, Frames, Ordering, Owner, Registers,
-    FRAME_COUNT, IOVA_BASE, LIMIT, MAX_PAGES, PAGE,
+    flush_table, paging, ptr, table_write, Error, Fault, Frames, Granted, Ordering, Owner,
+    Registers, DENY_LIMIT, FRAME_COUNT, PAGE,
 };
 use boot_protocol::ivrs::Unit;
 use core::{ops::Range, sync::atomic::fence};
@@ -78,15 +78,14 @@ pub(super) struct Iommu {
 }
 
 impl Iommu {
-    /// The registers are mapped. `pages` and `rights` (1 reads, 2 writes) are the grant.
+    /// The registers are mapped.
     pub(super) fn start(
         registers: Registers,
         unit: &Unit,
         frames: &mut Frames<FRAME_COUNT>,
         cache_line: usize,
         requester: usize,
-        pages: &[u64],
-        rights: &[u64],
+        grants: &[Granted],
     ) -> Result<Self, Error> {
         if registers.read64(FEATURES) & INVALIDATE_ALL == 0 {
             return Err(Error::Unsupported);
@@ -121,11 +120,12 @@ impl Iommu {
         }
         table_write(third, 0, second | PRESENT | level(2) | READ | WRITE);
         table_write(second, 0, first | PRESENT | level(1) | READ | WRITE);
-        for (index, (&page, &right)) in pages.iter().zip(rights).enumerate().take(MAX_PAGES) {
-            let read = if right & 1 != 0 { READ } else { 0 };
-            let write = if right & 2 != 0 { WRITE } else { 0 };
-            let at = (IOVA_BASE / PAGE) as usize + index;
-            table_write(first, at, page | PRESENT | SNOOP | read | write);
+        for grant in grants {
+            let read = if grant.rights & 1 != 0 { READ } else { 0 };
+            let write = if grant.rights & 2 != 0 { WRITE } else { 0 };
+            for (at, page) in grant.entries() {
+                table_write(first, at, page | PRESENT | SNOOP | read | write);
+            }
         }
         device_word(device_table, requester, 1, DOMAIN);
         let root = third | VALID | level(3) | READ | WRITE;
@@ -206,6 +206,7 @@ impl Iommu {
     }
 
     pub(super) fn deny(&mut self, requester: usize) -> Result<(), Error> {
+        self.registers.limit = DENY_LIMIT;
         let [root, domain, _] = denied(self.empty, false);
         device_word(self.device_table, requester, 0, root);
         device_word(self.device_table, requester, 1, domain);
@@ -232,7 +233,7 @@ impl Iommu {
         // Store the number at `done`, after everything before it.
         self.command([1 << 60 | self.done | 1, self.sequence]);
         self.registers.write64(COMMAND_TAIL, self.tail);
-        for _ in 0..LIMIT {
+        for _ in 0..self.registers.limit {
             if words(self.done)[0] == self.sequence {
                 fence(Ordering::Acquire);
                 return Ok(());
