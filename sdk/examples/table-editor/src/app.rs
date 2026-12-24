@@ -25,7 +25,7 @@ use nieuw_os_document_session::volume::{Buffers, VolumeSession};
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
 use nieuw_os_sdk_runtime::{
-    native, Handle, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+    native, Handle, LateStop, NativeTransport, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
 use nieuw_os_table_editor::{document::Document, document_view::View};
 use volume_core::notice::Notice;
@@ -194,6 +194,7 @@ pub extern "C" fn table_main() -> ! {
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     // Turns that the last step of a save waited for the picture.
     let mut held = 0;
+    let mut late = LateStop::default();
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
     let mut lost = false;
@@ -208,6 +209,8 @@ pub extern "C" fn table_main() -> ! {
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
             match message.payload() {
+                // Init told the person that the system did not stop.
+                [5] if late.ignores_stop() => {}
                 // The session wants to stop: no, not before the person answers.
                 [5] if editor.is_unsaved() || editor.is_saving() => {
                     editor.request_close();
@@ -260,6 +263,7 @@ pub extern "C" fn table_main() -> ! {
             }
             continue;
         }
+        late.drained();
         if paused || lost {
             native::yield_now().unwrap_or_else(|_| fail(97));
             continue;
@@ -339,7 +343,12 @@ pub extern "C" fn table_main() -> ! {
             held += 1;
         } else {
             held = 0;
+            let start = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
             editor.step();
+            late.worked(
+                start,
+                native::monotonic_ticks().unwrap_or_else(|_| fail(96)),
+            );
         }
         if closing && !editor.is_open() {
             if !(input.close().is_ok() & surface.close().is_ok()) {

@@ -25,8 +25,8 @@ use nieuw_os_materiaal_app::{
     idle, App, Evidence, Observation,
 };
 use nieuw_os_sdk_runtime::{
-    native, peer::Peer, Error as RuntimeError, Handle, NativeReplyWait, Outgoing, ReceiveEndpoint,
-    Received, SendEndpoint, Transport, WaitCondition,
+    native, peer::Peer, Error as RuntimeError, Handle, LateStop, NativeReplyWait, Outgoing,
+    ReceiveEndpoint, Received, SendEndpoint, Transport, WaitCondition,
 };
 use nieuw_os_surface_protocol::{
     client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
@@ -486,6 +486,7 @@ pub extern "C" fn materiaal_main() -> ! {
     }
     #[cfg(feature = "test-save-conflict")]
     let mut saved_elsewhere = false;
+    let mut late = LateStop::default();
     loop {
         tick();
         #[cfg(feature = "test-save-conflict")]
@@ -508,11 +509,15 @@ pub extern "C" fn materiaal_main() -> ! {
             }
         }
         if !paused {
+            // Without a clock no stop counts as late.
+            let clock = || native::monotonic_ticks().unwrap_or(0);
+            let start = clock();
             let _ = if window_session {
                 app.step_interactive()
             } else {
                 app.step()
             };
+            late.worked(start, clock());
         }
         // The service gave the right; init passes the notice on.
         if let Some(notice) = app.controller_mut().take_handover() {
@@ -534,6 +539,9 @@ pub extern "C" fn materiaal_main() -> ! {
         );
         let message = control(&config);
         let control_empty = message.is_none();
+        if control_empty {
+            late.drained();
+        }
         if let Some(message) = message {
             // STOP is an explicit supervisor request, never an implicit save or
             // discard. A dirty/busy document refuses; all three owners close
@@ -604,6 +612,8 @@ pub extern "C" fn materiaal_main() -> ! {
                 // Dirty work stays in the ordinary input/save loop. A refused
                 // request is not a supervisor shutdown refusal or an exit.
                 let _ = app.request_app_close();
+            } else if message == STOP && late.ignores_stop() {
+                // Init told the person that the system did not stop.
             } else if message == STOP {
                 // Closing an open project asks its service, which may be silent.
                 INIT_ASKED.store(STOP, Relaxed);

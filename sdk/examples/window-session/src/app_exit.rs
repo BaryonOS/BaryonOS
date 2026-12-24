@@ -41,7 +41,7 @@ pub const SESSION_OPEN: [u8; 9] = [18, 0, 0, 0, 0, 0, 0, 0, 0];
 /// Init to compositor only, `[SHOW_APP, slot]`: this app has something for the person, such
 /// as a document from Files or a question before the end of the session.
 pub const SHOW_APP: u8 = 24;
-pub const CONTROL_TICKS: u64 = 200;
+pub const CONTROL_TICKS: u64 = nieuw_os_sdk_runtime::STOP_ANSWER_TICKS;
 
 /// Decode only the current compositor's bounded request in an ordinary session.
 /// The caller rejects transferred capabilities before dispatching any control.

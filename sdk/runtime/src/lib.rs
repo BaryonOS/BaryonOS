@@ -59,6 +59,27 @@ pub const STORAGE_REPLY_TICKS: u64 = 7_500;
 /// before it answers, which takes a third flush.
 pub const SYSTEM_REPLY_TICKS: u64 = 10_500;
 
+/// How long init waits for the answer of an app to a stop.
+pub const STOP_ANSWER_TICKS: u64 = 200;
+/// Tells an app that init has already given up the stops in its queue. That happens while
+/// the app waits for a slow disk: the person was told that the system did not stop, so the
+/// app must not close afterwards.
+#[derive(Default)]
+pub struct LateStop(bool);
+impl LateStop {
+    /// The app took no message from `start` to `now`.
+    pub fn worked(&mut self, start: u64, now: u64) {
+        self.0 |= now.saturating_sub(start) >= STOP_ANSWER_TICKS;
+    }
+    /// The queue is empty: a later stop is a new one.
+    pub fn drained(&mut self) {
+        self.0 = false;
+    }
+    pub fn ignores_stop(&self) -> bool {
+        self.0
+    }
+}
+
 /// One turn of a wait for a storage service. `false`: the time is over. Without a clock
 /// (`deadline` is `None`) the caller counts its turns.
 pub fn wait_storage<T: Transport>(
