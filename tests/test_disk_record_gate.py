@@ -29,8 +29,8 @@ def attributes(source: str, code: str) -> list[str]:
 class DiskRecordGateTests(unittest.TestCase):
     def test_the_record_is_read_whenever_the_volume_grant_is_compiled(self):
         run = (KERNEL / "m2.rs").read_text()
-        self.assertEqual(attributes(run, "static mut DISK: Disk = Disk::Rejected;"), [GATE])
-        self.assertEqual(attributes(run, "DISK = Disk::decode(&bytes);"), [GATE])
+        self.assertEqual(attributes(run, "static mut DISK: BootDisk = BootDisk::Rejected;"), [GATE])
+        self.assertEqual(attributes(run, "DISK = BootDisk::decode(&bytes);"), [GATE])
         self.assertEqual(attributes(run, "static mut INSTALL: Install = Install(Err(NO_RECORD));"), [GATE])
         self.assertEqual(attributes(run, "INSTALL = Install::decode(&record.read());"), [GATE])
         self.assertEqual(attributes((KERNEL / "m2/m3.rs").read_text(), "mod window_session;"), [GATE])
@@ -39,7 +39,7 @@ class DiskRecordGateTests(unittest.TestCase):
         session = (KERNEL / "m2/m3/window_session.rs").read_text()
         self.assertEqual(attributes(session, "let disk = "), [])
         self.assertIn("let disk = crate::m2::disk();", session)
-        self.assertEqual(re.findall(r"= Disk::Unavailable;", session), [])
+        self.assertEqual(re.findall(r"= BootDisk::Unavailable;", session), [])
 
 
 if __name__ == "__main__":

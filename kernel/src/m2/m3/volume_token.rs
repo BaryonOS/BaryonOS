@@ -3,7 +3,7 @@
 //! is there, an installation medium offers the disk again. So no desktop may ever
 //! have run on a disk that still has it, also after a power cut.
 use super::*;
-use boot_protocol::disk::Disk;
+use boot_protocol::boot_disk::BootDisk;
 
 /// `install_plan::{INBOX, TOKEN_MAGIC}`: the first sector of the update inbox.
 const TOKEN_AT: u64 = 65_551;
@@ -15,11 +15,11 @@ const LIMIT: u64 = 1 << 35;
 /// At every start from an installed disk. Never the medium or another disk: only
 /// the disk that the loader recorded has a store range.
 pub(super) fn erase() {
-    let Disk::Captured { store, .. } = crate::m2::disk() else {
+    let BootDisk::Captured { store, .. } = crate::m2::disk() else {
         return;
     };
     // Without the recorded disk no process gets a disk in this start.
-    if crate::m2::disk().volume_start(device(), 1).is_none() {
+    if crate::m2::disk().virtio_start(device(), 1).is_none() {
         return;
     }
     let sector = store.first + TOKEN_AT;

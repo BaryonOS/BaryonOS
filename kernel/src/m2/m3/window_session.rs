@@ -3,7 +3,7 @@
 //! construction and teardown; it never renders, authenticates or restarts from
 //! an observer. All callbacks run on one CPU with IF=0.
 use super::*;
-use boot_protocol::disk::Disk;
+use boot_protocol::boot_disk::BootDisk;
 use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
@@ -519,12 +519,12 @@ fn storage(s: &State) {
     // the data partition. Without a range that can be trusted there is no grant,
     // so the service reports no storage and no process can reach the disk.
     let disk = crate::m2::disk();
-    let start = disk.volume_start(m5::device(), 4 + sectors);
-    if disk != Disk::Unavailable {
+    let start = disk.virtio_start(m5::device(), 4 + sectors);
+    if disk != BootDisk::Unavailable {
         serial::write(match (disk, start) {
             (_, Some(_)) => b"DISK:CAPTURED\n",
             // The loader has written its reason.
-            (Disk::Rejected, None) => b"DISK:REJECTED\n",
+            (BootDisk::Rejected, None) => b"DISK:REJECTED\n",
             // Another device than the recorded disk, or too few sectors.
             _ => b"DISK:REJECTED:MISMATCH\n",
         });
