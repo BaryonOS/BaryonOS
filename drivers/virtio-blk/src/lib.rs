@@ -14,6 +14,30 @@ use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors, QUE
 pub use virtio_core::{Bar, Completion, DmaPool, Error, Regions};
 /// VIRTIO_BLK_F_BLK_SIZE
 const BLOCK_SIZE: u64 = 1 << 6;
+// VIRTIO 1.3 §2.5.1. A truncated optional field is not an absent feature.
+// Read both fields again if the device changes either during the snapshot.
+fn geometry(
+    offered: u64,
+    length: u32,
+    mut generation: impl FnMut() -> u8,
+    mut capacity: impl FnMut() -> u64,
+    mut block_size: impl FnMut() -> u32,
+) -> Result<(u64, u32), Error> {
+    let explicit = offered & BLOCK_SIZE != 0;
+    if length < 8 || (explicit && length < 24) {
+        return Err(Error::Range);
+    }
+    for _ in 0..4 {
+        let before = generation();
+        let sectors = capacity();
+        let bytes = if explicit { block_size() } else { 512 };
+        if generation() == before {
+            return Ok((sectors, bytes));
+        }
+    }
+    Err(Error::Protocol)
+}
+
 const RAM_END: u64 = 256 * 1024 * 1024;
 /// Closed set of fixed PCI functions this driver may touch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -429,10 +453,6 @@ impl Device {
             let high = read32(common + 4);
             let mut offered = u64::from(low) | (u64::from(high) << 32);
             result.negotiated.offered = offered;
-            // A driver may read this field before it accepts the features.
-            if offered & BLOCK_SIZE != 0 && info.regions.device.length >= 24 {
-                result.negotiated.block_size = read32(device + 20);
-            }
             if no_flush {
                 offered &= !(1 << 9);
             }
@@ -490,16 +510,13 @@ impl Device {
             if read16(common + 28) != 1 {
                 return Err(Error::Protocol);
             }
-            let mut capacity = None;
-            for _ in 0..4 {
-                let generation = read8(common + 21);
-                let value = read64(device);
-                if generation == read8(common + 21) {
-                    capacity = Some(value);
-                    break;
-                }
-            }
-            result.capacity = capacity.ok_or(Error::Protocol)?;
+            (result.capacity, result.negotiated.block_size) = geometry(
+                offered,
+                info.regions.device.length,
+                || read8(common + 21),
+                || read64(device),
+                || read32(device + 20),
+            )?;
             result.negotiated.capacity = result.capacity;
             if result.capacity < 8 {
                 return Err(Error::Range);
@@ -809,6 +826,46 @@ unsafe fn write64(a: u64, v: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn geometry_reads_only_complete_offered_fields_in_one_generation() {
+        for length in [8, 23] {
+            assert_eq!(
+                geometry(BLOCK_SIZE, length, || 0, || 32, || panic!()),
+                Err(Error::Range)
+            );
+        }
+        assert_eq!(geometry(0, 8, || 0, || 32, || panic!()), Ok((32, 512)));
+        let mut versions = [1, 2, 2, 2].into_iter();
+        let mut sizes = [512, 4096].into_iter();
+        let mut sectors = [32, 64].into_iter();
+        assert_eq!(
+            geometry(
+                BLOCK_SIZE,
+                24,
+                || versions.next().unwrap(),
+                || sectors.next().unwrap(),
+                || sizes.next().unwrap()
+            ),
+            Ok((64, 4096))
+        );
+        let mut count = 0;
+        assert_eq!(
+            geometry(
+                BLOCK_SIZE,
+                32,
+                || {
+                    count += 1;
+                    count
+                },
+                || 32,
+                || 512
+            ),
+            Err(Error::Protocol)
+        );
+        assert_eq!(count, 8);
+    }
+
     use virtio_core::{Binding, Operation, Policy};
 
     /// QEMU q35, 00:05.0 BAR4 64-bit prefetchable, before and after a wake
