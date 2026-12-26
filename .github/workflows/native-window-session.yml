@@ -1081,6 +1081,7 @@ jobs:
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/evidence/readonly-profile-compile.txt
             build/window-session-ci/evidence/run_window_key_gates.txt
+            build/key/test-window-session-key-gates-report.json
             build/window-session-ci/evidence/run_window_documents.txt
             build/window-session-ci/evidence/run_window_sheets.txt
             build/window-session-ci/evidence/run_installer_kernel.txt
@@ -1089,6 +1090,7 @@ jobs:
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
             build/window_*/*-report.json
+            build/key/test-window-session-key-gates-report.json
             build/i/run/installer-kernel/*.json
 
   normal-and-package:

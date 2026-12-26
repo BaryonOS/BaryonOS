@@ -926,6 +926,15 @@ tar() { echo extracted; exit 99; }
         return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", index["run"]],
                               cwd=workspace, env=env, capture_output=True, text=True, check=False)
 
+    def test_native_audio_reports_are_required_individually(self):
+        """#1853: the absent-device case shares the PCM build but has its own report."""
+        steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
+        preserve, = [step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence"]
+        required = preserve["with"]["required-paths"].splitlines()
+        for case in ("bootstrap", "ipc", "full", "right", "pcm", "pcm-absent"):
+            build = case.removesuffix("-absent")
+            self.assertIn(f"build/xhci-native/audio-{build}/h03-audio-{case}.json", required)
+
     def test_d1_allows_only_compact_evidence_and_download_contract_fixtures(self):
         """Check every upload route, including dispatch with full evidence requested."""
         active = []

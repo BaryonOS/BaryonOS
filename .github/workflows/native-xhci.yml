@@ -164,7 +164,12 @@ jobs:
             build/xhci-native/usb/usb-hid-hub-report.json
             build/xhci-native/usb/usb-hid-refuse-tablet-report.json
             build/xhci-native/usb/usb-hid-refuse-storage-report.json
-            build/xhci-native/audio-*/h03-audio-*.json
+            build/xhci-native/audio-bootstrap/h03-audio-bootstrap.json
+            build/xhci-native/audio-full/h03-audio-full.json
+            build/xhci-native/audio-ipc/h03-audio-ipc.json
+            build/xhci-native/audio-pcm/h03-audio-pcm-absent.json
+            build/xhci-native/audio-pcm/h03-audio-pcm.json
+            build/xhci-native/audio-right/h03-audio-right.json
             build/xhci-native/usb/usb-hid-neighbour-report.json
             build/xhci-native/snd/virtio-snd-normal-report.json
             build/xhci-native/snd/virtio-snd-no-device-report.json
