@@ -2170,6 +2170,95 @@
    "context": "Why a drive cannot be chosen",
    "critical": true
   },
+  "ins_cannot": {
+   "text": "Baryon OS cannot be installed now",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_do": {
+   "text": "What you can do",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_keep_code": {
+   "text": "Keep the code",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_code": {
+   "text": "Code for help:",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_photo": {
+   "text": "Photograph the page, write down the code or read it aloud. This page contains no device identifiers.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_off_and_on": {
+   "text": "Turn the computer off completely, wait a moment and start it again.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_ask_help": {
+   "text": "Keep the code and ask for help if you still cannot install Baryon OS.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_keep_chip": {
+   "text": "Do not clear the security chip. It can hold the only key to files on this computer.",
+   "context": "Installer, when nothing can be installed",
+   "critical": true
+  },
+  "ins_chip_why": {
+   "text": "Baryon OS keeps the key to your files in the security chip.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c0_why": {
+   "text": "The installation cannot start. The reason is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c1_do": {
+   "text": "Turn on the security chip in the settings of the computer (firmware). It can be called TPM 2.0, PTT or fTPM. If it is not there, ask the maker of the computer.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c1_why": {
+   "text": "The firmware offers no security chip (TPM 2.0). It may be turned off, or it may be missing.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c2_do": {
+   "text": "To use the Baryon OS that is on this computer, take the installation drive out and start again.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c2_why": {
+   "text": "Baryon OS was installed on this computer before. Whether that drive is still there is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c3_do": {
+   "text": "If you still have a drive with Baryon OS, start the computer from that drive.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c3_why": {
+   "text": "The security chip still holds records of an earlier installation. Which drive they belong to is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c4_why": {
+   "text": "The security chip does not do what the installation needs. It can be a password, a setting or too little space. Which one is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c5_why": {
+   "text": "The firmware did not carry out a step that the installation needs. Why is not known.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c6_do": {
+   "text": "Make the installation drive again with the newest version. Use another computer for this.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c6_why": {
+   "text": "This installation drive has no version that can be installed here. It can be too old, damaged or changed.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_d1_do": {
+   "text": "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_d1_why": {
+   "text": "Baryon OS found no drive in this computer that it can use.",
+   "context": "Installer, when nothing can be installed"
+  },
   "ins_part_scan": {
    "text": "Read the whole drive",
    "context": "Part of the installation"

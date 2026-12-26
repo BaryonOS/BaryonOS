@@ -4,8 +4,8 @@ use nieuw_os_graphics::{text::labels::UI, theme, Canvas, Font, Rect, Size, Weigh
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
 use nieuw_os_window_session::install::{
     render::{fits, view, Kind},
-    text, Control, Drive, Failure, Installer, Left, Message, Name, Progress, Reason, Request,
-    Screen, Stage, Stopped, Why, STAGES,
+    text, Cannot, Control, Drive, Failure, Installer, Left, Message, Name, Progress, Reason,
+    Request, Screen, Stage, Stopped, Why, STAGES, TAG,
 };
 use std::sync::atomic::{AtomicU32, Ordering};
 use ui_core::{semantics, KeyAction, KeyboardEvent, PhysicalKey};
@@ -565,6 +565,25 @@ fn every_screen() -> Vec<Installer> {
     act(&mut many, Control::ChooseDrive);
     hear(&mut many, Message::TooMany(1));
     all.push(many);
+    // Every reason, also with a line about a restart that did not begin.
+    for reason in 0..=10 {
+        for refused in [false, true] {
+            let mut cannot = Installer::new();
+            hear(&mut cannot, Message::Cannot(reason));
+            if refused {
+                act(&mut cannot, Control::Restart);
+                cannot.restart_refused();
+            }
+            all.push(cannot);
+        }
+        let mut code = Installer::new();
+        hear(&mut code, Message::Cannot(reason));
+        act(&mut code, Control::Code);
+        all.push(code);
+    }
+    let mut none = Installer::new();
+    hear(&mut none, Message::NoDrives(1));
+    all.push(none);
     let mut complete = working();
     hear(&mut complete, Message::Complete);
     complete.restart_refused();
@@ -578,6 +597,69 @@ fn every_screen() -> Vec<Installer> {
     stuck.restart_refused();
     all.push(stuck);
     all
+}
+
+#[test]
+fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install() {
+    let codes = [
+        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C0",
+    ];
+    for (reason, code) in codes.into_iter().enumerate() {
+        let mut installer = Installer::new();
+        installer.receive(false, TAG, &Message::Cannot(reason as u8).encode());
+        let Screen::Cannot(why) = installer.screen() else {
+            panic!("{reason}: {:?}", installer.screen());
+        };
+        assert_eq!(why.code(), code);
+        assert_eq!(
+            controls(&installer),
+            [
+                Control::Shutdown,
+                Control::Restart,
+                Control::Code,
+                Control::Back
+            ]
+        );
+        assert_eq!(installer.focus(), Some(Control::Shutdown));
+        let shown = texts(&installer).join(" ");
+        assert!(shown.contains(&format!("Code for help: {code}")), "{shown}");
+        // Nobody asked a drive anything, so no drive is said not to answer.
+        assert!(!shown.contains("does not answer"), "{shown}");
+        // Three reasons concern a chip that can hold the key of somebody's files.
+        let warned = shown.contains("Do not clear the security chip.");
+        assert_eq!(warned, matches!(code, "C2" | "C3" | "C4"), "{shown}");
+
+        assert!(act(&mut installer, Control::Code).is_none());
+        assert!(texts(&installer).contains(&code.to_string()));
+        assert!(key(&mut installer, PhysicalKey::Escape).is_none());
+        assert_eq!(installer.screen(), Screen::Cannot(why));
+        assert!(act(&mut installer, Control::Back).is_none());
+        // A choice asks the service again, which gives the same answer.
+        let look = act(&mut installer, Control::ChooseDrive);
+        assert!(matches!(look, Some(Request::Look)));
+    }
+}
+
+#[test]
+fn a_computer_with_only_the_installation_drive_says_so() {
+    let mut medium = blank();
+    medium.medium = true;
+    let mut installer = Installer::new();
+    list(&mut installer, &[medium]);
+    let why = Screen::Cannot(Cannot::NoDrive);
+    assert_eq!(installer.screen(), why);
+    // The kernel finds a drive only at a start.
+    assert_eq!(installer.focus(), Some(Control::Restart));
+    assert!(matches!(
+        act(&mut installer, Control::Restart),
+        Some(Request::Restart)
+    ));
+    // That is no shutdown, and a list that comes now changes nothing.
+    assert!(!installer.shutting_down());
+    list(&mut installer, &[blank()]);
+    assert_eq!(installer.screen(), why);
+    installer.restart_refused();
+    assert_eq!(installer.unrestarted(), Some(Control::Restart));
 }
 
 #[test]
@@ -953,7 +1035,7 @@ fn a_service_that_does_not_stop_does_not_keep_the_screen() {
     work(&mut installer, Stage::Write, 500, 9999);
     assert_eq!(controls(&installer), [Control::Stop]);
     hear(&mut installer, Message::Complete);
-    assert!(!installer.unrestarted());
+    assert!(installer.unrestarted().is_none());
 }
 
 /// Init starts a compositor that broke off again. The service works on.

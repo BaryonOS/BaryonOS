@@ -1,6 +1,6 @@
 //! The sentences of the installer that depend on what happened, and lines put
 //! together without an allocator. The words are in `ui/locales`.
-use super::{Failure, Reason, Stage, Why};
+use super::{Cannot, Failure, Reason, Stage, Why};
 use core::fmt::{self, Write};
 use nieuw_os_graphics::text::labels::UI;
 
@@ -24,6 +24,25 @@ pub fn part(part: Stage) -> &'static str {
         Stage::Write => UI.ins_part_write,
         Stage::Check => UI.ins_part_check,
         Stage::Finish => UI.ins_part_finish,
+    }
+}
+/// What the person can do, why it is so, and a warning.
+pub fn cannot(why: Cannot) -> ([&'static str; 2], [&'static str; 2], Option<&'static str>) {
+    let again = [UI.ins_off_and_on, UI.ins_ask_help];
+    let mind = Some(UI.ins_keep_chip);
+    match why {
+        Cannot::Unknown => (again, [UI.ins_c0_why, ""], None),
+        Cannot::NoChip => ([UI.ins_c1_do, ""], [UI.ins_c1_why, UI.ins_chip_why], None),
+        Cannot::Installed => ([UI.ins_c2_do, UI.ins_ask_help], [UI.ins_c2_why, ""], mind),
+        Cannot::Records => (
+            [UI.ins_c3_do, UI.ins_ask_help],
+            [UI.ins_c3_why, UI.ins_chip_why],
+            mind,
+        ),
+        Cannot::Chip => (again, [UI.ins_c4_why, UI.ins_chip_why], mind),
+        Cannot::Firmware => (again, [UI.ins_c5_why, ""], None),
+        Cannot::Medium => ([UI.ins_c6_do, ""], [UI.ins_c6_why, ""], None),
+        Cannot::NoDrive => ([UI.ins_d1_do, ""], [UI.ins_d1_why, ""], None),
     }
 }
 /// The title and what happened.

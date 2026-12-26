@@ -36,8 +36,8 @@ pub struct Installer<T, M> {
     medium: M,
     /// How the medium is shown: a disk that cannot be chosen.
     medium_drive: wire::Drive,
-    /// `None` when the loader gave no token: then no disk can be chosen.
-    ids: Option<Ids>,
+    /// Or why the loader gave no token: then no disk is looked at.
+    ids: Result<Ids, u8>,
     list: u32,
     /// The target as the last list showed it. The person agreed to this.
     shown: Option<DiskEntry>,
@@ -53,7 +53,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
         medium: M,
         name: wire::Name,
         sectors: u64,
-        ids: Option<Ids>,
+        ids: Result<Ids, u8>,
     ) -> Self {
         Self {
             target,
@@ -86,9 +86,10 @@ impl<T: Target, M: Medium> Installer<T, M> {
             }
         }
         if look {
-            self.outbox = match self.end {
-                Some(end) => [Some(end), None],
-                None => self.disks(),
+            self.outbox = match (self.end, self.ids) {
+                (Some(end), _) => [Some(end), None],
+                (None, Err(reason)) => [Some(Message::Cannot(reason)), None],
+                (None, Ok(_)) => self.disks(),
             };
         }
         for message in &mut self.outbox {
@@ -109,7 +110,6 @@ impl<T: Target, M: Medium> Installer<T, M> {
             if entry.is_some_and(|entry| entry.capacity_sectors != capacity) {
                 return None;
             }
-            let entry = entry.filter(|_| self.ids.is_some());
             self.shown = entry;
             Some(wire::Drive {
                 name,
@@ -159,7 +159,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
         let consent = plan(&[shown], confirmed)
             .and_then(|plan| plan.confirm())
             .ok_or(unchanged(Failure::Changed))?;
-        let ids = self.ids.ok_or(unchanged(Failure::Changed))?;
+        let ids = self.ids.map_err(|_| unchanged(Failure::Changed))?;
         let medium = &mut self.medium;
         let approved = revalidate_target(&[shown], consent, target, medium, |at| work.go_on(at))
             .map_err(unchanged)?;
