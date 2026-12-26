@@ -166,33 +166,6 @@ struct Lane {
     ended_read: Option<u64>,
 }
 impl Lane {
-    fn prepare_operation(
-        &mut self,
-        op: Operation,
-        input: Option<&[u8]>,
-        bad: bool,
-    ) -> Result<(), virtio_core::Error> {
-        #[cfg(feature = "native-window-session-net")]
-        if let Some(port) = &mut self.nvme {
-            return port.device()?.prepare_operation(op, input);
-        }
-        self.device
-            .as_mut()
-            .ok_or(virtio_core::Error::Offline)?
-            .prepare_operation(op, input, bad)
-    }
-
-    fn poll_into(&mut self, injection: u8) -> Result<Option<Completion>, virtio_core::Error> {
-        #[cfg(feature = "native-window-session-net")]
-        if let Some(port) = &mut self.nvme {
-            return port.poll(&mut self.data);
-        }
-        self.device
-            .as_mut()
-            .ok_or(virtio_core::Error::Offline)?
-            .poll_into(injection, &mut self.data)
-    }
-
     fn capacity(&self) -> Option<u64> {
         #[cfg(feature = "native-window-session-net")]
         if let Some(port) = &self.nvme {
@@ -444,7 +417,7 @@ pub(super) fn sleep_quiescent() -> bool {
                 || (lane.device.is_none() && lane.policy.phase() == Phase::Offline))
     })
 }
-/// H05 evidence (review R3): one count per broker access to a virtio-blk
+/// H05 evidence (review R3): one count per broker access to a block
 /// device (descriptor preparation, publication, used-ring poll, reset, reset
 /// acknowledgement read, re-initialisation), counted at the call itself and
 /// independently of the post-wake latch in front of those calls.
@@ -3821,8 +3794,23 @@ fn submit(
     let bad_descriptor = kill_test::prepare_fault(r, dev, op);
     #[cfg(not(feature = "test-volume-o13-kill"))]
     let bad_descriptor = false;
-    device_access();
-    if let Err(error) = r.lanes[dev].prepare_operation(op, input, bad_descriptor) {
+    let prepared = match &mut r.lanes[dev] {
+        #[cfg(feature = "native-window-session-net")]
+        Lane {
+            nvme: Some(port), ..
+        } => {
+            device_access();
+            port.device().and_then(|d| d.prepare_operation(op, input))
+        }
+        lane => {
+            device_access();
+            lane.device
+                .as_mut()
+                .ok_or(virtio_core::Error::Offline)
+                .and_then(|d| d.prepare_operation(op, input, bad_descriptor))
+        }
+    };
+    if let Err(error) = prepared {
         r.lanes[dev]
             .policy
             .reject_prepared(binding, request.ticket)
@@ -3840,8 +3828,8 @@ fn submit(
     let suppress = power_published(op);
     #[cfg(not(feature = "native-system-power"))]
     let suppress = false;
-    device_access();
     if let Some(device) = r.lanes[dev].device.as_mut() {
+        device_access();
         device.publish_prepared(suppress).unwrap();
     }
     r.publications[operation_index(op)] += 1;
@@ -3865,6 +3853,7 @@ fn submit(
     #[cfg(feature = "native-window-session-net")]
     if let Some(port) = &mut r.lanes[dev].nvme {
         let now = port.clock.now();
+        device_access();
         if let Err(error) = port.device().and_then(|d| d.publish_prepared(now)) {
             let code = if op.is_mutating() { -16 } else { err(error) };
             r.lanes[dev].error = Some((request, code));
@@ -3906,9 +3895,11 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
     #[cfg(feature = "native-window-session-net")]
     if let Some(port) = &mut lane.nvme {
         if port.drive.is_none() {
+            device_access();
             port.disk.close(port.clock.now());
             return lane.finish_reset(false);
         }
+        device_access();
         port.disk.restart(port.clock.now());
     }
     if let Some(device) = lane.device.as_mut() {
@@ -3975,12 +3966,14 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         if let Some(port) = &mut r.lanes[index].nvme {
             let time = port.clock.now();
             if now < r.lanes[index].reset_deadline {
+                device_access();
                 match port.disk.poll(time) {
                     Ok(false) => return,
                     Ok(true) => return r.lanes[index].finish_reset(true),
                     Err(_) => {}
                 }
             }
+            device_access();
             port.disk.close(time);
             return r.lanes[index].finish_reset(false);
         }
@@ -4150,8 +4143,24 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     let completion = if held {
         Ok(None)
     } else {
-        device_access();
-        r.lanes[index].poll_into(injection)
+        match &mut r.lanes[index] {
+            #[cfg(feature = "native-window-session-net")]
+            Lane {
+                nvme: Some(port),
+                data,
+                ..
+            } => {
+                device_access();
+                port.poll(data)
+            }
+            lane => {
+                device_access();
+                lane.device
+                    .as_mut()
+                    .ok_or(virtio_core::Error::Offline)
+                    .and_then(|d| d.poll_into(injection, &mut lane.data))
+            }
+        }
     };
     if matches!(&completion, Ok(None)) && r.lanes[index].policy.timeout(now) {
         r.timeouts += 1;
