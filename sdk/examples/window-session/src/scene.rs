@@ -179,6 +179,7 @@ struct KeyboardMove {
 struct Switcher {
     selected: Option<usize>,
     commit_on_alt_release: bool,
+    pending_since: Option<u64>,
 }
 const QUERY_BYTES: usize = 32;
 struct ProgramPalette {
@@ -1062,6 +1063,7 @@ impl Scene {
                 Some(self.focused)
             },
             commit_on_alt_release: false,
+            pending_since: None,
         });
     }
 
@@ -1258,6 +1260,7 @@ impl Scene {
         self.switcher = Some(Switcher {
             selected: self.next_window(self.focused, key.modifiers.shift(), false),
             commit_on_alt_release: true,
+            pending_since: self.last_activity,
         });
         self.switcher_keys[index] = true;
         self.switcher_keys[PhysicalKey::LeftAlt as usize] = key.modifiers.left_alt;
@@ -2833,6 +2836,10 @@ impl Scene {
         if self.switcher_is_open() {
             if down {
                 self.switcher_mouse_capture = true;
+                if self.switcher.is_some_and(|s| s.pending_since.is_some()) {
+                    self.switcher = None;
+                    return Ok(None);
+                }
                 let hit = (0..self.active_count)
                     .find(|index| self.switcher_card(*index).contains(x as i32, y as i32));
                 if let Some(index) = hit {
@@ -3611,7 +3618,7 @@ impl Scene {
         let Some(switcher) = self.switcher else {
             return Ok(());
         };
-        if !self.switcher_bounds().intersects(c.bounds()) {
+        if switcher.pending_since.is_some() || !self.switcher_bounds().intersects(c.bounds()) {
             return Ok(());
         }
         let r = self.switcher_bounds();

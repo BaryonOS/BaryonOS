@@ -650,3 +650,47 @@ fn switcher_outside_dock_click_captures_the_entire_mouse_gesture() {
         assert_eq!(scene.switches, 0);
     }
 }
+
+#[test]
+fn a_quick_alt_tab_switches_without_flashing_the_preview() {
+    for held in [false, true] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        scene
+            .lock_if_idle(
+                100,
+                &mut damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut Default::default(),
+            )
+            .unwrap();
+        let backing = vec![0x1a3245; MAX_PIXELS];
+        let bounds = scene.switcher_bounds();
+        let picture = |scene: &Scene| {
+            let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+            scene
+                .render_reference(bounds, &mut pixels, &backing)
+                .unwrap();
+            pixels
+        };
+        let before = picture(&scene);
+        assert!(scene
+            .switcher_key(key(PhysicalKey::Tab, KeyAction::Press, true), &mut damage)
+            .unwrap());
+        scene.appear(103, &mut damage);
+        assert!(picture(&scene) == before);
+        if held {
+            scene.appear(120, &mut damage);
+            assert!(picture(&scene) != before);
+        }
+        assert!(scene
+            .switcher_key(
+                key(PhysicalKey::LeftAlt, KeyAction::Release, false),
+                &mut damage
+            )
+            .unwrap());
+        assert_eq!(scene.focused, 1);
+        assert!(!scene.switcher_is_open());
+    }
+}

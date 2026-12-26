@@ -41,6 +41,15 @@ impl Scene {
     /// Advance the message in the header to `now`. The main loop calls this in every pass
     /// before it paints, so a message is never there before it appears.
     pub fn appear(&mut self, now: u64, damage: &mut Damage) {
+        // A brief Alt+Tab commits on release without flashing the window chooser.
+        if let Some(switcher) = &mut self.switcher {
+            if switcher.pending_since.is_some_and(|start| {
+                now.saturating_sub(start) >= u64::from(tokens::MOTION_DURATION_FAST_MS / TICK_MS)
+            }) {
+                switcher.pending_since = None;
+                damage.mark(self.switcher_bounds());
+            }
+        }
         let label = self.header_status();
         let covered = self.shell.blocks_apps();
         let message = self.notices.last;
