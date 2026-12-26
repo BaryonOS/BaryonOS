@@ -525,7 +525,7 @@ historical evidence verifier records it. `storage-resilience.yml` also
 includes `sdk/**`, since the kernel build compiles files from
 `sdk/examples`. Widening only starts these gates more often.
 
-**Native volume stage count.** The S09 volume gate runs 55 QEMU stages. Its
+**Native volume stage count.** The S09 volume gate runs 56 QEMU stages. Its
 `o13-offline` and `o13-kill` stages exercise the N38 test-only holder death,
 reset failure, preparation failure and write-latch paths. The count is pinned
 in `kvm-pilot.yml` and `volume-acceptance.yml`; host tests alone do not accept

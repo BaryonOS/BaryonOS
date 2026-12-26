@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 56
+revision = 57
 
 [policy]
 mode = "select"
@@ -715,10 +715,24 @@ timeout_minutes = 100
 evidence = ["desktop-nightly-evidence"]
 
 [[workflow.job]]
+id = "apps"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 45
+evidence = ["apps-nightly-evidence"]
+
+[[workflow.job]]
+id = "installer"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 90
+evidence = ["installer-nightly-evidence"]
+
+[[workflow.job]]
 id = "report"
 class = "operational"
 activation = "schedule"
-needs = ["desktop"]
+needs = ["desktop", "apps", "installer"]
 condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []
@@ -1541,7 +1555,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
-timeout_minutes = 20
+timeout_minutes = 45
 input_sets = ["native"]
 evidence = ["native-window-session-readonly-compile-evidence"]
 
