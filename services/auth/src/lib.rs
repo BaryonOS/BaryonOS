@@ -40,7 +40,7 @@ pub enum State {
     Unavailable = 7,
 }
 
-/// Failures per boot before UNAVAILABLE. Cross-boot lockout needs TPM
+/// Failures per instance of the service before UNAVAILABLE. Cross-boot lockout needs TPM
 /// dictionary-attack protection (documented TEST limit until H's vTPM path).
 pub const MAX_FAILURES: u32 = 32;
 pub const MAX_DELAY_SECS: u64 = 300;
@@ -308,7 +308,10 @@ impl Service {
     /// Call on every turn of the service loop: the deadline of a sign-in ends it
     /// and wipes its secret, also when no message ever comes.
     pub fn expire(&mut self, now: u64) {
-        self.draft.take_if(|draft| now >= draft.until);
+        // Dropped in its place: a move would leave the password and the recovery key there.
+        if self.draft.as_ref().is_some_and(|draft| now >= draft.until) {
+            self.draft = None;
+        }
         if self.expiry.is_some_and(|expiry| now >= expiry) {
             self.wipe();
             if self.state == State::Authenticated {
@@ -347,10 +350,18 @@ impl Service {
         self.lock_epoch
     }
 
-    /// The manifest re-delivered the AUTH1 leaf to a new surface PID.
-    pub fn rebind(&mut self, surface: u32) {
+    /// The manifest re-delivered the AUTH1 leaf to a new surface PID. That one begins at
+    /// its lock page, so an open session gets the lock it could not ask for:
+    /// [`Step::Lock`], whose outcome answers nobody.
+    pub fn rebind(&mut self, surface: u32) -> Step {
         self.surface_exited();
         self.surface = surface;
+        if self.state != State::Unlocked {
+            return Step::Drop;
+        }
+        self.account = None;
+        self.state = State::Locking;
+        Step::Lock
     }
 
     /// Verifier outcome; `None` when the request was abandoned meanwhile. Due for every
@@ -619,7 +630,11 @@ impl Service {
                 method,
                 secret,
             } => {
-                if self.state != State::Locked {
+                if method == Method::Recovery {
+                    // Only the recovery environment accepts the key (ADR-O2-RECOVERY,
+                    // item 5). The secret is not examined, so this is no failure.
+                    INVALID
+                } else if self.state != State::Locked {
                     self.fail(now);
                     INVALID
                 } else if self.checking.is_some() || self.reading() {

@@ -4,7 +4,7 @@
 //! really there, so a start after a cut goes on where the last one stopped. The
 //! disk is only read.
 use super::{
-    super::{serial, tpm_probe, Firmware, Result},
+    super::{screen, serial, tpm_probe, Firmware, Result},
     cut, fail,
     installer::{read, write, PENDING_NAME, REGISTERED_NAME},
     raise_floor, read_floor, Store, FLOOR_NAME,
@@ -42,9 +42,9 @@ pub fn registered(
         Ok(None) => {}
         Ok(Some(pending)) => match register(fw, &pending) {
             Ok(()) => serial::write(b"BOOT:REGISTRATION:DONE\n"),
-            Err(reason) => stop(fw, reason),
+            Err(reason) => stop(reason),
         },
-        Err(reason) => stop(fw, reason),
+        Err(reason) => stop(reason),
     }
     Ok(match known() {
         Variable::Is(record) => Some(Enrollment {
@@ -55,31 +55,15 @@ pub fn registered(
             mldsa_key_id: [0; 8],
         }),
         Variable::Absent => None,
-        Variable::Bad => stop(fw, Stop::Store),
+        Variable::Bad => stop(Stop::Store),
     })
 }
 
 /// No system and no recovery image starts; `PENDING` stays.
-fn stop(fw: &Firmware, reason: Stop) -> ! {
-    fw.show(&[
-        b"Baryon OS did not start.\r\n\r\n\
-          The installation on this disk could not be completed on this computer.\r\n",
-        // Often only this start, so the person does not install again at once.
-        match reason {
-            Stop::Tpm => b"The TPM could not be used. ",
-            _ => b"",
-        },
-        match reason {
-            Stop::Tpm | Stop::Write | Stop::Proof => {
-                b"Switch the computer off and on again first.\r\n"
-            }
-            _ => b"",
-        },
-        b"Start the computer from the installation medium. It shows what you can do.\r\n\r\n\
-          Reason: ",
-        &[b'0' + reason as u8],
-        b"\r\n",
-    ]);
+fn stop(reason: Stop) -> ! {
+    // Often only this start, so the person does not install again at once.
+    let again = matches!(reason, Stop::Tpm | Stop::Write | Stop::Proof);
+    screen::unregistered(reason as u8, again);
     serial::write(b"BOOT:REGISTRATION:STOPPED:");
     serial::decimal(reason as u64);
     serial::write(b"\n");
@@ -100,7 +84,7 @@ fn tpm_stop(place: &[u8], (step, number): tpm_probe::Fail) -> Stop {
 
 fn register(fw: &Firmware, pending: &Pending) -> core::result::Result<(), Stop> {
     // The firmware may need minutes for a TPM that does not answer.
-    fw.show(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
+    screen::note(&[b"Setting up this computer. This can take a few minutes.\r\n"]);
     // Before the first write: a TPM that has this endorsement key, in the phase
     // before any image.
     let tpm = match tpm_probe::Tpm::present(fw) {

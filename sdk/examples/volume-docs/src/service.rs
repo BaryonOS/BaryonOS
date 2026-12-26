@@ -151,9 +151,7 @@ fn fresh(epoch: u64, read_only: bool) -> Service {
 /// read is `Unreadable`: the service must never format what it cannot see.
 #[inline(never)]
 fn device_head(probe: u64) -> foreign::Content {
-    let mut disk = NativeDisk {
-        device: BlockDevice::from_handle(handle(probe)),
-    };
+    let mut disk = NativeDisk::new(BlockDevice::from_handle(handle(probe)));
     let mut sectors = [[0; SECTOR]; 4];
     for (sector, buffer) in sectors.iter_mut().enumerate() {
         if disk.read(sector as u64, buffer).is_err() {
@@ -302,7 +300,7 @@ pub extern "C" fn _start() -> ! {
         startup_error(Status::Invalid);
     }
     let fault = fault::Arm::read();
-    let mut disk = NativeDisk { device };
+    let mut disk = NativeDisk::new(device);
     // Recover in place: a returned `Service` would cost a second copy of it
     // on the 64 KiB stack, under every request the process serves.
     let mut service = fresh(epoch, read_only);

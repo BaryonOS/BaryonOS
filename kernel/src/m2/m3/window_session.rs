@@ -18,6 +18,12 @@ mod assist;
 ))]
 #[path = "window_documents.rs"]
 mod documents;
+#[cfg(any(
+    feature = "test-window-session-sign-in",
+    feature = "test-window-session-key-gates"
+))]
+#[path = "window_erased_stacks.rs"]
+mod erased_stacks;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
@@ -50,6 +56,9 @@ mod services;
 #[cfg(feature = "native-window-session-settings")]
 #[path = "window_settings.rs"]
 mod settings;
+#[cfg(feature = "test-window-session-sign-in")]
+#[path = "window_sign_in.rs"]
+pub(super) mod sign_in;
 /// The project service, which a LOCK ends too, and what follows every LOCK.
 #[cfg(feature = "test-window-session-projects")]
 pub(super) const PROJECTS: usize = projects::SLOT;
@@ -387,12 +396,19 @@ const PLACE: u64 = 1000;
 /// The receiver reads number, words and number, and takes only an equal even pair.
 #[cfg(feature = "test-window-session-projects")]
 fn place(s: &State, slot: usize, pid: u64, send: u64) {
-    let changing = word(s, slot, PLACE) | 1;
-    put(s, slot, PLACE, changing);
-    put(s, slot, PLACE + 8, pid);
-    put(s, slot, PLACE + 16, send);
+    place_at(s, slot, PLACE, pid, send);
+}
+#[cfg(any(
+    feature = "test-window-session-projects",
+    feature = "test-window-session-sign-in"
+))]
+fn place_at(s: &State, slot: usize, at: u64, pid: u64, send: u64) {
+    let changing = word(s, slot, at) | 1;
+    put(s, slot, at, changing);
+    put(s, slot, at + 8, pid);
+    put(s, slot, at + 16, send);
     // Wrapping: the process can write its own page.
-    put(s, slot, PLACE, changing.wrapping_add(1));
+    put(s, slot, at, changing.wrapping_add(1));
 }
 pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     match slot {
@@ -882,6 +898,8 @@ pub(super) fn manifest(s: &mut State) {
     if !installer::installing() {
         #[cfg(feature = "native-window-session-net")]
         net::start(s, net::EPOCH).unwrap();
+        #[cfg(feature = "test-window-session-sign-in")]
+        sign_in::manifest(s);
         services::manifest(s);
     }
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
@@ -1037,6 +1055,8 @@ fn construct_group(s: &State) {
         settings::link(s, comp, answers, r.generation);
         #[cfg(feature = "test-window-session-projects")]
         projects::link(s, comp, answers, r.generation);
+        #[cfg(feature = "test-window-session-sign-in")]
+        sign_in::link(s, comp, answers);
         // The links took the engine themselves.
         m4::engine().close(comp, answers).unwrap();
     }
@@ -1221,6 +1241,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     installer::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::unlink(s);
     // The unlinks took the engine themselves: take it again.
     let e = m4::engine();
     close_recorded(e, init, r.compositor_control);
@@ -1402,8 +1424,11 @@ fn end_group(s: &mut State) {
     }
 }
 fn survivable_fault(slot: usize) -> bool {
-    // TEST: the sign-in service ends between the gates.
-    #[cfg(feature = "test-window-session-key-gates")]
+    // TEST: the sign-in service ends between the gates, or is replaced.
+    #[cfg(any(
+        feature = "test-window-session-key-gates",
+        feature = "test-window-session-sign-in"
+    ))]
     if slot == AUTH_SLOT {
         return true;
     }
@@ -1659,6 +1684,8 @@ pub(super) fn poll(s: &mut State) {
     language::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::poll(s);
     #[cfg(all(
         feature = "native-window-session-net",
         not(feature = "test-window-session-net-resolve")
@@ -1679,6 +1706,11 @@ pub(super) fn poll(s: &mut State) {
     system::latch();
     #[cfg(feature = "test-window-session-key-gates")]
     key_gates::poll(s);
+    #[cfg(any(
+        feature = "test-window-session-sign-in",
+        feature = "test-window-session-key-gates"
+    ))]
+    erased_stacks::poll(s);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
     if r.sample_tick != s.ticks {
@@ -1711,6 +1743,9 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, VOLUME, 192) == 1
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
+            // Otherwise an update that nobody can sign in to is kept, without a way back.
+            #[cfg(feature = "test-window-session-sign-in")]
+            let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }
         // #1209: once the volume serves, report the probe outcome once and
@@ -1788,6 +1823,11 @@ pub(super) fn poll(s: &mut State) {
         }
     }
     if !r.init_done {
+        return;
+    }
+    // The end of init asked for a wipe of this stack, which runs on the way back to ring 3.
+    #[cfg(feature = "native-window-session-auth")]
+    if system::wipe_waits() && s.ticks.saturating_sub(r.stop_tick) < 300 {
         return;
     }
     #[cfg(feature = "native-window-session-keylock")]

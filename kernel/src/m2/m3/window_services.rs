@@ -38,6 +38,13 @@ const SERVICES: &[Service] = &[
         ready: keys::ready,
         start: keys::start,
     },
+    #[cfg(feature = "test-window-session-sign-in")]
+    Service {
+        slot: AUTH_SLOT,
+        identity: ServiceIdentity::Authentication,
+        ready: sign_in::ready,
+        start: sign_in::start,
+    },
 ];
 // Nothing in these profiles takes frames after the start except a replacement,
 // so the frames of the ended process are still there for the next one.

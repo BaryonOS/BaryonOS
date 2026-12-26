@@ -82,6 +82,8 @@ pub fn prepare(fw: &Firmware) -> Result<FramebufferInfo> {
         unsafe { ((*protocol).set_mode)(protocol, selected) },
         b"GOP_SET_MODE",
     )?;
+    #[cfg(feature = "product-boot-test")]
+    super::screen::RESIZED.store(true, core::sync::atomic::Ordering::Relaxed);
     // SAFETY: SetMode leaves the protocol and its new mode record live; copy
     // metadata only, never the firmware's BLT callbacks or mode/info pointers.
     let (mode, information) = unsafe {

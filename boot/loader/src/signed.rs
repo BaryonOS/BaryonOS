@@ -471,6 +471,8 @@ fn report(slot: u8, reject: Reject, printed: &mut [bool; 2]) {
 }
 
 fn fail(code: &[u8]) -> ! {
+    #[cfg(feature = "product-boot-test")]
+    super::screen::stopped(code);
     serial::write(b"BOOT:FAIL:");
     serial::write(code);
     serial::write(b"\n");
@@ -946,6 +948,9 @@ fn product(
             if !extended {
                 plan.extend_failed();
             }
+        }
+        if let Outcome::Halt(halt) = plan.outcome {
+            super::screen::stopped(halt.reason().as_bytes());
         }
         for marker in plan.markers.iter() {
             let _ = writeln!(Serial, "{marker}");

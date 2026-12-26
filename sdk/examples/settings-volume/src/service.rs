@@ -13,6 +13,9 @@
 //! - 184: compositor PID, the only accepted sender
 //! - 192: compositor link generation; when it changes (the kernel replaced
 //!   the compositor), words 72, 80 and 184 are read again
+//! - 88, 96, 104: receive and send handles and the PID of the authentication service,
+//!   which keeps its record here (see `records`); 112: the number of that link, written
+//!   last, and 0 in an image without that service
 //!
 //! - 256: incidents that the kernel reported in this session; the last eight
 //!   lie in words 512 + 64 * (number % 8), as `system_journal::Incident` bytes
@@ -32,6 +35,7 @@ use nieuw_os_sdk_runtime::{
 use nieuw_os_settings_volume_example::{
     answers,
     proto::{self, Service},
+    records::{self, Records},
     VolumeMedia,
 };
 use system_journal::Incident;
@@ -170,6 +174,51 @@ fn endpoint(offset: u64, step: u64) -> Handle {
     Handle::from_raw(support::word(offset)).unwrap_or_else(|_| fail(step))
 }
 
+/// The channel of the authentication service.
+struct SignIn {
+    link: u64,
+    from: Option<ReceiveEndpoint>,
+    to: Option<SendEndpoint>,
+    records: Records,
+}
+impl SignIn {
+    /// Takes at most one request, so the settings keep their turn. An unread request of a
+    /// service that ended went with its channel, and one that was read is settled here,
+    /// so a new service reads the store after every save of the one before it.
+    fn turn(&mut self, media: &mut VolumeMedia<Native>) -> bool {
+        self.records.turn();
+        let link = support::word(112);
+        if link != self.link {
+            let handle = |at| Handle::from_raw(support::word(at)).ok();
+            self.link = link;
+            self.from = handle(88).map(ReceiveEndpoint::from_handle);
+            self.to = handle(96).map(SendEndpoint::from_handle);
+            self.records.set_auth(support::word(104));
+        }
+        // A closed channel is one that the kernel is replacing.
+        let Some(Ok(message)) = self.from.map(native::receive) else {
+            return false;
+        };
+        let answer = self.records.handle(
+            media,
+            message.sender(),
+            message.cap_count(),
+            message.tag(),
+            message.payload(),
+        );
+        if message.cap_count() != 0 {
+            let _ = native::close_received_caps(&message);
+        }
+        if let Some((to, body)) = self.to.zip(answer) {
+            // One attempt: it waits for one answer at a time, so its queue has room.
+            if let Ok(message) = Outgoing::new(records::TAG, &body) {
+                let _ = native::send(to, &message);
+            }
+        }
+        true
+    }
+}
+
 fn run() -> ! {
     if native::check_abi().is_err() {
         fail(1);
@@ -192,10 +241,17 @@ fn run() -> ! {
     let mut service = Service::new(VolumeMedia::new(client, domain), compositor);
     let mut from = ReceiveEndpoint::from_handle(endpoint(72, 5));
     let mut to = SendEndpoint::from_handle(endpoint(80, 6));
+    let mut sign_in = SignIn {
+        link: 0,
+        from: None,
+        to: None,
+        records: Records::new(0),
+    };
     let mut reported = 0;
     support::put(40, 1);
     loop {
         tick();
+        let busy = sign_in.turn(service.media_mut());
         if support::word(192) != link {
             link = support::word(192);
             from = ReceiveEndpoint::from_handle(endpoint(72, 5));
@@ -237,8 +293,9 @@ fn run() -> ! {
                 support::put(word, support::word(word) + 1);
                 reported = number + 1;
             }
+            Err(error) if error.is_again() && busy => {}
             // A rebind closes this endpoint, which ends the wait with an error.
-            Err(error) if error.is_again() => {
+            Err(error) if error.is_again() && !busy => {
                 let next = native::monotonic_ticks().map_or(0, |now| now.saturating_add(1));
                 if native::ipc_wait(&[WaitCondition::receive(from)], next).is_err() {
                     let _ = native::yield_now();

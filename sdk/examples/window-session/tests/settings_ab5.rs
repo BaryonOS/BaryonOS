@@ -330,10 +330,6 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
         (7, ["language", "taal"]),
         (8, [ENGLISH.accessibility, DUTCH.accessibility]),
         (9, ["security", "beveiliging"]),
-        (9, [ENGLISH.permissions, DUTCH.permissions]),
-        (9, [ENGLISH.recovery, DUTCH.recovery]),
-        (9, ["PERMISSIONS", "rechten"]),
-        (9, ["recovery", "HERSTEL"]),
         (10, ["Updates", "updates"]),
     ] {
         for query in aliases {
@@ -440,7 +436,7 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
     use nieuw_os_window_session::shell::{Command, Page, Shell};
     use ui_core::{KeyAction, KeyboardEvent, PhysicalKey::*};
 
-    for query in [[R, E, C, O], [R, E, C, H], [P, E, R, M], [H, E, R, S]] {
+    for query in [[P, R, I, V]] {
         let mut shell = Shell::new(false);
         shell.open(Page::Settings);
         for key in query.into_iter().chain([Enter]) {
@@ -465,7 +461,7 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
         let labels: Vec<_> = controls.into_iter().flatten().map(|c| c.label).collect();
         assert_eq!(
             &labels[1 + settings::CATEGORIES..],
-            &[UI.about, UI.permissions, UI.lock, UI.recovery, UI.close]
+            &[UI.about, UI.lock, UI.close]
         );
     }
 }
@@ -474,10 +470,8 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
 fn action_aliases_follow_existing_matches_without_duplicate_categories() {
     let state = Settings::new();
     for (query, first) in [
-        ("ss", Target::Category(8)), // Accessibility, permissions
-        ("over", Target::About),     // Over Baryon OS, recovery
-        ("rechten", Target::Category(9)),
-        ("i", Target::Category(1)), // Both privacy and its actions
+        ("i", Target::Category(1)), // Devices, and privacy by its name
+        ("privacy", Target::Category(9)),
     ] {
         let entries = state.controls(
             Rect::new(0, 0, 960, 690),

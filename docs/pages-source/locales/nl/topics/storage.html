@@ -1,18 +1,94 @@
-<!-- source: 97da2b85 status: ai-verified -->
-<h2>Waar hoort alledaags werk te staan?</h2>
-<p>Het is de bedoeling dat kerntaken op lokale opslag werken. Het is de bedoeling dat één opslagdienst op het apparaat documenten, verzamelingen, hun eigenschappen en eerdere versies voor alle apps bewaart, zodat ze niet van één app afhangen. Voor bevestigde wijzigingen is expliciet gedrag voor duurzaamheid en herstel nodig; een onzekere schrijfbewerking mag niet als veilig opgeslagen worden gemeld.</p>
+<!-- source: 443cec45 status: ai-verified -->
+<section class="open o-storage" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-storage-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-storage-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-storage-light.webp">
+<img src="/assets/stage-storage-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture><svg class="trail" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C25 -30 75 -30 100 60"/></svg>
+<div class="parcel home">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280"></div>
+<div class="parcel" id="block">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280"><span class="cube">[[i-lock]]</span></div>
+<button type="button" class="spark green" data-spark="2"><span class="sr">Groen lichtpunt</span></button></div>
+<div class="wrap front-say" id="part-2"><h1 id="h1">Opslag die van jou blijft</h1>
+<p class="lead">Je foto staat bij jou. Zet je een kopie bij een ander, dan kan die hem niet lezen.</p>
+<div class="row">
+<button type="button" class="btn" id="send">Zet een kopie bij je zus</button></div>
+<p class="res" role="status" id="send-said">Links staat jouw huis.</p>
+<p class="label plan">Gepland. Apparaten koppelen kan nog niet</p>
+<details class="fold">
+<summary>Wat mag de ander?[[i-plus]]</summary>
+<div>
+<p>Eigen opslag thuis heet vaak een NAS: een computer die bestanden bewaart voor andere apparaten. Hij kan ook bij familie of vrienden staan.</p>
+<p>Wie hem beheert, kan de ruimte beperken, de toegang stoppen en de kopie weghalen. Die persoon krijgt geen sleutels, en kan de bestanden op jouw apparaat niet wissen.</p></div></details></div></div></section>
 
-<h2>Hoe kan een persoonlijke of gedeelde NAS worden gebruikt?</h2>
-<p>Met het ontwerp kan een gebruiker expliciet een persoonlijke NAS koppelen of capaciteit van familie of vrienden krijgen; geauthenticeerd koppelen tussen apparaten is nog niet beschikbaar. De client is ontworpen om inhoud, namen en gevoelige metadata vóór de overdracht te versleutelen. De NAS-beheerder kan quota instellen, toegang intrekken en gehoste kopieën verwijderen, maar hoort geen inhoudssleutels te krijgen en geen toestemming om de lokale kopieën van de gebruiker te wissen.</p>
+<section id="part-1" class="chap tall" data-p aria-labelledby="h-part-1">
+<div class="stick">
+<div class="wrap duo">
+<header class="say">
+<h2 id="h-part-1">“Bewaard” pas als het echt zo is</h2>
+<p>Je werk staat op je eigen apparaat. Ook zonder internet hoor je door te kunnen.</p>
+<p class="label is">Werkt deels in een testcomputer</p>
+<p class="label plan">Een ontwerp, hier nagespeeld</p>
+<details class="fold">
+<summary>Wat zit erachter?[[i-plus]]</summary>
+<div>
+<p>Eén opslagdienst voor alle apps, met eigenschappen en eerdere versies. Valt halverwege de stroom uit, dan hoort het oude bestand er nog te staan.</p></div></details></header>
+<div class="sink">
+<div class="leaf">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy"></div>
+<div class="slab"><b>Je eigen laptop</b><i></i></div>
+<p class="state"><span class="busy">Nog bezig</span><span class="ready">[[i-check]]Bewaard</span></p></div></div></div></section>
 
-<h2>Kan een externe opslagprovider worden gekozen?</h2>
-<p>Het ontwerp staat dit toe, als optionele, ondoorzichtige opslaglaag; er bestaat nog geen integratie met een provider. De provider zou versleutelde objecten ontvangen en de noodzakelijke opslag- en verbindingsmetadata, zoals accountgebruik, objectgroottes, tijdstippen en IP-adres, maar geen inhoudssleutels van Baryon OS en geen automatische toegang tot andere gegevens. De provider is geen stille terugvaloptie en geen bron van key escrow (sleutelbewaring door een derde). Beschikbaarheid, terugdraaien (rollback) en het lekken van metadata blijven deel van het dreigingsmodel.</p>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap duo flip">
+<header class="say">
+<h2 id="h-part-3">Of bij een aanbieder die jij kiest</h2>
+<p>De aanbieder krijgt een blok op slot. De foto erin kan hij niet zien, de drie dingen eronder wel.</p>
+<div class="seg" role="group" aria-label="Wie er naar het blok kijkt">
+<label><input type="radio" name="view" value="provider" checked><span>De aanbieder</span></label>
+<label><input type="radio" name="view" value="you"><span>Jij</span></label></div>
+<p class="label plan">Ontworpen. Er is nog geen aanbieder gekoppeld</p>
+<details class="fold">
+<summary>Welke risico’s blijven?[[i-plus]]</summary>
+<div>
+<p>Raak je al je sleutels kwijt, dan kan niemand de kopie nog lezen, ook wij niet.</p>
+<p>Er wordt niet stilletjes iets anders gedaan: het systeem hoort te zeggen dat een kopie mislukt is.</p></div></details></header>
+<div class="block">
+<div class="glass-block">
+<img class="mine" src="/assets/foto-5.webp" alt="" width="420" height="280" loading="lazy"><span class="veil">[[i-lock]]</span></div>
+<ul class="tags">
+<li>[[v-size]]2,4 MB</li>
+<li>[[i-klok]]zaterdag 14:06</li>
+<li>[[i-loc]]je IP-adres</li></ul></div></div></section>
 
-<h2>Hoe hoort synchronisatie zich te gedragen?</h2>
-<p>Eerder geautoriseerde apparaten horen binnen het gekozen bereik verder te gaan, waar passend de voorkeur te geven aan een beschikbare lokale route en offline werk te behouden. Gelijktijdige wijzigingen, onderbroken overdrachten, uitgeputte quota, intrekking en identiteitswijzigingen vereisen expliciete uitkomsten voor conflicten of herstel. Native integratie van meerdere apparaten staat nog open.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Ontwerp voor NAS en internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Versleutelde objectopslag <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Privacy en controle over gegevens <span aria-hidden="true">→</span></a>
-</div>
+<section id="part-4" class="chap wide" data-p aria-labelledby="h-part-4">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-part-4">Twee keer gewijzigd? Jij kiest</h2>
+<p>Je computer kiest niet stiekem voor jou. De andere versie blijft bewaard.</p></header>
+<div class="clash" role="group" aria-label="Kies welke versie vooraan komt"><svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M500 0C500 80 210 30 210 120"/><path d="M500 0C500 80 790 30 790 120"/></svg>
+<button type="button" class="ver" aria-pressed="false"><small>[[i-device]]Laptop, 14:02</small><b>Zaterdag om drie uur</b><em>[[i-versies]]Eerdere versie</em><span class="pick">Kies deze</span></button>
+<button type="button" class="ver" aria-pressed="false"><small>[[v-phone]]Telefoon, 14:03</small><b>Zaterdag om vier uur</b><em>[[i-versies]]Eerdere versie</em><span class="pick">Kies deze</span></button></div>
+<div class="under">
+<p class="res" role="status" id="clash-said">Allebei bewaard. Er is nog niets gekozen.</p>
+<p class="label plan">Gepland</p>
+<details class="fold">
+<summary>En als het niet lukt?[[i-plus]]</summary>
+<div>
+<p>Wordt versturen onderbroken of is de ruimte vol, dan hoort je apparaat dat te zeggen en later verder te gaan. Meerdere apparaten samen gebruiken is nog niet af.</p>
+<p>Lees de ontwerpen: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS en internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">versleutelde objectopslag</a>.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Hierna</p>
+<a class="go1" href="/docs/privacy/">
+<h2 id="h-next">Wat kan wie zien</h2><span>Kies wie er kijkt, ook deze website.</span>[[i-fwd]]</a></div></section>
+<script type="application/json" id="say">{
+"send": "Zet een kopie bij je zus",
+"undo": "Haal de kopie weg",
+"gone": "De opslag van je zus kreeg de vraag de kopie weg te halen. Een back-up die ze zelf maakte, kan er nog zijn.",
+"sent": "Eerst op slot, dan pas verstuurd. Je zus ziet een blok, niet je foto.",
+"front": "“{text}” staat vooraan. De andere is bewaard."
+}</script>

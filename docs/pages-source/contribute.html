@@ -1,36 +1,80 @@
-<div class="wrap standalone-layout">
-  <article class="guide-topic section-divider" aria-labelledby="guide-title">
-    <h2>Choose the kind of contribution</h2>
-    <p>Baryon OS welcomes questions, feedback and evidence-oriented reports. A useful report can point out a confusing explanation, describe a reproducible defect or describe an accessibility problem. Changes to the repository itself are not accepted yet; the section on proposing code gives the reason.</p>
-
-    <h2>Ask, discuss or improve the product direction</h2>
-    <p>Use <a href="https://github.com/BaryonOS/BaryonOS/discussions">GitHub Discussions</a> for questions, product ideas and accessibility feedback. Describe the task, the confusing behaviour and the outcome that would help. Search for an existing topic first so related evidence stays together.</p>
-
-    <h2>Report a defect or documentation problem</h2>
-    <p>Use the <a href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">issue forms</a> for a reproducible defect, documentation correction or bounded implementation proposal. Include the exact source version, environment, steps, observed result and expected result. Do not present host or simulated behaviour as native OS evidence.</p>
-
-    <h2>Propose code</h2>
-    <p>Changes to the repository from people other than the project owner are not accepted until contributor terms are published; the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licensing terms</a> state this. Questions, defect reports and feedback remain welcome through the routes above. The working method below applies once those terms exist.</p>
-    <p>Read the contribution guide, current project state and the contracts for the subsystem before editing. Keep one owner per write set, preserve unrelated work and state which checks ran. Pull requests remain drafts until their source-bound checks and required reviews are complete.</p>
-    <div class="decision-callout"><strong>Start with a small interface.</strong> The project is broad, but a reviewable change should have one goal, one invariant, an exact write set, acceptance commands and an explicit evidence limit.</div>
-
-    <h2>Report a security problem privately</h2>
-    <p>Send exploitable details through <a href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">GitHub Private Vulnerability Reporting</a>. Do not place vulnerability details, secrets or real user data in a public issue, discussion, pull request or test log.</p>
-
-    <h2>Check licensing before reuse</h2>
-    <p>Baryon OS is proprietary, source-available software and is not open source. The source can be read and forked on GitHub. Any other use, including building, running, modifying or redistributing it, requires a written licence from the project owner. Versions of project files that were listed in MPL-2.0-FILES.txt or carried an MPL-2.0 notice, and that were published before the licensing transition of 16 December 2026, remain available under MPL-2.0 on their own terms. Third-party components keep their own terms, and no right to the Baryon OS name or marks is granted.</p>
-    <div class="guide-links">
-      <a href="/docs/workflow/">Development workflow <span aria-hidden="true">→</span></a>
-      <a href="/docs/repository/">Repository guide <span aria-hidden="true">→</span></a>
-      <a href="/docs/testing/">Testing and evidence <span aria-hidden="true">→</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/CONTRIBUTING.md">Contribution rules <span aria-hidden="true">↗</span></a>
-      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing details <span aria-hidden="true">↗</span></a>
-    </div>
-  </article>
-  <aside class="standalone-aside" aria-label="Contribution routes">
-    <h2>Start here</h2>
-    <p>Use public channels for normal questions and private reporting for exploitable security details.</p>
-    <a class="button button-primary" href="https://github.com/BaryonOS/BaryonOS/discussions">Open Discussions <span aria-hidden="true">↗</span></a>
-    <a class="button button-secondary" href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">Open an issue <span aria-hidden="true">↗</span></a>
-  </aside>
-</div>
+<section class="open o-head o-contribute" data-p aria-labelledby="h1">
+<div class="stick">
+<div class="stage">
+<picture class="plate">
+<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-contribute-light-tall.webp">
+<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-contribute-dark-tall.webp">
+<source media="(prefers-color-scheme:light)" srcset="/assets/stage-contribute-light.webp">
+<img src="/assets/stage-contribute-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
+<div class="wrap front-say"><h1 id="h1">Help out, even without programming</h1>
+<p class="lead">Tell us what confuses you. What you do not understand, we may not notice.</p>
+<div class="row"><a class="btn" href="#ways">Choose how you help</a></div></div></div></section>
+<section id="ways" class="chap wide" data-p aria-labelledby="h-ways">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ways">What do you want to do?</h2>
+<p>Tap one of the four. For the first three you need a free GitHub account.</p></header>
+<div class="doors4">
+<details name="door" class="ask">
+<summary>[[v-mb-mail]]<b>Ask something</b></summary>
+<div>
+<ul>
+<li>Tell us what you wanted to do</li>
+<li>What was confusing?</li>
+<li>What would have helped you?</li></ul>
+<p>You write it on GitHub. Your message is public there.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS/discussions">Open the discussions</a></div></details>
+<details name="door" class="fault">
+<summary>[[i-warn]]<b>Report a fault</b></summary>
+<div>
+<ul>
+<li>Which version, and where did it run?</li>
+<li>Which steps did you take?</li>
+<li>What happened, and what did you expect?</li></ul>
+<p>Your report is public. Leave out personal data. You can report a mistake on this site here too.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">Report a fault</a></div></details>
+<details name="door" class="closed">
+<summary>[[i-lock]]<b>A security problem</b></summary>
+<div>
+<ul>
+<li>What can go wrong?</li>
+<li>How can we see it for ourselves?</li></ul>
+<p>Not in public. Do not write about it first in a discussion, a report, a pull request or a test log: others could misuse it.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">Report it privately</a></div></details>
+<details name="door" class="code">
+<summary>[[i-doc]]<b>Code: read only for now</b></summary>
+<div>
+<ul>
+<li>Contributing is not possible yet.</li>
+<li>You can read it, and say what you would do differently.</li></ul>
+<p>The terms for people who contribute code are not ready. Until then, we accept no changes from others.</p><a class="btn" href="https://github.com/BaryonOS/BaryonOS">Read the source code</a></div></details></div></div></section>
+<section id="licence" class="chap wide" data-p aria-labelledby="h-licence">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-licence">What may you do with the code?</h2>
+<p>You may read all of it. That does not make it open source.</p></header>
+<div class="line3 two">
+<div class="is">
+<h3>Always allowed</h3>
+<ul>
+<li>[[i-doc]]Reading the source code on GitHub</li>
+<li>[[i-coll]]Making a copy of your own there</li></ul></div>
+<div class="may">
+<h3>Only with written permission</h3>
+<ul>
+<li>[[try-play]]Building or running it</li>
+<li>[[try-share]]Changing or distributing it</li></ul></div></div>
+<div class="under">
+<details class="fold">
+<summary>Exceptions[[i-plus]]</summary>
+<div>
+<p>Versions of files that were published under MPL-2.0 before 16 December 2026 keep those terms. Parts made by others keep their own terms.</p>
+<p>You receive no rights to the Baryon OS name or marks.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">The exact terms</a></p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/">
+<h2 id="h-next">Back to the start</h2><span>What Baryon OS is, on one screen.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licence terms</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/CONTRIBUTING.md">Rules for contributing</a></li>
+<li><a href="/docs/testing/">How we test</a></li></ul></div></div></section>

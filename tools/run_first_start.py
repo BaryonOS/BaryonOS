@@ -137,9 +137,10 @@ class Computer:
         if found["timed_out"] or found["raw_qemu_exit"] != code or any(line not in markers for line in said):
             raise ValueError(f"exit {found['raw_qemu_exit']}, expected {code} with {said}: {markers}")
         # A person sees what to do; the console of the firmware is also on the serial port.
-        for line in ("Start the computer from the installation medium.", "Reason: "):
-            if (line in text) != any(marker.startswith("BOOT:REGISTRATION:STOPPED") for marker in markers):
-                raise ValueError(f"the message on the screen is wrong: {line}")
+        reasons = [marker.split(":")[3] for marker in markers if marker.startswith("BOOT:REGISTRATION:STOPPED:")]
+        if ("what you can do." in text) != bool(reasons):
+            raise ValueError("the message about the registration is wrong")
+        rpb.screen([f"BOOT:FAIL:REGISTRATION_{reasons[0]}"] if reasons else markers, code == 33, text)
         # No kernel but the healthy one, and never as recovery.
         if ("M1:PASS" in text) != (code == 33) or "BOOT:MODE:RECOVERY" in text:
             raise ValueError(f"something else started: {markers}")

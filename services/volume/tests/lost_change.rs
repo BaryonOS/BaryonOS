@@ -169,6 +169,30 @@ fn a_save_of_another_domain_does_not_hide_a_lost_change() {
     assert_eq!(mounted(disk.settled()), Ok((4, false)));
 }
 
+/// Another program can have the disk reset while a mount reads it. That neither hides the
+/// lost change nor closes the volume, because everything read is on the disk already.
+#[test]
+fn a_reset_during_the_mount_does_not_hide_a_lost_change() {
+    let image = damaged(&images(4)[4], &[first_sector(4) + 1]);
+    let start = |at| {
+        let mut disk = SimDisk::from_image(image.clone());
+        disk.shared = true;
+        disk.reset_at_read = at;
+        let mut service = Service::new(EPOCH, Table::EMPTY, false);
+        service.mount(&mut disk).unwrap();
+        let lost = client(&mut service, &mut disk, 0).change_lost(0).unwrap();
+        assert_eq!(
+            (service.table().generation, lost),
+            (3, true),
+            "reset at {at:?}"
+        );
+        disk.ops
+    };
+    for at in 0..start(None) {
+        start(Some(at));
+    }
+}
+
 /// The sectors of the extension belong to the copy, wherever they lie.
 #[test]
 fn damage_in_an_extension_sector_counts_like_the_rest_of_its_copy() {
