@@ -341,7 +341,10 @@ fn a_damaged_copy_does_not_come_back_without_its_content() {
             Service::recover(EPOCH, false, &mut disk).unwrap();
             let mut lost = Service::recover(EPOCH, false, &mut disk).unwrap();
             assert_eq!(lost.table().generation, generation - 1);
-            assert_eq!(client(&mut lost, &mut disk, 0).change_lost(0), Ok(true));
+            assert_eq!(
+                client(&mut lost, &mut disk, domain).change_lost(domain),
+                Ok(true)
+            );
         }
         assert!(wrong.is_empty(), "{} {:?}", wrong.len(), wrong.first());
     }
