@@ -1,7 +1,7 @@
 //! One layout for the picture, the pointer and assistive technology.
 use super::{
     text::{self, Amount, Line},
-    Control, Failure, Installer, Left, Progress, Reason, Screen, STAGES,
+    Cannot, Control, Failure, Installer, Left, Progress, Reason, Screen, STAGES,
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{
@@ -28,6 +28,8 @@ pub enum Kind {
         strong: bool,
         live: bool,
     },
+    /// A code to read out, as large as a title.
+    Code,
     Card,
     Button {
         control: Control,
@@ -154,7 +156,7 @@ impl Column<'_> {
 }
 fn font(kind: Kind, scale: u32) -> Font {
     match kind {
-        Kind::Title => Font::new(Size::Title, Weight::Semibold, scale == 2),
+        Kind::Title | Kind::Code => Font::new(Size::Title, Weight::Semibold, scale == 2),
         Kind::Text { strong: true, .. } | Kind::Button { .. } => {
             Font::new(Size::Body, Weight::Semibold, scale == 2)
         }
@@ -168,7 +170,7 @@ fn icon(control: Control) -> Option<Icon> {
         Control::Earlier | Control::Back => Icon::ChevronLeft,
         Control::Later | Control::ToPlan => Icon::ChevronRight,
         Control::Restart | Control::Shutdown => Icon::Power,
-        Control::ChooseDrive | Control::Stop => return None,
+        Control::ChooseDrive | Control::Code | Control::Stop => return None,
     })
 }
 
@@ -203,6 +205,33 @@ impl View<'_> {
         match self.installer.screen() {
             Screen::Plan => self.plan(&mut c),
             Screen::Where => self.place(&mut c),
+            Screen::Cannot(why) => {
+                // On a small surface the reason stands only on the page with the code.
+                let room = (self.height - 2 * SPACE_6 * s) as i32;
+                let mut measure = Column {
+                    y: 0,
+                    out: &mut |_| {},
+                    ..c
+                };
+                self.cannot(&mut measure, why, true);
+                let whole = measure.y <= room;
+                self.cannot(&mut c, why, whole);
+            }
+            Screen::Code(why) => {
+                c.title(UI.ins_keep_code);
+                c.text(false, false, UI.ins_photo);
+                c.gap(SPACE_4);
+                c.put(Kind::Code, font(Kind::Code, s).height(), why.code());
+                c.gap(SPACE_4);
+                let (_, reasons, _) = text::cannot(why);
+                for each in reasons {
+                    c.text(false, false, each);
+                }
+                c.gap(SPACE_2);
+                c.text(false, false, UI.ins_none_written);
+                c.gap(SPACE_4);
+                c.buttons(&[(Control::Back, true, UI.editor_back)]);
+            }
             Screen::Working(Progress { stage, done, total }) => {
                 c.title(UI.ins_installing);
                 if total > 0 {
@@ -267,16 +296,52 @@ impl View<'_> {
         }
         c.y
     }
+    fn cannot(&self, c: &mut Column<'_>, why: Cannot, whole: bool) {
+        let (steps, reasons, mind) = text::cannot(why);
+        c.title(UI.ins_cannot);
+        c.text(true, false, UI.ins_do);
+        for each in steps {
+            c.text(false, false, each);
+        }
+        self.unrestarted(c);
+        c.gap(SPACE_3);
+        let mut buttons = [
+            (Control::Shutdown, true, UI.shutdown),
+            (Control::Restart, false, UI.restart),
+            (Control::Code, false, UI.ins_keep_code),
+            (Control::Back, false, UI.editor_back),
+        ];
+        if why == Cannot::NoDrive {
+            buttons[..2].reverse();
+            (buttons[0].1, buttons[1].1) = (true, false);
+        }
+        c.buttons(&buttons);
+        c.gap(SPACE_3);
+        if whole {
+            for each in reasons {
+                c.text(false, false, each);
+            }
+            c.gap(SPACE_2);
+        }
+        if let Some(mind) = mind {
+            c.text(true, false, mind);
+            c.gap(SPACE_2);
+        }
+        // Only a start with a token gives the right to write.
+        c.text(false, false, UI.ins_none_written);
+        let code = Line::of(format_args!("{} {}", UI.ins_code, why.code()));
+        c.text(true, false, code.as_str());
+    }
     fn unrestarted(&self, c: &mut Column<'_>) {
         let what = if self.installer.shutting_down() {
             // The last picture stays when the computer cannot turn itself off.
             UI.ins_shutting_down
-        } else if !self.installer.unrestarted() {
-            return;
-        } else if self.installer.has(Control::Shutdown) {
-            UI.ins_no_shutdown
         } else {
-            UI.ins_no_restart
+            match self.installer.unrestarted() {
+                None => return,
+                Some(Control::Shutdown) => UI.ins_no_shutdown,
+                Some(_) => UI.ins_no_restart,
+            }
         };
         c.gap(SPACE_2);
         c.text(false, true, what);
@@ -417,7 +482,7 @@ impl View<'_> {
             let font = font(item.kind, s);
             let middle = r.y + (r.height as i32 - font.height() as i32) / 2;
             match item.kind {
-                Kind::Title | Kind::Text { strong: true, .. } => {
+                Kind::Title | Kind::Code | Kind::Text { strong: true, .. } => {
                     canvas.text(r.x, r.y, item.text, font, p.text);
                 }
                 Kind::Text { .. } => {
@@ -514,7 +579,7 @@ impl View<'_> {
                     node.role = Role::Heading;
                     node.level = Some(1);
                 }
-                Kind::Text { live: false, .. } => node.role = Role::Text,
+                Kind::Code | Kind::Text { live: false, .. } => node.role = Role::Text,
                 Kind::Text { live: true, .. } => {
                     node.role = Role::Status;
                     node.live = Live::Polite;
