@@ -294,6 +294,7 @@ pub extern "C" fn table_main() -> ! {
                     match offer.event() {
                         Event::Key(key) => {
                             keys += 1;
+                            editor.set_viewport(height, config.scale);
                             editor.key(key);
                         }
                         Event::Mouse { input, x, y } => {

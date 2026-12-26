@@ -94,6 +94,10 @@ pub struct View<'a> {
     scale: u32,
 }
 
+pub(crate) fn grid_height(height: u32, scale: u32) -> u32 {
+    height.saturating_sub(window::BAR_HEIGHT * scale)
+}
+
 impl<'a> View<'a> {
     /// `width`/`height`/`scale` are the physical surface size and UI scale (1 or 2).
     pub fn new<T: Transport>(
@@ -104,13 +108,12 @@ impl<'a> View<'a> {
     ) -> Self {
         let scale = scale.max(1);
         let sample = document.is_sample();
-        let bar = window::BAR_HEIGHT * scale;
         // No half-hidden cells behind a question, as in Files.
         let shown = sample || document.is_open();
         let shown = shown && matches!(document.ask(), None | Some(Ask::Menu));
         Self {
             cells: shown
-                .then(|| Frame::new(document.cells(), width, height.saturating_sub(bar), scale)),
+                .then(|| Frame::new(document.cells(), width, grid_height(height, scale), scale)),
             look: document.look(),
             sample,
             // Only the test profile has the sample, so its name is not translated.
