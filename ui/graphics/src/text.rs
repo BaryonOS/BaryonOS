@@ -31,9 +31,12 @@ pub struct Font {
     weight: Weight,
     double: bool,
     magnify: bool,
-    clock_em: u16,
+    scaled_em: u16,
     // The Inter display record (48r) has no Size/Weight/double combination.
     display: bool,
+    // Zero retains the original clock metrics.
+    #[cfg(any(test, feature = "text-scale"))]
+    line_height: u16,
 }
 impl Font {
     pub const fn new(size: Size, weight: Weight, double: bool) -> Self {
@@ -42,8 +45,40 @@ impl Font {
             weight,
             double,
             magnify: false,
-            clock_em: 0,
+            scaled_em: 0,
+            #[cfg(any(test, feature = "text-scale"))]
+            line_height: 0,
             display: false,
+        }
+    }
+    /// The same font at a text size of 100 to 200 percent. 200 percent has letters of its
+    /// own at display scale 1; the steps between are drawn from the next larger letters.
+    #[cfg(any(test, feature = "text-scale"))]
+    pub fn percent(self, percent: u16) -> Self {
+        let percent = u32::from(percent.clamp(100, 200));
+        if percent == 100 || self.scaled_em != 0 || self.display {
+            return self;
+        }
+        if percent == 200 && !self.double {
+            return Self {
+                double: true,
+                ..self
+            };
+        }
+        // Resolve the intended metrics once, before choosing a larger source atlas.
+        let face = Face::of(self);
+        Self {
+            double: true,
+            // Only regular roles may use the large regular display record.
+            // Keep the body semibold record for its corrected word spacing.
+            display: self.double
+                && matches!(
+                    (self.size, self.weight),
+                    (Size::Small, _) | (Size::Body, Weight::Regular)
+                ),
+            scaled_em: ((u32::from(face.em) * percent + 50) / 100) as u16,
+            line_height: (u32::from(face.height) * percent).div_ceil(100) as u16,
+            ..self
         }
     }
     /// Fixed display face for clocks: the 64-pixel Open Sans record (48 px
@@ -56,7 +91,9 @@ impl Font {
             weight: Weight::Semibold,
             double: true,
             magnify: double,
-            clock_em: 0,
+            scaled_em: 0,
+            #[cfg(any(test, feature = "text-scale"))]
+            line_height: 0,
             display: true,
         }
     }
@@ -65,14 +102,14 @@ impl Font {
     /// Compact displays use 64px at 1x. The full size at 2x is 384px.
     pub fn clock(pixels: u32) -> Self {
         Self {
-            clock_em: pixels.clamp(64, 384) as u16,
+            scaled_em: pixels.clamp(64, 384) as u16,
             ..Self::display(false)
         }
     }
     /// The display face for the name of a person, in physical pixels.
     pub fn name(pixels: u32) -> Self {
         Self {
-            clock_em: pixels.clamp(28, 96) as u16,
+            scaled_em: pixels.clamp(28, 96) as u16,
             ..Self::display(false)
         }
     }
@@ -118,26 +155,40 @@ impl Font {
             (Size::Title, _, true) => 8,
         }
     }
+    fn scaled_line(self) -> Option<u32> {
+        #[cfg(any(test, feature = "text-scale"))]
+        if self.line_height != 0 {
+            return Some(self.line_height.into());
+        }
+        None
+    }
     pub fn height(self) -> u32 {
-        if self.clock_em != 0 {
-            return (u32::from(self.clock_em) * 106 + 50) / 100;
+        if let Some(height) = self.scaled_line() {
+            return height;
+        }
+        if self.scaled_em != 0 {
+            return (u32::from(self.scaled_em) * 106 + 50) / 100;
         }
         u32::from(Face::of(self).height) * self.factor()
     }
     pub fn em(self) -> u32 {
-        if self.clock_em != 0 {
-            return self.clock_em.into();
+        if self.scaled_em != 0 {
+            return self.scaled_em.into();
         }
         u32::from(Face::of(self).em) * self.factor()
     }
     fn glyph_advance(self, face: &Face, glyph: crate::Glyph) -> u32 {
         let advance = u32::from(glyph.advance);
-        if self.clock_em == 0 {
+        let em = u32::from(self.scaled_em);
+        if em == 0 {
             return advance * self.factor();
         }
-        let em = u32::from(self.clock_em);
         let base = u32::from(face.em);
-        let tracking = (em * 64 * 28 + 500) / 1000;
+        let tracking = if self.scaled_line().is_some() {
+            0
+        } else {
+            (em * 64 * 28 + 500) / 1000
+        };
         ((advance * em + base / 2) / base).saturating_sub(tracking)
     }
     /// Exact 26.6-pixel advance used by `Canvas::text`, including fallback.
@@ -287,7 +338,7 @@ fn clock_row(mut rest: &'static [u8], glyph: crate::Glyph, row: usize, out: &mut
     }
 }
 
-fn clock_glyph(
+fn scaled_glyph(
     canvas: &mut Canvas<'_>,
     x: i64,
     y: i32,
@@ -300,10 +351,15 @@ fn clock_glyph(
         return;
     }
     let base = i64::from(face.em);
-    let em = i64::from(font.clock_em);
+    let em = i64::from(font.scaled_em);
     // Distribute tracking across both side bearings so the final digit
     // does not lose its antialiased edge at the measured right boundary.
-    let gx = x + (i64::from(glyph.left) * em + base / 2).div_euclid(base) - (14 * em + 500) / 1000;
+    let gx = x + (i64::from(glyph.left) * em + base / 2).div_euclid(base)
+        - if font.scaled_line().is_some() {
+            0
+        } else {
+            (14 * em + 500) / 1000
+        };
     let gy = i64::from(y)
         + ((2 * i64::from(glyph.top) - i64::from(face.height)) * em
             + i64::from(font.height()) * base
@@ -323,8 +379,13 @@ fn clock_glyph(
     let (left, right) = span(gx, glyph.width, clip.x, clip.width);
     // At 1x the fallback face has less than one pixel of side bearing.
     // Keep its filter fringe inside the clock cell, including on partial tiles.
-    let left = left.max(x);
-    let right = right.min(x + i64::from(font.glyph_advance(face, glyph).div_ceil(64)));
+    let (left, right) = if font.scaled_line().is_some() {
+        // Text may extend beyond its advance on either side of the pen.
+        (left, right)
+    } else {
+        let end = x + i64::from(font.glyph_advance(face, glyph).div_ceil(64));
+        (left.max(x), right.min(end))
+    };
     let (top, bottom) = span(gy, glyph.height, clip.y, clip.height);
     if left >= right || top >= bottom {
         return;
@@ -393,11 +454,12 @@ pub(crate) fn draw(
 ) -> u32 {
     let face = Face::of(font);
     let factor = font.factor();
+    let scaled = font.scaled_em != 0;
     let mut advance = 0u64;
     for ch in value.chars() {
         let glyph = face.glyph(ch);
-        if font.clock_em != 0 {
-            clock_glyph(
+        if scaled {
+            scaled_glyph(
                 canvas,
                 i64::from(x) + (advance / 64) as i64,
                 y,
