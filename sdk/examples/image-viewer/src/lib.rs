@@ -186,6 +186,7 @@ fn mirrored_left_right(orientation: Orientation) -> Orientation {
 pub struct Viewer<'a> {
     geometry: Geometry,
     scale: u32,
+    text_percent: u16,
     state: State,
     selection: Option<Selection>,
     image: Option<Image<'a>>,
@@ -215,6 +216,7 @@ impl<'a> Viewer<'a> {
         Ok(Self {
             geometry,
             scale,
+            text_percent: 100,
             state: State::Empty,
             selection: None,
             image: None,
@@ -580,6 +582,27 @@ impl<'a> Viewer<'a> {
         Ok(())
     }
 
+    /// Only a confirmed appearance changes the controls, never the zoom of the image.
+    pub fn set_text_percent(&mut self, percent: u16) -> Result<(), Error> {
+        self.live()?;
+        if !nieuw_os_input_core::wire::TEXT_STEPS.contains(&percent) {
+            return Err(Error::Configuration);
+        }
+        if self.text_percent != percent {
+            self.text_percent = percent;
+            self.language_changed()?;
+        }
+        Ok(())
+    }
+
+    fn text_steps(&self) -> impl Iterator<Item = u16> {
+        let percent = self.text_percent;
+        nieuw_os_input_core::wire::TEXT_STEPS
+            .into_iter()
+            .rev()
+            .filter(move |step| *step <= percent)
+    }
+
     /// The words changed: draw all of it again and keep everything else.
     pub fn language_changed(&mut self) -> Result<(), Error> {
         // As for the contrast: a pending load carries the generation.
@@ -858,6 +881,14 @@ impl<'a> Viewer<'a> {
         canvas.clear(palette.background);
         let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
         let text = self.semantics().status;
+        let font = self
+            .text_steps()
+            .map(|step| font.percent(step))
+            .find(|f| {
+                f.measure(text) <= u32::from(self.geometry.assigned.width)
+                    && f.height() <= u32::from(self.geometry.assigned.height)
+            })
+            .unwrap_or(font);
         let left = u32::from(self.geometry.assigned.width).saturating_sub(font.measure(text)) / 2;
         let top = u32::from(self.geometry.assigned.height).saturating_sub(font.height()) / 2;
         canvas.text(left as i32, top as i32, text, font, palette.text);
