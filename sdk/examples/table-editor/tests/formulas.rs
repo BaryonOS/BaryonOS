@@ -933,3 +933,17 @@ fn columns_that_come_into_view_get_their_results() {
         assert_eq!(place(&shown, SIZE, 1, 1, slot), number(result), "{column}");
     }
 }
+
+#[test]
+fn formula_results_follow_the_fitted_font_even_with_the_same_grid() {
+    let csv = "A,B\n2,=1234567.89\n";
+    let mut editor = document(csv);
+    editor.set_viewport(300, 1);
+    // Both frames have six rows and three columns, with the same room per cell.
+    for (height, percent) in [(260, 100), (300, 125), (260, 100)] {
+        let window = (400, height);
+        let scale = nieuw_os_graphics::Scale::fitting(1, percent, window, (320, 183)).unwrap();
+        let draw = |e: &Editor| Picture::of(&Frame::new(e, 400, height, scale), window);
+        assert!(draw(&editor) == draw(&document(csv)), "{percent}%");
+    }
+}

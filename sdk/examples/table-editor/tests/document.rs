@@ -1763,8 +1763,7 @@ fn every_text_is_whole_and_readable_in_every_language() {
                 sheets.system_theme(*contrast, *light);
                 // The size of its window on every screen, and that of the test profile.
                 for (width, height) in [(320, 260), SIZE] {
-                    // Letters and room grow together, so between the steps only the
-                    // rounding differs: every language at one step, two at all.
+                    // Three combinations for every language, two more for English and German.
                     let steps = [(1, 100), (2, 100), (1, 150), (1, 125), (2, 150)];
                     let two = ["en", "de"].contains(&tag);
                     for (scale, percent) in &steps[..if two { 5 } else { 3 }] {

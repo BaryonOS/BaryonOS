@@ -232,10 +232,10 @@ fn too_wide<const N: usize>(font: Font, room: u32) -> Line<N> {
 /// The formula cells in view, kept between frames because one calculation can
 /// take long. `Editor::edits` counts every change of the table and a new table
 /// comes with a new editor, so results with the same key are never stale. The key has
-/// the language too: an error is kept as a word, and a text is cut by its letters.
+/// the language and font too: errors are words and numbers are rounded to fit.
 #[derive(Default)]
 pub(crate) struct Results {
-    key: Option<(u64, [usize; 4], u32, &'static str)>,
+    key: Option<(u64, [usize; 4], u32, Font, &'static str)>,
     /// In reading order; none if memory ran out.
     cells: Option<Vec<Shown>>,
 }
@@ -288,6 +288,7 @@ fn results(
         editor.edits(),
         [first.0, first.1, visible.0, visible.1],
         room,
+        font,
         UI.language_tag,
     ));
     if results.key != key {
