@@ -4,6 +4,23 @@ use crate::PER_DOMAIN;
 /// Files to init, and init to the app: the app may use this document from now on.
 pub const OPEN: u8 = 22;
 
+/// Sheets confirms an existing selection via init, scoped to one storage service.
+pub fn held(object: u8, epoch: u64) -> [u8; 10] {
+    let mut bytes = [object; 10];
+    bytes[0] = 23;
+    bytes[2..].copy_from_slice(&epoch.to_le_bytes());
+    bytes
+}
+
+pub fn confirmation(bytes: &[u8]) -> Option<(u8, u64)> {
+    let [23, object, rest @ ..] = bytes else {
+        return None;
+    };
+    let object = *object;
+    let epoch = u64::from_le_bytes(rest.try_into().ok()?);
+    (usize::from(object) < PER_DOMAIN && epoch != 0).then_some((object, epoch))
+}
+
 /// What Files says after the volume service gave the right. Only that service decides
 /// what an app may do, so a wrong notice gives no access.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

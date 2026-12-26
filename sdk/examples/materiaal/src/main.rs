@@ -60,6 +60,9 @@ type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 
 /// The request of init that a read found while it waited, until `control` takes it; 0: none.
 static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
+// Control can arrive during an IPC wait or a display pause, before Files rebinds.
+static HELD_OBJECT: AtomicU8 = AtomicU8::new(0);
+static HELD_EPOCH: AtomicU64 = AtomicU64::new(0);
 /// When the last request of init arrived.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
 /// Another window size that a read found: it waits here, so a stop behind it is still seen.
@@ -212,13 +215,22 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                 let _ = native::close_received_caps(&message);
                 fail(93);
             }
+            if message.sender() != init_pid || message.tag() != TAG {
+                fail(94);
+            }
             match message.payload() {
-                &[asked] if asked != 0 && message.sender() == init_pid && message.tag() == TAG => {
+                &[asked] if asked != 0 => {
                     let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
                     INIT_ASKED_AT.store(now, Relaxed);
                     Some(asked)
                 }
-                _ => fail(94),
+                bytes => {
+                    let (object, epoch) =
+                        volume_core::notice::confirmation(bytes).unwrap_or_else(|| fail(94));
+                    HELD_OBJECT.store(object, Relaxed);
+                    HELD_EPOCH.store(epoch, Relaxed);
+                    None
+                }
             }
         }
         Err(e) if e.is_again() => None,
@@ -527,6 +539,13 @@ pub extern "C" fn materiaal_main() -> ! {
             }
         } else if volume_pending && !paused && support::word(8) % 256 == 0 {
             volume_pending = app.controller_mut().settle_volume().is_err();
+        }
+        if !paused && storage.there.is_some() {
+            let epoch = HELD_EPOCH.swap(0, Relaxed);
+            if epoch != 0 {
+                app.controller_mut()
+                    .sheets_holds(u64::from(HELD_OBJECT.load(Relaxed)), epoch);
+            }
         }
         if let Some(p) = projects.as_mut().filter(|_| !paused) {
             let service = Peer::read(support::word);

@@ -204,6 +204,7 @@ pub extern "C" fn table_main() -> ! {
     }
     // The person closes the window; it ends when nothing is unsaved any more.
     let mut closing = false;
+    let mut confirmed = None;
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
@@ -223,6 +224,21 @@ pub extern "C" fn table_main() -> ! {
             if let Some((pid, send, receive)) = now.there {
                 // The cells stay. A failure is on the screen.
                 let _ = editor.connect(link(now.epoch(), pid, send, receive));
+                confirmed = None;
+            }
+        }
+        // Confirm only the table still open, never a request waiting on its save.
+        // A full registry must not cost unsaved cells. Retry on the next turn.
+        let held = editor.held_object();
+        if storage.there.is_some() && held != confirmed {
+            if let Some(object) = held {
+                let bytes = volume_core::notice::held(object as u8, storage.epoch());
+                let message = Outgoing::new(TAG, &bytes).unwrap_or_else(|_| fail(90));
+                if native::send(config.registry, &message).is_ok() {
+                    confirmed = held;
+                }
+            } else {
+                confirmed = None;
             }
         }
         // Only authenticated init control may retire or replace an owner.

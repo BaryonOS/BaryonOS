@@ -832,6 +832,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn is_closed(&self) -> bool {
         self.session.is_closed()
     }
+    pub fn volume_epoch(&self) -> u64 {
+        self.session.epoch
+    }
     pub fn is_conflicted(&self) -> bool {
         self.conflict
     }

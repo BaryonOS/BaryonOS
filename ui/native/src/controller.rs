@@ -456,8 +456,10 @@ pub struct Controller<'a, T> {
     sheets: bool,
     /// What init must pass on to an app.
     handover: Option<Notice>,
-    /// The document that Sheets got last, and whether it may save it.
+    /// The open table and the offer that may still be waiting for a save.
     in_sheets: Option<(u64, bool)>,
+    offered: Option<(u64, bool)>,
+    awaiting_table: bool,
     menu_pressed: Option<usize>,
     /// A menu or accent command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
@@ -540,6 +542,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             sheets: false,
             handover: None,
             in_sheets: None,
+            offered: None,
+            awaiting_table: false,
             menu_pressed: None,
             consumed_keys: [false; 256],
             pending_accent: None,
@@ -609,7 +613,17 @@ impl<'a, T: Transport> Controller<'a, T> {
             };
         }
         if sent {
-            self.in_sheets = Some((notice.object, self.editable));
+            let grant = Some((notice.object, self.editable));
+            if self
+                .in_sheets
+                .is_some_and(|(open, _)| open != notice.object)
+            {
+                self.offered = grant;
+            } else {
+                self.in_sheets = grant;
+                self.offered = None;
+            }
+            self.awaiting_table = false;
             // Not two editors of one file, and no old copy that stays here.
             self.document
                 .release()
@@ -668,6 +682,22 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// that one in Sheets. Before the request, so a lost answer changes nothing here.
     fn leaves_sheets(&mut self, object: u64) {
         self.in_sheets = self.in_sheets.filter(|(open, _)| *open != object);
+        self.offered = self.offered.filter(|(open, _)| *open != object);
+    }
+
+    /// A confirmation can select a grant Files already gave, never create a new one.
+    pub fn sheets_holds(&mut self, object: u64, epoch: u64) {
+        if epoch != self.document.volume_epoch() {
+            return;
+        }
+        if self.offered.is_some_and(|(open, _)| open == object) {
+            self.in_sheets = self.offered.take();
+        }
+        if self.awaiting_table && self.in_sheets.is_some_and(|(open, _)| open == object) {
+            self.awaiting_table = false;
+            self.offered = None;
+            self.give_again();
+        }
     }
 
     /// The new service knows no right. The person opened this document in Sheets, so
@@ -711,6 +741,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// The storage service was started again. An open text stays, and the disk
     /// decides whether a save without an answer was stored.
     pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.awaiting_table = self.offered.is_some();
         let saving = self.document.is_saving();
         let settled = self.document.replace_volume(session);
         self.volume_result(saving, settled)
@@ -730,7 +761,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         saving: bool,
         settled: Result<(), StorageError>,
     ) -> Result<(), Error> {
-        if settled.is_ok() {
+        if settled.is_ok() && !self.awaiting_table {
             self.give_again();
         }
         if self.replaced(saving, settled)? {

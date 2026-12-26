@@ -938,6 +938,34 @@ fn a_new_storage_service_gives_sheets_its_document_again() {
 }
 
 #[test]
+fn sheets_recovers_the_open_table_during_a_handover() {
+    for held in [1, 2] {
+        scenario(EditMode::ReadWrite, move |host, ui| {
+            host.borrow_mut().seed_named(2, b"next.csv", b"a;b\n3;4\n");
+            table(host, ui, b"first.csv");
+            for object in [1, 2] {
+                if object == 2 {
+                    ui.open(object).unwrap();
+                }
+                activate(ui, SemanticId::DocumentMenu);
+                activate(ui, SemanticId::OpenInSheets);
+                let notice = ui.take_handover().unwrap();
+                ui.handed_over(notice, true).unwrap();
+            }
+            let next = common::replacement(host);
+            ui.replace_volume(common::volume(&next)).unwrap();
+            ui.sheets_holds(0, common::EPOCH);
+            ui.sheets_holds(3 - held, common::EPOCH - 1);
+            assert!(grants(&next).is_empty());
+            ui.sheets_holds(held, common::EPOCH);
+            ui.sheets_holds(held, common::EPOCH);
+            assert_eq!(grants(&next), [(held, 1, 0, 1)]);
+            assert_eq!(ui.take_handover().unwrap().object, held);
+        });
+    }
+}
+
+#[test]
 fn a_document_in_the_place_of_a_deleted_one_is_not_given_to_sheets() {
     for from_list in [true, false] {
         let mut sequence = 0;

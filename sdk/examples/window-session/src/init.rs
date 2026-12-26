@@ -429,12 +429,11 @@ fn run() -> ! {
             }
             // Files, the first in the list, opened a document in another app.
             #[cfg(feature = "document-apps")]
-            if index == Some(0)
-                && m.tag() == CONTROL
-                && gone & 1 == 0
-                && documents
-                    .as_mut()
-                    .is_some_and(|d| d.opened(m.payload(), gone))
+            if m.tag() == CONTROL
+                && documents.as_mut().is_some_and(|d| {
+                    (index == Some(0) && gone & 1 == 0 && d.opened(m.payload(), gone))
+                        || d.confirm(index, m.payload(), gone)
+                })
             {
                 continue;
             }

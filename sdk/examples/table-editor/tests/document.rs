@@ -1053,12 +1053,14 @@ fn another_file_opens_after_the_unsaved_cells_are_stored() {
         host.borrow_mut().files_ended();
         sheets.open(2, 1, true);
         assert!(sheets.is_saving());
+        assert_eq!(sheets.held_object(), Some(FILE));
         if typed_on {
             keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
         }
         while sheets.is_saving() {
             sheets.step();
         }
+        assert_eq!(sheets.held_object(), Some(2));
         assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
         assert_eq!((sheets.is_open(), sheets.notice()), (true, None));
         assert_eq!(host.borrow().sent(wire::END_GRANT), 1);

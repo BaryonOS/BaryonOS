@@ -25,6 +25,7 @@ pub struct Documents<T: Transport> {
     /// The notices for each document app, oldest first, until the app has them. It
     /// can hold a right on two documents, and gives back what it does not use.
     notices: [[Option<Notice>; 2]; DOCUMENT_APPS],
+    held: Option<(u8, u64)>,
 }
 impl<T: Transport> Documents<T> {
     pub fn new(store: Client<T>, apps: [u8; DOCUMENT_APPS]) -> Self {
@@ -37,6 +38,7 @@ impl<T: Transport> Documents<T> {
             ended: 0,
             retry: 0,
             notices: [[None; 2]; DOCUMENT_APPS],
+            held: None,
         }
     }
     /// The kernel replaced the volume service. The new one knows no right and no end.
@@ -67,9 +69,30 @@ impl<T: Transport> Documents<T> {
     pub fn apps(&self) -> u8 {
         self.apps[..FILES].iter().fold(0, |all, app| all | app)
     }
+    /// Only the registered Sheets process may confirm its current object to Files.
+    pub fn confirm(&mut self, sender: Option<usize>, bytes: &[u8], gone: u8) -> bool {
+        let sheets = self.apps[0];
+        if sheets == 0
+            || sender != Some(sheets.trailing_zeros() as usize)
+            || gone & (sheets | 1) != 0
+        {
+            return false;
+        }
+        let Some(held) = volume_core::notice::confirmation(bytes) else {
+            return false;
+        };
+        self.held = Some(held);
+        true
+    }
     /// Pass the notices on. `send` gets the place in the list of apps, and says whether
     /// the app has the message. If not, the next call tries again.
     pub fn pass_on(&mut self, gone: u8, mut send: impl FnMut(usize, &[u8]) -> bool) {
+        if let Some((object, epoch)) = self.held {
+            if gone & (self.apps[0] | 1) != 0 || send(0, &volume_core::notice::held(object, epoch))
+            {
+                self.held = None;
+            }
+        }
         for (notices, bit) in self.notices.iter_mut().zip(self.apps) {
             while let Some(found) = notices[0] {
                 if bit & !gone != 0 && !send(bit.trailing_zeros() as usize, &found.encode()) {
@@ -199,6 +222,28 @@ mod tests {
             service.borrow().seen,
             [end(0), end(1), (wire::SHUTDOWN, 8, 0)]
         );
+    }
+
+    #[test]
+    fn only_sheets_can_confirm_an_open_table_to_files() {
+        let store = Client::new(Link(Rc::default()), 7, 1);
+        let mut d = Documents::new(store, [1 << 3, 0]);
+        let held = volume_core::notice::held(1, 7);
+        assert!(!d.confirm(Some(2), &held, 0));
+        assert!(!d.confirm(Some(3), &held, 8));
+        assert!(!d.confirm(Some(3), &held, 1));
+        assert!(!d.confirm(Some(3), &volume_core::notice::held(PER_DOMAIN as u8, 7), 0));
+        assert!(!d.confirm(Some(3), &volume_core::notice::held(1, 0), 0));
+        assert!(!d.confirm(Some(3), &[5], 0));
+        assert!(d.confirm(Some(3), &held, 0));
+        d.pass_on(0, |_, _| false);
+        let mut seen = Vec::new();
+        d.pass_on(0, |to, body| {
+            seen.push((to, body.to_vec()));
+            true
+        });
+        assert_eq!(seen, [(0, held.to_vec())]);
+        d.pass_on(0, |_, _| panic!());
     }
 
     #[test]
