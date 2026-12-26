@@ -219,6 +219,22 @@ jobs:
         run: |
           python3 -B -u tools/run_installer_service.py --build --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
           python3 -B -u tools/run_installer_service.py --timeout 900 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: First account, sign-in and reopening the session
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_window_sign_in.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" --case goal reopen | tee build/sign-in.txt
+      - name: Sign-in across signed updates and recovery
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          NOS_QEMU_ACCEL: kvm
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_sign_in_update.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" | tee build/sign-in-update.txt
       - name: Preserve compact evidence
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -227,6 +243,8 @@ jobs:
           name: installer-nightly-evidence
           full-evidence: 'false'
           path: |
+            build/sign-in.txt
+            build/sign-in-update.txt
             build/i/run/installer-kernel/*.json
             build/i/run/installer-kernel/*/*serial.txt
 
