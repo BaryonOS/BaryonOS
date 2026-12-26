@@ -1763,13 +1763,29 @@ fn every_text_is_whole_and_readable_in_every_language() {
                 sheets.system_theme(*contrast, *light);
                 // The size of its window on every screen, and that of the test profile.
                 for (width, height) in [(320, 260), SIZE] {
-                    for scale in [1, 2] {
-                        let (width, height) = (width * scale, height * scale);
+                    // Letters and room grow together, so between the steps only the
+                    // rounding differs: every language at one step, two at all.
+                    let steps = [(1, 100), (2, 100), (1, 150), (1, 125), (2, 150)];
+                    let two = ["en", "de"].contains(&tag);
+                    for (scale, percent) in &steps[..if two { 5 } else { 3 }] {
+                        let (scale, percent) = (*scale, *percent);
+                        sheets.system_text(percent);
+                        let grown =
+                            |length: u32| (length * scale * u32::from(percent)).div_ceil(100);
+                        let (width, height) = (grown(width), grown(height));
                         let mut out = vec![0; (width * height) as usize];
                         let texts = probe::record(|| {
                             View::new(sheets, width, height, scale)
                                 .tile(0, 0, width, height, &mut out);
                         });
+                        // A question and the menu lie over the cells.
+                        let covered = match sheets.ask() {
+                            None => probe::overlaps(&texts),
+                            Some(_) => vec![],
+                        };
+                        for text in covered {
+                            wrong.insert(format!("{tag} {name} {width}x{height}: {text}"));
+                        }
                         for text in texts {
                             // The mark behind a text that was cut off.
                             if text.lost > 0 || text.contrast < 450 || text.text == "…" {
@@ -2353,8 +2369,14 @@ fn page_keys_keep_the_column_and_skip_the_pinned_header() {
         let (_host, mut sheets) = granted(data.as_bytes(), write);
         sheets.open(FILE, 1, write);
         keys(&mut sheets, &[Right, Down]);
-        for (height, scale) in [(300, 1), (960, 2)] {
-            let width = 720 * scale;
+        for (height, scale, percent, width) in [
+            (300, 1, 100, 720),
+            (960, 2, 100, 1440),
+            (600, 1, 200, 720),
+            (600, 1, 200, 400),
+            (960, 2, 125, 1440),
+        ] {
+            sheets.system_text(percent);
             let shown = |sheet: &Sheets| {
                 let view = View::new(sheet, width, height, scale);
                 let mut rows = std::collections::BTreeSet::new();
@@ -2365,7 +2387,7 @@ fn page_keys_keep_the_column_and_skip_the_pinned_header() {
                 }
                 rows
             };
-            sheets.set_viewport(height, scale);
+            sheets.set_window_size(width, height, scale);
             let send = |s: &mut Sheets, key, action, modifiers| {
                 s.key(KeyboardEvent {
                     key,

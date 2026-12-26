@@ -4,7 +4,7 @@
 Everything is done with the keyboard. One disk goes through four starts:
 
 * a table is typed in Files, gets a name that ends in .csv and is opened in Sheets from the menu.
-  A cell is changed there and saved: the disk holds the new table and still has the older version;
+  A cell is changed there and saved after resizing: the disk holds the new table and still has the older version;
 * after a cold start the same table is opened again and Sheets shows the same cells. With a changed
   cell the window does not close before the person answers, and a shutdown is refused without ending
   Files; after a save the window closes. Files then says
@@ -147,7 +147,19 @@ def make(d: Desktop) -> bytes:
 def works(start) -> None:
     with start("make", None) as d:
         opened = make(d)
-        d.keys("down", "7", "ret", "ctrl+s")
+        d.keys("down", "7", "ret")
+        edited = d.settled("the unsaved edit", lambda now: now != opened)
+        # The right-hand title buttons move with the edge. Require both the
+        # resize and the same unsaved cells before sending Save on the new binding.
+        buttons = (316, 126, 450, 168)
+        original = files.fingerprint(d.frame(), buttons)
+        d.keys("alt+f8", "right", "ret")
+        d.settled("wider with the edit", lambda now: now == edited
+                  and files.fingerprint(d.frame(), buttons) != original)
+        d.keys("alt+f8", "left", "ret")
+        d.settled("restored with the edit", lambda now: now == edited
+                  and files.fingerprint(d.frame(), buttons) == original)
+        d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
         d.keys("up", "up")
         changed = d.settled("the changed table", lambda now: now != opened)

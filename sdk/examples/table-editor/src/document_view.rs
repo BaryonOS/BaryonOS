@@ -8,6 +8,7 @@ use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::volume::Error;
 use nieuw_os_graphics::{
     icon::orbital::Symbol,
+    scale::Scale,
     text::{
         labels::{Labels, UI},
         Font, Size, Weight,
@@ -91,22 +92,27 @@ pub struct View<'a> {
     unavailable: [Option<Action>; 2],
     width: u32,
     height: u32,
-    scale: u32,
+    scale: Scale,
 }
 
-pub(crate) fn grid_height(height: u32, scale: u32) -> u32 {
+pub(crate) fn fitting(width: u32, height: u32, display: u32, percent: u16) -> Scale {
+    Scale::fitting(display, percent, (width, height), (320, 183))
+        .unwrap_or_else(|| Scale::from(display))
+}
+
+pub(crate) fn grid_height(height: u32, scale: Scale) -> u32 {
     height.saturating_sub(window::BAR_HEIGHT * scale)
 }
 
 impl<'a> View<'a> {
-    /// `width`/`height`/`scale` are the physical surface size and UI scale (1 or 2).
+    /// `width`/`height` are the physical surface size and `display` is 1 or 2.
     pub fn new<T: Transport>(
         document: &'a Document<'_, T>,
         width: u32,
         height: u32,
-        scale: u32,
+        display: u32,
     ) -> Self {
-        let scale = scale.max(1);
+        let scale = fitting(width, height, display, document.text_percent());
         let sample = document.is_sample();
         // No half-hidden cells behind a question, as in Files.
         let shown = sample || document.is_open();
@@ -133,23 +139,29 @@ impl<'a> View<'a> {
     }
 
     fn font(&self, size: Size, weight: Weight) -> Font {
-        Font::new(size, weight, self.scale == 2)
+        self.scale.font(size, weight)
     }
 
     fn physical(&self, x: u32, y: u32, width: u32, height: u32) -> Rect {
         Rect::new(
             (x * self.scale) as i32,
             (y * self.scale) as i32,
-            width * self.scale,
-            height * self.scale,
+            self.scale.span(x, width),
+            self.scale.span(y, height),
         )
     }
 
-    /// The panel of the menu, at the bottom.
-    fn menu(&self) -> (u32, u32, u32, u32) {
+    /// The panel of the menu, at the bottom, and the room between its rows: less when
+    /// they do not fit otherwise.
+    fn menu(&self) -> (u32, u32, u32, u32, u32) {
         let rows = self.actions.len().div_ceil(2) as u32;
-        let height =
-            2 * tokens::SPACE_2 + rows * (button::HEIGHT + tokens::SPACE_3) - tokens::SPACE_3;
+        let height = |gap| 2 * tokens::SPACE_2 + rows * (button::HEIGHT + gap) - gap;
+        let gap = if height(tokens::SPACE_3) + tokens::SPACE_2 > self.height {
+            tokens::SPACE_1
+        } else {
+            tokens::SPACE_3
+        };
+        let height = height(gap);
         let width = self
             .width
             .saturating_sub(2 * tokens::SPACE_2)
@@ -159,6 +171,7 @@ impl<'a> View<'a> {
             self.height.saturating_sub(height + tokens::SPACE_2),
             width,
             height,
+            gap,
         )
     }
 
@@ -180,7 +193,10 @@ impl<'a> View<'a> {
             return (x, top, width, stacked, pad, false);
         }
         let (pad, top) = (tokens::SPACE_2, window::BAR_HEIGHT + tokens::SPACE_1);
-        (x, top, width, height(pad, 2), pad, true)
+        let height = height(pad, 2);
+        // The lowest window gives the room of its title too, as for the menu.
+        let top = top.min(self.height.saturating_sub(height + tokens::SPACE_1));
+        (x, top, width, height, pad, true)
     }
 
     fn button(&self, index: usize) -> Rect {
@@ -194,7 +210,7 @@ impl<'a> View<'a> {
                 let text = self.font(Size::Body, Weight::Semibold).measure(label);
                 width = 2 * button::INSET
                     + symbol.map_or(0, |_| button::ICON + button::GAP)
-                    + text.div_ceil(self.scale)
+                    + self.scale.cover(text)
                     + tokens::SPACE_2;
             }
             width -= tokens::SPACE_2;
@@ -206,14 +222,14 @@ impl<'a> View<'a> {
             );
         }
         if self.ask == Some(Ask::Menu) {
-            let (x, y, width, _) = self.menu();
+            let (x, y, width, _, gap) = self.menu();
             let (index, inner) = (index as u32, width - 2 * tokens::SPACE_2);
             let half = (inner - tokens::SPACE_3) / 2;
             // The last choice, which closes the menu, has a row of its own.
             let last = index + 1 == self.actions.len() as u32;
             return self.physical(
                 x + tokens::SPACE_2 + index % 2 * (half + tokens::SPACE_3),
-                y + tokens::SPACE_2 + index / 2 * (button::HEIGHT + tokens::SPACE_3),
+                y + tokens::SPACE_2 + index / 2 * (button::HEIGHT + gap),
                 if last && index % 2 == 0 { inner } else { half },
                 button::HEIGHT,
             );
@@ -363,12 +379,12 @@ impl<'a> View<'a> {
     fn raised(&self, canvas: &mut Canvas<'_>, panel: Rect) {
         let radius = tokens::RADIUS_WINDOW * self.scale;
         canvas.rounded_rect(panel, radius, self.look.raised);
-        canvas.stroke_rounded_rect(panel, radius, self.scale, self.look.line_strong);
+        canvas.stroke_rounded_rect(panel, radius, 1 * self.scale, self.look.line_strong);
     }
 
     fn question(&self, canvas: &mut Canvas<'_>, ask: Ask) {
         if ask == Ask::Menu {
-            let (x, y, width, height) = self.menu();
+            let (x, y, width, height, _) = self.menu();
             return self.raised(canvas, self.physical(x, y, width, height));
         }
         let (x, top, width, height, pad, _) = self.panel();
@@ -413,7 +429,7 @@ impl<'a> View<'a> {
             if self.unavailable.contains(&Some(action)) {
                 self.look.disabled
             } else {
-                canvas.stroke_rounded_rect(rect, radius, scale, self.look.line_strong);
+                canvas.stroke_rounded_rect(rect, radius, 1 * scale, self.look.line_strong);
                 self.look.palette.text
             }
         };
@@ -522,6 +538,7 @@ mod tests {
         actions: &'static [Action],
         notice: Option<Notice>,
         scale: u32,
+        height: u32,
     ) -> View<'static> {
         View {
             cells: None,
@@ -534,8 +551,8 @@ mod tests {
             focus: Action::Keep,
             unavailable: [None; 2],
             width: 320,
-            height: 234,
-            scale,
+            height,
+            scale: scale.into(),
         }
     }
 
@@ -559,11 +576,11 @@ mod tests {
                 ],
             ),
         ];
-        for scale in [1, 2] {
+        for (scale, height) in [(1, 234), (2, 234), (1, 183), (2, 183)] {
             for (ask, actions) in questions {
-                let view = view(Some(ask), actions, Some(Notice::Conflict), scale);
+                let view = view(Some(ask), actions, Some(Notice::Conflict), scale, height);
                 let panel = if ask == Ask::Menu {
-                    let (x, y, width, height) = view.menu();
+                    let (x, y, width, height, _) = view.menu();
                     view.physical(x, y, width, height)
                 } else {
                     let (x, y, width, height, pad, _) = view.panel();
@@ -571,8 +588,9 @@ mod tests {
                     assert!((texts * scale) as i32 <= view.button(0).y);
                     view.physical(x, y, width, height)
                 };
-                // Only the menu may cover the title.
-                let bar = window::BAR_HEIGHT * scale * u32::from(ask != Ask::Menu);
+                // Only the menu, and a question in the lowest window, may cover the title.
+                let clear = ask != Ask::Menu && height == 234;
+                let bar = window::BAR_HEIGHT * scale * u32::from(clear);
                 let bar = bar as i32;
                 let inside = |inner: Rect, outer: Rect| {
                     inner.x >= outer.x
@@ -580,7 +598,7 @@ mod tests {
                         && inner.x + inner.width as i32 <= outer.x + outer.width as i32
                         && inner.y + inner.height as i32 <= outer.y + outer.height as i32
                 };
-                let below = Rect::new(0, bar, 320 * scale, 234 * scale - bar as u32);
+                let below = Rect::new(0, bar, 320 * scale, height * scale - bar as u32);
                 assert!(inside(panel, below), "{panel:?}");
                 for (index, action) in actions.iter().enumerate() {
                     let rect = view.button(index);
@@ -606,7 +624,13 @@ mod tests {
     #[test]
     fn a_long_word_takes_the_room_of_the_symbol() {
         for scale in [1, 2] {
-            let mut view = view(Some(Ask::Close), &[Action::Save, Action::Keep], None, scale);
+            let mut view = view(
+                Some(Ask::Close),
+                &[Action::Save, Action::Keep],
+                None,
+                scale,
+                234,
+            );
             let (_, label) = choice(Action::Keep, view.ask, &UI);
             let word = view.font(Size::Body, Weight::Semibold).measure(label);
             let word = 2 * button::INSET * scale + word;
@@ -675,7 +699,7 @@ mod tests {
                     _ => &[&[Save], &[]],
                 };
                 for actions in actions {
-                    let view = view(None, actions, Some(notice), scale);
+                    let view = view(None, actions, Some(notice), scale, 234);
                     let font = view.font(Size::Small, Weight::Regular);
                     let full = words(notice, &UI);
                     let room = (view.title_end() - start) * scale;

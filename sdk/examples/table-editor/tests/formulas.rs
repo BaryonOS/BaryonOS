@@ -458,9 +458,10 @@ fn text_that_does_not_fit_is_marked() {
     let mut editor = Editor::sample().unwrap();
     for (text, whole) in [("1234567.90", true), ("123456789.01", false)] {
         editor.set(1, 1, text).unwrap();
-        let shown = if whole { text } else { start(text, 1) };
-        let shown = self::shown(shown, !whole, Side::Right);
-        assert_eq!(cell(&editor, 1, 1), shown);
+        // A part of a number would look like another number.
+        let marks = "#".repeat(9);
+        let shown = if whole { text } else { &marks };
+        assert_eq!(cell(&editor, 1, 1), self::shown(shown, false, Side::Right));
     }
 }
 

@@ -1054,11 +1054,13 @@ fn reopening_a_full_window_keeps_its_previous_tile() {
 }
 
 #[test]
-fn diagnostics_has_a_resize_receiver_but_photos_sheets_and_downloads_do_not() {
+fn sheets_and_diagnostics_handle_resize_but_photos_and_downloads_do_not() {
     use nieuw_os_window_session::{apps::APP_SLOTS, window_size::resizable};
+    assert_eq!(APP_SLOTS[3].id, "tabellen");
+    assert!(resizable(3));
     assert_eq!(APP_SLOTS[4].id, "diagnostiek");
     assert!(resizable(4));
-    for slot in [2, 3, 5, 6, 7, usize::MAX] {
+    for slot in [2, 5, 6, 7, usize::MAX] {
         assert!(!resizable(slot));
     }
 }
