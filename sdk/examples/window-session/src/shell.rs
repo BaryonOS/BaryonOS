@@ -4219,12 +4219,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if setup_field_page(self.page) {
             let on = self.enabled(self.focus);
-            return Some(
-                board(self.keyboard?)
-                    .private(true)
-                    .step(true)
-                    .accepts(on, on),
-            );
+            return Some(board(self.keyboard?).private_step().accepts(on, on));
         }
         // A form that ended accepts no text, so its board goes with it.
         self.keyboard
@@ -7875,7 +7870,9 @@ mod profile_input_tests {
                     }
                 };
                 let clear = |shell: &FirstUse| {
-                    let board = shell.keyboard(w, h, s).expect("the board is open").bounds();
+                    let keyboard = shell.keyboard(w, h, s).expect("the board is open");
+                    assert!(keyboard.is_step() && keyboard.is_private() && keyboard.is_quiet());
+                    let board = keyboard.bounds();
                     let panel = shell.panel(w, h, s);
                     assert!(panel.y >= 44 * s as i32, "{size:?}");
                     assert!(panel.y + panel.height as i32 <= board.y, "{size:?}");

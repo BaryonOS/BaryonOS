@@ -191,8 +191,12 @@ impl Keyboard {
     }
 
     /// The private board for a page of several steps.
-    pub fn step(self, step: bool) -> Self {
-        Self { step, ..self }
+    pub fn private_step(self) -> Self {
+        Self {
+            private: true,
+            step: true,
+            ..self
+        }
     }
     pub fn is_step(&self) -> bool {
         self.step
