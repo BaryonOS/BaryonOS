@@ -251,14 +251,19 @@ pub mod presentation {
         surface: &mut Surface<NativeTransport>,
         polls: usize,
     ) -> Option<Channels> {
+        let next = Bootstrap {
+            surface_epoch: config.surface_epoch.checked_add(RESIZE_EPOCH)?,
+            input_epoch: config.input_epoch.checked_add(RESIZE_EPOCH)?,
+            ..*config
+        };
+        // Reopening reuses the same endpoints. After release the old owners cannot
+        // resume, even on failure. Only an authenticated replacement may recover.
         if !(input.release() & surface.release()) {
             return None;
         }
-        let surface_epoch = config.surface_epoch.checked_add(RESIZE_EPOCH)?;
-        let input_epoch = config.input_epoch.checked_add(RESIZE_EPOCH)?;
-        config.surface_epoch = surface_epoch;
-        config.input_epoch = input_epoch;
-        open(config, true, polls).ok()
+        let channels = open(&next, true, polls).ok()?;
+        *config = next;
+        Some(channels)
     }
 
     /// End one turn of a format app. A `quiet` turn found no input and has a

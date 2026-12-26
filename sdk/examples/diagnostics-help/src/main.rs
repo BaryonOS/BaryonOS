@@ -164,7 +164,9 @@ pub extern "C" fn help_main() -> ! {
                     support::put(400, 0);
                     send(config.registry, 7);
                 }
-                [RESIZE_CONTROL] if window_session && !paused && !lost => {
+                // A pending size belongs to the old display, never to its replacement.
+                [RESIZE_CONTROL] if window_session && (paused || lost) => {}
+                [RESIZE_CONTROL] if window_session => {
                     // Without channels the app waits for a new display, as after a loss.
                     let next = resize(&mut config, &mut input, &mut surface, POLLS);
                     let next = next.filter(|next| app.rebind(next.geometry).is_ok());
